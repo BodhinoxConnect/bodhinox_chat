@@ -8,7 +8,7 @@
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
  *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
- *   voice.status, payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
+ *   voice.status, voice.dial_place (the agent waits 30 s for the phone), payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
  *
@@ -85,6 +85,8 @@ export const BULK_JOB_TYPES = [
   'commerce.store_cod_cancel',
   // ca2-a: one ended AI call read by the AI (up to AI_REQUEST_TIMEOUT_MS, 30 s by default; only queued while VOICE_CAPTURE_ENABLED is on).
   'voice.postcall',
+  // ca3-c: makes one call and the room its agent gets ready in: up to two calls of 8 s to LiveKit, and up to 100 of them come due in a minute.
+  'voice.dial',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

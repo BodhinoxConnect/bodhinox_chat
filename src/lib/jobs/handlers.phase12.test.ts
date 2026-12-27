@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   voiceTopup: vi.fn(async () => undefined),
   voiceLineCheck: vi.fn(async () => undefined),
   voiceRent: vi.fn(async () => undefined),
+  voiceDial: vi.fn(async () => undefined),
+  voiceDialPlace: vi.fn(async () => undefined),
   freeze: vi.fn(async () => undefined),
   codCancel: vi.fn(async () => null),
   codFollowup: vi.fn(async () => 'sent'),
@@ -84,6 +86,7 @@ vi.mock('@/lib/voice/sweep', () => ({ runVoiceCallsSweep: h.voiceSweep, schedule
 vi.mock('@/lib/voice/wallet/settle', () => ({ settleWallet: h.voiceWallet, scheduleVoiceWallets: vi.fn() }));
 vi.mock('@/lib/voice/wallet/rent', () => ({ runVoiceRent: h.voiceRent, scheduleVoiceRent: vi.fn() }));
 vi.mock('@/lib/voice/line-check', () => ({ runVoiceLineCheck: h.voiceLineCheck, scheduleVoiceLineChecks: vi.fn() }));
+vi.mock('@/lib/voice/outbound-dial', () => ({ runVoiceDial: h.voiceDial, runVoiceDialPlace: h.voiceDialPlace, scheduleVoiceDials: vi.fn() }));
 vi.mock('@/lib/billing/voice-topups', () => ({ runVoiceTopupJob: h.voiceTopup }));
 vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
@@ -120,6 +123,15 @@ describe('AI call jobs (ca1-d)', () => {
     await handleJob(job('voice.topup', payload), lease);
     expect(h.voiceTopup).toHaveBeenCalledExactlyOnceWith(ACCOUNT, payload, lease);
     for (const type of ['voice.wallet', 'voice.topup']) await expect(handleJob({ ...job(type), tenant_id: null })).rejects.toThrow('Invalid job identifier');
+  });
+  it('starts and places a call the AI makes in the workspace of the job only, and passes no rules of its own (ca3-c)', async () => {
+    await handleJob(job('voice.dial', { requestId: RUN }));
+    await handleJob({ ...job('voice.dial', { requestId: RUN }), attempts: 2 });
+    expect(h.voiceDial.mock.calls).toEqual([[ACCOUNT, RUN, false], [ACCOUNT, RUN, true]]);
+    await handleJob(job('voice.dial_place', { callId: RUN }));
+    expect(h.voiceDialPlace.mock.calls).toEqual([[ACCOUNT, RUN]]);
+    for (const type of ['voice.dial', 'voice.dial_place']) for (const bad of [job(type), { ...job(type, { requestId: RUN, callId: RUN }), tenant_id: null }])
+      await expect(handleJob(bad)).rejects.toThrow('Invalid job identifier');
   });
   it('checks the phone numbers and takes their rent in the workspace of the job only (ca3-b)', async () => {
     for (const [type, run] of [['voice.line_check', h.voiceLineCheck], ['voice.rent', h.voiceRent]] as const) {

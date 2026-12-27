@@ -1,0 +1,162 @@
+/**
+ * What becomes of a wish to phone somebody (voice_call_requests) once its call has ended or was refused (ca3-c). Worker only, inside withTenant.
+ *
+ * Nobody is phoned again unless it is proven that the phone did not ring, or the call ended as busy, not answered or voicemail. Who answered is
+ * never phoned again. Everything else is 'unclear': the number stays taken, and nothing here ever puts it back to 'waiting' without new proof.
+ *
+ * ONE LOCK ORDER for all of ca3-c: accounts, contacts, voice_calls, their tokens, voice_call_requests, outbound_intents, the wallet, its holds, and
+ * the platform-wide live-call lock last. So whoever has a request and needs its call reads the call's id first, locks the call, then the request.
+ *  - A new call's row is inserted while its request is locked (outbound-dial.ts): nobody else can see or wait for that row.
+ *  - An erasure locks the contact and its calls, then deletes the requests, then the calls. It empties send records before all that, so an
+ *    intent that somebody holds is skipped here, not waited for: its holder writes it, or the call goes anyway.
+ *  - crm_merge_contacts may move the requests before the calls. PostgreSQL then ends one of the two; if it is the settling, clearLostDials() repeats it.
+ *  - Nothing here asks for the live-call lock or the wallet.
+ */
+import { Prisma } from '@prisma/client';
+import { errorName } from '@/lib/ai/log';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { REFUSED_BEFORE_SENDING } from '@/lib/jobs/dispatch';
+import { lockCall } from './call-tokens';
+import type { OutboundRefusal } from './outbound-gate';
+import type { MoneyRefusal } from './wallet/hold';
+
+const MINUTE = 60;
+/** After the first, second and third dial. After the fourth nobody is phoned any more. */
+export const DIAL_LADDER_SECONDS = [30 * MINUTE, 120 * MINUTE, 24 * 60 * MINUTE] as const;
+/** So many starts may fail, all together. */
+export const MAX_START_FAILURES = 5;
+const LONG_WAIT = 30 * MINUTE;
+
+type DialRefusal = OutboundRefusal | MoneyRefusal | 'no_price' | 'not_configured' | 'contact_busy' | 'workspace_busy' | 'platform_busy' | 'expired' | 'talked';
+/** A refusal before the phone was dialled: seconds until the next try, or null when the request ends. It counts neither as a dial nor as a failed start. */
+const AFTER_REFUSAL: Record<DialRefusal, number | null> = {
+  do_not_call: null, contact_blocked: null, no_number: null, number_unclear: null, number_is_ours: null, line_gone: null, expired: null, talked: null,
+  // On purpose: when the rules arrive, nothing old may start to dial.
+  rules_missing: null,
+  contact_busy: 2 * MINUTE, workspace_busy: 2 * MINUTE, platform_busy: 2 * MINUTE,
+  paused: 5 * MINUTE, switch_off: 5 * MINUTE,
+  channel_off: LONG_WAIT, line_off: LONG_WAIT, no_agent: LONG_WAIT, plan_off: LONG_WAIT, workspace_suspended: LONG_WAIT, lines_off: LONG_WAIT,
+  line_not_active: LONG_WAIT, kyc_missing: LONG_WAIT, declaration_missing: LONG_WAIT, line_leaving: LONG_WAIT, kyc_stale: LONG_WAIT, rent_due: LONG_WAIT,
+  no_trunk: LONG_WAIT, line_number_unclear: LONG_WAIT, wallet_off: LONG_WAIT, no_price: LONG_WAIT, no_balance: LONG_WAIT, spend_cap: LONG_WAIT,
+  not_configured: LONG_WAIT,
+};
+const known = (code: string | null): code is DialRefusal => code !== null && Object.hasOwn(AFTER_REFUSAL, code);
+
+/** The event of the last check: from here on the phone may have rung. Written under the call's lock, before the request goes out. */
+export const DIAL_SENT_KEY = 'app:dial_sent';
+/** dispatchOnce's key of one call's only dial. */
+export const dialKey = (requestId: string, callId: string) => `voice-dial:${requestId}:${callId}`;
+
+/**
+ * Somebody answered call `c`: by the row, by an 'answered' that came too late to change it, or by the phone company, also when our service said busy.
+ * An answering machine is nobody.
+ */
+const REACHED = Prisma.sql`(c.end_reason IS DISTINCT FROM 'voicemail' AND (c.answered_at IS NOT NULL OR EXISTS (SELECT 1 FROM voice_call_events e
+  WHERE e.account_id = c.account_id AND e.call_id = c.id AND (e.kind = 'answered' OR (e.source = 'provider' AND e.kind = 'ended')))))`;
+
+/** Whether somebody answered any call of this request, not only the last one. A merge moves the calls with the contact. */
+export async function answeredBefore(tx: TenantTransaction, accountId: string, requestId: string, contactId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT EXISTS (SELECT 1 FROM voice_calls c
+    JOIN outbound_intents i ON i.account_id = c.account_id AND i.idempotency_key = ${`${accountId}:${dialKey(requestId, '')}`} || c.id::text
+    WHERE c.account_id = ${accountId}::uuid AND c.contact_id = ${contactId}::uuid AND c.direction = 'outbound' AND ${REACHED}) AS yes`;
+  return row?.yes !== false;
+}
+
+type Next = { state: 'waiting'; seconds: number } | { state: 'done' | 'cancelled' };
+/** Out of 'calling' and 'unclear' the number goes in the same statement. `dials` and `failures` are added. The caller has locked the request. */
+async function moveRequest(tx: TenantTransaction, accountId: string, requestId: string, next: Next, code: string | null, dials = 0, failures = 0): Promise<void> {
+  const seconds = next.state === 'waiting' ? next.seconds : null;
+  await tx.$executeRaw`UPDATE voice_call_requests SET state = ${next.state}, code = ${code}::text, phone_number = NULL,
+      next_at = COALESCE(now() + make_interval(secs => ${seconds}::int), next_at), ended_at = CASE WHEN ${seconds}::int IS NULL THEN now() END,
+      attempts = GREATEST(attempts + ${dials}::int, 0), start_failures = start_failures + ${failures}::int
+    WHERE account_id = ${accountId}::uuid AND id = ${requestId}::uuid`;
+}
+
+/** A refusal of a request that the caller has locked. A code we do not know waits: it never ends in a dial, and expires_at ends it. */
+export async function refuseRequestTx(tx: TenantTransaction, accountId: string, requestId: string, code: string): Promise<void> {
+  const seconds = known(code) ? AFTER_REFUSAL[code] : LONG_WAIT;
+  await moveRequest(tx, accountId, requestId, seconds === null ? { state: code === 'talked' ? 'done' : 'cancelled' } : { state: 'waiting', seconds }, code);
+}
+
+/** Closes the send record of a dial whose outcome is known now, so no person is asked about it. */
+export async function closeDialIntentTx(tx: TenantTransaction, accountId: string, requestId: string, callId: string, dialled: boolean): Promise<void> {
+  await tx.$executeRaw`UPDATE outbound_intents SET status = ${dialled ? 'accepted' : 'failed'}, last_error = ${dialled ? 'Proved by the call' : REFUSED_BEFORE_SENDING}, updated_at = now()
+    WHERE id IN (SELECT id FROM outbound_intents WHERE account_id = ${accountId}::uuid AND idempotency_key = ${`${accountId}:${dialKey(requestId, callId)}`}
+      AND status IN ('dispatching', 'unknown') FOR UPDATE SKIP LOCKED)`;
+}
+
+/**
+ * In every transaction that ends or confirms a call (callEndedTx), with the call's row locked. Only a request that still waits for this call changes,
+ * so a late or repeated end does nothing. In a savepoint: no fault here may stop a call from ending, and clearLostDials() does it again.
+ */
+export async function settleDialTx(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
+  // Without a lock: a call coming in has no request, and that is nearly every call.
+  const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_requests
+    WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND state IN ('calling', 'unclear')`;
+  if (!open.length) return;
+  await tx.$executeRaw`SAVEPOINT voice_dial_settle`;
+  try {
+    await settle(tx, accountId, callId);
+    await tx.$executeRaw`RELEASE SAVEPOINT voice_dial_settle`;
+  } catch (error) {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT voice_dial_settle`;
+    console.error('[voice] a dial was not settled', { error: errorName(error) });
+  }
+}
+
+async function settle(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
+  const [request] = await tx.$queryRaw<{ id: string; attempts: number; start_failures: number }[]>`SELECT id::text, attempts::int, start_failures::int
+    FROM voice_call_requests WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND state IN ('calling', 'unclear') FOR UPDATE`;
+  const [call] = await tx.$queryRaw<{ reason: string | null; confirmed: boolean; reached: boolean; dialled: boolean }[]>`SELECT c.end_reason AS reason,
+      c.provider_confirmed_at IS NOT NULL AS confirmed, ${REACHED} AS reached,
+      EXISTS (SELECT 1 FROM voice_call_events s WHERE s.account_id = c.account_id AND s.call_id = c.id AND s.event_key = ${DIAL_SENT_KEY}) AS dialled
+    FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL`;
+  if (!request || !call) return;
+  const { reason, dialled } = call;
+  const failedStart = (seconds: number, dials = 0) => request.start_failures + 1 >= MAX_START_FAILURES
+    ? moveRequest(tx, accountId, request.id, { state: 'cancelled' }, 'could_not_start', dials, 1)
+    : moveRequest(tx, accountId, request.id, { state: 'waiting', seconds }, reason, dials, 1);
+
+  // Also when the talk broke off: whoever was reached is not phoned again by itself.
+  if (call.reached) await moveRequest(tx, accountId, request.id, { state: 'done' }, 'talked');
+  // Proof that nobody was phoned: the event is written before the request goes out, and only while the call is 'dialing'.
+  else if (!dialled) await (known(reason) ? refuseRequestTx(tx, accountId, request.id, reason) : failedStart(2 * MINUTE));
+  // LiveKit said no before it dialled, or the trunk failed before the phone rang (the voice service's rule).
+  else if (reason === 'dial_refused' || reason === 'dial_failed') await failedStart(10 * MINUTE, -1);
+  else if (reason === 'busy' || reason === 'not_answered' || reason === 'voicemail' || call.confirmed) {
+    const seconds = DIAL_LADDER_SECONDS[Math.max(request.attempts, 1) - 1];
+    await moveRequest(tx, accountId, request.id, seconds === undefined ? { state: 'done' } : { state: 'waiting', seconds }, seconds === undefined ? 'not_reached' : reason);
+  } else {
+    // THE ONE PLACE to queue a look at the phone company's record: the phone was dialled, and nothing proves yet how it ended.
+    await tx.$executeRaw`UPDATE voice_call_requests SET state = 'unclear', code = ${reason}::text
+      WHERE account_id = ${accountId}::uuid AND id = ${request.id}::uuid AND state = 'calling'`;
+    return;
+  }
+  await closeDialIntentTx(tx, accountId, request.id, callId, dialled);
+}
+
+/** An unclear request that nothing can settle any more, and that no person is asked about. Hours, so that every look at the phone company's record is over. */
+const DEAD = Prisma.sql`r.state = 'unclear'
+  AND ((r.call_id IS NULL AND r.updated_at < now() - interval '1 hour')
+    OR EXISTS (SELECT 1 FROM voice_calls c WHERE c.account_id = r.account_id AND c.id = r.call_id AND c.ended_at < now() - interval '3 hours'))
+  AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id = r.account_id AND i.status IN ('dispatching', 'unknown')
+    AND starts_with(i.idempotency_key, r.account_id::text || ':voice-dial:' || r.id::text || ':'))`;
+const CLEAR_BATCH = 100;
+
+/**
+ * Hourly (retention.ts), whatever the switches say: settles a request whose call ended without it, and ends the dead ones as 'no_word', never back
+ * to 'waiting'. Without it their number would be blocked for ever.
+ */
+export async function clearLostDials(accountId: string): Promise<void> {
+  const worker = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+  const lost = await worker((tx) => tx.$queryRaw<{ id: string; call_id: string | null }[]>`SELECT r.id::text, r.call_id::text FROM voice_call_requests r
+    WHERE r.account_id = ${accountId}::uuid AND ((${DEAD}) OR (r.state = 'calling' AND EXISTS (SELECT 1 FROM voice_calls c
+      WHERE c.account_id = r.account_id AND c.id = r.call_id AND c.ended_at < now() - interval '10 minutes')))
+    ORDER BY r.updated_at LIMIT ${CLEAR_BATCH}`);
+  for (const { id, call_id: callId } of lost) await worker(async (tx) => {
+    if (callId && await lockCall(tx, callId)) await settleDialTx(tx, accountId, callId);
+    await tx.$executeRaw`UPDATE voice_call_requests r SET state = 'done', code = 'no_word', phone_number = NULL, ended_at = now()
+      WHERE r.account_id = ${accountId}::uuid AND r.id = ${id}::uuid AND ${DEAD}`;
+  });
+}

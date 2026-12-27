@@ -101,6 +101,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'voice.rent',
   // ca3-b: asks the phone company about the application and the numbers of one workspace (lib/voice/line-check; also inserted directly by lib/voice/settings).
   'voice.line_check',
+  // ca3-c: starts one call the AI makes, and dials its phone (inserted directly by lib/voice/ingest when the agent is ready).
+  'voice.dial', 'voice.dial_place',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).

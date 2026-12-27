@@ -8,6 +8,7 @@ import type { VoiceEventRow } from '@/lib/events/store';
 import { voiceMissedSql } from './call-list';
 import { voiceProvenSql } from './confirmation';
 import { voiceAgentEnabled } from './flag';
+import { settleDialTx } from './outbound-settle';
 import { queueWalletTx } from './wallet/hold';
 
 const MISSED = Prisma.raw(voiceMissedSql('c'));
@@ -16,10 +17,11 @@ const MISSED = Prisma.raw(voiceMissedSql('c'));
  * Called in every transaction that ends or confirms a call, whichever comes last. The statement decides itself: only a call that has ended
  * with a known result, that the phone company confirmed where it must (confirmation.ts), and that is no browser test. The event's key
  * makes it once per call, and the CRM jobs go with the new event, so running this again adds nothing. The money held for the call (ca3-a) is
- * settled by a job of its own, also with voice switched off since.
+ * settled by a job of its own, also with voice switched off since. So is the request of a call the AI made (ca3-c), here and at once.
  */
 export async function callEndedTx(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
   await queueWalletTx(tx, accountId, callId);
+  await settleDialTx(tx, accountId, callId);
   if (!voiceAgentEnabled()) return;
   const [event] = await tx.$queryRaw<{ created: boolean }[]>`SELECT e.created FROM voice_calls c CROSS JOIN LATERAL emit_domain_event(c.account_id,
       CASE WHEN ${MISSED} THEN 'voice_call.missed' ELSE 'voice_call.completed' END, 'voice_call', c.id, c.contact_id,

@@ -90,6 +90,11 @@ describe('worker lanes', () => {
     expect(jobLane('voice.status')).toBe('inbound');
   });
 
+  it('dials a phone on the inbound lane, because an agent waits for it, and prepares the call on the bulk lane (ca3-c)', () => {
+    expect(jobLane('voice.dial_place')).toBe('inbound');
+    expect(jobLane('voice.dial')).toBe('bulk');
+  });
+
   describe('WhatsApp calling (v2.0-a)', () => {
     afterEach(() => vi.unstubAllEnvs());
     const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });

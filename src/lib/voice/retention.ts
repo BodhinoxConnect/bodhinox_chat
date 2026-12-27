@@ -10,6 +10,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { voiceRecordingKey } from '@/lib/storage/policy';
 import { deletePrivateObjects, ObjectsNotDeletedError, privateObjectSize } from '@/lib/storage/server';
 import { VOICE_SETTINGS_DEFAULTS } from './config';
+import { clearLostDials } from './outbound-settle';
 
 /** ca3-d1: how long an entry taken off the do-not-call list is kept, as proof that the person asked to be called again. */
 export const DNC_PROOF_DAYS = 365;
@@ -29,6 +30,8 @@ export async function sweepVoiceData(accountId: string): Promise<number> {
   });
   // Words first: storage being down must never keep them longer.
   const words = await deleteOldWords(accountId, days) + await deleteOldDncProof(accountId);
+  // ca3-c: numbers that a lost call would keep taken. Before the audio, which fails when storage does.
+  await clearLostDials(accountId);
   // Before the delete: a complete file whose last `finish` was lost is a good recording, not a leftover.
   await settlePending(accountId);
   return words + await deleteAudio(accountId, days);

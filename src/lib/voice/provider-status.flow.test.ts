@@ -44,6 +44,8 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
   if (sql.includes('provider_call_id = ?')) return [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0] && c.provider_call_id === v[1] && c.channel === 'pstn').map((c) => ({ id: c.id }));
   // callEndedTx (ca2-e): the call as it is when webhooks and the CRM are told. The statement's own rule runs in call-ended.integration.test.ts.
   if (sql.includes('emit_domain_event(')) { const c = visible(v[2]); h.told.push({ status: c?.status, proven: !!c?.provider_confirmed_at }); return []; }
+  // ca3-c: no request to phone somebody belongs to a call that came in.
+  if (sql.includes('FROM voice_call_requests')) return [];
   if (sql.includes('FROM voice_calls c')) {
     const filter = v[1] as { sql: string; values: unknown[] };
     const mine = [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0]);

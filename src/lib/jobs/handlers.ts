@@ -130,6 +130,9 @@ export async function scheduleWork() {
   // ca3-b: numbers of outside workspaces at the phone company (returns 0 without a query while its switch is off or there are no credentials).
   await import('@/lib/voice/line-check').then((m) => m.scheduleVoiceLineChecks())
     .catch(() => console.error('[worker] voice line check scheduling failed'));
+  // ca3-c: calls the AI is to make, once a minute (returns 0 without a query while calls out are off or paused).
+  await import('@/lib/voice/outbound-dial').then((m) => m.scheduleVoiceDials())
+    .catch(() => console.error('[worker] voice dial scheduling failed'));
   // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
   await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
     .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
@@ -703,6 +706,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'voice.line_check')
       // ca3-b: what the phone company says about this workspace's application and numbers; an error of it is stored, not thrown.
       await (await import('@/lib/voice/line-check')).runVoiceLineCheck(accountId, assertLease);
+    else if (job.type === 'voice.dial')
+      // ca3-c: starts one call the AI makes, or says why not; a run after a stopped one closes its call. Nobody is phoned here.
+      await (await import('@/lib/voice/outbound-dial')).runVoiceDial(accountId, uuid(job.payload.requestId), job.attempts > 1);
+    else if (job.type === 'voice.dial_place')
+      // ca3-c: phones the person once, after the last check; an unclear result is never dialled again.
+      await (await import('@/lib/voice/outbound-dial')).runVoiceDialPlace(accountId, uuid(job.payload.callId));
     else if (job.type === 'voice.topup')
       // ca3-a: a payment event or a look at one top-up; the ledger's key credits it once.
       await (await import('@/lib/billing/voice-topups')).runVoiceTopupJob(accountId, job.payload, assertLease);
