@@ -329,9 +329,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
         const [a, to] = [await person(), await other()];
         await link(a, to);
         expect([await out(to), await history(to)]).toEqual([{ at: null, whatsapp: null }, []]);
-        for (const mine of [[null, null], [null, T(10)], [T(60), null]] as const) {
+        for (const [mine, started] of [[null, null], [null, T(10)], [T(60), null]]) {
           const [b, stopped, first] = [await person(), await other(), T(30)];
-          await consent(b.contact, ...mine);
+          await consent(b.contact, mine, started);
           await consent(stopped, first);
           await link(b, stopped);
           expect((await out(stopped)).at).toEqual(first);
