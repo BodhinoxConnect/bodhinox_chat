@@ -653,6 +653,9 @@ async function intentExists(accountId: string, id: string): Promise<boolean> {
 async function settle(c: Claimed, outcome: { status: 'sent'; messageId: string } | { status: 'failed' | 'unknown' }): Promise<void> {
   await workerTenant(c.accountId, async (tx) => {
     if (outcome.status === 'sent') {
+      // The chat before the message, as hiding, editing and erasing one lock them.
+      await tx.$executeRaw`UPDATE conversations SET last_message_text=${c.content}, last_message_at=now(), updated_at=now()
+        WHERE account_id=${c.accountId}::uuid AND id=${c.conversationId}::uuid`;
       // If the echo of this send was processed first it stored the same mid as an external-echo row; keep this row.
       await tx.$executeRaw`DELETE FROM messages WHERE account_id=${c.accountId}::uuid AND conversation_id=${c.conversationId}::uuid
         AND message_id=${outcome.messageId} AND id<>${c.messageRowId}::uuid AND sender_type='agent'
@@ -661,8 +664,6 @@ async function settle(c: Claimed, outcome: { status: 'sent'; messageId: string }
         WHERE account_id=${c.accountId}::uuid AND id=${c.messageRowId}::uuid AND status='sending'`;
       await tx.$executeRaw`UPDATE scheduled_replies SET status='sent', sent_at=now()
         WHERE account_id=${c.accountId}::uuid AND id=${c.id}::uuid AND status='sending'`;
-      await tx.$executeRaw`UPDATE conversations SET last_message_text=${c.content}, last_message_at=now(), updated_at=now()
-        WHERE account_id=${c.accountId}::uuid AND id=${c.conversationId}::uuid`;
       // The active flow run yields to the staff member, as for a composer send.
       await tx.$executeRaw`UPDATE flow_runs SET status='paused_by_agent', ended_at=now(), end_reason='agent_replied'
         WHERE account_id=${c.accountId}::uuid AND contact_id=${c.contactId}::uuid

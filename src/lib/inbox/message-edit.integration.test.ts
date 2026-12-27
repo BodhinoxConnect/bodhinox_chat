@@ -455,18 +455,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
       // Held: it goes back to the queue without spending an attempt, also on its last one.
       for (const last of [false, true]) await expect(retry(0, last)).rejects.toMatchObject({ name: 'JobHeldError' });
       expect((await retries())[0].payload.text).toBe('STOP');
+      // The STOP was sent after it (contacts/consent-order.ts).
       await finish(id, claimed);
-      expect(await out(id, c.column)).toBe(false);
+      expect(await out(id, c.column)).toBe(true);
       await retry();
       expect(await out(id, c.column)).toBe(true);
       expect((await row(id)).content_text).toBe('STOP');
       expect((await retries())[0].payload).not.toHaveProperty('text');
     });
 
-    it('a START processed between the opt-out and the new text; after a crash there the repeated notice opts out', async () => {
+    it('a START processed between the opt-out and the new text, the time of the STOP not kept; after a crash there the repeated notice opts out', async () => {
       for (const crash of [false, true]) {
         const c = customer(), id = await c.write('START');
-        h.stop.mockImplementationOnce(async (record) => { await record(); await finish(id); });
+        h.stop.mockImplementationOnce(async (record) => {
+          await record();
+          await q("DELETE FROM inbound_action_steps WHERE message_id=$1 AND stage='consent_opt_out'", [(await row(id)).id]);
+          await finish(id);
+        });
         if (crash) {
           h.stop.mockRejectedValueOnce(new Error('worker died'));
           await expect(c.edit(id, 'STOP', 1)).rejects.toThrow();
