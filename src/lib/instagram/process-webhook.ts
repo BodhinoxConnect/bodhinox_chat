@@ -69,7 +69,7 @@ import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import { applyCustomerUnsend } from './message-unsend';
 import { applyInstagramEdit } from '@/lib/inbox/message-edit';
-import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
+import type { IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
 import { boundPost, commentFlowRows, triggersOfType } from './comment-flows';
 

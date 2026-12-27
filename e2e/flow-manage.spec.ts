@@ -217,18 +217,21 @@ test('an admin orders the flows with only the keyboard; a second admin\'s change
   });
 
   await test.step('a channel without a live flow is named, not swapped for another', async () => {
+    await page.goto('/automation/keywords');
+    const atClash = page.getByRole('button', { name: 'Which flow answers first: price' }).first();
+    await expect(atClash).toBeVisible();
+    // Its last live flow stops before the window opens.
     await page.route('**/api/flows/settings?flows=1', async (route) => {
       const response = await route.fetch();
       const body = await response.json();
       await route.fulfill({ response, json: { ...body, live_flows: body.live_flows.filter((f: { channel: string }) => f.channel === 'instagram') } });
     });
-    await page.locator('[data-rail-entry="whatsapp"]').click();
-    await openButton.click();
+    await atClash.click();
     await expect(dialog.getByRole('button', { name: 'WhatsApp' })).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog).toContainText('No live flows here yet.');
     await page.unroute('**/api/flows/settings?flows=1');
-    await page.keyboard.press('Escape');
-    await page.locator('[data-rail-entry="all"]').click();
+    await page.goto('/automation');
+    await expect(openButton).toBeVisible();
   });
 
   await test.step('on a phone, in the dark, from the menu', async () => {

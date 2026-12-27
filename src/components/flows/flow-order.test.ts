@@ -7,7 +7,7 @@ import { byPrecedence } from '@/lib/flows/triggers';
 import type { FlowTriggerConfig } from '@/lib/flows/types';
 import { orderGroups, orderToSave, placeGroup, wholeOrder } from './flow-order';
 
-const flow = (id: string, kinds: LiveFlow['kinds'] = ['keyword'], channel: LiveFlow['channel'] = 'whatsapp'): LiveFlow => ({ id, name: id, channel, kinds });
+const flow = (id: string, kinds: LiveFlow['kinds'] = ['keyword'], channel: LiveFlow['channel'] = 'whatsapp'): LiveFlow => ({ id, name: id, channel, kinds, draft_differs: false });
 const live = [flow('a'), flow('b'), flow('c'), flow('i', ['ig_comment'], 'instagram'), flow('d', ['default_reply', 'keyword'], 'any'), flow('w', ['keyword'], 'webchat')];
 const ids = (order: string[], channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp') =>
   orderGroups(order, live, channel).map((group) => [group.kind, group.flows.map((f) => f.id).join('')]);
