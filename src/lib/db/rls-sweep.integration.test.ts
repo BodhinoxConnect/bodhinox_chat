@@ -716,7 +716,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
-  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d, ca2-a, ca2-b, ca3-a, ca3-b, ca3-d1): forced RLS, admins write settings, profiles, a line's label, agent and fallback, a request for a number, the two spending limits, the do-not-call list and complaints, only the worker writes the rest, no other role gets in", async () => {
+  it("[TEN-01] covers the voice tables (ca1-a, ca1-b, ca1-d, ca2-a, ca2-b, ca3-a, ca3-b, ca3-d1, ca3-f): forced RLS, admins write settings, profiles, a line's label, agent and fallback, a request for a number, the two spending limits, the do-not-call list and complaints, agents write what they found in a call, only the worker writes the rest, no other role gets in", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid AND polname NOT IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_unlink_owner','voice_call_tokens_lookup_owner',
@@ -736,6 +736,8 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([
       { name: "voice_action_runs", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
       { name: "voice_agent_profiles", ...all, policies: ["admin_write", "tenant_read"], app: ["SELECT", "INSERT", "UPDATE", "DELETE"], worker: ["SELECT"] },
+      // ca3-f: column grants, checked below. Nobody deletes a check; it goes with its call.
+      { name: "voice_call_checks", ...all, policies: ["agent_insert", "agent_update", "tenant_read"], app: ["SELECT"], worker: [] },
       { name: "voice_call_events", ...written, worker: ["SELECT", "INSERT", "DELETE"] },
       { name: "voice_call_metrics", ...written, worker: ["SELECT", "INSERT", "UPDATE"] },
       { name: "voice_call_recordings", ...written, worker: ["SELECT", "INSERT", "UPDATE", "DELETE"] },
@@ -775,10 +777,12 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
       CROSS JOIN unnest(ARRAY['app','worker']) AS r(role) CROSS JOIN unnest(ARRAY['INSERT','UPDATE']) AS x(privilege)
       WHERE c.oid = ANY(ARRAY['voice_wallets','voice_wallet_ledger','voice_wallet_holds','voice_topups','voice_rate_cards',
-        'voice_line_requests','voice_provider_accounts','voice_line_declarations','voice_dnc_entries','voice_complaints','voice_terms_acceptances']::regclass[])
+        'voice_line_requests','voice_provider_accounts','voice_line_declarations','voice_dnc_entries','voice_complaints','voice_terms_acceptances','voice_call_checks']::regclass[])
         AND has_column_privilege('bodhinox_' || r.role, c.oid, a.attnum, x.privilege) AND NOT has_table_privilege('bodhinox_' || r.role, c.oid, x.privilege)
       GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
     expect(money.rows).toEqual([
+      { name: "voice_call_checks", role: "app", privilege: "INSERT", columns: ["asked", "call_id", "captured", "checked_by", "opening_ok", "opt_out", "task", "written", "written_right"] },
+      { name: "voice_call_checks", role: "app", privilege: "UPDATE", columns: ["asked", "captured", "checked_by", "opening_ok", "opt_out", "task", "written", "written_right"] },
       { name: "voice_complaints", role: "app", privilege: "INSERT", columns: ["call_id", "created_by", "kind", "source"] },
       { name: "voice_complaints", role: "app", privilege: "UPDATE", columns: ["closed_at", "result"] },
       { name: "voice_dnc_entries", role: "app", privilege: "INSERT", columns: ["call_id", "created_by", "phone_number", "source"] },

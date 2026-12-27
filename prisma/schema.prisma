@@ -7568,6 +7568,27 @@ model voice_terms_acceptances {
   @@id([account_id, version])
 }
 
+/// ca3-f (20270421100900_voice_pilot): what a member found when they checked an AI call. Codes and counts only, never words or a number; one row
+/// per call, deleted with it. checked_by is audit identity: who saved it last. A trigger sets checked_at on a correction. The worker has no rights.
+model voice_call_checks {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  opening_ok Boolean
+  /// 'done' | 'not_done' | 'none'
+  task String
+  asked Int
+  /// At most asked.
+  captured Int
+  written Int
+  /// At most written.
+  written_right Int
+  /// 'none' | 'honoured' | 'missed'
+  opt_out String
+  checked_by String @db.Uuid
+  checked_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, call_id])
+}
+
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).
 /// The workspace's own ticket fields; apart from custom_fields, which are the contact's.
 model ticket_fields {

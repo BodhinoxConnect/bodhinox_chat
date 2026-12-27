@@ -28159,6 +28159,100 @@
         "reference": null,
         "definition": "accepted_at timestamptz NOT NULL DEFAULT now()"
       }
+    ],
+    "voice_call_checks": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid NOT NULL"
+      },
+      {
+        "name": "opening_ok",
+        "type": "boolean",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "opening_ok boolean NOT NULL"
+      },
+      {
+        "name": "task",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "task text NOT NULL CHECK (task IN ('done', 'not_done', 'none'))"
+      },
+      {
+        "name": "asked",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "asked integer NOT NULL CHECK (asked BETWEEN 0 AND 20)"
+      },
+      {
+        "name": "captured",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "captured integer NOT NULL CHECK (captured BETWEEN 0 AND 20)"
+      },
+      {
+        "name": "written",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "written integer NOT NULL CHECK (written BETWEEN 0 AND 20)"
+      },
+      {
+        "name": "written_right",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "written_right integer NOT NULL CHECK (written_right BETWEEN 0 AND 20)"
+      },
+      {
+        "name": "opt_out",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "opt_out text NOT NULL CHECK (opt_out IN ('none', 'honoured', 'missed'))"
+      },
+      {
+        "name": "checked_by",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "checked_by uuid NOT NULL"
+      },
+      {
+        "name": "checked_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "checked_at timestamptz NOT NULL DEFAULT now()"
+      }
     ]
   }
 }
