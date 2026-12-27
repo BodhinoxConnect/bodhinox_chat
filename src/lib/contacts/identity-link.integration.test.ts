@@ -16,6 +16,7 @@ import { pickContactConversationId } from '@/lib/whatsapp/contact-conversation';
 import { sendStorefrontText } from '@/lib/commerce/storefront';
 import { sendPaymentLinkMessage } from '@/lib/payments/links';
 import { compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
+import { applyInstagramConsent, instagramAutomationAllowed } from './channel-consent';
 import { linkIdentity, listContactIdentities, unlinkIdentity, type IdentityLinkActor } from './identity-link';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 
@@ -269,6 +270,85 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
       await owner.query('DELETE FROM contacts WHERE id=$1', [handleOnly.contact]);
       const result = await unlinkIdentity(asOwner, { contactId: target, identityId: handleOnly.identity });
       expect((await owner.query('SELECT phone,name FROM contacts WHERE id=$1', [result.contactId])).rows[0]).toEqual({ phone: '', name: null });
+    });
+
+    describe('an opt-out on Instagram goes with the person', () => {
+      let n = 0;
+      const T = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+      const person = (ago = '3 hours') => addInstagramCustomer(accountA, ownerA, igA1, `79${seed}${++n}`, 'Stopped', ago);
+      const other = () => addContact(accountA, ownerA, '', 'Other contact');
+      /** As recorded at these times, by the customer's own words. */
+      const consent = async (contact: string, out: Date | null, started: Date | null = null) => {
+        await owner.query("SELECT set_config('app.consent_source','keyword',false)");
+        await owner.query('UPDATE contacts SET instagram_opted_out_at=$2, instagram_opted_in_at=$3 WHERE id=$1', [contact, out, started]);
+        await owner.query("SELECT set_config('app.consent_source','',false)");
+      };
+      const out = async (contact: string) => (await owner.query('SELECT instagram_opted_out_at AS at, opted_out_at AS whatsapp FROM contacts WHERE id=$1', [contact])).rows[0] as { at: Date | null; whatsapp: Date | null };
+      const link = (from: Awaited<ReturnType<typeof person>>, to: string) => linkIdentity(asOwner, { contactId: from.contact, identityId: from.identity, targetContactId: to });
+      const history = async (contact: string) => (await owner.query("SELECT channel || ' ' || state || ' ' || source AS e FROM contact_consent_events WHERE contact_id=$1", [contact])).rows.map((row) => row.e);
+
+      it('linked to a contact without one: no bot answers them there, until they send START', async () => {
+        const [a, to, stop] = [await person(), await other(), T(60)];
+        await consent(a.contact, stop);
+        await link(a, to);
+        expect(await out(to)).toEqual({ at: stop, whatsapp: null });
+        expect((await out(a.contact)).at).toEqual(stop);
+        expect(await history(to)).toEqual(['instagram opted_out keyword']);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(false);
+        expect(await applyInstagramConsent(accountA, to, 'opted_in')).toBe(true);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(true);
+      });
+
+      it('unlinked after a STOP under the other contact: back on the old contact, or on a new one', async () => {
+        for (const gone of [false, true]) {
+          const [a, to] = [await person(), await other()];
+          await link(a, to);
+          await applyInstagramConsent(accountA, to, 'opted_out');
+          if (gone) await owner.query('DELETE FROM contacts WHERE id=$1', [a.contact]);
+          const back = await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+          expect(back.contactId === a.contact).toBe(!gone);
+          expect((await out(back.contactId)).at).toEqual((await out(to)).at);
+          expect(await instagramAutomationAllowed(accountA, back.contactId)).toBe(false);
+        }
+      });
+
+      it('STOP, linked, START, unlinked: the START counts on the original contact too; a STOP it got after the link stays', async () => {
+        for (const again of [false, true]) {
+          const [a, to] = [await person(), await other()];
+          await applyInstagramConsent(accountA, a.contact, 'opted_out');
+          await link(a, to);
+          expect(await applyInstagramConsent(accountA, to, 'opted_in')).toBe(true);
+          if (again) await consent(a.contact, new Date());
+          await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+          expect(await instagramAutomationAllowed(accountA, a.contact)).toBe(!again);
+          if (!again) expect((await history(a.contact)).sort()).toEqual(['instagram opted_in keyword', 'instagram opted_out keyword']);
+        }
+      });
+
+      it('nobody opted out: nothing changes; the target opted out: that stays, with its own time, also when the person sent START', async () => {
+        const [a, to] = [await person(), await other()];
+        await link(a, to);
+        expect([await out(to), await history(to)]).toEqual([{ at: null, whatsapp: null }, []]);
+        for (const mine of [[null, null], [null, T(10)], [T(60), null]] as const) {
+          const [b, stopped, first] = [await person(), await other(), T(30)];
+          await consent(b.contact, ...mine);
+          await consent(stopped, first);
+          await link(b, stopped);
+          expect((await out(stopped)).at).toEqual(first);
+        }
+      });
+
+      it.each([
+        ['a START after the STOP wins', '3 hours', 60, 30, false],
+        ['a START before the STOP does not', '3 hours', 30, 60, true],
+        ['a START after the STOP does not when the person wrote again since: that may be a second STOP', '5 minutes', 60, 30, true],
+      ])('the target sent START: %s', async (_name, wrote, stop, start, stays) => {
+        const [a, to] = [await person(wrote), await other()];
+        await consent(a.contact, T(stop));
+        await consent(to, null, T(start));
+        await link(a, to);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(!stays);
+      });
     });
 
     it('refuses agents, other workspaces\' ids and a link onto the same contact', async () => {
