@@ -7,8 +7,9 @@
 //
 // Another workspace is only ever asked "does a live connection of yours use this Page, and for what": its token is
 // never read, and neither the caller nor a log learns that it exists. Logs carry Meta's codes only.
-// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action); one at a
-// time per process, so a burst of connects and disconnects never takes the pool webhooks and jobs share.
+// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action) and the
+// save of the new connection; one at a time per process, so a burst of connects and disconnects never takes the pool
+// webhooks and jobs share.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { InstagramError } from '@/lib/instagram/errors';
@@ -123,10 +124,16 @@ async function writeFields(page: PageAccess, fields: readonly string[]): Promise
 /**
  * Adds what this connection needs, keeping every field the Page already sends. A refusal changes nothing at Meta
  * and is thrown, so another connection's events never stop for this one.
+ *
+ * A connection whose row is stored only after the Page accepted passes `save`: it runs under the same lock, so a
+ * disconnect at that moment cannot miss the new row and take its fields. `undo` gives the fields up again when the
+ * save fails; inside `save` it must be used instead of releasePageFor, which would wait for this very lock.
  */
-export async function subscribePageFor(accountId: string, page: PageAccess, use: keyof typeof FIELDS): Promise<void> {
+export async function subscribePageFor<T = void>(accountId: string, page: PageAccess, use: keyof typeof FIELDS,
+  save?: (undo: () => Promise<void>) => Promise<T>): Promise<T> {
   const own: readonly string[] = FIELDS[use];
-  await underPageLock(accountId, page.pageId, async () => {
+  const saved = async () => (await save?.(() => releaseLocked(accountId, page, use === 'leads' ? 'leads' : 'instagram', null))) as T;
+  return underPageLock(accountId, page.pageId, async () => {
     const current = await currentFields(page);
     const keep = current ?? [...await neededFields(accountId, page.pageId, { leads: false, instagramAccountId: null })];
     let after: string[] | null;
@@ -134,10 +141,11 @@ export async function subscribePageFor(accountId: string, page: PageAccess, use:
       after = await writeFields(page, [...new Set([...keep, ...own])]);
     } catch (error) {
       // Unified Login only needs the app on the Page, and another connection of ours already put it there.
-      if (use === 'unified' && current?.length && isPermissionRefusal(error)) return;
+      if (use === 'unified' && current?.length && isPermissionRefusal(error)) return saved();
       throw error;
     }
     if (after && !own.every((f) => after.includes(f))) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
+    return saved();
   });
 }
 
@@ -152,23 +160,26 @@ export async function subscribePageFor(accountId: string, page: PageAccess, use:
  */
 export async function releasePageFor(accountId: string, page: PageAccess, ending: 'leads' | 'instagram',
   instagramAccountId: string | null = null): Promise<void> {
-  await underPageLock(accountId, page.pageId, async () => {
-    const current = await currentFields(page);
-    if (current && !current.length) return; // Our app is not on this Page.
-    const needed = await neededFields(accountId, page.pageId, { leads: ending === 'leads', instagramAccountId });
-    if (!current && needed.size) return;
-    let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
-    if (!next.length) next = [...needed];
-    if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
-    if (current && next.length === current.length && next.every((f) => current.includes(f))) return;
-    try {
-      const after = await writeFields(page, next);
-      // Meta kept what we left out, so a shorter list cannot be written: with no connection left the app goes. While
-      // somebody needs the Page (or may, `feed` above), the extra fields stay.
-      if (!needed.size && !next.includes('feed') && after?.some((f) => !next.includes(f))) await unsubscribePage(page.pageId, page.pageToken);
-    } catch (error) {
-      // This token may not ask for the other connection's fields: leave the list as it is.
-      if (!isPermissionRefusal(error)) throw error;
-    }
-  });
+  await underPageLock(accountId, page.pageId, () => releaseLocked(accountId, page, ending, instagramAccountId));
+}
+
+/** releasePageFor for a caller that holds the lock of the Page. */
+async function releaseLocked(accountId: string, page: PageAccess, ending: 'leads' | 'instagram', instagramAccountId: string | null): Promise<void> {
+  const current = await currentFields(page);
+  if (current && !current.length) return; // Our app is not on this Page.
+  const needed = await neededFields(accountId, page.pageId, { leads: ending === 'leads', instagramAccountId });
+  if (!current && needed.size) return;
+  let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
+  if (!next.length) next = [...needed];
+  if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
+  if (current && next.length === current.length && next.every((f) => current.includes(f))) return;
+  try {
+    const after = await writeFields(page, next);
+    // Meta kept what we left out, so a shorter list cannot be written: with no connection left the app goes. While
+    // somebody needs the Page (or may, `feed` above), the extra fields stay.
+    if (!needed.size && !next.includes('feed') && after?.some((f) => !next.includes(f))) await unsubscribePage(page.pageId, page.pageToken);
+  } catch (error) {
+    // This token may not ask for the other connection's fields: leave the list as it is.
+    if (!isPermissionRefusal(error)) throw error;
+  }
 }

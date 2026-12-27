@@ -104,6 +104,51 @@ describe('subscribePageFor', () => {
     await expect(subscribePageFor(ME, page, 'leads')).rejects.toMatchObject({ httpStatus: 502 });
   });
 
+  it('an unclear write is reported: nothing is saved and nothing else on the Page is touched', async () => {
+    const state = atMeta(['feed']);
+    const unclear = new TypeError('fetch failed');
+    graph.subscribePage.mockRejectedValue(unclear);
+    const save = vi.fn();
+    await expect(subscribePageFor(ME, page, 'facebook_page', save)).rejects.toBe(unclear);
+    expect(graph.subscribePage).toHaveBeenCalledTimes(1);
+    expect(graph.unsubscribePage).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(state.fields).toEqual(['feed']);
+  });
+
+  it('saves the connection after the write and before the Page is free for the next call', async () => {
+    const state = atMeta(['leadgen']);
+    db.owner = ME;
+    let leaving: Promise<void> | undefined;
+    const id = await subscribePageFor(OTHER, page, 'facebook_page', async () => {
+      expect(state.fields).toEqual(['leadgen', 'messages', 'messaging_postbacks']);
+      leaving = releasePageFor(ME, page, 'leads'); // Asked for now, it waits for its turn.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(db.locks).toHaveLength(1);
+      db.workspaces = { [OTHER]: ['facebook_page'] };
+      return 'row-id';
+    });
+    expect(id).toBe('row-id');
+    await leaving;
+    expect(state.fields).toEqual(['messages', 'messaging_postbacks']);
+    expect(graph.unsubscribePage).not.toHaveBeenCalled();
+  });
+
+  it('a save that fails can give the fields up at once, under the same lock, and its error is thrown', async () => {
+    const state = atMeta(['leadgen']);
+    db.owner = ME;
+    const full = new Error('limit_reached');
+    await expect(subscribePageFor(OTHER, page, 'facebook_page', async (undo) => { await undo(); throw full; })).rejects.toBe(full);
+    expect(state.fields).toEqual(['leadgen']);
+    expect(db.locks).toHaveLength(1);
+  });
+
+  it('Unified Login that finds the app on the Page already is saved too', async () => {
+    atMeta(['leadgen']);
+    graph.subscribePage.mockRejectedValue(refused);
+    await expect(subscribePageFor(ME, page, 'unified', async () => 'row-id')).resolves.toBe('row-id');
+  });
+
   it('a dead token is thrown before anything is written', async () => {
     graph.pageSubscribedFields.mockRejectedValue(new MetaApiError('Meta API error: 400', { code: 190, httpStatus: 400 }));
     await expect(subscribePageFor(ME, page, 'leads')).rejects.toMatchObject({ code: 190 });
