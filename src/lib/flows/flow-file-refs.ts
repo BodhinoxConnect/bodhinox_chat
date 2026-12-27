@@ -26,7 +26,7 @@ export type Spec =
   | { k: 'url' }
   /** API step: the address without sign-in, query and anything that looks like a key; the name of a header or parameter. */
   | { k: 'apiUrl' } | { k: 'apiName' }
-  /** `opt`: without a match the field (or list entry) is left away instead of ''. `prefix`: only a value with it is a ref.
+  /** `opt`: without a match the field (or list entry) is left away instead of ''; the loaded flow is marked either way. `prefix`: only a value with it is a ref.
    *  `within`: the field beside it that holds the thing's parent (a stage's pipeline). */
   | { k: 'ref'; kind: RefKind; opt?: true; prefix?: string; within?: string }
   /** Never in a file; the loaded flow says that it must be filled in. */
@@ -77,11 +77,15 @@ const ask = { max_attempts: num, error_text: text, exhausted_next: step };
 const SUBJECTS: Record<string, Spec> = {
   tag: ref('tag'), custom_field: ref('field'), segment: ref('segment'), sequence: ref('sequence'), workspace_field: ref('workspace_field'), link_click: step,
 };
-/** One customer's contact id or Instagram name. */
-const aboutOnePerson = (rule: Record<string, unknown>) => rule.subject === 'system' && (rule.subject_key === 'contact_id' || rule.subject_key === 'ig_username');
+/** A whole e-mail address or phone number. */
+const ONE_PERSON = /[^\s@]@[^\s@]+\.[^\s@]|(?:\d[\s().-]*){7}/;
+/** One customer's contact id or Instagram name, or the name, phone or e-mail a contact must have; a placeholder is nobody's. */
+const aboutOnePerson = (rule: Record<string, unknown>, value: unknown) => (rule.subject === 'system' ? rule.subject_key === 'contact_id' || rule.subject_key === 'ig_username'
+  : rule.subject === 'contact_field' && ['name', 'phone', 'email'].includes(String(rule.subject_key)) && typeof value === 'string' && value.replace(/\{\{[^{}]*\}\}/g, '').trim() !== ''
+    && (['equals', 'not_equals'].includes(String(rule.operator ?? 'equals')) || ONE_PERSON.test(value)));
 const rule: Fields<ConditionRule> = {
   subject: text, subject_key: pick((r) => (Object.hasOwn(SUBJECTS, String(r.subject)) ? SUBJECTS[String(r.subject)] : text)), operator: text,
-  value: pick((r) => (aboutOnePerson(r) ? omit('customer', '') : text)), value2: pick((r) => (aboutOnePerson(r) ? omit('customer') : text)),
+  value: pick((r, value) => (aboutOnePerson(r, value) ? omit('customer', '') : text)), value2: pick((r, value) => (aboutOnePerson(r, value) ? omit('customer') : text)),
 };
 
 const ACTIONS: ByType<FlowAction> = {

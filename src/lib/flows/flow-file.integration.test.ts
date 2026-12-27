@@ -3,6 +3,10 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PUT as putFlow } from '@/app/api/flows/[id]/route';
+import { POST as postActivate } from '@/app/api/flows/[id]/activate/route';
+import { POST as postDuplicate } from '@/app/api/flows/[id]/duplicate/route';
+import { PUT as putNumber } from '@/app/api/flows/[id]/number/route';
 import { POST as postExport } from '@/app/api/flows/export/route';
 import { POST as postImport } from '@/app/api/flows/import/route';
 import type { AccountContext } from '@/lib/auth/account';
@@ -114,7 +118,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     file.flows[0].steps.push({ key: 'tpl', type: 'send_template', x: 0, y: 0, settings: { template_name: { ref: 'template', name: 'f6_none' }, fallback_rule: { steps: [{ channel: 'sms', template_id: sms, values: {} }] } } });
     const none = await load(file);
     expect(none.body.flows[0].missing.map((m: { field: string }) => m.field)).toEqual(['sms_template_id', 'template_name', 'fallback_rule.steps.0.template_id']);
-    expect(await nodesOf(none.body.flows[0].id)).toEqual({ say: { ...config, sms_template_id: '' }, tpl: { template_name: '', fallback_rule: { steps: [{ channel: 'sms', template_id: '', values: {} }] } } });
+    expect(await nodesOf(none.body.flows[0].id)).toEqual({ say: { ...config, sms_template_id: '', to_fill: { sms_template_id: true } }, tpl: { template_name: '', fallback_rule: { steps: [{ channel: 'sms', template_id: '', values: {} }] }, to_fill: { template_name: true, 'fallback_rule.steps.0.template_id': true } } });
     const mine = await template(b, 'Text of B');
     await template(a, 'Text of A');
     file.flows[0].name = 'F6 sms again';
@@ -128,7 +132,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect(await audits(t.a)).toEqual([]);
     const tag = await named('tags', t.b, 'F6 theirs', by(t.b));
     const out = await load(simple('F6 typed', { mode: 'add', tag_id: tag }, 'set_tag'), t.a.users.agent);
-    expect((await nodesOf(out.body.flows[0].id)).say).toEqual({ mode: 'add', tag_id: '' });
+    expect((await nodesOf(out.body.flows[0].id)).say).toEqual({ mode: 'add', tag_id: '', to_fill: { tag_id: true } });
     // Nor by the name of a thing that is only there.
     expect((await load(simple('F6 named', { mode: 'add', tag_id: { ref: 'tag', name: 'F6 theirs' } }, 'set_tag'), t.a.users.agent)).body.flows[0].missing).toMatchObject([{ reason: 'no_match' }]);
   });
@@ -236,5 +240,145 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     const { body } = await save([id]);
     expect(body.flows[0].channel).toBe('whatsapp');
     expect((await load(body)).status).toBe(201);
+  });
+
+  /** A call of a route of one flow, as the editor or the phone app makes it. */
+  const call = async (route: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>, method: string, path: string, id: string, body: unknown, user: FixtureUser = t.b.users.agent) =>
+    answer(await callRoute(route as never, await signedRequest(user, method, `/api/flows/${id}${path}`, body), { id }));
+  const put = (id: string, body: unknown, user?: FixtureUser) => call(putFlow as never, 'PUT', '', id, body, user);
+  const activate = (id: string, body: object = { status: 'active' }) => call(postActivate as never, 'POST', '/activate', id, body, t.b.users.admin);
+  const toFill = (issues: { code?: string; scope: string; node_key?: string; field?: string }[]) => issues.filter((i) => i.code === 'toFill').map((i) => `${i.node_key ?? i.scope} ${i.field}`);
+
+  it('finds every kind of thing by its name, only while it can still be chosen', async () => {
+    const ids = async (side: TenantFixture, sku: string) => {
+      const [config] = await q("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status) VALUES($1,$2,$3,$3,'x','connected') RETURNING id::text", [side.accountId, side.users.owner.userId, `f6-${side.accountId.slice(0, 13)}`]);
+      const catalog = await named('whatsapp_catalogs', side, String(BigInt(`0x${side.accountId.slice(0, 8)}`) + 1_000_000n), { whatsapp_config_id: config.id }, 'catalog_id');
+      await named('products', side, 'F6 Mug', { catalog_row_id: catalog, retailer_id: sku });
+      await q("INSERT INTO workspace_attributes(account_id,key,value) VALUES($1,'f6_open','v') ON CONFLICT DO NOTHING", [side.accountId]);
+      await named('message_templates', side, 'f6_offer', { ...by(side), body_text: 'T', category: 'Marketing' });
+      return {
+        segment: await named('segments', side, 'F6 Segment', { ...by(side), filter: '{}' }), sequence: await named('sequences', side, 'F6 Sequence', { channel: 'whatsapp' }), conversion: await named('conversion_event_types', side, 'F6 Conversion'),
+        form: await named('whatsapp_forms', side, 'F6 Form', { ...by(side), category: 'OTHER', definition: '{}' }), service: await named('appointment_services', side, 'F6 Service', { mode: 'online', duration_minutes: 30 }),
+        location: await named('appointment_locations', side, 'F6 Location', { timezone: 'UTC' }), product: sku, workspace_field: 'f6_open', template: 'f6_offer',
+      };
+    };
+    const steps = (x: Awaited<ReturnType<typeof ids>>): Step[] => [
+      ['seg', 'condition', { subject: 'segment', subject_key: x.segment }], ['wf', 'condition', { subject: 'workspace_field', subject_key: x.workspace_field }], ['act', 'actions', { actions: [{ type: 'subscribe_sequence', sequence_id: x.sequence }, { type: 'log_conversion', event_type_id: x.conversion }] }],
+      ['form', 'send_form', { form_id: x.form }], ['book', 'book_appointment', { service_ids: [x.service], location_id: x.location }], ['mug', 'send_product', { product_retailer_id: x.product }], ['tpl', 'send_template', { template_name: x.template }],
+    ];
+    const mine = await ids(t.a, 'SKU-A'), theirs = await ids(t.b, 'SKU-B');
+    const file = await save([await flow(t.a, 'F6 kinds', steps(mine))]);
+    expect(file.status).toBe(200);
+    const found = await load(file.body);
+    expect(found.body.flows[0].missing).toEqual([]);
+    expect(await nodesOf(found.body.flows[0].id)).toEqual(Object.fromEntries(steps(theirs).map(([key, , config]) => [key, config])));
+    // Archived, hidden or secret: nothing to choose, so every field is open.
+    for (const table of ['segments', 'conversion_event_types', 'appointment_services', 'appointment_locations', 'message_templates']) await q(`UPDATE ${table} SET archived_at=now() WHERE account_id=$1`, [t.b.accountId]);
+    await q("UPDATE sequences SET status='archived' WHERE account_id=$1", [t.b.accountId]);
+    await q('UPDATE products SET is_hidden=true WHERE account_id=$1', [t.b.accountId]);
+    await q('DELETE FROM whatsapp_forms WHERE account_id=$1', [t.b.accountId]);
+    await q("UPDATE workspace_attributes SET is_secret=true, value=NULL, value_encrypted='x' WHERE account_id=$1 AND key='f6_open'", [t.b.accountId]);
+    file.body.flows[0].name = 'F6 kinds again';
+    const none = await load(file.body);
+    expect(none.body.flows[0].missing.map((m: { field: string; kind: string; reason: string }) => `${m.field} ${m.kind} ${m.reason}`)).toEqual(['subject_key segment no_match', 'subject_key workspace_field no_match', 'actions.0.sequence_id sequence no_match', 'actions.1.event_type_id conversion no_match',
+      'form_id form no_match', 'service_ids service no_match', 'location_id location no_match', 'product_retailer_id product no_match', 'template_name template no_match']);
+    expect(toFill((await activate(none.body.flows[0].id)).body.issues)).toHaveLength(9);
+  });
+
+  it('does not go live before every open field is filled in or confirmed, whatever the editor knows and the switch says', async () => {
+    const file = { ...simple('F6 open', { note: 'N', assign_to: { left_out: 'member' } }, 'handoff'), flows: [{ ...simple('F6 open').flows[0], entry: 'tag', number: { left_out: 'number' }, triggers: [{ type: 'keyword', settings: { keywords: ['x'], match_type: { left_out: 'value' } } }], steps: [
+      { key: 'tag', type: 'set_tag', x: 0, y: 0, settings: { mode: 'add', tag_id: { ref: 'tag', name: 'F6 none' }, next_node_key: 'who' } }, { key: 'who', type: 'handoff', x: 0, y: 0, settings: { note: 'N', assign_to: { left_out: 'member' } } }] }] };
+    const id = (await load(file)).body.flows[0].id as string;
+    vi.stubEnv('FLOW_FILES_ENABLED', '');
+    const all = ['trigger trigger_config.match_type', 'flow number', 'tag tag_id', 'who assign_to'];
+    const refused = await activate(id);
+    expect([refused.status, toFill(refused.body.issues)]).toEqual([422, all]);
+    // An editor that knows nothing of the marks: it sends its own idea of the whole draft.
+    const nodes = (tag_id = '', who: object = {}) => [{ node_key: 'tag', node_type: 'set_tag', config: { mode: 'add', tag_id, next_node_key: 'who' } }, { node_key: 'who', node_type: 'handoff', config: { note: 'N', ...who } }];
+    const old = { trigger_type: 'keyword', trigger_config: { keywords: ['x', 'y'] }, extra_triggers: [], fallback_policy: { on_unknown_reply: 'ignore' }, entry_node_id: 'tag' };
+    expect((await put(id, { ...old, nodes: nodes() })).status).toBe(200);
+    expect(toFill((await activate(id)).body.issues)).toEqual(all);
+    // Nor may it test the draft with a number, which runs it.
+    const tested = await put(id, { ...old, nodes: nodes(), test_numbers: ['919999999999'] });
+    expect([tested.status, toFill(tested.body.issues)]).toEqual([422, all]);
+    // Duplicated, copied to the other channel and saved to a file, it is still open.
+    const copies = [await call(postDuplicate as never, 'POST', '/duplicate', id, {}), await call(postDuplicate as never, 'POST', '/duplicate', id, { channel_scope: 'instagram' })];
+    expect(copies.map((c) => c.status)).toEqual([201, 201]);
+    expect(toFill((await activate(copies[0].body.flow.id)).body.issues)).toEqual(all);
+    expect((await q('SELECT trigger_config FROM flows WHERE id=$1', [copies[1].body.flow.id]))[0].trigger_config.to_fill).toEqual({ match_type: true });
+    expect((await nodesOf(copies[1].body.flow.id)).who.to_fill).toEqual({ assign_to: true });
+    vi.stubEnv('FLOW_FILES_ENABLED', 'true');
+    const again = await load((await save([id], t.b.users.admin)).body, t.a.users.agent);
+    expect(again.body.flows[0].missing.map((m: { field: string }) => m.field).sort()).toEqual(['assign_to', 'match_type', 'number', 'tag_id']);
+
+    // A tag is chosen, the member may stay empty, the match type is chosen, and every number may start it.
+    const tag = await named('tags', t.b, 'F6 chosen', by(t.b));
+    const saved = await put(id, { ...old, trigger_config: { keywords: ['x'], match_type: 'word' }, nodes: nodes(tag, { to_fill: { assign_to: false } }) });
+    expect(saved.status).toBe(200);
+    expect(await nodesOf(id)).toEqual({ tag: nodes(tag)[0].config, who: { note: 'N' } });
+    expect(toFill((await activate(id)).body.issues)).toEqual(['flow number']);
+    expect((await call(putNumber as never, 'PUT', '/number', id, { whatsapp_config_id: null })).status).toBe(200);
+    // The open editor still has the old marks and saves again.
+    expect((await put(id, { fallback_policy: { on_unknown_reply: 'ignore', to_fill: { number: true } }, nodes: nodes(tag, { to_fill: { assign_to: false } }) })).status).toBe(200);
+    const live = await activate(id);
+    expect([live.status, live.body.issues]).toEqual([200, undefined]);
+    const [version] = await q('SELECT v.*, f.fallback_policy AS draft FROM flow_versions v JOIN flows f ON f.id=v.flow_id WHERE v.flow_id=$1', [id]);
+    expect(JSON.stringify(version)).not.toContain('to_fill');
+    expect(version.fallback_policy).toEqual({ on_unknown_reply: 'ignore' });
+  });
+
+  it("lets an agent save beside an admin's step with a secret value, and keeps its open field", async () => {
+    await q("INSERT INTO workspace_attributes(account_id,key,value_encrypted,is_secret) VALUES($1,'f6_key','x',true) ON CONFLICT DO NOTHING", [t.b.accountId]);
+    const config = { method: 'GET', url: 'https://api.example/x', headers: [{ key: 'Authorization', value: 'Bearer {{workspace.f6_key}}' }], body: '', fallback_next: '' };
+    const id = (await load(simple('F6 api', { ...config, headers: [{ key: 'Authorization', value: { left_out: 'value' } }], body: { left_out: 'value' } }, 'api_request'), t.b.users.admin)).body.flows[0].id as string;
+    const nodes = (more: object = {}) => [{ node_key: 'say', node_type: 'api_request', config: { ...config, ...more } }];
+    expect((await put(id, { nodes: nodes() })).status).toBe(403);
+    expect((await put(id, { nodes: nodes() }, t.b.users.admin)).status).toBe(200);
+    expect((await put(id, { nodes: nodes() })).status).toBe(200);
+    expect((await nodesOf(id)).say).toEqual({ ...config, to_fill: { body: true } });
+    expect((await put(id, { nodes: nodes({ method: 'POST' }) })).status).toBe(403);
+  });
+
+  it('links a flow only to the one it started, not to another with its name', async () => {
+    const outside = await flow(t.a, 'F6 same', [['e', 'end', {}]]), inside = await flow(t.a, 'F6 same', [['e', 'end', {}]]);
+    const first = await flow(t.a, 'F6 starts', [['out', 'connect_flow', { flow_id: outside }], ['in', 'connect_flow', { flow_id: inside }]]);
+    const out = await load((await save([first, inside])).body);
+    expect(out.body.flows[0].missing).toMatchObject([{ step: 'out', field: 'flow_id', kind: 'flow', name: 'F6 same', reason: 'no_match' }]);
+    expect(await nodesOf(out.body.flows[0].id)).toEqual({ out: { flow_id: '', to_fill: { flow_id: true } }, in: { flow_id: out.body.flows[1].id } });
+  });
+
+  it('keeps the order of the steps, and loads names and notes that were made to break it', async () => {
+    const steps = ['z', 'a', 'm', 'b'].map((key) => ({ key, type: 'end', x: 0, y: 0, settings: {} }));
+    const file = { ...simple(), flows: [{ ...simple(`F6 ${'x'.repeat(196)}\u{1f600}`).flows[0], steps: [...steps, { key: 't', type: 'send_message', x: 0, y: 0, settings: { text: '{{custom:a%00b}}' } }], notes: [{ text: `${'x'.repeat(999)}\u{1f600}`, x: 0, y: 0 }] }] };
+    const out = await load(file);
+    expect(out.status).toBe(201);
+    expect((await q('SELECT node_key FROM flow_nodes WHERE flow_id=$1 ORDER BY created_at', [out.body.flows[0].id])).map((n) => n.node_key)).toEqual(['z', 'a', 'm', 'b', 't']);
+  });
+
+  it('never has half of a save in the file', async () => {
+    const id = await flow(t.a, 'F6 old', [['say', 'send_message', { text: 'old' }]]);
+    const client = await fixtureOwnerPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("UPDATE flows SET name='F6 new' WHERE id=$1", [id]);
+      const file = save([id]);
+      expect(await Promise.race([file.then(() => 'answered'), new Promise((done) => setTimeout(() => done('waits'), 1500))])).toBe('waits');
+      await client.query(`UPDATE flow_nodes SET config='{"text":"new"}' WHERE flow_id=$1`, [id]);
+      await client.query('COMMIT');
+      expect((await file).body.flows[0]).toMatchObject({ name: 'F6 new', steps: [{ settings: { text: 'new' } }] });
+    } finally { client.release(); }
+  });
+
+  it('loads a website chat flow only with the switches and a plan that has it', async () => {
+    const file = (name: string) => ({ ...simple(name), flows: [{ ...simple(name).flows[0], channel: 'webchat' }] });
+    const plan = (on: boolean) => q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,$2,'{}','flows as a file','ops@bodhinox.test') ON CONFLICT(account_id) DO UPDATE SET features=EXCLUDED.features`, [t.b.accountId, JSON.stringify({ web_chat: on })]);
+    vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+    try {
+      await plan(false);
+      expect(await load(file('F6 web'))).toMatchObject({ status: 409, body: { code: 'channel_not_available', channel: 'webchat' } });
+      expect(await flowsOf(t.b)).toEqual([]);
+      await plan(true);
+      expect(await load(file('F6 web'))).toMatchObject({ status: 201, body: { flows: [{ channel: 'webchat' }] } });
+    } finally { await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [t.b.accountId]); }
   });
 });

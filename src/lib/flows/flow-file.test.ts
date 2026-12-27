@@ -3,11 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defaultConfigFor } from '@/components/flows/flow-editor-state';
-import { buildFlowFile, checkJson, FlowFileError, isFileStep, isFileTrigger, readFlowFile, type FileFlowSource, type LoadedFlow } from './flow-file';
+import { buildFlowFile, checkJson, FlowFileError, flowFileText, isFileStep, isFileTrigger, readFlowFile, type FileFlowSource, type LoadedFlow } from './flow-file';
 import { FILE_ACTION_TYPES, REF_KINDS, STEP_FIELDS, TRIGGER_FIELDS, type RefKind } from './flow-file-refs';
 import { IMPLEMENTED_NODE_TYPES } from './node-registry';
 import { flowTemplateChannels, listFlowTemplates } from './templates';
+import { openToFill, withToFill } from './to-fill';
 import { FLOW_ACTION_TYPES, FLOW_TRIGGER_TYPES, type FlowNodeConfig, type FlowNodeType, type FlowTriggerConfig, type FlowTriggerType, type NodeTiming } from './types';
+import { validateFlowForActivation } from './validate';
 
 /** The thing of a kind in the workspace that saves (`a`) and in the one that loads (`b`). */
 const id = (kind: RefKind, side: 'a' | 'b' = 'a') => (kind === 'template' || kind === 'workspace_field' ? `my_${kind}` : kind === 'product' ? `SKU-${side}`
@@ -111,7 +113,7 @@ const codeOf = (run: () => unknown) => { try { run(); } catch (e) { if (e instan
 beforeEach(() => {
   for (const name of ['FLOW_EXTRA_STEPS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SMS_ENABLED', 'SEND_FALLBACK_ENABLED', 'GOOGLE_SHEETS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'INSTAGRAM_ENABLED', 'IG_SHARE_TRIGGER_ENABLED', 'INSTAGRAM_SHARE_TO_STORY_ENABLED'])
     vi.stubEnv(name, 'true');
-  for (const [name, value] of Object.entries({ APP_URL: 'https://app.example.test', S3_ENDPOINT: 'https://store.example', INSTAGRAM_APP_ID: '1', INSTAGRAM_APP_SECRET: 'x', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'x', GOOGLE_SHEETS_CLIENT_ID: 'x', GOOGLE_SHEETS_CLIENT_SECRET: 'x' }))
+  for (const [name, value] of Object.entries({ APP_URL: 'https://app.example.test', CHAT_LINK_BASE_URL: 'https://go.example', S3_ENDPOINT: 'https://store.example', INSTAGRAM_APP_ID: '1', INSTAGRAM_APP_SECRET: 'x', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'x', GOOGLE_SHEETS_CLIENT_ID: 'x', GOOGLE_SHEETS_CLIENT_SECRET: 'x' }))
     vi.stubEnv(name, value);
 });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -194,6 +196,12 @@ describe('[SEC-02] what is never in a file', () => {
     ['https://graph.example/v20.0/109876543210987/messages', 'https://graph.example/v20.0'],
     [`https://api.example/things/${SECRET}/x`, 'https://api.example/things'],
     ['https://api.example/send-order-message-v2/{{vars.id}}', 'https://api.example/send-order-message-v2/{{vars.id}}'],
+    // The key of a web hook is its path, also when it is short, in pieces or of letters only.
+    ['https://hooks.zapier.com/hooks/catch/1234567/b3xyz12/', 'https://hooks.zapier.com/hooks'], ['https://hooks.zapier.com/x/12345678/abcdefg/', 'https://hooks.zapier.com/x'],
+    ['https://n8n.example/webhook/abcdefghij', 'https://n8n.example/webhook'], ['https://n8n.example/webhook/', 'https://n8n.example/webhook/'],
+    ['https://api.example/x/a1b2-c3d4-e5f6-g7h8', 'https://api.example/x'], ['https://api.example/x/1234-5678/y', 'https://api.example/x'], ['https://api.example/v20.0/v2/order-list-v3', 'https://api.example/v20.0/v2/order-list-v3'],
+    // Only what is replaced when the step runs is a placeholder, with or without spaces.
+    [`https://api.example/x/{{custom.${SECRET}}}`, 'https://api.example/x'], ['https://api.example/x/{{k8secretABCdefghij}}', 'https://api.example/x'], ['https://api.example/x/{{ vars.id/items', 'https://api.example/x'], ['https://{{keyinthehost}}.example/x', ''],
     ['https://user:pa/ss@api.example/x', ''], ['ftp://api.example', ''], ['https://app.example.test/api/media/object?bucket=flow-media&key=account-x', ''],
   ])('takes a key out of the path of an API step: %s', (url, kept) => {
     const out = through('api_request', { method: 'GET', url });
@@ -201,7 +209,13 @@ describe('[SEC-02] what is never in a file', () => {
     expect(out.missing.length).toBe(kept === url ? 0 : 1);
   });
 
+  it('keeps a placeholder that is written with spaces', () => {
+    const out = through('api_request', { method: 'GET', url: 'https://{{ workspace.host }}/orders/{{ vars.id }}/items' });
+    expect(out).toMatchObject({ config: { url: 'https://{{workspace.host}}/orders/{{vars.id}}/items' }, missing: [] });
+  });
+
   it.each([
+    ['https://app.example.test/my-booking/tok', 'address'], ['https://APP.example.test./book/shop-of-a', 'address'], ['http://app.example.test', 'address'], ['https://go.example/c/abc', 'address'],
     [`/api/media/object?bucket=flow-media&key=account-${SECRET}%2Fa.png`, 'file'], ['https://app.example.test/api/media/object?key=x', 'file'], ['https://older.example/api/media/object?key=x', 'file'],
     ['https://bucket.store.example/a.png', 'file'], ['http://shop.example/a.png', 'address'], ['https://user:pw@shop.example/a.png', 'address'], ['https://shop.example/a.png?X-Amz-Signature=abc', 'address'], ['javascript:alert(1)', 'address'],
   ])('leaves out the address %s', (media_url, kind) => {
@@ -214,6 +228,35 @@ describe('[SEC-02] what is never in a file', () => {
     const out = through('send_message', { text: `See https://app.example.test/api/media/object?key=1 and ${SECRET.slice(0, 20)}${SECRET}${SECRET.slice(20)} https://shop.example/x` });
     expect(out.text).not.toMatch(/9f8e7d6c|api\/media/);
     expect(out).toMatchObject({ config: { text: 'See  and  https://shop.example/x' }, missing: [{ field: 'text', kind: 'file' }] });
+  });
+
+  it("takes this app's own pages out of a text, with and without https", () => {
+    const text = 'Book: https://app.example.test/book/shop-of-a or App.example.test/join/tok, https://go.example/c/abc. Or https://myapp.example.test/x, app.example.test.shop.example, me@app.example.test';
+    const out = through('send_message', { text });
+    expect(out).toMatchObject({ config: { text: 'Book:  or   Or https://myapp.example.test/x, app.example.test.shop.example, me@app.example.test' }, missing: [{ field: 'text', kind: 'address' }] });
+  });
+
+  it("leaves a customer's name, phone and e-mail out of a condition, and keeps what is about many", () => {
+    const kept = (subject_key: string, operator: string | undefined, value: string, subject = 'contact_field', value2?: string) => { const out = through('condition', { subject, subject_key, operator, value, value2 }); return out.missing.length ? out.missing.map((m) => `${m.field} ${m.kind}`).join() : out.config?.value; };
+    for (const [key, value] of [['phone', '+919876543210'], ['name', 'One Customer'], ['email', 'one@customer.example']]) for (const operator of ['equals', 'not_equals', undefined]) expect(kept(key, operator, value)).toBe('value customer');
+    expect([kept('email', 'contains', 'one@customer.example'), kept('phone', 'contains', '98765 43210'), kept('phone', 'between', '9', 'contact_field', '9876543210')]).toEqual(['value customer', 'value customer', 'value2 customer']);
+    expect([kept('email', 'contains', '@gmail.com'), kept('phone', 'contains', '+91'), kept('name', 'equals', '{{vars.name}}'), kept('company', 'equals', 'Acme'), kept('x', 'equals', '9876543210', 'var')]).toEqual(['@gmail.com', '+91', '{{vars.name}}', 'Acme', '9876543210']);
+  });
+
+  it('refuses a file that would still hold an id, and names the flow', () => {
+    const flows = (text: string) => ({ format: 'f', version: 1, flows: [{ a: 'fine' }, { text }] });
+    expect(JSON.parse(flowFileText(flows('fine'), ['One', 'Two']))).toEqual(flows('fine'));
+    expect(() => flowFileText(flows(SECRET), ['One', 'Two'])).toThrow(expect.objectContaining({ code: 'cannot_be_saved', status: 409, detail: { flow: 'Two' } }));
+  });
+
+  it('says that a flow a step starts is not in the file', () => {
+    const start = (flow_id: string) => [node('it', 'connect_flow', { flow_id })];
+    const other = id('flow'), inside = id('flow', 'b');
+    const file = JSON.parse(JSON.stringify(buildFlowFile([flow({ id: inside, nodes: start(other) }), flow({ id: MEMBER, nodes: start(inside) })], () => 'Same name')));
+    expect(file.flows.map((f: { steps: { settings: object }[] }) => f.steps[0].settings)).toEqual([{ flow_id: { ref: 'flow', name: 'Same name', outside: true } }, { flow_id: { ref: 'flow', name: 'Same name' } }]);
+    const asked: unknown[] = [];
+    readFlowFile(file, (_, name, __, outside) => { asked.push([name, outside]); return { reason: 'no_match' }; });
+    expect(asked).toEqual([['Same name', true], ['Same name', false]]);
   });
 
   it('gives a step or button whose key is an id a new one, the same everywhere', () => {
@@ -231,7 +274,8 @@ describe('[SEC-02] what is never in a file', () => {
 
 describe('[SEC-03] what is not taken from a file', () => {
   const file = (settings: object, type = 'send_message') => ({ format: 'bodhinox-flows', version: 1, flows: [{ name: 'F', channel: 'whatsapp', triggers: [{ type: 'manual', settings: {} }], entry: 'a', steps: [{ key: 'a', type, x: 1, y: 2, settings }], settings: {}, notes: [] }] });
-  const taken = (settings: object, type: string) => { const out = load(file(settings, type)); return { config: out.nodes[0].config, missing: out.missing.map((m) => `${m.field} ${m.kind} ${m.reason}`) }; };
+  /** The config without its marks, which are exactly the fields in `missing`. */
+  const taken = (settings: object, type: string) => { const out = load(file(settings, type)); expect(openToFill(out.nodes[0].config)).toEqual([...new Set(out.missing.map((m) => m.field))]); return { config: withToFill(out.nodes[0].config, {}), missing: out.missing.map((m) => `${m.field} ${m.kind} ${m.reason}`) }; };
 
   it('ids, values, members, own files and unknown fields typed in by hand', () => {
     expect(taken({ mode: 'add', tag_id: SECRET, evil: 1 }, 'set_tag')).toEqual({ config: { mode: 'add', tag_id: '' }, missing: ['tag_id tag left_out'] });
@@ -244,6 +288,32 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(taken({ media_type: 'image', media_url: { left_out: 'file', kept: '/api/media/object?key=x' } }, 'send_media')).toEqual({ config: { media_type: 'image', media_url: '' }, missing: ['media_url file left_out'] });
     expect(taken({ text: ['no text'], next_node_key: 'not there' }, 'send_message')).toEqual({ config: { next_node_key: '' }, missing: [] });
     expect(load({ ...file({}), flows: [{ ...file({}).flows[0], id: SECRET, status: 'active', test_numbers: ['919999999999'], user_id: SECRET }] })).not.toHaveProperty('status');
+  });
+
+  it('an id that is put together from pieces', () => {
+    const [head, tail] = [SECRET.slice(0, 24), SECRET.slice(28)], middle = SECRET.slice(24, 28);
+    for (const piece of [`{{custom:nope|${middle}}}`, `{{custom:no{{custom:nope}}pe|${middle}}}`, `{{cus${MEMBER}tom:nope|${middle}}}`, `{{custom:{{custom:nope|n}}ope|${middle}}}`, `{{cus${MEMBER}tom:no${MEMBER}pe|${middle}}}`])
+      for (const text of [`a {{custom.${head}${piece}${tail}}} b`, `${head}${piece}${tail}`]) expect(JSON.stringify(taken({ text }, 'send_message').config), text).not.toMatch(/9f8e7d6c-?1111-?4222-?8333-?444455556666|\{\{custom\.[0-9a-f]/);
+    // Beside a field that is found, only that one's id is in the text.
+    const found = `{{custom:${encodeURIComponent(nameOf('field', id('field'))!)}|x}}`;
+    expect(taken({ text: `{{custom:nope|A}} ${found} ${SECRET} ${found}` }, 'send_message').config).toEqual({ text: `A {{custom.${id('field', 'b')}|x}}  {{custom.${id('field', 'b')}|x}}` });
+  });
+
+  it('characters PostgreSQL refuses, also behind a code or at a cut', () => {
+    const names: string[] = [];
+    readFlowFile(file({ text: '{{custom:a%00b|x}} {{custom:a%ED%A0%80b}}' }), (_, name) => { names.push(name); return { reason: 'no_match' }; });
+    expect(names.join()).not.toMatch(/a/);
+    const smile = '\u{1f600}', at = (n: number) => `${'x'.repeat(n - 1)}${smile}`, half = /[\ud800-\udbff](?![\udc00-\udfff])/;
+    const f = file({ text: `{{custom:${encodeURIComponent(at(200))}}}` });
+    const out = load({ ...f, flows: [{ ...f.flows[0], name: at(200), description: at(2000), notes: [{ text: at(1000), x: 0, y: 0 }] }] });
+    expect([out.name.length, out.description?.length, out.notes[0].text.length, out.missing[0].name?.length]).toEqual([199, 1999, 999, 199]);
+    for (const text of [out.name, out.description!, out.notes[0].text, out.missing[0].name!]) expect(text).not.toMatch(half);
+  });
+
+  it('further triggers that are too big for the editor to save', () => {
+    const f = file({}, 'end'), more = (n: number) => ({ ...f, flows: [{ ...f.flows[0], triggers: [{ type: 'ig_ref', settings: {} }, { type: 'ig_ref', settings: { refs: ['x'.repeat(n)] } }] }] });
+    expect(load(more(65_000)).triggers).toHaveLength(2);
+    expect(codeOf(() => load(more(66_000)))).toBe('invalid_file');
   });
 
   it('a file that is not ours, too big, or has a step, trigger or setting that is unknown or switched off', () => {
@@ -280,7 +350,7 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(Date.now() - started).toBeLessThan(15_000);
     expect(load(file({ text: nested })).nodes[0].config.text).toBe('');
     expect(load(file({ text: long('{{custom:a}} ') })).missing).toHaveLength(1000);
-    expect(taken({ text: 'see app.example.test/api/media/object?key=1' }, 'send_message').config).toEqual({ text: 'see app.example.test' });
+    expect(taken({ text: 'see app.example.test/api/media/object?key=1' }, 'send_message').config).toEqual({ text: 'see ' });
   });
 
   it('very deep JSON, reserved names and control characters', () => {
@@ -288,5 +358,85 @@ describe('[SEC-03] what is not taken from a file', () => {
     for (const bad of [deep, { ...file({}), x: deep }, JSON.parse('{"a":{"__proto__":{"admin":true}}}'), { constructor: 1 }, { a: ['\u0000'] }, { a: '\ud800' }, { 'a\u0001': 1 }]) expect(codeOf(() => checkJson(bad))).toBe('invalid_file');
     expect(codeOf(() => checkJson(file({ text: 'नमस्ते 👩‍👩‍👧\n\t' })))).toBe('fine');
     expect(({} as { admin?: boolean }).admin).toBeUndefined();
+  });
+});
+
+describe('[SEC-03][DUR-01] what a file could not bring over is never silently empty when the flow goes live', () => {
+  /** The same config as somebody in the first workspace would have it, with every field in use. */
+  const full = (type: string, config: object): object => ({ ...config, ...({ assign_agent: { agent_id: MEMBER }, handoff: { assign_to: MEMBER }, google_sheets: { spreadsheet_id: 'sheet' }, ad_click: { ad_ids: ['1202'] }, conversation_assigned: { agent_id: MEMBER },
+    ig_comment: { media_ids: ['179'], next_after: '2026-12-01T00:00:00Z', caption_code: 'bxab12' }, ig_shared_post: { media_ids: ['179'] }, ig_story_reply: { story_ids: ['179'] },
+    api_request: { url: 'https://api.example/hooks/abcdef', params: [{ key: 'page', value: '1' }], headers: [{ key: 'Authorization', value: 'k' }], body: '{"a":1}' },
+    condition: { subject: 'contact_field', subject_key: 'phone', operator: 'equals', value: '+919876543210' } } as Record<string, object>)[type], ...(type.startsWith('ig_') && Object.hasOwn(TRIGGER_FIELDS, type) || type === 'default_reply' ? { instagram_account_id: MEMBER } : {}) });
+  /** Worked out again by the app, or a copy of something else that is looked up. */
+  const AGAIN = /^(template|resolved_media_id|code_after)$/;
+  const leaves = (value: unknown, path = ''): [string, unknown][] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => leaves(item, path ? `${path}.${key}` : key)) : [[path, value]]);
+  const at = (config: unknown, path: string) => path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], config);
+  const nothing = () => ({ reason: 'no_match' as const });
+  /** Every value of `source` that is not in `loaded` has a mark on it, or on a list or object around it. */
+  const silent = (source: object, loaded: object) => { const open = openToFill(loaded); return leaves(source).filter(([path, value]) => value !== undefined && value !== '' && !AGAIN.test(path) && at(loaded, path) !== value && !open.some((mark) => path === mark || path.startsWith(`${mark}.`))).map(([path]) => path); };
+  const refused = (out: LoadedFlow) => validateFlowForActivation({ name: out.name, trigger_type: out.triggers[0].trigger_type, trigger_config: out.triggers[0].config, extra_triggers: out.triggers.slice(1).map((t) => t), entry_node_id: out.entry, fallback_policy: out.settings, channel_scope: out.channel },
+    out.nodes).filter((i) => i.code === 'toFill' && i.severity === 'error').map((i) => (i.scope === 'node' ? `${i.node_key} ${i.field}` : i.field));
+  const loadWith = (source: FileFlowSource, names: typeof nameOf, lookup: Parameters<typeof readFlowFile>[1]) => { const file = JSON.parse(JSON.stringify(buildFlowFile([source], names))); checkJson(file); return clean(readFlowFile(file, lookup)[0]); };
+
+  // In the workspace that saves the thing is gone (no name), or in the one that loads (no match).
+  const cases = [['gone before saving', () => undefined], ['not found when loading', nameOf]] as const;
+  it.each(IMPLEMENTED_NODE_TYPES)('step %s', (type) => {
+    for (const [why, names] of cases) {
+      const config = full(type, STEPS[type]), out = loadWith(step(type, config), names, nothing);
+      expect(silent(config, out.nodes[0].config), why).toEqual([]);
+      expect(refused(out), why).toEqual([...new Set(out.missing.map((m) => `it ${m.field}`))]);
+      expect(out.missing.every((m) => m.reason === 'left_out' || why === cases[1][0])).toBe(true);
+    }
+    // With everything found, only what never is in a file is left to do.
+    const all = loadWith(step(type, STEPS[type]), nameOf, find);
+    expect([refused(all), Object.hasOwn(all.nodes[0].config, 'to_fill')]).toEqual([[], false]);
+  });
+
+  it.each(FLOW_TRIGGER_TYPES)('trigger %s, first and further', (type) => {
+    for (const [why, names] of cases) {
+      const config = full(type, TRIGGERS[type]);
+      const out = loadWith(flow({ channel_scope: 'instagram', trigger_type: type, trigger_config: config, extra_triggers: [{ trigger_type: type, config: { ...config, other: 1 } }] }), names, nothing);
+      for (const [i, trigger] of out.triggers.entries()) expect(silent(config, trigger.config), `${why} ${i}`).toEqual([]);
+      const fields = [...new Set(out.missing.map((m) => m.field))];
+      expect(refused(out), why).toEqual([...fields.map((field) => `trigger_config.${field}`), ...fields.map((field) => `extra_triggers.0.config.${field}`)]);
+    }
+    expect(refused(loadWith(flow({ trigger_type: type, trigger_config: TRIGGERS[type] }), nameOf, find))).toEqual([]);
+  });
+
+  it('the restrictions that would open a trigger to everybody', () => {
+    const open = (trigger_type: string, trigger_config: object) => loadWith(flow({ trigger_type, trigger_config }), nameOf, nothing).triggers[0].config;
+    expect(open('schedule', { schedule: '0 9 * * *', timezone: 'UTC', audience: { type: 'all', excludeTagIds: [id('tag')] } })).toMatchObject({ audience: { type: 'all', excludeTagIds: [] }, to_fill: { 'audience.excludeTagIds': true } });
+    expect(open('ad_click', { ad_ids: ['1202'] })).toEqual({ to_fill: { ad_ids: true } });
+    expect(open('form_submitted', { form_id: id('form') })).toEqual({ to_fill: { form_id: true } });
+    expect(open('deal_stage_changed', { pipeline_id: id('pipeline'), to_stage_id: id('stage') })).toEqual({ to_fill: { pipeline_id: true, to_stage_id: true } });
+    // A choice this version does not know, for example in a file of a newer one.
+    expect(open('ig_comment', { post_scope: 'someday' })).toEqual({ to_fill: { post_scope: true } });
+    expect(load({ format: 'bodhinox-flows', version: 1, flows: [{ name: 'F', channel: 'instagram', triggers: [{ type: 'ig_comment', settings: { post_scope: 'someday' } }], steps: [], settings: { entry_limit: 'sometimes' } }] }))
+      .toMatchObject({ triggers: [{ config: { to_fill: { post_scope: true } } }], settings: { to_fill: { entry_limit: true } } });
+  });
+
+  it("the flow's number and its own settings", () => {
+    const out = loadWith(flow({ whatsapp_config_id: MEMBER, fallback_policy: { on_unknown_reply: 'reprompt', fallback_message: { text: 'T', media_type: 'image', media_url: '/api/media/object?key=x' } } }), nameOf, find);
+    expect(out.settings).toEqual({ on_unknown_reply: 'reprompt', fallback_message: { text: 'T', media_type: 'image', media_url: '' }, to_fill: { number: true, 'fallback_message.media_url': true } });
+    expect(refused(out)).toEqual(['number', 'fallback_policy.fallback_message.media_url']);
+    // Notes are only named: nothing runs with them.
+    expect(loadWith(flow({ canvas_notes: [{ id: 'n', text: SECRET, x: 1, y: 2 }] }), nameOf, find)).toMatchObject({ settings: {}, missing: [{ field: 'notes.0.text' }] });
+  });
+
+  it('stays through being saved to a file and loaded again, for every step and trigger', () => {
+    const again = (out: LoadedFlow): FileFlowSource => flow({ channel_scope: out.channel, trigger_type: out.triggers[0].trigger_type, trigger_config: out.triggers[0].config, fallback_policy: out.settings, entry_node_id: out.entry, nodes: out.nodes.map((n) => node(n.node_key, n.node_type, n.config)) });
+    const sorted = (config: object) => openToFill(config).sort();
+    for (const type of IMPLEMENTED_NODE_TYPES) {
+      const once = loadWith(step(type, full(type, STEPS[type])), nameOf, nothing), twice = loadWith(again(once), () => undefined, nothing);
+      expect(sorted(twice.nodes[0].config), type).toEqual(sorted(once.nodes[0].config));
+      expect(withToFill(twice.nodes[0].config, {}), type).toEqual(withToFill(once.nodes[0].config, {}));
+    }
+    for (const type of FLOW_TRIGGER_TYPES) {
+      const once = loadWith(flow({ whatsapp_config_id: MEMBER, trigger_type: type, trigger_config: full(type, TRIGGERS[type]) }), nameOf, nothing), twice = loadWith(again(once), () => undefined, nothing);
+      expect([sorted(twice.triggers[0].config), withToFill(twice.triggers[0].config, {})], type).toEqual([sorted(once.triggers[0].config), withToFill(once.triggers[0].config, {})]);
+      expect(twice.settings).toEqual(once.settings);
+    }
+    // Also when an older editor took the object around it away.
+    expect(loadWith(flow({ trigger_type: 'schedule', trigger_config: { schedule: '0 9 * * *', to_fill: { 'audience.excludeTagIds': true } } }), nameOf, nothing).triggers[0].config).toMatchObject({ to_fill: { 'audience.excludeTagIds': true } });
   });
 });

@@ -11,6 +11,9 @@
 //   a custom field in a text   {{custom:<encoded name>}} instead of {{custom.<id>}}.
 // Whatever still looks like one of our ids, or is an address of our own storage, is taken out of every text.
 //
+// Every line in `missing` that a flow would run without also becomes a mark in the loaded config (to-fill.ts): the flow cannot go live before a
+// member fills it in or says that it may stay empty. A draft that still has marks is saved with them.
+//
 // A loaded flow is always a new draft: no test numbers, no number, no version, no run. The file's content is never logged.
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -35,6 +38,7 @@ import { validEntryLimit } from './fallback';
 import { LEFT_OUT_KINDS, NOTE_FIELDS, REF_KINDS, SETTINGS_FIELDS, STEP_FIELDS, TIMING_FIELDS, TRIGGER_FIELDS, type LeftOutKind, type RefKind, type Spec } from './flow-file-refs';
 import { effectiveTriggers } from './flow-triggers';
 import { isImplementedNodeType } from './node-registry';
+import { openToFill, withToFill } from './to-fill';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, type FlowTriggerType } from './types';
 import { smsTemplatesFor } from './versions';
 
@@ -44,8 +48,8 @@ export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200,
 
 export type FlowFileErrorCode = 'invalid_request' | 'flow_not_found' | 'too_many_flows' | 'too_many_steps' | 'file_too_large' | 'invalid_file' | 'wrong_format'
   | 'unsupported_version' | 'unknown_step' | 'unknown_trigger' | 'step_not_enabled' | 'trigger_not_enabled' | 'setting_not_enabled' | 'channel_not_available'
-  | 'secret_needs_admin' | 'already_loaded';
-const STATUS: Partial<Record<FlowFileErrorCode, number>> = { flow_not_found: 404, file_too_large: 413, channel_not_available: 409, already_loaded: 409, secret_needs_admin: 403 };
+  | 'secret_needs_admin' | 'already_loaded' | 'cannot_be_saved';
+const STATUS: Partial<Record<FlowFileErrorCode, number>> = { flow_not_found: 404, file_too_large: 413, channel_not_available: 409, already_loaded: 409, cannot_be_saved: 409, secret_needs_admin: 403 };
 
 /** `detail`: what the screen needs to say it, never content of a flow besides its name. */
 export class FlowFileError extends Error {
@@ -62,7 +66,7 @@ export interface MissingItem {
   trigger: string | null;
   step: string | null;
   step_type: string | null;
-  /** Path in the step's or trigger's settings, for example `headers.0.value`. */
+  /** Path in the step's or trigger's settings, for example `headers.0.value`: the key of its mark. For an entry of a list of things, the list. */
   field: string;
   kind: RefKind | LeftOutKind;
   /** The name in the file of a thing that was looked up; null when it was left out. */
@@ -83,25 +87,37 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 /** Characters PostgreSQL's JSON refuses, or no text needs. */
 const badCharacters = (value: string) => CONTROL.test(value) || LONE_SURROGATE.test(value);
+/** At most `max` characters, without half an emoji at the end. */
+const cut = (value: string, max: number) => plain(value.slice(0, max));
 const plain = (value: string) => (badCharacters(value) ? value.replace(new RegExp(CONTROL, 'g'), '').replace(new RegExp(LONE_SURROGATE, 'g'), '') : value);
 
-/** Whether an address leads to a file or route of this app or to its storage. */
-function ownAddress(value: string): boolean {
-  if (/\/api\/media\//i.test(value)) return true;
+const hostOf = (address: string | undefined) => { try { return address ? new URL(address).host : ''; } catch { return ''; } };
+/** The app's address and its short one for links: every page there is this workspace's or this app's (a booking page, an invitation, a file). */
+const ownHosts = () => [process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL, process.env.CHAT_LINK_BASE_URL].map(hostOf).filter(Boolean);
+/** What an address of a file, page or route of this app or its storage leaves out; null for any other. */
+function ownAddress(value: string): LeftOutKind | null {
+  if (/\/api\/media\//i.test(value)) return 'file';
   try {
-    const app = new URL(appOrigin());
-    const url = new URL(value.replaceAll('\\', '/'), app);
-    if (url.host === app.host && /^\/api(\/|$)/i.test(url.pathname)) return true;
-    const store = process.env.S3_ENDPOINT ? new URL(process.env.S3_ENDPOINT).host : '';
-    return !!store && (url.host === store || url.host.endsWith(`.${store}`));
-  } catch { return false; }
+    const url = new URL(value.replaceAll('\\', '/'), appOrigin()), host = url.host.replace(/\.(?=:|$)/, '');
+    if (ownHosts().includes(host)) return /^\/api(\/|$)/i.test(url.pathname) ? 'file' : 'address';
+    const store = hostOf(process.env.S3_ENDPOINT);
+    return store && (host === store || host.endsWith(`.${store}`)) ? 'file' : null;
+  } catch { return null; }
 }
 
 const ADDRESS_IN_TEXT = /https?:\/\/[^\s"'<>]+|\/api\/media\/[^\s"'<>]*|(?<![\w./:-])\/api\/[^\s"'<>]+/gi;
+let bare = { hosts: '', find: /(?!)/g };
+/** Our own hosts in a text, also without https://. */
+function ownHostInText(): RegExp {
+  const hosts = ownHosts().map((host) => host.replace(/[^\w]/g, '\\$&')).join('|') || '(?!)';
+  if (bare.hosts !== hosts) bare = { hosts, find: new RegExp(`(?<![\\w.@-])(?:${hosts})(?![\\w-]|\\.\\w)(?:[:/?#][^\\s"'<>]*)?`, 'gi') };
+  return bare.find;
+}
 /** A text without our ids and own addresses, and what was taken out. */
 function scrub(value: string): { text: string; lost: LeftOutKind | null } {
   let lost: LeftOutKind | null = null;
-  let text = plain(value).replace(ADDRESS_IN_TEXT, (address) => (ownAddress(address) ? ((lost = 'file'), '') : address));
+  const own = (address: string) => { const kind = ownAddress(address); if (kind) lost ??= kind; return kind ? '' : address; };
+  let text = plain(value).replace(ADDRESS_IN_TEXT, own).replace(ownHostInText(), (address) => own(`https://${address}`) && address);
   // What is left on both sides of an id may be one too; a text made of nothing else is dropped.
   for (let round = 0; hasId(text); round++) { lost ??= 'id'; text = round < 5 ? text.replace(ID, '') : ''; }
   return { text, lost };
@@ -116,28 +132,38 @@ function cleanUrl(value: string): { text: string; lost: LeftOutKind | null } {
   const text = plain(value).trim();
   if (!text) return { text, lost: null };
   if (text.length > MAX_ADDRESS) return { text: '', lost: 'address' };
-  if (ownAddress(text)) return { text: '', lost: 'file' };
+  const ours = ownAddress(text);
+  if (ours) return { text: '', lost: ours };
   const start = /^\{\{[^{}]*\}\}/.test(text) || /^https:\/\/[^/?#@\\\s]+([/?#]|$)/i.test(text);
   return start && !hasId(text) && !KEY_IN_QUERY.test(text) ? { text, lost: null } : { text: '', lost: 'address' };
 }
 
+/** What an API step replaces when it runs (api-request.ts); anything else in braces is no placeholder. */
+const PLACEHOLDER = /\{\{\s*((?:vars|contact|workspace)\.[a-zA-Z0-9_]+)\s*\}\}/g;
+const VERSION = /^v\d{1,3}$/i;
 /** Whether a part of an address looks like a key or an id and not like a word: people paste web hooks with the key in the path. */
 function looksSecret(part: string): boolean {
-  const words = part.replace(/\{\{[^{}]*\}\}/g, '');
-  if (hasId(words) || /[:@=%]/.test(words)) return true;
-  return words.split(/[-_.~]/).some((w) => w.length >= 24 || /\d{9,}/.test(w) || (w.length >= 8 && /\d/.test(w) && /[a-z]/i.test(w)));
+  const rest = part.replace(PLACEHOLDER, '');
+  if (hasId(part) || /[:@=%{}]/.test(rest)) return true;
+  if (/^v\d{1,3}\.\d{1,3}$/i.test(rest)) return false;
+  const words = rest.split(/[-_.~]/).filter((w) => !VERSION.test(w)), all = words.join('');
+  return words.some((w) => w.length >= 24) || /\d{5}/.test(all) || (/\d/.test(all) && /\p{L}/u.test(all));
 }
+/** After such a part comes the key of a web hook, also one of letters only. */
+const HOOK = /^(?:(?:web-?)?hooks?|catch)$/i;
 /** Method, host and path only; the path ends before the first part that looks like a key. */
 function cleanApiUrl(value: string): { text: string; lost: LeftOutKind | null } {
-  const whole = plain(value).trim();
-  if (!whole) return { text: '', lost: null };
-  if (whole.length > MAX_ADDRESS) return { text: '', lost: 'address' };
-  if (ownAddress(whole)) return { text: '', lost: 'file' };
-  const parts = /^(https?):\/\/(?:[^/?#\\]*@)?((?:[a-z0-9.-]|\{\{[a-z0-9_.]+\}\})+(?::\d{1,5})?)(\/[^?#\\\s]*)?(?=[?#\\\s]|$)/i.exec(whole);
+  const typed = plain(value).trim();
+  if (!typed) return { text: '', lost: null };
+  if (typed.length > MAX_ADDRESS) return { text: '', lost: 'address' };
+  const ours = ownAddress(typed);
+  if (ours) return { text: '', lost: ours };
+  const whole = typed.replace(PLACEHOLDER, '{{$1}}');
+  const parts = /^(https?):\/\/(?:[^/?#\\]*@)?((?:[a-z0-9.-]|\{\{(?:vars|contact|workspace)\.[a-z0-9_]+\}\})+(?::\d{1,5})?)(\/[^?#\\\s]*)?(?=[?#\\\s]|$)/i.exec(whole);
   if (!parts || hasId(parts[2])) return { text: '', lost: 'address' };
   const path: string[] = [];
   for (const part of (parts[3] ?? '').split('/')) {
-    if (looksSecret(part)) break;
+    if (looksSecret(part) || (part && HOOK.test(path.at(-1) ?? ''))) break;
     path.push(part);
   }
   const text = `${parts[1].toLowerCase()}://${parts[2]}${path.join('/')}`;
@@ -145,7 +171,8 @@ function cleanApiUrl(value: string): { text: string; lost: LeftOutKind | null } 
 }
 const cleanApiName = (value: string) => {
   const name = plain(value).trim().split(/[\s:=]/)[0].slice(0, 100);
-  return looksSecret(name) ? '' : name;
+  if (hasId(name) || /[@%{}]/.test(name)) return '';
+  return name.split(/[-_.~]/).some((w) => w.length >= 24 || /\d{9,}/.test(w) || (w.length >= 8 && /\d/.test(w) && /[a-z]/i.test(w))) ? '' : name;
 };
 
 // ------------------------------------------------------------ the walk
@@ -155,8 +182,12 @@ interface Walk {
   load: boolean;
   /** Saving: a thing's name by its id. */
   nameOf(kind: RefKind, id: string): string | undefined;
-  /** Loading: this workspace's thing with that name (`parent`: the pipeline of a stage, '' when it has none). */
-  find(kind: RefKind, name: string, parent?: string): Found;
+  /** Saving: whether this flow is in the file too. */
+  inFile?(id: string): boolean;
+  /** Saving: the fields still to fill in (to-fill.ts). */
+  open?: ReadonlySet<string>;
+  /** Loading: this workspace's thing with that name (`parent`: the pipeline of a stage, '' when it has none; `outside`: a flow that is not in the file). */
+  find(kind: RefKind, name: string, parent?: string, outside?: boolean): Found;
   step(key: string): string;
   token(value: string): string;
   missing(item: Pick<MissingItem, 'field' | 'kind' | 'name' | 'reason'>): void;
@@ -173,8 +204,10 @@ const refOf = (value: unknown, kind: RefKind): string | null =>
 const emptyOf = (spec: Spec): unknown => {
   if (spec.k === 'omit') return spec.empty;
   if (spec.k === 'ref') return spec.opt ? undefined : '';
-  return spec.k === 'text' || spec.k === 'url' || spec.k === 'apiUrl' ? '' : undefined;
+  return spec.k === 'text' || spec.k === 'url' || spec.k === 'apiUrl' || spec.k === 'apiName' ? '' : undefined;
 };
+/** What a field still to fill in says about itself when it is saved again. */
+const kindIn = (spec: Spec): LeftOutKind | RefKind => (spec.k === 'omit' || spec.k === 'ref' ? spec.kind : spec.k === 'list' ? kindIn(spec.of) : spec.k === 'url' ? 'address' : 'value');
 
 function walkText(value: string, path: string, w: Walk): unknown {
   let lost: LeftOutKind | null = null, text = value;
@@ -184,18 +217,24 @@ function walkText(value: string, path: string, w: Walk): unknown {
     lost = 'id';
     return fallbackText(fallback);
   });
-  const clean = scrub(text);
-  lost ??= clean.lost;
-  text = clean.text;
-  if (!w.load) return lost ? marker(lost, text) : text;
-  text = text.replace(CUSTOM_BY_NAME, (_, encoded: string, fallback?: string) => {
+  // Names without a match go first and the text is cleaned after them, so no id can come together from pieces; the ids found are put in last.
+  const byName = (last = false) => text.replace(CUSTOM_BY_NAME, (whole, encoded: string, fallback?: string) => {
     let name = '';
     try { name = decodeURIComponent(encoded); } catch { /* no such name */ }
+    if (badCharacters(name)) name = '';
     const found = w.find('field', name);
-    if ('id' in found) return `{{custom.${found.id}${fallback ?? ''}}}`;
-    w.missing({ field: path, kind: 'field', name: name.slice(0, 200), reason: found.reason });
+    if ('id' in found) return last ? `{{custom.${found.id}${fallback ?? ''}}}` : whole;
+    w.missing({ field: path, kind: 'field', name: cut(name, 200), reason: found.reason });
     return fallbackText(fallback);
   });
+  for (let round = 0, before; before !== text; round++) {
+    before = text;
+    const clean = scrub(w.load ? byName() : text);
+    lost ??= clean.lost;
+    text = round < 5 ? clean.text : '';
+  }
+  if (!w.load) return lost ? marker(lost, text) : text;
+  text = byName(true);
   if (lost) w.missing({ field: path, kind: lost, name: null, reason: 'left_out' });
   return text;
 }
@@ -205,7 +244,7 @@ function walkRef(spec: Extract<Spec, { k: 'ref' }>, value: unknown, beside: Json
   if (!w.load) {
     if (typeof value !== 'string' || !value) return value === '' && !spec.opt ? '' : undefined;
     const name = scrub(w.nameOf(spec.kind, spec.prefix ? value.slice(spec.prefix.length) : value) ?? '').text;
-    return name.trim() ? { ref: spec.kind, name } : marker(spec.kind);
+    return name.trim() ? { ref: spec.kind, name, ...(spec.kind === 'flow' && !w.inFile?.(value) ? { outside: true } : {}) } : marker(spec.kind);
   }
   if (value === undefined) return undefined;
   if (value === null || value === '') return emptyOf(spec);
@@ -218,10 +257,10 @@ function walkRef(spec: Extract<Spec, { k: 'ref' }>, value: unknown, beside: Json
       const up = pipeline === null ? null : w.find('pipeline', pipeline);
       parent = up && 'id' in up ? up.id : '';
     }
-    found = w.find(spec.kind, name, parent);
+    found = w.find(spec.kind, name, parent, (value as Json).outside === true);
   }
   if ('id' in found) return `${spec.prefix ?? ''}${found.id}`;
-  w.missing({ field: path, kind: spec.kind, name: name === null ? null : name.slice(0, 200), reason: found.reason });
+  w.missing({ field: path, kind: spec.kind, name: name === null ? null : cut(name, 200), reason: found.reason });
   return emptyOf(spec);
 }
 
@@ -231,6 +270,14 @@ const hasContent = (value: unknown) => (typeof value === 'string' ? value.trim()
 function walk(spec: Spec, value: unknown, beside: Json, path: string, w: Walk): unknown {
   if (spec.k === 'pick') return walk(spec.by(beside, value), value, beside, path, w);
   if (spec.k === 'drop') return undefined;
+  // Saving a draft that still has something to fill in: said again in the file, also when the object around it is gone.
+  if (w.open?.has(path)) {
+    const now = walk(spec, value, beside, path, { ...w, open: undefined });
+    if (spec.k === 'list') return [...(Array.isArray(now) ? now : []), marker(kindIn(spec))];
+    const kept = isObject(now) ? own(now, 'kept') : now;
+    return marker(kindIn(spec), (spec.k === 'text' || spec.k === 'apiUrl') && typeof kept === 'string' ? kept : undefined);
+  }
+  if (spec.k === 'obj' && value === undefined && w.open && [...w.open].some((open) => open.startsWith(`${path}.`))) value = {};
   if (spec.k === 'unknown') {
     if (w.load) throw new FlowFileError('invalid_file', { field: path });
     return undefined;
@@ -251,15 +298,26 @@ function walk(spec: Spec, value: unknown, beside: Json, path: string, w: Walk): 
     return spec.empty;
   }
   if (value === undefined) return undefined;
+  // A choice this version of the app does not know.
+  const unknown = () => {
+    if (!hasContent(value)) return undefined;
+    if (!w.load) return marker('value');
+    w.missing({ field: path, kind: 'value', name: null, reason: 'left_out' });
+    return undefined;
+  };
   switch (spec.k) {
-    case 'num': return value === null || Number.isFinite(value) ? value : undefined;
-    case 'bool': return typeof value === 'boolean' ? value : undefined;
+    case 'num': return value === null || Number.isFinite(value) ? value : unknown();
+    case 'bool': return typeof value === 'boolean' ? value : unknown();
     case 'numText': if (Number.isFinite(value)) return value; break;
-    case 'one': return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
+    case 'one': return typeof value === 'string' && spec.of.includes(value) ? value : unknown();
     case 'step': return typeof value === 'string' ? w.step(value) : undefined;
     case 'token': return typeof value === 'string' ? w.token(value) : undefined;
-    case 'apiName': return typeof value === 'string' ? cleanApiName(value) : undefined;
-    case 'list': return Array.isArray(value) ? value.map((item, i) => walk(spec.of, item, beside, `${path}.${i}`, w)).filter((item) => item !== undefined) : undefined;
+    case 'apiName': {
+      const name = typeof value === 'string' ? cleanApiName(value) : '';
+      return name || !hasContent(value) ? name : unknown() ?? '';
+    }
+    // An entry of a list of things is left away without a match, so the list itself is what must be filled in.
+    case 'list': return Array.isArray(value) ? value.map((item, i) => walk(spec.of, item, beside, spec.of.k === 'ref' ? path : `${path}.${i}`, w)).filter((item) => item !== undefined) : undefined;
     case 'obj': return isObject(value) ? walkFields(spec.of, value, path, w) : undefined;
     case 'map': {
       if (!isObject(value)) return undefined;
@@ -348,7 +406,7 @@ export interface FlowFile { format: string; version: number; flows: Json[] }
 
 /** A flow as the file needs it. */
 export interface FileFlowSource {
-  name: string; description: string | null; channel_scope: string; trigger_type: string; trigger_config: unknown; extra_triggers: unknown; entry_node_id: string | null;
+  id?: string; name: string; description: string | null; channel_scope: string; trigger_type: string; trigger_config: unknown; extra_triggers: unknown; entry_node_id: string | null;
   fallback_policy: unknown; canvas_notes: unknown; whatsapp_config_id: string | null;
   nodes: ReadonlyArray<{ node_key: string; node_type: string; config: unknown; position_x: number; position_y: number }>;
 }
@@ -366,6 +424,7 @@ export function buildFlowFile(flows: readonly FileFlowSource[], nameOf: Walk['na
     if (!tokens.has(value)) tokens.set(value, `id_${tokens.size + 1}`);
     return tokens.get(value)!;
   };
+  const inFile = (id: string) => flows.some((flow) => flow.id !== undefined && flow.id === id.toLowerCase());
   return {
     format: FLOW_FILE_FORMAT, version: FLOW_FILE_VERSION,
     flows: flows.map((flow) => {
@@ -377,22 +436,33 @@ export function buildFlowFile(flows: readonly FileFlowSource[], nameOf: Walk['na
         if (!goodKey(key)) { do next = `step_${++n}`; while (taken.has(next)); taken.add(next); }
         keys.set(key, next);
       }
-      const w: Walk = { load: false, nameOf, find: () => ({ reason: 'no_match' }), step: (key) => keys.get(key) ?? '', token, missing: () => {} };
+      const w: Walk = { load: false, nameOf, inFile, find: () => ({ reason: 'no_match' }), step: (key) => keys.get(key) ?? '', token, missing: () => {} };
+      const fields = (list: Readonly<Record<string, Spec>>, config: unknown) => {
+        const open = openToFill(config);
+        return walkFields(list, isObject(config) ? config : {}, '', open.length ? { ...w, open: new Set(open) } : w);
+      };
       // As duplicating does: a flow of both channels from before becomes a WhatsApp one.
       const channel = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
       const triggers = effectiveTriggers(flow.channel_scope === 'any' ? triggersForChannel(flow, 'whatsapp') : flow);
       return {
         name: scrub(flow.name).text, description: scrub(flow.description ?? '').text || null, channel,
-        triggers: triggers.map((t) => ({ type: t.trigger_type, settings: walkFields(triggerFields(t.trigger_type), t.config as Json, '', w) })),
+        triggers: triggers.map((t) => ({ type: t.trigger_type, settings: fields(triggerFields(t.trigger_type), t.config) })),
         entry: flow.entry_node_id === null ? null : keys.get(flow.entry_node_id) ?? null,
         steps: flow.nodes.filter((node) => isFileStep(node.node_type)).map((node) => ({ key: keys.get(node.node_key)!, type: node.node_type, x: node.position_x, y: node.position_y,
-          settings: walkFields(stepFields(node.node_type), isObject(node.config) ? node.config : {}, '', w) })),
-        settings: walkFields(SETTINGS_FIELDS, isObject(flow.fallback_policy) ? flow.fallback_policy : {}, '', w),
+          settings: fields(stepFields(node.node_type), node.config) })),
+        settings: fields(SETTINGS_FIELDS, flow.fallback_policy),
         notes: (Array.isArray(flow.canvas_notes) ? flow.canvas_notes : []).filter(isObject).map((note) => walkFields(NOTE_FIELDS, note, '', w)),
-        ...(flow.whatsapp_config_id ? { number: marker('number') } : {}),
+        ...(flow.whatsapp_config_id || openToFill(flow.fallback_policy).includes('number') ? { number: marker('number') } : {}),
       };
     }),
   };
+}
+
+/** The text of the file. The cleaning takes every id out; if one was left all the same, the flow it is in is named and nothing is saved. */
+export function flowFileText(file: FlowFile, names: readonly string[]): string {
+  const at = file.flows.findIndex((flow) => hasId(JSON.stringify(flow)));
+  if (at >= 0) throw new FlowFileError('cannot_be_saved', { flow: names[at] });
+  return JSON.stringify(file);
 }
 
 const FLOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -408,6 +478,8 @@ export async function exportFlows(caller: AccountContext, body: unknown): Promis
   if (asked.length > FLOW_FILE_LIMITS.flows) throw new FlowFileError('too_many_flows', { max: FLOW_FILE_LIMITS.flows });
   return withTenant(tenantOf(caller), async (tx) => {
     const where = { account_id: caller.accountId };
+    // A save of the draft waits for the file or the file for it: never half of each.
+    await tx.$queryRaw`SELECT id FROM flows WHERE account_id=${caller.accountId}::uuid AND id=ANY(${asked}::uuid[]) ORDER BY id FOR SHARE`;
     const rows = await tx.flows.findMany({ where: { ...where, id: { in: asked } } });
     if (rows.length !== asked.length) throw new FlowFileError('flow_not_found');
     const nodes = await tx.flow_nodes.findMany({ where: { ...where, flow_id: { in: asked } }, orderBy: [{ created_at: 'asc' }, { node_key: 'asc' }] });
@@ -418,8 +490,7 @@ export async function exportFlows(caller: AccountContext, body: unknown): Promis
     const wanted: Wanted = new Map();
     buildFlowFile(flows, (kind, id) => { if (!NAMED.has(kind)) { want(wanted, kind, id.toLowerCase()); want(wanted, kind, id); } return undefined; });
     const names = new Map((await readNames(tx, caller, wanted, 'id')).map((row) => [`${row.kind}:${row.id}`, row.name]));
-    const text = JSON.stringify(buildFlowFile(flows, (kind, id) => (NAMED.has(kind) ? id : names.get(`${kind}:${id}`) ?? names.get(`${kind}:${id.toLowerCase()}`))));
-    if (hasId(text)) throw new Error('An id is left in a flow file');
+    const text = flowFileText(buildFlowFile(flows, (kind, id) => (NAMED.has(kind) ? id : names.get(`${kind}:${id}`) ?? names.get(`${kind}:${id.toLowerCase()}`))), flows.map((flow) => flow.name));
     if (Buffer.byteLength(text) > FLOW_FILE_LIMITS.bytes) throw new FlowFileError('file_too_large', { max_bytes: FLOW_FILE_LIMITS.bytes });
     await audit(tx, caller, 'flows.exported', asked);
     return text;
@@ -466,7 +537,7 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
   return flows.map((flow: unknown, index) => {
     const bad = () => new FlowFileError('invalid_file', { flow_number: index + 1 });
     if (!isObject(flow) || typeof own(flow, 'name') !== 'string') throw bad();
-    const name = scrub(flow.name as string).text.trim().slice(0, FLOW_FILE_LIMITS.nameChars).trim();
+    const name = cut(scrub(flow.name as string).text.trim(), FLOW_FILE_LIMITS.nameChars).trim();
     const channel = own(flow, 'channel'), triggers = own(flow, 'triggers'), steps = own(flow, 'steps');
     if (!name || (channel !== 'whatsapp' && channel !== 'instagram' && channel !== 'webchat') || !Array.isArray(triggers) || !triggers.length
       || triggers.length > FLOW_TRIGGER_LIMITS.extraTriggers + 1 || !triggers.every(isObject) || !Array.isArray(steps) || !steps.every(isObject)) throw bad();
@@ -479,6 +550,11 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
       keys.add(key);
     }
     const missing: MissingItem[] = [];
+    /** The config a part of the file becomes, with a mark for each field that could not be brought over. */
+    const load = (where: Pick<MissingItem, 'trigger' | 'step' | 'step_type'>, run: (w: Walk) => Json): Json => {
+      const marks: Record<string, true> = {}, w = at(where);
+      return withToFill(run({ ...w, missing: (item) => { marks[item.field] = true; w.missing(item); } }), marks);
+    };
     const at = (where: Pick<MissingItem, 'trigger' | 'step' | 'step_type'>): Walk => ({
       load: true, nameOf: () => undefined, find, step: (key) => (keys.has(key) ? key : ''),
       token: (value) => (hasId(value) ? '' : value), missing: (item) => { if (missing.length < FLOW_FILE_LIMITS.missing) missing.push({ ...where, ...item }); },
@@ -490,28 +566,32 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
       if (!isFileTrigger(type)) throw new FlowFileError('unknown_trigger', { flow: name, trigger: clip(type) });
       if (flowTriggerGatedOff(type) || (type === 'ig_shared_post' && !instagramSharedPostTriggerEnabled()) || (type === 'ig_share_to_story' && !shareToStoryEnabled()))
         throw new FlowFileError('trigger_not_enabled', { flow: name, trigger: type });
-      return { trigger_type: type, config: walkFields(triggerFields(type), settingsOf(trigger), '', at({ ...none, trigger: type })) };
+      return { trigger_type: type, config: load({ ...none, trigger: type }, (w) => walkFields(triggerFields(type), settingsOf(trigger), '', w)) };
     });
+    if (JSON.stringify(loadedTriggers.slice(1)).length > FLOW_TRIGGER_LIMITS.extraTriggersChars) throw bad();
     const nodes = steps.map((step: Json) => {
       const type = step.type as string, node_key = step.key as string;
       const settings = settingsOf(step);
       if (hasContent(own(settings, 'fallback_rule')) && type === 'send_template' && !sendFallbackEnabled())
         throw new FlowFileError('setting_not_enabled', { flow: name, step: node_key, setting: 'fallback_rule' });
-      return { node_key, node_type: type, config: walkFields(stepFields(type), settings, '', at({ ...none, step: node_key, step_type: type })), position_x: place(own(step, 'x')), position_y: place(own(step, 'y')) };
+      return { node_key, node_type: type, config: load({ ...none, step: node_key, step_type: type }, (w) => walkFields(stepFields(type), settings, '', w)), position_x: place(own(step, 'x')), position_y: place(own(step, 'y')) };
     });
-    const flowWalk = at(none);
-    const settings = walkFields(SETTINGS_FIELDS, settingsOf(flow), '', flowWalk);
-    if (settings.entry_limit !== undefined && !validEntryLimit(settings.entry_limit)) delete settings.entry_limit;
+    const settings = load(none, (w) => {
+      walk({ k: 'omit', kind: 'number' }, own(flow, 'number'), flow, 'number', w);
+      const { entry_limit, ...rest } = walkFields(SETTINGS_FIELDS, settingsOf(flow), '', w);
+      if (entry_limit === undefined || validEntryLimit(entry_limit)) return entry_limit === undefined ? rest : { ...rest, entry_limit };
+      w.missing({ field: 'entry_limit', kind: 'value', name: null, reason: 'left_out' });
+      return rest;
+    });
     const notes = own(flow, 'notes');
-    walk({ k: 'omit', kind: 'number' }, own(flow, 'number'), flow, 'number', flowWalk);
     const entry = own(flow, 'entry');
     const description = own(flow, 'description');
     return {
-      name, description: typeof description === 'string' ? scrub(description).text.slice(0, FLOW_FILE_LIMITS.descriptionChars).trim() || null : null, channel,
+      name, description: typeof description === 'string' ? cut(scrub(description).text, FLOW_FILE_LIMITS.descriptionChars).trim() || null : null, channel,
       triggers: loadedTriggers, entry: typeof entry === 'string' && keys.has(entry) ? entry : null, nodes, settings, missing,
       notes: (Array.isArray(notes) ? notes : []).filter(isObject).slice(0, CANVAS_NOTE_LIMITS.notes).flatMap((note, i) => {
-        const { text } = walkFields(NOTE_FIELDS, note, `notes.${i}`, flowWalk);
-        return typeof text === 'string' ? [{ id: `n${i + 1}`, text: text.slice(0, CANVAS_NOTE_LIMITS.chars), x: place(own(note, 'x')), y: place(own(note, 'y')) }] : [];
+        const { text } = walkFields(NOTE_FIELDS, note, `notes.${i}`, at(none));
+        return typeof text === 'string' ? [{ id: `n${i + 1}`, text: cut(text, CANVAS_NOTE_LIMITS.chars), x: place(own(note, 'x')), y: place(own(note, 'y')) }] : [];
       }),
     };
   });
@@ -520,7 +600,7 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
 /** `name`, or `name (2)`, `name (3)` ... when it is taken. */
 function freeName(name: string, taken: Set<string>): string {
   let next = name;
-  for (let n = 2; taken.has(next); n++) next = `${name.slice(0, FLOW_FILE_LIMITS.nameChars - 8)} (${n})`;
+  for (let n = 2; taken.has(next); n++) next = `${cut(name, FLOW_FILE_LIMITS.nameChars - 8)} (${n})`;
   taken.add(next);
   return next;
 }
@@ -553,9 +633,9 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
 
     const ids = checked.map(() => `${prefix}${randomUUID().slice(14)}`);
     const rows = await readNames(tx, caller, wanted, 'name');
-    const find: Walk['find'] = (kind, name, parent) => {
-      // Flows that start each other stay together.
-      const inFile = kind === 'flow' ? checked.flatMap((flow, i) => ((file as FlowFile).flows[i].name === name && flow.name ? [ids[i]] : [])) : [];
+    const find: Walk['find'] = (kind, name, parent, outside) => {
+      // Flows that start each other stay together; one that was not in the file is not taken for another with its name.
+      const inFile = kind === 'flow' && !outside ? checked.flatMap((flow, i) => ((file as FlowFile).flows[i].name === name && flow.name ? [ids[i]] : [])) : [];
       const found = inFile.length ? inFile : rows.filter((row) => row.kind === kind && row.name === name && (parent === undefined || row.parent === parent)).map((row) => row.id);
       return found.length === 1 ? { id: found[0] } : { reason: found.length ? 'several_matches' : 'no_match' };
     };
@@ -573,10 +653,10 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
       trigger_config: json(first.config), extra_triggers: json(extra), entry_node_id: flow.entry, fallback_policy: json(flow.settings), channel_scope: flow.channel,
       canvas_notes: json(flow.notes), test_numbers: [], test_usernames: [],
     })) });
-    // One statement for up to 10,000 steps.
-    await tx.$executeRaw`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config,position_x,position_y)
-      SELECT ${accountId}::uuid,flow_id,node_key,node_type,config,position_x,position_y FROM jsonb_to_recordset(${JSON.stringify(named.flatMap((flow) => flow.nodes.map((node) => ({ flow_id: flow.id, ...node }))))}::jsonb)
-        AS n(flow_id uuid,node_key text,node_type text,config jsonb,position_x int,position_y int)`;
+    // One statement for up to 10,000 steps; created_at keeps their order, as saveDraft does.
+    await tx.$executeRaw`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config,position_x,position_y,created_at)
+      SELECT ${accountId}::uuid,flow_id,node_key,node_type,config,position_x,position_y,now()+ord*interval '1 microsecond' FROM ROWS FROM (jsonb_to_recordset(${JSON.stringify(named.flatMap((flow) => flow.nodes.map((node) => ({ flow_id: flow.id, ...node }))))}::jsonb)
+        AS (flow_id uuid,node_key text,node_type text,config jsonb,position_x int,position_y int)) WITH ORDINALITY AS n(flow_id,node_key,node_type,config,position_x,position_y,ord)`;
     await audit(tx, caller, 'flows.imported', ids);
     return named.map(({ id, name, channel, missing }) => ({ id, name, channel, missing }));
   });
