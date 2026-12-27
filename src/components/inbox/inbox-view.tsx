@@ -255,6 +255,12 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // back to the deep-linked conversation if they've already clicked
   // elsewhere.
   const autoSelectedForDeepLinkRef = useRef<string | null>(null);
+  // The chat the address names, until the member opens or closes a chat: the address follows only after the server
+  // answers, and a list read again meanwhile, or a late answer about the old link, must not bring the old chat back.
+  const liveDeepLinkRef = useRef(deepLinkConvId);
+  useEffect(() => {
+    liveDeepLinkRef.current = deepLinkConvId;
+  }, [deepLinkConvId]);
   /** The chat whose opening added a step to the browser history (phones). */
   const pushedForRef = useRef<string | null>(null);
   // Search-hit jump for the open thread (see handleOpenSearchResult).
@@ -779,6 +785,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // user back to the deep-linked thread after they've navigated.
       if (
         deepLinkConvId &&
+        liveDeepLinkRef.current === deepLinkConvId &&
         autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
         loaded.length > 0
       ) {
@@ -820,14 +827,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const deepLinkFetchRef = useRef<string | null>(null);
   const resolveDeepLinkOrFetch = useCallback(
     (loaded: Conversation[]) => {
-      if (deepLinkConvId && !loaded.some((c) => c.id === deepLinkConvId) && deepLinkFetchRef.current !== deepLinkConvId
+      if (deepLinkConvId && liveDeepLinkRef.current === deepLinkConvId && !loaded.some((c) => c.id === deepLinkConvId) && deepLinkFetchRef.current !== deepLinkConvId
         && autoSelectedForDeepLinkRef.current !== deepLinkConvId) {
         deepLinkFetchRef.current = deepLinkConvId;
         let query = createClient().from('conversations').select(CONVERSATION_SELECT).eq('id', deepLinkConvId);
         if (scope !== 'all') query = query.eq('channel', scope);
         void query.maybeSingle().then(({ data, error }) => {
           if (data) resolveDeepLink([normalizeConversation(data)]);
-          else setDeepLinkMissing({ id: deepLinkConvId, failed: !!error });
+          else if (liveDeepLinkRef.current === deepLinkConvId) setDeepLinkMissing({ id: deepLinkConvId, failed: !!error });
         });
         return;
       }
@@ -917,6 +924,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // sees `ref !== deepLinkConvId`, fires a second time, and
       // clobbers the messages MessageThread just fetched.
       autoSelectedForDeepLinkRef.current = conv.id;
+      liveDeepLinkRef.current = null;
       // Reflect the selection in the URL so a refresh lands the user
       // back in the same thread, and so copy-paste links work. Use
       // replace() to avoid polluting browser history with every click.
@@ -953,6 +961,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
+    liveDeepLinkRef.current = null;
     pushedForRef.current = null;
   }, []);
   const handleCloseConversation = useCallback(() => {
