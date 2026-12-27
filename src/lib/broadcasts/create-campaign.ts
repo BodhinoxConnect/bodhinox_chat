@@ -25,7 +25,7 @@ import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
-import { assertCampaignNumbers } from './number-access';
+import { assertCampaignNumbers, defaultNumberId } from './number-access';
 import { templateApprovalAutosendEnabled } from './template-autosend-flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
@@ -316,7 +316,8 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
   if(sendTime&&!campaignLocalTimeEnabled())invalid(LOCAL_TIME_OFF);
   if(audience.type!=='csv'&&audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   return withTenant(scope,async tx=>{
-    await assertCampaignNumbers(tx,scope,[parsed.data.whatsappConfigId??null]);
+    const configId=parsed.data.whatsappConfigId??await defaultNumberId(tx,scope.accountId);
+    await assertCampaignNumbers(tx,scope,[configId]);
     const timeZone=await workspaceTimezone(tx,scope.accountId);
     let count:number;
     let groups:{zone_key:string;n:number}[]=[];
@@ -337,7 +338,6 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
       people={from,where};
       if(sendTime)groups=await zoneGroups(tx,from,where);
     }
-    const configId=parsed.data.whatsappConfigId??null;
     const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
     const choice=parsed.data.numbers;
     const numbers=choice?await numberShares(tx,scope.accountId,choice.mode,await campaignNumbers(tx,scope,choice,configId),count,people,new Date()):null;
@@ -355,15 +355,14 @@ const zoneGroups=(tx:TenantTransaction,from:Prisma.Sql,where:Prisma.Sql)=>
 export interface DailyLimit{perDay:number;sentLast24h:number}
 
 /**
- * The chosen number's (else the default's) daily limit, so the wizard can warn before a campaign that
+ * This number's daily limit, so the wizard can warn before a campaign that
  * would not fit in what is left today; null when the tier is unknown or unlimited. An estimate: it counts
  * the distinct people this workspace's campaigns reached from that number in the last 24 hours.
  */
 export async function numberDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null):Promise<DailyLimit|null>{
   const [number]=await tx.$queryRaw<{id:string;messaging_limit_tier:string|null}[]>`
     SELECT id::text AS id, messaging_limit_tier FROM whatsapp_config
-    WHERE account_id=${accountId}::uuid AND status='connected' AND (${configId}::uuid IS NULL OR id=${configId}::uuid)
-    ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
+    WHERE account_id=${accountId}::uuid AND status='connected' AND id=${configId}::uuid`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
   // Meta counts all numbers of a WhatsApp account together (backlog 79 and 74, with their switches).

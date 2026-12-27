@@ -18,6 +18,9 @@ it('sends the wizard session request id so a retry returns the same campaign', a
 
 it('surfaces rejected campaign creation without reporting it queued', async () => {
   await expect(requestBroadcastCreation({ name: 'Welcome', templateId: 'template', audience: { type: 'all' }, variables: {} }, async () => Response.json({ error: 'Template is not approved' }, { status: 400 }))).rejects.toThrow('Template is not approved');
+  // The wizard shows a refused number in the member's language by this code.
+  await expect(requestBroadcastCreation({ name: 'Welcome', templateId: 'template', audience: { type: 'all' }, variables: {} }, async () => Response.json({ error: 'No', code: 'number_not_allowed' }, { status: 403 })))
+    .rejects.toMatchObject({ code: 'number_not_allowed' });
 });
 
 it('omits an empty optional media value from the wizard', async () => {

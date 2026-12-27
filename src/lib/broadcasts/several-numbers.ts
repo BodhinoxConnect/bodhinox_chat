@@ -68,13 +68,16 @@ export async function numbersInUse(tx: TenantTransaction, accountId: string, bro
 /**
  * The failed people of a campaign with several numbers that "Retry failed" can try, and the numbers it leaves out because they
  * cannot send (disconnected, or Meta refuses their access). Null with one number; with none that works nothing is left out, and
- * the retry is refused as with one number.
+ * the retry is refused as with one number. `checked`: the numbers the member's access was checked for when they asked; people of
+ * every other one are left out as well, also when it works again since.
  */
-export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<{ all: string[]; out: string[]; skipped: number } | null> {
-  const numbers = await numbersInUse(tx, accountId, broadcastId, ['failed']);
-  if (!numbers) return null;
+export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string, checked?: readonly string[]):
+  Promise<{ all: string[]; out: string[]; skipped: number } | null> {
+  const failed = await numbersInUse(tx, accountId, broadcastId, ['failed']);
+  if (!failed) return null;
+  const numbers = failed.filter((n) => !checked || checked.includes(n.id));
   const working = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM whatsapp_config WHERE account_id=${accountId}::uuid
     AND id = ANY(${numbers.map((n) => n.id)}::uuid[]) AND NOT (status='disconnected' AND COALESCE(access_token,'')='') AND health_error IS DISTINCT FROM 'token'`).map((row) => row.id));
   const out = working.size ? numbers.filter((n) => !working.has(n.id)) : [];
-  return { all: numbers.map((n) => n.id).filter((id) => !out.some((n) => n.id === id)), out: out.map((n) => n.id), skipped: out.reduce((sum, n) => sum + n.people, 0) };
+  return { all: numbers.map((n) => n.id).filter((id) => !out.some((n) => n.id === id)), out: [...out, ...failed.filter((n) => !numbers.includes(n))].map((n) => n.id), skipped: out.reduce((sum, n) => sum + n.people, 0) };
 }

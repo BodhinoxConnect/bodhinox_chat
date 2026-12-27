@@ -282,7 +282,7 @@ export async function receivePurchaseOrder(id: string, body: { request_key: stri
 
 /** Start a "new arrivals" carousel campaign from the chosen products (POST /api/commerce/new-arrivals). */
 export async function sendNewArrivals(body: {
-  name: string; templateId: string; productIds: string[]; audience: Record<string, unknown>; bodyValues?: string[];
+  name: string; templateId: string; productIds: string[]; audience: Record<string, unknown>; bodyValues?: string[]; whatsappConfigId?: string;
 }): Promise<ApiResult<{ id: string }>> {
   return result(await send("/api/commerce/new-arrivals", "POST", body), (j) => ({ id: String(j.id) }));
 }

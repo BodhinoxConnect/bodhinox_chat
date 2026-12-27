@@ -349,14 +349,18 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const nextPassAt = () => new Date(Date.now() + 2_000);
       // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
       const pendingAfter = job.payload.pendingAfter === true;
+      // The numbers a "Retry failed" was checked for (resume route). Without them, as in jobs from before: every number.
+      const checked = Array.isArray(job.payload.checkedNumbers) ? job.payload.checkedNumbers.map(String) : undefined;
       // Backlog 92: a campaign with a time per person goes on by its people's times (lib/broadcasts/local-time); null for every other one.
       let timed: Awaited<ReturnType<typeof timedCampaign>> = null;
       let failed = false;
       // Backlog 74: a campaign with several numbers; null for every other one, undefined until it was read. Decided by the people, never by the switch.
       let several: Awaited<ReturnType<typeof numbersOfPass>> | undefined;
-      const queuePendingPass = () => {
-        const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
-        void _after; void _ids;
+      const queuePendingPass = async () => {
+        // People who wait on a number this retry was not checked for are not started by it: they wait for their own pass, or Resume.
+        if (checked && (await numbersOfPass(accountId, broadcastId, 'pending'))?.all.some((id) => !checked.includes(id))) return;
+        const { pendingAfter: _after, recipientIds: _ids, checkedNumbers: _checked, ...rest } = job.payload;
+        void _after; void _ids; void _checked;
         return enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 }, {
           tenantId: accountId,
           runAt: nextPassAt(),
@@ -393,10 +397,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (timed && scope === 'all') scope = 'failed';
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
-          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId), scope);
+          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId), scope, checked);
         // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
-        several = await numbersOfPass(accountId, broadcastId, scope);
+        several = await numbersOfPass(accountId, broadcastId, scope, checked);
         // The job comes first, so a crash in between never leaves the campaign waiting without one.
         const waitForNextDay = async (held: string[], goesOn = false) => {
           const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);

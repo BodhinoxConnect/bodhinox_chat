@@ -10,11 +10,22 @@ import { numbersInUse } from './several-numbers';
 
 const t = getT('Campaigns.actions.errors');
 
-/** The numbers this member may send from. A custom role counts with its level in Chats, as everywhere (SESSION_ROLE_SQL). */
+/**
+ * The numbers this member may send from. A custom role counts with its level in Chats, as everywhere (SESSION_ROLE_SQL): with
+ * Manage there is no limit, below it the member's list of channels decides, and so it does without any access to Chats.
+ */
 export async function campaignNumberAccess(tx: TenantTransaction, scope: TenantContext): Promise<ChannelAccess> {
   if (!scope.userId || scope.role === 'owner') return ALL_CHANNELS;
   const role = (await memberAreaRole(tx, scope.accountId, scope.userId, 'chats')) ?? 'viewer';
   return loadChannelAccess(tx, { ...scope, role });
+}
+
+/** The number a campaign without one of its own goes out from, as when sending; null when there is none, or it is not clear which. */
+export async function defaultNumberId(tx: TenantTransaction, accountId: string): Promise<string | null> {
+  const rows = await tx.$queryRaw<{ id: string; is_default: boolean | null; created_at: Date | null; removed: boolean }[]>`
+    SELECT id::text AS id, is_default, created_at, (status='disconnected' AND access_token='') AS removed
+    FROM whatsapp_config WHERE account_id=${accountId}::uuid`;
+  return pickDefaultNumber(rows)?.id ?? null;
 }
 
 /** 403 unless the member may send from every one of these numbers. Null is the workspace's default number, as when sending. */
@@ -23,10 +34,7 @@ export async function assertCampaignNumbers(tx: TenantTransaction, scope: Tenant
   if (!access.restricted) return;
   let ids = numbers;
   if (numbers.includes(null)) {
-    const rows = await tx.$queryRaw<{ id: string; is_default: boolean | null; created_at: Date | null; removed: boolean }[]>`
-      SELECT id::text AS id, is_default, created_at, (status='disconnected' AND access_token='') AS removed
-      FROM whatsapp_config WHERE account_id=${scope.accountId}::uuid`;
-    const standard = pickDefaultNumber(rows)?.id ?? null;
+    const standard = await defaultNumberId(tx, scope.accountId);
     ids = numbers.map((id) => id ?? standard);
   }
   if (ids.some((id) => !id || !allowsNumber(access, id))) throw new AuthError(t(NUMBER_NOT_ALLOWED), 403, NUMBER_NOT_ALLOWED);

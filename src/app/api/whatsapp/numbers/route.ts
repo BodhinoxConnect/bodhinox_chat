@@ -9,7 +9,7 @@
 // new-message "Send from" picker lists only those; the send route enforces it. A custom role is judged by its
 // Chats level, as in the inbox; ids and names of every number stay listed, so they can be managed.
 // `display_phone_number` (the number itself, digits only, for the chat link and
-// QR card) is sent only for numbers the caller may access; null otherwise.
+// QR card), `quality_rating` and `messaging_limit_tier` are sent only for numbers the caller may access; null otherwise.
 // A number connected through Embedded Signup whose finish-setup checklist is
 // still showing carries `setup` (approved template, test message sent).
 // A number also used in the WhatsApp Business app carries `coexistence.phone_app`:
@@ -48,10 +48,11 @@ export async function GET(request: Request) {
       const progress = await loadSetupProgress(tx, ctx.accountId, rows.filter(needsSetupChecklist));
       return rows.map((n) => {
         const accessible = allowsNumber(access, n.id);
-        // The number's own phone only for numbers this member may work on.
+        // The number's own phone, quality and limit only for numbers this member may work on.
         return {
           ...toNumberDto(n),
           display_phone_number: accessible ? (n.display_phone_number ?? null) : null,
+          ...(accessible ? {} : { quality_rating: null, messaging_limit_tier: null }),
           accessible,
           setup: progress.get(n.id) ?? null,
         };

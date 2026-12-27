@@ -637,6 +637,8 @@ function NewBroadcastWizard() {
               onUpdate={setAudience}
               onCountChange={setAudienceCount}
               listTools={listTools}
+              templateWaba={(template as { waba_id?: string | null } | null)?.waba_id ?? null}
+              fromNumberId={fromNumberId}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}
               onBack={() => (channel === 'instagram' ? backToStart() : go('template'))}
             />

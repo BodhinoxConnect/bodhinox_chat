@@ -68,8 +68,8 @@ const tables = [
 export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
 ]);
-/** Of a campaign's recipients: a code works for whoever enters it, and a person's time can show when they usually write. */
-export const HIDDEN_RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['coupon_code', 'send_after']);
+/** Of a campaign's recipients: a code works for whoever enters it, a person's time can show when they usually write, and the campaign's numbers card shows numbers by the member's channel access. */
+export const HIDDEN_RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['coupon_code', 'send_after', 'whatsapp_config_id']);
 const sensitive = new Set([
   ...internalFields,
   'access_token',

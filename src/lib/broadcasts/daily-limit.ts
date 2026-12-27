@@ -30,7 +30,7 @@ import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 import { campaignDailyLimitEnabled, type NumberDailyLimit } from './daily-limit-flag';
 import { notBefore, zoneKeySql, type TimedCampaign } from './local-time';
 import { insideWindow, localDay, nextDayStart, windowFromRow } from './send-window';
-import { campaignNumberAccess } from './number-access';
+import { assertCampaignNumbers, campaignNumberAccess } from './number-access';
 import { numbersInUse, numbersToRetry, personNumberSql } from './several-numbers';
 
 /**
@@ -261,12 +261,12 @@ async function fullNumbers(tx: TenantTransaction, accountId: string, ids: readon
 /**
  * The numbers a pass needs, and which of them have no place left today; null with one number (backlog 74). A "Retry failed" pass
  * plans the people of a full number too: it holds them itself, by name, for the next day. `out`: numbers that cannot send, whose
- * failed people it leaves as they are.
+ * failed people it leaves as they are, and with `checked` (see numbersToRetry) every other one.
  */
-export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope): Promise<{ all: string[]; full: string[]; out?: string[] } | null> {
+export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope, checked?: readonly string[]): Promise<{ all: string[]; full: string[]; out?: string[] } | null> {
   return worker(accountId, async (tx) => {
     if (scope === 'failed') {
-      const retry = await numbersToRetry(tx, accountId, broadcastId);
+      const retry = await numbersToRetry(tx, accountId, broadcastId, checked);
       return retry && { all: retry.all, full: [], out: retry.out };
     }
     const all = (await numbersInUse(tx, accountId, broadcastId, scope === 'all' ? ['pending', 'failed'] : [scope]))?.map((n) => n.id);
@@ -317,6 +317,7 @@ export async function readDailyLimits(tx: TenantTransaction, scope: TenantContex
 export async function saveDailyLimit(tx: TenantTransaction, scope: TenantContext, whatsappConfigId: string, perDay: number | null): Promise<void> {
   const [number] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM whatsapp_config WHERE account_id=${scope.accountId}::uuid AND id=${whatsappConfigId}::uuid`;
   if (!number) throw new AuthError('Number unavailable', 404, 'not_found');
+  await assertCampaignNumbers(tx, scope, [whatsappConfigId]);
   await tx.$executeRaw`
     INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day,updated_by)
     VALUES(${scope.accountId}::uuid,${whatsappConfigId}::uuid,${perDay}::int,${scope.userId ?? null}::uuid)
