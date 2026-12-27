@@ -4423,7 +4423,6 @@
         "actionLabel": "Action",
         "addTag": "Add tag",
         "removeTag": "Remove tag",
-        "tagUuidPlaceholder": "Tag UUID",
         "thenAdvanceTo": "Then",
         "mediaTypeLabel": "Media type",
         "imageLabel": "Image (PNG, JPEG, WebP)",

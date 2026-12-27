@@ -261,3 +261,34 @@ test('the windows and the note on a phone in the dark, and from right to left', 
   await noSideScroll(page);
   await shot(page, 'load-rtl');
 });
+
+test('a loaded flow goes live at once after its number was chosen, and a workspace without tags says where to add them', async ({ page }) => {
+  test.setTimeout(180_000);
+  const id = await seedFlow('Which number', 'keyword', { keywords: ['number'], match_type: 'exact' }, [['start', 'start', { next_node_key: 'end' }], ['end', 'end', {}]]);
+  // As loading stores it.
+  await withDb(async (db) => {
+    await db.query(`UPDATE flows SET fallback_policy='{"to_fill":{"number":true}}', draft_saved_at=now() WHERE id=$1`, [id]);
+    for (const n of [1, 2]) await db.query("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status) VALUES($1,$2,$3,'unused','connected')", [shop.accountId, shop.owner.id, `${randomUUID()}-${n}`]);
+    await db.query('DELETE FROM tags WHERE account_id=$1', [shop.accountId]);
+  });
+  const tagStep = await seedFlow('No tags', 'keyword', { keywords: ['tags'], match_type: 'exact' }, [['start', 'start', { next_node_key: 'tag' }], ['tag', 'set_tag', { mode: 'add', tag_id: '', next_node_key: '' }]]);
+  await open(page, shop.owner, `/whatsapp/flows/${id}`);
+  const bar = page.getByTestId('to-fill-bar'), refused: number[] = [];
+  page.on('response', (response) => { if (response.url().includes(`/api/flows/${id}`) && response.status() >= 400) refused.push(response.status()); });
+  await expect(bar).toContainText('1 thing still to fill in from the file');
+  await bar.getByRole('button', { name: 'Show next' }).click();
+  await page.getByLabel('Triggers on').click();
+  await page.getByRole('option').nth(1).click();
+  await expect(bar).toHaveCount(0);
+  await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
+  await expect.poll(() => statusOf('Which number'), { timeout: 30_000 }).toBe('active');
+  expect(refused).toEqual([]);
+
+  await settled(page);
+  await page.goto(`/whatsapp/flows/${tagStep}`);
+  await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
+  const tag = page.locator('button[id$="-tag"]');
+  await expect(tag).toHaveText('No tags yet. Add them in Contacts, under Tags.');
+  await expect(tag).toBeDisabled();
+  await shot(page, 'no-tags');
+});

@@ -25,6 +25,14 @@ const validNodes = [
   { node_key: "ho", node_type: "handoff", config: {} },
 ];
 
+describe("set_tag", () => {
+  const tagged = (tag_id: unknown) => validateFlowForActivation({ ...validFlow, entry_node_id: "tag" }, [{ node_key: "tag", node_type: "set_tag", config: { mode: "add", tag_id, next_node_key: "ho" } }, validNodes[2]]).map((i) => [i.severity, i.node_key, i.field]);
+  it("takes only the id of a tag, not a text somebody typed", () => {
+    expect(tagged("11111111-1111-4111-8111-111111111111")).toEqual([]);
+    for (const bad of ["", undefined, null, 5, "VIP", "11111111-1111", " 11111111-1111-4111-8111-111111111111"]) expect(tagged(bad)).toEqual([["error", "tag", "tag_id"]]);
+  });
+});
+
 describe("validateFlowForActivation — happy path", () => {
   it("produces no issues on a well-formed flow", () => {
     expect(validateFlowForActivation(validFlow, validNodes)).toEqual([]);

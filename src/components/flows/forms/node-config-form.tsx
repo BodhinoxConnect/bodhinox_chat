@@ -59,7 +59,7 @@ import { NextNodeRow, TextRow } from "./fields";
 import { AddRowButton, BubbleInput, MessageBubble, ReplyRow, SendWindowLine, WINDOW_STEPS } from "./message-bubble";
 import { WordingsFieldWithStats } from "./wordings-field";
 import { ConditionForm, QuestionForm, SetAttributeForm, TimingFields } from "./question-forms";
-import { useUserTags } from "./use-pickers";
+import { TagSelect } from "./tag-select";
 import { ApiRequestForm, AssignAgentForm, ConnectFlowForm, SendTemplateForm } from "./integration-forms";
 import { SendFormStepForm } from "./send-form-step";
 import { LocationStepForm } from "./location-step-form";
@@ -721,7 +721,6 @@ function SetTagForm({
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const tags = useUserTags();
 
   return (
     <>
@@ -744,31 +743,8 @@ function SetTagForm({
           </Select>
         </div>
         <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("tagLabel")}</label>
-          {tags.length > 0 ? (
-            <Select
-              value={cfg.tag_id ?? ""}
-              onValueChange={(v) => onUpdateConfig({ tag_id: v })}
-            >
-              <SelectTrigger className="bg-muted">
-                <SelectValue placeholder={t("pickTag")} />
-              </SelectTrigger>
-              <SelectContent>
-                {tags.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              value={cfg.tag_id ?? ""}
-              onChange={(e) => onUpdateConfig({ tag_id: e.target.value })}
-              placeholder={t("tagUuidPlaceholder")}
-              className="bg-muted font-mono text-xs"
-            />
-          )}
+          <label htmlFor={`${currentKey}-tag`} className="mb-1 block text-xs text-muted-foreground">{t("tagLabel")}</label>
+          <TagSelect id={`${currentKey}-tag`} value={cfg.tag_id ?? ""} onChange={(tag_id) => onUpdateConfig({ tag_id })} />
         </div>
       </div>
       <NextNodeRow

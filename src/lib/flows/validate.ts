@@ -1473,7 +1473,8 @@ function validateNode(
           message: t("setTagNeedsMode"),
         });
       }
-      if (!cfg.tag_id) {
+      // Not checked before: a live flow with anything else goes on as it is (the step does nothing, as always) until it is set live again.
+      if (typeof cfg.tag_id !== "string" || !UUID.test(cfg.tag_id)) {
         issues.push({
           severity: "error",
           scope: "node",

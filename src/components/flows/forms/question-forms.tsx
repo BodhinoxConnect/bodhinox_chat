@@ -30,7 +30,8 @@ import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelS
 import type { BuilderNode } from "../shared";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { ContactTimeZoneField, FieldError, NextNodeRow, TextRow, useFieldIssue } from "./fields";
-import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
+import { useCustomFields, useSegments, useSequences } from "./use-pickers";
+import { TagSelect } from "./tag-select";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
 import { DateAnswerSettings } from "./date-answer-settings";
@@ -437,7 +438,6 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = node.config as unknown as ConditionNodeConfig;
   const rules = conditionRules(cfg);
-  const tags = useUserTags();
   const fields = useCustomFields();
   const usesClock = rules.some((r) => r.subject === "time" || r.subject === "date");
   // Rules are always saved in the grouped shape; the single-test fields are cleared.
@@ -539,11 +539,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                   <label htmlFor={`${id}-key`} className={label}>
                     {rule.subject === "var" ? t("varName") : rule.subject === "tag" ? t("tagLabel") : t("fieldLabel")}
                   </label>
-                  {rule.subject === "tag" && tags.length > 0 ? (
-                    <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
-                      <SelectTrigger id={`${id}-key`} className="bg-muted"><SelectValue placeholder={t("pickTag")} /></SelectTrigger>
-                      <SelectContent>{tags.map((tag) => <SelectItem key={tag.id} value={tag.id}>{tag.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                  {rule.subject === "tag" ? (
+                    <TagSelect id={`${id}-key`} value={rule.subject_key} onChange={(subject_key) => update(i, { subject_key })} />
                   ) : rule.subject === "contact_field" || rule.subject === "custom_field" ? (
                     <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
                       <SelectTrigger id={`${id}-key`} className="bg-muted">
@@ -560,7 +557,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                       id={`${id}-key`}
                       value={rule.subject_key}
                       onChange={(e) => update(i, { subject_key: e.target.value })}
-                      placeholder={rule.subject === "var" ? t("varKeyPlaceholder") : t("tagUuidPlaceholder")}
+                      placeholder={t("varKeyPlaceholder")}
                       className="bg-muted font-mono text-xs"
                     />
                   )}

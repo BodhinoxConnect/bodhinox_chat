@@ -19,7 +19,7 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 
 function contact(over: Partial<DryRunContact> = {}): DryRunContact {
   return { id: UUID, name: 'Asha', phone: '+91******3210', email: null, company: 'Clinic', masked: true,
-    tagIds: new Set(['tag-vip']), fields: new Map([['field-city', 'Pune']]), ...over };
+    tagIds: new Set(['11111111-1111-4111-8111-111111111111']), fields: new Map([['field-city', 'Pune']]), ...over };
 }
 
 function graph(nodes: BuilderNode[], entry = 'start'): DryRunGraph {
@@ -82,8 +82,8 @@ describe('dryRunCondition', () => {
   const cond = (rules: unknown[], match?: string) => n('c', 'condition', { rules, match, true_next: 'yes', false_next: 'no' });
   it('evaluates vars without a contact, and contact data with one', () => {
     expect(dryRunCondition(cond([{ subject: 'var', subject_key: 'city', operator: 'equals', value: 'Pune' }]), { city: 'Pune' }, null)).toBe(true);
-    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: 'tag-vip', operator: 'present' }]), {}, null)).toBeUndefined();
-    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: 'tag-vip', operator: 'present' }]), {}, contact())).toBe(true);
+    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' }]), {}, null)).toBeUndefined();
+    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' }]), {}, contact())).toBe(true);
     expect(dryRunCondition(cond([{ subject: 'custom_field', subject_key: 'field-city', operator: 'equals', value: 'Delhi' }]), {}, contact())).toBe(false);
     expect(dryRunCondition(cond([{ subject: 'contact_field', subject_key: 'company', operator: 'contains', value: 'lin' }]), {}, contact())).toBe(true);
   });
@@ -109,7 +109,7 @@ describe('dryRunCondition', () => {
   });
 
   it('stops early like the engine for match any / all', () => {
-    const vip = { subject: 'tag', subject_key: 'tag-vip', operator: 'present' };
+    const vip = { subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' };
     const unknown = { subject: 'contact_field', subject_key: 'phone', operator: 'present' };
     expect(dryRunCondition(cond([vip, unknown], 'any'), {}, contact())).toBe(true);
     expect(dryRunCondition(cond([vip, unknown], 'all'), {}, contact())).toBeUndefined();
@@ -129,7 +129,7 @@ describe('simulateDryRun', () => {
     n('start', 'start', { next_node_key: 'hello' }),
     n('hello', 'send_message', { text: 'Welcome to {{workspace.shop}} ({{workspace.api_token}})', next_node_key: 'ask' }),
     n('ask', 'collect_input', { prompt_text: 'Your name?', var_key: 'name', validation: 'any', next_node_key: 'tag' }),
-    n('tag', 'set_tag', { mode: 'add', tag_id: 'tag-vip', next_node_key: 'api' }),
+    n('tag', 'set_tag', { mode: 'add', tag_id: '11111111-1111-4111-8111-111111111111', next_node_key: 'api' }),
     n('api', 'api_request', { method: 'POST', url: 'https://crm.example.com/leads?key={{workspace.api_token}}',
       routes: [{ status: '200', next_node_key: 'pay' }], fallback_next: 'bye' }),
     n('pay', 'payment_link', { amount: '499', currency: 'INR', message: 'Pay {{vars.name}}', paid_next: 'bye' }),

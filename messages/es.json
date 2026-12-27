@@ -4423,7 +4423,6 @@
         "actionLabel": "Acción",
         "addTag": "Agregar etiqueta",
         "removeTag": "Quitar etiqueta",
-        "tagUuidPlaceholder": "UUID de la etiqueta",
         "thenAdvanceTo": "Luego",
         "mediaTypeLabel": "Tipo de archivo",
         "imageLabel": "Imagen (PNG, JPEG, WebP)",

@@ -4423,7 +4423,6 @@
         "actionLabel": "액션",
         "addTag": "태그 추가",
         "removeTag": "태그 제거",
-        "tagUuidPlaceholder": "태그 UUID",
         "thenAdvanceTo": "그다음",
         "mediaTypeLabel": "미디어 유형",
         "imageLabel": "이미지 (PNG, JPEG, WebP)",

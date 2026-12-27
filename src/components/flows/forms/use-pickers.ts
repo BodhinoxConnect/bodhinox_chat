@@ -57,7 +57,7 @@ export function useTagNames(): ReadonlyMap<string, string> {
   return useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
 }
 
-/** Shared by `condition` (subject=tag) and `set_tag`; manual UUID entry remains a fallback. */
+/** The workspace's tags; `TagSelect` shows them for one choice. */
 export function useUserTags(): FlowTag[] {
   return useLoaded(loadFlowTags);
 }
