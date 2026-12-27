@@ -26,7 +26,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
-import { isPermissionRefusal, releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { isPermissionRefusal, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
@@ -266,23 +266,28 @@ export async function connectPageAccount(actor: InstagramActor,
   await asWorker(actor.accountId, (tx) => requireRoomUnlessHeld(tx, actor.accountId, link.instagramUserId))
     .catch((error) => { throw error instanceof PlanLimitError ? new InstagramError('limit_reached') : error; });
 
+  let saving = false;
   try {
-    await subscribePageFor(actor.accountId, link, 'facebook_page');
+    // Saved while the Page is still locked, so a disconnect elsewhere sees this account and leaves its fields alone.
+    const id = await subscribePageFor(actor.accountId, link, 'facebook_page', (undo) => {
+      saving = true;
+      return saveConnection(actor, {
+        me: { userId: link.instagramUserId, username: link.instagramUsername, name: link.pageName },
+        token: link.pageToken,
+        expiresAt: new Date(Date.now() + PAGE_TOKEN_LIFETIME_MS),
+        scopes: pick.scopes,
+        status: 'active',
+        subscribed: true,
+        kind: 'facebook_page',
+        facebookPageId: link.pageId,
+        release: undo,
+      });
+    });
+    return { instagramAccountId: id };
   } catch (error) {
+    if (saving) throw error;
     // This person's sign-in may not ask for every field the Page carries, for example the lead forms of an Ads connection.
     if (isPermissionRefusal(error)) throw new InstagramError('instagram_permission_missing');
     throw metaFailure(error);
   }
-  const id = await saveConnection(actor, {
-    me: { userId: link.instagramUserId, username: link.instagramUsername, name: link.pageName },
-    token: link.pageToken,
-    expiresAt: new Date(Date.now() + PAGE_TOKEN_LIFETIME_MS),
-    scopes: pick.scopes,
-    status: 'active',
-    subscribed: true,
-    kind: 'facebook_page',
-    facebookPageId: link.pageId,
-    release: () => releasePageFor(actor.accountId, link, 'instagram'),
-  });
-  return { instagramAccountId: id };
 }

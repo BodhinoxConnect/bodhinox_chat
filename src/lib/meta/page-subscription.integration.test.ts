@@ -176,6 +176,28 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
     expect(meta.fields).toBeNull();
   });
 
+  it('ads that disconnect while an Instagram account is being saved keep its fields', async () => {
+    await connect.ads(pair.a);
+    // Holds the save of the Instagram row (saveConnection's own lock) after its fields reached Meta.
+    const holder = await fixtureOwnerPool().connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ig-conn:${pair.b.accountId}`]);
+      const connecting = connect.page(pair.b);
+      await vi.waitFor(() => expect(onPage()).toContain('messages'), { timeout: 10_000 });
+      const leaving = disconnect.ads(pair.a);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await holder.query('COMMIT');
+      await Promise.all([connecting, leaving]);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      holder.release();
+    }
+    expect(onPage()).toEqual(FIELDS.page);
+    await disconnect.instagram(pair.b);
+    expect(meta.fields).toBeNull();
+  });
+
   it('connects of the same Page at the same moment wait for each other and lose no field', async () => {
     await Promise.all([connect.ads(pair.a), connect.unified(pair.b)]);
     expect(onPage()).toEqual(['feed', 'leadgen']);
