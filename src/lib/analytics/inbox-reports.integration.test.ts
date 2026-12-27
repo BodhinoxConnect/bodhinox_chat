@@ -252,7 +252,8 @@ describe.skipIf(!fixtureDatabaseUrls())('inbox reports on PostgreSQL', { timeout
 
   it("works with the times the database's own triggers write", async () => {
     await clear();
-    const today = () => parseRange({ preset: 'today' }, 'UTC', new Date()), id = await chat();
+    // A minute past now: a closing in the same millisecond as the end of the range would fall outside it. An hour back: midnight.
+    const today = () => ({ ...parseRange({ preset: 'today' }, 'UTC', new Date()), from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 60_000) }), id = await chat();
     const set = (state: string) => q("UPDATE conversations SET status=$2 WHERE id=$1", [id, state]);
     const write = (sender: 'customer' | 'agent') => say(id, sender, new Date().toISOString(), sender === 'agent' ? { sender_id: agent.userId } : {});
     const count = async () => [(await report({}, admin, today())).unanswered, (await list(admin, {}, today())).rows.length];
