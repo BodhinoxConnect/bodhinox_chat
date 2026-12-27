@@ -20,8 +20,9 @@ import { Prisma } from '@prisma/client';
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
-import { consentKeyword, type ConsentKeyword } from '@/lib/contacts/consent';
-import { parseResubscribeButtonId, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
+import { consentKeyword, quickReplyOptOut, type ConsentKeyword } from '@/lib/contacts/consent';
+import { noteStop, startedAfter, stopSentAt } from '@/lib/contacts/consent-order';
+import { readWhatsAppConsentSettings, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { instagramMessageEditEnabled } from '@/lib/instagram/config';
@@ -95,8 +96,8 @@ export function applyInstagramEdit(input: { accountId: string; instagramAccountI
 }
 
 /** Loaded only for a stop word, so the webhooks do not depend on everything a message can start. */
-const recordStop = async (sender: Sender, accountId: string, contactId: string) =>
-  (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(sender.channel, accountId, contactId);
+const recordStop = async (channel: Sender['channel'], accountId: string, contactId: string) =>
+  (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(channel, accountId, contactId);
 
 const countUnmatched = () => recordUnroutableWebhook({ field: 'messages', event: 'EDIT_NOT_MATCHED', reason: 'unhandled' });
 
@@ -106,7 +107,7 @@ const retryKey = ({ accountId, sender, messageId, at, number }: CustomerEdit) =>
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 async function applyEdit(edit: CustomerEdit): Promise<EditOutcome> {
-  const words = await consentWords(edit);
+  const words = await consentWords(edit.accountId, edit.sender.channel, edit.type);
   const outcome = await change(edit, words);
   if (outcome !== 'not_found' && outcome !== 'busy') return outcome;
   const { accountId, sender, messageId, type, text, number } = edit;
@@ -114,7 +115,7 @@ async function applyEdit(edit: CustomerEdit): Promise<EditOutcome> {
   // The message may be gone for good (a cleared chat): a stop counts for whoever sent it, once, also when this notice is repeated.
   const seen = !busy && words(text) === 'opt_out' && await worker(accountId, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${retryKey(edit)}`);
   const contactId = seen && !seen.length ? await worker(accountId, (tx) => contactOf(tx, edit)) : null;
-  if (contactId) await recordStop(sender, accountId, contactId);
+  if (contactId) await recordStop(sender.channel, accountId, contactId);
   await enqueueJob(MESSAGE_EDIT_RETRY_JOB, { sender, messageId, type, text, at: edit.at.toISOString(), number, ...(contactId || busy ? { stopped: true } : {}) }, {
     tenantId: accountId, runAt: new Date(Date.now() + RETRY_DELAY_MS), maxAttempts: LONG_RETRY_ATTEMPTS, dedupeKey: retryKey(edit),
   });
@@ -134,7 +135,7 @@ export async function handleMessageEditRetryJob(accountId: string, payload: Reco
     || typeof (sender.channel === 'whatsapp' ? sender.whatsappConfigId : sender.instagramAccountId) !== 'string') throw new Error('Invalid message edit retry payload');
   const edit: CustomerEdit = { accountId, sender, messageId, type: typeof type === 'string' ? type : null, text: clean(text), at: new Date(at), number };
   if (sender.channel === 'whatsapp' ? whatsappMessageEditEnabled() : instagramMessageEditEnabled()) {
-    const outcome = await change(edit, await consentWords(edit), stopped === true);
+    const outcome = await change(edit, await consentWords(accountId, sender.channel, edit.type), stopped === true);
     if (outcome === 'busy') throw new JobHeldError(new Date(Date.now() + RETRY_DELAY_MS));
     if (outcome === 'not_found') {
       if (!lastAttempt) throw new Error('The edited message is not stored yet');
@@ -147,10 +148,10 @@ export async function handleMessageEditRetryJob(accountId: string, payload: Reco
 type ConsentWords = (text: string | null) => ConsentKeyword | null;
 
 /** What inbound-actions.ts takes a typed text of this channel for. A caption is never a consent word. */
-async function consentWords({ accountId, sender, type }: CustomerEdit): Promise<ConsentWords> {
+async function consentWords(accountId: string, channel: Sender['channel'], type: string | null): Promise<ConsentWords> {
   if (type && type !== 'text') return () => null;
   let word: (text: string) => ConsentKeyword | null;
-  if (sender.channel === 'instagram') {
+  if (channel === 'instagram') {
     const custom = customKeywords(await workerConsentSettings(accountId));
     word = (text) => consentKeyword(text, custom);
   } else {
@@ -180,16 +181,18 @@ function jobText(job: { finished: boolean; text: string | null }, text: string |
 async function change(edit: CustomerEdit, words: ConsentWords, recorded = false): Promise<EditOutcome> {
   let step: Step = words(edit.text) !== 'opt_out' ? 'text' : recorded ? 'stop' : 'look';
   for (;;) {
-    const { outcome, stopFor } = await write(edit, step, words);
-    if (stopFor) await recordStop(edit.sender, edit.accountId, stopFor);
+    const { outcome, stopFor, stopped } = await write(edit, step, words);
+    // First of all, so a START of another message that is processed meanwhile sees it.
+    if (stopped) await noteStop(edit.accountId, stopped, edit.at);
+    if (stopFor) await recordStop(edit.sender.channel, edit.accountId, stopFor);
     if (outcome) return outcome;
     step = 'stop';
   }
 }
 
 type Step = 'look' | 'stop' | 'text';
-/** `stopFor`: the contact whose opt-out has to be recorded now. No outcome: the text is still to be written. */
-interface Written { outcome?: EditOutcome; stopFor?: string }
+/** `stopped`: the message this notice made a STOP. `stopFor`: the contact whose opt-out has to be recorded now. No outcome: the text is still to be written. */
+interface Written { outcome?: EditOutcome; stopFor?: string; stopped?: string }
 
 interface Target {
   id: string; conversation_id: string; contact_id: string; content_type: string; content_text: string | null;
@@ -207,17 +210,20 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
     if (!target) return { outcome: 'not_found' };
     if (edit.type && edit.type !== target.content_type) return { outcome: 'ignored' };
     const typed = target.content_type === 'text';
-    if (step === 'look' && typed) return target.newer && !target.deleted ? { stopFor: target.contact_id } : {};
+    if (step === 'look' && typed) return { stopped: target.id, ...(target.newer && !target.deleted ? { stopFor: target.contact_id } : {}) };
     const stop = step === 'stop' && typed;
-    // Locked before anything changes, so the worker cannot take the job with its old text any more.
+    // Locked before anything changes, so the worker cannot take the job with its old text any more. Clearing the chat takes the job
+    // before the message, so its lock is not waited for: that job is going.
     const [job] = await tx.$queryRaw<{ id: string; status: string; text: string | null }[]>`SELECT id::text AS id, status, payload->>'contentText' AS text
-      FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${`inbound:${target.id}`} AND payload->'contentText' IS NOT NULL FOR UPDATE`;
+      FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${`inbound:${target.id}`} AND payload->'contentText' IS NOT NULL
+      FOR UPDATE ${target.removing ? Prisma.sql`SKIP LOCKED` : Prisma.empty}`;
     const starting = stop && words(job?.text ?? null) === 'opt_in';
-    if (starting && job.status === 'running') return { outcome: 'busy' };
+    if (starting && job.status === 'running') return { outcome: 'busy', stopped: target.id };
     const setJobText = (value: string | null) => tx.$executeRaw`UPDATE jobs SET payload=jsonb_set(payload, '{contentText}', ${JSON.stringify(value)}::jsonb)
       WHERE id=${job.id}::uuid AND tenant_id=${accountId}::uuid`;
     const end = async (outcome: EditOutcome): Promise<Written> =>
-      stop && await stopMissing(tx, edit, target, words) ? { outcome, stopFor: target.contact_id } : { outcome };
+      !stop ? { outcome } : { outcome, stopped: target.id,
+        ...(await stopMissing(tx, { accountId, channel: edit.sender.channel, at: edit.at, contactId: target.contact_id, messageId: target.id }) ? { stopFor: target.contact_id } : {}) };
     const unchanged = target.deleted ? 'ignored' : !target.newer ? 'old' : target.removing ? 'ignored' : null;
     if (unchanged) {
       // The text stays, but a START still waiting must not opt them in after this stop.
@@ -245,23 +251,48 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
 }
 
 /**
- * Whether the customer's stop is still to be recorded: they are not opted out, and nobody opted them in after it. That is
- * another message they sent later (START as they first wrote it, or a tap on Resubscribe), or a later change by the team, a
- * form, a flow or the API, taken from the consent history. Not from opted_in_at: lifting an opt-out, and a START on Instagram
- * without one, do not set it, and a START sent before the stop but processed after it would look later. In doubt the stop counts.
+ * Whether the customer's stop is still to be recorded: on a channel it is for (both with STOP on every channel) they are not
+ * opted out, and nobody opted them in after it. That is a START or a tap on Resubscribe they sent later and that opted them in
+ * there (startedAfter), or a later change by the team, a form, a flow or the API, taken from the consent history. Not from
+ * opted_in_at: lifting an opt-out, and a START on Instagram without one, do not set it, and a START sent before the stop but
+ * processed after it would look later. In doubt the stop counts.
  */
-async function stopMissing(tx: TenantTransaction, { accountId, sender: { channel }, at }: CustomerEdit, target: Target, words: ConsentWords): Promise<boolean> {
-  const out = channel === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.opted_out_at`;
-  const missing = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts ct WHERE ct.account_id=${accountId}::uuid AND ct.id=${target.contact_id}::uuid AND ${out} IS NULL
+async function stopMissing(tx: TenantTransaction, { accountId, channel, at, contactId, messageId }: { accountId: string; channel: Sender['channel']; at: Date; contactId: string; messageId: string }): Promise<boolean> {
+  const all = whatsappConsentSettingsEnabled() && (await readWhatsAppConsentSettings(tx, accountId)).all_channels;
+  const missing = (all ? ['whatsapp', 'instagram'] : [channel]).map((name) => Prisma.sql`(
+    ${name === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.opted_out_at`} IS NULL
     AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=ct.account_id AND e.contact_id=ct.id AND e.created_at>${at}::timestamptz
-      AND e.kind='marketing' AND e.channel IN (${channel},'all') AND e.state<>'opted_out' AND e.source<>'keyword')`;
-  if (!missing.length) return false;
-  const later = await tx.$queryRaw<{ text: string | null; reply_id: string | null }[]>`SELECT m.content_text AS text, m.interactive_reply_id AS reply_id
-    FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
-    WHERE m.account_id=${accountId}::uuid AND c.contact_id=${target.contact_id}::uuid AND c.channel=${channel} AND m.sender_type='customer'
-      AND m.created_at>${at}::timestamptz AND m.id<>${target.id}::uuid AND m.edited_by_customer_at IS NULL
-      AND (m.interactive_reply_id IS NOT NULL OR (m.content_type='text' AND length(m.content_text)<=${MAX_CONSENT_WORD}))`;
-  return !later.some(({ text, reply_id }) => (reply_id ? parseResubscribeButtonId(reply_id) !== null : words(text) === 'opt_in'));
+      AND e.kind='marketing' AND e.channel IN (${name},'all') AND e.state<>'opted_out' AND e.source<>'keyword')
+    AND NOT ${startedAfter({ accountId, contactId, messageId }, name, Prisma.sql`${at}::timestamptz`)})`);
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts ct WHERE ct.account_id=${accountId}::uuid AND ct.id=${contactId}::uuid AND (${Prisma.join(missing, ' OR ')})`;
+  return rows.length > 0;
+}
+
+/**
+ * Clearing or deleting a chat removes the jobs of its messages (chat-delete-job.ts). A STOP still waiting in one is recorded
+ * first, without its answer, unless the customer or the team opted them in after it. `which` picks the jobs `j`. Returns the
+ * waiting jobs that were looked at: only those may go; one that failed since then still runs by itself. A START still waiting
+ * goes with its job and opts nobody in.
+ */
+export async function recordWaitingStops(accountId: string, which: Prisma.Sql): Promise<string[]> {
+  const jobs = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; channel: string; contact_id: string; message_id: string; type: string;
+    text: string | null; reply_id: string | null; quick_reply: boolean; at: Date }[]>`
+    SELECT j.id::text AS id, COALESCE(c.channel, j.payload->>'channel', CASE WHEN j.payload->>'whatsappConfigId' IS NOT NULL THEN 'whatsapp' ELSE 'instagram' END) AS channel,
+      CASE WHEN c.channel='instagram' THEN c.contact_id::text ELSE j.payload->>'contactId' END AS contact_id, j.payload->>'messageId' AS message_id,
+      j.payload->>'contentType' AS type, CASE WHEN length(j.payload->>'contentText')<=${MAX_CONSENT_WORD} THEN j.payload->>'contentText' END AS text,
+      j.payload->>'interactiveReplyId' AS reply_id, j.payload->>'templateQuickReply'='true' AS quick_reply, CASE WHEN m.id IS NULL THEN j.created_at ELSE ${stopSentAt} END AS at
+    FROM jobs j LEFT JOIN conversations c ON c.account_id=j.tenant_id AND c.id=(j.payload->>'conversationId')::uuid
+      LEFT JOIN messages m ON m.account_id=j.tenant_id AND m.id=(j.payload->>'messageId')::uuid
+      LEFT JOIN inbound_action_steps s ON s.account_id=m.account_id AND s.message_id=m.id AND s.stage='consent_opt_out'
+    WHERE j.tenant_id=${accountId}::uuid AND j.type='inbound.actions' AND j.status IN ('pending','failed') AND ${which}`);
+  for (const { channel, contact_id: contactId, message_id: messageId, type, text, reply_id, quick_reply, at } of jobs) {
+    if ((channel !== 'whatsapp' && channel !== 'instagram') || !contactId || !text) continue;
+    const words = await consentWords(accountId, channel, null);
+    if ((type === 'text' && !reply_id ? words(text) : quick_reply && quickReplyOptOut(text, reply_id)) !== 'opt_out') continue;
+    await noteStop(accountId, messageId);
+    if (await worker(accountId, (tx) => stopMissing(tx, { accountId, channel, at, contactId, messageId }))) await recordStop(channel, accountId, contactId);
+  }
+  return jobs.map((job) => job.id);
 }
 
 /**

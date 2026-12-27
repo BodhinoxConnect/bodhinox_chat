@@ -173,13 +173,14 @@ async function sendInstagram(accountId: string, target: InstagramTarget, text: s
     throw error;
   }
   await worker(accountId, async (tx) => {
+    // The chat before the message, as hiding, editing and erasing one lock them.
+    await tx.$executeRaw`UPDATE conversations SET last_message_text=${text}, last_message_at=now(), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${target.conversationId}::uuid`;
     // An echo of this send processed first holds the same mid; this row is the one kept.
     await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${target.conversationId}::uuid
       AND message_id=${mid} AND id<>${messageId}::uuid AND sender_type='agent' AND interactive_payload->'ig'->>'external_echo'='true'`;
     await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid}
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='sending'`;
-    await tx.$executeRaw`UPDATE conversations SET last_message_text=${text}, last_message_at=now(), updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${target.conversationId}::uuid`;
   });
   return { message_id: messageId, provider_message_id: mid, conversation_id: target.conversationId, channel: 'instagram' };
 }

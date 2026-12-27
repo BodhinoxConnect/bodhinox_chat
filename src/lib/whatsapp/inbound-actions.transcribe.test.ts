@@ -33,7 +33,7 @@ const id = '00000000-0000-4000-8000-000000000001';
 const conv = '00000000-0000-4000-8000-000000000002';
 const text = (contentText: string, over: Partial<MessageActionsPayload> = {}): MessageActionsPayload => ({
   kind: 'message', accountId: id, conversationId: conv, contactId: id, userId: id, messageId: id, metaMessageId: 'wamid.1',
-  interactiveReplyId: null, contentType: 'text', contentText, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: false, ...over,
+  interactiveReplyId: null, whatsappConfigId: id, contentType: 'text', contentText, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: false, ...over,
 } as MessageActionsPayload);
 
 beforeEach(() => { delete process.env.AI_ENABLED; h.stages = []; h.transcribe.mockReset().mockResolvedValue(true); h.completed.clear(); h.contact = { blocked_at: null }; h.assess.mockReset().mockResolvedValue(true);
