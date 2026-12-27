@@ -18,7 +18,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ ...h.hook, refresh: vi.fn(), save: vi.fn() }),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
-vi.mock('@/components/flows/flow-list', () => ({ FlowList: () => <main>page content</main> }));
+vi.mock('@/components/flows/flow-list', () => ({ FlowList: ({ files }: { files?: boolean }) => <main data-files={String(files)}>page content</main> }));
 vi.mock('@/components/automation/automation-basics', () => ({ AutomationBasics: () => <main>page content</main> }));
 
 import AutomationPage from './page';
@@ -37,6 +37,14 @@ const workspace = (whatsapp: ChannelState, instagram: ChannelState): WorkspaceCh
 beforeEach(() => {
   h.search = '';
   h.hook = { data: workspace('live', 'off'), loading: false, error: false };
+});
+
+// A06 (127): the switch is read in the page, on the server, at each request.
+it.each([['', 'false'], ['TRUE', 'false'], ['true', 'true']])('flow files with FLOW_FILES_ENABLED=%s: %s', (value, files) => {
+  vi.stubEnv('FLOW_FILES_ENABLED', value);
+  const html = renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={{}} onError={() => {}}><AutomationPage /></NextIntlClientProvider>);
+  vi.unstubAllEnvs();
+  expect(html).toContain(`data-files="${files}"`);
 });
 
 describe.each([['/automation', AutomationPage], ['/automation/basic', AutomationBasicPage]])('%s', (_path, Page) => {
