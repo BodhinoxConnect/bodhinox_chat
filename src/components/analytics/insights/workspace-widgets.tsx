@@ -111,15 +111,17 @@ export function TodayTiles() {
   const { defaultCurrency, accountId } = useAuth();
   const seesDeals = useAreaAccess().isOpen('/pipelines');
   const { data, failed, retry } = useWidget(accountId && `today:${accountId}`, () => loadMetrics(createClient(), fetchDashboardCharts(7)));
+  // The answer decides; until it is here, the member's access does.
+  const four = data ? data.openDealsValue !== null : seesDeals;
   if (failed) return <div data-support-area="analytics.today"><WidgetError onRetry={retry} /></div>;
   const change = (now: { current: number; previous: number }) => {
     const delta = now.current - now.previous;
     return { sign: delta, label: deltaLabel(delta, t('vsYesterday'), t('noChange', { suffix: t('vsYesterday') })) };
   };
   return (
-    <div className={seesDeals ? 'grid grid-cols-2 gap-3 lg:grid-cols-4' : 'grid grid-cols-2 gap-3 max-lg:[&>:last-child]:col-span-2 lg:grid-cols-3'}
+    <div className={four ? 'grid grid-cols-2 gap-3 lg:grid-cols-4' : 'grid grid-cols-2 gap-3 max-lg:[&>:last-child]:col-span-2 lg:grid-cols-3'}
       aria-busy={!data || undefined} data-support-area="analytics.today">
-      {!data ? Array.from({ length: seesDeals ? 4 : 3 }).map((_, i) => <SkeletonCard key={i} />) : (
+      {!data ? Array.from({ length: four ? 4 : 3 }).map((_, i) => <SkeletonCard key={i} />) : (
         <>
           <MetricCard
             title={t('activeConversations')}
