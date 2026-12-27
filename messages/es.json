@@ -7657,7 +7657,8 @@
         "shop_unbranded": "Tienda sin la marca Bodhinox",
         "link_page_plus": "Página de enlaces: más enlaces",
         "link_page": "Página de enlaces sin tienda",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -7687,7 +7688,8 @@
         "knowledge_sources": "Fuentes de conocimiento de IA",
         "knowledge_file_bytes": "Archivo de conocimiento más grande",
         "ai_context_tokens": "Contexto de IA por respuesta (tokens)",
-        "web_widgets": "Widgets de chat web"
+        "web_widgets": "Widgets de chat web",
+        "messenger_pages": "Páginas de Facebook para Messenger"
       },
       "loadFailed": "No se pudo cargar tu plan",
       "retry": "Reintentar",

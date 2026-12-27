@@ -7635,7 +7635,8 @@
         "shop_unbranded": "Bodhinox ब्रांडिंग के बिना शॉप",
         "link_page_plus": "लिंक पेज: ज़्यादा लिंक",
         "link_page": "बिना शॉप वाला लिंक पेज",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "टीम के सदस्य और पेंडिंग आमंत्रण",
@@ -7665,7 +7666,8 @@
         "knowledge_sources": "AI नॉलेज सोर्स",
         "knowledge_file_bytes": "सबसे बड़ी नॉलेज फ़ाइल",
         "ai_context_tokens": "हर जवाब का AI संदर्भ (टोकन)",
-        "web_widgets": "वेबसाइट चैट विजेट"
+        "web_widgets": "वेबसाइट चैट विजेट",
+        "messenger_pages": "Messenger के लिए Facebook पेज"
       },
       "loadFailed": "आपका प्लान लोड नहीं हो सका",
       "retry": "फिर कोशिश करें",

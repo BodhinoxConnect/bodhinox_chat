@@ -7657,7 +7657,8 @@
         "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점",
         "link_page_plus": "링크 페이지: 더 많은 링크",
         "link_page": "스토어 없는 링크 페이지",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -7687,7 +7688,8 @@
         "knowledge_sources": "AI 지식 소스",
         "knowledge_file_bytes": "지식 파일 최대 크기",
         "ai_context_tokens": "답변당 AI 컨텍스트(토큰)",
-        "web_widgets": "웹사이트 채팅 위젯"
+        "web_widgets": "웹사이트 채팅 위젯",
+        "messenger_pages": "Messenger용 Facebook 페이지"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",

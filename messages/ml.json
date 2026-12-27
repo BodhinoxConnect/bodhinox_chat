@@ -7586,7 +7586,8 @@
         "shop_unbranded": "Bodhinox ബ്രാൻഡിംഗ് ഇല്ലാത്ത ഷോപ്പ്",
         "link_page_plus": "ലിങ്ക് പേജ്: കൂടുതൽ ലിങ്കുകൾ",
         "link_page": "ഷോപ്പ് ഇല്ലാത്ത ലിങ്ക് പേജ്",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "ടീം അംഗങ്ങളും തുറന്ന ക്ഷണങ്ങളും",
@@ -7616,7 +7617,8 @@
         "knowledge_sources": "AI അറിവിന്റെ ഉറവിടങ്ങൾ",
         "knowledge_file_bytes": "ഏറ്റവും വലിയ നോളജ് ഫയൽ",
         "ai_context_tokens": "ഒരു മറുപടിയിലെ AI കോൺടെക്സ്റ്റ് (ടോക്കൺ)",
-        "web_widgets": "വെബ്സൈറ്റ് ചാറ്റ് വിജറ്റുകൾ"
+        "web_widgets": "വെബ്സൈറ്റ് ചാറ്റ് വിജറ്റുകൾ",
+        "messenger_pages": "Messenger-നുള്ള Facebook പേജുകൾ"
       },
       "loadFailed": "നിങ്ങളുടെ പ്ലാൻ ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല",
       "retry": "വീണ്ടും ശ്രമിക്കുക",

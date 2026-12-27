@@ -3305,7 +3305,8 @@
     "paneForward": "تقدّم",
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
