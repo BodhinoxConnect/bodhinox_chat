@@ -74,10 +74,10 @@ it('GET answers 404 for another workspace\'s number and 409 when no default is s
   expect(h.health).not.toHaveBeenCalled();
 });
 
-it('GET leaves out the phone of a default number the member may not use, and does not find it by id', async () => {
+it('GET leaves out the phone, quality and limit of a default number the member may not use, and does not find it by id', async () => {
   h.access.mockResolvedValue({ restricted: true, whatsapp: new Set(), instagram: new Set(), webchat: true });
   expect(await (await GET(new Request(url()))).json()).toEqual(
-    { state: 'connected', numberId: NUMBER, displayPhoneNumber: null, quality: 'GREEN', limit: { kind: 'tier', perDay: 1000 } });
+    { state: 'connected', numberId: NUMBER, displayPhoneNumber: null, quality: 'UNKNOWN', limit: null });
   h.health.mockClear();
   const refused = await GET(new Request(url(`?number=${NUMBER}`)));
   h.getNumberConfig.mockRejectedValueOnce(new NoNumberError('not_found'));
