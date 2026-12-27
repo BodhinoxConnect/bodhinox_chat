@@ -368,32 +368,45 @@ describe('inbound: a call that exists', () => {
 
 describe('claim', () => {
   const claim = (receivedAt = Date.now()) => claimCall(CLAIM, receivedAt);
-  const call = { id: 'call-1', max_call_seconds: 120, channel: 'web_test', direction: 'outbound', purpose: 'service', started_at: new Date(1_000) };
-  let channel: string;
+  const call = { id: 'call-1', max_call_seconds: 120, channel: 'web_test', direction: 'inbound', purpose: 'inbound', started_at: new Date(1_000) };
+  const ours = { channel: 'pstn', direction: 'outbound', purpose: 'service' };
+  let kind: object;
   beforeEach(() => {
-    channel = 'web_test';
+    kind = {};
     h.tokens.resolveClaim.mockResolvedValue({ accountId: ACCOUNT, tokenId: 't', hash: 'h' });
     h.tokens.redeem.mockImplementation(async (_tx: unknown, _ref: unknown, gates: (c: object, agentId: string | null) => Promise<string | null>) => {
-      const code = await gates({ ...call, channel }, AGENT);
-      return code ? { ok: false, code } : { ok: true, call, token: 'bvt_c', expiresAtMs: 5 };
+      const code = await gates({ ...call, ...kind }, AGENT);
+      return code ? { ok: false, code } : { ok: true, call: { ...call, ...kind }, token: 'bvt_c', expiresAtMs: 5 };
     });
   });
   it('returns the token with the facts of the stored call', async () => {
     expect(await claim()).toEqual({
-      token: 'bvt_c', expires_at_ms: 5, max_call_seconds: 120, channel: 'web_test', direction: 'outbound', purpose: 'service', started_at_ms: 1_000,
+      token: 'bvt_c', expires_at_ms: 5, max_call_seconds: 120, channel: 'web_test', direction: 'inbound', purpose: 'inbound', started_at_ms: 1_000,
     });
     expect(steps).toEqual(['limit', 'limit', 'live lock']);
+    kind = ours;
+    expect(await claim()).toMatchObject({ channel: 'pstn', direction: 'outbound', purpose: 'service', max_call_seconds: 120 });
   });
-  it('a gate refusal closes a browser test with the code, and commits before it answers', async () => {
+  it.each([['a browser test', {}], ['a call we make (ca3-c)', ours]])('a gate refusal closes %s with the code, and commits before it answers', async (_name, what) => {
+    kind = what;
     h.tokens.slot.mockResolvedValue('workspace_busy');
     expect(await refusal(claim())).toBe('409 workspace_busy');
-    expect(h.apply).toHaveBeenCalledExactlyOnceWith(tx, { ...call }, { type: 'failed', at: expect.any(Date), code: 'workspace_busy' },
+    expect(h.apply).toHaveBeenCalledExactlyOnceWith(tx, { ...call, ...what }, { type: 'failed', at: expect.any(Date), code: 'workspace_busy' },
       { key: 'app:claim_refused', kind: 'claim_refused', source: 'app' });
     expect(h.tokens.end).toHaveBeenCalledExactlyOnceWith(tx, 'call-1');
     expect(committed).toBe(1);
   });
-  it('a gate refusal changes nothing for a call of another channel', async () => {
-    channel = 'pstn';
+  it('a call we make leaves the last place free, in the workspace and on the platform; a browser test and a call in do not', async () => {
+    vi.stubEnv('VOICE_MAX_LIVE_CALLS', '5');
+    vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '1');
+    await claim();
+    await inbound();
+    kind = ours;
+    await claim();
+    expect(h.tokens.slot.mock.calls.map(([, limits]) => limits)).toEqual([{ platform: 5, workspace: 1 }, { platform: 5, workspace: 1 }, { platform: 4, workspace: 0 }]);
+  });
+  it('a gate refusal changes nothing for a call in of another channel', async () => {
+    kind = { channel: 'pstn' };
     h.tokens.slot.mockResolvedValue('workspace_busy');
     expect(await refusal(claim())).toBe('409 workspace_busy');
     expect([h.apply.mock.calls.length, h.tokens.end.mock.calls.length]).toEqual([0, 0]);

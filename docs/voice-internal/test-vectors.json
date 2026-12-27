@@ -614,5 +614,20 @@
       },
       "service": "message"
     }
+  ],
+  "outbound_ready": {"turns":[],"events":[{"key":"ready","kind":"ready","code":null,"value_ms":null,"at_ms":1767225600000}]},
+  "outbound_finish": [
+    {"name":"no phone came in 30 s","phone":"never_joined","disconnect_reason":null,"finish":{"outcome":"failed","reason":"not_dialled","ended_by":"service"},"stored":{"status":"failed","end_reason":"not_dialled"}},
+    {"name":"busy or declined","phone":"ringing","disconnect_reason":"USER_REJECTED","finish":{"outcome":"not_answered","reason":"busy","ended_by":"caller"},"stored":{"status":"failed","end_reason":"busy"}},
+    {"name":"nobody answered, or switched off","phone":"ringing","disconnect_reason":"USER_UNAVAILABLE","finish":{"outcome":"not_answered","reason":"not_answered","ended_by":"caller"},"stored":{"status":"failed","end_reason":"not_answered"}},
+    {"name":"the trunk failed","phone":"ringing","disconnect_reason":"SIP_TRUNK_FAILURE","finish":{"outcome":"failed","reason":"dial_failed","ended_by":"service"},"stored":{"status":"failed","end_reason":"dial_failed"}},
+    {"name":"the room was ended while it rang","phone":"ringing","disconnect_reason":"ROOM_DELETED","finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"a server stopped while it rang","phone":"ringing","disconnect_reason":"SERVER_SHUTDOWN","finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"the connection was lost while it rang","phone":"ringing","disconnect_reason":"CONNECTION_TIMEOUT","finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"the phone left by itself while it rang: not on the list","phone":"ringing","disconnect_reason":"CLIENT_INITIATED","finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"a reason that is not known yet","phone":"ringing","disconnect_reason":"SOMETHING_NEW","finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"no reason while it rang","phone":"ringing","disconnect_reason":null,"finish":{"outcome":"failed","reason":"service_error","ended_by":"service"},"stored":{"status":"failed","end_reason":"service_error"}},
+    {"name":"an answering machine","phone":"machine","disconnect_reason":null,"finish":{"outcome":"ended","reason":"voicemail","ended_by":"agent"},"stored":{"status":"completed","end_reason":"voicemail"}},
+    {"name":"the person hung up after the answer","phone":"active","disconnect_reason":"CLIENT_INITIATED","finish":{"outcome":"ended","reason":"caller_hung_up","ended_by":"caller"},"stored":{"status":"completed","end_reason":"caller_hung_up"}}
   ]
 }

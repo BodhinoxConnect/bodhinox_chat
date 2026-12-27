@@ -130,10 +130,11 @@ export async function grantCall(t: VoiceTenant, change: object = {}): Promise<Gr
 }
 
 /** A call made by the app (a browser test unless `channel` says otherwise), with its unused claim. */
-export async function claimedCall(t: VoiceTenant, channel = 'web_test'): Promise<{ callId: string; claim: string }> {
+export async function claimedCall(t: VoiceTenant, channel = 'web_test', outbound = false): Promise<{ callId: string; claim: string }> {
   return withTenant({ accountId: t.accountId, role: 'owner' }, async (tx) => {
-    const [call] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_calls(account_id, channel, direction, status, agent_id, livekit_call_id, max_call_seconds)
-      VALUES(${t.accountId}::uuid, ${channel}, 'inbound', 'ringing', ${t.agentId}::uuid, ${`app_${randomUUID()}`}, 300) RETURNING id::text`;
+    const [call] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_calls(account_id, channel, direction, purpose, status, agent_id, livekit_call_id, max_call_seconds)
+      VALUES(${t.accountId}::uuid, ${channel}, ${outbound ? 'outbound' : 'inbound'}, ${outbound ? 'service' : 'inbound'}, ${outbound ? 'dialing' : 'ringing'},
+        ${t.agentId}::uuid, ${`${outbound ? 'out' : 'app'}_${randomUUID()}`}, 300) RETURNING id::text`;
     const { claim } = await createClaim(tx, { callId: call.id, agentId: t.agentId });
     return { callId: call.id, claim };
   }, getWorkerPrisma());

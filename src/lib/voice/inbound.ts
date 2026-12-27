@@ -8,7 +8,7 @@
  * With VOICE_LINES_ENABLED (ca3-b) a refused caller hears a message or is forwarded (fallback.ts), also while those two are off.
  *
  * Every refusal after the line is known stores one 'missed' call with the code, so the business sees the lost call; a
- * refused browser test is closed as 'failed'. Those rows must be committed, so the transaction returns the code and the
+ * refused browser test, or call of our own (ca3-c), is closed as 'failed'. Those rows must be committed, so the transaction returns the code and the
  * VoiceRefusal is thrown after it.
  *
  * LOCKS: call row, token rows, the calling balance (wallet/hold.ts), live-call lock; for a fallback the live-call lock is given back and the
@@ -175,17 +175,21 @@ export async function voiceGateRefusal(tx: TenantTransaction, accountId: string,
   return setupRefusal(tx, accountId, await voiceSetup(tx, accountId, agentId));
 }
 
-/** The last gate and the last lock. */
-async function liveSlotRefusal(tx: TenantTransaction, deadlineMs: number): Promise<'workspace_busy' | 'platform_busy' | null> {
+/** The last gate and the last lock. A call we make leaves one place free for a caller, in the workspace and on the platform: with a limit of 1 none is made. */
+async function liveSlotRefusal(tx: TenantTransaction, deadlineMs: number, outbound = false): Promise<'workspace_busy' | 'platform_busy' | null> {
   await limitLockWaits(tx, deadlineMs);
-  return takeLiveSlot(tx, voiceLiveCallLimits());
+  const { platform, workspace } = voiceLiveCallLimits(), kept = outbound ? 1 : 0;
+  return takeLiveSlot(tx, { platform: platform - kept, workspace: workspace - kept });
 }
 
 // ------------------------------------------------------------------------------------------------------------------ claim
 
 /**
- * Swaps the single-use claim of a call the app created for its token. When a gate refuses a browser test, the call is
- * closed with the code, so the member learns the reason; every other refusal stores nothing. `receivedAt` as in grantInbound.
+ * Swaps the single-use claim of a call the app created for its token. When a gate refuses a browser test or a call we make (ca3-c), the call is
+ * closed with the code, so the member learns the reason and nobody is phoned; every other refusal stores nothing. `receivedAt` as in grantInbound.
+ *
+ * Closing happens while the live-call lock is held, and for a call we make it reaches the row of its request (call-ended.ts). No circle can form:
+ * nobody waits for the live-call lock while holding a request.
  */
 export async function claimCall(input: ClaimBody, receivedAt: number): Promise<VoiceGrant> {
   requireVoiceOn();
@@ -193,8 +197,8 @@ export async function claimCall(input: ClaimBody, receivedAt: number): Promise<V
   if (!ref) throw refuse('claim_unknown');
   const deadlineMs = receivedAt + GRANT_HOLD_MS;
   const result = await withinHold(ref.accountId, deadlineMs, (tx) => redeemClaim(tx, ref, async (call, agentId) => {
-    const refused = await voiceGateRefusal(tx, ref.accountId, agentId) ?? await liveSlotRefusal(tx, deadlineMs);
-    if (refused && call.channel === 'web_test') {
+    const refused = await voiceGateRefusal(tx, ref.accountId, agentId) ?? await liveSlotRefusal(tx, deadlineMs, call.direction === 'outbound');
+    if (refused && (call.channel === 'web_test' || call.direction === 'outbound')) {
       await applyVoiceEvent(tx, call, { type: 'failed', at: new Date(), code: refused }, { key: 'app:claim_refused', kind: 'claim_refused', source: 'app' });
       await endCallTokens(tx, call.id);
     }

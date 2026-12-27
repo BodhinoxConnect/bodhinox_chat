@@ -1,8 +1,10 @@
-// ca1-e: the two LiveKit tokens and the three room-service calls of browser test calls. No request leaves: fetch is a fake.
+// ca1-e: the two LiveKit tokens and the three room-service calls of browser test calls. ca3-c: the room and the one request of a call the AI makes,
+// and which answers prove that nobody was phoned. No request leaves: fetch is a fake.
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { refusedBeforeProvider } from '@/lib/jobs/dispatch';
 import {
-  BROWSER_TOKEN_SECONDS, browserToken, closeTestRoom, createTestRoom, deleteRoom, LIVEKIT_TIMEOUT_MS, LivekitError, livekitConfig, removeTester,
+  BROWSER_TOKEN_SECONDS, browserToken, closeTestRoom, createDialRoom, createTestRoom, deleteRoom, DialRefusedError, dialPhone, LIVEKIT_TIMEOUT_MS, LivekitError, livekitConfig, removeTester,
   TESTER_IDENTITY, type LivekitConfig,
 } from './livekit';
 
@@ -205,6 +207,126 @@ describe('room service calls', () => {
       for (const secret of [SECRET, CLAIM, ROOM, token, config.apiKey, 'said no']) expect(text).not.toContain(secret);
       expect(e.cause).toBeUndefined();
     }
+  });
+});
+
+describe('a call the AI makes (ca3-c)', () => {
+  const OUT = 'out_3f0c9a52-7a55-4e0e-9b39-5f5b8f6f0a11';
+  const dial = { callId: '5b1d9a52-7a55-4e0e-9b39-5f5b8f6f0a22', room: OUT, trunkId: 'ST_out0000001', to: '919876543210', from: '918012345678', maxCallSeconds: 300 };
+  const taken = (reply: unknown = { participant_id: 'PA_1', participant_identity: 'callee', room_name: OUT, sip_call_id: 'SCL_abc123' }) => () => new Response(JSON.stringify(reply), { status: 200 });
+  const refusal = (status: number, code: string, meta?: unknown) => () => new Response(JSON.stringify({ code, msg: `no ${dial.to} in ${OUT}`, meta }), { status });
+  const place = (change: object = {}) => dialPhone(config, { ...dial, ...change });
+
+  it('createDialRoom: the room of a test, that waits two minutes', async () => {
+    const sent = fakeFetch(ok);
+    await createDialRoom(config, { room: OUT, claim: CLAIM });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('https://bodhinox-test.livekit.cloud/twirp/livekit.RoomService/CreateRoom');
+    expect(bodyOf(sent[0])).toEqual({
+      name: OUT, empty_timeout: 120, departure_timeout: 10, max_participants: 1,
+      agents: [{ agent_name: 'bodhinox-voice', metadata: JSON.stringify({ v: 1, claim: CLAIM }) }],
+    });
+    expect((await jwtVerify(bearer(sent[0]), key)).payload.video).toEqual({ roomCreate: true });
+  });
+
+  it('dialPhone: exactly this request, once, with a token that may only call', async () => {
+    const sent = fakeFetch(taken());
+    expect(await place()).toEqual({ sipCallId: 'SCL_abc123' });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('https://bodhinox-test.livekit.cloud/twirp/livekit.SIP/CreateSIPParticipant');
+    expect(sent[0].init).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Livekit-Request-Id': dial.callId } });
+    expect(bodyOf(sent[0])).toEqual({
+      sip_trunk_id: 'ST_out0000001', sip_call_to: '+919876543210', sip_number: '+918012345678', room_name: OUT,
+      participant_identity: 'callee', participant_name: 'callee', hide_phone_number: true,
+      ringing_timeout: '45s', max_call_duration: '360s', wait_until_answered: false,
+    });
+    const { payload } = await jwtVerify(bearer(sent[0]), key);
+    expect(Object.keys(payload).sort()).toEqual(['exp', 'iss', 'nbf', 'sip']);
+    expect(payload.sip).toEqual({ call: true });
+    expect(Number(payload.exp) - Number(payload.nbf)).toBe(60);
+  });
+
+  it.each([['invalid_argument', 400], ['malformed', 400], ['unauthenticated', 401], ['permission_denied', 403], ['not_found', 404], ['bad_route', 404]])(
+    'not dialled: %s with %i', async (code, status) => {
+      const sent = fakeFetch(refusal(status, code));
+      const error = await place().catch((e: unknown) => e) as DialRefusedError;
+      expect(error).toBeInstanceOf(DialRefusedError);
+      expect([error.message, error.reason, refusedBeforeProvider(error)]).toEqual(['dial_refused', code, true]);
+      expect(sent).toHaveLength(1);
+    });
+
+  it('not dialled, and nothing sent: a setting is missing, or the input is not what a dial needs', async () => {
+    const sent = fakeFetch(taken());
+    await expect(dialPhone(null, dial)).rejects.toMatchObject({ message: 'dial_refused', reason: 'not_configured' });
+    for (const change of [{ to: '9876543210' }, { to: '+919876543210' }, { to: '9109876543210' }, { to: '14155550123' }, { to: '' }, { from: '+918012345678' }, { from: '9108012345678' }, { from: '' }, { trunkId: '' },
+      { trunkId: 'ST 1' }, { room: ROOM }, { room: 'out_' }, { callId: 'x\r\ny' }, { maxCallSeconds: 0 }, { maxCallSeconds: Number.NaN }, { maxCallSeconds: 1.5 }])
+      await expect(place(change), JSON.stringify(change)).rejects.toMatchObject({ message: 'dial_refused', reason: 'input' });
+    expect(sent).toEqual([]);
+  });
+
+  it.each<[string, () => Response, object]>([
+    ['too many requests', refusal(429, 'resource_exhausted'), { code: 'refused', status: 429 }],
+    ['a request that took too long', refusal(408, 'deadline_exceeded'), { code: 'refused', status: 408 }],
+    ['500', refusal(500, 'internal'), { code: 'refused', status: 500 }],
+    ['503', refusal(503, 'unavailable'), { code: 'refused', status: 503 }],
+    ['a page of a proxy', () => new Response('<html>bad gateway</html>', { status: 502 }), { code: 'refused', status: 502 }],
+    ['a listed code with a 5xx', refusal(500, 'not_found'), { code: 'refused', status: 500 }],
+    ['a listed code with the status of another', refusal(404, 'invalid_argument'), { code: 'refused', status: 404 }],
+    ['another code with 400', refusal(400, 'out_of_range'), { code: 'refused', status: 400 }],
+    ['another code with 412', refusal(412, 'failed_precondition'), { code: 'refused', status: 412 }],
+    ['the name of a method', refusal(400, 'constructor'), { code: 'refused', status: 400 }],
+    ['403 without a code', () => new Response('Forbidden', { status: 403 }), { code: 'refused', status: 403 }],
+    ['404 with an empty body', () => new Response(null, { status: 404 }), { code: 'refused', status: 404 }],
+    ['a listed code beside the answer of the phone network', refusal(404, 'not_found', { sip_status_code: '404' }), { code: 'refused', status: 404 }],
+    ['200 that is no JSON', () => new Response('ok', { status: 200 }), { code: 'unreadable', status: 200 }],
+    ['200 without the id of the call', taken({}), { code: 'unreadable', status: 200 }],
+    ['200 with an id that is no id', taken({ sip_call_id: 'a b' }), { code: 'unreadable', status: 200 }],
+    ['200 with null', taken(null), { code: 'unreadable', status: 200 }],
+  ])('unclear, the phone may ring: %s', async (_name, reply, expected) => {
+    const sent = fakeFetch(reply);
+    const error = await place().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(LivekitError);
+    expect(error).toMatchObject({ ...expected, twirp: null });
+    expect(refusedBeforeProvider(error)).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('unclear: a lost connection, and no answer in 8 seconds, also when only the body is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError(`fetch failed for ${dial.to}`); }));
+    await expect(place()).rejects.toMatchObject({ name: 'LivekitError', code: 'unreachable', twirp: null });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const aborted = (init: RequestInit) => new Promise<never>((_resolve, reject) => { init.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+    for (const [reply, code] of [[(init: RequestInit) => aborted(init), 'timeout'],
+      [async (init: RequestInit) => ({ ok: true, status: 200, json: () => aborted(init) }), 'unreadable']] as const) {
+      const hanging = vi.fn((_url: string, init: RequestInit) => reply(init));
+      vi.stubGlobal('fetch', hanging);
+      const result = place().catch((e: unknown) => e);
+      while (hanging.mock.calls.length === 0) await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(LIVEKIT_TIMEOUT_MS);
+      expect(await result).toMatchObject({ name: 'LivekitError', code, twirp: null });
+      expect(hanging).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('no error holds a number, a room, a trunk, a token or what LiveKit said, and nothing is logged', async () => {
+    const logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    const errors: unknown[] = [];
+    let token = '';
+    const replies: (() => Response)[] = [refusal(404, 'not_found'), refusal(500, 'internal'), taken({ sip_call_id: `${dial.to} ${OUT}` }), () => { throw new TypeError(`fetch ${dial.to} ${OUT}`); }];
+    for (const reply of replies) {
+      fakeFetch((sent) => { token = bearer(sent); return reply(); });
+      await place().catch((e: unknown) => { errors.push(e); });
+    }
+    await place({ to: `+${dial.to}` }).catch((e: unknown) => { errors.push(e); });
+    expect(errors).toHaveLength(5);
+    for (const error of errors) {
+      const e = error as Error;
+      const text = [e.stack, String(e), JSON.stringify(Object.getOwnPropertyNames(e).map((name) => (e as never)[name]))].join('\n');
+      for (const secret of [dial.to, dial.from, OUT, dial.trunkId, dial.callId, token, SECRET, config.apiKey, 'no 91']) expect(text).not.toContain(secret);
+      expect(e.cause).toBeUndefined();
+    }
+    for (const log of logs) { expect(log).not.toHaveBeenCalled(); log.mockRestore(); }
   });
 });
 

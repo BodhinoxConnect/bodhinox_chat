@@ -25,8 +25,14 @@ const MAX_OFFSET_MS = 1_200_000;
 const MAX_MISSING_RANGES = 50;
 const CLOCK_MARGIN_MS = 60_000;
 
-/** The events the service may report. 'answered' is the only one that changes the call; 'opt_out' puts the caller on the do-not-call list (ca3-d1). */
-export const VOICE_SERVICE_EVENTS = ['answered', 'ai_retry', 'backup_used', 'opt_out'] as const;
+/**
+ * The events the service may report. 'answered' is the only one that changes the call; 'opt_out' puts the caller on the do-not-call list (ca3-d1);
+ * 'ready' says that the agent waits for the phone of a call we make (ca3-c).
+ */
+export const VOICE_SERVICE_EVENTS = ['answered', 'ai_retry', 'backup_used', 'opt_out', 'ready'] as const;
+
+/** ca3-c: dials the phone of one call, `{ callId }`. */
+export const VOICE_DIAL_PLACE_JOB = 'voice.dial_place';
 
 const offset = z.int().min(0).max(MAX_OFFSET_MS).nullable();
 const unixMs = z.int().min(0);
@@ -70,7 +76,9 @@ export type MetricsBody = z.infer<typeof metricsSchema>;
 export const finishSchema = z.strictObject({
   outcome: z.enum(['ended', 'not_answered', 'failed']),
   ended_by: z.enum(['caller', 'agent', 'limit', 'service']),
-  reason: z.enum(['caller_hung_up', 'agent_ended', 'max_length', 'silence', 'not_answered', 'session_refused', 'provider_error', 'service_error']),
+  reason: z.enum(['caller_hung_up', 'agent_ended', 'max_length', 'silence', 'not_answered', 'session_refused', 'provider_error', 'service_error',
+    // ca3-c, only calls we make. The service's word is no proof that nobody was phoned: 'app:dial_sent' of the call decides that.
+    'busy', 'dial_failed', 'not_dialled', 'voicemail']),
   answered_at_ms: unixMs.nullable(),
   ended_at_ms: unixMs,
   duration_seconds: z.int().min(0).max(1_200).nullable(),
@@ -175,10 +183,22 @@ async function insertEvents(tx: TenantTransaction, call: LockedCall, issueNo: nu
     SELECT ${call.account_id}::uuid, ${call.id}::uuid, e.event_key, e.kind, 'service', e.code, e.value_ms, false, e.occurred_at
     FROM jsonb_to_recordset(${JSON.stringify(records)}::jsonb)
       AS e(event_key text, kind text, code text, value_ms int, occurred_at timestamptz)`;
+  // Only a new one, and only while the phone of a call we make is not dialled yet: also not when the same post says that it was answered.
+  if (current.direction === 'outbound' && current.status === 'dialing' && fresh.some(([, event]) => event.kind === 'ready')) await queueDialPlaceTx(tx, call);
   // Not known before this post. The stored ones come first; a dropped one leaves no trace, so it can be a repeat.
   const at = [...byKey.values()].findIndex((event) => event.kind === 'opt_out');
   const optOut = at < 0 ? null : { code: [...byKey.values()][at].code as 'voice' | 'key', stored: at < fresh.length };
   return { stored: fresh.length, known: known.length, dropped: byKey.size - fresh.length, optOut };
+}
+
+/**
+ * ca3-c, in the transaction that stores 'ready'. Once per call, whatever the service repeats. The job checks everything again before it dials. One
+ * lane key for all: the phone company takes one new call a second.
+ */
+async function queueDialPlaceTx(tx: TenantTransaction, call: LockedCall): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, max_attempts)
+    VALUES(${VOICE_DIAL_PLACE_JOB}, ${call.account_id}::uuid, ${JSON.stringify({ callId: call.id })}::jsonb, ${`voice-dial-place:${call.id}`}, 'voice-dial-place', 5)
+    ON CONFLICT (dedupe_key) DO NOTHING`;
 }
 
 /** Whole totals so far, never an amount to add. Never bill from them: they are the service's own word. */

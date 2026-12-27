@@ -19,7 +19,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 
-import { buildKnowledgePack, KNOWLEDGE_WAIT_MS, knowledgeSchema, readSession, searchKnowledge, sessionSchema, voiceNotice } from './session';
+import { buildKnowledgePack, KNOWLEDGE_WAIT_MS, knowledgeSchema, outboundOpening, readSession, searchKnowledge, sessionSchema, voiceNotice } from './session';
 
 const ref = { accountId: '11111111-1111-4111-8111-111111111111', tokenId: 't', hash: 'h' };
 const pack = (rows: string[], total = rows.length) => buildKnowledgePack(rows, total);
@@ -84,6 +84,19 @@ describe('notice', () => {
   });
 });
 
+describe('the opening of a call we make (ca3-c)', () => {
+  const languages = ['en-IN', 'hi-IN', 'te-IN'] as const;
+  it('says for whom we call and asks if it is a good time; without a usable name it only asks', () => {
+    expect(outboundOpening('en-IN', 'Asha Sarees')).toBe('I am calling on behalf of Asha Sarees. Is this a good time to talk?');
+    expect(outboundOpening('en-IN', ' ... ')).toBe('Is this a good time to talk?');
+    for (const language of languages) {
+      expect(outboundOpening(language, 'Asha Sarees')).toContain('Asha Sarees');
+      expect(outboundOpening(language, null)).toMatch(/^\S.*\?$/);
+      expect([...outboundOpening(language, '\u{1D54F}'.repeat(5_000))].length).toBeLessThanOrEqual(300);
+    }
+  });
+});
+
 describe('session', () => {
   let tables: { settings: object | null; agent: object | null; pack: object[] };
   const agent = { name: 'Asha', instructions: null, greeting: 'Namaste', language: 'te-IN', switch_languages: ['en-IN', 'te-IN', 'ta-IN', 'en-IN'], voice_name: null, speed: 1, formality: 'polite' };
@@ -105,6 +118,15 @@ describe('session', () => {
     expect(JSON.stringify(reply)).not.toMatch(/api_?key|secret|password|token|contact|phone/i);
     tables.agent = { ...agent, language: 'ta-IN' };
     expect((await readSession(ref)).agent.language).toBe('en-IN');
+  });
+  it('a call we make opens with our sentence after the same notice, whatever greeting the agent has', async () => {
+    h.lock.mockResolvedValue({ call: { status: 'dialing', direction: 'outbound', max_call_seconds: 300 }, token: { agent_id: 'a' } });
+    for (const greeting of ['Namaste, how can I help you?', null]) {
+      tables.agent = { ...agent, greeting };
+      expect(await readSession(ref)).toMatchObject({ agent: { greeting: outboundOpening('te-IN', 'Asha Sarees') }, notice: voiceNotice('te-IN', 'Asha Sarees') });
+    }
+    h.lock.mockResolvedValue({ call: { status: 'ringing', direction: 'inbound', max_call_seconds: 300 }, token: { agent_id: 'a' } });
+    expect((await readSession(ref)).agent.greeting).toBeNull();
   });
   it('brings the names of the workspace; a broken list or none still answers the call', async () => {
     expect((await readSession(ref)).words).toEqual([]);

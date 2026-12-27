@@ -54,6 +54,16 @@ const NOTICES: Record<VoiceLanguage, { named: (name: string) => string; ai_text:
   'te-IN': { named: (name) => `మీరు ${name} యొక్క ఏఐ సహాయకుడితో మాట్లాడుతున్నారు.`, ai_text: 'మీరు ఒక ఏఐ సహాయకుడితో మాట్లాడుతున్నారు.', recording_text: 'ఈ కాల్ రికార్డ్ చేయబడుతోంది.' },
 };
 
+/**
+ * ca3-c, what comes after the notices on a call we make, instead of the agent's own greeting ("How can I help you?" is for a caller). Assumed wording,
+ * owner to confirm. NOT CHECKED YET: a native speaker must read the Hindi and Telugu.
+ */
+const OPENINGS: Record<VoiceLanguage, { from: (name: string) => string; ask: string }> = {
+  'en-IN': { from: (name) => `I am calling on behalf of ${name}.`, ask: 'Is this a good time to talk?' },
+  'hi-IN': { from: (name) => `यह कॉल ${name} की ओर से है।`, ask: 'क्या अभी बात करना ठीक रहेगा?' },
+  'te-IN': { from: (name) => `${name} తరఫున ఈ కాల్ చేస్తున్నాను.`, ask: 'ఇప్పుడు మాట్లాడటానికి వీలవుతుందా?' },
+};
+
 export interface VoiceSession {
   agent: {
     name: string; instructions: string; greeting: string | null; language: VoiceLanguage; switch_languages: VoiceLanguage[];
@@ -83,6 +93,12 @@ export function voiceNotice(language: VoiceLanguage, workspaceName: string | nul
   const { named, ai_text, recording_text } = NOTICES[language];
   const name = spokenName(workspaceName);
   return { ai_text: name === null ? ai_text : named(name), recording_text };
+}
+
+/** The greeting of a call we make. At most 120 characters of the name, as in the notice. */
+export function outboundOpening(language: VoiceLanguage, workspaceName: string | null | undefined): string {
+  const { from, ask } = OPENINGS[language], name = spokenName(workspaceName);
+  return name === null ? ask : `${from(name)} ${ask}`;
 }
 
 const voiceOn = () => voiceAgentEnabled() && aiDeploymentEnabled();
@@ -146,7 +162,8 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
     const language = isVoiceLanguage(agent.language) ? agent.language : DEFAULT_VOICE_LANGUAGE;
     const setup = {
       agent: {
-        name: clip(agent.name, 60), instructions: clip(agent.instructions ?? '', 8_000), greeting: agent.greeting === null ? null : clip(agent.greeting, 300),
+        name: clip(agent.name, 60), instructions: clip(agent.instructions ?? '', 8_000),
+        greeting: call.direction === 'outbound' ? outboundOpening(language, workspace?.name) : agent.greeting === null ? null : clip(agent.greeting, 300),
         language, switch_languages: [...new Set(agent.switch_languages)].filter(isVoiceLanguage).filter((other) => other !== language).slice(0, 4),
         voice_name: agent.voice_name, speed: agent.speed, formality: agent.formality, chat_model: VOICE_CHAT_MODEL,
       },
