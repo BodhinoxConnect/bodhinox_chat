@@ -86,6 +86,27 @@ describe('website chat webhook channel (v1.2-w2)', () => {
   });
 });
 
+describe('Messenger webhook channel (v2.3-f)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('can be chosen only while the switch is on; a rollback keeps a stored choice and lets nobody add one', async () => {
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    expect((await createWebhook(db, 'acct', 'user', { ...body, channels: ['messenger', 'whatsapp'] })).channels).toEqual(['whatsapp', 'messenger']);
+    expect((await updateWebhook(db, 'acct', 'w1', { channels: ['messenger'] }))?.channels).toEqual(['messenger']);
+    await expect(createWebhook(db, 'acct', 'user', { ...body, channels: ['sms'] })).rejects.toThrow(/'instagram' and\/or 'messenger'/);
+    vi.stubEnv('MESSENGER_ENABLED', '');
+    writes.length = 0;
+    storedChannels = ['messenger'];
+    await expect(createWebhook(db, 'acct', 'user', { ...body, channels: ['messenger'] })).rejects.toThrow(/whatsapp' and\/or 'instagram/);
+    expect((await updateWebhook(db, 'acct', 'w1', { channels: ['messenger', 'instagram'] }))?.channels).toEqual(['instagram', 'messenger']);
+    // One stored choice does not carry the other channel in.
+    await expect(updateWebhook(db, 'acct', 'w1', { channels: ['webchat', 'messenger'] })).rejects.toBeInstanceOf(WebhookInputError);
+    storedChannels = ['whatsapp'];
+    await expect(updateWebhook(db, 'acct', 'w1', { channels: ['whatsapp', 'messenger'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toHaveLength(1);
+  });
+});
+
 describe('call events (fix-j)', () => {
   const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'call.ringing'] };
   afterEach(() => vi.unstubAllEnvs());
