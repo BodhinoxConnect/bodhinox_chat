@@ -133,6 +133,8 @@ process.env.FLOW_MANAGE_TOOLS_ENABLED = 'true';
 process.env.FLOW_STEP_OPTIONS_ENABLED = 'true';
 // A06 the QR code and the data of Instagram ref links are off by default.
 process.env.INSTAGRAM_REF_EXTRAS_ENABLED = 'true';
+// A06 saving flows to a file and loading one are off by default.
+process.env.FLOW_FILES_ENABLED = 'true';
 // v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
 process.env.CUSTOM_ROLES_ENABLED = 'true';
 // v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
