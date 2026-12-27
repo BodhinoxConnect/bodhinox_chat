@@ -66,6 +66,12 @@ export interface PlanTermsView {
   limits: Record<LimitKey, number | null>;
 }
 
+/** "N of T features" on the plan card. Messenger counts only once the server names it (MESSENGER_ENABLED); the other keys count as before. */
+export const planFeatureCount = (features: Partial<Record<Feature, boolean>>): { included: number; total: number } => ({
+  included: FEATURES.filter((key) => features[key]).length,
+  total: FEATURES.filter((key) => key !== 'messenger' || key in features).length,
+});
+
 /**
  * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; link_page_plus and
  * link_page: LINK_PAGE_V2_ENABLED; sms: SMS_ENABLED; messenger and messenger_pages: MESSENGER_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is

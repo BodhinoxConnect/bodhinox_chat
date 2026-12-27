@@ -58,6 +58,7 @@ export function aiAccountStatus(config: unknown): AiAccountStatus {
 
 /** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
 export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
+  if (channel === "messenger") return false; // v2.3-f: AI never answers there.
   if (channel === "instagram") return status.instagramAutoReplyOn;
   return channel === "webchat" && status.webchatAutoReplyOn !== null ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
