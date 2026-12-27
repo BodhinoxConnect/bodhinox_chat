@@ -280,6 +280,7 @@ test('a loaded flow goes live at once after its number was chosen, and a workspa
   await page.getByLabel('Triggers on').click();
   await page.getByRole('option').nth(1).click();
   await expect(bar).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
   await expect.poll(() => statusOf('Which number'), { timeout: 30_000 }).toBe('active');
   expect(refused).toEqual([]);
@@ -288,7 +289,8 @@ test('a loaded flow goes live at once after its number was chosen, and a workspa
   await page.goto(`/whatsapp/flows/${tagStep}`);
   await page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true }).click();
   const tag = page.locator('button[id$="-tag"]');
-  await expect(tag).toHaveText('No tags yet. Add them in Contacts, under Tags.');
+  await expect(tag).toContainText('No tags yet. Add them in Contacts, under Tags.');
   await expect(tag).toBeDisabled();
+  expect(await tag.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1), 'the sentence is cut').toBe(true);
   await shot(page, 'no-tags');
 });
