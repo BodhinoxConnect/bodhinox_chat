@@ -51,6 +51,7 @@ import { HandlingHistory } from '@/components/inbox/handling-history';
 import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
+import { TagMark, useTagHint } from '@/components/contacts/tag-mark';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
@@ -120,6 +121,7 @@ export function ContactSidebar({
   // v3.2-a: the contact's own data follows the contacts level; labels and AI stay with the chat.
   const canEditContact = useCan('send-messages', 'contacts');
   const canAdminContact = useCan('edit-settings', 'contacts');
+  const tagHint = useTagHint();
   const canTask = useCan('send-messages', 'tasks');
   const { isOpen } = useAreaAccess();
   // AI summary for staff, when the workspace turned it on.
@@ -519,10 +521,11 @@ export function ContactSidebar({
                       {data.tags.map((tag) => (
                         <li
                           key={tag.id}
+                          title={tagHint(tag)}
                           className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
                           style={{ backgroundColor: `${tag.color}1f`, color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))` }}
                         >
-                          <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                          <TagMark tag={tag} className="size-1.5" />
                           <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                         </li>
                       ))}
@@ -566,7 +569,7 @@ export function ContactSidebar({
                                     )
                                   }
                                 >
-                                  <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                                  <TagMark tag={tag} />
                                   <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                                   {selected && <Check className="size-3" aria-hidden />}
                                 </button>

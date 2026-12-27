@@ -4,6 +4,7 @@ const authFetch = vi.fn();
 vi.mock('@/lib/auth/client', () => ({ authFetch: (...args: unknown[]) => authFetch(...args) }));
 
 import {
+  askContactTools,
   DEFAULT_CONTACT_COLUMNS,
   contactOrderReady,
   currentContactColumns,
@@ -129,6 +130,14 @@ describe('the remembered sort (A07, 176)', () => {
       expect([contactOrderReady(), currentContactTools(), currentContactOrder()]).toEqual([true, false, null]);
       expect(kept()).toBe('{"key":"city","dir":"desc"}');
     }
+  });
+
+  it('asks for the switch once on a page without the table, and not after the table has learned it', async () => {
+    authFetch.mockResolvedValue(json({ columns: null, contact_tools: true }));
+    authFetch.mockClear();
+    expect(await Promise.all([askContactTools(), askContactTools()])).toEqual([true, true]);
+    expect(await askContactTools()).toBe(true);
+    expect(authFetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps what the member picks', async () => {

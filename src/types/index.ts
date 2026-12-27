@@ -144,6 +144,9 @@ export interface Tag {
   color: string;
   /** Optional grouping label (Settings → Fields & tags). */
   category?: string | null;
+  /** One emoji in place of the colour dot, and what the tag is for (A07 150). Shown through components/contacts/tag-mark.tsx. */
+  emoji?: string | null;
+  description?: string | null;
   created_at: string;
 }
 

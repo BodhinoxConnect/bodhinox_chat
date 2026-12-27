@@ -111,9 +111,16 @@ export function rememberContactOrder(order: ContactOrder) {
   notify();
 }
 
-/** Whether saved views and the remembered sort are on. */
-export function useContactTools(): boolean {
-  return useSyncExternalStore(subscribe, currentContactTools, () => null) === true;
+/** The switch as the server said it; null until then. */
+export const useContactToolsState = (): boolean | null => useSyncExternalStore(subscribe, currentContactTools, () => null);
+/** Whether the contact table tools (saved views, the remembered sort, managing tags) are on. */
+export const useContactTools = (): boolean => useContactToolsState() === true;
+
+let asking: Promise<void> | null = null;
+/** The switch for a page without the contact table: asked once, unless the table has already learned it. */
+export async function askContactTools(): Promise<boolean> {
+  if (tools === null) await (asking ??= loadContactColumns());
+  return tools === true;
 }
 
 /** The table's sort. `pick` is the member's own choice and is remembered; `show` is a saved view's (null: back to the remembered one). */
@@ -171,6 +178,7 @@ export async function saveContactColumn(column: ContactColumn, on: boolean): Pro
 export function resetContactColumnsForTest() {
   current = DEFAULTS;
   tools = null;
+  asking = null;
   firstOrder = null;
   generation = 0;
   listeners.clear();

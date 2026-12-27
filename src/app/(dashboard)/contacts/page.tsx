@@ -72,6 +72,7 @@ import { Bdi, Ltr } from '@/components/ui/bdi';
 import { safeName } from '@/lib/ui/bidi';
 import { changeListMembers, fetchLists, fetchSegmentList, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
+import { TagMark } from '@/components/contacts/tag-mark';
 import { Label } from '@/components/ui/label';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
@@ -1616,8 +1617,8 @@ function ContactsPeople() {
                             <div className="flex flex-wrap items-center gap-1">
                               {contact.tags && contact.tags.length > 0 ? (
                                 contact.tags.slice(0, 3).map((tag) => (
-                                  <span key={tag.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-                                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                                  <span key={tag.id} title={(contactTools && tag.description) || undefined} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                                    <TagMark tag={tag} />
                                     <span className="truncate">{tag.name}</span>
                                   </span>
                                 ))
@@ -1769,7 +1770,7 @@ function ContactsPeople() {
                             {contact.blocked_at && <span className={cn('shrink-0 text-xs', open ? quiet : 'text-destructive')}>{tr('badges.blocked')}</span>}
                             {tags.length > 0 && (
                               <span className={cn('ms-auto flex max-w-[45%] shrink-0 items-center gap-1.5 ps-1 text-xs', quiet)} title={tags.map((tag) => tag.name).join(', ')}>
-                                <span className={cn('size-2 shrink-0 rounded-full', open && 'ring-1 ring-primary-foreground')} style={{ backgroundColor: tags[0].color }} aria-hidden />
+                                <TagMark tag={tags[0]} className={cn(open && 'ring-1 ring-primary-foreground')} />
                                 <span className="truncate">{tags[0].name}</span>
                                 {tags.length > 1 && <span className="tabular-nums">+{tags.length - 1}</span>}
                               </span>

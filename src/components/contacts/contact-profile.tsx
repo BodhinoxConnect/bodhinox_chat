@@ -62,6 +62,7 @@ import CrmSection from '@/components/inbox/crm-section';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
+import { TagMark, useTagHint } from './tag-mark';
 import { ContactPayments } from './contact-payments';
 import { ContactShopStats } from './contact-shop-stats';
 import { ContactTimeline } from './contact-timeline';
@@ -104,6 +105,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const { accountId, defaultCurrency } = useAuth();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
+  const tagHint = useTagHint();
   // v3.2-a: parts of this page that belong to other areas.
   const { isOpen } = useAreaAccess();
   const canShop = useCan('send-messages', 'shop');
@@ -531,8 +533,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             {contact.opted_out_at && <span className={cn(pill, 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>{t('badges.optedOut')}</span>}
             {contact.blocked_at && <span data-testid="contact-blocked-badge" className={cn(pill, 'bg-destructive/10 text-destructive')}>{t('badges.blocked')}</span>}
             {contactTags.map((tag) => (
-              <span key={tag.id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
-                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+              <span key={tag.id} title={tagHint(tag)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
+                <TagMark tag={tag} />
                 <span className="truncate"><Bdi>{tag.name}</Bdi></span>
                 {canEdit && (
                   <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
@@ -553,7 +555,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                     <p className="px-3 py-2 text-xs text-muted-foreground">{td('tagsTab.noTagsAvailable')}</p>
                   ) : allTags.map((tag) => (
                     <DropdownMenuCheckboxItem key={tag.id} checked={tagIds.includes(tag.id)} disabled={savingTag} onCheckedChange={() => void toggleTag(tag.id)}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                      <TagMark tag={tag} />
                       {tag.name}
                     </DropdownMenuCheckboxItem>
                   ))}
