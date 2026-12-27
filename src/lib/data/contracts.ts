@@ -647,7 +647,7 @@ export function validateWrite(
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the
-    // Instagram subscription only through the consent paths
+    // Instagram and Messenger subscriptions only through the consent paths
     // (src/lib/contacts/channel-consent.ts), which keep their audit and rules.
     if (browser && name === 'conversations' && ['bot_paused_until', 'bot_paused_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
@@ -666,7 +666,7 @@ export function validateWrite(
     // WhatsApp consent is changed only by STOP/START and the audited consent route
     // (/api/contacts/[id]/consent), so a browser cannot forge an opt-in or its source.
     if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source',
-      'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
+      'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // A contact's owner must be a member of the workspace, which PATCH /api/contacts/[id]
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).

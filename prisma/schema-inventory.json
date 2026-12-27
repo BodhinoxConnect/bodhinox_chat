@@ -420,6 +420,22 @@
         "default": null,
         "reference": null,
         "definition": "privacy_policy_version text"
+      },
+      {
+        "name": "messenger_opted_out_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "messenger_opted_out_at timestamptz"
+      },
+      {
+        "name": "messenger_opted_in_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "messenger_opted_in_at timestamptz"
       }
     ],
     "tags": [
@@ -4708,6 +4724,14 @@
         "default": "false",
         "reference": null,
         "definition": "webchat_auto_reply_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "messenger_auto_reply_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "messenger_auto_reply_enabled boolean NOT NULL DEFAULT false"
       }
     ],
     "ai_knowledge_documents": [

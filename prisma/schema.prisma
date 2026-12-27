@@ -62,6 +62,9 @@ model contacts {
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
   messages_removed_at DateTime? @db.Timestamptz(6)
+  /// 20270416100600 (v2.3-g): STOP and START on Messenger only.
+  messenger_opted_out_at DateTime? @db.Timestamptz(6)
+  messenger_opted_in_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1083,6 +1086,8 @@ model ai_configs {
   phone_app_pause_minutes Int @default(240)
   /// 20270301200000: the website chat AI auto-reply switch (v1.5-i; also needs WEBCHAT_AI_ENABLED and the widget's ai_replies).
   webchat_auto_reply_enabled Boolean @default(false)
+  /// 20270416100300: the Messenger AI auto-reply switch (v2.3-g; also needs MESSENGER_AUTOMATION_ENABLED and the Page's agent).
+  messenger_auto_reply_enabled Boolean @default(false)
   @@unique([account_id, id])
 }
 
@@ -4645,14 +4650,14 @@ model ai_agents {
   @@index([account_id, position, created_at], map: "ai_agents_order_idx")
 }
 
-/// 20270114000000_ai_agent_account_bindings: whether one agent answers on one WhatsApp number or Instagram account.
+/// 20270114000000_ai_agent_account_bindings: whether one agent answers on one WhatsApp number, Instagram account or Facebook Page.
 /// No row = the default (the agent answers there when it has the channel). Composite FKs, partial unique indexes,
 /// the target check and forced RLS are owned by the SQL.
 model ai_agent_account_bindings {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   agent_id String @db.Uuid
-  /// 'whatsapp' | 'instagram'
+  /// 'whatsapp' | 'instagram' | 'messenger'
   channel String
   whatsapp_config_id String? @db.Uuid
   instagram_account_id String? @db.Uuid
@@ -4660,6 +4665,8 @@ model ai_agent_account_bindings {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// 20270416100400 (v2.3-g): the Page of a 'messenger' row; composite FK, cascades with the Page.
+  messenger_page_id String? @db.Uuid
   @@unique([account_id, id])
 }
 

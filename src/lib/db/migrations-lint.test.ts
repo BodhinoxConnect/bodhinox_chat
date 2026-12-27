@@ -197,6 +197,8 @@ const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270413150350_shop_storefronts_sms_code_fkey": ["shop_storefronts", "sms_templates"],
   // A04: a deleted chat cascades to messages first and then to conversation_reminders.
   "20270413224700_conversation_reminders_message_fkey": ["messages", "conversation_reminders"],
+  // v2.3-g: a deleted workspace reaches the older bindings first and then the Pages.
+  "20270416100400_ai_bindings_messenger": ["ai_agent_account_bindings", "messenger_pages"],
 };
 
 export function checksum(sql: string): string {
