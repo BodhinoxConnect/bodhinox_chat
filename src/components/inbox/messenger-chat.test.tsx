@@ -111,7 +111,8 @@ describe('the thread of a Messenger chat', () => {
     expect(html).toContain(`aria-label="${en.Inbox.composer.addNote}"`);
   });
 
-  it('shows the 24 hours in the header while open, and Messenger\'s own words once closed', () => {
+  it('shows the 24 hours in the header while open, and Messenger\'s own words once closed; no hours while nobody can reply', () => {
+    h.channels = on;
     const now = thread(chat(1));
     expect(now).toContain('data-messenger-window="open"');
     expect(now).not.toContain(words.windowClosed);
@@ -119,6 +120,8 @@ describe('the thread of a Messenger chat', () => {
     expect(later).toContain('data-messenger-window="closed"');
     expect(later).toContain(words.windowClosed);
     for (const html of [now, later]) expect(html).not.toMatch(/data-wa-window|data-instagram-window|approved template/);
+    h.pages = [{ id: 'page-1', status: 'token_invalid' }];
+    expect(thread(chat(1))).not.toContain('data-messenger-window');
   });
 
   it('has no WhatsApp, opt-out, automation, AI, reply or reaction control; WhatsApp keeps them', () => {

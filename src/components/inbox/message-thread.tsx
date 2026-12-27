@@ -711,11 +711,11 @@ export function MessageThread({
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
   const sessionExpired = isWebchat ? false : !sessionWindow?.active;
   // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
-  // window or, past it, the 7-day human-agent window (violet); Messenger's hours are the same. A closed window shows in the composer.
+  // window or, past it, the 7-day human-agent window (violet); Messenger's hours are the same, and it has no chip while nobody can reply (Page broken, channel off). A closed window shows in the composer.
   const igWindow = isInstagram || isMessenger
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(sessionNow))
     : null;
-  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram || isMessenger
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat || (isMessenger && messengerCan !== 'open') ? null : isInstagram || isMessenger
     ? igWindow && igWindow.kind !== 'closed'
       ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
       : null
