@@ -1,6 +1,6 @@
 'use client';
 import { authFetch } from "@/lib/auth/client";
-import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
+import { ACCESS_REFUSALS, NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -317,7 +317,7 @@ export default function BroadcastDetailPage() {
       if (!res.ok) {
         toast.error(
           t('toastResumeFailed', {
-            error: payload?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload?.error || `HTTP ${res.status}`,
+            error: ACCESS_REFUSALS.includes(payload?.code) ? tc(`actions.errors.${payload.code}`) : payload?.error || `HTTP ${res.status}`,
           }),
         );
         return;

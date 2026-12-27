@@ -36,6 +36,17 @@ export function campaignUsableSql(accountId: string): Prisma.Sql {
     ELSE ${everyNumberSql('broadcasts', (id) => Prisma.sql`${id} IS NULL OR ${channelUsableSql(accountId, 'whatsapp', id)}`)} END)`;
 }
 
+/** SQL boolean: the campaign with this id is one whose figures the member may see. `id` names no column of a table called broadcasts. */
+export function campaignIdUsableSql(accountId: string, id: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (SELECT 1 FROM broadcasts WHERE broadcasts.account_id=${accountId}::uuid AND broadcasts.id=${id} AND ${campaignUsableSql(accountId)})`;
+}
+
+/** The same in the caller's transaction, for a read of one campaign: false is answered like an unknown campaign. */
+export async function campaignUsable(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ usable: boolean }[]>(Prisma.sql`SELECT ${campaignIdUsableSql(accountId, Prisma.sql`${broadcastId}::uuid`)} AS usable`);
+  return row?.usable === true;
+}
+
 /** Refuses (403) a channel the member may not use. `id` is a checked UUID; null asks about every channel. */
 export async function assertChannelUsable(tx: TenantTransaction, accountId: string, channel: ReportChannel, id: string | null): Promise<void> {
   if (!id) return;

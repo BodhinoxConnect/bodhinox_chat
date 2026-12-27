@@ -9,7 +9,9 @@
 // Runs on the app role, so RLS decides who may write (agent and above).
 // ============================================================
 
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
@@ -179,7 +181,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
           AND t.name=b.template_name AND COALESCE(t.language,'en_US')=COALESCE(b.template_language,'en_US') AND t.status='APPROVED'
           ORDER BY t.created_at DESC LIMIT 1) AS named_template_id
       FROM broadcasts b LEFT JOIN broadcast_drafts d ON d.account_id=b.account_id AND d.broadcast_id=b.id
-      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${draftId}::uuid AND b.status='draft'`;
+      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${draftId}::uuid AND b.status='draft' AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`b.id`)}`;
     const row = rows[0];
     if (!row) return null;
     const state = row.state ?? {};

@@ -50,6 +50,7 @@ import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import type { SequenceDelayUnit } from '@/types';
 import { dueAt } from './schedule';
+import { instagramSequenceChat } from './subscriptions';
 import { loadStepTemplate, stepTemplateRefusal } from './templates';
 import {
   chooseWhatsAppSend,
@@ -441,10 +442,7 @@ async function claimNext(accountId: string, now: Date, instagramOn: boolean): Pr
     if (!message.active) return skip('inactive');
     if (!message.flow_id || message.flow_status !== 'active' || !message.flow_user_id
       || (message.flow_scope !== 'instagram' && message.flow_scope !== 'any')) return skip('flow_not_live');
-    const [conversation] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id::text AS id FROM conversations
-      WHERE account_id = ${accountId}::uuid AND contact_id = ${due.contact_id}::uuid AND channel = 'instagram'
-      ORDER BY last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
+    const conversation = await instagramSequenceChat(tx, accountId, due.contact_id);
     if (!conversation) return skip('no_conversation');
     // Meta's rule, checked when the message falls due: outside the 24-hour window nothing is sent.
     if (!(await instagramAutomatedWindowOpen(tx, accountId, conversation.id, now))) return skip('window_closed', conversation.id);

@@ -602,15 +602,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       expect((await call(pair.b.users.owner, 'GET', id)).status).toBe(404);
       expect((await call(pair.b.users.owner, 'POST', id, { from: B, to: foreign })).status).toBe(404);
       await q('DELETE FROM member_channel_grants WHERE account_id=$1 AND whatsapp_config_id=$2', [pair.a.accountId, B]);
-      // Numbers they may not use are shown together, without saying which; their people are not theirs to move.
-      const { body: seen } = await call(agent, 'GET', id);
-      const own = before.filter((r) => r.number === A), other = before.filter((r) => r.number === B);
-      const waits = (list: typeof before) => list.filter((r) => r.status === 'pending').length;
-      expect(seen).toMatchObject({ targets: [A], numbers: [{ id: A, people: own.length, waiting: waits(own) }], others: { people: other.length, waiting: waits(other) } });
-      expect(JSON.stringify(seen)).not.toContain(B);
+      // The campaign is for members who may use all its numbers; the people of another one are not theirs to move.
+      expect((await call(agent, 'GET', id)).status).toBe(404);
       expect(await call(agent, 'POST', id, { from: B, to: A })).toMatchObject({ status: 403, body: { code: 'number_not_allowed' } });
       expect(await rows(id), 'nobody was moved').toEqual(before);
-      expect((await call(pair.a.users.owner, 'GET', id)).body.others).toBeUndefined();
       expect((await call(pair.a.users.owner, 'POST', id, { from: B, to: A })).status).toBe(200);
     });
 

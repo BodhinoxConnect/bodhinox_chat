@@ -54,7 +54,7 @@ describe('fixed CRM resource authorization', () => {
     expect(() => read('id,whatsapp_config_id')).toThrow();
     expect(read('*')).toContain('sent_at');
     expect(read('*')).not.toContain('send_after');
-    expect(read('*')).not.toContain('whatsapp_config_id');
+    expect(read('*').split(' FROM ')[0]).not.toContain('whatsapp_config_id');
     expect(() => validateWrite('broadcast_recipients', { send_after: null }, tenant, true, 'update')).toThrow();
   });
   it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {

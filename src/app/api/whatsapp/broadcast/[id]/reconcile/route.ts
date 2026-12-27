@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { assertMutation, requireSession } from '@/lib/auth/session';
@@ -30,9 +31,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     await requirePermission(tenantOf(caller), 'campaigns.send');
     const { id } = await params;
     if (!UUID.test(id)) return notFound();
-    const { listed, mask } = await withTenant(tenantOf(caller), async (tx) => ({
+    const found = await withTenant(tenantOf(caller), async (tx) => (await campaignUsable(tx, caller.accountId, id)) ? {
       listed: await listUncertainRecipients(tx, caller.accountId, id), mask: await loadPhoneMask(tx, tenantOf(caller)),
-    }));
+    } : null);
+    if (!found) return notFound();
+    const { listed, mask } = found;
     return NextResponse.json(mask
       ? { ...listed, recipients: listed.recipients.map((row) => ({ ...row, contact_phone: maskContactIdentifier(row.contact_phone) })) } : listed);
   } catch (error) {

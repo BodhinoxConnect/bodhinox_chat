@@ -20,6 +20,7 @@
 import { Prisma } from '@prisma/client';
 
 import { countryForPhone, listRateCards, type RateCard } from '@/lib/analytics/rate-card';
+import { campaignIdUsableSql, campaignUsable } from '@/lib/analytics/usable-channels';
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -236,7 +237,7 @@ export async function campaignCostStatus(scope: TenantContext, broadcastId: stri
       FROM broadcasts b, LATERAL (
         SELECT coalesce(sum(claimed_minor),0)::text AS spent, coalesce(sum(messages),0)::int AS messages, coalesce(sum(unpriced),0)::int AS unpriced
         FROM campaign_cost_spend WHERE account_id=b.account_id AND broadcast_id=b.id) s
-      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`);
+      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`b.id`)}`);
     if (!row) return null;
     const month = await readWorkspaceCost(tx, scope.accountId);
     // Nothing priced yet and nothing that could be: "cannot estimate", never a zero.
@@ -265,7 +266,8 @@ export async function setCampaignCostCap(scope: TenantContext, broadcastId: stri
   await withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<{ category: string | null }[]>(Prisma.sql`
       SELECT ${CAMPAIGN_CATEGORY} AS category FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`);
-    if (!campaign) throw new AuthError('Broadcast unavailable', 404, 'not_found');
+    // The answer is the campaign's figures, so changing it needs the same access as reading them.
+    if (!campaign || !(await campaignUsable(tx, scope.accountId, broadcastId))) throw new AuthError('Broadcast unavailable', 404, 'not_found');
     if (hasCap && capMinor !== null && !(await inrPriceExists(tx, campaign.category)))
       throw new AuthError('A cost cap cannot be set: no message price is available for this template category', 400, 'cost_no_price');
     const changed = await tx.$executeRaw`

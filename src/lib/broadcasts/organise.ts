@@ -17,6 +17,7 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 
+import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -156,7 +157,8 @@ export async function listCampaignLabels(scope: TenantContext, ids: readonly str
       WHERE account_id=${scope.accountId}::uuid GROUP BY lower(name) ORDER BY lower(name)`;
     const rows = asked.length ? await tx.$queryRaw<{ id: string; names: string[] }[]>`
       SELECT broadcast_id::text AS id, array_agg(name ORDER BY lower(name)) AS names FROM broadcast_labels
-      WHERE account_id=${scope.accountId}::uuid AND broadcast_id = ANY(${asked}::uuid[]) GROUP BY broadcast_id` : [];
+      WHERE account_id=${scope.accountId}::uuid AND broadcast_id = ANY(${asked}::uuid[])
+        AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`broadcast_labels.broadcast_id`)} GROUP BY broadcast_id` : [];
     return { labels, by_campaign: Object.fromEntries(rows.map((row) => [row.id, row.names])) };
   });
 }
@@ -166,7 +168,7 @@ export async function campaignIdsWithLabel(scope: TenantContext, name: string): 
   const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string }[]>`
     SELECT b.id::text AS id FROM broadcast_labels l
     JOIN broadcasts b ON b.account_id=l.account_id AND b.id=l.broadcast_id
-    WHERE l.account_id=${scope.accountId}::uuid AND lower(l.name)=lower(${name})
+    WHERE l.account_id=${scope.accountId}::uuid AND lower(l.name)=lower(${name}) AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`b.id`)}
     ORDER BY b.created_at DESC, b.id DESC LIMIT ${MAX_LABELLED_CAMPAIGNS + 1}`);
   return { ids: rows.slice(0, MAX_LABELLED_CAMPAIGNS).map((row) => row.id), capped: rows.length > MAX_LABELLED_CAMPAIGNS };
 }

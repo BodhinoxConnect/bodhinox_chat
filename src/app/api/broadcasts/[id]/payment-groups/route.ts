@@ -8,6 +8,7 @@
 // 404 while CAMPAIGN_PAYMENT_RESULTS_ENABLED is off. Read only.
 import { NextResponse } from 'next/server';
 
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { audienceError, tenantOf } from '@/lib/audience/http';
 import { isPaymentGroup } from '@/lib/audience/outcomes';
 import { pageContacts } from '@/lib/audience/segments';
@@ -39,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const found = await withTenant(tenant, async (tx) => {
       const campaign = await tx.$queryRaw<unknown[]>`
         SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid AND channel<>'instagram'`;
-      if (!campaign.length) return null;
+      if (!campaign.length || !(await campaignUsable(tx, ctx.accountId, id))) return null;
       await paymentGroupsJitOff(tx);
       if (!group) return { groups: await paymentGroupCounts(tx, ctx.accountId, id) };
       const page = await pageContacts(tx, ctx.accountId, { conditions: [{ field: 'campaign', broadcastId: id, op: group }] },

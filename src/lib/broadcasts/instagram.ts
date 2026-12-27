@@ -46,6 +46,7 @@ import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-group
 import { ALREADY_PAID_SKIP_CODE, ALREADY_PAID_SKIP_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
 import { broadcastMessagePayload } from './message-origin';
+import { limitedInstagramAccounts } from './number-access';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { audienceSchema, audienceSource, CAMPAIGN_LIMITS } from './create-campaign';
 
@@ -90,9 +91,13 @@ const windowOpen = (accountId: string, conversation: Prisma.Sql) => Prisma.sql`E
   WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversation} AND m.sender_type='customer'
     AND m.created_at > now() - interval '24 hours')`; // STANDARD_WINDOW_MS
 
+/** SQL: conversation `cv` is the contact's on Instagram, on one of `accounts` (null: any). */
+const onInstagram = (accountId: string, accounts: string[] | null) => Prisma.sql`cv.account_id=${accountId}::uuid AND cv.contact_id=c.id
+  AND cv.channel='instagram' AND ${accounts ? Prisma.sql`cv.instagram_account_id = ANY(${accounts}::uuid[])` : Prisma.sql`cv.instagram_account_id IS NOT NULL`}`;
+
 /** The contact's Instagram conversation whose window is open (latest customer message first), or NULL. */
-const openConversation = (accountId: string) => Prisma.sql`(SELECT cv.id FROM conversations cv
-  WHERE cv.account_id=${accountId}::uuid AND cv.contact_id=c.id AND cv.channel='instagram' AND cv.instagram_account_id IS NOT NULL
+const openConversation = (accountId: string, accounts: string[] | null) => Prisma.sql`(SELECT cv.id FROM conversations cv
+  WHERE ${onInstagram(accountId, accounts)}
     AND ${windowOpen(accountId, Prisma.sql`cv.id`)}
   ORDER BY (SELECT max(m.created_at) FROM messages m WHERE m.account_id=cv.account_id AND m.conversation_id=cv.id AND m.sender_type='customer') DESC NULLS LAST, cv.id
   LIMIT 1)`;
@@ -116,23 +121,25 @@ export interface InstagramAudienceCount {
   eligible: number;
 }
 
-/** How many contacts an Instagram campaign would reach now. Read-only; CSV audiences are refused. */
+/** How many contacts an Instagram campaign would reach now, in chats of the accounts the member may use. Read-only; CSV audiences are refused. */
 export async function countInstagramAudience(scope: TenantContext, raw: unknown): Promise<InstagramAudienceCount> {
   const parsed = audience.safeParse((raw as { audience?: unknown } | null)?.audience);
   if (!parsed.success) invalid('Invalid audience');
   return withTenant(scope, async (tx) => {
     const { from, where } = await audienceSource(tx, scope, { audience: parsed.data }, 'instagram');
+    const accounts = await limitedInstagramAccounts(tx, scope);
+    const listed = accounts ? Prisma.sql`AND EXISTS(SELECT 1 FROM conversations cv WHERE ${onInstagram(scope.accountId, accounts)})` : Prisma.empty;
     const [row] = await tx.$queryRaw<{ on_instagram: number; eligible: number }[]>(Prisma.sql`
-      SELECT count(*)::int AS on_instagram, count(*) FILTER (WHERE ${openConversation(scope.accountId)} IS NOT NULL)::int AS eligible
-      FROM (SELECT c.* FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}) c`);
+      SELECT count(*)::int AS on_instagram, count(*) FILTER (WHERE ${openConversation(scope.accountId, accounts)} IS NOT NULL)::int AS eligible
+      FROM (SELECT c.* FROM ${from} WHERE ${where} ${listed} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}) c`);
     return { onInstagram: row?.on_instagram ?? 0, eligible: row?.eligible ?? 0 };
   }, getWorkerPrisma());
 }
 
 /**
  * Create an Instagram campaign and queue its first pass. Recipients are the
- * audience's contacts whose Instagram window is open now; each is frozen with
- * its conversation and first name.
+ * audience's contacts whose Instagram window is open now, on an account the
+ * member may use; each is frozen with its conversation and first name.
  */
 export async function createInstagramBroadcast(scope: TenantContext, raw: unknown): Promise<{ id: string; recipients: number }> {
   if (!scope.userId || !scope.role || !hasMinRole(scope.role, 'agent')) throw new ForbiddenError('Campaign creation requires an agent role');
@@ -147,6 +154,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     await requireSendingAllowed(tx, scope.accountId);
     await requireFeature(tx, scope.accountId, 'broadcasts');
     const { from, where, order, frozen } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
+    const accounts = await limitedInstagramAccounts(tx, scope);
     const { csvContacts: _csv, ...audienceFilter } = input.audience;
     void _csv;
     const [created] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,
@@ -156,7 +164,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
     const id = created.id;
     const total = await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,conversation_id)
       SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',jsonb_build_array(left(split_part(btrim(COALESCE(c.name,'')),' ',1),60)),w.conversation_id
-      FROM ${from} CROSS JOIN LATERAL (SELECT ${openConversation(scope.accountId)} AS conversation_id) w
+      FROM ${from} CROSS JOIN LATERAL (SELECT ${openConversation(scope.accountId, accounts)} AS conversation_id) w
       WHERE ${where} AND w.conversation_id IS NOT NULL
       ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients + 1}`);
     if (!total) invalid('Nobody in this audience wrote to you on Instagram in the last 24 hours');

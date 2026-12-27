@@ -1,0 +1,393 @@
+// What follows a member's channel access beside the inbox and WhatsApp campaign sending (number-access.integration.test.ts):
+// Instagram campaigns, starting automations by hand, adding to a sequence, reading a campaign and the figures of a number.
+// On PostgreSQL through the real routes, sessions, roles and row-level security.
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true }) }));
+
+import { setRouteHeader } from '@/lib/auth/route-header';
+import { encodeQuery } from '@/lib/data/transport';
+import { disconnectDatabases } from '@/lib/db/prisma';
+import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
+import { encrypt } from '@/lib/whatsapp/encryption';
+import {
+  apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest,
+  type FixtureUser, type TenantPair,
+} from '@/test/tenancy/fixtures';
+import { callRoute } from '@/test/tenancy/request-scope';
+
+const seed = String(Date.now()).slice(-6);
+const INSTAGRAM = {
+  INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
+};
+const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED'];
+
+describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on PostgreSQL', { timeout: 180_000 }, () => {
+  let pair: TenantPair;
+  /** A is the default number; X and Y are Instagram accounts. */
+  let A = '', B = '', X = '', Y = '';
+  let owner: FixtureUser, admin: FixtureUser, agent: FixtureUser;
+  let people = 0;
+  const q = async (sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows;
+  const account = () => pair.a.accountId;
+
+  /** Limits the agent to these numbers and Instagram accounts. */
+  const only = async (...channels: string[]) => {
+    await free();
+    await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [account(), agent.userId]);
+    for (const id of channels) await q(`INSERT INTO member_channel_grants(account_id,user_id,${id === A || id === B ? 'whatsapp_config_id' : 'instagram_account_id'}) VALUES($1,$2,$3)`, [account(), agent.userId, id]);
+  };
+  const free = () => q('DELETE FROM member_channel_scopes WHERE account_id=$1', [account()]);
+
+  const routes: Record<string, () => Promise<Record<string, unknown>>> = {
+    '/api/broadcasts/instagram': () => import('@/app/api/broadcasts/instagram/route'),
+    '/api/broadcasts/instagram/estimate': () => import('@/app/api/broadcasts/instagram/estimate/route'),
+    '/api/whatsapp/broadcast/ID/resume': () => import('@/app/api/whatsapp/broadcast/[id]/resume/route'),
+    '/api/whatsapp/broadcast/ID/reconcile': () => import('@/app/api/whatsapp/broadcast/[id]/reconcile/route'),
+    '/api/automations/engine': () => import('@/app/api/automations/engine/route'),
+    '/api/sequences/ID/subscribers': () => import('@/app/api/sequences/[id]/subscribers/route'),
+    '/api/broadcasts/ID/ab-results': () => import('@/app/api/broadcasts/[id]/ab-results/route'),
+    '/api/broadcasts/ID/retries': () => import('@/app/api/broadcasts/[id]/retries/route'),
+    '/api/broadcasts/ID/cost-cap': () => import('@/app/api/broadcasts/[id]/cost-cap/route'),
+    '/api/broadcasts/ID/numbers': () => import('@/app/api/broadcasts/[id]/numbers/route'),
+    '/api/broadcasts/ID/orders': () => import('@/app/api/broadcasts/[id]/orders/route'),
+    '/api/broadcasts/ID/payment-groups': () => import('@/app/api/broadcasts/[id]/payment-groups/route'),
+    '/api/broadcasts/ID/segment': () => import('@/app/api/broadcasts/[id]/segment/route'),
+    '/api/broadcasts/ID/pause': () => import('@/app/api/broadcasts/[id]/pause/route'),
+    '/api/broadcasts/ID/cancel-remaining': () => import('@/app/api/broadcasts/[id]/cancel-remaining/route'),
+    '/api/broadcasts/ID/schedule': () => import('@/app/api/broadcasts/[id]/schedule/route'),
+    '/api/broadcasts/drafts/ID': () => import('@/app/api/broadcasts/drafts/[id]/route'),
+    '/api/broadcasts/estimate': () => import('@/app/api/broadcasts/estimate/route'),
+    '/api/broadcasts/sales': () => import('@/app/api/broadcasts/sales/route'),
+    '/api/broadcasts/organise': () => import('@/app/api/broadcasts/organise/route'),
+    '/api/audience/retarget-options': () => import('@/app/api/audience/retarget-options/route'),
+    '/api/dashboard/operations': () => import('@/app/api/dashboard/operations/route'),
+    '/api/whatsapp/health': () => import('@/app/api/whatsapp/health/route'),
+    '/api/v1/broadcasts/ID': () => import('@/app/api/v1/broadcasts/[id]/route'),
+  };
+  const answer = async (response: Response) => ({ status: response.status, body: await response.json() });
+  const call = async (user: FixtureUser, method: string, path: string, body?: unknown, id = '') => {
+    const [name] = path.split('?');
+    const request = await signedRequest(user, method, path.replace('ID', id), body);
+    setRouteHeader(request.headers, name.replace('ID', id));
+    return answer(await callRoute((await routes[name]())[method] as never, request, { id }));
+  };
+  /** What the pages read through the data API. */
+  const read = async (user: FixtureUser, resource: string, filter?: [string, string]) => {
+    const { url } = encodeQuery({ resource, operation: 'select', filters: filter ? [{ field: filter[0], op: 'eq', value: filter[1] }] : [] });
+    const path = url.split('?')[0];
+    const request = await signedRequest(user, 'GET', url);
+    setRouteHeader(request.headers, path);
+    const { GET } = await import('@/app/api/crm/[resource]/route');
+    const { status, body } = await answer(await callRoute(GET as never, request, { resource: path.split('/').at(-1)! }));
+    expect(status, JSON.stringify(body)).toBe(200);
+    return body.data as Record<string, unknown>[];
+  };
+
+  /** A person with a chat on each of these channels; the last one is the newest. */
+  const person = async (channels: string[], tag?: string) => {
+    const phone = `+9198${seed}${String(people++).padStart(2, '0')}`;
+    const [{ id }] = await q('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$3) RETURNING id::text', [account(), owner.userId, phone]);
+    const chats: string[] = [];
+    for (const [i, channel] of channels.entries()) {
+      const wa = channel === A || channel === B;
+      const [chat] = await q(`INSERT INTO conversations(account_id,user_id,contact_id,channel,${wa ? 'whatsapp_config_id' : 'instagram_account_id'},last_message_at)
+        VALUES($1,$2,$3,$4,$5,now()-$6*interval '1 minute') RETURNING id::text`, [account(), owner.userId, id, wa ? 'whatsapp' : 'instagram', channel, 60 - i]);
+      await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at)
+        VALUES($1,$2,'customer','text','hi',now()-$3*interval '1 minute')`, [account(), chat.id, 60 - i]);
+      chats.push(chat.id);
+    }
+    if (tag) await q('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [account(), id, tag]);
+    return { id: id as string, chats };
+  };
+  const newTag = async () => (await q('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id::text', [account(), owner.userId, randomUUID()]))[0].id as string;
+
+  /** A campaign as it is stored, with people on these numbers. */
+  const campaign = async (number: string | null, numbers: string[] = [], over: { status?: string; channel?: string; chats?: string[] } = {}) => {
+    const [{ id }] = await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,status,total_recipients,channel,whatsapp_config_id,number_mode,message_text)
+      VALUES($1,$2,$3,'welcome','en',$4,2,$5,$6,$7,$8) RETURNING id::text`,
+    [account(), owner.userId, `Sale ${randomUUID()}`, over.status ?? 'sent', over.channel ?? 'whatsapp', number, numbers.length ? 'split' : null, over.channel === 'instagram' ? 'hi' : null]);
+    const chats = over.chats ?? [];
+    for (let i = 0; i < Math.max(2, numbers.length, chats.length); i++) {
+      const { id: contact } = await person([]);
+      await q('INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,whatsapp_config_id,conversation_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [account(), id, contact, over.status === 'sending' || over.status === 'paused' ? 'pending' : 'sent', numbers.length ? numbers[i % numbers.length] : null, chats[i] ?? null]);
+    }
+    return id as string;
+  };
+
+  beforeAll(async () => {
+    await ensureFixtureAuthEnv();
+    pair = await createTenantPair({ label: 'member-channels' });
+    ({ owner, admin, agent } = pair.a.users);
+    for (const table of ['broadcasts', 'whatsapp_config', 'instagram_accounts']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [account()]);
+    const number = async (name: string, standard: boolean) => (await q(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,is_default,
+        display_name,display_phone_number,quality_rating,messaging_limit_tier)
+      VALUES($1,$2,$3,$4,$5,'connected',$6,$7,$8,'GREEN','TIER_1K') RETURNING id::text`,
+    [account(), owner.userId, `${name}-${account()}`, `waba-${account()}`, encrypt('test-only-token'), standard, `Shop ${name}`, `9190000000${standard ? 1 : 2}`]))[0].id;
+    [A, B] = [await number('A', true), await number('B', false)];
+    const profile = async (name: string) => (await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id,status)
+      VALUES($1,$2,$3,$4,ARRAY['instagram_business_basic','instagram_business_manage_messages'],$5,'active') RETURNING id::text`,
+    [account(), `7${name === 'x' ? 1 : 2}${seed}`, `shop_${name}_${seed}`, encrypt('test-only-ig-token'), owner.userId]))[0].id;
+    [X, Y] = [await profile('x'), await profile('y')];
+  }, 180_000);
+  beforeEach(() => {
+    for (const [name, value] of [...Object.entries(INSTAGRAM), ...SWITCHES.map((name) => [name, 'true'])]) vi.stubEnv(name, value);
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ display_phone_number: '+91 90000 00001', quality_rating: 'GREEN', whatsapp_business_manager_messaging_limit: 'TIER_1K' })));
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs(); vi.unstubAllGlobals();
+    await setCustomRole(agent, null);
+    await free();
+  });
+  afterAll(async () => {
+    if (pair) await cleanupTenants([pair.a.accountId, pair.b.accountId]);
+    await closeFixture();
+    await disconnectDatabases();
+  }, 60_000);
+
+  describe('Instagram campaigns', () => {
+    let tag = '', onX = '', onY = '', both: { id: string; chats: string[] };
+    const audience = () => ({ type: 'tags', tagIds: [tag] });
+    const count = async (user: FixtureUser) => (await call(user, 'POST', '/api/broadcasts/instagram/estimate', { audience: audience() })).body;
+    const create = (user: FixtureUser) => call(user, 'POST', '/api/broadcasts/instagram', { name: `IG ${randomUUID()}`, text: 'Hello', audience: audience() });
+    const chatsOf = async (id: string) => (await q('SELECT conversation_id::text AS id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY 1', [id])).map((row) => row.id);
+    beforeAll(async () => {
+      tag = await newTag();
+      onX = (await person([X], tag)).chats[0];
+      onY = (await person([Y], tag)).chats[0];
+      both = await person([X, Y], tag);
+    });
+
+    it('count and reach people in chats of the accounts the member may use', async () => {
+      await only(X);
+      expect(await count(agent)).toEqual({ onInstagram: 2, eligible: 2 });
+      const made = await create(agent);
+      expect(made).toMatchObject({ status: 202, body: { recipients: 2 } });
+      expect(await chatsOf(made.body.id), 'the older chat, on their account').toEqual([onX, both.chats[0]].sort());
+      await only(A);
+      expect(await count(agent)).toEqual({ onInstagram: 0, eligible: 0 });
+      expect((await create(agent)).status).toBe(400);
+    });
+
+    it('are as before for owners, admins and members without a limit', async () => {
+      for (const user of [owner, admin, agent]) {
+        expect(await count(user)).toEqual({ onInstagram: 3, eligible: 3 });
+        const made = await create(user);
+        expect(await chatsOf(made.body.id)).toEqual([onX, onY, both.chats[1]].sort());
+      }
+    });
+
+    it('judge a custom role by its level in Chats', async () => {
+      await only(X);
+      await setCustomRole(agent, { base: 'agent', access: { campaigns: 'admin' } });
+      expect(await count(agent)).toEqual({ onInstagram: 2, eligible: 2 });
+      await setCustomRole(agent, { base: 'admin', access: { campaigns: 'agent', chats: 'admin' } });
+      expect(await count(agent)).toEqual({ onInstagram: 3, eligible: 3 });
+    });
+
+    it('go on and are tried again with access to every account that would send; pausing and stopping stay possible', async () => {
+      const paused = () => campaign(null, [], { status: 'paused', channel: 'instagram', chats: [onX, onY] });
+      const id = await paused();
+      const resume = (user: FixtureUser, scope = 'pending') => call(user, 'POST', '/api/whatsapp/broadcast/ID/resume', { scope }, id);
+      await only(X);
+      expect(await resume(agent)).toMatchObject({ status: 403, body: { code: 'instagram_not_allowed' } });
+      expect((await q('SELECT status FROM broadcasts WHERE id=$1', [id]))[0].status).toBe('paused');
+      await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [id]);
+      await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [id]);
+      expect(await resume(agent, 'failed')).toMatchObject({ status: 403, body: { code: 'instagram_not_allowed' } });
+      // Only the people on their own account are left.
+      await q("UPDATE broadcast_recipients SET status='sent' WHERE broadcast_id=$1 AND conversation_id=$2", [id, onY]);
+      expect((await resume(agent, 'failed')).status).toBe(202);
+      for (const [action, status] of [['pause', 'sending'], ['cancel-remaining', 'paused']]) {
+        const other = await paused();
+        await q('UPDATE broadcasts SET status=$2 WHERE id=$1', [other, status]);
+        expect((await call(agent, 'POST', `/api/broadcasts/ID/${action}`, {}, other)).status, action).toBe(200);
+      }
+      await only(X, Y);
+      for (const user of [agent, owner, admin]) {
+        const other = await paused();
+        expect((await call(user, 'POST', '/api/whatsapp/broadcast/ID/resume', { scope: 'pending' }, other)).status).toBe(202);
+      }
+    });
+  });
+
+  describe('automations started through POST /api/automations/engine', () => {
+    let rule = '';
+    const runs = async (contact: string) => (await q('SELECT count(*)::int AS n FROM automation_logs WHERE automation_id=$1 AND contact_id=$2', [rule, contact]))[0].n;
+    const fire = async (user: FixtureUser, contact: string | null, chat?: string) => {
+      const answered = await call(user, 'POST', '/api/automations/engine', { trigger_type: 'new_message_received', contact_id: contact, context: { message_text: 'hi', ...(chat && { conversation_id: chat }) } });
+      expect(answered, 'the same answer always').toEqual({ status: 200, body: { ok: true } });
+    };
+    beforeAll(async () => {
+      rule = (await q(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active) VALUES($1,$2,'Rule','new_message_received','{}',true) RETURNING id::text`, [account(), owner.userId]))[0].id;
+      await q(`INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'update_contact_field',$3,0)`, [account(), rule, { field: 'company', value: 'ran' }]);
+    });
+
+    it('run for a contact and a chat the member can see', async () => {
+      await only(A);
+      const seen = await person([A]), hidden = await person([B]), mixed = await person([A, B]);
+      await fire(agent, seen.id, seen.chats[0]);
+      await fire(agent, seen.id);
+      expect(await runs(seen.id)).toBe(2);
+      await fire(agent, hidden.id, hidden.chats[0]);
+      await fire(agent, hidden.id);
+      await fire(agent, hidden.id, seen.chats[0]);
+      await fire(agent, hidden.id, 'not-an-id');
+      expect(await runs(hidden.id)).toBe(0);
+      await fire(agent, mixed.id);
+      await fire(agent, mixed.id, mixed.chats[0]);
+      expect(await runs(mixed.id), 'one of their chats is on another number').toBe(0);
+    });
+
+    it('are as before for owners, admins and members without a limit', async () => {
+      const someone = await person([A, B]), nobody = await person([]);
+      for (const user of [owner, admin, agent]) await fire(user, someone.id, someone.chats[1]);
+      expect(await runs(someone.id)).toBe(3);
+      await only(A);
+      await fire(agent, nobody.id);
+      expect(await runs(nobody.id), 'a contact without chats').toBe(1);
+    });
+  });
+
+  describe('adding somebody to a sequence by hand', () => {
+    const sequence = async (channel: 'whatsapp' | 'instagram') =>
+      (await q("INSERT INTO sequences(account_id,name,channel,status) VALUES($1,$2,$3,'active') RETURNING id::text", [account(), randomUUID(), channel]))[0].id as string;
+    const change = (user: FixtureUser, id: string, action: string, contact: string) => call(user, 'POST', '/api/sequences/ID/subscribers', { action, contact_id: contact }, id);
+    const REFUSED = { status: 403, body: { code: 'forbidden' } };
+
+    it('needs access to the chat the sequence would write in; removing does not', async () => {
+      const wa = await sequence('whatsapp'), ig = await sequence('instagram');
+      const newestB = await person([X, A, B]), newestA = await person([B, A, Y]), nobody = await person([]);
+      await only(A, X);
+      expect(await change(agent, wa, 'subscribe', newestB.id)).toMatchObject(REFUSED);
+      expect(await change(agent, wa, 'subscribe', newestA.id)).toEqual({ status: 200, body: { status: 'subscribed' } });
+      expect(await change(agent, ig, 'subscribe', newestA.id)).toMatchObject(REFUSED);
+      expect(await change(agent, ig, 'subscribe', newestB.id)).toEqual({ status: 200, body: { status: 'subscribed' } });
+      // Without a chat the sequence writes to nobody.
+      expect(await change(agent, wa, 'subscribe', nobody.id)).toEqual({ status: 200, body: { status: 'subscribed' } });
+      expect((await q('SELECT count(*)::int AS n FROM sequence_subscriptions WHERE contact_id=$1 AND sequence_id=$2', [newestB.id, wa]))[0].n).toBe(0);
+      expect(await change(owner, wa, 'subscribe', newestB.id)).toEqual({ status: 200, body: { status: 'subscribed' } });
+      expect(await change(agent, wa, 'unsubscribe', newestB.id)).toEqual({ status: 200, body: { status: 'unsubscribed' } });
+    });
+
+    it('is as before for owners, admins, members without a limit and automations', async () => {
+      const wa = await sequence('whatsapp');
+      for (const user of [owner, admin, agent]) expect((await change(user, wa, 'subscribe', (await person([A, B])).id)).body).toEqual({ status: 'subscribed' });
+      await only(A);
+      expect(await sequenceSubscriptions.subscribe(account(), (await person([B])).id, wa)).toBe('subscribed');
+    });
+  });
+
+  describe('reading a campaign', () => {
+    let onA = '', onB = '', split = '';
+    beforeAll(async () => {
+      [onA, onB, split] = [await campaign(A), await campaign(B), await campaign(A, [A, B])];
+      for (const id of [onA, onB, split]) {
+        await q(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language) VALUES($1,$2,0,'welcome','en'),($1,$2,1,'welcome','en')`, [account(), id]);
+        await q("INSERT INTO broadcast_labels(account_id,broadcast_id,name) VALUES($1,$2,'Eid')", [account(), id]);
+      }
+    });
+    const reads: [string, string, unknown?][] = [
+      ['GET', '/api/broadcasts/ID/ab-results'], ['GET', '/api/broadcasts/ID/retries'], ['GET', '/api/broadcasts/ID/cost-cap'], ['GET', '/api/broadcasts/ID/numbers'],
+      ['GET', '/api/broadcasts/ID/orders'], ['GET', '/api/broadcasts/ID/payment-groups'], ['GET', '/api/broadcasts/ID/payment-groups?group=paid'],
+      ['GET', '/api/whatsapp/broadcast/ID/reconcile'], ['POST', '/api/broadcasts/ID/segment', { result: 'failed' }],
+      ['GET', '/api/broadcasts/estimate?broadcastId=ID'], ['GET', '/api/audience/retarget-options?broadcastId=ID'],
+    ];
+
+    it('answers like an unknown campaign unless all its numbers are theirs', async () => {
+      const unknown = randomUUID();
+      const wrong: string[] = [];
+      for (const [method, path, body] of reads) {
+        await only(A);
+        const missing = await call(agent, method, path, body, unknown);
+        expect(missing.status, path).toBe(404);
+        for (const [name, id] of Object.entries({ onB, split }))
+          if (JSON.stringify(await call(agent, method, path, body, id)) !== JSON.stringify(missing)) wrong.push(`${path} ${name}`);
+        expect((await call(agent, method, path, body, onA)).status, path).toBeLessThan(300);
+        await only(A, B);
+        expect((await call(agent, method, path, body, split)).status, path).toBeLessThan(300);
+        await free();
+        for (const user of [owner, admin, agent]) expect((await call(user, method, path, body, onB)).status, path).toBeLessThan(300);
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('the campaign page, its people and the list hold the same campaigns', async () => {
+      const seen = async (user: FixtureUser) => {
+        const listed = (await read(user, 'broadcasts')).map((row) => row.id).filter((id) => [onA, onB, split].includes(id as string));
+        for (const id of [onA, onB, split]) {
+          expect((await read(user, 'broadcasts', ['id', id])).length, 'by itself').toBe(listed.includes(id) ? 1 : 0);
+          expect((await read(user, 'broadcast_recipients', ['broadcast_id', id])).length, 'its people').toBe(listed.includes(id) ? 2 : 0);
+        }
+        return listed.sort();
+      };
+      for (const user of [owner, admin, agent]) expect(await seen(user)).toEqual([onA, onB, split].sort());
+      await only(A);
+      expect(await seen(agent)).toEqual([onA]);
+      await only(B);
+      expect(await seen(agent)).toEqual([onB]);
+      await setCustomRole(agent, { base: 'agent', access: { campaigns: 'admin' } });
+      expect(await seen(agent)).toEqual([onB]);
+      await setCustomRole(agent, { base: 'admin', access: { campaigns: 'agent', chats: 'admin' } });
+      expect(await seen(agent)).toEqual([onA, onB, split].sort());
+    });
+
+    it('labels, orders, Home and a draft follow too', async () => {
+      const draft = await campaign(B, [], { status: 'draft' });
+      const eid = async (user: FixtureUser) => (await call(user, 'GET', `/api/broadcasts/organise?ids=${onA},${onB}&label=eid`)).body;
+      const latest = async (user: FixtureUser) => (await call(user, 'GET', '/api/dashboard/operations')).body.latestBroadcast?.id;
+      const orders = async (id: string) => (await call(agent, 'GET', `/api/broadcasts/sales?ids=${id}`)).body.sales[id];
+      await only(A);
+      expect(await eid(agent)).toMatchObject({ by_campaign: { [onA]: ['Eid'] }, ids: [onA] });
+      expect(Object.keys((await eid(agent)).by_campaign)).toEqual([onA]);
+      expect(await latest(agent)).toBe(onA);
+      expect((await call(agent, 'GET', '/api/broadcasts/drafts/ID', undefined, draft)).status).toBe(404);
+      expect(await orders(onB)).toEqual({ orders: 0, revenue: [] });
+      await free();
+      for (const user of [owner, agent]) {
+        expect(Object.keys((await eid(user)).by_campaign).sort()).toEqual([onA, onB].sort());
+        expect((await eid(user)).ids).toHaveLength(3);
+        expect(await latest(user)).toBe(draft);
+        expect((await call(user, 'GET', '/api/broadcasts/drafts/ID', undefined, draft)).status).toBe(200);
+      }
+    });
+
+    it('pausing, stopping and taking off the schedule stay possible, and the public API reads every campaign', async () => {
+      await only(A);
+      const live = await campaign(B, [], { status: 'sending' });
+      expect((await call(agent, 'POST', '/api/broadcasts/ID/pause', {}, live)).status).toBe(200);
+      expect((await call(agent, 'POST', '/api/broadcasts/ID/cancel-remaining', {}, live)).status).toBe(200);
+      const later = await campaign(B, [], { status: 'scheduled' });
+      expect((await call(agent, 'DELETE', '/api/broadcasts/ID/schedule', undefined, later)).status).toBe(200);
+      const path = `/api/v1/broadcasts/${onB}`;
+      const { GET } = await routes['/api/v1/broadcasts/ID']();
+      expect((await callRoute(GET as never, apiKeyRequest(pair.a.apiKey, 'GET', path), { id: onB })).status).toBe(200);
+    });
+  });
+
+  describe('the quality and limit of a number', () => {
+    const FIGURES = { quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K' };
+    const NONE = { quality_rating: null, messaging_limit_tier: null };
+    const numbers = async (user: FixtureUser) => Object.fromEntries((await read(user, 'whatsapp_config')).map((row) => [row.id, row]));
+
+    it('are for members who may use it; its name and status are for everybody', async () => {
+      await only(B);
+      const seen = await numbers(agent);
+      expect(seen[A]).toMatchObject({ ...NONE, display_name: 'Shop A', status: 'connected' });
+      expect(seen[B]).toMatchObject(FIGURES);
+      expect((await call(agent, 'GET', '/api/whatsapp/health')).body).toEqual({ state: 'connected', numberId: A, displayPhoneNumber: null, quality: 'UNKNOWN', limit: null });
+      expect((await call(agent, 'GET', `/api/whatsapp/health?number=${B}`)).body).toMatchObject({ state: 'connected', quality: 'GREEN' });
+    });
+
+    it('are as before for owners, admins and members without a limit', async () => {
+      for (const user of [owner, admin, agent]) {
+        const seen = await numbers(user);
+        for (const id of [A, B]) expect(seen[id]).toMatchObject(FIGURES);
+        expect((await call(user, 'GET', '/api/whatsapp/health')).body).toMatchObject({ state: 'connected', quality: 'GREEN', limit: { kind: 'tier' } });
+      }
+    });
+  });
+});

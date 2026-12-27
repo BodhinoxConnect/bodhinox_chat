@@ -1,6 +1,6 @@
 // GET  /api/whatsapp/health[?number=<id>] — live Meta health of one number (any member).
 //      Without ?number it is the workspace default, as before multi-number support.
-//      A number the member may not use is a 404; as the default it comes without its phone number.
+//      A number the member may not use is a 404; as the default it comes without its phone number and figures.
 // POST /api/whatsapp/health[?number=<id>] — refresh that number's stored health now and
 //      alert admins about changes, exactly as the six-hourly worker sync does (admin).
 // Access tokens never leave the server; Meta errors come back as a fixed state.
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const config = await resolveNumber(ctx, request);
     if (config instanceof NextResponse) return config;
-    // The number's own phone only for a member who may work on it. A custom role is judged by its Chats level, as in the inbox.
+    // The number's own phone, quality and limit only for a member who may work on it. A custom role is judged by its Chats level, as in the inbox.
     const usable = !config || allowsNumber(await channelAccessFor({ ...tenantOf(ctx), role: areaRole(ctx, 'chats') ?? 'viewer' }), config.id);
     if (!usable && new URL(request.url).searchParams.get('number'))
       return NextResponse.json({ error: t('whatsappHealth.numberNotFound') }, { status: 404 });
@@ -57,8 +57,8 @@ export async function GET(request: Request) {
         state: 'connected',
         numberId: config.id,
         displayPhoneNumber: usable ? info.display_phone_number ?? null : null,
-        quality: parseQualityRating(info.quality_rating),
-        limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
+        quality: usable ? parseQualityRating(info.quality_rating) : 'UNKNOWN',
+        limit: usable ? parseMessagingLimit(info.whatsapp_business_manager_messaging_limit) : null,
       });
     } catch {
       return reply({ state: 'unavailable', numberId: config.id, ...empty });

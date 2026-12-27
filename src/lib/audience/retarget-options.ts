@@ -1,6 +1,7 @@
 // What the segment builder offers for the v3.1-b retargeting conditions: the workspace's forms with their choice
 // questions, and the reply-button labels of one campaign. Workspace settings only, never a customer's text.
 import { Prisma } from '@prisma/client';
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
 import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
@@ -38,8 +39,7 @@ export function choiceForms(ctx: TenantContext): Promise<ChoiceForm[]> {
  */
 export function campaignButtons(ctx: TenantContext, broadcastId: string): Promise<string[]> {
   return withTenant(ctx, async (tx) => {
-    const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${broadcastId}::uuid`;
-    if (!found.length) throw new AudienceNotFoundError('Campaign is unavailable in this workspace');
+    if (!(await campaignUsable(tx, ctx.accountId, broadcastId))) throw new AudienceNotFoundError('Campaign is unavailable in this workspace');
     const labels = await tx.$queryRaw<{ label: string }[]>(Prisma.sql`
       SELECT DISTINCT btrim(b.value->>'text') AS label
       FROM (SELECT template_name, template_language FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${broadcastId}::uuid
