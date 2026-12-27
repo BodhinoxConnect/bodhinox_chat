@@ -37,3 +37,13 @@ export function voiceWalletEnabled(env: Record<string, string | undefined> = pro
 export function voiceLinesEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.VOICE_LINES_ENABLED === 'true';
 }
+
+/** ca3-c: calls the AI makes. Its own switch, and nothing while AI calling or the lines are off. It alone allows no call: ask voiceOutboundCheck(). */
+export function voiceOutboundEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return voiceAgentEnabled(env) && voiceLinesEnabled(env) && env.VOICE_OUTBOUND_ENABLED === 'true';
+}
+
+/** ca3-c: stops new calls out at once. A stop switch, so the other way round: everything but unset, empty and "false" pauses, a mistyped value too. */
+export function voiceDialingPaused(env: Record<string, string | undefined> = process.env): boolean {
+  return !['', 'false'].includes(env.VOICE_DIALING_PAUSED ?? '');
+}

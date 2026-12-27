@@ -5,7 +5,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { lineCli } from './line-cli';
 import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
-  VoiceLineError, VoiceLineStepError,
+  setVoiceLineOutboundTrunk, VoiceLineError, VoiceLineStepError,
 } from './lines';
 
 const rows = vi.hoisted(() => ({ lines: [] as unknown[], accounts: [] as string[] }));
@@ -19,7 +19,7 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('./lines', async (original) => ({
   ...await original<typeof import('./lines')>(), createVoiceLine: vi.fn(), activateVoiceLine: vi.fn(), pauseVoiceLine: vi.fn(), removeVoiceLine: vi.fn(),
-  addRequestedVoiceLine: vi.fn(), connectVoiceLine: vi.fn(), changeVoiceLineTrunk: vi.fn(), allowVoiceLineForward: vi.fn(),
+  addRequestedVoiceLine: vi.fn(), connectVoiceLine: vi.fn(), changeVoiceLineTrunk: vi.fn(), allowVoiceLineForward: vi.fn(), setVoiceLineOutboundTrunk: vi.fn(),
 }));
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', LINE = '22222222-2222-4222-8222-222222222222', AGENT = '33333333-3333-4333-8333-333333333333';
@@ -30,7 +30,7 @@ const ACTIVATE = ['activate', '--account', ACCOUNT, '--line', LINE, '--agent', A
 const REQUEST = '44444444-4444-4444-8444-444444444444';
 const ADD_REQUESTED = ['add', '--account', ACCOUNT, '--request', REQUEST, '--number', `+${NUMBER}`, '--trunk', 'ST_abc'];
 const ALLOW = ['allow-forward', '--account', ACCOUNT, '--line', LINE, '--number', '+919812345678', '--answered-at', '2027-03-20T15:04+05:30'];
-const STEPS = [createVoiceLine, activateVoiceLine, pauseVoiceLine, removeVoiceLine, addRequestedVoiceLine, connectVoiceLine, changeVoiceLineTrunk, allowVoiceLineForward];
+const STEPS = [createVoiceLine, activateVoiceLine, pauseVoiceLine, removeVoiceLine, addRequestedVoiceLine, connectVoiceLine, changeVoiceLineTrunk, allowVoiceLineForward, setVoiceLineOutboundTrunk];
 
 async function cli(...argv: string[]) {
   const out: string[] = [], err: string[] = [];
@@ -170,6 +170,18 @@ describe('voice line command', () => {
     expect(await cli('trunk', '--account', ACCOUNT, '--line', LINE, '--trunk', 'PN_abc')).toMatchObject({ code: 1, err: expect.stringContaining('(invalid_trunk)') });
     expect(await cli(...ADD_REQUESTED.map((v) => (v === 'ST_abc' ? 'x' : v)))).toMatchObject({ code: 1, err: expect.stringContaining('(invalid_trunk)') });
     for (const step of STEPS) expect(step).not.toHaveBeenCalled();
+  });
+
+  it('sets the trunk for calls out, and not the one for calls in (ca3-c)', async () => {
+    const set = (...more: string[]) => cli('trunk-out', '--account', ACCOUNT, '--line', LINE, ...more);
+    expect(await set('--trunk', 'ST_out')).toMatchObject({ code: 0, err: '', out: expect.stringContaining('It switches nothing on') });
+    expect(setVoiceLineOutboundTrunk).toHaveBeenCalledExactlyOnceWith({ accountId: ACCOUNT }, LINE, 'ST_out');
+    expect(await set('--trunk', 'PN_abc')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(invalid_trunk)') });
+    expect((await set()).code).toBe(2);
+    expect(setVoiceLineOutboundTrunk).toHaveBeenCalledTimes(1);
+    expect(changeVoiceLineTrunk).not.toHaveBeenCalled();
+    vi.mocked(setVoiceLineOutboundTrunk).mockRejectedValueOnce(new VoiceLineError('already_in_use'));
+    expect(await set('--trunk', 'ST_out')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(already_in_use)') });
   });
 
   it('pauses a line', async () => {

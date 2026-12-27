@@ -1,6 +1,6 @@
 /**
- * Whether a line may be used to call somebody (ca3-b, design 9.7). Server only. Nothing calls it before ca3-c, which must ask it in the transaction
- * that starts a call, for every call. It can only refuse: null says that nothing here is missing, not that a call is allowed (plan, money, consent
+ * Whether a line may be used to call somebody (ca3-b, design 9.7). Server only. Asked by the gate for calls out (outbound-gate.ts), in the
+ * transaction that starts a call, for every call. It can only refuse: null says that nothing here is missing, not that a call is allowed (plan, money, consent
  * and hours are other questions). The caller must still check itself: a price that is not paid (rentRefusal), a workspace that is suspended or
  * closing (suspensionReason), the owner's wish to give the number back (voice_lines.release_requested_at), and an approval that was last confirmed
  * long ago, because the phone company could not be read since (voice_provider_accounts.checked_at).

@@ -209,9 +209,9 @@ async function confirmLink(tx: TenantTransaction, accountId: string, asked: Aske
 /** The workspace first, as a purge does: the audit row, and the rent, need it after the line. */
 async function lockLine(tx: TenantTransaction, accountId: string, lineId: string) {
   await workspaceLock(tx, accountId);
-  const [line] = await tx.$queryRaw<{ status: LineStatus; release_requested: boolean; phone_number: string; sip_trunk_id: string | null; rent_paid_to: string | null;
+  const [line] = await tx.$queryRaw<{ status: LineStatus; release_requested: boolean; phone_number: string; sip_trunk_id: string | null; sip_outbound_trunk_id: string | null; rent_paid_to: string | null;
     requested: boolean; not_regulated: boolean; forward_number: string | null; forward_allowed_number: string | null }[]>`
-    SELECT status, release_requested_at IS NOT NULL AS release_requested, phone_number, sip_trunk_id, rent_paid_to::text, forward_number, forward_allowed_number,
+    SELECT status, release_requested_at IS NOT NULL AS release_requested, phone_number, sip_trunk_id, sip_outbound_trunk_id, rent_paid_to::text, forward_number, forward_allowed_number,
       EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id) AS requested,
       EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id AND r.not_regulated_at IS NOT NULL) AS not_regulated
     FROM voice_lines
@@ -401,6 +401,26 @@ export async function changeVoiceLineTrunk(ctx: Ctx, lineId: string, trunk: stri
       throw dataError(error).code === '23505' ? new VoiceLineError('already_in_use') : error;
     }
     await audit(tx, ctx, 'voice.line.trunk_changed', lineId);
+  }, getWorkerPrisma());
+}
+
+/**
+ * The LiveKit trunk this line calls out through (ca3-c), whatever its status: calls in do not use it, and it allows no call by itself (outbound-gate.ts).
+ * One trunk is never on two live lines, of any workspace. The trunk for calls in is another kind and is refused here. The one it has already changes nothing.
+ */
+export async function setVoiceLineOutboundTrunk(ctx: Ctx, lineId: string, trunk: string): Promise<void> {
+  if (!TRUNK.test(trunk)) throw new VoiceLineError('invalid_trunk');
+  const { accountId, userId } = ctx;
+  await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    const line = await lockLine(tx, accountId, lineId);
+    if (line.sip_outbound_trunk_id === trunk) return;
+    if (line.sip_trunk_id === trunk) throw new VoiceLineError('already_in_use');
+    try {
+      await tx.$executeRaw`UPDATE voice_lines SET sip_outbound_trunk_id=${trunk} WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
+    } catch (error) {
+      throw dataError(error).code === '23505' ? new VoiceLineError('already_in_use') : error;
+    }
+    await audit(tx, ctx, 'voice.line.outbound_trunk_changed', lineId);
   }, getWorkerPrisma());
 }
 

@@ -9,6 +9,7 @@
  *   npx tsx src/lib/voice/line-cli.ts allow-forward --account <id> --line <id> --number +91... --answered-at <time>
  *   npx tsx src/lib/voice/line-cli.ts stop-forward  --account <id> --line <id>
  *   npx tsx src/lib/voice/line-cli.ts trunk    --account <id> --line <id> --trunk <LiveKit trunk id>
+ *   npx tsx src/lib/voice/line-cli.ts trunk-out --account <id> --line <id> --trunk <LiveKit outbound trunk id>      for calls out; calls in do not change
  *   npx tsx src/lib/voice/line-cli.ts pause    --account <id> --line <id>
  *   npx tsx src/lib/voice/line-cli.ts remove   --account <id> --line <id>
  *
@@ -23,7 +24,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { voiceLinesEnabled } from './flag';
 import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
-  VoiceLineError, VoiceLineStepError,
+  setVoiceLineOutboundTrunk, VoiceLineError, VoiceLineStepError,
 } from './lines';
 
 const ACTIONS = {
@@ -34,6 +35,7 @@ const ACTIONS = {
   'allow-forward': ['account', 'line', 'number', 'answered-at'],
   'stop-forward': ['account', 'line'],
   trunk: ['account', 'line', 'trunk'],
+  'trunk-out': ['account', 'line', 'trunk'],
   pause: ['account', 'line'],
   remove: ['account', 'line'],
 } as const;
@@ -186,6 +188,10 @@ async function run(argv: string[], write: (line: string) => void): Promise<void>
     case 'trunk':
       await changeVoiceLineTrunk({ accountId }, id('line'), trunk());
       await print('The line has this trunk. If that is a change, it is pending again and refuses every call: repeat both outside tests, then connect and activate it.');
+      return;
+    case 'trunk-out':
+      await setVoiceLineOutboundTrunk({ accountId }, id('line'), trunk());
+      await print('Calls out from this line use this trunk. It switches nothing on, and calls in go on as before.');
       return;
     case 'pause':
       await pauseVoiceLine({ accountId }, id('line'));
