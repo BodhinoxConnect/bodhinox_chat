@@ -328,6 +328,55 @@ describe('every order of connecting and disconnecting', () => {
     await expect(subscribePageFor(ME, page, 'messenger', save)).rejects.toBe(refused);
     expect(save).not.toHaveBeenCalled();
     expect(state.fields).toEqual(['leadgen', 'feed']);
+    expect(graph.pageSubscribedFields).toHaveBeenCalledTimes(1); // A refusal wrote nothing: there is nothing to give up.
+  });
+});
+
+describe('Messenger, when Meta does not answer clearly', () => {
+  it('is refused before anything is written while the list of the Page is not shown', async () => {
+    const state = atMeta(['feed']); // A Unified account connected by hand: no row names it.
+    graph.pageSubscribedFields.mockRejectedValue(down);
+    const save = vi.fn();
+    await expect(subscribePageFor(ME, page, 'messenger', save)).rejects.toMatchObject({ httpStatus: 502 });
+    expect([graph.subscribePage.mock.calls, save.mock.calls, state.fields]).toEqual([[], [], ['feed']]);
+  });
+
+  it('ending leaves the Page alone while its list is not shown; ads still take the app off', async () => {
+    const state = atMeta(['feed', 'messages', 'messaging_postbacks', 'message_echoes']);
+    graph.pageSubscribedFields.mockRejectedValue(down);
+    await releasePageFor(ME, page, 'messenger');
+    expect(state.fields).toHaveLength(4);
+    expect([graph.subscribePage.mock.calls, graph.unsubscribePage.mock.calls]).toEqual([[], []]);
+    await releasePageFor(ME, page, 'leads');
+    expect(graph.unsubscribePage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([new TypeError('fetch failed'), down])('gives its fields up after a write that arrived although the answer was %s', async (lost) => {
+    const state = atMeta(['feed', 'leadgen']);
+    db.owner = OTHER;
+    graph.subscribePage.mockImplementationOnce(async (_id: string, _token: string, next: string[]) => { state.fields = [...next]; throw lost; });
+    await expect(subscribePageFor(ME, page, 'messenger', vi.fn())).rejects.toBe(lost);
+    expect(state.fields.sort()).toEqual(['feed', 'leadgen']);
+    expect(db.locks).toHaveLength(1);
+  });
+
+  it('keeps them for a Page that is connected already, and a clean-up that fails does not hide the first error', async () => {
+    const state = atMeta(['messages', 'messaging_postbacks', 'message_echoes']);
+    const lost = new TypeError('fetch failed');
+    db.workspaces = { [ME]: ['messenger'] };
+    graph.subscribePage.mockRejectedValue(lost);
+    await expect(subscribePageFor(ME, page, 'messenger')).rejects.toBe(lost);
+    expect(state.fields).toHaveLength(3);
+    db.workspaces = {};
+    graph.unsubscribePage.mockRejectedValue(down);
+    await expect(subscribePageFor(ME, page, 'messenger')).rejects.toBe(lost);
+  });
+
+  it('gives up what arrived when one of its own fields never does', async () => {
+    const state = atMeta([]);
+    graph.subscribePage.mockImplementation(async (_id: string, _token: string, next: string[]) => { state.fields = next.filter((f) => f !== 'message_echoes'); });
+    await expect(subscribePageFor(ME, page, 'messenger', vi.fn())).rejects.toMatchObject({ httpStatus: 502 });
+    expect(state.fields).toEqual([]);
   });
 });
 

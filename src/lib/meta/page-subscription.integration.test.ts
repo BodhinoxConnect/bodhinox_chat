@@ -33,6 +33,8 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
   const igRow = async (t: TenantFixture) => (await fixtureOwnerPool().query(
     "SELECT id::text FROM instagram_accounts WHERE account_id=$1 AND ig_user_id=$2 AND status<>'disconnected'", [t.accountId, IG])).rows[0]?.id as string;
 
+  const tryMessenger = (t: TenantFixture) => connectPages(admin(t), { pageIds: [PAGE], pickCookie: sealPick({
+    accountId: `messenger:${t.accountId}`, userId: t.users.admin.userId, expiresAt: Date.now() + 60_000, userToken: token(t, 'ms'), scopes: MESSENGER_SCOPES }) });
   const connect = {
     ads: async (t: TenantFixture) => {
       await fixtureOwnerPool().query(`INSERT INTO meta_ad_connections(account_id,connected_by,status,user_token_enc,scopes) VALUES($1,$2,'pending',$3,$4::text[])`,
@@ -44,11 +46,7 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
       scopes: IG_SCOPES, clientBusinessId: null, configId: '111222333', accounts: [{ id: IG, username: 'shop' }] }) }),
     page: (t: TenantFixture) => connectPageAccount(admin(t), { instagramUserId: IG, pickCookie: sealPick({
       accountId: t.accountId, userId: t.users.admin.userId, expiresAt: Date.now() + 60_000, userToken: token(t, 'ig'), scopes: IG_SCOPES }) }),
-    messenger: async (t: TenantFixture) => {
-      const outcome = await connectPages(admin(t), { pageIds: [PAGE], pickCookie: sealPick({
-        accountId: `messenger:${t.accountId}`, userId: t.users.admin.userId, expiresAt: Date.now() + 60_000, userToken: token(t, 'ms'), scopes: MESSENGER_SCOPES }) });
-      expect(outcome.failed).toEqual([]);
-    },
+    messenger: async (t: TenantFixture) => { expect((await tryMessenger(t)).failed).toEqual([]); },
   };
   const disconnect = {
     ads: (t: TenantFixture) => disconnectAds(admin(t)),
@@ -176,16 +174,36 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
     expect(meta.fields).toBeNull();
   });
 
-  it('ads that disconnect while an Instagram account is being saved keep its fields', async () => {
-    await connect.ads(pair.a);
+  it('while Meta\'s list cannot be read, Messenger is not connected and its disconnect takes nothing: a hand-made feed stays', async () => {
+    // An older Unified account without a stored Page: nothing in the database names its use.
+    meta.fields = ['feed'];
+    meta.readFails = true;
+    expect(await tryMessenger(pair.a)).toEqual({ connected: [], failed: [{ pageId: PAGE, code: 'meta_error' }] });
+    expect([onPage(), await listPages(admin(pair.a)).then((pages) => pages.filter((p) => p.status !== 'disconnected'))]).toEqual([['feed'], []]);
+    meta.readFails = false;
+    await connect.messenger(pair.a);
+    meta.readFails = true;
+    await disconnect.messenger(pair.a);
+    expect(onPage()).toEqual(['feed', ...FIELDS.messenger]);
+    // The next change with a list that can be read clears what nobody needs.
+    meta.readFails = false;
+    await connect.messenger(pair.a);
+    await disconnect.messenger(pair.a);
+    expect(onPage()).toEqual(['feed']);
+  });
+
+  it.each(['ads', 'messenger'] as const)('%s disconnecting while an Instagram account is being saved keeps its fields', async (use) => {
+    await connect[use](pair.a);
+    meta.tokens = [];
     // Holds the save of the Instagram row (saveConnection's own lock) after its fields reached Meta.
     const holder = await fixtureOwnerPool().connect();
     try {
       await holder.query('BEGIN');
       await holder.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`ig-conn:${pair.b.accountId}`]);
       const connecting = connect.page(pair.b);
-      await vi.waitFor(() => expect(onPage()).toContain('messages'), { timeout: 10_000 });
-      const leaving = disconnect.ads(pair.a);
+      // Its list was read, written and read back.
+      await vi.waitFor(() => expect(meta.tokens.filter((t) => t.includes('-B-'))).toHaveLength(3), { timeout: 10_000 });
+      const leaving = disconnect[use](pair.a);
       await new Promise((resolve) => setTimeout(resolve, 500));
       await holder.query('COMMIT');
       await Promise.all([connecting, leaving]);

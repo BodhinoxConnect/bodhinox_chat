@@ -118,6 +118,9 @@ async function writeFields(page: PageAccess, fields: readonly string[]): Promise
  * A connection whose row is stored only after the Page accepted passes `save`: it runs under the same lock, so a
  * disconnect at that moment cannot miss the new row and take its fields. `undo` gives the fields up again when the
  * save fails; inside `save` it must be used instead of releasePageFor, which would wait for this very lock.
+ *
+ * Messenger is stricter than the older uses. When Meta does not show the list it is refused, because the write could take
+ * a `feed` no row names (see releasePageFor). After an unclear write it gives its fields up again.
  */
 export async function subscribePageFor<T = void>(accountId: string, page: PageAccess, use: keyof typeof FIELDS,
   save?: (undo: () => Promise<void>) => Promise<T>): Promise<T> {
@@ -125,16 +128,20 @@ export async function subscribePageFor<T = void>(accountId: string, page: PageAc
   const saved = async () => (await save?.(() => releaseLocked(page, use === 'leads' || use === 'messenger' ? use : 'instagram', null))) as T;
   return underPageLock(accountId, page.pageId, async () => {
     const current = await currentFields(page);
+    if (!current && use === 'messenger') throw new MetaApiError('Meta API error: page fields not shown', { httpStatus: 502 });
     const keep = current ?? [...await neededFields(page.pageId, null)];
-    let after: string[] | null;
     try {
-      after = await writeFields(page, [...new Set([...keep, ...own])]);
+      const after = await writeFields(page, [...new Set([...keep, ...own])]);
+      if (after && !own.every((f) => after.includes(f))) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
     } catch (error) {
+      // No answer or a server error: Meta may have written the list. A refusal wrote nothing.
+      if (use === 'messenger' && !(error instanceof MetaApiError && error.httpStatus < 500))
+        await releaseLocked(page, 'messenger', null).catch((failure) =>
+          console.error('[meta] Page fields not given up', metaErrorCode(failure) ?? (failure instanceof Error ? failure.name : 'unknown')));
       // Unified Login only needs the app on the Page, and another connection of ours already put it there.
       if (use === 'unified' && current?.length && isPermissionRefusal(error)) return saved();
       throw error;
     }
-    if (after && !own.every((f) => after.includes(f))) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
     return saved();
   });
 }
@@ -147,6 +154,10 @@ export async function subscribePageFor<T = void>(accountId: string, page: PageAc
  * `feed` goes only with an Instagram connection. When ads end and `feed` is all that is left, with no connection known
  * to need it, the app stays on the Page: a Unified Login account connected before 2026-12-03 has no facebook_page_id
  * and its Page was subscribed by hand, so its direct messages would stop without anyone seeing why.
+ *
+ * When Meta does not show the list, the end of Messenger therefore leaves the Page alone; events of a Page without a
+ * connection are dropped on arrival. Ads and Instagram still take the app off a Page nobody is known to need, so that a
+ * customer who disconnected does not go on sending us leads or messages.
  *
  * `endingId` is the row that ends, while it still counts as live. `end` instead ends the row itself, first and under the
  * same lock, so a connect of the same Page at that moment comes wholly before or after; false = there was nothing to end.
@@ -163,7 +174,7 @@ async function releaseLocked(page: PageAccess, ending: Ending, endingId: string 
   const current = await currentFields(page);
   if (current && !current.length) return; // Our app is not on this Page.
   const needed = await neededFields(page.pageId, endingId);
-  if (!current && needed.size) return;
+  if (!current && (needed.size || ending === 'messenger')) return;
   let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
   if (!next.length) next = [...needed];
   if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
