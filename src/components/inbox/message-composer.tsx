@@ -296,6 +296,8 @@ interface MessageComposerProps {
   actionsRef?: React.Ref<ComposerActions>;
   /** A03 (235): the box is for a reply now, at the start and after a note, so a refused text can come back. Must be stable. */
   onReplyMode?: (conversationId: string) => void;
+  /** A03 (235): the box of this chat goes away with these words in it. Must be stable. */
+  onLeave?: (conversationId: string, text: string) => void;
 }
 
 /** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
@@ -353,6 +355,7 @@ export function MessageComposer({
   typedTexts,
   actionsRef,
   onReplyMode,
+  onLeave,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -378,6 +381,7 @@ export function MessageComposer({
     keptHere.current = { ...typedTexts?.get(conversationId), text, note: mode === "note" };
     typedTexts?.set(conversationId, keptHere.current);
   }, [typedTexts, conversationId, text, mode]);
+  useEffect(() => () => onLeave?.(conversationId, keptHere.current?.text ?? ""), [conversationId, onLeave]);
   // A note was still being saved when the member came back: only when it fails do its words return, as a note.
   const [savingNote] = useState(() => typedTexts?.get(conversationId)?.saving);
   useEffect(() => {
@@ -577,7 +581,12 @@ export function MessageComposer({
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
     },
     takeBack: (words) => {
-      if (mode === "note" || textareaRef.current?.value) return false;
+      if (mode === "note") return false;
+      // The same words may have stayed with the chat's tab.
+      if (textareaRef.current?.value) return textareaRef.current.value === words;
+      // In the box at once: a second refusal, or another chat, may come before the next render.
+      if (textareaRef.current) textareaRef.current.value = words;
+      if (keptHere.current) keptHere.current.text = words;
       setText(words);
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
       return true;

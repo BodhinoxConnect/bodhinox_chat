@@ -208,12 +208,114 @@ test.describe('team tools', () => {
 
     // "Send again": the quote of that message comes back with it, though the composer has none.
     await expect(quote).toHaveCount(0);
+    // The card with the times, open while the pointer is on the message, never covers the button.
+    await page.getByText('An answer to hello', { exact: true }).last().hover();
+    await expect(page.locator('[data-message-info][aria-hidden="false"]')).toBeVisible();
     await page.getByRole('button', { name: en.Inbox.bubble.failure.retry }).click();
     await expect.poll(() => sent.length).toBe(3);
     expect(sent[2]).toMatchObject({ content_text: 'An answer to hello', reply_to_message_id: hello });
     await refused();
     await expect(box).toHaveValue('An answer to hello');
     await expect(quote).toBeVisible();
+  });
+
+  test('235: refused texts survive leaving the chat at once, and two of them both come back', async ({ page }) => {
+    test.slow();
+    await setNames(true, 'Asha');
+    const chat = await seedChat();
+    const other = await seedChat('Other chat');
+    await login(page, fixtures().users.agent);
+    await page.goto(`/whatsapp/inbox?c=${chat}`);
+    const box = page.getByRole('textbox', { name: en.Inbox.composer.messageLabel, exact: true });
+    const open = async (id: string, name: string) => {
+      await page.locator(`button[data-conversation-id="${id}"]`).click();
+      await expect(page.getByRole('heading', { name: `${name} ${fixtures().runId}` }).first()).toBeVisible();
+    };
+    await expect(page.locator('[data-composer-name]')).toBeVisible();
+    const waiting: (() => void)[] = [];
+    await page.route('**/api/whatsapp/send', async (route) => {
+      await new Promise<void>((resolve) => { waiting.push(resolve); });
+      await route.fulfill({ status: 400, json: { error: 'server words', code: 'text_too_long_with_name', max_length: 4080 } });
+    });
+    const send = async (text: string, at: number) => { await box.fill(text); await box.press('Enter'); await expect.poll(() => waiting.length).toBe(at); };
+
+    // Refused just before the member goes to another chat: nobody has touched the text that came back.
+    await send('First text', 1);
+    waiting[0]();
+    await expect(box).toHaveValue('First text');
+    await open(other, 'Other chat');
+    await expect(box).toHaveValue('');
+    await open(chat, 'Name chat');
+    await expect(box).toHaveValue('First text');
+    // Emptied by the member: it stays away.
+    await box.fill('');
+    await open(other, 'Other chat');
+    await open(chat, 'Name chat');
+    await expect(box).toHaveValue('');
+
+    // Two sent one after the other, both refused while the member is away.
+    await send('Second text', 2);
+    await send('Third text', 3);
+    await open(other, 'Other chat');
+    for (const at of [1, 2]) {
+      const answer = page.waitForEvent('requestfinished', (request) => request.url().includes('/api/whatsapp/send'));
+      waiting[at]();
+      await answer;
+    }
+    await expect(box).toHaveValue('');
+    await open(chat, 'Name chat');
+    await expect(box).toHaveValue('Second text\n\nThird text');
+  });
+
+  test('a chat just opened or closed stays so while the address is still changing', async ({ page }) => {
+    test.slow();
+    const chat = await seedChat();
+    const other = await seedChat('Other chat');
+    await login(page, fixtures().users.agent);
+    await page.goto(`/whatsapp/inbox?c=${chat}`);
+    const box = page.getByRole('textbox', { name: en.Inbox.composer.messageLabel, exact: true });
+    const title = (name: string) => page.getByRole('heading', { name: `${name} ${fixtures().runId}` }).first();
+    await expect(title('Name chat')).toBeVisible();
+    await expect(box).toBeVisible();
+    await settled(page);
+    // The answer that changes the address waits until the test lets it go.
+    let release: () => void = () => {};
+    let held = 0;
+    await page.route((url) => url.pathname === '/whatsapp/inbox' && url.searchParams.has('_rsc'), async (route) => {
+      held += 1;
+      await new Promise<void>((resolve) => { release = resolve; });
+      await route.continue();
+    });
+    // The list is read again, as when the browser tab comes back into view.
+    const reread = async () => {
+      const answer = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/inbox/conversations');
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await answer;
+      await settled(page);
+    };
+
+    await page.locator(`button[data-conversation-id="${other}"]`).click();
+    await expect(title('Other chat')).toBeVisible();
+    await expect.poll(() => held).toBe(1);
+    await box.fill('For the other chat');
+    await reread();
+    await expect(title('Other chat')).toBeVisible();
+    await expect(box).toHaveValue('For the other chat');
+    release();
+    await expect(page).toHaveURL(new RegExp(`c=${other}`));
+    await reread();
+    await expect(title('Other chat')).toBeVisible();
+    await expect(box).toHaveValue('For the other chat');
+
+    // Closed on a phone: it does not open again.
+    await page.setViewportSize(phone);
+    await page.getByRole('button', { name: en.Inbox.messageThread.backToConversations, exact: true }).click();
+    await expect(box).toHaveCount(0);
+    await expect.poll(() => held).toBe(2);
+    await reread();
+    await expect(box).toHaveCount(0);
+    release();
+    await expect(page).not.toHaveURL(/c=/);
   });
 
   test('235: at phone width, dark and in Arabic', async ({ page }) => {
