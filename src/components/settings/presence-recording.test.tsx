@@ -23,15 +23,15 @@ it('tells every member while it is on, and nothing otherwise', () => {
   for (const value of [null, state(false), { ...state(true), recording: null }]) expect(render(<PresenceRecordingNoteView state={value} name="Asha" />)).toBe('');
 });
 
-it('shows the member their own last 7 days, and a short note while something is kept after it was turned off', () => {
+it('shows the member their own times, and a short note while something is kept after it was turned off', () => {
   const day = { day: '2026-12-09', online: 3660, away: 0, busy: 0, first: '2026-12-09T09:00:00Z', last: '2026-12-09T10:01:00Z' };
   const own = (enabled: boolean, days: typeof day[]) => ({
     range: { startDay: '2026-12-04', endDay: '2026-12-10', timezone: 'UTC' }, availability: { recording: state(enabled).recording, earlier: false, days },
   });
   const html = render(<PresenceRecordingNoteView state={state(true, { own: own(true, [day]) })} name="Asha" />);
-  for (const text of ['Your last 7 days', 'Dec 9, 2026', '1h 1m', 'Export CSV']) expect(html).toContain(text);
+  for (const text of ['Availability', 'Dec 9, 2026', '1h 1m', 'Export CSV']) expect(html).toContain(text);
   const past = render(<PresenceRecordingNoteView state={state(false, { own: own(false, []) })} name="Asha" />);
-  for (const text of ['Recording has been off since 2026-12-10', 'Your last 7 days', 'No time recorded in this period']) expect(past).toContain(text);
+  for (const text of ['Recording has been off since 2026-12-10', 'Availability', 'No time recorded in this period']) expect(past).toContain(text);
   expect(past).not.toContain('Export CSV');
 });
 

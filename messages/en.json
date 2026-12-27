@@ -8831,7 +8831,6 @@
       "lawHint": "In some countries you must tell or ask your staff before you start.",
       "memberNote": "Since {date}, this workspace records when you have Bodhinox open and when you are set to Away or Busy. Owners, admins and roles that manage reports can see it. You always see your own times below.",
       "ownPast": "Recording has been off since {date}. Your times from before are kept for up to 400 days, or until an owner or admin deletes them.",
-      "ownTitle": "Your last 7 days",
       "delete": "Delete recorded times",
       "deleteTitle": "Delete all recorded times?",
       "deleteBody": "The recorded times of every member are deleted. This cannot be undone.",

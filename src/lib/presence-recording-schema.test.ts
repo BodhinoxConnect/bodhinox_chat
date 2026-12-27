@@ -9,7 +9,8 @@ const read = (...path: string[]) => readFileSync(join(process.cwd(), 'prisma', .
 const trigger = read('migrations', '20270411060200_presence_spans_trigger', 'migration.sql').replace(/--[^\n]*/g, '');
 
 it('uses the same time to offline as the rest of the app', () => {
-  const seconds = [...trigger.matchAll(/interval '(\d+) seconds'/g), ...read('..', 'src', 'lib', 'analytics', 'availability.ts').matchAll(/interval '(\d+) seconds'/g)];
+  // 3 seconds is how long turning on or off waits, not how long somebody counts as here.
+  const seconds = [...trigger.replace("statement_timestamp() + interval '3 seconds'", '').matchAll(/interval '(\d+) seconds'/g), ...read('..', 'src', 'lib', 'analytics', 'availability.ts').matchAll(/interval '(\d+) seconds'/g)];
   expect(seconds.length).toBeGreaterThan(5);
   for (const [, value] of seconds) expect(Number(value) * 1000).toBe(OFFLINE_AFTER_MS);
 });

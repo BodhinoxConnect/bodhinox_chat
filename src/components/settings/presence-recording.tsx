@@ -2,8 +2,8 @@
 
 /**
  * Recording when members are online, away or busy (backlog 315). PresenceRecordingCard on Settings › Team is where an owner or admin
- * turns it on and off and deletes what was recorded; PresenceRecordingNote tells every member on their profile, with their own last 7
- * days. Without TEAM_REPORTS_ENABLED nobody can turn it on, and both show only while recording is still on or something is recorded.
+ * turns it on and off and deletes what was recorded; PresenceRecordingNote tells every member on their profile, with everything
+ * kept about them. Without TEAM_REPORTS_ENABLED nobody can turn it on, and both show only while recording is still on or something is recorded.
  */
 
 import { useEffect, useState } from 'react';
@@ -64,7 +64,7 @@ export function PresenceRecordingNoteView({ state, name }: { state: RecordingSta
           ? t('memberNote', { date: formatDate(recording.since, 'date') })
           : t('ownPast', { date: formatDate(recording.changedAt, 'date') })}</span>
       </p>
-      {own && <MemberAvailabilityView data={own} member={name} title={t('ownTitle')} />}
+      {own && <MemberAvailabilityView data={own} member={name} title={t('title')} />}
     </div>
   );
 }

@@ -25,10 +25,9 @@ export async function readPresenceRecording(tx: TenantTransaction, accountId: st
   return shape((await tx.$queryRaw<Row[]>`SELECT enabled, since, changed_at FROM presence_recording WHERE account_id=${accountId}::uuid`)[0]);
 }
 
-/** Whether there is a line the reader may see (row rules: their own; for an admin anybody's), or one of `userId`. */
-export async function hasPresenceLines(tx: TenantTransaction, accountId: string, userId: string | null = null): Promise<boolean> {
-  return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM member_presence_spans WHERE account_id=${accountId}::uuid
-    AND (${userId}::uuid IS NULL OR user_id=${userId}::uuid) LIMIT 1`).length > 0;
+/** Whether there is a line the reader may see (row rules: their own; for an admin anybody's). */
+export async function hasPresenceLines(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM member_presence_spans WHERE account_id=${accountId}::uuid LIMIT 1`).length > 0;
 }
 
 const audit = (tx: TenantTransaction, ctx: TenantContext, action: string, metadata: object) => tx.$executeRaw`

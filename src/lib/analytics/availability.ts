@@ -6,9 +6,9 @@ import { Prisma } from '@prisma/client';
 
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
-import { hasPresenceLines, readPresenceRecording, type PresenceRecording } from '@/lib/presence-recording';
+import { readPresenceRecording, type PresenceRecording } from '@/lib/presence-recording';
 import { AnalyticsInputError } from './queries';
-import { parseRange, workspaceTimezone, type AnalyticsRange } from './range';
+import { localDay, workspaceTimezone, type AnalyticsRange } from './range';
 
 /** Seconds per state; all null when nothing was recorded for the person in the range (which is not "zero hours"). */
 export interface AvailabilityTimes { online: number | null; away: number | null; busy: number | null }
@@ -32,7 +32,7 @@ const seconds = (from: Prisma.Sql, to: Prisma.Sql, status: string) =>
 
 /** Null: `member` is nobody the reader may see. */
 export async function availabilityReport(tx: TenantTransaction, input: {
-  accountId: string; userId: string; role: AccountRole; range: AnalyticsRange; member: string | null;
+  accountId: string; userId: string; role: AccountRole; range: Pick<AnalyticsRange, 'from' | 'to' | 'timezone'>; member: string | null;
 }): Promise<AvailabilityReport | null> {
   const { range, member } = input;
   if (member !== null && !UUID.test(member)) throw new AnalyticsInputError('Invalid member');
@@ -83,15 +83,18 @@ export async function availabilityReport(tx: TenantTransaction, input: {
   return { recording, earlier, days: days.map((d) => ({ ...d, first: d.first.toISOString(), last: d.last.toISOString() })) };
 }
 
-/** The reader's own last 7 days, for the note on their profile. */
+/** Everything kept about the reader, for the note on their profile. */
 export interface OwnAvailability { range: { startDay: string; endDay: string; timezone: string }; availability: AvailabilityReport }
 
 /** Whoever is recorded sees their own times, without the plan or the Reports area, also after it was turned off. Null: nothing is recorded of them. */
 export async function ownAvailability(tx: TenantTransaction, ctx: TenantContext): Promise<OwnAvailability | null> {
   if (!ctx.userId) return null;
-  if (!(await readPresenceRecording(tx, ctx.accountId))?.enabled && !(await hasPresenceLines(tx, ctx.accountId, ctx.userId))) return null;
-  const range = parseRange({ preset: '7d' }, await workspaceTimezone(tx, ctx.accountId));
+  const [{ first }] = await tx.$queryRaw<{ first: Date | null }[]>`SELECT min(started_at) AS first FROM member_presence_spans
+    WHERE account_id=${ctx.accountId}::uuid AND user_id=${ctx.userId}::uuid`;
+  if (!first && !(await readPresenceRecording(tx, ctx.accountId))?.enabled) return null;
+  const timezone = await workspaceTimezone(tx, ctx.accountId);
+  const to = new Date(), range = { from: first ?? to, to, timezone };
   // As a viewer: whatever the reader's role, never anybody else.
   const availability = await availabilityReport(tx, { accountId: ctx.accountId, userId: ctx.userId, role: 'viewer', range, member: ctx.userId });
-  return availability && { range: { startDay: range.startDay, endDay: range.endDay, timezone: range.timezone }, availability };
+  return availability && { range: { startDay: localDay(range.from, timezone), endDay: localDay(to, timezone), timezone }, availability };
 }

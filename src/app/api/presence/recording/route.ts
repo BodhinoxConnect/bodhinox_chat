@@ -3,9 +3,10 @@
 // GET    /api/presence/recording[?own=1] — whether this workspace records when its members are online, away or busy.
 //          200 { recording: { enabled, since, changedAt } | null, available, canManage, hasLines[, own] }. Any member: it is the note on
 //          their profile. available: it can be turned on. hasLines (lines that could be deleted) is only ever true for those who may
-//          manage it. own: the reader's own last 7 days, whatever their plan or role (OwnAvailability); null when nothing is recorded.
+//          manage it. own: everything kept about the reader, whatever their plan or role (OwnAvailability); null when nothing is recorded.
 // PUT    /api/presence/recording — { enabled: boolean }, owners and admins. 200 as GET; 400; 402 plan_limit (turning on needs the plan
-//          of Analytics > Team); 403; 404 turning on while TEAM_REPORTS_ENABLED is off; 429.
+//          of Analytics > Team); 403; 404 turning on while TEAM_REPORTS_ENABLED is off; 429;
+//          503 busy (presence reports under way for over 3 seconds; nothing is changed, try again).
 // DELETE /api/presence/recording — deletes all recorded lines, owners and admins, only while recording is off.
 //          200 { deleted }; 403; 409 recording_on; 429.
 // This is workspace administration (area 'own'): a custom role never manages it. Session, mutation origin and CSRF checks; audited.
@@ -19,6 +20,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
+import { errorCode } from '@/lib/broadcasts/failed-tags';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { deletePresenceLines, hasPresenceLines, readPresenceRecording, RecordingOnError, setPresenceRecording } from '@/lib/presence-recording';
@@ -62,6 +64,8 @@ export async function PUT(request: Request) {
     await setPresenceRecording(ctx, body.data.enabled);
     return await state(ctx);
   } catch (error) {
+    if (errorCode(error) === '55P03')
+      return NextResponse.json({ error: getT('Settings.presenceRecording')('failed'), code: 'busy' }, { status: 503, headers: { ...PRIVATE, 'Retry-After': '5' } });
     return toErrorResponse(error);
   }
 }

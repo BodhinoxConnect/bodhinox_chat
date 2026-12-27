@@ -12,7 +12,8 @@
 -- presence_recording_changed()  on presence_recording. Turned on: whoever is here now gets a line, as their next heartbeats write none.
 --   Turned off: every open line ends.
 -- Both take one advisory lock per workspace, the first shared and the second alone: a change waits for the reports under way and then sees
--- them, and a report during the change waits for it. Not the row of presence_recording: before the first turning on there is none to lock.
+-- them, and a report during the change waits for it. The change only tries, it never queues: reports queue behind a waiting change and
+-- would give up. After 3 seconds it fails with 55P03 and nothing is changed; try again. Not the row of presence_recording: before the first turning on there is none to lock.
 --
 -- Rollback: DROP TRIGGER member_presence_span_insert ON member_presence; DROP TRIGGER member_presence_span_update ON member_presence;
 -- the functions and tables can stay. If this fails, nothing is applied:
@@ -64,7 +65,12 @@ CREATE FUNCTION presence_recording_changed() RETURNS trigger LANGUAGE plpgsql SE
 DECLARE
   v_at timestamptz;
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('presence_recording:' || NEW.account_id, 0));
+  WHILE NOT pg_try_advisory_xact_lock(hashtextextended('presence_recording:' || NEW.account_id, 0)) LOOP
+    IF clock_timestamp() > statement_timestamp() + interval '3 seconds' THEN
+      RAISE EXCEPTION 'presence_recording: busy' USING ERRCODE = '55P03';
+    END IF;
+    PERFORM pg_sleep(0.02);
+  END LOOP;
   v_at := clock_timestamp();
   IF NEW.enabled THEN
     INSERT INTO member_presence_spans(account_id, user_id, status, started_at)

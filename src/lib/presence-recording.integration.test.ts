@@ -236,9 +236,58 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
         await client.query('COMMIT');
         await change;
       } finally {
+        await client.query('ROLLBACK'); // after the COMMIT: nothing
         client.release();
       }
     };
+    it('turning it off behind a long transaction does not hold up returning members: nobody was Online while away', async () => {
+      await setPresenceRecording(admin.context, true);
+      const members = [owner, admin, viewer];
+      for (const who of [agent, ...members]) await beat(who.context);
+      for (const who of [agent, ...members]) await earlier(who, 17 * 60);
+      const client = await fixtureOwnerPool().connect();
+      let change: Promise<unknown>;
+      try {
+        await client.query('BEGIN');
+        await client.query('UPDATE member_presence SET last_seen_at=now() WHERE account_id=$1 AND user_id=$2', [A, agent.userId]);
+        change = setPresenceRecording(admin.context, false);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const started = Date.now();
+        await Promise.all(members.map((who) => beat(who.context)));
+        expect(Date.now() - started).toBeLessThan(450); // nobody ran into the half second
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        await client.query('COMMIT');
+        await change;
+      } finally {
+        await client.query('ROLLBACK'); // after the COMMIT: nothing
+        client.release();
+      }
+      for (const who of [agent, ...members]) for (const l of await lines(who)) {
+        expect(l.ended_at).not.toBeNull();
+        expect(l.ended_at!.getTime() - l.started_at.getTime()).toBeLessThan(60_000);
+      }
+    });
+
+    it('gives up cleanly behind a transaction that does not end: 503, nothing changed, and again works', async () => {
+      const client = await fixtureOwnerPool().connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(FIRST, [A, agent.userId]);
+        const end = setTimeout(() => void client.query('COMMIT'), 10_000); // a change that waits without end must not hang the tests
+        const answer = await call(admin, 'PUT', { enabled: true });
+        clearTimeout(end);
+        expect(answer).toMatchObject({ status: 503, body: { code: 'busy', error: 'Could not save. Try again.' } });
+        expect(await q('SELECT 1 FROM presence_recording WHERE account_id=$1', [A])).toEqual([]);
+        expect(await q('SELECT 1 FROM audit_logs WHERE account_id=$1', [A])).toEqual([]);
+        await client.query('COMMIT');
+      } finally {
+        await client.query('ROLLBACK'); // after the COMMIT: nothing
+        client.release();
+      }
+      expect(await lines(agent)).toEqual([]);
+      expect((await call(admin, 'PUT', { enabled: true })).status).toBe(200);
+      expect(await lines(agent)).toEqual([{ status: 'online', started_at: expect.any(Date), ended_at: null }]);
+    });
     const FIRST = "INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',now())";
 
     it('does not leave a line open when a report and turning off happen at once', async () => {
@@ -385,13 +434,13 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
       expect((await call(agent, 'GET', undefined, OWN)).body.own).toBeNull();
     });
 
-    it('shows everybody who is recorded their own last 7 days, without the Reports area, and nobody else, also after it was turned off', async () => {
+    it('shows everybody who is recorded everything kept about them, without the Reports area, and nobody else, also after it was turned off', async () => {
       const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
       const own = async (who: FixtureUser, path = OWN) => (await call(who, 'GET', undefined, path)).body.own;
       expect(await own(agent)).toBeNull();
       await setPresenceRecording(admin.context, true);
       await line(agent, 'online', ago(3), ago(2));
-      await line(agent, 'busy', ago(24 * 20), ago(24 * 20 - 1)); // before the 7 days
+      await line(agent, 'busy', ago(24 * 399), ago(24 * 399 - 1)); // the oldest that is kept
       await line(viewer, 'away', ago(30), ago(29));
       const total = (value: { availability: { days: { online: number; away: number; busy: number }[] } }) =>
         value.availability.days.reduce((sum, d) => [sum[0] + d.online, sum[1] + d.away, sum[2] + d.busy], [0, 0, 0]).map(Math.round);
@@ -403,11 +452,14 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
         await setCustomRole(viewer, null);
       }
       // Whoever they ask for, it is themselves; an admin too.
-      expect(total(await own(agent, `${OWN}&member=${viewer.userId}`))).toEqual([3600, 0, 0]);
+      expect(total(await own(agent, `${OWN}&member=${viewer.userId}`))).toEqual([3600, 0, 3600]);
       expect((await own(admin)).availability).toMatchObject({ days: [] });
       expect((await call(agent, 'GET')).body).not.toHaveProperty('own');
       await setPresenceRecording(admin.context, false);
-      expect(total(await own(agent))).toEqual([3600, 0, 0]);
+      const kept = await own(agent);
+      expect(total(kept)).toEqual([3600, 0, 3600]);
+      expect(kept.range.startDay).toBe(ago(24 * 399).slice(0, 10));
+      expect(kept.availability.days[0].day).toBe(kept.range.startDay);
       expect(await own(admin)).toBeNull(); // others have lines, the admin has none
     });
 

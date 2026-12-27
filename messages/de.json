@@ -3300,6 +3300,7 @@
       }
     },
     "presenceRecording": {
+      "title": "Verfügbarkeit",
       "hint": "Inhaber, Admins und Rollen, die Berichte verwalten, sehen unter Analysen > Team die Zeiten aller; andere Mitglieder sehen nur ihre eigenen. Solange die Aufzeichnung eingeschaltet ist, sieht jedes Mitglied einen Hinweis in seinem Profil. Die Zeiten werden nach 400 Tagen gelöscht und wenn jemand das Team verlässt.",
       "lawHint": "In manchen Ländern müssen Sie Ihr Personal vorher informieren oder um Zustimmung bitten.",
       "memberNote": "Seit dem {date} zeichnet dieser Arbeitsbereich auf, wann Sie Bodhinox geöffnet haben und wann Ihr Status Abwesend oder Beschäftigt ist. Inhaber, Admins und Rollen, die Berichte verwalten, können das sehen. Ihre eigenen Zeiten sehen Sie immer hier unten.",
