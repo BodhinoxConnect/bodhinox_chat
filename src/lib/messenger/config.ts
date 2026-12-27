@@ -16,8 +16,16 @@ export function messengerHumanAgentEnabled(env: Env = process.env): boolean {
   return messengerEnabled(env) && env.MESSENGER_HUMAN_AGENT_ENABLED === 'true';
 }
 
-/** Meta's Send API: a text is under 2,000 characters, a file at most 25 MB. */
-export const MESSENGER_LIMITS = { textChars: 1999, fileBytes: 25 * 1024 * 1024 } as const;
+/**
+ * v2.3-g: flows, the AI and the away message answer Messenger chats only when MESSENGER_AUTOMATION_ENABLED is exactly 'true' (and
+ * Messenger itself is on). Off: no Messenger flow can be made, edited or set live, and nothing answers there by itself. No NEXT_PUBLIC
+ * twin: the browser reads `messenger.automation` of GET /api/account/channels.
+ */
+export function messengerAutomationEnabled(env: Env = process.env): boolean {
+  return messengerEnabled(env) && env.MESSENGER_AUTOMATION_ENABLED === 'true';
+}
+
+export { MESSENGER_LIMITS } from './limits';
 
 export interface MessengerConfig {
   /** META_APP_ID: the login, the Page webhook and lead forms are all of this Meta app. */

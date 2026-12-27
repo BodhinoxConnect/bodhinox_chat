@@ -5863,6 +5863,7 @@
         "max": "Wait at most 365 days.",
         "instagramWarning": "Instagram allows automated messages only within 24 hours of the person's last message. A longer wait usually ends with the window closed, and the message is then not sent.",
         "whatsappWarning": "WhatsApp allows free-form messages only within 24 hours of the person's last message. After a longer wait, send an approved template first: any other message is refused and the automation stops.",
+        "messengerWarning": "Messenger allows automated messages only within 24 hours of the person's last message. A longer wait usually ends with the window closed, and the message is then not sent.",
         "invalid": "Set how long to wait, or the date to wait until."
       },
       "googleSheets": {
@@ -6340,6 +6341,13 @@
       "issueSavePhone": "A visitor's answer can't be saved as the contact's phone number. Save it to another field, or don't save it.",
       "issueOnSuccess": "Actions after a valid answer don't run on website chat. Remove them from this question.",
       "issueAiGoals": "AI goals and tasks that save replies don't run on website chat. Remove them from this step."
+    },
+    "messenger": {
+      "issueTextTooLong": "Messenger messages are limited to {max} characters. Shorten this one.",
+      "issueMediaType": "Messenger can send a picture (PNG, JPEG or GIF), an MP4 video, a sound file (M4A, AAC, WAV or MP3), a PDF, an Office file or a text file. Choose another file.",
+      "issueList": "Messenger shows a list as quick replies: at most {max} options, each with a title of up to {chars} characters.",
+      "issueButtonText": "On Messenger the text above the buttons, with its header and footer, can have at most {max} characters. Shorten it.",
+      "issueBuyButton": "Buy buttons don't work on Messenger. Remove this button."
     },
     "contactTimezone": {
       "label": "Use the contact's own time zone",
@@ -27404,6 +27412,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "Website chat"

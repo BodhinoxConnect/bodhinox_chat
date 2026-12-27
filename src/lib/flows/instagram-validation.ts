@@ -359,7 +359,7 @@ export function igFlowIssues(
       rules.forEach((rule, i) => {
         if (rule?.subject !== "ig_profile") return;
         const field = Array.isArray(node.config.rules) ? `rules.${i}.subject` : "subject";
-        if (onWhatsApp) at(field, tNodes("igProfile.onlyInstagram"));
+        if (onWhatsApp || flow.channel_scope === "messenger") at(field, tNodes("igProfile.onlyInstagram"));
         if (!(IG_PROFILE_FACTS as readonly unknown[]).includes(rule.subject_key)) at(field.replace(/subject$/, "subject_key"), tNodes("igProfile.badFact"));
       });
     }

@@ -26,7 +26,7 @@ import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsa
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
-import { messengerConfig, messengerHumanAgentEnabled } from '@/lib/messenger/config';
+import { messengerAutomationEnabled, messengerConfig, messengerHumanAgentEnabled } from '@/lib/messenger/config';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -71,8 +71,9 @@ export interface WorkspaceChannels {
    * v2.3-f Facebook Messenger: present only while MESSENGER_ENABLED is on and the login is configured (the /api/messenger
    * routes answer then). Like website chat not a Channel. inUse: a Page is or was connected, so its chats are in the All view.
    * humanAgent: a person may answer up to 7 days after the customer's last message (else 24 hours); present only while that is on.
+   * automation (v2.3-g): flows and the AI may answer there; present only while MESSENGER_AUTOMATION_ENABLED is on.
    */
-  messenger?: { available: boolean; unavailableReason: 'plan' | null; inUse: boolean; humanAgent?: true };
+  messenger?: { available: boolean; unavailableReason: 'plan' | null; inUse: boolean; humanAgent?: true; automation?: true };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
   /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */
@@ -212,7 +213,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
     const [pages] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
       SELECT 1 FROM messenger_pages WHERE account_id=${accountId}::uuid) AS in_use`);
     state.messenger = { available: facts.messengerPlan === true, unavailableReason: facts.messengerPlan ? null : 'plan', inUse: pages?.in_use === true,
-      ...(messengerHumanAgentEnabled(env) ? { humanAgent: true as const } : {}) };
+      ...(messengerHumanAgentEnabled(env) ? { humanAgent: true as const } : {}),
+      ...(messengerAutomationEnabled(env) ? { automation: true as const } : {}) };
   }
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;

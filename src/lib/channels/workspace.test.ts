@@ -352,6 +352,10 @@ describe('Facebook Messenger state (v2.3-f)', () => {
     h.messengerFeature = true;
     expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, on)).messenger).toEqual({ available: true, unavailableReason: null, inUse: true });
     expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, { ...on, MESSENGER_HUMAN_AGENT_ENABLED: 'true' })).messenger).toMatchObject({ humanAgent: true });
+    // v2.3-g: flows and the AI there, for the browser.
+    expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, { ...on, MESSENGER_AUTOMATION_ENABLED: 'true' })).messenger).toMatchObject({ automation: true });
+    expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, { ...on, MESSENGER_AUTOMATION_ENABLED: 'TRUE' })).messenger).not.toHaveProperty('automation');
+    expect(await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, { ...on, MESSENGER_ENABLED: 'false', MESSENGER_AUTOMATION_ENABLED: 'true' })).not.toHaveProperty('messenger');
     h.messengerFeature = false;
     const state = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { ...on, WEBCHAT_ENABLED: 'true' });
     expect(state).toMatchObject({ messenger: { available: false, unavailableReason: 'plan', inUse: false }, webchat: { inUse: false } });

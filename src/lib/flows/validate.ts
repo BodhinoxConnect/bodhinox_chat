@@ -40,6 +40,7 @@ import { parseDateInput } from "./input-formats";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
+import { messengerIssues, messengerStepIssue } from "./messenger-validation";
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
@@ -270,6 +271,7 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
+  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
   issues.push(...eventFlowIssues(flow, nodes));
 
@@ -591,9 +593,10 @@ export function channelScopeIssues(
     }
     for (const node of nodes) {
       const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {});
-      const webchatIssue = channel === "webchat" ? webchatStepIssue(node, availability) : null;
-      if (webchatIssue) {
-        issues.push(webchatIssue);
+      const ownIssue = channel === "webchat" ? webchatStepIssue(node, availability)
+        : channel === "messenger" ? messengerStepIssue(node, availability) : null;
+      if (ownIssue) {
+        issues.push(ownIssue);
         continue;
       }
       if (!availability.ok) {

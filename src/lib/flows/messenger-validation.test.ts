@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { flowNodesFor, flowTriggersFor, FLOW_TRIGGERS_BY_CHANNEL, MESSENGER_NODE_SUPPORT, nodeAvailableOn, scopeChannels, scopeIncludes, triggerAvailableOn } from '@/lib/channels/capabilities';
+import { getT } from '@/lib/i18n/translate';
+import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
+import { MESSENGER_LIMITS, messengerMediaAllowed, messengerQuickRepliesFit } from '@/lib/messenger/limits';
+import { NODE_REGISTRY } from './node-registry';
+import { FLOW_TRIGGER_TYPES, type FlowNodeType } from './types';
+import { validateFlowForActivation } from './validate';
+
+// v2.3-g, piece B: what a Facebook Messenger flow may have, and what publishing says about the rest.
+const t = getT('Flows.messenger');
+const tSection = getT('Flows.channelSection');
+const START = { node_key: 'start', node_type: 'start' as const, config: { next_node_key: 'hi' } };
+const flow = (extra: Record<string, unknown> = {}) => ({ name: 'Hello', trigger_type: 'keyword' as const, trigger_config: { keywords: ['hi'] },
+  entry_node_id: 'start', channel_scope: 'messenger' as const, ...extra });
+type Args = Parameters<typeof validateFlowForActivation>;
+const validate = (step: { node_type: string; config: Record<string, unknown> }, extra: Record<string, unknown> = {}) =>
+  validateFlowForActivation(flow(extra) as Args[0], [START, { node_key: 'hi', ...step }] as Args[1]);
+const errors = (node_type: string, config: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+  validate({ node_type, config }, extra).filter((i) => i.severity === 'error').map((i) => i.message);
+const HI = { node_type: 'send_message', config: { text: 'Welcome', next_node_key: '' } };
+const rows = (n: number, title = 'Row') => ({ sections: [{ rows: Array.from({ length: n }, (_, i) => ({ reply_id: `r${i}`, title: `${title} ${i}` })) }] });
+
+const NO = ['send_template', 'send_form', 'send_product', 'send_product_list', 'send_catalog', 'send_storefront_link', 'payment_link', 'book_appointment',
+  'ask_location', 'ask_address', 'conversion_event', 'ig_comment_reply', 'ig_private_reply', 'send_location', 'send_sms'] as const;
+const YES = ['start', 'send_message', 'send_buttons', 'send_card', 'send_gallery', 'collect_input', 'ask_media', 'ai_reply', 'condition', 'set_tag',
+  'set_attribute', 'api_request', 'connect_flow', 'assign_agent', 'actions', 'randomizer', 'smart_delay', 'google_sheets', 'handoff', 'end'] as const;
+const FITS = ['send_media', 'send_list'] as const;
+
+describe('steps on Messenger', () => {
+  it('places every step type', () => {
+    expect([...NO, ...YES, ...FITS].sort()).toEqual(Object.keys(NODE_REGISTRY).sort());
+    expect(Object.keys(MESSENGER_NODE_SUPPORT).sort()).toEqual(Object.keys(NODE_REGISTRY).sort());
+    expect(flowNodesFor('messenger').sort()).toEqual([...YES, ...FITS].sort());
+  });
+
+  it.each(YES)('%s runs', (node) => expect(nodeAvailableOn(node, 'messenger', { text: 'hi' })).toEqual({ ok: true }));
+
+  it.each(NO)('%s is refused by name when the flow is set live', (node) => {
+    expect(nodeAvailableOn(node, 'messenger')).toEqual({ ok: false, reason: 'unavailable_on_channel' });
+    expect(errors(node, {})).toContain(tSection('nodeUnavailable', { node, channel: 'Messenger' }));
+  });
+
+  it('sends a list only as 1 to 13 quick replies with titles of up to 20 characters', () => {
+    const ok = (config: Record<string, unknown>) => nodeAvailableOn('send_list', 'messenger', config).ok;
+    expect([ok(rows(0)), ok(rows(1)), ok(rows(13)), ok(rows(14))]).toEqual([false, true, true, false]);
+    expect(ok(rows(1, 'x'.repeat(18)))).toBe(true);
+    expect(ok(rows(1, 'x'.repeat(19)))).toBe(false);
+    expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(19)) })).toContain(t('issueList', { max: 13, chars: 20 }));
+    // The wording with the unknown-step text is for steps Messenger does not have at all.
+    expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
+  });
+
+  it('sends only the file types Messenger takes', () => {
+    const ok = (media_type: string, name: string) => nodeAvailableOn('send_media', 'messenger', { media_type, media_url: `https://x.test/${name}` }).ok;
+    for (const [kind, name] of [['image', 'a.png'], ['image', 'a.JPG?v=1'], ['image', 'a.gif'], ['video', 'a.mp4'], ['audio', 'a.mp3'], ['audio', 'a.m4a'],
+      ['audio', 'a.wav'], ['document', 'a.pdf'], ['document', 'a.docx'], ['document', 'a.txt']]) expect(ok(kind, name), name).toBe(true);
+    for (const [kind, name] of [['image', 'a.webp'], ['image', 'a'], ['video', 'a.webm'], ['audio', 'a.ogg'], ['document', 'a.zip'], ['document', 'a.png'],
+      ['sticker', 'a.png'], ['toString', 'a.png']]) expect(ok(kind, name), name).toBe(false);
+    expect(errors('send_media', { media_type: 'image', media_url: 'https://x.test/a.webp' })).toContain(t('issueMediaType'));
+  });
+
+  it('refuses a text over 1999 characters, whichever text of the step it is', () => {
+    const issue = (node_type: string, config: Record<string, unknown>) => validate({ node_type, config })
+      .filter((i) => i.message === t('issueTextTooLong', { max: 1999 })).map((i) => [i.severity, i.node_key, i.field]);
+    const long = 'x'.repeat(2000), fits = 'x'.repeat(1999);
+    expect(issue('send_message', { text: long })).toEqual([['error', 'hi', 'text']]);
+    expect(issue('send_message', { text: 'x', alt_texts: ['x', long] })).toEqual([['error', 'hi', 'alt_texts.1']]);
+    expect(issue('collect_input', { prompt_text: long, var_key: 'n' })).toEqual([['error', 'hi', 'prompt_text']]);
+    expect(issue('collect_input', { prompt_text: 'x', error_text: long, var_key: 'n' })).toEqual([['error', 'hi', 'error_text']]);
+    expect(issue('ask_media', { prompt_text: long, var_key: 'n' })).toEqual([['error', 'hi', 'prompt_text']]);
+    expect(issue('send_message', { text: fits, alt_texts: [fits] })).toEqual([]);
+    expect(nodeAvailableOn('send_message', 'messenger', { text: long })).toEqual({ ok: true, warning: 'text_over_limit' });
+  });
+
+  it('keeps the whole text above buttons to 640 characters, link buttons or not', () => {
+    const buttons = [{ reply_id: 'a', title: 'A', next_node_key: 'start' }];
+    const message = t('issueButtonText', { max: 640 });
+    expect(errors('send_buttons', { text: 'x'.repeat(640), buttons })).toEqual([]);
+    expect(errors('send_buttons', { text: 'x'.repeat(641), buttons })).toEqual([message]);
+    expect(errors('send_buttons', { header_text: 'Hi', text: 'x'.repeat(637), buttons })).toEqual([message]);
+    expect(errors('send_buttons', { text: 'Pick', buttons, link_buttons: [{ title: 'Shop', url: 'https://x.test' }] })).toEqual([]);
+    expect(errors('send_buttons', { text: 'Pick', buttons, link_buttons: Array.from({ length: 3 }, () => ({ title: 'Shop', url: 'https://x.test' })) })).toHaveLength(1);
+  });
+
+  it('refuses a buy button, and Instagram-only facts and goals', () => {
+    const buy = { type: 'buy', title: 'Buy', amount_minor: 100, currency: 'INR' };
+    expect(errors('send_card', { card: { title: 'Bag', buttons: [buy] } })).toEqual([t('issueBuyButton')]);
+    expect(errors('send_gallery', { cards: [{ title: 'Bag' }, { title: 'Hat', buttons: [buy] }] })).toEqual([t('issueBuyButton')]);
+    expect(errors('send_gallery', { cards: Array.from({ length: 10 }, () => ({ title: 'Bag' })) })).toEqual([]);
+    expect(errors('send_gallery', { cards: Array.from({ length: 11 }, () => ({ title: 'Bag' })) })).toHaveLength(1);
+    expect(errors('condition', { subject: 'ig_profile', subject_key: 'is_follower', operator: 'present' })).toContain(getT('Flows.nodes')('igProfile.onlyInstagram'));
+    expect(errors('ai_reply', { goals: [{ type: 'grow_followers' }] })).toContain(getT('Flows.aiGoals')('errors.instagramOnly'));
+  });
+
+  it('warns about a wait over 24 hours, once, and never blocks it', () => {
+    const issues = (amount: number) => validate({ node_type: 'smart_delay', config: { mode: 'duration', amount, unit: 'hours', next_node_key: 'start' } })
+      .filter((i) => i.severity === 'warning' && i.field === 'mode').map((i) => i.message);
+    expect(issues(25)).toEqual([getT('Flows.nodes.smartDelay')('messengerWarning')]);
+    expect(issues(23)).toEqual([]);
+  });
+
+  it('passes a plain flow', () => expect(errors(HI.node_type, HI.config)).toEqual([]));
+});
+
+describe('triggers on Messenger', () => {
+  const ON = ['keyword', 'first_inbound_message', 'message_received', 'button_reply', 'contact_created', 'outside_hours', 'default_reply', 'manual'];
+  it('offers exactly eight, and refuses every other one', () => {
+    expect([...flowTriggersFor('messenger')].sort()).toEqual([...ON].sort());
+    const refused = tSection('triggerUnavailable', { channel: 'Messenger' });
+    for (const trigger_type of FLOW_TRIGGER_TYPES) {
+      const issues = validate(HI, { trigger_type, trigger_config: {} }).filter((i) => i.scope === 'trigger' && i.field === 'trigger_type').map((i) => i.message);
+      expect(issues, trigger_type).toEqual(ON.includes(trigger_type) ? [] : [refused]);
+    }
+    expect(FLOW_TRIGGERS_BY_CHANNEL.messenger).toHaveLength(8);
+  });
+
+  it('takes one trigger only', () => expect(errors(HI.node_type, HI.config, { extra_triggers: [{ trigger_type: 'keyword', config: { keywords: ['x'] } }] }))
+    .toContain(getT('Flows.multiTrigger')('onlyInstagram')));
+});
+
+describe('the scope', () => {
+  it("'any' and an unset scope never reach Messenger, and a Messenger flow runs nowhere else", () => {
+    for (const scope of ['any', 'whatsapp', 'instagram', 'webchat', null, undefined] as const) expect(scopeIncludes(scope, 'messenger')).toBe(false);
+    for (const channel of ['whatsapp', 'instagram', 'webchat'] as const) expect(scopeIncludes('messenger', channel)).toBe(false);
+    expect(scopeChannels('messenger')).toEqual(['messenger']);
+    expect(scopeChannels('any')).toEqual(['whatsapp', 'instagram']);
+  });
+
+  it('gives the other channels no Messenger issue', () => {
+    const long = { node_type: 'send_message', config: { text: 'x'.repeat(2500), next_node_key: '' } };
+    for (const channel_scope of ['whatsapp', 'webchat', undefined]) expect(validate(long, { channel_scope }).filter((i) => i.severity === 'error')).toEqual([]);
+    expect(triggerAvailableOn('tag_added', 'messenger')).toBe(false);
+    expect((Object.keys(NODE_REGISTRY) as FlowNodeType[]).filter((n) => nodeAvailableOn(n, 'whatsapp').ok)).toHaveLength(flowNodesFor('whatsapp').length);
+  });
+});
+
+describe('limits', () => {
+  it('are the same as Instagram where its checks are reused (buttonTemplateFits, genericTemplateFits)', () => {
+    expect([MESSENGER_LIMITS.buttonTextChars, MESSENGER_LIMITS.buttons, MESSENGER_LIMITS.buttonTitleChars, MESSENGER_LIMITS.cards, MESSENGER_LIMITS.cardTitleChars,
+      MESSENGER_LIMITS.cardSubtitleChars, MESSENGER_LIMITS.quickReplyTitleChars]).toEqual([INSTAGRAM_LIMITS.buttonTemplateTextChars, INSTAGRAM_LIMITS.buttons,
+      INSTAGRAM_LIMITS.buttonTitleChars, INSTAGRAM_LIMITS.genericCards, INSTAGRAM_LIMITS.cardTitleChars, INSTAGRAM_LIMITS.cardSubtitleChars, INSTAGRAM_LIMITS.quickReplyTitleChars]);
+  });
+
+  it('at the edge: quick replies and 25 MB', () => {
+    const reply = (title = 'Yes') => ({ title, payload: 'p' });
+    const many = (n: number) => messengerQuickRepliesFit(Array.from({ length: n }, () => reply()));
+    expect([many(0), many(13), many(14)]).toEqual([false, true, false]);
+    expect([messengerQuickRepliesFit([reply('x'.repeat(20))]), messengerQuickRepliesFit([reply('x'.repeat(21))]), messengerQuickRepliesFit([{ title: 'a', payload: '' }])]).toEqual([true, false, false]);
+    const max = 25 * 1024 * 1024;
+    expect([messengerMediaAllowed('video', 'video/mp4', max), messengerMediaAllowed('video', 'video/mp4', max + 1), messengerMediaAllowed('video', 'video/mp4', 0)]).toEqual([true, false, false]);
+    expect([messengerMediaAllowed('image', 'image/JPEG; x=1', 9), messengerMediaAllowed('image', 'image/webp', 9), messengerMediaAllowed('toString', 'image/png', 9)]).toEqual([true, false, false]);
+  });
+});

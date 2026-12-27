@@ -1519,17 +1519,18 @@ export interface FlowTemplateMeta {
 
 /**
  * Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. left-e: 'webchat'
- * is the website chat (WEBCHAT_FLOWS_ENABLED); 'any' never covers it.
+ * is the website chat (WEBCHAT_FLOWS_ENABLED), v2.3-g: 'messenger' is Facebook Messenger (MESSENGER_AUTOMATION_ENABLED); 'any' never
+ * covers either.
  */
-export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat";
-export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat"];
+export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat" | "messenger";
+export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat", "messenger"];
 /**
  * Scopes a new flow may get (Stage 1): each flow belongs to one channel's
  * section. 'any' stays legal in the database for legacy flows, which keep
- * running on both channels until the user splits them. A 'webchat' flow is
- * created from Settings > Channels > Website chat, behind its own switch.
+ * running on both channels until the user splits them. A 'webchat' or
+ * 'messenger' flow is created from its channel's settings, behind its own switch.
  */
-export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat">[] = ["whatsapp", "instagram"];
+export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat" | "messenger">[] = ["whatsapp", "instagram"];
 
 export interface FlowRow {
   id: string;
