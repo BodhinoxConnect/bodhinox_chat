@@ -435,12 +435,12 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     await expect(worker((tx) => tx.$executeRaw`UPDATE campaign_number_limits SET per_day=9 WHERE whatsapp_config_id=${number}::uuid`)).rejects.toThrow();
     await expect(withTenant(pair.a.users.owner.context, (tx) => tx.$executeRaw`UPDATE campaign_number_days SET taken=0`)).rejects.toThrow();
     expect(await withTenant(pair.b.users.owner.context, (tx) => tx.$queryRaw`SELECT 1 FROM campaign_number_limits`)).toEqual([]);
-    // A member who may not work on this number does not get its phone, as in /api/whatsapp/numbers.
+    // A member who may not work on this number does not get its limit.
     await q("UPDATE whatsapp_config SET display_phone_number='919000000001' WHERE id=$1", [number]);
     expect((await (await get()).json()).numbers[0].phone).toBe('919000000001');
     await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [pair.a.accountId, pair.a.users.agent.userId]);
     try {
-      expect((await (await get()).json()).numbers).toMatchObject([{ id: number, phone: null, per_day: 5 }]);
+      expect((await (await get()).json()).numbers).toEqual([]);
     } finally {
       await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [pair.a.accountId]);
     }

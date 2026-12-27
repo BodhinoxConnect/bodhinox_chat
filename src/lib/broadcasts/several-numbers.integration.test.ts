@@ -241,8 +241,8 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     const agent = pair.a.users.agent.context, { audience } = await people(2);
     const byAgent = (main: string, numbers: unknown) => createCampaign(agent, { name: 'Agent', templateId: template, audience, variables: {}, whatsappConfigId: main, numbers } as Input);
     await expect(byAgent(A, split(A, B))).rejects.toThrow(/you can send from/);
-    await expect(byAgent(B, split(A, B))).rejects.toThrow(/you cannot send from it/);
-    await expect(byAgent(B, { mode: 'own' })).rejects.toThrow(/you cannot send from it/);
+    await expect(byAgent(B, split(A, B))).rejects.toMatchObject({ status: 403, code: 'number_not_allowed' });
+    await expect(byAgent(B, { mode: 'own' })).rejects.toMatchObject({ status: 403, code: 'number_not_allowed' });
     await expect(byAgent(A, split(A, C))).resolves.toHaveProperty('id');
     vi.stubEnv('CAMPAIGN_MULTI_NUMBER_ENABLED', 'TRUE');
     expect(await attempt({})).toMatch(/not available/);
@@ -602,9 +602,16 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       expect((await call(pair.b.users.owner, 'GET', id)).status).toBe(404);
       expect((await call(pair.b.users.owner, 'POST', id, { from: B, to: foreign })).status).toBe(404);
       await q('DELETE FROM member_channel_grants WHERE account_id=$1 AND whatsapp_config_id=$2', [pair.a.accountId, B]);
-      expect((await call(agent, 'GET', id)).body.targets).toEqual([A]);
+      // Numbers they may not use are shown together, without saying which; their people are not theirs to move.
+      const { body: seen } = await call(agent, 'GET', id);
+      const own = before.filter((r) => r.number === A), other = before.filter((r) => r.number === B);
+      const waits = (list: typeof before) => list.filter((r) => r.status === 'pending').length;
+      expect(seen).toMatchObject({ targets: [A], numbers: [{ id: A, people: own.length, waiting: waits(own) }], others: { people: other.length, waiting: waits(other) } });
+      expect(JSON.stringify(seen)).not.toContain(B);
+      expect(await call(agent, 'POST', id, { from: B, to: A })).toMatchObject({ status: 403, body: { code: 'number_not_allowed' } });
       expect(await rows(id), 'nobody was moved').toEqual(before);
-      expect((await call(agent, 'POST', id, { from: B, to: A })).status).toBe(200);
+      expect((await call(pair.a.users.owner, 'GET', id)).body.others).toBeUndefined();
+      expect((await call(pair.a.users.owner, 'POST', id, { from: B, to: A })).status).toBe(200);
     });
 
     it('with the switch off: nothing for a campaign with one number, a campaign that has several goes on and can still be moved', async () => {

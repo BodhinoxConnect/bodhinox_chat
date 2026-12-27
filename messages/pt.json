@@ -6293,7 +6293,7 @@
       "channels": {
         "menu": "Canais",
         "title": "Canais de {name}",
-        "description": "Limita quais chats este membro pode ver e responder. Contatos, campanhas, fluxos e configurações não são limitados.",
+        "description": "Limita quais chats este membro pode ver e responder, e de quais números ele pode enviar campanhas. Contatos, fluxos e configurações não são limitados.",
         "all": "Todos os canais",
         "selected": "Selecionados",
         "modeLabel": "Acesso a canais",
@@ -28595,7 +28595,8 @@
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
         "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
         "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
-        "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante."
+        "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante.",
+        "number_not_allowed": "Você não tem acesso a um número de WhatsApp usado por esta campanha. Escolha um número do qual você possa enviar ou peça acesso a um administrador."
       },
       "labels": "Etiquetas",
       "archive": "Arquivar",
@@ -28945,6 +28946,7 @@
       "tooFew": "Escolha pelo menos mais um número.",
       "mainNotUsable": "O número em \"Enviar de\" não pode dividir uma campanha. Escolha um número conectado do qual você possa enviar.",
       "cardTitle": "Números desta campanha",
+      "otherNumbers": "Outros números",
       "notWorking": "Não está conectado ou a Meta recusa o acesso.",
       "move": "Enviar para as pessoas restantes de outro número",
       "dialogTitle": "Enviar para as pessoas restantes de {number} de outro número",

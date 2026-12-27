@@ -27,6 +27,7 @@ import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
 import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
@@ -41,7 +42,7 @@ import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { InfoHint } from '@/components/ui/info-hint';
-import { NumberSelect } from '@/components/settings/numbers/number-select';
+import { campaignSendFrom, NumberSelect } from '@/components/settings/numbers/number-select';
 import { CampaignCostEstimate, formatMinor } from '@/components/broadcasts/campaign-cost';
 import { RupeeInput, rupeesToMinor } from '@/components/broadcasts/cost-cap-dialog';
 import { COST_CAP_CURRENCY, costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
@@ -133,7 +134,7 @@ export function Step4ScheduleSend({
   onLaterChange: setLater,
   scheduleAt,
   onScheduleAtChange: setScheduleAt,
-  fromNumberId,
+  fromNumberId: chosenNumberId,
   onFromNumberChange: setFromNumberId,
   sendWindow,
   onSendWindowChange,
@@ -159,12 +160,13 @@ export function Step4ScheduleSend({
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tnum = useTranslations('Campaigns.numbers');
+  const te = useTranslations('Campaigns.actions.errors');
   const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
   // A template is approved per WhatsApp Business Account, so only numbers in
   // the template's WABA (or with no WABA on file) can send it.
   const templateWaba = (template as { waba_id?: string | null }).waba_id ?? null;
-  const numbers = allNumbers.filter((n) => !templateWaba || !n.waba_id || n.waba_id === templateWaba);
+  const { numbers, from: fromNumberId, noDefault } = campaignSendFrom(allNumbers, allNumbers.filter((n) => !templateWaba || !n.waba_id || n.waba_id === templateWaba), chosenNumberId);
   const defaultNumber = allNumbers.find((n) => n.is_default);
   // Shown in the summary and confirmation only when there is a choice to see.
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
@@ -255,7 +257,7 @@ export function Step4ScheduleSend({
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-          toast.error(payload.error || t('scheduleSend.testFailed'));
+          toast.error(payload.code === NUMBER_NOT_ALLOWED ? te(NUMBER_NOT_ALLOWED) : payload.error || t('scheduleSend.testFailed'));
           return;
         }
         for (const r of (payload as { results: { phone: string; ok: boolean; error?: string; uncertain?: boolean }[] }).results) {
@@ -369,7 +371,7 @@ export function Step4ScheduleSend({
             value={fromNumberId}
             onChange={setFromNumberId}
             emptyLabel={
-              defaultNumber
+              noDefault ? null : defaultNumber
                 ? tn('picker.defaultNumber', { name: numberLabel(defaultNumber, tn) })
                 : tn('picker.defaultNumberUnset')
             }

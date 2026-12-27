@@ -18,6 +18,7 @@ import { syncFailedTag } from './failed-tags';
 import { startOfChosenDay } from './local-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { assertStoredCampaignNumbers } from './number-access';
 import { numbersToRetry } from './several-numbers';
 import type { ResumeScope } from '@/lib/whatsapp/broadcast-resume';
 
@@ -281,6 +282,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
@@ -337,6 +339,7 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be rescheduled', 409, 'conflict');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     const moved = await tx.$executeRaw`UPDATE jobs SET run_at=${at}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;

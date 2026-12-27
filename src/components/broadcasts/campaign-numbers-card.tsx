@@ -93,6 +93,12 @@ export function CampaignNumbersCard({ campaign, onMoved }: {
             )}
           </li>
         ))}
+        {view.others && (
+          <li className="px-4 py-3">
+            <p className="text-foreground">{t('otherNumbers')}</p>
+            <p className="text-muted-foreground">{t('people', { count: view.others.people })}{view.others.waiting > 0 && ` · ${t('waiting', { count: view.others.waiting })}`}</p>
+          </li>
+        )}
       </ul>
       <Dialog open={from !== null} onOpenChange={(open) => { if (!open && !busy) setFrom(null); }}>
         <DialogContent>

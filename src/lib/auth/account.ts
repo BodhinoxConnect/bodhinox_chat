@@ -4,7 +4,7 @@ import type { DataClient } from '@/lib/data/types';
 import type { CustomRole } from './custom-roles';
 import { hasMinRole, type AccountRole } from './roles';
 import { requireSession } from './session';
-import { AuthError, ForbiddenError } from './errors';
+import { AuthError, ForbiddenError, NUMBER_NOT_ALLOWED } from './errors';
 export { UnauthorizedError, ForbiddenError } from './errors';
 export interface AccountContext {
   db: DataClient;
@@ -18,7 +18,8 @@ export interface AccountContext {
 export function toErrorResponse(error: unknown): NextResponse {
   if (error instanceof AuthError)
     return NextResponse.json(
-      { error: error.message },
+      // With this code the page shows the refusal in the member's language.
+      { error: error.message, ...(error.code === NUMBER_NOT_ALLOWED && { code: error.code }) },
       { status: error.status }
     );
   console.error(

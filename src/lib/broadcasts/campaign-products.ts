@@ -2,7 +2,7 @@
  * The products of a product-template campaign (backlog 75), looked up in the catalogue linked to the campaign's own number and
  * in this workspace only: when the campaign is made, and again before each batch.
  */
-import type { TenantTransaction } from '@/lib/db/tenant';
+import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { listProducts, type ProductPublic } from '@/lib/commerce/catalog';
 import { storedCampaignSendExtras, CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import { campaignProductIds, isProductTemplateKind, productsFitKind, type CampaignProducts, type SendProducts } from '@/lib/whatsapp/product-templates';
@@ -24,9 +24,10 @@ async function numberCatalog(tx: TenantTransaction, accountId: string, whatsappC
 /** What the wizard's product picker shows, from the catalogue of the number the campaign will send from (none = the default). */
 export type CampaignProductChoice = Pick<ProductPublic, 'id' | 'retailer_id' | 'name' | 'price_minor' | 'currency' | 'image_url'>;
 
-export async function listCampaignProducts(tx: TenantTransaction, accountId: string, input: { whatsappConfigId: string | null; q: string }):
+export async function listCampaignProducts(tx: TenantTransaction, scope: TenantContext, input: { whatsappConfigId: string | null; q: string }):
   Promise<CampaignProductChoice[]> {
-  const catalog = await numberCatalog(tx, accountId, await campaignNumberId(tx, accountId, input.whatsappConfigId, {}));
+  const { accountId } = scope;
+  const catalog = await numberCatalog(tx, accountId, await campaignNumberId(tx, scope, input.whatsappConfigId, {}));
   if (!catalog) return [];
   const { products } = await listProducts(tx, accountId, { q: input.q || undefined, catalogRowId: catalog.id, limit: 50 });
   return products.map(({ id, retailer_id, name, price_minor, currency, image_url }) => ({ id, retailer_id, name, price_minor, currency, image_url }));

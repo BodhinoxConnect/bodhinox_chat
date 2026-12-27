@@ -6293,7 +6293,7 @@
       "channels": {
         "menu": "Channels",
         "title": "Channels for {name}",
-        "description": "Limits which chats this member can see and answer. Contacts, campaigns, flows and settings are not limited.",
+        "description": "Limits which chats this member can see and answer, and which numbers they can send campaigns from. Contacts, flows and settings are not limited.",
         "all": "All channels",
         "selected": "Selected",
         "modeLabel": "Channel access",
@@ -28595,7 +28595,8 @@
         "campaign_live": "Stop or finish this campaign before archiving it.",
         "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving.",
         "daily_limit": "The number has no messages left today under its own daily limit. An admin can raise it on the Campaigns page; otherwise the campaign goes on by itself the next day.",
-        "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest."
+        "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.",
+        "number_not_allowed": "You do not have access to a WhatsApp number this campaign uses. Choose a number you can send from, or ask an admin for access."
       },
       "labels": "Labels",
       "archive": "Archive",
@@ -28945,6 +28946,7 @@
       "tooFew": "Choose at least one more number.",
       "mainNotUsable": "The number under \"Send from\" cannot share a campaign. Choose a connected number that you can send from.",
       "cardTitle": "Numbers of this campaign",
+      "otherNumbers": "Other numbers",
       "notWorking": "Not connected, or Meta refuses its access.",
       "move": "Send the remaining people from another number",
       "dialogTitle": "Send the remaining people of {number} from another number",

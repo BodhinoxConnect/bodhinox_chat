@@ -1,5 +1,6 @@
 'use client';
 import { authFetch } from "@/lib/auth/client";
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -316,7 +317,7 @@ export default function BroadcastDetailPage() {
       if (!res.ok) {
         toast.error(
           t('toastResumeFailed', {
-            error: payload?.error || `HTTP ${res.status}`,
+            error: payload?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload?.error || `HTTP ${res.status}`,
           }),
         );
         return;
@@ -380,7 +381,7 @@ export default function BroadcastDetailPage() {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(payload.error || t('scheduleFailed'));
+        toast.error(payload.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload.error || t('scheduleFailed'));
         return;
       }
       toast.success(method === 'PATCH' ? t('rescheduled') : t('cancelledToast'));

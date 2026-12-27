@@ -16,6 +16,7 @@ import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
+import { assertStoredCampaignNumbers } from '@/lib/broadcasts/number-access'
 import { notOnFilter, numbersInUse, numbersToRetry } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
@@ -60,6 +61,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // check their account per recipient when they send.
     // "Retry failed" of a campaign with several numbers leaves out the people of one that cannot send, and says how many.
     const retry = !instagram && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => numbersToRetry(tx, accountId, id)) : null
+    // The member's channel access covers every number this request sends from; people an A/B test holds back follow later.
+    if (!instagram) await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
+      retry ? { numbers: retry.all } : { statuses: [...scopeStatuses(scope), 'held'] }))
     if (!instagram) try {
       // With several numbers: every one the people of this request have (backlog 74).
       const numbers = scope === 'failed' ? retry?.all : (await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope))))?.map((n) => n.id)

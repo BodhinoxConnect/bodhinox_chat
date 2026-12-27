@@ -96,7 +96,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
     const headerMediaUrl = input.headerMediaUrl ?? (template.header_media_url?.trim() || undefined);
     await assertMedia(tx, accountId, headerMediaUrl);
     // The campaign's number (or the default), checked against the template's WABA like the campaign itself.
-    const numberId = await campaignNumberId(tx, accountId, input.whatsappConfigId, template as { waba_id?: string | null });
+    const numberId = await campaignNumberId(tx, scope, input.whatsappConfigId, template as { waba_id?: string | null });
     const fieldIds = keys.flatMap((key) => (input.variables[key].type === 'custom_field' ? [input.variables[key].value] : []));
 
     const targets: Target[] = [];

@@ -22,7 +22,7 @@ import { BILLING_TIME_ZONE } from '@/lib/billing/usage';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
+import { allowsNumber } from '@/lib/inbox/channel-access';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import type { ResumeScope } from '@/lib/whatsapp/broadcast-resume';
@@ -30,6 +30,7 @@ import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 import { campaignDailyLimitEnabled, type NumberDailyLimit } from './daily-limit-flag';
 import { notBefore, zoneKeySql, type TimedCampaign } from './local-time';
 import { insideWindow, localDay, nextDayStart, windowFromRow } from './send-window';
+import { campaignNumberAccess } from './number-access';
 import { numbersInUse, numbersToRetry, personNumberSql } from './several-numbers';
 
 /**
@@ -292,10 +293,10 @@ export async function ownDailyLimit(tx: TenantTransaction, accountId: string, wh
   return { perDay, usedToday: await usedOn(tx, accountId, whatsappConfigId, localDay(at, await workspaceTimezone(tx, accountId))) };
 }
 
-/** The workspace's numbers with their limits; null when the switch is off and none has one. The phone only of numbers this member may access. */
+/** The workspace's numbers with their limits; null when the switch is off and none has one. Only the numbers this member may use. */
 export async function readDailyLimits(tx: TenantTransaction, scope: TenantContext): Promise<NumberDailyLimit[] | null> {
   const { accountId } = scope;
-  const access = await loadChannelAccess(tx, scope);
+  const access = await campaignNumberAccess(tx, scope);
   const day = localDay(new Date(), await workspaceTimezone(tx, accountId));
   const rows = await tx.$queryRaw<(Omit<NumberDailyLimit, 'meta_per_day'> & { tier: string | null })[]>`
     SELECT w.id::text AS id, w.display_name AS name, w.display_phone_number AS phone, l.per_day, COALESCE(d.taken,0) AS used_today, w.messaging_limit_tier AS tier
@@ -304,11 +305,11 @@ export async function readDailyLimits(tx: TenantTransaction, scope: TenantContex
     LEFT JOIN campaign_number_days d ON d.account_id=w.account_id AND d.whatsapp_config_id=w.id AND d.day=${day}::date
     WHERE w.account_id=${accountId}::uuid AND (w.status='connected' OR l.per_day IS NOT NULL)
     ORDER BY w.is_default DESC NULLS LAST, w.created_at`;
-  const shown = campaignDailyLimitEnabled() ? rows : rows.filter((row) => row.per_day !== null);
+  const shown = rows.filter((row) => (campaignDailyLimitEnabled() || row.per_day !== null) && allowsNumber(access, row.id));
   if (!shown.length && !campaignDailyLimitEnabled()) return null;
   return shown.map(({ tier, ...row }) => {
     const meta = parseMessagingLimit(tier);
-    return { ...row, phone: allowsNumber(access, row.id) ? row.phone : null, meta_per_day: meta?.kind === 'tier' ? meta.perDay : null };
+    return { ...row, meta_per_day: meta?.kind === 'tier' ? meta.perDay : null };
   });
 }
 

@@ -3,6 +3,7 @@
 import { useCallback, Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authFetch } from '@/lib/auth/client';
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import { createClient } from '@/lib/data/client';
 import { toast } from 'sonner';
 import { MessageTemplate } from '@/types';
@@ -445,7 +446,7 @@ function NewBroadcastWizard() {
     } catch (err) {
       // Previously swallowed with console.error — the wizard would
       // just no-op, leaving the user confused. Surface the reason.
-      const message = err instanceof Error ? err.message : t('broadcastFailed');
+      const message = (err as { code?: unknown } | null)?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : err instanceof Error ? err.message : t('broadcastFailed');
       console.error('Broadcast failed:', err instanceof Error ? err.name : 'unknown');
       toast.error(message);
     }

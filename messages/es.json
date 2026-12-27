@@ -6293,7 +6293,7 @@
       "channels": {
         "menu": "Canales",
         "title": "Canales de {name}",
-        "description": "Limita qué chats puede ver y responder este miembro. Los contactos, campañas, flujos y ajustes no se limitan.",
+        "description": "Limita qué chats puede ver y responder este miembro, y desde qué números puede enviar campañas. Los contactos, flujos y ajustes no se limitan.",
         "all": "Todos los canales",
         "selected": "Seleccionados",
         "modeLabel": "Acceso a canales",
@@ -28595,7 +28595,8 @@
         "campaign_live": "Detén o termina esta campaña antes de archivarla.",
         "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla.",
         "daily_limit": "Al número no le quedan mensajes hoy según su propio límite diario. Un administrador puede subirlo en la página Campañas; si no, la campaña continúa sola al día siguiente.",
-        "offer_ended": "La oferta de esta campaña ha terminado. Duplica la campaña con un nuevo final de la oferta o cancela el resto."
+        "offer_ended": "La oferta de esta campaña ha terminado. Duplica la campaña con un nuevo final de la oferta o cancela el resto.",
+        "number_not_allowed": "No tienes acceso a un número de WhatsApp que usa esta campaña. Elige un número desde el que puedas enviar o pide acceso a un administrador."
       },
       "labels": "Etiquetas",
       "archive": "Archivar",
@@ -28945,6 +28946,7 @@
       "tooFew": "Elige al menos un número más.",
       "mainNotUsable": "El número de \"Enviar desde\" no puede compartir una campaña. Elige un número conectado desde el que puedas enviar.",
       "cardTitle": "Números de esta campaña",
+      "otherNumbers": "Otros números",
       "notWorking": "No está conectado o Meta rechaza su acceso.",
       "move": "Enviar a las personas restantes desde otro número",
       "dialogTitle": "Enviar a las personas restantes de {number} desde otro número",

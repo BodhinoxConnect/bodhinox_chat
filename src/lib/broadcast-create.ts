@@ -77,7 +77,8 @@ export async function requestBroadcastCreation(input: BroadcastCreationInput, se
     }),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Could not create broadcast');
+  // The reason code, when there is one, lets the wizard show a translated message.
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Could not create broadcast'), { code: result.code });
   if (typeof result.id !== 'string') throw new Error('Campaign creation returned no identifier');
   return result.id;
 }

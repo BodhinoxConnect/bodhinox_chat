@@ -11,10 +11,11 @@ import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { allowsNumber, loadChannelAccess, type ChannelAccess } from '@/lib/inbox/channel-access';
+import { allowsNumber, type ChannelAccess } from '@/lib/inbox/channel-access';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { ownDailyLimit } from './daily-limit';
 import { campaignProductsProblem } from './campaign-products';
+import { assertCampaignNumbers, campaignNumberAccess } from './number-access';
 import { openSendIds } from './pause';
 import { campaignMultiNumberEnabled, MAX_CAMPAIGN_NUMBERS, type NumberChoice } from './several-numbers-flag';
 import { personNumberSql } from './several-numbers';
@@ -40,7 +41,7 @@ async function usableNumbers(tx: TenantTransaction, accountId: string, access: C
 export async function campaignNumbers(tx: TenantTransaction, scope: TenantContext, choice: NumberChoice, mainId: string | null): Promise<string[]> {
   if (!campaignMultiNumberEnabled()) refuse('Sending from several numbers is not available');
   if (!mainId) return refuse('Connect a WhatsApp number first', 'whatsapp_number_unavailable');
-  const usable = await usableNumbers(tx, scope.accountId, await loadChannelAccess(tx, scope), mainId);
+  const usable = await usableNumbers(tx, scope.accountId, await campaignNumberAccess(tx, scope), mainId);
   if (usable[0] !== mainId) refuse('This number is not connected, or you cannot send from it. Choose another number', 'whatsapp_number_unavailable');
   if (choice.mode === 'own') return usable;
   if (!choice.ids.includes(mainId)) refuse('The main number must be one of the chosen numbers');
@@ -99,6 +100,8 @@ export interface CampaignNumber {
 }
 export interface CampaignNumbersView {
   mode: string | null; numbers: CampaignNumber[]; targets: string[];
+  /** The people on numbers this member may not use, together and without saying which numbers. */
+  others?: { people: number; waiting: number };
   /** It is sending right now: a pass runs, or the next one is due (not long overdue). Not while it waits, is held or stopped part-way. */
   active: boolean;
 }
@@ -117,11 +120,15 @@ export async function readCampaignNumbers(scope: TenantContext, broadcastId: str
         WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid GROUP BY 1) n
       JOIN whatsapp_config w ON w.account_id=${scope.accountId}::uuid AND w.id=n.id
       ORDER BY n.people DESC, w.created_at, w.id`;
-    const targets = movable(campaign) ? await usableNumbers(tx, scope.accountId, await loadChannelAccess(tx, scope), campaign.number!) : [];
+    const access = await campaignNumberAccess(tx, scope);
+    const hidden = rows.filter((row) => !allowsNumber(access, row.id));
+    const targets = movable(campaign) ? await usableNumbers(tx, scope.accountId, access, campaign.number!) : [];
     const [{ next }] = campaign.status !== 'sending' || campaign.busy ? [{ next: false }] : await tx.$queryRaw<{ next: boolean }[]>`
       SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.tenant_id=${scope.accountId}::uuid AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId}
         AND (j.status='running' OR (j.status='pending' AND j.run_at BETWEEN now() - interval '5 minutes' AND now() + interval '1 minute'))) AS next`;
-    return { mode: campaign.number_mode, numbers: rows, targets, active: campaign.status === 'sending' && (campaign.busy || next) };
+    return { mode: campaign.number_mode, numbers: rows.filter((row) => !hidden.includes(row)), targets,
+      ...(hidden.length ? { others: { people: hidden.reduce((sum, n) => sum + n.people, 0), waiting: hidden.reduce((sum, n) => sum + n.waiting, 0) } } : {}),
+      active: campaign.status === 'sending' && (campaign.busy || next) };
   }, getWorkerPrisma());
 }
 
@@ -140,7 +147,8 @@ export async function moveCampaignNumber(scope: TenantContext, broadcastId: stri
     if (!campaign || (!campaignMultiNumberEnabled() && !campaign.number_mode)) return refuse('Broadcast unavailable', 'not_found', 404);
     if (!movable(campaign)) refuse('This campaign has nobody left to send to', 'conflict', 409);
     if (campaign.busy) refuse('This campaign is sending right now. Pause it, wait a minute and try again', 'campaign_busy', 409);
-    if (from === to || !(await usableNumbers(tx, accountId, await loadChannelAccess(tx, scope), campaign.number!)).includes(to))
+    await assertCampaignNumbers(tx, scope, [from]);
+    if (from === to || !(await usableNumbers(tx, accountId, await campaignNumberAccess(tx, scope), campaign.number!)).includes(to))
       refuse('Choose another connected number of the same WhatsApp account that you can send from', 'whatsapp_number_unavailable');
     const waiting = await tx.$queryRaw<{ id: string }[]>`
       SELECT r.id::text AS id FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
