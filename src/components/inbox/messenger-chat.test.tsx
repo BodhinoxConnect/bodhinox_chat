@@ -120,7 +120,7 @@ describe('the thread of a Messenger chat', () => {
     expect(later).toContain('data-messenger-window="closed"');
     expect(later).toContain(words.windowClosed);
     for (const html of [now, later]) expect(html).not.toMatch(/data-wa-window|data-instagram-window|approved template/);
-    h.pages = [{ id: 'page-1', status: 'token_invalid' }];
+    h.pages = [{ id: 'page-1', label: 'Shop', status: 'token_invalid' }];
     expect(thread(chat(1))).not.toContain('data-messenger-window');
   });
 
