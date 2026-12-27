@@ -63,6 +63,7 @@ from .limits import (
     ENGINE_SECONDS,
     FIND_CALLER_SECONDS,
     GOODBYE_BEFORE,
+    MACHINE_SECONDS,
     PHONE_ANSWER_SECONDS,
     PHONE_JOIN_SECONDS,
     RING_LIMIT,
@@ -239,6 +240,7 @@ class Call:
         metadata: str | None = None,
         clock: Callable[[], float] = time.time,
         log_sip_headers: bool = False,
+        detect_machines: bool = True,
         make_recorder: Callable[[int], Recorder] | None = None,
         put: Put = http_put,
     ) -> None:
@@ -248,6 +250,7 @@ class Call:
         self._metadata = metadata
         self._clock = clock
         self._log_sip_headers = log_sip_headers
+        self._detect_machines = detect_machines
         self._make_recorder = make_recorder or (lambda max_bytes: Recorder(max_bytes, clock=clock))
         self._put = put
         self.instance_id = signing.new_nonce()  # step 1: one id per job, the same for every try
@@ -774,8 +777,22 @@ class Call:
             self._decide("provider_error", "service")
             return
         self._spawn(self._talk(ready))
+        if ready.settings.outbound and self._detect_machines:
+            self._spawn(self._look_for_a_machine())
         if self._log_sip_headers and ready.settings.channel == "pstn":
             self._spawn(self._log_headers())
+
+    async def _look_for_a_machine(self) -> None:
+        """An answering machine: hang up at once, without a message. The talk never waits for this, and only a
+        sure answer in time ends the call: a failing or slow detector means a person."""
+        try:
+            async with asyncio.timeout(MACHINE_SECONDS):
+                machine = await self._engine.detect_machine()
+        except Exception as error:
+            log_event("machine_detection_failed", level=logging.WARNING, error=error)
+            return
+        if machine:
+            self._decide("voicemail", "agent")
 
     async def _stop_tasks(self) -> None:
         tasks = list(self._tasks)

@@ -17,6 +17,11 @@ Section 8 of the contract. The job comes with a claim, and `direction` in its re
 - A phone that leaves unanswered: `sip.unanswered()` knows three reasons of LiveKit. Any other one, or none, is
   `service_error`, because the phone may have rung and the app must not phone again by itself.
 - The room is ended before `finish`, so no phone rings on. Goodbyes and the first lines of the prompt have their own form.
+- LiveKit's own detection (`AMD`, `engine.detect_machine()`) listens beside the talk for 25 s, on the words the session
+  hears anyway and with a second client of the same Sarvam model. A sure answering machine ends the call at once as
+  `voicemail`, without a message; it may have recorded the first words of the notice. A person never waits for it, and
+  "unsure", an error or no answer in time means a person. `who_answered` in the log says what it found.
+  `VOICE_MACHINE_DETECTION=off` switches it off.
 
 ## When no agent may answer
 

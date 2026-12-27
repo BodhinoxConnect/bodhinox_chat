@@ -20,6 +20,7 @@ BROWSER_JOIN_SECONDS = 20.0  # from the reply to `claim`
 READY_SECONDS = 10.0  # for posting `ready`, all tries together
 PHONE_JOIN_SECONDS = 30.0  # from the 200 to `ready`, or the end of its last try
 PHONE_ANSWER_SECONDS = 60.0  # from the moment the phone joined
+MACHINE_SECONDS = 25.0  # from the answer; who is not surely a machine by then is a person
 
 WRAP_UP_BEFORE = 20.0
 GOODBYE_BEFORE = 8.0

@@ -257,6 +257,7 @@ async def entry(ctx: JobContext) -> None:
         make_engine(config),
         metadata=ctx.job.metadata or None,  # never logged: it may hold the claim of a browser test
         log_sip_headers=config.log_sip_headers,
+        detect_machines=config.machine_detection,
     )
     ctx.proc.userdata[_CALL] = call
     await call.run()

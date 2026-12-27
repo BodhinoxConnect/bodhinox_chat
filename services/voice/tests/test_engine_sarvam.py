@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import importlib.util
+import json
 import logging
 import sys
 from dataclasses import replace
@@ -17,7 +18,7 @@ from fakes_app import ACTIONS, SESSION, TOKEN, WORDS
 pytest.importorskip("livekit.agents")
 
 from livekit import rtc  # noqa: E402
-from livekit.agents import APIConnectionError, APIStatusError, StopResponse  # noqa: E402
+from livekit.agents import AgentSession, APIConnectionError, APIStatusError, StopResponse  # noqa: E402
 from livekit.agents.llm import ToolContext  # noqa: E402
 from livekit.agents.utils import http_context  # noqa: E402
 from livekit.agents.voice import io  # noqa: E402
@@ -1292,6 +1293,108 @@ async def test_the_tap_reports_only_what_was_played():
     assert finished == [NOW + 0.75], "when the sound stopped"
     assert tap.take() == (NOW, NOW + 0.75, True) and tap.take() is None
     assert len(sink.frames) == 2, "the sound itself goes on unchanged"
+
+
+# ---- who answered a call that we made (ca3-c) ----
+
+
+@pytest.mark.parametrize(
+    "answers, machine, logged",
+    [
+        (["machine-vm"], True, "machine_vm"),
+        (["machine-unavailable"], True, "machine_unavailable"),
+        (["uncertain", "machine-vm"], True, "machine_vm"),
+        (["human"], False, "human"),
+        (["uncertain"] * 3, False, "max_uncertain_turns"),
+        ([400, "no-such-kind", "human"], False, "human"),  # refused, and an answer nobody can read
+        (["slow"] * 3, False, "inference_timeout"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else None,
+)
+async def test_livekits_own_detection_asks_only_our_supplier(answers, machine, logged, monkeypatch, caplog):
+    # With these settings LiveKit would choose models of other suppliers by itself.
+    for name in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"):
+        monkeypatch.setenv(name, "no-key")
+    monkeypatch.setenv("LIVEKIT_URL", "wss://voice-test.livekit.cloud")
+    if "slow" in answers:
+        monkeypatch.setattr(sarvam_livekit, "CLASSIFY_SECONDS", 0.05)
+    caplog.set_level(logging.INFO)
+    asked: list[dict[str, Any]] = []
+
+    async def provider(request: web.Request) -> web.Response:
+        asked.append(await request.json())
+        answer = answers[len(asked) - 1]
+        if answer == "slow":
+            await asyncio.sleep(1)
+        if isinstance(answer, int):
+            return web.json_response({"error": MARKED}, status=answer)
+        call = {
+            "index": 0,
+            "id": "c",
+            "type": "function",
+            "function": {"name": "record_result", "arguments": json.dumps({"category": answer})},
+        }
+        base = {"id": "r", "object": "chat.completion.chunk", "created": 1, "model": "m"}
+        chunks = [
+            {**base, "choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]}}]},
+            {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}],
+             "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}},
+        ]  # fmt: skip
+        text = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+        return web.Response(text=text, content_type="text/event-stream")
+
+    app = web.Application()
+    app.router.add_post("/{path:.*}", provider)
+    async with TestServer(app) as server:
+
+        def make_llm(call: Any, temperature: float) -> Any:
+            return sarvam_livekit.sarvam.LLM(
+                model=call.chat_model, api_key="no-key", base_url=str(server.make_url("/v1"))
+            )
+
+        engine, events, call = SarvamLiveKitEngine("no-key"), FakeEvents(), settings()
+        monkeypatch.setattr(engine, "make_llm", make_llm)
+        engine._call, engine._events = call, events
+        engine._session = session = AgentSession(llm=make_llm(call, 0.6))  # without hearing, voice and room
+        session.on("error", engine._error)
+        await session.start(sarvam_livekit.CallAgent(engine, "Be kind.", []), record=False)
+        looking = asyncio.create_task(engine.detect_machine())
+        await asyncio.sleep(0.01)
+        predicted = asyncio.Queue[Any]()
+        assert session.amd is not None and session.amd._stt is None and not session.amd._gates_replies
+        session.amd.on("amd_prediction", predicted.put_nowait)
+        for _ in answers:
+            session._turn_hooks.on_user_turn_committed(MARKED, 0.0)  # as LiveKit does when somebody spoke
+            await asyncio.wait_for(predicted.get(), 5)
+        assert await asyncio.wait_for(looking, 5) is machine
+        assert session.amd is None and len(asked) == len(answers)
+        await session.aclose()
+    assert MARKED in str(asked[0]["messages"]) and asked[0]["model"] == voices.DEFAULT_CHAT_MODEL
+    assert "code=who_answered" in caplog.text and f"status={logged}" in caplog.text
+    assert MARKED not in caplog.text
+    # A failed question is no failure of the call: three of those would end it.
+    assert not [entry for entry in events.journal if isinstance(entry, tuple) and entry[0] == "problem"]
+    if machine:
+        assert (
+            engine.totals().llm_input_tokens == 100 * len(answers) == 10 * engine.totals().llm_output_tokens
+        )
+
+
+async def test_a_detection_that_is_stopped_leaves_nothing_behind():
+    engine = SarvamLiveKitEngine("no-key")
+    with pytest.raises(EngineNotReady):
+        await engine.detect_machine()
+    engine._call = settings()
+    engine._session = session = AgentSession(llm=engine.make_llm(engine._call, 0.6))
+    await session.start(sarvam_livekit.CallAgent(engine, "Be kind.", []), record=False)
+    looking = asyncio.create_task(engine.detect_machine())
+    await asyncio.sleep(0.01)
+    assert session.amd is not None
+    looking.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await looking
+    assert session.amd is None
+    await session.aclose()
 
 
 # ---- a caller whom no agent answers (ca3-b) ----

@@ -239,6 +239,9 @@ class FakeEngine:
         self.play_error: Exception | None = None
         self.tell_seconds = 0.0  # how long told() takes
         self.left_open = False  # a result was no success
+        self.machine: Any = False  # what detect_machine() finds, or the error it raises
+        self.machine_seconds = 0.0
+        self.detections: list[str] = []  # what became of each
 
     async def prepare(self, call: Any) -> None:
         self.settings = call
@@ -275,6 +278,17 @@ class FakeEngine:
         if self.stuck:
             await asyncio.Event().wait()
         await asyncio.sleep(self.line_seconds)
+
+    async def detect_machine(self) -> bool:
+        self.detections.append("began")
+        try:
+            await asyncio.sleep(self.machine_seconds)
+        except asyncio.CancelledError:
+            self.detections.append("cancelled")
+            raise
+        if isinstance(self.machine, Exception):
+            raise self.machine
+        return self.machine
 
     async def told(self) -> bool:
         await asyncio.sleep(self.tell_seconds)

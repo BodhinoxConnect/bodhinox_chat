@@ -15,8 +15,10 @@ from typing import Any, Protocol
 
 from livekit import rtc
 from livekit.agents import (
+    AMD,
     Agent,
     AgentSession,
+    AMDReason,
     APIConnectOptions,
     APIError,
     APIStatusError,
@@ -82,6 +84,7 @@ OPENER_TRY = APIConnectOptions(max_retry=0, timeout=3.5)  # inside the 4 s the c
 LINE_TRY = APIConnectOptions(max_retry=1, retry_interval=0.2, timeout=4.0)
 CHECKING = "checking"
 STILL_WORKING_EVERY = 6.0  # a caller never waits longer for an action without a word
+CLASSIFY_SECONDS = 5.0  # for one look at who answered; nobody waits for it
 TELL_SECONDS = 20.0  # a goodbye waits at most this long for the words about a result
 
 _PARTS: dict[str, Part] = {"stt_error": "stt", "llm_error": "llm", "tts_error": "tts"}
@@ -265,6 +268,7 @@ class SarvamLiveKitEngine:
         self._reply_ms: list[int] = []
         self._stop_ms: list[int] = []
         self._usage: Any = None
+        self._detector_tokens = (0, 0)  # its model is not the session's, so the session does not count it
         self._line_characters = 0  # fixed lines are made outside the session, so it does not count them
 
     # ---- before the answer: nothing here is heard by the caller ----
@@ -308,6 +312,9 @@ class SarvamLiveKitEngine:
         self._marks = use_our_splitter(made)
         return made
 
+    def make_llm(self, call: CallSettings, temperature: float) -> Any:
+        return sarvam.LLM(model=call.chat_model, temperature=temperature, api_key=self._api_key)
+
     def make_session(self, call: CallSettings, voice: Voice) -> AgentSession:
         return AgentSession(
             stt=sarvam.STTRealtime(
@@ -321,7 +328,7 @@ class SarvamLiveKitEngine:
                 vad_min_silence_ms=SILENCE_WINDOW_MS,
                 api_key=self._api_key,
             ),
-            llm=sarvam.LLM(model=call.chat_model, temperature=TEMPERATURE, api_key=self._api_key),
+            llm=self.make_llm(call, TEMPERATURE),
             tts=self.make_tts(voice, call.speed),
             turn_handling={
                 "turn_detection": "stt",  # the recogniser decides when the caller has finished
@@ -491,6 +498,41 @@ class SarvamLiveKitEngine:
             Turn("agent", line.text, segment[0], segment[1], line.language, not played, fixed=True)
         )
         return played
+
+    # ---- who answered a call that we made (ca3-c) ----
+
+    async def detect_machine(self) -> bool:
+        """LiveKit's own detection, on the words the session hears anyway. It only listens: no reply waits."""
+        session, call = self._session, self._call
+        if session is None or call is None:
+            raise EngineNotReady()
+        # A model of its own: a failure of the session's model counts as a failure of the call and can end it.
+        model = self.make_llm(call, 0.0)
+        model.on("metrics_collected", self._detector_usage)
+        try:
+            # Never leave out `llm` or `stt`: LiveKit then sends the words and the sound to other suppliers.
+            # The call has waited for the answer; until AMD has seen it too, the session would hear nothing.
+            async with AMD(
+                session,
+                llm=model,
+                stt=None,
+                gate_replies=False,
+                wait_until_answered=False,
+                inference_timeout=CLASSIFY_SECONDS,
+            ) as detector:
+                result = await detector.execute()
+        finally:
+            await model.aclose()
+        sure = result.reason is AMDReason.FINISHED
+        found = (result.category if sure else result.reason).value
+        log_event("who_answered", status=found.replace("-", "_"))
+        return sure and found.startswith("machine-")
+
+    def _detector_usage(self, metrics: Any) -> None:
+        tokens_in, tokens_out = self._detector_tokens
+        self._detector_tokens = (tokens_in + metrics.prompt_tokens, tokens_out + metrics.completion_tokens)
+        if self._events:
+            self._events.usage(self.totals())
 
     # ---- a caller whom no agent answers (ca3-b) ----
 
@@ -774,7 +816,8 @@ class SarvamLiveKitEngine:
 
     def totals(self) -> Usage:
         """Whole totals of the call so far."""
-        seconds = tokens_in = tokens_out = None
+        seconds = None
+        tokens_in, tokens_out = (tokens or None for tokens in self._detector_tokens)
         characters: int | None = self._line_characters or None
         for part in getattr(self._usage, "model_usage", None) or ():
             if part.type == "stt_usage":

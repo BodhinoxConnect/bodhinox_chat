@@ -29,6 +29,7 @@ class Config:
     engine: str = "sarvam_livekit"
     log_sip_headers: bool = False
     sip_transfer_domain: str | None = None  # None: no call is ever forwarded
+    machine_detection: bool = True  # only on calls the app makes (ca3-c)
 
 
 def load_config(env: Mapping[str, str] = os.environ) -> Config:
@@ -47,6 +48,9 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
     engine = env.get("VOICE_ENGINE", "").strip() or "sarvam_livekit"
     if engine not in ENGINES:
         raise ConfigError("VOICE_ENGINE is not a known engine")
+    machine_detection = env.get("VOICE_MACHINE_DETECTION", "").strip() or "on"
+    if machine_detection not in ("on", "off"):
+        raise ConfigError("VOICE_MACHINE_DETECTION is on or off")
     return Config(
         app_url=_https_origin(value("VOICE_APP_URL")),
         secret=secret,
@@ -55,6 +59,7 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
         engine=engine,
         log_sip_headers=env.get("VOICE_LOG_SIP_HEADERS", "").strip() == "true",
         sip_transfer_domain=_transfer_domain(env.get("VOICE_SIP_TRANSFER_DOMAIN", "").strip()),
+        machine_detection=machine_detection == "on",
     )
 
 

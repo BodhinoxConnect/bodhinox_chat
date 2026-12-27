@@ -372,7 +372,7 @@ class FakeCall:
 
 
 async def test_the_job_connects_without_subscribing_runs_the_call_and_saves_afterwards(monkeypatch, caplog):
-    for name, value in {**ENV, "VOICE_LOG_SIP_HEADERS": "true"}.items():
+    for name, value in {**ENV, "VOICE_LOG_SIP_HEADERS": "true", "VOICE_MACHINE_DETECTION": "off"}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(service, "Call", FakeCall)
     FakeCall.made = []
@@ -381,7 +381,11 @@ async def test_the_job_connects_without_subscribing_runs_the_call_and_saves_afte
     [call] = FakeCall.made
     assert job.journal == [("connect", {"auto_subscribe": service.AutoSubscribe.SUBSCRIBE_NONE})]
     assert isinstance(call.room, service.LiveKitCallRoom) and call.engine.name == "sarvam_livekit"
-    assert call.options == {"metadata": '{"v":1,"claim":"bvc_marked-claim"}', "log_sip_headers": True}
+    assert call.options == {
+        "metadata": '{"v":1,"claim":"bvc_marked-claim"}',
+        "log_sip_headers": True,
+        "detect_machines": False,
+    }
     assert call.journal == ["run"], "the main function saves nothing"
     await service.after_call(job)
     assert call.journal == ["run", "save"] and job.proc.userdata == {}
@@ -397,7 +401,7 @@ async def test_a_phone_call_has_no_metadata(monkeypatch):
     monkeypatch.setattr(service, "Call", FakeCall)
     FakeCall.made = []
     await service.entry(FakeJob())
-    assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False}
+    assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False, "detect_machines": True}
     await FakeCall.made[0].app.aclose()
 
 

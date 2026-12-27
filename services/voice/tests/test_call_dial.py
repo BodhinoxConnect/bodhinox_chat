@@ -113,8 +113,6 @@ async def test_nothing_is_heard_or_subscribed_until_the_phone_is_picked_up(app):
 @pytest.mark.parametrize("case", VECTORS["outbound_finish"], ids=lambda case: case["name"])
 @fast
 async def test_every_end_of_the_contract(app, case):
-    if case["phone"] == "machine":
-        pytest.skip("machine detection is not built yet (job 6b)")
     if case["phone"] == "never_joined":
         kit = dial(app)
         result = await unanswered(kit)
@@ -124,6 +122,16 @@ async def test_every_end_of_the_contract(app, case):
         kit.room.leave(case["disconnect_reason"])
         result = await unanswered(kit)
         assert now() == pytest.approx(T0 + 2, abs=0.1), "at once"
+    elif case["phone"] == "machine":
+        kit = await ringing(app)
+        kit.engine.machine, kit.engine.machine_seconds = True, 2.5
+        kit.room.pick_up()
+        await kit.over()
+        result = kit.result()
+        assert now() == pytest.approx(T0 + 4.5, abs=0.1), "at once"
+        assert kit.said() == ["notice_ai", "notice_recording", "greeting"], "no message, no goodbye"
+        assert kit.journal[-3:] == ["stop", "delete", "shutdown"]
+        assert kit.finish["duration_seconds"] == 2 and kit.finish["answered_at_ms"], "the seconds count"
     else:
         assert case["phone"] == "active"
         kit = await talking(app)
@@ -288,6 +296,64 @@ async def test_a_phone_that_comes_before_the_reply_is_answered_at_once(app):
     kit.room.leave()
     await kit.over()
     assert [body["events"][0]["key"] for body in app.bodies("turns")][:2] == ["ready", "answered"]
+
+
+# ---- who answered: a person, a machine, or nobody knows ----
+
+
+@pytest.mark.parametrize(
+    "found, seconds",
+    [(False, 2.0), (RuntimeError("marked-words"), 2.0), (True, 25.1), (True, 600.0)],
+    ids=["person or unsure", "broken", "too late", "stuck"],
+)
+@fast
+async def test_who_is_not_surely_a_machine_is_a_person(app, found, seconds, caplog):
+    kit = await ringing(app)
+    kit.engine.machine, kit.engine.machine_seconds = found, seconds
+    kit.room.pick_up()
+    await asyncio.sleep(3.5)
+    assert kit.said() == ["notice_ai", "notice_recording", "greeting"], "nobody waits for the detection"
+    for _ in range(4):
+        await asyncio.sleep(6)
+        await kit.engine.caller_says("Yes, go on.")
+    assert not kit.task.done() and kit.engine.detections[0] == "began"
+    kit.room.leave()
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller") and app.problems == []
+    assert ("machine_detection_failed" in caplog.text) is (found is not False)
+    assert "marked-words" not in caplog.text
+
+
+@fast
+async def test_a_person_who_hangs_up_during_the_detection_has_hung_up(app):
+    kit = await ringing(app)
+    kit.engine.machine, kit.engine.machine_seconds = True, 5.0
+    kit.room.pick_up()
+    await asyncio.sleep(4)
+    kit.room.leave()
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller")
+    assert kit.engine.detections == ["began", "cancelled"]
+
+
+@pytest.mark.parametrize("call", ["in", "browser", "switched off", "unanswered"])
+@fast
+async def test_the_detection_runs_only_on_an_answered_call_that_we_made(app, call):
+    if call == "switched off":
+        kit = dial(app, detect_machines=False)
+        phone_joins(kit)
+        kit.room.pick_up()
+    elif call == "unanswered":
+        kit = await ringing(app)
+    else:
+        kit = Kit(app, metadata=WEB if call == "browser" else None)
+        kit.start() if call == "in" else kit.start_web()
+    kit.engine.machine = True
+    await asyncio.sleep(6)
+    assert not kit.task.done() and kit.engine.detections == []
+    assert kit.room.answered is (call != "unanswered")
+    kit.room.leave("USER_REJECTED")
+    await kit.over()
 
 
 # ---- the talk ----
