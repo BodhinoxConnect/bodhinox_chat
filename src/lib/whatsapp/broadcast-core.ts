@@ -62,7 +62,7 @@ import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { SendsUnderWay } from '@/lib/broadcasts/parallel-sends';
-import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedAt, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
+import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedLast, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -614,7 +614,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
   };
   let routeMarked = false;
   // Backlog 95: which phone numbers this pass saw refused with 131061 or accepted; `key`: their version and sending number.
-  const priceAnswers: { key: string; position: number; refused: boolean; at: number }[] = [];
+  const priceAnswers: { key: string; position: number; refused: boolean }[] = [];
   const passStart = new Date();
   // Backlog 74: numbers without a place left today, and their people.
   const fullNumbers = new Set<string>();
@@ -946,12 +946,10 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
           price = priceRefusal(error.code, { noPhone, routeOpen, refusedBefore });
           if (price?.pause) halted = 'max_price';
           if (routeOpen && !noPhone) {
-            const later = priceAnswers.filter((one) => one.key === priceKey && one.position > position).map((one) => one.at);
-            const at = Math.min(Date.now(), ...later) - 1;
-            priceAnswers.push({ key: priceKey, position, refused: true, at });
+            priceAnswers.push({ key: priceKey, position, refused: true });
             // The next pass reads "nobody reached since" from the times in the database.
             if (!price?.pause && sends.places > 1)
-              await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => refusedAt(tx, options.accountId, intentKey(variant), new Date(at)), getWorkerPrisma());
+              await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => refusedLast(tx, options.accountId, intentKey(variant)), getWorkerPrisma());
           }
           if (price) break;
         }
@@ -1007,13 +1005,12 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
           unrecorded++;
         }
       }
-      const at = new Date();
-      priceAnswers.push({ key: priceKey, position, refused: false, at: at.getTime() });
+      priceAnswers.push({ key: priceKey, position, refused: false });
       const persisted = await db
         .from('broadcast_recipients')
         .update({
           status: 'sent',
-          sent_at: at.toISOString(),
+          sent_at: new Date().toISOString(),
           whatsapp_message_id: sentMessageId,
           error_message: null,
           error_code: null,

@@ -16,7 +16,7 @@ import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 import { createCampaign } from './create-campaign';
 import { cancelRemainingBroadcast, pauseBroadcast, unpauseBroadcast } from './pause';
-import { priceRefusedBefore, refusedAt } from './price-refusals';
+import { priceRefusedBefore, refusedLast } from './price-refusals';
 
 const seed = String(Date.now()).slice(-5);
 let phones = 0;
@@ -220,8 +220,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
   it('Meta says too fast: nothing new starts, those under way are saved, one next pass a minute later', async () => {
     const { id, targets } = await create(9);
     const running = pass(id);
-    await answer(1, refuse(130429));
     await until(() => calls.length === 5);
+    calls[1].reply(refuse(130429));
     await quiet();
     expect(calls).toHaveLength(5);
     for (const i of [4, 0, 3]) calls[i].reply(accept());
@@ -260,8 +260,9 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
   it("Meta's spam limit in the middle pauses the campaign once those under way are saved, also beside a too fast", async () => {
     const { id } = await create(9);
     const running = pass(id);
-    await answer(0, refuse(130429));
-    await answer(3, refuse(131048));
+    await until(() => calls.length === 5);
+    calls[0].reply(refuse(130429));
+    calls[3].reply(refuse(131048));
     await quiet();
     expect(await campaign(id)).toMatchObject({ status: 'sending' });
     for (const call of open()) call.reply(accept());
@@ -371,7 +372,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
     /** Whether the next pass would hear that the last person was refused with nobody reached since. */
     const before = async (id: string) => {
       const [{ id: recipientId }] = await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,status) VALUES($1,$2,'pending') RETURNING id::text", [pair.a.accountId, id]);
-      const ask = (accountId: string) => withTenant({ accountId, role: 'owner' }, (tx) => priceRefusedBefore(tx, accountId, { broadcastId: id, recipientId, late: false }), getWorkerPrisma());
+      const ask = (accountId: string) => withTenant({ accountId, role: 'owner' }, (tx) => priceRefusedBefore(tx, accountId, { broadcastId: id, recipientId, late: false, before: new Date(Date.now() + 1000) }), getWorkerPrisma());
       expect(await ask(pair.b.accountId)).toBe(false);
       return ask(pair.a.accountId);
     };
@@ -436,7 +437,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
       await running;
       expect(await states(two.id)).toEqual(['sent', 'sent', 'sent', 'failed -131061']);
       const [{ key, at }] = await q("SELECT idempotency_key AS key, updated_at AS at FROM outbound_intents WHERE status='failed' AND idempotency_key LIKE $1", [`${pair.a.accountId}:broadcast:${two.id}:%`]);
-      await withTenant({ accountId: pair.b.accountId, role: 'owner' }, (tx) => refusedAt(tx, pair.b.accountId, key.slice(37), new Date(0)), getWorkerPrisma());
+      await withTenant({ accountId: pair.b.accountId, role: 'owner' }, (tx) => refusedLast(tx, pair.b.accountId, key.slice(37)), getWorkerPrisma());
       expect((await q('SELECT updated_at AS at FROM outbound_intents WHERE idempotency_key=$1', [key]))[0].at).toEqual(at);
       expect(await before(two.id)).toBe(true);
     });
@@ -454,10 +455,11 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
         await applyProviderStatus(pair.a.accountId, { id: messageId, status, timestamp: String(Math.floor(Date.now() / 1000)) } as Parameters<typeof applyProviderStatus>[1]);
       }
     };
-    auto = (call) => {
-      if (calls.indexOf(call) % 6 === 5) return refuse(131000);
-      const messageId = `wamid.${randomUUID()}`;
-      statuses.push(report(messageId));
+    auto = async (call) => {
+      const messageId = `wamid.${randomUUID()}`, refused = calls.indexOf(call) % 6 === 5;
+      if (!refused) statuses.push(report(messageId));
+      await new Promise((done) => setTimeout(done, 30));
+      if (refused) return refuse(131000);
       return Response.json({ messages: [{ id: messageId }] });
     };
     await pass(id);
