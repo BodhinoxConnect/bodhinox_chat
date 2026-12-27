@@ -1,14 +1,15 @@
 // The only place that changes which webhook fields our Meta app receives from a Facebook Page.
 //
-// Meta keeps one subscription per app and Page, and one Page can serve several connections: lead forms (Meta Ads)
-// and Instagram, in this workspace or in another one. So nothing here writes only its own fields: under a lock per
+// Meta keeps one subscription per app and Page, and one Page can serve several connections: lead forms (Meta Ads),
+// Instagram and Messenger, in this workspace or in another one. So nothing here writes only its own fields: under a lock per
 // Page it reads what the Page sends now, writes the full list and reads it back. A connection that ends gives up
 // only the fields no other live connection needs; the app leaves the Page when nothing uses it any more.
 //
 // Another workspace is only ever asked "does a live connection of yours use this Page, and for what": its token is
 // never read, and neither the caller nor a log learns that it exists. Logs carry Meta's codes only.
-// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action); one at a
-// time per process, so a burst of connects and disconnects never takes the pool webhooks and jobs share.
+// The lock is a worker transaction that holds nothing else, open during a few Graph calls (a rare admin action) and the
+// save of the new connection; one at a time per process, so a burst of connects and disconnects never takes the pool
+// webhooks and jobs share.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { InstagramError } from '@/lib/instagram/errors';
@@ -20,18 +21,20 @@ const FIELDS = {
   leads: ['leadgen'],
   facebook_page: ['messages', 'messaging_postbacks'],
   unified: ['feed'],
+  // v2.3-f. An answer typed in Facebook's own Page inbox arrives as an echo.
+  messenger: ['messages', 'messaging_postbacks', 'message_echoes'],
 } as const satisfies Record<string, readonly string[]>;
 /**
  * Fields only a connection we know of can need: every release drops them when none does, whichever connection ends,
  * because one that ended with a dead token could not give up its own.
  */
-const KNOWN_USE: readonly string[] = [...FIELDS.leads, ...FIELDS.facebook_page];
+const KNOWN_USE: readonly string[] = [...FIELDS.leads, ...FIELDS.facebook_page, ...FIELDS.messenger];
+
+type Ending = 'leads' | 'instagram' | 'messenger';
 
 export interface PageAccess { pageId: string; pageToken: string }
 
 const LOCK_TIMEOUT_MS = 120_000;
-/** crm_instagram_accounts_for_sweep() returns at most this many workspaces: a full answer may be incomplete. */
-const SWEEP_LIMIT = 5_000;
 
 /** How long a call waits for its turn in this process before it answers `page_busy` (try again). */
 const SLOT_WAIT_MS = 20_000;
@@ -86,25 +89,13 @@ async function currentFields(page: PageAccess): Promise<string[] | null> {
 }
 
 /**
- * The fields live connections of every workspace need from this Page, without the one that is ending. Row security
- * keeps a query inside one workspace, so Instagram is asked workspace by workspace.
- * shortcut: one lookup per workspace with Instagram. Wave 43 (Messenger) adds one database function for it.
+ * The fields live connections of every workspace need from this Page, without the one that is ending (its row id in
+ * any of the three tables). The database answers with names of uses only. Messenger counts with its switch off too:
+ * its Pages stay connected, and a field nobody reads is ignored on arrival.
  */
-async function neededFields(accountId: string, pageId: string, ending: { leads: boolean; instagramAccountId: string | null }): Promise<Set<string>> {
-  const db = getWorkerPrisma();
-  const needed = new Set<string>();
-  const [owner] = await db.$queryRaw<{ owner: string | null }[]>`SELECT crm_page_owner_account(${pageId})::text AS owner`;
-  if (owner?.owner && !(ending.leads && owner.owner === accountId)) FIELDS.leads.forEach((f) => needed.add(f));
-  const workspaces = await db.$queryRaw<{ id: string }[]>`SELECT account_id::text AS id FROM crm_instagram_accounts_for_sweep()`;
-  if (workspaces.length >= SWEEP_LIMIT) return new Set(Object.values(FIELDS).flat());
-  for (const { id } of workspaces) {
-    const kinds = await withTenant({ accountId: id, role: 'owner' }, (tx) => tx.$queryRaw<{ kind: string }[]>`
-      SELECT DISTINCT connection_kind AS kind FROM instagram_accounts
-      WHERE account_id=${id}::uuid AND facebook_page_id=${pageId} AND status<>'disconnected'
-        AND id IS DISTINCT FROM ${ending.instagramAccountId}::uuid`, db);
-    for (const { kind } of kinds) if (kind === 'facebook_page' || kind === 'unified') FIELDS[kind].forEach((f) => needed.add(f));
-  }
-  return needed;
+async function neededFields(pageId: string, endingId: string | null): Promise<Set<string>> {
+  const uses = await getWorkerPrisma().$queryRaw<{ use: string }[]>`SELECT u AS use FROM crm_page_subscription_uses(${pageId}, ${endingId}::uuid) u`;
+  return new Set(uses.flatMap(({ use }): readonly string[] => (Object.hasOwn(FIELDS, use) ? FIELDS[use as keyof typeof FIELDS] : [])));
 }
 
 /** Meta refused the call because this token may not ask for one of the fields (codes 10 and 200 to 299). */
@@ -123,21 +114,28 @@ async function writeFields(page: PageAccess, fields: readonly string[]): Promise
 /**
  * Adds what this connection needs, keeping every field the Page already sends. A refusal changes nothing at Meta
  * and is thrown, so another connection's events never stop for this one.
+ *
+ * A connection whose row is stored only after the Page accepted passes `save`: it runs under the same lock, so a
+ * disconnect at that moment cannot miss the new row and take its fields. `undo` gives the fields up again when the
+ * save fails; inside `save` it must be used instead of releasePageFor, which would wait for this very lock.
  */
-export async function subscribePageFor(accountId: string, page: PageAccess, use: keyof typeof FIELDS): Promise<void> {
+export async function subscribePageFor<T = void>(accountId: string, page: PageAccess, use: keyof typeof FIELDS,
+  save?: (undo: () => Promise<void>) => Promise<T>): Promise<T> {
   const own: readonly string[] = FIELDS[use];
-  await underPageLock(accountId, page.pageId, async () => {
+  const saved = async () => (await save?.(() => releaseLocked(page, use === 'leads' || use === 'messenger' ? use : 'instagram', null))) as T;
+  return underPageLock(accountId, page.pageId, async () => {
     const current = await currentFields(page);
-    const keep = current ?? [...await neededFields(accountId, page.pageId, { leads: false, instagramAccountId: null })];
+    const keep = current ?? [...await neededFields(page.pageId, null)];
     let after: string[] | null;
     try {
       after = await writeFields(page, [...new Set([...keep, ...own])]);
     } catch (error) {
       // Unified Login only needs the app on the Page, and another connection of ours already put it there.
-      if (use === 'unified' && current?.length && isPermissionRefusal(error)) return;
+      if (use === 'unified' && current?.length && isPermissionRefusal(error)) return saved();
       throw error;
     }
     if (after && !own.every((f) => after.includes(f))) throw new MetaApiError('Meta API error: page subscribe', { httpStatus: 502 });
+    return saved();
   });
 }
 
@@ -149,26 +147,34 @@ export async function subscribePageFor(accountId: string, page: PageAccess, use:
  * `feed` goes only with an Instagram connection. When ads end and `feed` is all that is left, with no connection known
  * to need it, the app stays on the Page: a Unified Login account connected before 2026-12-03 has no facebook_page_id
  * and its Page was subscribed by hand, so its direct messages would stop without anyone seeing why.
+ *
+ * `endingId` is the row that ends, while it still counts as live. `end` instead ends the row itself, first and under the
+ * same lock, so a connect of the same Page at that moment comes wholly before or after; false = there was nothing to end.
  */
-export async function releasePageFor(accountId: string, page: PageAccess, ending: 'leads' | 'instagram',
-  instagramAccountId: string | null = null): Promise<void> {
+export async function releasePageFor(accountId: string, page: PageAccess, ending: Ending, endingId: string | null = null,
+  end?: () => Promise<boolean>): Promise<void> {
   await underPageLock(accountId, page.pageId, async () => {
-    const current = await currentFields(page);
-    if (current && !current.length) return; // Our app is not on this Page.
-    const needed = await neededFields(accountId, page.pageId, { leads: ending === 'leads', instagramAccountId });
-    if (!current && needed.size) return;
-    let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
-    if (!next.length) next = [...needed];
-    if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
-    if (current && next.length === current.length && next.every((f) => current.includes(f))) return;
-    try {
-      const after = await writeFields(page, next);
-      // Meta kept what we left out, so a shorter list cannot be written: with no connection left the app goes. While
-      // somebody needs the Page (or may, `feed` above), the extra fields stay.
-      if (!needed.size && !next.includes('feed') && after?.some((f) => !next.includes(f))) await unsubscribePage(page.pageId, page.pageToken);
-    } catch (error) {
-      // This token may not ask for the other connection's fields: leave the list as it is.
-      if (!isPermissionRefusal(error)) throw error;
-    }
+    if (!end || await end()) await releaseLocked(page, ending, endingId);
   });
+}
+
+/** releasePageFor for a caller that holds the lock of the Page. */
+async function releaseLocked(page: PageAccess, ending: Ending, endingId: string | null): Promise<void> {
+  const current = await currentFields(page);
+  if (current && !current.length) return; // Our app is not on this Page.
+  const needed = await neededFields(page.pageId, endingId);
+  if (!current && needed.size) return;
+  let next = (current ?? []).filter((f) => needed.has(f) || !(KNOWN_USE.includes(f) || (ending === 'instagram' && f === 'feed')));
+  if (!next.length) next = [...needed];
+  if (!next.length) return unsubscribePage(page.pageId, page.pageToken);
+  if (current && next.length === current.length && next.every((f) => current.includes(f))) return;
+  try {
+    const after = await writeFields(page, next);
+    // Meta kept what we left out, so a shorter list cannot be written: with no connection left the app goes. While
+    // somebody needs the Page (or may, `feed` above), the extra fields stay.
+    if (!needed.size && !next.includes('feed') && after?.some((f) => !next.includes(f))) await unsubscribePage(page.pageId, page.pageToken);
+  } catch (error) {
+    // This token may not ask for the other connection's fields: leave the list as it is.
+    if (!isPermissionRefusal(error)) throw error;
+  }
 }
