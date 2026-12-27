@@ -22,6 +22,9 @@ export function templateReportsEnabled(env: Record<string, string | undefined> =
   return env.TEMPLATE_REPORTS_ENABLED === 'true';
 }
 
+/** How long the pause history is kept (data-retention.ts); the card says since when it is known. */
+export const CAMPAIGN_HISTORY_DAYS = 400;
+
 /** Pause history, reactions and opt-outs of a campaign, lines per A/B version in its download, and messages outside campaigns by tag (backlog 312, CAMPAIGN_REPORTS_ENABLED, web only). */
 export function campaignReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CAMPAIGN_REPORTS_ENABLED === 'true';

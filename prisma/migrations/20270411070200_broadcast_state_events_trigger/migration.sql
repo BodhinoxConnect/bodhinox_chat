@@ -6,7 +6,10 @@
 -- campaign becomes paused or cancelled, and when a paused one becomes anything else, which ends the pause.
 --
 -- It runs inside the statement that pauses or sends a campaign, so it must never stop it: every error is caught (only its SQLSTATE is
--- logged) and it waits at most half a second for a lock. It reads no table. A line that could not be written is missing.
+-- logged). It waits at most 50 ms for a lock, for each campaign: a number that fails pauses all its campaigns in one transaction. It
+-- reads no table. A line that could not be written is missing.
+-- The person: an automatic pause can run in the request of a member (an admin who opens the number's health), who did not pause it. So a
+-- pause with a reason has no person, except awaiting_template: somebody created that campaign.
 -- Not caught: a statement_timeout or a cancel of the statement itself.
 --
 -- Rollback: DROP TRIGGER broadcast_state_event_insert ON broadcasts; DROP TRIGGER broadcast_state_event_update ON broadcasts; the
@@ -16,11 +19,12 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE FUNCTION record_broadcast_state() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-  SET search_path = public, pg_temp SET lock_timeout = '500ms' AS $$
+  SET search_path = public, pg_temp SET lock_timeout = '50ms' AS $$
 BEGIN
   INSERT INTO broadcast_state_events(account_id, broadcast_id, state, reason, user_id)
     VALUES (NEW.account_id, NEW.id, NEW.status, CASE WHEN NEW.status = 'paused' THEN left(NEW.pause_reason, 200) END,
-      CASE WHEN current_setting('app.user_id', true) ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN current_setting('app.user_id', true)::uuid END);
+      CASE WHEN NEW.status = 'paused' AND NEW.pause_reason <> 'awaiting_template' THEN NULL
+        WHEN current_setting('app.user_id', true) ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN current_setting('app.user_id', true)::uuid END);
   RETURN NULL;
 EXCEPTION WHEN OTHERS THEN
   RAISE LOG 'record_broadcast_state: not written (%)', SQLSTATE;

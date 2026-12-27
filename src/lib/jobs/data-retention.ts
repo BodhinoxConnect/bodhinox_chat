@@ -45,6 +45,7 @@
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
+import { CAMPAIGN_HISTORY_DAYS } from '@/lib/analytics/report-switches';
 import { NUMBER_COST_KEEP_MONTHS, whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
 import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
@@ -99,7 +100,7 @@ export const DATA_RETENTION = {
   /** Backlog 321: Meta's figures per number and the days read. The figures by country stay. */
   numberCostMonths: NUMBER_COST_KEEP_MONTHS,
   /** Backlog 312: the pause history of campaigns. */
-  campaignStateDays: 400,
+  campaignStateDays: CAMPAIGN_HISTORY_DAYS,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.

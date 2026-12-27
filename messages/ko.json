@@ -22767,7 +22767,7 @@
       "topEmojis": "가장 많이 쓴 이모지",
       "reactionsKnown": "메시지 {sent}개 중 {known}개의 반응을 알 수 있습니다.",
       "optOuts": "{count, plural, other {이 캠페인 이후 #명이 수신 거부함}}",
-      "optOutsNote": "메시지를 받고 72시간 안에 WhatsApp 마케팅 수신을 거부한 사람입니다. 여러 캠페인이 해당하면 가장 최근 캠페인으로 집계됩니다.",
+      "optOutsNote": "메시지를 받고 72시간 안에 WhatsApp 마케팅 수신을 거부한 사람입니다. 여러 캠페인이 해당하면 가장 최근 캠페인으로 집계됩니다. 가져오기와 일괄 변경은 집계되지 않습니다.",
       "history": "일시 중지 및 취소",
       "historyEmpty": "일시 중지하거나 취소한 적이 없습니다",
       "historyMore": "최근 {count}개만 표시됩니다.",
@@ -22788,6 +22788,7 @@
         "other": "기타 이유"
       },
       "noVersion": "버전 없음",
+      "versionsFailed": "버전을 불러올 수 없습니다. 파일에는 전체 캠페인 수치만 들어 있습니다.",
       "tagTitle": "캠페인 외 메시지(태그별)",
       "tagSub": "고객 {customers, plural, other {#명}}에게 메시지 {messages, plural, other {#개}}",
       "tag": "태그",

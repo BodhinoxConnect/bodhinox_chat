@@ -22,6 +22,7 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
   const t = useTranslations('Analytics.campaignReports');
   const busy = useTranslations('Analytics.inboxReports')('busy');
   const tStatus = useTranslations('Broadcasts.status');
+  const former = useTranslations('Analytics.reports')('formerMember');
   const { formatDate } = useWorkspaceTime();
   const report = useReport<{ details: CampaignDetails }>('campaign-details', reportQuery({ campaignId, status }), true, true);
   if (report.status === 403 || report.status === 404) return null;
@@ -60,14 +61,17 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
               <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {tStatus(getBroadcastStatus(line.state).label)}
-                  {(line.reason || line.person) && (
-                    <span className="text-muted-foreground">{' · '}{line.reason ? reason(line.reason) : <Bdi>{line.person}</Bdi>}</span>
+                  {(line.reason || line.person || line.former) && (
+                    <span className="text-muted-foreground">{' · '}{line.reason ? reason(line.reason) : <Bdi>{line.person || former}</Bdi>}</span>
                   )}
                 </span>
                 <time dateTime={line.at} className="text-xs text-muted-foreground tabular-nums">{formatDate(line.at)}</time>
               </li>
             ))}
           </ol>
+        ) : status === 'paused' || status === 'cancelled' ? (
+          // Its line is too old or was not written: what is known is what it is now.
+          <p className="text-muted-foreground">{tStatus(status)}</p>
         ) : !pauses.since && <p className="text-muted-foreground">{t('historyEmpty')}</p>}
         {pauses.more && <p className="text-xs text-muted-foreground">{t('historyMore', { count: pauses.lines.length })}</p>}
         {pauses.since && <p className="text-xs text-muted-foreground">{t('since', { date: formatDate(pauses.since, 'day') })}</p>}

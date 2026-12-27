@@ -22767,7 +22767,7 @@
       "topEmojis": "Emojis más usados",
       "reactionsKnown": "Se conocen las reacciones de {known} de {sent} mensajes.",
       "optOuts": "{count, plural, one {# persona se dio de baja después de esta campaña} other {# personas se dieron de baja después de esta campaña}}",
-      "optOutsNote": "Se dieron de baja del marketing por WhatsApp en las 72 horas posteriores al mensaje. Si encajan varias campañas, cuenta la más reciente.",
+      "optOutsNote": "Se dieron de baja del marketing por WhatsApp en las 72 horas posteriores al mensaje. Si encajan varias campañas, cuenta la más reciente. No se cuentan las importaciones ni los cambios en bloque.",
       "history": "Pausas y cancelación",
       "historyEmpty": "Nunca se pausó ni se canceló",
       "historyMore": "Solo se muestran las últimas {count}.",
@@ -22788,6 +22788,7 @@
         "other": "Otro motivo"
       },
       "noVersion": "Sin versión",
+      "versionsFailed": "No se pudieron cargar las versiones. El archivo solo tiene las cifras de toda la campaña.",
       "tagTitle": "Mensajes fuera de campañas por etiqueta",
       "tagSub": "{messages, plural, one {# mensaje} other {# mensajes}} a {customers, plural, one {# cliente} other {# clientes}}",
       "tag": "Etiqueta",

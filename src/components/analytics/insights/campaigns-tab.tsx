@@ -304,7 +304,6 @@ function BroadcastDialog({ broadcast: b, sales, withVersions, onClose }: {
   const pct = (v: number | null, digits = 1) => (v == null ? '–' : `${format.number(v, { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`);
   const tAb = useTranslations('Campaigns.abTest');
   const tr = useTranslations('Analytics.campaignReports');
-  const failed = useTranslations('Campaigns.combined')('csvFailed');
   const [saving, setSaving] = useState(false);
   const lines = (counts: FunnelCounts) => STEPS.map((k) => [ts(k), counts[k], ratio(counts[k], counts.sent) == null ? '' : `${(ratio(counts[k], counts.sent) as number).toFixed(1)}%`]);
   const header = [t('cols.step'), t('cols.people'), t('cols.shareOfSent')];
@@ -321,7 +320,8 @@ function BroadcastDialog({ broadcast: b, sales, withVersions, onClose }: {
         (v.position === null ? tr('noVersion') : `${tAb('versionLabel', { label: String.fromCharCode(65 + v.position) })} (${v.templateName})`);
       downloadCsv(b.name, [...header, tAb('version')], [...lines(funnel.totals).map((line) => [...line, '']), ...funnel.versions.flatMap((v) => lines(v).map((line) => [...line, name(v)]))]);
     } catch {
-      toast.error(failed);
+      downloadCsv(b.name, header, lines(b));
+      toast.warning(tr('versionsFailed'));
     } finally {
       setSaving(false);
     }

@@ -22767,7 +22767,7 @@
       "topEmojis": "Most used emojis",
       "reactionsKnown": "Reactions are known for {known} of {sent} messages.",
       "optOuts": "{count, plural, one {# person opted out after this campaign} other {# people opted out after this campaign}}",
-      "optOutsNote": "Opted out of WhatsApp marketing within 72 hours of the message. If several campaigns fit, the latest one counts.",
+      "optOutsNote": "Opted out of WhatsApp marketing within 72 hours of the message. If several campaigns fit, the latest one counts. Imports and bulk changes are not counted.",
       "history": "Pauses and cancellation",
       "historyEmpty": "Never paused or cancelled",
       "historyMore": "Only the latest {count} are shown.",
@@ -22788,6 +22788,7 @@
         "other": "Other reason"
       },
       "noVersion": "No version",
+      "versionsFailed": "The versions could not be loaded. The file has the figures of the whole campaign only.",
       "tagTitle": "Messages outside campaigns by tag",
       "tagSub": "{messages, plural, one {# message} other {# messages}} to {customers, plural, one {# customer} other {# customers}}",
       "tag": "Tag",

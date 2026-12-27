@@ -88,15 +88,20 @@ export async function runAnalytics<T>(context: TenantContext,
 }
 
 /**
- * A workspace that just began, or just sent its first large campaign, is not in the table statistics yet: the planner expects a row or
- * two and compares every person with every message. Expecting that few messages it may not use nested loops, which costs a small
- * workspace nothing. Otherwise the indexes are used as usual.
+ * For queries that read each table once and join whole sets (campaign-reports.ts, the version lines): no comparing row by row. For a
+ * workspace the table statistics do not know, the planner expects one row and would compare every person with every message.
  */
-export async function planForUnknown(tx: TenantTransaction, accountId: string): Promise<void> {
+export async function joinSets(tx: TenantTransaction): Promise<void> {
   await withoutJit(tx);
-  const [{ 'QUERY PLAN': [{ Plan: plan }] }] = await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: { 'Plan Rows': number } }] }[]>(
-    Prisma.sql`EXPLAIN (FORMAT JSON) SELECT 1 FROM messages WHERE account_id=${accountId}::uuid`);
-  if (plan['Plan Rows'] < 1_000) await tx.$queryRaw`SELECT set_config('enable_nestloop', 'off', true)`;
+  await tx.$queryRaw`SELECT set_config('enable_nestloop', 'off', true)`;
+}
+
+/** The first message of a campaign, and the end of the reply window of its last one; null when none went out. As text, to the microsecond. */
+export async function campaignSpan(tx: TenantTransaction, accountId: string, campaignId: string): Promise<{ first: string | null; until: string | null }> {
+  const [span] = await tx.$queryRaw<{ first: string | null; until: string | null }[]>(Prisma.sql`SELECT min(COALESCE(sent_at, delivered_at))::text AS first,
+      (max(COALESCE(delivered_at, sent_at)) + ${REPLY_WINDOW})::text AS until
+    FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND broadcast_id=${campaignId}::uuid`);
+  return span;
 }
 
 /**
@@ -354,7 +359,6 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
   scope: { range: AnalyticsRange } | { broadcastId: string; versions?: boolean } | { ids: string[] }): Promise<CampaignFunnel> {
   const byVersion = 'versions' in scope && scope.versions === true;
-  if (byVersion) await planForUnknown(tx, accountId);
   let match: Prisma.Sql;
   let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {
@@ -369,19 +373,36 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
     match = Prisma.sql`COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
     listed = campaignUsableSql(accountId);
   }
+  // The versions ask the same as the EXISTS below, for all people at once.
+  let answered = Prisma.empty;
+  if (byVersion) {
+    const span = await campaignSpan(tx, accountId, scope.broadcastId);
+    await joinSets(tx);
+    answered = Prisma.sql`, wrote AS MATERIALIZED (
+      SELECT conversation_id, created_at FROM messages WHERE account_id=${accountId}::uuid AND sender_type='customer'
+        AND created_at >= ${span.first}::timestamptz AND created_at <= ${span.until}::timestamptz
+    ), answered AS MATERIALIZED (
+      SELECT DISTINCT r.id FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id
+        JOIN conversations c ON c.account_id=r.account_id AND c.contact_id=r.contact_id AND c.channel='whatsapp'
+          AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
+        JOIN wrote ON wrote.conversation_id=c.id AND wrote.created_at >= COALESCE(r.sent_at, r.delivered_at)
+          AND wrote.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}
+      WHERE r.account_id=${accountId}::uuid
+    )`;
+  }
   const rows = await tx.$queryRaw<{ funnel: CampaignFunnel }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, b AS (
       SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id, ${listed} AS listed
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
-    ), r AS (
+    )${answered}, r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,${byVersion ? Prisma.sql` r.variant_id,` : Prisma.empty}
-        r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+        ${byVersion ? Prisma.sql`answered.id IS NOT NULL` : Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
-            AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
-      FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
+            AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW})`} AS replied
+      FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id${byVersion ? Prisma.sql` LEFT JOIN answered ON answered.id=r.id` : Prisma.empty} WHERE r.account_id=${accountId}::uuid
     ), per AS (
       SELECT b.id, b.name, b.template_name, b.at, json_build_object(${funnelColumns}) AS counts
       FROM b LEFT JOIN r ON r.broadcast_id=b.id GROUP BY b.id, b.name, b.template_name, b.at

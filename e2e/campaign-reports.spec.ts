@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
 
@@ -76,15 +76,23 @@ test('the downloads hold the tags and a line per version', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 3600 });
   await login(page, fixtures().users.viewer);
   await page.goto('/analytics/campaigns');
-  const download = async (press: () => Promise<void>) => {
+  const download = async (button: Locator) => {
+    // Off until the figures are there, and a key press does not wait for that.
+    await expect(button).toBeEnabled();
     const waiting = page.waitForEvent('download');
-    await press();
+    await button.press('Enter');
     return fs.readFileSync(await (await waiting).path(), 'utf8');
   };
   const tags = page.getByRole('region', { name: 'Messages outside campaigns by tag' });
-  expect(await download(() => tags.getByRole('button', { name: 'Export CSV' }).press('Enter'))).toContain(`'${TAG},3,1`);
+  expect(await download(tags.getByRole('button', { name: 'Export CSV' }))).toContain(`'${TAG},3,1`);
   await page.getByRole('button', { name: NAME }).first().press('Enter');
-  const text = await download(() => page.getByRole('dialog').getByRole('button', { name: 'Export CSV' }).press('Enter'));
+  const text = await download(page.getByRole('dialog').getByRole('button', { name: 'Export CSV' }));
   expect(text).toContain('Sent,1,100.0%,Version A (spec_a)');
   expect(text).toContain('Sent,0,,Version B (spec_b)');
+  // The versions cannot be loaded: the campaign's own lines, and the page says so.
+  await page.route('**/api/analytics/campaigns?broadcast=*', (route) => route.fulfill({ status: 503, json: { code: 'busy' } }));
+  const plain = await download(page.getByRole('dialog').getByRole('button', { name: 'Export CSV' }));
+  expect(plain).toContain('Sent,1,100.0%');
+  expect(plain).not.toContain('Version');
+  await expect(page.getByText('The versions could not be loaded.')).toBeVisible();
 });

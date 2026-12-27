@@ -54,6 +54,11 @@ describe.skipIf(!fixtureDatabaseUrls())('pause history on PostgreSQL (backlog 31
     const id = await campaign('sending', { number });
     for (let i = 0; i < 2; i++) await worker((tx) => markNumberTokenInvalid(tx, { accountId: pair.a.accountId, configId: number, now: new Date() }));
     expect(await lines(id)).toEqual([{ state: 'paused', reason: 'token_invalid', person: null }]);
+    // In the request of a member: opening the number's health found the token refused. They did not pause it.
+    await q("UPDATE broadcasts SET status='sending', pause_reason=NULL WHERE id=$1", [id]);
+    await q('DELETE FROM broadcast_state_events WHERE broadcast_id=$1', [id]);
+    await withTenant(pair.a.users.admin.context, (tx) => markNumberTokenInvalid(tx, { accountId: pair.a.accountId, configId: number, now: new Date() }));
+    expect(await lines(id)).toEqual([{ state: 'paused', reason: 'token_invalid', person: null }]);
     // A reason of a branch that comes later: the check of broadcasts is not this table's.
     const [{ checked }] = await q(`SELECT count(*)::int AS checked FROM pg_constraint WHERE conrelid='broadcast_state_events'::regclass AND contype='c'`);
     expect(checked).toBe(0);
@@ -94,7 +99,7 @@ describe.skipIf(!fixtureDatabaseUrls())('pause history on PostgreSQL (backlog 31
     expect(await lines(id)).toHaveLength(1);
   });
 
-  it('never stops the campaign: a line that fails, and a table somebody holds, cost at most the half second', async () => {
+  it('never stops the campaign: a line that fails, and a table somebody holds, cost 50 ms per campaign at most', async () => {
     const id = await campaign();
     const other = await fixtureOwnerPool().connect();
     try {
@@ -102,8 +107,14 @@ describe.skipIf(!fixtureDatabaseUrls())('pause history on PostgreSQL (backlog 31
       const start = performance.now();
       expect(await pauseBroadcast(owner().context, id)).toBe(true);
       expect(performance.now() - start).toBeLessThan(3_000);
+      // One statement for all campaigns of a number, and each of them waits.
+      const many = await Promise.all(Array.from({ length: 20 }, () => campaign()));
+      const since = performance.now();
+      await q("UPDATE broadcasts SET status='paused', pause_reason='token_invalid' WHERE id = ANY($1)", [many]);
+      expect(performance.now() - since).toBeLessThan(3_000);
       await other.query('ROLLBACK');
       expect(await status(id)).toBe('paused');
+      expect(await status(many[19])).toBe('paused');
       expect(await lines(id)).toEqual([]);
       // Any error: here the insert itself, in a transaction of its own that never commits.
       await other.query('BEGIN');

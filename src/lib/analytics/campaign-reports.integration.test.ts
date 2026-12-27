@@ -74,7 +74,7 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
   /** The customer's STOP: the trigger on contacts writes the history, whose time is then set. */
   const optOut = async (p: Person, hours: number, column = 'opted_out_at') => {
     const [{ before }] = await q('SELECT count(*)::int AS before FROM contact_consent_events WHERE contact_id=$1', [p.contact]);
-    await q(`UPDATE contacts SET ${column}=$2 WHERE id=$1`, [p.contact, at(hours)]);
+    await q(`UPDATE contacts SET ${column}=$2${column === 'opted_out_at' ? ", opt_out_source='keyword'" : ''} WHERE id=$1`, [p.contact, at(hours)]);
     const written = await q(`UPDATE contact_consent_events SET created_at=$2 WHERE id=(SELECT id FROM contact_consent_events WHERE contact_id=$1 ORDER BY created_at DESC LIMIT 1) RETURNING id`, [p.contact, at(hours)]);
     expect(written).toHaveLength(1);
     return before as number;
@@ -115,9 +115,24 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
     const { pauses } = (await details(viewer, old)).body.details;
     expect(pauses.lines.map(({ state, reason, person }) => ({ state, reason, person }))).toEqual([
       { state: 'paused', reason: 'payment_issue', person: null }, { state: 'sending', reason: null, person: null }, { state: 'paused', reason: null, person: name }]);
+    expect(pauses.lines.map((line) => line.former)).toEqual([false, false, false]);
     expect(pauses.more).toBe(false);
     // Made before the history: "since". Made after it: everything is known.
     expect(Date.parse(pauses.since!)).toBeGreaterThan(SENT);
+    // A member who left: no name can be read, and the page can say why.
+    await q('UPDATE broadcast_state_events SET user_id=$2 WHERE broadcast_id=$1 AND user_id IS NOT NULL', [old, pair.b.users.owner.userId]);
+    expect((await details(viewer, old)).body.details.pauses.lines.at(-1)).toMatchObject({ state: 'paused', person: null, former: true });
+    // Recorded for longer than the lines are kept: known since then only.
+    const [{ source }] = await q("SELECT pg_get_functiondef('broadcast_state_history_since'::regproc) AS source");
+    try {
+      await q("CREATE OR REPLACE FUNCTION broadcast_state_history_since() RETURNS timestamptz LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$SELECT now() - interval '900 days'$$");
+      const between = await campaign();
+      await q("UPDATE broadcasts SET created_at=now() - interval '500 days' WHERE id=$1", [between]);
+      const { since } = (await details(owner, between)).body.details.pauses;
+      expect(Math.round((Date.now() - Date.parse(since!)) / 86_400_000)).toBe(400);
+    } finally {
+      await q(source);
+    }
     const fresh = await campaign();
     await q("UPDATE broadcasts SET created_at=now() + interval '1 day' WHERE id=$1", [fresh]);
     expect((await details(owner, fresh)).body.details.pauses).toEqual({ since: null, lines: [], more: false });
@@ -159,14 +174,22 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
     for (const [hours, over] of [...cases, ...outside]) { const p = await person(); await send(c, p, over); await optOut(p, hours); }
     const instagram = await person(); await send(c, instagram); await optOut(instagram, 1, 'instagram_opted_out_at');
     await send(c, await person());
+    // Opted in meanwhile, or opted out in an import, a bulk change or by the system.
+    const event = (p: Person, state: string, source: string) => q("INSERT INTO contact_consent_events(account_id,contact_id,channel,kind,state,source,created_at) VALUES($1,$2,'whatsapp','marketing',$3,$4,$5)", [A, p.contact, state, source, at(1)]);
+    for (const [state, source] of [['opted_in', 'keyword'], ['unknown', 'agent'], ['opted_out', 'import'], ['opted_out', 'bulk'], ['opted_out', 'system']]) { const p = await person(); await send(c, p); await event(p, state, source); }
     expect(await optOuts(c)).toBe(3);
+    for (const source of ['keyword', 'agent', 'api']) { const p = await person(); await send(c, p); await event(p, 'opted_out', source); }
+    expect(await optOuts(c)).toBe(6);
     // Back in: it happened all the same.
     await q('UPDATE contacts SET opted_out_at=NULL WHERE account_id=$1', [A]);
-    expect(await optOuts(c)).toBe(3);
+    expect(await optOuts(c)).toBe(6);
     // Opted out before the history was kept: only the contact says so.
     const early = await person(); await send(c, early); await optOut(early, 5);
+    const imported = await person(); await send(c, imported); await optOut(imported, 5);
+    await q("UPDATE contacts SET opt_out_source='import' WHERE id=$1", [imported.contact]);
+    await q('DELETE FROM contact_consent_events WHERE contact_id=$1', [imported.contact]);
     await q('DELETE FROM contact_consent_events WHERE contact_id=$1', [early.contact]);
-    expect(await optOuts(c)).toBe(4);
+    expect(await optOuts(c)).toBe(7);
   });
 
   it('gives an opt-out after two campaigns to the latest one that reached the person, whoever may see it', async () => {

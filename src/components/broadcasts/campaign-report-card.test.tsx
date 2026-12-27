@@ -20,9 +20,9 @@ import { CampaignReportCard } from './campaign-report-card';
 const details = (over: Partial<CampaignDetails> = {}): CampaignDetails => ({
   pauses: { since: null, lines: [], more: false }, reactions: { people: 1200, sent: 5000, known: 5000, top: [{ emoji: '👍', people: 1000 }] }, optOuts: 1, ...over,
 });
-const render = (over?: Partial<CampaignDetails>) => {
+const render = (over?: Partial<CampaignDetails>, status = 'sent') => {
   if (over) h.report = { data: { details: details(over) } };
-  return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><CampaignReportCard campaignId="c1" status="sent" /></NextIntlClientProvider>);
+  return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><CampaignReportCard campaignId="c1" status={status} /></NextIntlClientProvider>);
 };
 const text = (html: string) => html.split(/<[^>]+>/).filter(Boolean).join(' ');
 beforeEach(() => Object.assign(h, { report: {}, asked: [] }));
@@ -37,7 +37,7 @@ describe('campaign report card', () => {
   });
 
   it('lists pauses with the person or the reason, a new reason as "other", and since when it is known', () => {
-    const line = { state: 'paused', reason: null, person: null, at: '2026-12-20T10:00:00.000Z' };
+    const line = { state: 'paused', reason: null, person: null, former: false, at: '2026-12-20T10:00:00.000Z' };
     const html = text(render({ pauses: { since: '2026-12-01T00:00:00.000Z', more: true, lines: [
       { ...line, state: 'cancelled', person: 'Ravi' }, { ...line, state: 'sending' }, { ...line, reason: 'spam_limit' }, { ...line, reason: 'made_up_later' }] } }));
     for (const part of ['Cancelled', 'Ravi', 'Sending', "Meta&#x27;s spam limit", 'Other reason', 'Only the latest 4 are shown.', 'Recorded since on 2026-12-01.']) expect(html).toContain(part);
@@ -46,6 +46,13 @@ describe('campaign report card', () => {
     const old = text(render({ pauses: { since: '2026-12-01T00:00:00.000Z', more: false, lines: [] } }));
     expect(old).toContain('Recorded since');
     expect(old).not.toContain('Never paused');
+    // Nor is a paused or cancelled campaign whose line is gone or was not written.
+    for (const [status, word] of [['paused', 'Paused'], ['cancelled', 'Cancelled']]) for (const since of [null, '2026-12-01T00:00:00.000Z']) {
+      const now = text(render({ pauses: { since, more: false, lines: [] } }, status));
+      expect(now).toContain(` ${word}`);
+      expect(now).not.toContain('Never');
+    }
+    expect(text(render({ pauses: { since: null, more: false, lines: [{ ...line, former: true }] } }))).toContain('Former member');
   });
 
   it('says nothing about reactions and opt-outs on other channels or before a message went out', () => {

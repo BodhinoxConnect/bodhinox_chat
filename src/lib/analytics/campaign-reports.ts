@@ -5,7 +5,8 @@
 //              was recorded before that trigger, so a campaign made earlier says since when.
 // - reactions: people with a reaction on the campaign's message right now (one taken back is gone) and the five emojis most of them
 //              used. It hangs on the message in the chat: `known` of `sent` messages are there. WhatsApp only, others store none.
-// - opt-outs:  people who opted out of WhatsApp marketing after the message and within the 72 hours that count for a reply. When
+// - opt-outs:  people who opted out of WhatsApp marketing themselves, through a teammate or the API (not in an import, a bulk change or
+//              by the system) after the message and within the 72 hours that count for a reply. When
 //              several campaigns fit, only the latest counts, whoever may see it. After the message, not because of it. The time is
 //              that of the consent history, or of the contact when they opted out before that history was kept.
 // messagesByTag: messages sent that belong to no campaign, by the tags the customers have TODAY, for at most 90 days. The total is
@@ -20,8 +21,9 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
 import { INBOX_REPORT_MAX_DAYS } from './inbox-reports-config';
 import { assertFilters, type InsightFilters } from './insights';
-import { AnalyticsInputError, planForUnknown, REPLY_WINDOW } from './queries';
+import { AnalyticsInputError, campaignSpan, joinSets, REPLY_WINDOW } from './queries';
 import { AnalyticsRangeError, type AnalyticsRange } from './range';
+import { CAMPAIGN_HISTORY_DAYS } from './report-switches';
 import { campaignUsableSql, memberLimitedSql } from './usable-channels';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,10 +37,12 @@ export interface CampaignPause {
   /** Why it was paused (broadcasts.pause_reason); null when a person did it. */
   reason: string | null;
   person: string | null;
+  /** A person who is no longer a member did it; their name may be gone. */
+  former: boolean;
   at: string;
 }
 export interface CampaignDetails {
-  /** `since`: when recording began, only for a campaign made before. Newest first; `more` older lines are not listed. */
+  /** `since`: from when changes are known (recording began, or 400 days ago), only for a campaign made before. Newest first; `more` older lines are not listed. */
   pauses: { since: string | null; lines: CampaignPause[]; more: boolean };
   /** Null for a campaign that is not on WhatsApp, like optOuts. */
   reactions: { people: number; sent: number; known: number; top: { emoji: string; people: number }[] } | null;
@@ -64,16 +68,21 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
   if (!campaignId || !UUID.test(campaignId)) throw new AnalyticsInputError('Invalid campaign');
   const acc = Prisma.sql`${accountId}::uuid`, id = Prisma.sql`${campaignId}::uuid`;
   const [campaign] = await tx.$queryRaw<{ channel: string; since: Date | null }[]>(Prisma.sql`SELECT channel,
-      CASE WHEN created_at < broadcast_state_history_since() THEN broadcast_state_history_since() END AS since
-    FROM broadcasts WHERE account_id=${acc} AND id=${id} AND ${campaignUsableSql(accountId)}`);
+      CASE WHEN created_at < h.since THEN h.since END AS since
+    FROM broadcasts, (SELECT GREATEST(broadcast_state_history_since(), now() - make_interval(days => ${CAMPAIGN_HISTORY_DAYS}::int)) AS since) h WHERE account_id=${acc} AND id=${id} AND ${campaignUsableSql(accountId)}`);
   if (!campaign) throw new AuthError('Campaign unavailable', 404, 'not_found');
-  await planForUnknown(tx, accountId);
 
   const lines = await tx.$queryRaw<(Omit<CampaignPause, 'at'> & { at: Date })[]>(Prisma.sql`SELECT e.state, e.reason, e.created_at AS at,
-      (SELECT p.full_name FROM profiles p WHERE p.user_id=e.user_id LIMIT 1) AS person
+      (SELECT p.full_name FROM profiles p WHERE p.user_id=e.user_id LIMIT 1) AS person,
+      e.user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM account_memberships a WHERE a.account_id=${acc} AND a.user_id=e.user_id) AS former
     FROM broadcast_state_events e WHERE e.account_id=${acc} AND e.broadcast_id=${id} ORDER BY e.created_at DESC, e.id LIMIT ${PAUSE_LINES + 1}`);
   const pauses = { since: campaign.since?.toISOString() ?? null, more: lines.length > PAUSE_LINES, lines: lines.slice(0, PAUSE_LINES).map((line) => ({ ...line, at: line.at.toISOString() })) };
   if (campaign.channel !== 'whatsapp') return { pauses, reactions: null, optOuts: null };
+
+  // Each table is read once, for the time of this campaign, and joined as a whole.
+  const span = await campaignSpan(tx, accountId, campaignId);
+  await joinSets(tx);
+  const during = (column: string) => Prisma.sql`${Prisma.raw(column)} >= ${span.first}::timestamptz AND ${Prisma.raw(column)} <= ${span.until}::timestamptz`;
 
   const [reactions] = await tx.$queryRaw<NonNullable<CampaignDetails['reactions']>[]>(Prisma.sql`
     WITH p AS MATERIALIZED (
@@ -81,6 +90,7 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
       WHERE r.account_id=${acc} AND r.broadcast_id=${id} AND ${reached('r')}
     ), m AS MATERIALIZED (
       SELECT p.id, p.person, m.id AS message_id FROM p JOIN messages m ON m.account_id=${acc} AND m.message_id=p.mid
+        AND m.created_at >= ${span.first}::timestamptz - interval '1 day' AND m.created_at <= ${span.until}::timestamptz AND m.sender_type <> 'customer'
     ), x AS MATERIALIZED (
       SELECT DISTINCT m.person, x.emoji FROM m JOIN message_reactions x ON x.account_id=${acc} AND x.message_id=m.message_id AND x.actor_type='customer'
     )
@@ -92,16 +102,17 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
       WHERE r.account_id=${acc} AND r.broadcast_id=${id} AND r.contact_id IS NOT NULL AND ${reached('r')}
     ), gone AS MATERIALIZED (
       SELECT p.id, p.contact_id, p.sent_at, e.created_at AS at FROM p JOIN contact_consent_events e ON e.account_id=${acc} AND e.contact_id=p.contact_id
-        AND e.channel='whatsapp' AND e.kind='marketing' AND e.state='opted_out' AND e.created_at >= p.sent_at AND e.created_at <= p.until
+        AND e.channel='whatsapp' AND e.kind='marketing' AND e.state='opted_out' AND e.source NOT IN ('import','bulk','system') AND ${during('e.created_at')}
+        AND e.created_at >= p.sent_at AND e.created_at <= p.until
       UNION ALL
       SELECT p.id, p.contact_id, p.sent_at, c.opted_out_at FROM p JOIN contacts c ON c.account_id=${acc} AND c.id=p.contact_id
-        AND c.opted_out_at >= p.sent_at AND c.opted_out_at <= p.until
+        AND ${during('c.opted_out_at')} AND c.opted_out_at >= p.sent_at AND c.opted_out_at <= p.until AND c.opt_out_source IS DISTINCT FROM 'import'
       WHERE NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=${acc} AND e.contact_id=c.id
         AND e.channel='whatsapp' AND e.kind='marketing' AND e.state='opted_out')
     )
     SELECT count(DISTINCT gone.contact_id)::int AS people FROM gone
     WHERE NOT EXISTS (SELECT 1 FROM broadcast_recipients o JOIN broadcasts b ON b.account_id=o.account_id AND b.id=o.broadcast_id AND b.channel='whatsapp'
-      WHERE o.account_id=${acc} AND o.contact_id=gone.contact_id AND (o.sent_at, o.id) > (gone.sent_at, gone.id) AND o.sent_at <= gone.at
+      WHERE o.account_id=${acc} AND ${during('o.sent_at')} AND o.contact_id=gone.contact_id AND (o.sent_at, o.id) > (gone.sent_at, gone.id) AND o.sent_at <= gone.at
         AND ${reached('o')} AND gone.at <= ${until('o')})`);
   return { pauses, reactions, optOuts };
 }
@@ -111,7 +122,7 @@ export async function messagesByTag(tx: TenantTransaction, accountId: string, ra
   if (range.days > INBOX_REPORT_MAX_DAYS) throw new AnalyticsRangeError('Range too long for messages by tag', 'range_too_long', { days: INBOX_REPORT_MAX_DAYS });
   const acc = Prisma.sql`${accountId}::uuid`;
   const [{ limited }] = await tx.$queryRaw<{ limited: boolean }[]>(Prisma.sql`SELECT ${memberLimitedSql(accountId)} AS limited`);
-  await planForUnknown(tx, accountId);
+  await joinSets(tx);
   // Added up per chat, then per customer, before the tags are joined: a customer with ten tags is not ten times the work.
   const [report] = await tx.$queryRaw<(Omit<MessagesByTag, 'limited' | 'more'> & { kinds: number })[]>(Prisma.sql`
     WITH chat AS MATERIALIZED (
