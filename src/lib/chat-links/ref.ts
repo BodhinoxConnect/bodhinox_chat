@@ -35,6 +35,10 @@ export function classifyDevice(userAgent: string | null | undefined): Device {
   return 'other';
 }
 
+/** A HEAD check (Next answers it from GET), a browser's prefetch or a robot is not a click. */
+export const isRealClick = (request: Request, device: Device): boolean => request.method !== 'HEAD' && device !== 'bot' &&
+  !/prefetch/i.test(`${request.headers.get('sec-purpose')} ${request.headers.get('purpose')}`);
+
 export interface ReferrerPage { host: string | null; path: string | null }
 
 /** Host and path of the page the visitor came from. Never the query or the hash, which can hold personal data. */
