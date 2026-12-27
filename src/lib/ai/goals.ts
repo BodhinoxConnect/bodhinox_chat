@@ -362,7 +362,7 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
       config: cfg,
       goalGuidance: guidance,
       intentKey,
-      runId: run.id,
+      ...(message ? {} : { runId: run.id }),
       allowedUrls: goal.type === 'share_link' ? [goal.url] : [],
     });
     if (outcome.kind === 'handoff') return { outcome: 'handoff' };

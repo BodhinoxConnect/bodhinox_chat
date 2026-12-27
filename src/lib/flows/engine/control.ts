@@ -115,6 +115,8 @@ export async function aiReplyTurn(
   node: FlowNodeRow,
   intentKey: string,
   answerNumber: number,
+  /** Only when the run enters the step: runFlowAiReply's no_message_yet. */
+  enteringRunId?: string,
 ): Promise<{ next: string | null; vars?: Record<string, unknown>; ended?: true }> {
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig>;
   const outcome = await runFlowAiReply({
@@ -124,7 +126,7 @@ export async function aiReplyTurn(
     contactId: run.contact_id!,
     config: cfg,
     intentKey,
-    runId: run.id,
+    runId: enteringRunId,
   });
   if (outcome.kind === "answered") {
     await logEvent(db, run.id, "ai_replied", node.node_key, {

@@ -141,7 +141,7 @@ export interface RunFlowAiReplyArgs {
   config: Partial<AiReplyNodeConfig>
   /** Outbound intent key: one send per run, step and turn. */
   intentKey: string
-  /** The flow run this step belongs to (no_message_yet). */
+  /** The flow run, only when it enters the step (no_message_yet). A turn for a message that came in never waits, whenever it was written. */
   runId?: string
   /**
    * Stage 5 (5G): links the answer may contain besides the knowledge and

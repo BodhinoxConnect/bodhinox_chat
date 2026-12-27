@@ -7,6 +7,17 @@ vi.mock('@/lib/webhooks/deliver', async (load) => ({
   ...(await load<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: vi.fn(async () => {}),
 }));
 
+/** Runs once, right after the start job has read the chat (loading the account is the last thing it reads). */
+const afterRead = vi.hoisted(() => ({ run: null as (() => Promise<void>) | null }));
+vi.mock('@/lib/channels/sender', async (load) => {
+  const sender = await load<typeof import('@/lib/channels/sender')>();
+  return { ...sender, loadInstagramTarget: async (...args: Parameters<typeof sender.loadInstagramTarget>) => {
+    const target = await sender.loadInstagramTarget(...args), { run } = afterRead;
+    afterRead.run = null;
+    await run?.();
+    return target;
+  } };
+});
 const ai = vi.hoisted(() => ({ generateReply: vi.fn() }));
 vi.mock('@/lib/ai/generate', async (load) => ({ ...(await load<typeof import('@/lib/ai/generate')>()), generateReply: ai.generateReply }));
 vi.mock('@/lib/ai/config', async (load) => ({
@@ -85,13 +96,18 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     return { igsid, contact, conversation, identity, account };
   }
 
-  const deliver = async (event: Record<string, unknown>, igUser = igUserA) => {
+  /** A delivery that is stored and waits for a worker; processed() is that worker. */
+  const received = async (event: Record<string, unknown>, igUser = igUserA) => {
     const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now() + ++counter, messaging: [{ recipient: { id: igUser }, ...event }] }] };
     const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
     receipts.push(receiptId);
+    return receiptId;
+  };
+  const processed = async (receiptId: string) => {
     await processInstagramWebhookJob({ receiptId });
     await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`igwebhook:${receiptId}`]);
   };
+  const deliver = async (event: Record<string, unknown>, igUser?: string) => processed(await received(event, igUser));
   /** The notice Meta sends for a tap; `at` as it stands in the notice. */
   const tap = (who: { igsid: string }, ref: string, o: { at?: unknown; referral?: object; igUser?: string } = {}) => deliver({ sender: { id: who.igsid },
     ...('at' in o ? { timestamp: o.at } : { timestamp: Date.now() - 1_000 }), referral: { ref, source: 'SHORTLINKS', type: 'OPEN_THREAD', ...o.referral } }, o.igUser);
@@ -105,9 +121,12 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     return logged.slice(from).filter(([text]) => text === '[ref start] done').map(([, facts]) => (facts as { outcome: string }).outcome);
   }
   /** A message of the person, handled by the worker up to the end. */
-  async function writes(who: Person, text: string): Promise<void> {
+  async function writes(who: Person, text: string, at = Date.now()): Promise<void> {
     const mid = `mid.${randomUUID()}`;
-    await deliver({ sender: { id: who.igsid }, timestamp: Date.now(), message: { mid, text } });
+    await deliver({ sender: { id: who.igsid }, timestamp: at, message: { mid, text } });
+    await handled(mid);
+  }
+  async function handled(mid: string): Promise<void> {
     const [job] = await q("SELECT * FROM jobs WHERE type='inbound.actions' AND payload->>'metaMessageId'=$1", [mid]);
     await handleJob({ ...job, attempts: 1, lease_token: randomUUID() } as Job);
     await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
@@ -131,6 +150,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
     sent.length = 0;
     logged.length = 0;
+    afterRead.run = null;
     meta = ok;
     vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}')) as { message?: { text?: string } };
@@ -362,10 +382,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     it('waits for a message in a delivery that is not stored yet, of this person only and never longer than 30 minutes', async () => {
       const ref = key(), who = await person(), other = await person();
       await flow(ref);
-      const body = { object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{ sender: { id: who.igsid }, recipient: { id: igUserA },
-        timestamp: Date.now() - 3_000, message: { mid: `mid.${randomUUID()}`, text: 'STOP' } }] }] };
-      const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
-      receipts.push(receiptId);
+      const receiptId = await received({ sender: { id: who.igsid }, timestamp: Date.now() - 3_000, message: { mid: `mid.${randomUUID()}`, text: 'STOP' } });
       for (const one of [who, other]) await tap(one, ref);
       await expect(work(who)).rejects.toBeInstanceOf(JobHeldError);
       expect(await work(other)).toEqual(['started']);
@@ -375,6 +392,23 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       await q("UPDATE jobs SET payload=jsonb_set(payload,'{at}',to_jsonb($2::bigint)) WHERE type='flow.ref_start' AND payload->>'identityId'=$1", [who.identity, Date.now() - 31 * MINUTE]);
       expect(await work(who)).toEqual(['too_old']);
       await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`igwebhook:${receiptId}`]);
+      expect(await runs(who)).toEqual([]);
+    });
+
+    it.each([['stored', false], ['stored and handled', true]])('a STOP whose delivery is %s between the two questions still wins', async (_name, all) => {
+      const ref = key(), who = await person(), mid = `mid.${randomUUID()}`;
+      await flow(ref);
+      const receiptId = await received({ sender: { id: who.igsid }, timestamp: Date.now() - 3_000, message: { mid, text: 'STOP' } });
+      await tap(who, ref);
+      afterRead.run = async () => {
+        await processed(receiptId);
+        if (all) await handled(mid);
+        sent.length = 0;
+      };
+      if (all) expect(await work(who)).toEqual(['contact_opted_out']);
+      else await expect(work(who)).rejects.toBeInstanceOf(JobHeldError);
+      expect(afterRead.run).toBeNull();
+      expect(sent).toEqual([]);
       expect(await runs(who)).toEqual([]);
     });
 
@@ -675,6 +709,17 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
         expect(sent).toEqual(['We open at nine.']);
         expect(JSON.stringify(ai.generateReply.mock.calls.at(-1))).toContain('When do you open?');
       });
+
+    it.each([['plain', step], ['goal-driven', goals]])('%s: answers a question from before the tap that is delivered while it waits', async (_kind, config) => {
+      const ref = key(), who = await person(), at = Date.now() - 5_000;
+      await flow(ref, nodes(config));
+      await tap(who, ref, { at });
+      await work(who);
+      expect(sent).toEqual([]);
+      await writes(who, 'Is it still in stock?', at - 3_000);
+      expect(sent).toEqual(['We open at nine.']);
+      expect(JSON.stringify(ai.generateReply.mock.calls.at(-1))).toContain('Is it still in stock?');
+    });
 
     it('waits too when only a picture came since the tap, and answers at once after a question', async () => {
       const ref = key(), who = await person({ hoursAgo: 2 });

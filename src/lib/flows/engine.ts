@@ -478,7 +478,7 @@ export async function advanceFromNodeKey(
     if (node.node_type === "ai_reply") {
       // The AI answers the customer's latest message. One answer moves on
       // through a port; with more turns the step waits for follow-ups.
-      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1);
+      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1, run.id);
       if (turn.ended) return { outcome: "completed" };
       if (turn.vars) {
         try {

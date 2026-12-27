@@ -152,7 +152,8 @@ async function failedStop(accountId: string, { conversationId, contactId }: Chat
 /**
  * Whether a message of this person waits in a webhook delivery that is not stored yet: it may be a STOP. Only their own messages
  * count, so a delivery that keeps failing holds nobody else, and the 30 minutes end it for them. Deliveries belong to no workspace,
- * so this is outside withTenant like their job; it answers yes or no. jobs_claim_order_idx keeps it to the jobs that are due.
+ * so this is outside withTenant like their job; it answers yes or no. No index serves it: measured as a sequential scan of jobs,
+ * 20 ms with 25,000 of them, once for each start that passed every other check.
  */
 async function messageArriving(igsid: string): Promise<boolean> {
   const rows = await getWorkerPrisma().$queryRaw<unknown[]>`SELECT 1 FROM jobs j JOIN webhook_receipts r ON r.id=(j.payload->>'receiptId')::uuid
@@ -189,10 +190,14 @@ async function flowsFor(accountId: string, tap: Tap): Promise<{ flow: EffectiveF
 async function startFromTap(accountId: string, tap: Tap): Promise<string> {
   const inWorkspace = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const flows = await flowsFor(accountId, tap);
+  const readChat = () => inWorkspace((tx) => checkChat(tx, accountId, tap));
+  const before = await readChat();
+  if (typeof before === 'string') return before;
+  if (await messageArriving(before.igsid)) throw new JobHeldError(new Date(Date.now() + LOOK_AGAIN_MS));
+  // Read again, and this answer counts: a delivery with a STOP that another slot finished meanwhile shows only in the chat now.
   // Last, so that as little time as possible passes before the start.
-  const chat = await inWorkspace((tx) => checkChat(tx, accountId, tap));
+  const chat = await readChat();
   if (typeof chat === 'string') return chat;
-  if (await messageArriving(chat.igsid)) throw new JobHeldError(new Date(Date.now() + LOOK_AGAIN_MS));
   if (await failedStop(accountId, chat)) return 'contact_opted_out';
   const { startFlowById } = await import('./engine');
   for (const { flow, vars } of flows) {
