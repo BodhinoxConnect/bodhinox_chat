@@ -239,10 +239,16 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
   it('the wizard hears how many people each number gets and its limit; a draft keeps the choice and drops it while the switch is off', async () => {
     await limit(B, 5);
     const { audience } = await people(5, { 0: [B], 1: [B], 2: [C] });
-    expect((await campaignReach(owner(), { audience, whatsappConfigId: A, numbers: split(A, B) })).numbers).toEqual([{ id: A, people: 3, ownLimit: null }, { id: B, people: 3, ownLimit: { perDay: 5, usedToday: 0 } }]);
+    expect((await campaignReach(owner(), { audience, whatsappConfigId: A, numbers: split(A, B) })).numbers).toEqual([{ id: A, people: 3, ownLimit: null }, { id: B, people: 2, ownLimit: { perDay: 5, usedToday: 0 } }]);
     expect((await campaignReach(owner(), { audience, whatsappConfigId: A, numbers: { mode: 'own' } })).numbers).toEqual([
       { id: A, people: 2, ownLimit: null }, { id: B, people: 2, ownLimit: { perDay: 5, usedToday: 0 } }, { id: C, people: 1, ownLimit: null }]);
     expect(await campaignReach(owner(), { audience, whatsappConfigId: A })).not.toHaveProperty('numbers');
+    // Not a round number: what the wizard says is what each number gets.
+    const uneven = await create(5, { numbers: split(C, A, B) });
+    const said = (await campaignReach(owner(), { audience: uneven.audience, whatsappConfigId: A, numbers: split(C, A, B) })).numbers!;
+    const got = (await rows(uneven.id)).map((r) => r.number);
+    expect(said.map((n) => n.people)).toEqual([2, 2, 1]);
+    expect(said.map((n) => got.filter((number) => number === n.id).length)).toEqual([2, 2, 1]);
     const csv = { type: 'csv', csvContacts: [{ phone: phone() }, { phone: phone() }] };
     expect((await campaignReach(owner(), { audience: csv, whatsappConfigId: A, numbers: { mode: 'own' } })).numbers).toEqual([{ id: A, people: 2, ownLimit: null }]);
     // 200 people would need 40 days on B alone: each number is checked by itself.
@@ -426,7 +432,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       await work(id);
       expect(accepted.map((a) => a.from)).toEqual([A, B, B]);
       expect(await campaign(id)).toEqual({ status: 'sent', pause_reason: null, waiting_reason: null, number_mode: 'moved', number: A });
-      expect((await rows(id)).map((r) => r.number).sort()).toEqual([A, B, B].sort());
+      expect((await rows(id)).map((r) => r.number).sort()).toEqual([B, B, null].sort());
     });
 
     it('nobody moves people to a number they may not use, in another workspace, or of another account', async () => {
@@ -611,7 +617,14 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       return out;
     });
     for (const plan of plans) expect(plan).not.toMatch(/"Node Type":"Seq Scan"[^}]*"Relation Name":"broadcast_recipients"/);
-    await quickly(`DELETE FROM broadcast_recipients WHERE broadcast_id IN ('${id}','${other.id}') AND contact_id IS NULL`);
+    // Moving the last two of a campaign with one number does not touch the others.
+    const single = await create(2, { numbers: undefined });
+    await quickly(`INSERT INTO broadcast_recipients(account_id,broadcast_id,status,sent_at) SELECT '${pair.a.accountId}','${single.id}','sent',now() - interval '30 days' FROM generate_series(1,49998)`);
+    await pauseBroadcast(owner(), single.id);
+    const first = performance.now();
+    expect((await moveCampaignNumber(owner(), single.id, A, C)).moved).toBe(2);
+    expect(performance.now() - first).toBeLessThan(3_000);
+    await quickly(`DELETE FROM broadcast_recipients WHERE broadcast_id IN ('${id}','${other.id}','${single.id}') AND contact_id IS NULL`);
     await resume(id);
     await work(id);
     expect(accepted.map((a) => a.to).sort()).toEqual([...targets].sort());

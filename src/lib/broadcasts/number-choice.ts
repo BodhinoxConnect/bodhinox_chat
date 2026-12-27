@@ -64,7 +64,8 @@ export interface NumberShare { id: string; people: number; ownLimit: { perDay: n
 /** How many of an audience (create-campaign audienceSource) each number gets, for the limits and the wizard. */
 export async function numberShares(tx: TenantTransaction, accountId: string, mode: NumberChoice['mode'], numbers: readonly string[],
   people: number, audience: { from: Prisma.Sql; where: Prisma.Sql } | null, at: Date): Promise<NumberShare[]> {
-  let counts = new Map(numbers.map((number) => [number, Math.ceil(people / numbers.length)]));
+  // They take turns (numberForContactSql), so the first ones get the people left over.
+  let counts = new Map(numbers.map((number, i) => [number, Math.max(0, Math.ceil((people - i) / numbers.length))]));
   if (mode === 'own') {
     const rows = audience ? await tx.$queryRaw<{ id: string; n: number }[]>(Prisma.sql`SELECT id, count(*)::int AS n FROM (
       SELECT ${numberForContactSql(accountId, mode, numbers, '')}::text AS id FROM ${audience.from} WHERE ${audience.where}) x GROUP BY 1`) : [];
@@ -139,18 +140,16 @@ export async function moveCampaignNumber(scope: TenantContext, broadcastId: stri
     if (!waiting.length) refuse('Nobody is waiting on this number', 'conflict', 409);
     const open = new Set(await openSendIds(tx, accountId, broadcastId));
     const review = waiting.filter((row) => open.has(row.id)).map((row) => row.id);
-    if (!campaign.number_mode) {
-      // From now on the people decide: everybody has the campaign's number by name, also those already sent to.
+    // From now on the people decide. All who wait in a campaign with one number have that one, so all of them get `to` below.
+    if (!campaign.number_mode)
       await tx.$executeRaw`UPDATE broadcasts SET number_mode='moved', updated_at=now() WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-      await tx.$executeRaw`UPDATE broadcast_recipients SET whatsapp_config_id=${campaign.number}::uuid
-        WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND whatsapp_config_id IS NULL`;
-    }
     if (review.length) await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='failed', error_code=NULL, error_message=${UNCERTAIN_SEND_MESSAGE}, outcome_uncertain_at=now()
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND id = ANY(${review}::uuid[])`;
     const moved = await tx.$executeRaw`
       UPDATE broadcast_recipients SET whatsapp_config_id=${to}::uuid
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held') AND whatsapp_config_id=${from}::uuid`;
+      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')
+        AND COALESCE(whatsapp_config_id, ${campaign.number}::uuid)=${from}::uuid`;
     // Refused with everything undone: the products must be in the new number's catalogue too.
     if (await campaignProductsProblem(tx, accountId, broadcastId))
       refuse('The products of this campaign are not in the catalogue of that number. Choose another number', 'products_unavailable', 409);
