@@ -21,6 +21,7 @@ import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, s
 import { addsFallbackWhileOff, flowFallbackIssues } from '@/lib/flows/fallback-step';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { keepToFill, withToFill } from '@/lib/flows/to-fill';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
@@ -51,7 +52,7 @@ function parseExtraTriggers(raw: unknown): FlowTriggerConfig[] | null {
     && typeof (entry as Record<string, unknown>).trigger_type === 'string'
     && (entry as Record<string, unknown>).config !== null && typeof (entry as Record<string, unknown>).config === 'object'
     && !Array.isArray((entry as Record<string, unknown>).config));
-  if (!ok || JSON.stringify(raw).length > 65_536) return null;
+  if (!ok || JSON.stringify(raw).length > FLOW_TRIGGER_LIMITS.extraTriggersChars) return null;
   return raw.map((entry) => ({ trigger_type: (entry as FlowTriggerConfig).trigger_type, config: (entry as FlowTriggerConfig).config }) as FlowTriggerConfig);
 }
 
@@ -128,6 +129,8 @@ const builderSwitches = () => ({
  * (400 entry_limit_invalid) whatever the switch says.
  * A06: and `step_options: true` while FLOW_STEP_OPTIONS_ENABLED is on (7 to 12 paths, the contact's own time zone).
  * A06: and `ref_extras: true` while INSTAGRAM_REF_EXTRAS_ENABLED is on (QR code and data of ref links).
+ * A06: a field that a flow file could not bring over is marked in the config it is in (`to_fill`, src/lib/flows/to-fill.ts). The mark stays until
+ * the field has a value or the body says `to_fill: { "<field>": false }`; leaving it out changes nothing. Going live is refused while one is open.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
@@ -290,9 +293,10 @@ export async function PUT(
     if (secrets.size) {
       const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,config').eq('flow_id', id);
       if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
-      const kept = new Set((before ?? []).map((n: { node_key: string; config: unknown }) => `${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
-      const changed = body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
-        !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
+      // A mark "still to fill in" is not part of what the step does.
+      const print = (n: { node_key: string; config: unknown }) => JSON.stringify([n.node_key, canonicalJson(withToFill((n.config ?? {}) as object, {}))]);
+      const kept = new Set((before ?? []).map(print));
+      const changed = body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) && !kept.has(print(n)));
       if (changed) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
     }
   }
@@ -359,21 +363,22 @@ export async function PUT(
   const testing = (current as FlowRow | null)?.status === 'draft' &&
     ((testNumbers ?? storedNumbers).length > 0 || (testUsernames ?? storedUsernames).length > 0);
   if (draftIsLive || testing) {
-    const existing = body.nodes === undefined
-      ? await admin.from('flow_nodes').select('*').eq('flow_id', id)
-      : { data: body.nodes, error: null };
+    const existing = await admin.from('flow_nodes').select('*').eq('flow_id', id);
     if (existing.error) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
     const flow = current as FlowRow;
-    const liveNodes = (existing.data ?? []) as FlowNodeRow[];
+    const stored = (existing.data ?? []) as FlowNodeRow[];
+    // As it will be stored: a field a flow file left open stays open unless this save fills it in or confirms it (A06).
+    const next = keepToFill({ ...flow, nodes: stored }, { trigger_type: body.trigger_type, trigger_config: body.trigger_config, extra_triggers: extraTriggers, fallback_policy: body.fallback_policy }, body.nodes);
+    const liveNodes = (next.nodes ?? stored) as FlowNodeRow[];
     const [smsTemplates, backupIssues] = await withTenant(tenantOf(ctx), async (tx) => [await smsTemplatesFor(tx, ctx.accountId, liveNodes),
       await flowFallbackIssues(tx, ctx.accountId, liveNodes, hasMinRole(role, 'admin'))] as const);
     const issues = validateFlowForActivation({
       name: body.name !== undefined ? body.name.trim() : flow.name,
       trigger_type: body.trigger_type ?? flow.trigger_type,
-      trigger_config: body.trigger_config ?? { ...flow.trigger_config },
-      extra_triggers: extraTriggers ?? flow.extra_triggers ?? [],
+      trigger_config: next.patch.trigger_config ?? { ...flow.trigger_config },
+      extra_triggers: next.patch.extra_triggers ?? flow.extra_triggers ?? [],
       entry_node_id: body.entry_node_id !== undefined ? body.entry_node_id : flow.entry_node_id,
-      fallback_policy: body.fallback_policy ?? flow.fallback_policy,
+      fallback_policy: next.patch.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
     }, liveNodes, { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });

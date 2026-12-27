@@ -27,6 +27,7 @@ import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
 import type { SmsStepTemplate, SmsTemplateLookup } from './sms-step';
 import { flowFallbackIssues } from './fallback-step';
+import { keepToFill } from './to-fill';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
 import type { CanvasNote, FlowChannelScope, FlowNodeRow, FlowNodeType, FlowRow, FlowTriggerConfig } from './types';
@@ -649,7 +650,7 @@ export async function saveDraft(tx: TenantTransaction, args: {
    */
   baseUpdatedAt?: string;
 }): Promise<void> {
-  const { accountId, flowId, patch } = args;
+  const { accountId, flowId } = args;
   if (!isUuid(flowId)) throw new FlowVersionError('not_found', 404);
   if (args.baseUpdatedAt !== undefined) {
     // Under the row lock, so two saves from two tabs cannot both pass the check.
@@ -664,6 +665,9 @@ export async function saveDraft(tx: TenantTransaction, args: {
       throw new FlowVersionError('draft_changed', 409, { stale_draft: true, updated_at: row.updated_at ? new Date(row.updated_at).toISOString() : null });
     }
   }
+  // Fields a flow file left open stay marked, whatever the sender knows of them (to-fill.ts).
+  const stored = await lockFlow(tx, accountId, flowId);
+  const { patch, nodes } = keepToFill({ ...stored, nodes: args.nodes ? await readDraftNodes(tx, accountId, flowId) : [] }, args.patch, args.nodes);
   const sets: Prisma.Sql[] = [Prisma.sql`updated_at=now()`, Prisma.sql`draft_saved_at=now()`];
   if (patch.name !== undefined) sets.push(Prisma.sql`name=${patch.name}`);
   if (patch.description !== undefined) sets.push(Prisma.sql`description=${patch.description}`);
@@ -679,10 +683,10 @@ export async function saveDraft(tx: TenantTransaction, args: {
   const updated = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE flows SET ${Prisma.join(sets, ', ')}
     WHERE account_id=${accountId}::uuid AND id=${flowId}::uuid RETURNING id::text`);
   if (!updated.length) throw new FlowVersionError('not_found', 404);
-  if (args.nodes === undefined) return;
+  if (nodes === undefined) return;
   await tx.$executeRaw(Prisma.sql`DELETE FROM flow_nodes WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid`);
-  if (!args.nodes.length) return;
-  const rows = args.nodes.map((n) => ({ node_key: n.node_key, node_type: n.node_type, config: n.config ?? {},
+  if (!nodes.length) return;
+  const rows = nodes.map((n) => ({ node_key: n.node_key, node_type: n.node_type, config: n.config ?? {},
     position_x: Number(n.position_x ?? 0) || 0, position_y: Number(n.position_y ?? 0) || 0 }));
   // created_at follows the list order, which GET returns the nodes in.
   await tx.$executeRaw(Prisma.sql`INSERT INTO flow_nodes(account_id, flow_id, node_key, node_type, config, position_x, position_y, created_at)

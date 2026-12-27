@@ -1457,6 +1457,8 @@ export function startsFromComment(trigger: FlowTriggerType | string | null | und
 export const FLOW_TRIGGER_LIMITS = {
   /** `flows.extra_triggers` entries (so at most 5 triggers in total). */
   extraTriggers: 4,
+  /** `flows.extra_triggers` as JSON text. */
+  extraTriggersChars: 65_536,
   /** `flows.test_usernames` entries. */
   testUsernames: 3,
   /** ig_comment / ig_live_comment `reply_delay_seconds`. */

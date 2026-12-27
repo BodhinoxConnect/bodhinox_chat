@@ -8,6 +8,7 @@ import { triggerAvailableOn } from '@/lib/channels/capabilities';
 import type { Channel } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { effectiveTriggers, type FlowTriggerSource } from './flow-triggers';
+import { withoutToFill } from './to-fill';
 import type { FlowTriggerConfig, FlowTriggerType } from './types';
 import { channelScopeIssues, extraTriggerIssues, type ValidationIssue } from './validate';
 
@@ -30,7 +31,7 @@ function configFor(config: object, target: Channel): Record<string, unknown> {
   const out: Record<string, unknown> = { ...config };
   if (target !== 'whatsapp') return out;
   for (const key of INSTAGRAM_ONLY_CONFIG) delete out[key];
-  return out;
+  return withoutToFill(out, INSTAGRAM_ONLY_CONFIG);
 }
 
 /**

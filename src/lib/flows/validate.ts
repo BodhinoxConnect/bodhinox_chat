@@ -53,6 +53,7 @@ import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
 import { smsStepProblems, type SmsTemplateLookup } from "./sms-step";
 import { returningRuleFields } from "./conditions";
+import { openToFill } from "./to-fill";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
@@ -61,6 +62,7 @@ const tIntent = getT("Flows.triggers.intent");
 const tChannel = getT("Flows.channel");
 const tSection = getT("Flows.channelSection");
 const tNames = getT("Channels.names");
+const tFill = getT("Sms.form.problems");
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -70,8 +72,8 @@ export interface ValidationIssue {
   /** Dotted path to the bad field, e.g. 'buttons.0.title'. */
   field?: string;
   message: string;
-  /** A machine-readable reason for the Phase 12 publish checks. */
-  code?: "capabilityUnavailable" | "crossFlowLoop";
+  /** A machine-readable reason for the Phase 12 publish checks. `toFill`: a flow file could not bring `field` over (to-fill.ts). */
+  code?: "capabilityUnavailable" | "crossFlowLoop" | "toFill";
   /** With code 'capabilityUnavailable': the workspace capability the node needs. */
   capability?: string;
 }
@@ -154,6 +156,23 @@ export interface FlowValidationContext {
   /** v2.3-b: true where a member who is not an admin makes a flow live: a promotional SMS without the stop link is then an error. Only an
    * admin may answer for the approved text saying how to stop, as for a campaign. */
   smsNeedsStopLink?: boolean;
+}
+
+/**
+ * A06 (127): what a flow file could not bring over and nobody has filled in or confirmed yet, whatever FLOW_FILES_ENABLED says. The number of a
+ * flow counts only where flows have one (WhatsApp).
+ */
+function toFillIssues(flow: FlowInput, nodes: NodeInput[]): ValidationIssue[] {
+  const issue = (scope: ValidationIssue["scope"], field: string, node_key?: string): ValidationIssue =>
+    ({ severity: "error", scope, ...(node_key === undefined ? {} : { node_key }), field, code: "toFill", message: tFill("required") });
+  const extras = Array.isArray(flow.extra_triggers) ? flow.extra_triggers as Array<{ config?: unknown } | null> : [];
+  const numbered = flow.channel_scope !== "instagram" && flow.channel_scope !== "webchat";
+  return [
+    ...openToFill(flow.trigger_config).map((path) => issue("trigger", `trigger_config.${path}`)),
+    ...extras.flatMap((entry, i) => openToFill(entry?.config).map((path) => issue("trigger", `extra_triggers.${i}.config.${path}`))),
+    ...openToFill(flow.fallback_policy).filter((path) => path !== "number" || numbered).map((path) => issue("flow", path === "number" ? path : `fallback_policy.${path}`)),
+    ...nodes.flatMap((n) => openToFill(n.config).map((path) => issue("node", path, n.node_key))),
+  ];
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -239,6 +258,8 @@ export function validateFlowForActivation(
   if (rawLimit !== undefined && !validEntryLimit(rawLimit)) {
     issues.push({ severity: "error", scope: "flow", field: "fallback_policy.entry_limit", message: t("entryLimitInvalid", { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }) });
   }
+
+  issues.push(...toFillIssues(flow, nodes));
 
   // Per-node rules (Meta limits + dead-end + edge resolution).
   const runTimeoutHours = flow.fallback_policy === undefined ? undefined : resolveFallbackPolicy(flow.fallback_policy).on_timeout_hours;
