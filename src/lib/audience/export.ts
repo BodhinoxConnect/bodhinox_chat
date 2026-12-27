@@ -13,6 +13,8 @@ import { loadSegmentFilter } from './segments';
 import { csvCell } from './csv-cell';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
+import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
+import { INSTAGRAM_USERNAMES } from '@/lib/contacts/usernames';
 
 export { csvCell };
 
@@ -23,6 +25,8 @@ type Row = {
   name: string | null; phone: string; email: string | null; company: string | null;
   opted_out_at: Date | null; blocked_at: Date | null; created_at: Date | null; city: string | null;
   tags: string; custom: Record<string, string | null>;
+  /** Read only while CONTACT_TOOLS_ENABLED is on. */
+  wa_username?: string | null; instagram_usernames?: string[];
 };
 
 /** All contacts, one segment, one list, or chosen contacts (the ticked rows or one profile, at most 100). */
@@ -47,21 +51,26 @@ export async function exportContactsCsv(ctx: TenantContext, source: ExportSource
 
     const fields = await tx.$queryRaw<{ id: string; field_name: string }[]>`
       SELECT id::text, field_name FROM custom_fields WHERE account_id=${ctx.accountId}::uuid ORDER BY field_name, id`;
+    const usernames = contactToolsEnabled();
     const rows = await tx.$queryRaw<Row[]>(Prisma.sql`
       SELECT c.name, c.phone, c.email, c.company, c.opted_out_at, c.blocked_at, c.created_at, c.city,
         COALESCE((SELECT string_agg(t.name, '; ' ORDER BY t.name) FROM contact_tags ct JOIN tags t ON t.id=ct.tag_id
           WHERE ct.account_id=${ctx.accountId}::uuid AND ct.contact_id=c.id), '') AS tags,
         COALESCE((SELECT jsonb_object_agg(v.custom_field_id::text, v.value) FROM contact_custom_values v
           WHERE v.account_id=${ctx.accountId}::uuid AND v.contact_id=c.id), '{}'::jsonb) AS custom
+        ${usernames ? Prisma.sql`, c.wa_username, ${INSTAGRAM_USERNAMES} AS instagram_usernames` : Prisma.empty}
       FROM contacts c WHERE ${where} ORDER BY c.created_at, c.id`);
 
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'contacts.export',${resourceId},${JSON.stringify({ rows: rows.length })}::jsonb)`;
 
     const tz = await workspaceTimezone(tx, ctx.accountId);
-    const header = ['Name', 'Phone', 'Email', 'Company', 'Tags', 'Opted out at', 'Blocked at', 'Created at', 'City', ...fields.map((f) => f.field_name)];
+    const header = ['Name', 'Phone', 'Email', 'Company', 'Tags', 'Opted out at', 'Blocked at', 'Created at', 'City', ...fields.map((f) => f.field_name),
+      // Last, so files and tools that count columns keep working.
+      ...(usernames ? ['WhatsApp username', 'Instagram usernames'] : [])];
     const lines = rows.map((r) =>
-      [r.name, r.phone, r.email, r.company, r.tags, toZonedIso(r.opted_out_at, tz), toZonedIso(r.blocked_at, tz), toZonedIso(r.created_at, tz), r.city, ...fields.map((f) => r.custom[f.id])]
+      [r.name, r.phone, r.email, r.company, r.tags, toZonedIso(r.opted_out_at, tz), toZonedIso(r.blocked_at, tz), toZonedIso(r.created_at, tz), r.city, ...fields.map((f) => r.custom[f.id]),
+        ...(usernames ? [r.wa_username, r.instagram_usernames?.join('; ')] : [])]
         .map(csvCell)
         .join(','),
     );
