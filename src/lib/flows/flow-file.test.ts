@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defaultConfigFor } from '@/components/flows/flow-editor-state';
 import { buildFlowFile, checkJson, FlowFileError, flowFileText, isFileStep, isFileTrigger, readFlowFile, type FileFlowSource, type LoadedFlow } from './flow-file';
-import { FILE_ACTION_TYPES, REF_KINDS, STEP_FIELDS, TRIGGER_FIELDS } from './flow-file-refs';
+import { FILE_ACTION_TYPES, FLOW_FILE_LIMITS, REF_KINDS, STEP_FIELDS, TRIGGER_FIELDS } from './flow-file-refs';
 import { IMPLEMENTED_NODE_TYPES } from './node-registry';
 import { find, id, inB, MEMBER, nameOf, SECRET, STEPS, TRIGGERS } from './flow-file-fixtures';
 import { flowTemplateChannels, listFlowTemplates } from './templates';
@@ -136,6 +136,11 @@ describe('[SEC-02] what is never in a file', () => {
     expect(out).toMatchObject({ config: { media_url: '' }, missing: [{ field: 'media_url', kind, reason: 'left_out' }] });
   });
 
+  it.each(['token=a', 'x?access_token=a', 'api_key=a', 'apiKey=a', 'api%5Fkey=a', 'access_key=a', 'AccessKeyId=a', 'auth_key=a', 'x-auth=a', 'pwd=a', 'user_pwd=a', 'jwt=a', 'code=a', 'auth_code=a', 'private-key=a', 'sig=a', 'a=1&hmac=a', 'sid=a', 'pass=a', 'a=1#key=a', 'a=1;otp=a'])(
+    'leaves out an address that carries a key: %s', (query) => expect(through('send_media', { media_type: 'image', media_url: `https://shop.example/a.png?${query}` })).toMatchObject({ config: { media_url: '' }, missing: [{ field: 'media_url', kind: 'address' }] }));
+  it.each(['utm_source=ig&utm_campaign=x', 'keyword=a', 'country_code=IN&coupon_code=SAVE', 'monkey=1', 'author=a', 'signup=1', 'design=2', 'token', 'q=code', '=a', '%zz=1', 'passenger=2', 'postcode=560001'])(
+    'keeps any other address: %s', (query) => { const media_url = `https://shop.example/a.png?${query}`; expect(through('send_media', { media_type: 'image', media_url })).toMatchObject({ config: { media_url }, missing: [] }); });
+
   it('takes ids and own addresses out of a text and says which one to check', () => {
     const out = through('send_message', { text: `See https://app.example.test/api/media/object?key=1 and ${SECRET.slice(0, 20)}${SECRET}${SECRET.slice(20)} https://shop.example/x` });
     expect(out.text).not.toMatch(/9f8e7d6c|api\/media/);
@@ -253,16 +258,45 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(run(rule)).toBe('setting_not_enabled');
   });
 
-  it('stays fast with a text, address or placeholder made to be slow', () => {
-    const long = (part: string) => part.repeat(Math.floor(1_900_000 / part.length));
-    const nested = 'abcdef01'.repeat(100_000);
-    const started = Date.now();
-    for (const text of [long('/api/media'), long('https://'), long('{{custom:a}} '), long('{{'), nested, long('12345678-'), long(' app.example.test/api/media/object?key=1')]) load(file({ text }));
-    for (const url of [`https://x.example/?${long('token')}`, `https://x.example/${long('a-')}`, `https://${long('{{a}}')}`]) { load(file({ media_url: url }, 'send_media')); load(file({ url }, 'api_request')); }
-    expect(Date.now() - started).toBeLessThan(15_000);
-    expect(load(file({ text: nested })).nodes[0].config.text).toBe('');
-    expect(load(file({ text: long('{{custom:a}} ') })).missing).toHaveLength(1000);
-    expect(taken({ text: 'see app.example.test/api/media/object?key=1' }, 'send_message').config).toEqual({ text: 'see ' });
+  describe('stays fast at its full size, whatever it was made of', () => {
+    const { bytes, flows, links } = FLOW_FILE_LIMITS, room = bytes - 2000;
+    const long = (part: string, n = room) => part.repeat(Math.ceil(n / part.length)).slice(0, n);
+    const times = <T,>(value: T, n = Math.floor(room / (JSON.stringify(value).length + 1))) => Array<T>(n).fill(value);
+    const steps = (type: string, settings: object) => { const one = file({}).flows[0], list = times({ key: 'a000000', type, settings }, 200 * flows).slice(0, Math.floor(0.98 * room / (JSON.stringify(settings).length + type.length + 38))).map((step, i) => ({ ...step, key: `a${i}` }));
+      return { ...file({}), flows: Array.from({ length: Math.ceil(list.length / 200) }, (_, i) => ({ ...one, steps: list.slice(i * 200, i * 200 + 200) })) }; };
+    /** Longest address the check reads, so as many as fit. */
+    const address = (start: string, part: string) => start + long(part, 2048 - start.length);
+    const ADDRESSES = { 'question marks and names': `https://x.example/${'?'.repeat(1000)}${long('token', 1000)}`, names: address('https://x.example/', '?token'), 'empty names': address('https://x.example/?', '=&'), 'coded names': address('https://x.example/', '?%41='), 'capital letters': address('https://x.example/?', 'aB'),
+      dots: address('https://', 'a.'), 'at signs': address('https://', 'a@'), 'almost ids': address('https://x.example/', 'abcdef0-'), parts: address('https://x.example/', '/a'), 'way up': address('https://x.example/', '../'), placeholders: address('https://', '{{vars.a}}'), 'open placeholders': address('https://', '{{vars.'), spaces: `https://x.example/{{${' '.repeat(2000)}a`, media: address('https://x.example/', '/api/media') };
+    const TEXTS = { media: long('/api/media'), 'own files': long('/api/a '), 'own pages': long(' app.example.test'), 'own addresses': long(' app.example.test/api/media/object?key=1'), 'https only': 'https://'.repeat(links), 'as many addresses as may be': long('https://%C3%BC.x ', 16 * links) + long(' app.example.test', room - 16 * links),
+      'names without a match': long('{{custom:a}} '), 'names in names': long('{{cus{{custom:a}}tom:b}} '), 'long names': long(`{{custom:${'a'.repeat(1990)}`), 'open braces': long('{{'), 'open field ids': long('{{custom.abcdef01'), 'workspace fields': long('{{workspace.a}} '), 'open workspace field': `{{${' '.repeat(room - 2)}`,
+      ids: long(`${SECRET} `), 'ids in ids': long(`${SECRET.slice(0, 20)}${SECRET}${SECRET.slice(20)} `), hex: long('abcdef01'), 'hex and dashes': long('12345678-'), 'phone digits': long('1          '), 'e-mail signs': long('a@b.'), spaces: ' '.repeat(room) };
+    const FILES: [string, () => object][] = [
+      ...Object.entries(ADDRESSES).flatMap(([name, url]): [string, () => object][] => [[`addresses: ${name}`, () => file({ link_buttons: times({ title: 't', url }) }, 'send_buttons')], [`API addresses: ${name}`, () => steps('api_request', { url })]]),
+      ...Object.entries(TEXTS).flatMap(([name, text]): [string, () => object][] => [[`one text: ${name}`, () => file({ text })], [`short texts: ${name}`, () => file({ alt_texts: times(text.slice(0, 200)).slice(0, name === 'https only' || name.startsWith('as many') ? links / 25 : undefined) })],
+        [`condition: ${name}`, () => file({ subject: 'contact_field', subject_key: 'email', operator: 'contains', value: text }, 'condition')]]),
+      ['things to look up', () => file({ actions: times({ type: 'add_tag', tag_id: { ref: 'tag', name: 'n0000' } }) }, 'actions')], ['API steps', () => steps('api_request', { url: 'https://x.example/{{vars.a}}/ab/v1', headers: [{ key: 'a' }] })],
+    ];
+    // Loading walks a file twice, the second time inside the transaction. A loaded computer needs up to 0.5 s; the bound only has to catch a pattern that grows with the square.
+    it.each(FILES)('%s', (_, make) => {
+      const made = JSON.stringify(make());
+      expect(Buffer.byteLength(made)).toBeLessThanOrEqual(bytes);
+      const parsed = JSON.parse(made), started = performance.now();
+      checkJson(parsed);
+      for (let i = 0; i < 2; i++) readFlowFile(parsed, () => ({ reason: 'no_match' }));
+      expect(performance.now() - started).toBeLessThan(2000);
+    });
+
+    it('refuses more values or addresses than that', () => {
+      for (const settings of [{ alt_texts: times('') }, { alt_texts: Array(FLOW_FILE_LIMITS.values).fill(1) }, { text: 'https://a '.repeat(links + 1) }, { x: Array(links + 1).fill('https://a') }]) expect(codeOf(() => load(file(settings)))).toBe('file_too_large');
+      expect(codeOf(() => flowFileText({ format: 'f', version: 1, flows: [{ text: '://'.repeat(links + 1) }] }, ['One']))).toBe('file_too_large');
+    });
+
+    it('and is still cleaned', () => {
+      expect(load(file({ text: 'abcdef01'.repeat(100_000) })).nodes[0].config.text).toBe('');
+      expect(load(file({ text: long('{{custom:a}} ') })).missing).toHaveLength(1000);
+      expect(taken({ text: 'see app.example.test/api/media/object?key=1' }, 'send_message').config).toEqual({ text: 'see ' });
+    });
   });
 
   it('very deep JSON, reserved names and control characters', () => {

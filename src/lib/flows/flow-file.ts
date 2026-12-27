@@ -90,32 +90,34 @@ const cut = (value: string, max: number) => plain(value.slice(0, max));
 const plain = (value: string) => (badCharacters(value) ? value.replace(new RegExp(CONTROL, 'g'), '').replace(new RegExp(LONE_SURROGATE, 'g'), '') : value);
 
 const hostOf = (address: string | undefined) => { try { return address ? new URL(address).host : ''; } catch { return ''; } };
-/** The app's address and its short one for links: every page there is this workspace's or this app's (a booking page, an invitation, a file). */
-const ownHosts = () => [process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL, process.env.CHAT_LINK_BASE_URL].map(hostOf).filter(Boolean);
+let known: { env: string; app: string[]; store: string; inText: RegExp } | undefined;
+/** `app`: the app's address and its short one for links: every page there is this workspace's or this app's (a booking page, an invitation, a file).
+ *  `inText`: those hosts in a text, also without https://. `store`: our storage. Kept, because a big file asks a million times. */
+function ourHosts() {
+  const from = [process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL, process.env.CHAT_LINK_BASE_URL, process.env.S3_ENDPOINT], env = from.join('\n');
+  if (known?.env === env) return known;
+  const app = from.slice(0, 2).map(hostOf).filter(Boolean), any = app.map((host) => host.replace(/[^\w]/g, '\\$&')).join('|') || '(?!)';
+  return known = { env, app, store: hostOf(from[2]), inText: new RegExp(`(?<![\\w.@-])(?:${any})(?![\\w-]|\\.\\w)(?:[:/?#][^\\s"'<>]*)?`, 'gi') };
+}
+/** An address whose host needs no reading by `URL`: a million of those take seconds. */
+const PLAIN_ADDRESS = /^https?:\/\/((?:[a-z\d-]+\.)+[a-z-]+)((?:[/?#][^]*)?)$/i;
 /** What an address of a file, page or route of this app or its storage leaves out; null for any other. */
 function ownAddress(value: string): LeftOutKind | null {
-  if (/\/api\/media\//i.test(value)) return 'file';
+  if (/^\/api\/|\/api\/media\//i.test(value)) return 'file';
   try {
-    const url = new URL(value.replaceAll('\\', '/'), appOrigin()), host = url.host.replace(/\.(?=:|$)/, '');
-    if (ownHosts().includes(host)) return /^\/api(\/|$)/i.test(url.pathname) ? 'file' : 'address';
-    const store = hostOf(process.env.S3_ENDPOINT);
+    const easy = PLAIN_ADDRESS.exec(value), url = easy ? { host: easy[1].toLowerCase(), pathname: easy[2] } : new URL(value.replaceAll('\\', '/'), appOrigin()), host = url.host.replace(/\.(?=:|$)/, '');
+    const { app, store } = ourHosts();
+    if (app.includes(host)) return /^\/api(\/|$)/i.test(url.pathname) ? 'file' : 'address';
     return store && (host === store || host.endsWith(`.${store}`)) ? 'file' : null;
   } catch { return null; }
 }
 
 const ADDRESS_IN_TEXT = /https?:\/\/[^\s"'<>]+|\/api\/media\/[^\s"'<>]*|(?<![\w./:-])\/api\/[^\s"'<>]+/gi;
-let bare = { hosts: '', find: /(?!)/g };
-/** Our own hosts in a text, also without https://. */
-function ownHostInText(): RegExp {
-  const hosts = ownHosts().map((host) => host.replace(/[^\w]/g, '\\$&')).join('|') || '(?!)';
-  if (bare.hosts !== hosts) bare = { hosts, find: new RegExp(`(?<![\\w.@-])(?:${hosts})(?![\\w-]|\\.\\w)(?:[:/?#][^\\s"'<>]*)?`, 'gi') };
-  return bare.find;
-}
 /** A text without our ids and own addresses, and what was taken out. */
 function scrub(value: string): { text: string; lost: LeftOutKind | null } {
   let lost: LeftOutKind | null = null;
   const own = (address: string) => { const kind = ownAddress(address); if (kind) lost ??= kind; return kind ? '' : address; };
-  let text = plain(value).replace(ADDRESS_IN_TEXT, own).replace(ownHostInText(), (address) => own(`https://${address}`) && address);
+  let text = plain(value).replace(ADDRESS_IN_TEXT, own).replace(ourHosts().inText, (address) => own(`https://${address}`) && address);
   // What is left on both sides of an id may be one too; a text made of nothing else is dropped.
   for (let round = 0; hasId(text); round++) { lost ??= 'id'; text = round < 5 ? text.replace(ID, '') : ''; }
   return { text, lost };
@@ -123,8 +125,20 @@ function scrub(value: string): { text: string; lost: LeftOutKind | null } {
 
 /** Longer than any address a browser takes; also keeps the checks below fast. */
 const MAX_ADDRESS = 2048;
-/** An address that carries its own key. */
-const KEY_IN_QUERY = /[?&#;](?:[^=&#;]*(?:token|signature|secret|passw|credential|api[-_]?key)[^=&#;]*|sig|key|auth)=/i;
+/** Names of a value that opens something for whoever has it. SECRET_NAME: anywhere in the name; SECRET_WORD: one of its words; SECRET_WHOLE: the whole
+ *  name, because `country_code` and `coupon_code` are none. */
+const SECRET_NAME = /token|signature|secret|passw|passphrase|credential|(?:api|access|auth|app|private|shared|account|client|license|subscription|master)key|(?:auth|access|login|invite|verification|activation|reset)code/;
+const SECRET_WORD = new Set(['key', 'auth', 'oauth', 'authorization', 'sig', 'hmac', 'jwt', 'pwd', 'pass', 'otp', 'bearer', 'creds']);
+const SECRET_WHOLE = new Set(['code', 'sign', 'pin', 'session', 'sessionid', 'sid', 'ticket']);
+/** Whether an address carries its own key. Cut into its parts first: one pattern over the whole address takes minutes for a file made to be slow. */
+const hasKey = (address: string) => address.split(/[?&#;]/).slice(1).some((part) => {
+  const end = part.indexOf('=');
+  if (end < 1) return false;
+  let name = part.slice(0, end);
+  if (name.includes('%')) try { name = decodeURIComponent(name); } catch { /* as it is */ }
+  const words = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean), all = words.join('');
+  return SECRET_NAME.test(all) || SECRET_WHOLE.has(all) || words.some((word) => SECRET_WORD.has(word));
+});
 /** A public https address as it is (also one that begins with a placeholder), or why it is left out. */
 function cleanUrl(value: string): { text: string; lost: LeftOutKind | null } {
   const text = plain(value).trim();
@@ -133,7 +147,7 @@ function cleanUrl(value: string): { text: string; lost: LeftOutKind | null } {
   const ours = ownAddress(text);
   if (ours) return { text: '', lost: ours };
   const start = /^\{\{[^{}]*\}\}/.test(text) || /^https:\/\/[^/?#@\\\s]+([/?#]|$)/i.test(text);
-  return start && !hasId(text) && !KEY_IN_QUERY.test(text) ? { text, lost: null } : { text: '', lost: 'address' };
+  return start && !hasId(text) && !hasKey(text) ? { text, lost: null } : { text: '', lost: 'address' };
 }
 
 /** What an API step replaces when it runs (api-request.ts); anything else in braces is no placeholder. */
@@ -208,6 +222,7 @@ const emptyOf = (spec: Spec): unknown => {
 const kindIn = (spec: Spec): LeftOutKind | RefKind => (spec.k === 'omit' || spec.k === 'ref' ? spec.kind : spec.k === 'list' ? kindIn(spec.of) : spec.k === 'url' ? 'address' : 'value');
 
 function walkText(value: string, path: string, w: Walk): unknown {
+  if (!value) return '';
   let lost: LeftOutKind | null = null, text = value;
   if (!w.load) text = value.replace(CUSTOM_BY_ID, (_, id: string, fallback?: string) => {
     const name = w.nameOf('field', id);
@@ -460,6 +475,7 @@ export function buildFlowFile(flows: readonly FileFlowSource[], nameOf: Walk['na
 export function flowFileText(file: FlowFile, names: readonly string[]): string {
   const at = file.flows.findIndex((flow) => hasId(JSON.stringify(flow)));
   if (at >= 0) throw new FlowFileError('cannot_be_saved', { flow: names[at] });
+  checkJson(file);
   return JSON.stringify(file);
 }
 
@@ -500,10 +516,13 @@ const audit = (tx: TenantTransaction, caller: AccountContext, action: string, id
 
 // ------------------------------------------------------------ loading
 
-/** Refuses a file that is nested too deep or has reserved names or characters no text needs. No recursion, so depth cannot hurt. */
+/** Refuses a file that is nested too deep, has too many values or addresses, or has reserved names or characters no text needs. No recursion, so depth cannot hurt. */
 export function checkJson(root: unknown): void {
   const open: { value: unknown; depth: number }[] = [{ value: root, depth: 0 }];
-  while (open.length) {
+  for (let seen = 0, links = 0; open.length; seen++) {
+    const next = open.at(-1)!.value;
+    if (typeof next === 'string') for (let at = next.indexOf('://'); at >= 0; at = next.indexOf('://', at + 1)) links++;
+    if (seen + open.length > FLOW_FILE_LIMITS.values || links > FLOW_FILE_LIMITS.links) throw new FlowFileError('file_too_large', { max_bytes: FLOW_FILE_LIMITS.bytes });
     const { value, depth } = open.pop()!;
     if (typeof value === 'string' ? badCharacters(value) : depth > FLOW_FILE_LIMITS.depth) throw new FlowFileError('invalid_file');
     if (Array.isArray(value)) for (const item of value) open.push({ value: item, depth: depth + 1 });
@@ -630,11 +649,12 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
     if (same) throw new FlowFileError('already_loaded', { retry_after_seconds: same.wait });
 
     const ids = checked.map(() => `${prefix}${randomUUID().slice(14)}`);
-    const rows = await readNames(tx, caller, wanted, 'name');
+    const rows = new Map<string, NameRow[]>();
+    for (const row of await readNames(tx, caller, wanted, 'name')) rows.set(`${row.kind}:${row.name}`, [...(rows.get(`${row.kind}:${row.name}`) ?? []), row]);
     const find: Walk['find'] = (kind, name, parent, outside) => {
       // Flows that start each other stay together; one that was not in the file is not taken for another with its name.
       const inFile = kind === 'flow' && !outside ? checked.flatMap((flow, i) => ((file as FlowFile).flows[i].name === name && flow.name ? [ids[i]] : [])) : [];
-      const found = inFile.length ? inFile : rows.filter((row) => row.kind === kind && row.name === name && (parent === undefined || row.parent === parent)).map((row) => row.id);
+      const found = inFile.length ? inFile : (rows.get(`${kind}:${name}`) ?? []).filter((row) => (parent === undefined || row.parent === parent)).map((row) => row.id);
       return found.length === 1 ? { id: found[0] } : { reason: found.length ? 'several_matches' : 'no_match' };
     };
     const flows = readFlowFile(file, find);

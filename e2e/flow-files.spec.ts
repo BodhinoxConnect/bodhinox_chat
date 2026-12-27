@@ -131,8 +131,8 @@ test('two flows go into a file, come back as drafts, and go live only when every
     const input = loading.locator('input[type=file]');
     await input.setInputFiles({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
     await expect(loading.getByRole('alert')).toContainText('This is not a file of saved flows.');
-    await input.setInputFiles({ name: 'big.json', mimeType: 'application/json', buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 32) });
-    await expect(loading.getByRole('alert')).toContainText('At most 2 MB is possible.');
+    await input.setInputFiles({ name: 'big.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1, 32) });
+    await expect(loading.getByRole('alert')).toContainText('At most 1 MB is possible.');
     await expect(loading.getByRole('button', { name: 'Load as drafts' })).toHaveAttribute('aria-disabled', 'true');
     await shot(page, 'load-refused');
     await input.setInputFiles(file);

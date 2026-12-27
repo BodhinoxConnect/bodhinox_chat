@@ -15,7 +15,7 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { proxy } from '@/proxy';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
-import { exportFlows, importFlows, type ImportedFlow } from './flow-file';
+import { exportFlows, FLOW_FILE_LIMITS, importFlows, type ImportedFlow } from './flow-file';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -160,9 +160,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     const long = await flow(t.a, 'F6 long', Array.from({ length: 201 }, (_, i): Step => [`k${i}`, 'end', {}]));
     expect(await save([long])).toMatchObject({ status: 400, body: { code: 'too_many_steps', flow: 'F6 long', max: 200 } });
     const huge = await flow(t.a, 'F6 huge', [['say', 'send_message', { text: 'é'.repeat(1_100_000) }]]);
-    expect(await save([huge])).toMatchObject({ status: 413, body: { code: 'file_too_large', max_bytes: 2 * 1024 * 1024 } });
+    expect(await save([huge])).toMatchObject({ status: 413, body: { code: 'file_too_large', max_bytes: FLOW_FILE_LIMITS.bytes } });
 
-    expect(await load(simple('F6 big', { text: 'x'.repeat(2 * 1024 * 1024) }))).toMatchObject({ status: 413, body: { code: 'file_too_large' } });
+    expect(await load(simple('F6 big', { text: 'x'.repeat(FLOW_FILE_LIMITS.bytes) }))).toMatchObject({ status: 413, body: { code: 'file_too_large' } });
     const raw = async (body: string) => { const request = await signedRequest(t.b.users.agent, 'POST', '/api/flows/import', {}); return answer(await callRoute(postImport, new Request(request.url, { method: 'POST', headers: request.headers, body }))); };
     expect(await raw('{"format":')).toMatchObject({ status: 400, body: { code: 'invalid_file' } });
     expect(await raw(`${'['.repeat(900_000)}${']'.repeat(900_000)}`)).toMatchObject({ status: 400, body: { code: 'invalid_file' } });

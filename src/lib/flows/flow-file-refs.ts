@@ -9,7 +9,8 @@ import type { CanvasNote, FallbackMessage, FlowAction, FlowActionType, FlowFallb
 // Here and not in flow-file.ts, which runs on the server only: the screens check a file before it is sent.
 export const FLOW_FILE_FORMAT = 'bodhinox-flows';
 export const FLOW_FILE_VERSION = 1;
-export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60, missing: 1000 } as const;
+/** `bytes`, `values` (every text, number, list and object) and `links` keep loading well under a second for a file made to be slow (flow-file.test.ts). */
+export const FLOW_FILE_LIMITS = { bytes: 1024 * 1024, values: 100_000, links: 5_000, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60, missing: 1000 } as const;
 
 /** Things of a workspace that a file names by kind and name. */
 export const REF_KINDS = ['tag', 'field', 'segment', 'workspace_field', 'sequence', 'template', 'sms_template', 'form', 'service', 'location',
