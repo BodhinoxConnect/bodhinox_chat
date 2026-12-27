@@ -27,7 +27,9 @@
 //      click-to-Direct ad) is kept with its message (the flow engine starts
 //      ig_ref and ad_click flows from it) and its ref is saved on the
 //      contact's Instagram identity (last_ref); a referral that arrives alone,
-//      with no message, only updates an identity that already exists;
+//      with no message, only updates an identity that already exists. A06: with
+//      INSTAGRAM_REF_RETURNING_ENABLED one from a ref link also queues the start
+//      of the link's flow (flows/ref-start.ts); it stores no message;
 //   3d. v2.4-a: "Run on recent comments" (comment-catchup.ts) records an older comment through the same
 //      recordComment (recordCatchupComment): the same unique row, sender lock, repeat rule, blocked check and
 //      igpr job, offered to the one automation the admin chose only (no legacy rule, no auto-hide). The row
@@ -57,12 +59,13 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramRefReturningEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
+import { queueRefStart } from '@/lib/flows/ref-start';
 import { liveCommentMatches } from '@/lib/flows/triggers';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
@@ -145,6 +148,13 @@ function eventDate(value: unknown, now: Date): Date {
   // Meta sends milliseconds; anything implausible (or in the future) is "now".
   if (!Number.isFinite(ms) || ms < 1_000_000_000_000 || ms > now.getTime() + 60_000) return now;
   return new Date(ms);
+}
+
+/** The time Meta gives a tap on a ref link, or null when it is missing, no time or ahead of ours: unlike eventDate it never counts as now. */
+function tapTime(value: unknown, now: Date): Date | null {
+  const at = eventDate(value, now);
+  // The very `now` it was given back means: no usable time.
+  return at !== now && at <= now ? at : null;
 }
 
 const ATTACHMENT_TYPES: Record<string, IgContentType> = {
@@ -477,7 +487,7 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     if (event.kind === 'unsupported') unsupported++;
     else if (event.kind === 'message') await storeCustomerMessage(owner, state.auditUserId, event);
     else if (event.kind === 'echo') await storeEcho(owner, event);
-    else if (event.kind === 'referral') await storeReferralOnly(owner, event);
+    else if (event.kind === 'referral') await storeReferralOnly(owner, event, tapTime(obj(raw)?.timestamp, now));
     else if (event.kind === 'unsend') {
       if (instagramMessageUnsendEnabled()) await applyCustomerUnsend({ ...owner, igsid: event.igsid, mid: event.mid, at: event.createdAt });
       else unsupported++;
@@ -577,13 +587,15 @@ async function saveLastRef(tx: TenantTransaction, owner: Owner, igsid: string, r
       AND (last_ref_at IS NULL OR last_ref_at <= ${at})`;
 }
 
-/** A referral with no message: only an identity that already exists is updated; nothing is created or started. */
-async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kind: 'referral' }>): Promise<void> {
+/** A referral with no message: only an identity that already exists is updated, and nothing is created. A06: `tappedAt` (tapTime) lets it queue a start. */
+async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kind: 'referral' }>, tappedAt: Date | null): Promise<void> {
   const ref = refOf(event.referral);
-  if (!ref) return;
+  const start = instagramRefReturningEnabled() ? tappedAt : null;
+  if (!ref && !start) return;
   await tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, event.igsid);
-    await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
+    if (ref) await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
+    if (start) await queueRefStart(tx, { ...owner, igsid: event.igsid }, event.referral, start);
   });
 }
 

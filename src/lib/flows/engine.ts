@@ -138,7 +138,7 @@ export async function advanceFromNodeKey(
     // past the window ends here with window_closed instead of failing a send.
     if (channel === "instagram" && needsMessagingWindow(node.node_type) && run.conversation_id) {
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
-        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!, new Date(), run.id), getWorkerPrisma());
       if (!open) {
         const failure = await takeSendFailurePath(db, run, node, "window_closed");
         if (failure) {

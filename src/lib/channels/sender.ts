@@ -19,7 +19,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { instagramConfig, missingScopes } from '@/lib/instagram/config';
+import { instagramConfig, instagramRefReturningEnabled, missingScopes } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import {
   buttonTemplateFits,
@@ -43,6 +43,7 @@ import {
   onConnection,
 } from '@/lib/instagram/graph';
 import type { InstagramConnectionKind } from '@/types';
+import { refTapTime } from '@/lib/instagram/ref-links';
 import { instagramWindow, type InstagramSender } from '@/lib/instagram/window';
 import type { ChannelCapability } from './capabilities';
 
@@ -69,7 +70,7 @@ export interface InstagramTarget {
   /** How the account was connected: picks the Graph host (graph.ts onConnection). Absent: Instagram Login. */
   connectionKind?: InstagramConnectionKind;
   scopes: string[];
-  /** The customer's last message; echoes are 'agent' and never count. */
+  /** The customer's last message (echoes are 'agent' and never count), or a later tap that started the sending flow run (runOpenedAt). */
   lastCustomerAt: Date | null;
   /** The customer's latest message from a click-to-Direct ad (referral source ADS), or null. Used only with INSTAGRAM_CTD_WINDOW_ENABLED. */
   adReferralAt: Date | null;
@@ -98,15 +99,40 @@ interface TargetRow {
   ad_referral_at: Date | null;
 }
 
+/** More links between runs than a chain of flows can have (MAX_CONNECT_HOPS, START_FLOW_MAX_CHAIN). */
+const MAX_RUN_LINKS = 10;
+const EARLIER_RUN = /^(?:connect|start-flow):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::|$)/;
+
 /**
- * The Instagram send target of a conversation. Refuses: not found (not_found),
+ * What the 24 hours of a flow run count from: `lastCustomerAt`, or the later tap on a ref link that started this run, or the run
+ * it goes on from (A06 100). Meta: such a tap by somebody who has a chat resets the 24-hour window, with a notice and no message.
+ * Only the run's own sends ask this. Everybody else counts messages only: staff, campaigns, sequences, rules, AI, reminders. The
+ * time comes from the run's start event, which nothing but the engine writes, never from a variable a flow can set.
+ */
+export async function runOpenedAt(tx: TenantTransaction, accountId: string, conversationId: string, runId: string | undefined, lastCustomerAt: Date | null): Promise<Date | null> {
+  if (!runId || !instagramRefReturningEnabled()) return lastCustomerAt;
+  let id: string | undefined = runId;
+  for (let i = 0; id && i <= MAX_RUN_LINKS; i++) {
+    const [started]: { start_id: string | null }[] = await tx.$queryRaw<{ start_id: string | null }[]>(Prisma.sql`
+      SELECT e.payload->>'meta_message_id' AS start_id FROM flow_runs r
+      JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id AND e.event_type='started'
+      WHERE r.account_id=${accountId}::uuid AND r.id=${id}::uuid AND r.conversation_id=${conversationId}::uuid LIMIT 1`);
+    const tap = refTapTime(started?.start_id);
+    if (tap) return lastCustomerAt && lastCustomerAt > tap ? lastCustomerAt : tap;
+    id = EARLIER_RUN.exec(started?.start_id ?? '')?.[1];
+  }
+  return lastCustomerAt;
+}
+
+/**
+ * The Instagram send target of a conversation. `runId`: the flow run that sends (runOpenedAt). Refuses: not found (not_found),
  * not an Instagram conversation (channel_not_supported), a blocked contact
  * (contact_blocked), a disconnected account (instagram_account_disconnected), a
  * token Meta rejected (instagram_token_invalid), or a grant without the DM
  * scopes (instagram_permission_missing). `tx` must be a worker tenant
  * transaction of `accountId`.
  */
-export async function loadInstagramTarget(tx: TenantTransaction, accountId: string, conversationId: string): Promise<InstagramTarget> {
+export async function loadInstagramTarget(tx: TenantTransaction, accountId: string, conversationId: string, runId?: string): Promise<InstagramTarget> {
   if (!UUID.test(accountId) || !UUID.test(conversationId)) throw new InstagramError('not_found');
   const [row] = await tx.$queryRaw<TargetRow[]>(Prisma.sql`
     SELECT c.channel, c.contact_id::text AS contact_id, c.instagram_account_id::text AS instagram_account_id,
@@ -143,7 +169,7 @@ export async function loadInstagramTarget(tx: TenantTransaction, accountId: stri
     accessTokenEnc: row.access_token_enc,
     connectionKind: connectionKindOf(row.connection_kind),
     scopes,
-    lastCustomerAt: row.last_customer_at ? new Date(row.last_customer_at) : null,
+    lastCustomerAt: await runOpenedAt(tx, accountId, conversationId, runId, row.last_customer_at ? new Date(row.last_customer_at) : null),
     adReferralAt: row.ad_referral_at ? new Date(row.ad_referral_at) : null,
   };
 }
@@ -271,17 +297,17 @@ export async function sendInstagramButtonTemplate(target: InstagramTarget, text:
  * Whether an automated message may go to this Instagram conversation now: the
  * customer wrote (or tapped a reply or postback) within 24 hours. Flows check it
  * before every customer-facing step, so a run that resumes past the window ends
- * with `window_closed` instead of failing a send. `tx` must be a tenant
- * transaction of `accountId`.
+ * with `window_closed` instead of failing a send. `runId`: that run (runOpenedAt).
+ * `tx` must be a tenant transaction of `accountId`.
  */
 export async function instagramAutomatedWindowOpen(tx: TenantTransaction, accountId: string, conversationId: string,
-  now: Date = new Date()): Promise<boolean> {
+  now: Date = new Date(), runId?: string): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>(Prisma.sql`
     SELECT max(m.created_at) AS last_customer_at,
       max(m.created_at) FILTER (WHERE upper(m.interactive_payload #>> '{ig,referral,source}')='ADS') AS ad_referral_at
     FROM messages m
     WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND m.sender_type='customer'`);
-  const last = row?.last_customer_at ? new Date(row.last_customer_at) : null;
+  const last = await runOpenedAt(tx, accountId, conversationId, runId, row?.last_customer_at ? new Date(row.last_customer_at) : null);
   const ad = row?.ad_referral_at ? new Date(row.ad_referral_at) : null;
   return instagramWindow({ lastCustomerAt: last, sender: 'automated', humanAgentEnabled: false, adReferralAt: ad,
     ctdEnabled: instagramConfig()?.ctdWindowEnabled === true, now }).allowed;

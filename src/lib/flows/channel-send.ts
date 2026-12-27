@@ -106,6 +106,8 @@ export interface FlowSendResult {
 interface RunRef {
   account_id: string;
   conversation_id: string | null;
+  /** The flow run that sends; absent for the other callers (rules, away and stop replies). */
+  id?: string;
 }
 
 const channelCache = new WeakMap<object, Promise<ConversationChannel>>();
@@ -169,7 +171,7 @@ export async function flowSend(run: RunRef, key: string, send: FlowSend): Promis
     }
     return dispatchOnce(run.account_id, key, () => whatsappSend(send));
   }
-  return instagramFlowSend(key, send);
+  return instagramFlowSend(key, send, run.id);
 }
 
 const WEBCHAT_BUTTONS_MAX = 4;
@@ -363,13 +365,13 @@ export async function persist(accountId: string, conversationId: string, sent: S
   }, getWorkerPrisma());
 }
 
-async function instagramFlowSend(key: string, send: FlowSend): Promise<FlowSendResult> {
+async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
   const { accountId, conversationId } = send.args;
   await assertBotRepliesEnabled(accountId, conversationId);
   const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
   // Worker role: the app role cannot read the token.
   const target = await withTenant({ accountId, role: 'owner' },
-    (tx) => loadInstagramTarget(tx, accountId, conversationId), getWorkerPrisma());
+    (tx) => loadInstagramTarget(tx, accountId, conversationId, runId), getWorkerPrisma());
   const prepared = await prepare(target, send, ctx);
 
   const result = await dispatchOnce(accountId, key, async (): Promise<FlowSendResult> => {
