@@ -67,6 +67,7 @@ describe('areaOfPath', () => {
     expect(areaOfPath('/api/whatsapp/numbers/abc/calling/hours')).toBe('calls');
     expect(areaOfPath('/api/whatsapp/numbers/abc/profile')).toBe('channels');
     expect(areaOfPath('/api/whatsapp/numbers/abc/username')).toBe('channels');
+    expect(areaOfPath('/api/instagram/accounts/abc/collaboration-invites')).toBe('channels');
     expect(areaOfPath('/api/contacts/abc/payments')).toBe('shop');
     expect(areaOfPath('/api/contacts/abc')).toBe('contacts');
     expect(areaOfPath('/api/account/members/abc')).toBe('own');
