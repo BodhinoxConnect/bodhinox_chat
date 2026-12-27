@@ -124,6 +124,8 @@ class FakeRoom:
         self._joined = asyncio.Event()
         self._gone = asyncio.Event()
         self._why = "left"
+        self._picked_up = asyncio.Event()
+        self.reason: str | None = None
 
     # ---- the test's side ----
 
@@ -131,7 +133,12 @@ class FakeRoom:
         self.caller = caller
         self._joined.set()
 
-    def leave(self) -> None:
+    def pick_up(self) -> None:
+        """The dialled phone is answered."""
+        self._picked_up.set()
+
+    def leave(self, reason: str | None = None) -> None:
+        self.reason = reason
         self._gone.set()
 
     def lose_connection(self) -> None:
@@ -163,6 +170,17 @@ class FakeRoom:
     async def wait_for_caller(self, kind: str) -> Any:
         await self._joined.wait()
         return self.caller
+
+    async def wait_for_phone(self) -> Any:
+        self.journal.append("wait_for_phone")
+        await self._joined.wait()
+        return self.caller
+
+    async def phone_answered(self) -> None:
+        await self._picked_up.wait()
+
+    def why_left(self) -> str | None:
+        return self.reason
 
     async def caller_gone(self) -> str:
         await self._gone.wait()

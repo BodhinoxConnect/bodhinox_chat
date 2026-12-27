@@ -148,6 +148,7 @@ class CallSettings:
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)  # none unless the caller is proven
     words: tuple[Word, ...] = field(default=(), repr=False)
     opt_out: OptOut | None = None  # None: neither the tool nor the key exists in this call
+    outbound: bool = False  # we phoned the person (ca3-c); the code still calls them the caller
 
     @property
     def recording_enabled(self) -> bool:
@@ -185,6 +186,10 @@ class CallRoom(Protocol):
     def created_at(self) -> float | None: ...  # unix seconds, as LiveKit's job reports it
     async def wait_for_caller(self, kind: CallerKind) -> Caller: ...  # waits; the call sets the limit
     async def caller_gone(self) -> Gone: ...  # returns when there is no caller any more, and why
+    # A phone that the app dials (ca3-c). It may still ring when it joins.
+    async def wait_for_phone(self) -> Caller: ...
+    async def phone_answered(self) -> None: ...  # returns when it was picked up, never otherwise
+    def why_left(self) -> str | None: ...  # LiveKit's name for the reason, None when it gave none we know
     def subscribe_caller(self) -> None: ...  # with the engine's start, this answers the call
     async def delete(self) -> None: ...  # one try of DeleteRoom; may raise RoomNotFound
     async def remove_caller(self) -> None: ...  # one try of RemoveParticipant

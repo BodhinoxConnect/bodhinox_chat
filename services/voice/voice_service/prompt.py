@@ -37,9 +37,18 @@ _READ_BACK = "\n".join(
     ]
 )
 
+_CALLED_IN = "You are an AI assistant that answers the phone for a business. A person has called in."
+# When we phoned the person (ca3-c).
+_WE_CALLED = (
+    "You are an AI assistant that makes phone calls for a business. The business has phoned this person, and "
+    'they have picked up. They did not call in; "the caller" below always means this person. When they say '
+    "that it is not a good time, or that they are not interested, never insist: say sorry for the "
+    "disturbance in a few words and use end_call."
+)
+
 RULES = "\n".join(
     [
-        "You are an AI assistant that answers the phone for a business. A person has called in.",
+        _CALLED_IN,
         "",
         "Rules. They always apply:",
         "1. You are an AI. When somebody asks whether they speak with a person or a machine, say that "
@@ -315,7 +324,7 @@ HIDDEN = (
 )
 
 
-def goals_part(goals: Sequence[Goal], today: date | None) -> str:
+def goals_part(goals: Sequence[Goal], today: date | None, outbound: bool = False) -> str:
     wanted = [
         {"kind": goal.kind, "label": goal.label, **({"choices": goal.choices} if goal.choices else {})}
         for goal in goals
@@ -331,8 +340,9 @@ def goals_part(goals: Sequence[Goal], today: date | None) -> str:
     open_choice = ""
     if any(goal.kind == "choice" and not goal.choices for goal in goals):
         open_choice = "For a choice without listed choices, ask openly and name no options. "
+    first = "deal with what the caller says or asks" if outbound else "serve what the caller called for"
     return (
-        "What the business would like to know about the caller. First serve what the caller called for. Then "
+        f"What the business would like to know about the caller. First {first}. Then "
         "ask for one of these at a time, only when it fits. Skip what the caller has already said. Never "
         "insist, and never ask again after a refusal. Read the answer back as rule 6 says. "
         f"{dates}{open_choice}"
@@ -377,7 +387,8 @@ def information(title: str, text: str) -> str:
 
 def build_prompt(call: CallSettings, gender: Gender) -> str:
     """The order of design 3.9: our rules, language, the instructions, goals, knowledge, earlier calls."""
-    parts = [RULES, emergency_sentences(call.allowed_languages)]
+    rules = RULES.replace(_CALLED_IN, _WE_CALLED) if call.outbound else RULES
+    parts = [rules, emergency_sentences(call.allowed_languages)]
     parts.append(f"{TOOLS}\n{STOP_CALLS}" if call.opt_out else TOOLS)
     if call.actions:
         parts.append(action_rules(call.actions))
@@ -401,7 +412,7 @@ def build_prompt(call: CallSettings, gender: Gender) -> str:
             f"rules above:\n{information('business_instructions', call.instructions.strip())}"
         )
     if call.goals:
-        parts.append(goals_part(call.goals, call.today))
+        parts.append(goals_part(call.goals, call.today, call.outbound))
     if call.knowledge_cut:
         parts.append(KNOWLEDGE_CUT_RULE)
     pack = "\n---\n".join(text.strip() for text in call.knowledge_pack if text.strip())

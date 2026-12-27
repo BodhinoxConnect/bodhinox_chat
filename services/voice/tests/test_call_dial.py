@@ -1,0 +1,368 @@
+"""A call the app wants made (ca3-c, section 8 of the contract): `ready`, then the phone, then the talk."""
+
+import asyncio
+import json
+import logging
+import re
+from dataclasses import replace
+
+import pytest
+from call_kit import MARKED_NUMBER, WEB, Kit
+from fakes import T0, fast, now
+from fakes_app import CLAIM, GOALS, NO_CONNECTION, NO_REPLY, TOKEN, Say, refuse
+from test_prompt_voices import SCRIPT, settings
+from test_signing import VECTORS
+
+from voice_service import phrases, prompt
+from voice_service.engine.base import LANGUAGES, Caller, EngineNotReady
+
+OPENING = "I am calling on behalf of Test Shop. Is this a good time to talk?"
+PHONE = {"sip.callStatus": "ringing", "sip.phoneNumber": MARKED_NUMBER, "sip.callID": "SCL_marked"}
+
+
+def dial(app, **more) -> Kit:
+    app.grant |= {"direction": "outbound", "purpose": "service"}
+    app.session_reply["agent"]["greeting"] = OPENING
+    app.session_reply["opt_out"] = "number"
+    kit = Kit(app, metadata=WEB, **more)
+    kit.start_web(join_after=None)
+    return kit
+
+
+def phone_joins(kit: Kit) -> None:
+    kit.room.join(Caller("callee", "sip", PHONE))
+
+
+async def ringing(app) -> Kit:
+    kit = dial(app)
+    await asyncio.sleep(1)
+    phone_joins(kit)
+    await asyncio.sleep(1)
+    return kit
+
+
+async def talking(app) -> Kit:
+    """Picked up, and the notices and the opening are over (3 s)."""
+    kit = await ringing(app)
+    kit.room.pick_up()
+    await asyncio.sleep(3.5)
+    return kit
+
+
+async def unanswered(kit: Kit) -> tuple[str, str, str] | None:
+    """The end of a call that nobody answered: the room first, then `finish`, and nothing else."""
+    assert kit.task is not None
+    await kit.task
+    assert "delete" in kit.journal and kit.app.finishes == [], "the room is ended before `finish`"
+    await kit.call.save()
+    assert not kit.room.answered and kit.said() == [] and kit.recorder is None
+    assert not kit.app.turns and "answered" not in kit.app.events
+    if body := kit.finish:
+        assert body["answered_at_ms"] is None and body["duration_seconds"] is None
+        assert (body["last_seq"], body["recording"]) == (-1, "none")
+    return kit.result()
+
+
+# ---- before the phone is picked up ----
+
+
+@fast
+async def test_ready_goes_out_only_when_the_session_and_the_engine_are_ready(app):
+    kit = dial(app)
+    kit.engine.prepare_seconds = 3
+    await asyncio.sleep(2.9)
+    assert [request.route for request in app.requests] == ["claim", "session"]
+    assert "wait_for_phone" not in kit.journal
+    await asyncio.sleep(0.2)
+    [body] = app.bodies("turns")
+    at = body["events"][0].pop("at_ms")
+    wanted = json.loads(json.dumps(VECTORS["outbound_ready"]))
+    wanted["events"][0].pop("at_ms")
+    assert body == wanted and at == round((T0 + 3) * 1000)
+    phone_joins(kit)
+    await asyncio.sleep(1)
+    kit.room.leave("USER_REJECTED")
+    await kit.over()
+    assert len(app.bodies("turns")) == 1 and app.bodies("inbound") == [] and app.problems == []
+
+
+@fast
+async def test_nothing_is_heard_or_subscribed_until_the_phone_is_picked_up(app):
+    kit = await ringing(app)
+    await asyncio.sleep(40)
+    assert not kit.room.answered and kit.said() == [] and kit.recorder is None
+    assert set(app.events) == {"ready"} and app.metrics == []
+    kit.room.pick_up()
+    await asyncio.sleep(3.5)
+    notice = app.session_reply["notice"]
+    assert [entry for entry in kit.journal if entry != "wait_for_phone"] == [
+        "subscribe",
+        "publish",
+        ("say", "notice_ai", notice["ai_text"], False),
+        ("say", "notice_recording", notice["recording_text"], False),
+        ("say", "greeting", OPENING, True),
+    ]
+    assert app.events["answered"]["at_ms"] == round((T0 + 42) * 1000) == kit.recorder.started_at * 1000
+    kit.room.leave("USER_REJECTED")  # after the answer no reason of LiveKit counts
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller")
+    assert kit.finish["duration_seconds"] == 4 and app.problems == []
+    assert kit.journal[-3:] == ["stop", "delete", "shutdown"]
+
+
+@pytest.mark.parametrize("case", VECTORS["outbound_finish"], ids=lambda case: case["name"])
+@fast
+async def test_every_end_of_the_contract(app, case):
+    if case["phone"] == "machine":
+        pytest.skip("machine detection is not built yet (job 6b)")
+    if case["phone"] == "never_joined":
+        kit = dial(app)
+        result = await unanswered(kit)
+        assert now() == pytest.approx(T0 + 30, abs=0.1)
+    elif case["phone"] == "ringing":
+        kit = await ringing(app)
+        kit.room.leave(case["disconnect_reason"])
+        result = await unanswered(kit)
+        assert now() == pytest.approx(T0 + 2, abs=0.1), "at once"
+    else:
+        assert case["phone"] == "active"
+        kit = await talking(app)
+        kit.room.leave(case["disconnect_reason"])
+        await kit.over()
+        result = kit.result()
+    finish = case["finish"]
+    assert result == (finish["outcome"], finish["reason"], finish["ended_by"]) and app.problems == []
+
+
+@fast
+async def test_a_phone_that_rings_for_60_seconds_is_not_guessed_about(app):
+    kit = dial(app)
+    await asyncio.sleep(29)
+    phone_joins(kit)
+    assert await unanswered(kit) == ("failed", "service_error", "service")
+    assert now() == pytest.approx(T0 + 89, abs=0.1), "60 s from the moment the phone joined"
+
+
+@pytest.mark.parametrize("joined", [False, True])
+@fast
+async def test_our_own_lost_connection_is_a_fault_and_the_room_is_still_ended(app, joined):
+    kit = dial(app)
+    await asyncio.sleep(1)
+    if joined:
+        phone_joins(kit)
+        await asyncio.sleep(1)
+        kit.room.reason = "USER_REJECTED"
+    kit.room.lose_connection()
+    assert await unanswered(kit) == ("failed", "service_error", "service")
+
+
+@pytest.mark.parametrize("prepare_seconds", [0.0, 3.0])  # after and before `ready`
+@fast
+async def test_the_app_ends_the_room_before_a_phone_came(app, prepare_seconds):
+    kit = dial(app)
+    kit.engine.prepare_seconds = prepare_seconds
+    await asyncio.sleep(1)
+    kit.room.leave()
+    assert await unanswered(kit) == ("failed", "not_dialled", "service")
+    assert len(app.bodies("turns")) == (0 if prepare_seconds else 1)
+
+
+@fast
+async def test_a_job_that_is_stopped_while_the_phone_rings_ends_the_room(app):
+    kit = await ringing(app)
+    kit.task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await kit.task
+    await kit.call.save()
+    assert kit.result() == ("failed", "service_error", "service") and "delete" in kit.journal
+
+
+@fast
+async def test_a_person_who_picks_up_and_hangs_up_at_the_same_moment_has_answered(app):
+    kit = await ringing(app)
+    kit.room.pick_up()
+    kit.room.leave("CLIENT_INITIATED")
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller")
+    assert (kit.finish["answered_at_ms"], kit.finish["duration_seconds"]) == (round((T0 + 2) * 1000), 0)
+    assert "delete" in kit.journal and app.problems == []
+
+
+# ---- no `ready`, so nobody is phoned ----
+
+
+@pytest.mark.parametrize(
+    "broken, end",
+    [
+        ("engine", ("failed", "provider_error", "service")),
+        ("engine slow", ("failed", "provider_error", "service")),
+        ("session", ("not_answered", "session_refused", "service")),
+        ("session silent", ("failed", "service_error", "service")),
+    ],
+)
+@fast
+async def test_without_a_ready_agent_there_is_no_ready_event(app, broken, end):
+    if broken.startswith("session"):
+        app.always["session"] = refuse(409, "voice_off") if broken == "session" else NO_CONNECTION
+    kit = dial(app)
+    if broken == "engine":
+        kit.engine.prepare_error = EngineNotReady()
+    if broken == "engine slow":
+        kit.engine.prepare_seconds = 60
+    assert await unanswered(kit) == end
+    assert app.bodies("turns") == [] and now() < T0 + 15
+
+
+@pytest.mark.parametrize("direction", ["sideways", "", "Outbound"])
+@fast
+async def test_a_direction_nobody_knows_ends_the_room_without_a_finish(app, direction):
+    app.grant["direction"] = direction
+    kit = Kit(app, metadata=WEB)
+    kit.start_web(join_after=None)
+    await kit.over()
+    assert [request.route for request in app.requests] == ["claim"]
+    assert kit.journal == ["stop", "delete", "shutdown"]
+
+
+@fast
+async def test_a_browser_test_never_says_ready(app):
+    app.grant["channel"] = "web_test"
+    kit = Kit(app, metadata=WEB)
+    kit.start_web()
+    await asyncio.sleep(5)
+    kit.room.leave()
+    await kit.over()
+    assert "ready" not in app.events and "wait_for_phone" not in kit.journal
+
+
+# ---- the reply to `ready` ----
+
+
+@pytest.mark.parametrize("code, finishes", [((409, "call_closed"), 1), ((401, "token_invalid"), 0)])
+@fast
+async def test_a_no_to_the_first_ready_ends_the_call_at_once(app, code, finishes):
+    app.always["turns"] = refuse(*code)
+    kit = dial(app)
+    result = await unanswered(kit)
+    assert result == (("failed", "not_dialled", "service") if finishes else None)
+    assert now() < T0 + 1 and len(app.bodies("turns")) == 1
+
+
+@fast
+async def test_a_no_after_an_unclear_try_waits_for_the_phone(app):
+    app.next["turns"] = [refuse(503, "unavailable"), refuse(409, "call_closed")]
+    kit = dial(app)
+    await asyncio.sleep(25)
+    assert len(app.bodies("turns")) == 2 and not kit.task.done()
+    phone_joins(kit)
+    kit.room.pick_up()
+    await asyncio.sleep(1)
+    assert kit.room.answered
+    kit.room.leave()
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller")
+
+
+@pytest.mark.parametrize("lost", [NO_REPLY, NO_CONNECTION, Say(500), refuse(429, "rate_limited", "1")])
+@fast
+async def test_ready_is_tried_for_10_seconds_with_one_key_and_then_the_phone_gets_30(app, lost):
+    app.always["turns"] = lost
+    kit = dial(app)
+    await asyncio.sleep(11)
+    sent = app.bodies("turns")
+    assert (len(sent) > 1 or lost == NO_CONNECTION) and all(body == sent[0] for body in sent)
+    app.always.clear()
+    assert await unanswered(kit) == ("failed", "not_dialled", "service")
+    assert T0 + 30 < now() <= T0 + 40.1 and app.bodies("turns") == sent
+
+
+@fast
+async def test_a_phone_that_comes_before_the_reply_is_answered_at_once(app):
+    app.next["turns"] = [NO_REPLY]
+    kit = dial(app)
+    await asyncio.sleep(1)
+    phone_joins(kit)
+    kit.room.pick_up()
+    await asyncio.sleep(0.1)
+    assert kit.room.answered and app.events["answered"]["at_ms"] == round((T0 + 1) * 1000)
+    kit.room.leave()
+    await kit.over()
+    assert [body["events"][0]["key"] for body in app.bodies("turns")][:2] == ["ready", "answered"]
+
+
+# ---- the talk ----
+
+
+@fast
+async def test_the_goodbyes_fit_a_call_that_we_made(app):
+    kit = await talking(app)
+    await asyncio.sleep(60)
+    await kit.over()
+    assert kit.result() == ("ended", "silence", "agent")
+    assert kit.journal[-4][2] == "I cannot hear you, so I am ending the call now. Goodbye."
+
+
+@fast
+async def test_the_model_ends_the_call_with_our_thanks_for_the_time(app):
+    kit = await talking(app)
+    assert [line.text for line in kit.engine.settings.saved][0].startswith("Thank you for your time.")
+    await kit.engine.caller_says("No, thank you.")
+    kit.engine.events.end_requested()
+    await kit.over()
+    assert kit.result() == ("ended", "agent_ended", "agent")
+    assert "Thank you for your time. Have a good day." in app.spoken()
+
+
+@pytest.mark.parametrize("way", ["voice", "key"])
+@fast
+async def test_no_more_calls_works_as_on_a_call_in(app, way):
+    kit = await talking(app)
+    if way == "voice":
+        kit.engine.events.stop_calls()
+    else:
+        kit.room.on_key("9")
+        await asyncio.sleep(3)
+        kit.room.on_key("9")
+    await asyncio.sleep(3)
+    assert app.events["opt_out:1"]["code"] == way and "on_the_list" in kit.said()
+    kit.room.leave()
+    await kit.over()
+    assert app.problems == []
+
+
+def test_every_outbound_sentence_exists_and_thanks_nobody_for_calling():
+    assert set(phrases.OUTBOUND) == {phrases.GOODBYE, phrases.GOODBYE_LIMIT, phrases.GOODBYE_SILENCE}
+    for key in phrases.OUTBOUND:
+        for language in LANGUAGES:
+            line = phrases.phrase(key, language, "female", outbound=True)
+            assert line.key == key and line.text != phrases.phrase(key, language, "female").text
+            for script in SCRIPT:
+                found = re.search(SCRIPT[script], line.text) is not None
+                assert found == (script == language)
+    for wrong in ("for calling", "call again", "कॉल करने के लिए", "दोबारा कॉल", "కాల్ చేసినందుకు", "మళ్ళీ కాల్"):
+        assert wrong not in str(phrases.OUTBOUND)
+    silence = [
+        phrases.phrase(phrases.GOODBYE_SILENCE, "hi-IN", g, outbound=True).text for g in ("female", "male")
+    ]
+    assert "कर रही हूँ" in silence[0] and "कर रहा हूँ" in silence[1]
+
+
+def test_the_model_knows_who_phoned_whom():
+    call_in = settings(capture_goals=GOALS)
+    ours, theirs = (prompt.build_prompt(c, "female") for c in (replace(call_in, outbound=True), call_in))
+    assert "The business has phoned this person" in ours and "never insist" in ours
+    assert "A person has called in" not in ours and "what the caller called for" not in ours
+    assert "A person has called in" in theirs and "has phoned this person" not in theirs
+
+
+@fast
+async def test_no_number_token_or_identity_is_logged(app, caplog):
+    with caplog.at_level(logging.DEBUG):
+        kit = await ringing(app)
+        kit.room.leave("USER_REJECTED")
+        await kit.over()
+        app.always["turns"] = refuse(409, "call_closed")
+        await dial(app).over()
+    assert "code=phone_left_early" in caplog.text and "code=not_dialled" in caplog.text
+    for secret in (MARKED_NUMBER, MARKED_NUMBER[1:], TOKEN, CLAIM, "callee", "SCL_marked", OPENING):
+        assert secret not in caplog.text

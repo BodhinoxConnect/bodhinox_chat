@@ -1,11 +1,22 @@
 # Voice service
 
-Answers inbound phone calls and the browser test call for Bodhinox Chat: Python 3.13 with LiveKit
+Answers inbound phone calls and the browser test call, and talks on the calls the app makes, for Bodhinox Chat: Python 3.13 with LiveKit
 Agents 1.9.6 and Sarvam, run in LiveKit Cloud, Mumbai (`ap-south`). The app does not deploy this folder.
 
 It holds no database, storage, Plivo or Meta key: one shared secret for the app
 (`docs/voice-internal/voice-internal-v1.md`) and one Sarvam key. No agent answers a call the app
-has not granted. There is no outbound calling.
+has not granted. This service never dials.
+
+## When the app phones somebody
+
+Section 8 of the contract. The job comes with a claim, and `direction` in its reply is `outbound` (`call._dial_steps`).
+
+- Session and engine are prepared first, then `ready` is posted, and only then the app dials. The phone joins as
+  `callee` within 30 s and is picked up within 60 s, when `sip.callStatus` is `active`. Before that there is no
+  sound, no subscription, no recording and no turn. After it everything is as on a call that came in.
+- A phone that leaves unanswered: `sip.unanswered()` knows three reasons of LiveKit. Any other one, or none, is
+  `service_error`, because the phone may have rung and the app must not phone again by itself.
+- The room is ended before `finish`, so no phone rings on. Goodbyes and the first lines of the prompt have their own form.
 
 ## When no agent may answer
 

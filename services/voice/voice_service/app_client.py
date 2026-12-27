@@ -20,12 +20,14 @@ import aiohttp
 
 from . import signing
 from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Language, OptOut, Word
+from .limits import READY_SECONDS
 from .quiet_logs import log_event
 from .version import VERSION
 
 RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0, 15.0)  # the last one repeats
 TOKEN_CODES = ("token_invalid", "token_revoked", "token_expired")
 _MAX_QUERY = 500
+READY_TRY_SECONDS = 4.0
 ACTION_TRY_SECONDS = 15.0
 ACTION_SECONDS = 30.0  # then nobody knows whether it was done
 ACTION_DELAYS = (2.0, 4.0, 8.0)  # the last one repeats
@@ -334,6 +336,28 @@ class AppClient:
             raise NoReply("bad_reply", 200) from None
         self._token = grant.token
         return grant
+
+    async def ready(self, at_ms: int) -> bool:
+        """Says that the agent is ready, so that the app dials (ca3-c): for up to 10 s, with one key.
+
+        False: end the call now, the app said no at once or the token is dead. True also without a reply:
+        a try may have arrived, so the phone can still come.
+        """
+        event = {"key": "ready", "kind": "ready", "code": None, "value_ms": None, "at_ms": at_ms}
+        body = encode({"turns": [], "events": [event]})
+        tries = 0
+
+        async def one_try(left: float) -> dict[str, Any]:
+            nonlocal tries
+            tries += 1
+            return await self.post("turns", body, min(READY_TRY_SECONDS, left))
+
+        try:
+            await until(asyncio.get_running_loop().time() + READY_SECONDS, one_try)
+        except AppError as error:
+            log_event("ready_failed", level=logging.ERROR, status=error.code)
+            return isinstance(error, NoReply) or (tries > 1 and self.dead is None)
+        return True
 
     # ---- during the call ----
 
