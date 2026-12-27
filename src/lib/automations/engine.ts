@@ -50,6 +50,7 @@ import { fillWorkspace, workspaceValuesFor } from '@/lib/workspace/attributes'
 import { getT } from '@/lib/i18n/translate'
 import { ContactConversationLookupError, pickContactConversationId } from '@/lib/whatsapp/contact-conversation'
 import type { FlowSend } from '@/lib/flows/channel-send'
+import { flowSettingsForEngine, isFlowSettingsUnread } from '@/lib/flows/settings'
 import { NOTIFY_TEXT_MAX, WEBHOOK_MAPPINGS_MAX, WEBHOOK_METHODS, automationChannel, webhookHeaderProblem } from './validate'
 import { isEventTriggerType } from '@/lib/events/types'
 import { eventFiltersMatch } from '@/lib/events/trigger-filters'
@@ -83,6 +84,8 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** A06: a tap on a quick reply the AI wrote on Instagram, which has no id here: not a typed word. */
+  tap?: true
   /** Meta ad id of a click-to-WhatsApp referral, for ad_click (never the click id). */
   ad_id?: string
   /** Service of the appointment, for appointment_* triggers. */
@@ -151,7 +154,9 @@ export async function runAutomationById(input: {
  *
  * Must never throw — callers use fire-and-forget from the webhook.
  * All errors are caught and logged; per-automation failures are
- * recorded into automation_logs with status='failed'.
+ * recorded into automation_logs with status='failed'. One exception (A06):
+ * for a word in a message, when the switch for keyword replies cannot be
+ * read. Nothing ran yet, so the message's job tries again.
  */
 export async function runAutomationsForTrigger(input: DispatchInput): Promise<boolean> {
   let matched = false
@@ -234,10 +239,15 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<bo
     if (!automations || automations.length === 0) return false
     if (input.automationId) automations.splice(0, automations.length, ...automations.filter((row: { id: string }) => row.id === input.automationId))
 
-    for (const automation of automations as Automation[]) {
-      // Backstop for the query filter: the row's own channel decides.
-      if (automationChannel(automation) !== input.channel) continue
-      if (!triggerMatches(automation, input.context)) continue
+    // Backstop for the query filter: the row's own channel decides.
+    const fitting = (automations as Automation[]).filter((automation) =>
+      automationChannel(automation) === input.channel && triggerMatches(automation, input.context))
+    // A06: keyword replies switched off, read only once a rule fits. A tap on a button is not a word, as in the flow engine
+    // (flows/engine/entry.ts).
+    if (fitting.length && input.triggerType === 'keyword_match' && !input.context?.interactive_reply_id && !input.context?.tap
+      && (await flowSettingsForEngine(input.accountId)).keywordRepliesOff) return false
+
+    for (const automation of fitting) {
       matched = true
       try {
         await executeAutomation(automation, input)
@@ -246,6 +256,7 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<bo
       }
     }
   } catch (err) {
+    if (isFlowSettingsUnread(err)) throw err
     console.error('[automations] dispatch failed:', err)
     return true
   }

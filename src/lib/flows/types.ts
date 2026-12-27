@@ -535,6 +535,8 @@ export interface ConditionNodeConfig extends Partial<ConditionRule> {
   rules?: ConditionRule[];
   /** IANA timezone for `time` / `date` rules; defaults to UTC. */
   timezone?: string;
+  /** A06: `time` / `date` rules read the contact's own clock when their number decides it (contact-time-zone.ts), else `timezone`. */
+  contact_timezone?: boolean;
   /** Node to advance to when the predicate evaluates true. */
   true_next: string;
   /** Node to advance to when it evaluates false. */
@@ -871,7 +873,7 @@ export interface RandomizerPath {
 }
 
 /**
- * Splits traffic over 2–6 paths whose weights total 100. `sticky` keeps a
+ * Splits traffic over 2–12 paths whose weights total 100. `sticky` keeps a
  * contact on the same path (hash of contact id and node key); otherwise the
  * pick is written to the run before advancing so a replay follows it.
  */
@@ -908,6 +910,8 @@ export interface SmartDelayNodeConfig {
   offset_minutes?: number;
   send_window?: SendWindow;
   timezone?: string;
+  /** A06: the contact's own time zone when their number decides it (contact-time-zone.ts), else `timezone`. `date` is then wall time without a zone. */
+  contact_timezone?: boolean;
   next_node_key: string;
 }
 
@@ -939,7 +943,9 @@ export const FLOW_STEP_LIMITS = {
   actionsMax: 10,
   notifyNoteChars: 500,
   randomizerPathsMin: 2,
-  randomizerPathsMax: 6,
+  randomizerPathsMax: 12,
+  /** The most paths while FLOW_STEP_OPTIONS_ENABLED (A06) is off. */
+  randomizerPathsMaxOff: 6,
   smartDelayMaxDays: 365,
   sheetColumns: 26,
 } as const;
@@ -1228,12 +1234,16 @@ export interface IgLiveCommentTriggerConfig {
  * src/lib/instagram/ref-links.ts). `refs` lists the keys that start this flow:
  * 1 to IG_TRIGGER_LIMITS.refs, each matching IG_REF_KEY, compared without
  * case. The key is also kept on the contact's Instagram identity (last_ref).
+ * A06: a link may carry data (`?ref=<key>=<data>`); the run gets `ig_ref` (the
+ * key) and `ig_ref_data`. Anybody can write that data, so it proves nothing.
  * Needs live capture: the referral payload on an Instagram Login app.
  */
 export interface IgRefTriggerConfig {
   instagram_account_id?: string;
   refs: string[];
 }
+/** The data a dry run gives a ref link, and the example in the screens. */
+export const IG_REF_DATA_EXAMPLE = "partner42";
 
 // ------------------------------------------------------------ Stage 4 triggers
 
@@ -1690,6 +1700,8 @@ export type ParsedInbound = (
       text: string;
       /** Meta's `messages[0].id` — used for idempotency. */
       meta_message_id: string;
+      /** A tap on a button the AI wrote: matched as its label, but not a typed word (A06, keyword replies off). */
+      tap?: true;
     }
   | {
       kind: "interactive_reply";

@@ -57,22 +57,21 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
-import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import { applyCustomerUnsend } from './message-unsend';
 import { applyInstagramEdit } from '@/lib/inbox/message-edit';
-import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
+import type { IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
-import { captionCodeBinding } from './caption-codes';
+import { boundPost, commentFlowRows, triggersOfType } from './comment-flows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -670,48 +669,6 @@ async function senderBlocked(tx: TenantTransaction, owner: Owner, igsid: string)
  */
 export interface CommentFlowChoice { flowId: string; check: boolean; trigger?: number }
 
-/** A flow that may take a comment: the active flows' published triggers, and drafts tested by this commenter (Stage 5). */
-interface CommentFlowRow {
-  id: string;
-  created_at: Date;
-  status: FlowRow['status'];
-  trigger_type: string;
-  trigger_config: unknown;
-  extra_triggers: unknown;
-}
-
-/**
- * The flows that listen on `triggerType`: each active flow on its published
- * version (primary trigger or one of its extra triggers, Stage 5), plus the
- * drafts whose test usernames include this commenter's stored username on
- * this account (drafts first, as for messages). This workspace only.
- */
-async function commentFlowRows(tx: TenantTransaction, owner: Owner, triggerType: 'ig_comment' | 'ig_live_comment',
-  scopes: readonly string[], igsid: string): Promise<CommentFlowRow[]> {
-  const extra = JSON.stringify([{ trigger_type: triggerType }]);
-  return tx.$queryRaw<CommentFlowRow[]>`
-    SELECT f.id::text AS id, f.created_at, f.status, v.trigger_type, v.trigger_config, v.extra_triggers
-    FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
-    WHERE f.account_id=${owner.accountId}::uuid AND f.status='active'
-      AND (v.trigger_type=${triggerType} OR v.extra_triggers @> ${extra}::jsonb)
-      AND v.channel_scope = ANY(${[...scopes]}::text[])
-    UNION ALL
-    SELECT f.id::text AS id, f.created_at, f.status, f.trigger_type, f.trigger_config, f.extra_triggers
-    FROM flows f JOIN contact_channel_identities i ON i.account_id=f.account_id
-      AND i.instagram_account_id=${owner.instagramAccountId}::uuid AND i.external_id=${igsid}
-    WHERE f.account_id=${owner.accountId}::uuid AND f.status='draft' AND f.channel_scope='instagram'
-      AND cardinality(f.test_usernames)>0 AND ltrim(lower(btrim(i.username)), '@') = ANY(f.test_usernames)
-      AND (f.trigger_type=${triggerType} OR f.extra_triggers @> ${extra}::jsonb)
-    -- status DESC: 'draft' sorts before 'active', so a tester's draft comes first.
-    ORDER BY 3 DESC, 2, 1 LIMIT 120`;
-}
-
-/** The flow's triggers of one kind, with their index in effectiveTriggers order. */
-function triggersOfType<T>(flow: CommentFlowRow, triggerType: string): Array<{ index: number; config: T }> {
-  return effectiveTriggers(flow).flatMap((trigger, index) => (trigger.trigger_type === triggerType
-    ? [{ index, config: trigger.config as unknown as T }] : []));
-}
-
 /**
  * What the live ig_comment flows make of a comment. `choices`: the flows it may
  * start, best first (comment-matching.ts). `ruleSkipped`: a flow already took an
@@ -765,23 +722,9 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     let best: (CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }) | null = null;
     for (const { index, config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
       if (repeat && config.comment_frequency !== 'every_comment') continue;
-      let resolvedNext: string | null = null;
-      if (config.post_scope === 'next' && !config.resolved_media_id && typeof config.next_after === 'string'
-        && Number.isFinite(Date.parse(config.next_after))) {
-        // The next post is the one the flow's first comment run started on (that run carries the media id).
-        const [first] = await tx.$queryRaw<{ media_id: string | null }[]>`SELECT vars->>'ig_media_id' AS media_id
-          FROM flow_runs WHERE account_id=${owner.accountId}::uuid AND flow_id=${flow.id}::uuid
-            AND started_at >= ${new Date(config.next_after)} AND vars->>'ig_media_id' IS NOT NULL
-            AND vars->>'ig_ad_id' IS NULL
-          ORDER BY started_at, id LIMIT 1`;
-        resolvedNext = first?.media_id ?? null;
-      }
-      // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
-      if (config.post_scope === 'caption_code') resolvedNext = igCaptionCodeEnabled() && typeof config.caption_code === 'string'
-        ? await captionCodeBinding(tx, owner.accountId, flow.id, config.caption_code, owner.instagramAccountId) : null;
-      const match = commentMatchesTrigger(config, facts, resolvedNext);
+      const match = commentMatchesTrigger(config, facts, await boundPost(tx, owner, flow.id, config));
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
-      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };
+      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), place: flow.place, config, match, trigger: index, draft: flow.status === 'draft' };
     }
     if (best) candidates.push(best);
   }

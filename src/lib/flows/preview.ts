@@ -123,6 +123,8 @@ export interface PreviewWaiting {
  * passes none and behaves exactly as before.
  */
 export interface PreviewOptions {
+  /** The variables the start already sets (A06: a ref link's key and data). */
+  vars?: Record<string, string>;
   /** Fills placeholders in text the customer would see; `vars` are the answers collected so far. */
   interpolate?: (text: string, vars: Readonly<Record<string, string>>) => string;
   /** The port an api_request node takes ("route:<i>" or "fallback"), or undefined to wait for the author. */
@@ -241,7 +243,7 @@ export function openingMessages(nodes: ReadonlyArray<{ node_key: string; node_ty
 }
 
 export function startPreview(nodes: BuilderNode[], entry: string | null, options?: PreviewOptions): PreviewState {
-  const state: PreviewState = { messages: [], waiting: null, ended: false, nodes, at: null, attempts: 0, ...(options ? { vars: {}, options } : {}) };
+  const state: PreviewState = { messages: [], waiting: null, ended: false, nodes, at: null, attempts: 0, ...(options ? { vars: { ...options.vars }, options } : {}) };
   if (!entry || !nodes.some((n) => n.node_key === entry)) {
     return { ...state, ended: true };
   }

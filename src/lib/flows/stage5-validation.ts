@@ -255,6 +255,8 @@ export interface Stage5NodeContext {
   flowId?: string;
   channelScope?: FlowChannelScope | null;
   consentV2?: boolean;
+  /** False (FLOW_STEP_OPTIONS_ENABLED off) keeps a random split to 6 paths. */
+  stepOptions?: boolean;
 }
 
 /** Checks for one Stage 5 step, or for the Stage 5 settings on an older step. */
@@ -273,10 +275,11 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
     case "randomizer": {
       const raw = Array.isArray(cfg.paths) ? cfg.paths : [];
       const paths = randomizerPaths(cfg);
-      if (paths.length !== raw.length) at("paths", tRandomizer("limit"));
-      if (paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax) at("paths", tRandomizer("limit"));
+      const max = ctx.stepOptions === false ? FLOW_STEP_LIMITS.randomizerPathsMaxOff : FLOW_STEP_LIMITS.randomizerPathsMax;
+      if (paths.length !== raw.length) at("paths", tRandomizer("limit", { max }));
+      if (paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > max) at("paths", tRandomizer("limit", { max }));
       else if (paths.reduce((sum, p) => sum + p.weight, 0) !== 100) at("paths", tRandomizer("totalInvalid"));
-      if (cfg.sticky !== undefined && typeof cfg.sticky !== "boolean") at("sticky", tRandomizer("limit"));
+      if (cfg.sticky !== undefined && typeof cfg.sticky !== "boolean") at("sticky", tRandomizer("limit", { max }));
       paths.forEach((p, i) => {
         if (!p.next_node_key) at(`paths.${i}.next_node_key`, tFlows("nodeNeedsNext"));
         else if (!knownKeys.has(p.next_node_key)) at(`paths.${i}.next_node_key`, tFlows("nodeMissingNext", { key: p.next_node_key }));
@@ -357,6 +360,7 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   }
   if (cfg.send_window !== undefined && cfg.send_window !== null && !sendWindowOf(cfg.send_window)) at("send_window", tDelay("invalid"));
   if (cfg.timezone !== undefined && cfg.timezone !== "" && !isValidTimeZone(cfg.timezone)) at("timezone", tFlows("conditionBadTimezone"));
+  if (cfg.contact_timezone !== undefined && typeof cfg.contact_timezone !== "boolean") at("contact_timezone", tFlows("conditionBadTimezone"));
   // A long wait usually ends with the 24-hour window closed (a warning, not a block). Instagram then
   // sends nothing; WhatsApp refuses any message but an approved template.
   const longest = maxWaitMs(cfg);

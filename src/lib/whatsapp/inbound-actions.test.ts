@@ -493,7 +493,7 @@ describe('a tap on an AI message (v1.5-d)', () => {
   afterEach(() => vi.unstubAllEnvs());
   it("gives the AI's own button to the flows as text, keeps a waiting menu for the AI, then lets the AI answer once", async () => {
     await processInboundActions(tap('ai:b2')); await processInboundActions(tap('ai:b2'));
-    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: { kind: 'text', text: 'Large', meta_message_id: 'wamid.tap' } }));
+    expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ message: { kind: 'text', text: 'Large', meta_message_id: 'wamid.tap', tap: true } }));
     expect(h.resume.mock.calls[0][0]).toMatchObject({ reserveMenuTextForAi: true });
     expect(h.resume.mock.calls[0][0].context.interactive_reply_id).toBeUndefined();
     expect(h.ai).toHaveBeenCalledOnce();

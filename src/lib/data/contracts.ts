@@ -95,6 +95,8 @@ const sensitive = new Set([
   'cost_micro_usd',
   'input_price',
   'output_price',
+  // When a flow's pause ends (flow_runs): in the contact's own time zone (A06) it would tell a masked member where they live.
+  'delay_until',
   // Why a chat was closed (A04): set only by the resolve and bulk routes, shown only in the chat's history.
   'close_reason_id',
 ]);

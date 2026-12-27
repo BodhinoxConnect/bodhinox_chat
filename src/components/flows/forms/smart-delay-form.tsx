@@ -7,7 +7,8 @@
  * - Date: a fixed date and time, or the date in a custom field plus or minus
  *   minutes; a date already past stops the automation there.
  * Optionally only continue within send hours and weekdays, in the step's time
- * zone (the workspace's when unset). On Instagram a wait that can pass 23
+ * zone (the workspace's when unset), or in the contact's own (A06; a fixed
+ * date is then stored as wall time without a zone). On Instagram a wait that can pass 23
  * hours shows the 24-hour messaging-window warning: the send after it is
  * re-checked and dropped when the window has closed (5B).
  */
@@ -22,7 +23,7 @@ import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { fromZonedInput, timeZoneShortLabel, toZonedInput } from "@/lib/time/workspace-time";
 import { FLOW_STEP_LIMITS, type SendWindow, type SmartDelayUnit } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
-import { NextNodeRow } from "./fields";
+import { ContactTimeZoneField, NextNodeRow } from "./fields";
 import { useCustomFields } from "./use-pickers";
 import { DatePicker, TimePicker } from "@/components/ui/date-picker";
 
@@ -64,9 +65,12 @@ const readWindow = (value: unknown): SendWindow | null => {
   return w && typeof w === "object" && typeof w.from === "string" && typeof w.to === "string" && Array.isArray(w.weekdays) ? w : null;
 };
 
-/** `datetime-local` value (wall time in `timeZone`) for an ISO date, and back. */
+const WALL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
+
+/** `datetime-local` value (wall time in `timeZone`) for an ISO date, and back. A date stored without a zone is wall time already. */
 export function toLocalInput(iso: unknown, timeZone: string): string {
   if (typeof iso !== "string" || !iso) return "";
+  if (WALL_TIME.test(iso)) return iso.slice(0, 16);
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return toZonedInput(d, timeZone);
@@ -74,6 +78,12 @@ export function toLocalInput(iso: unknown, timeZone: string): string {
 export function fromLocalInput(value: string, timeZone: string): string | undefined {
   if (!value) return undefined;
   return fromZonedInput(value, timeZone)?.toISOString();
+}
+
+/** The step after its "contact's own time zone" tick: a fixed date keeps its wall time, stored without a zone while the tick is on. */
+export function contactZonePatch(cfg: Record<string, unknown>, on: boolean, timeZone: string): Record<string, unknown> {
+  const wall = toLocalInput(cfg.date, timeZone);
+  return { contact_timezone: on ? true : undefined, ...(wall ? { date: on ? wall : fromLocalInput(wall, timeZone) ?? wall } : {}) };
 }
 
 export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, whatsapp = false }: {
@@ -92,6 +102,7 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
   const cfg = node.config;
   // The fixed date is wall time in the step's zone, else the workspace's (as the engine reads it).
   const dateZone = isValidTimeZone(cfg.timezone) ? cfg.timezone : workspaceZone;
+  const contactZone = cfg.contact_timezone === true;
   const mode = cfg.mode === "until_date" ? "until_date" : "duration";
   const unit = (UNITS as string[]).includes(cfg.unit as string) ? (cfg.unit as SmartDelayUnit) : "hours";
   const amountField = typeof cfg.amount_field_id === "string" ? cfg.amount_field_id : "";
@@ -162,8 +173,8 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
           ) : (
             <div>
               <label htmlFor={id("date")} className={label}>{t("specificDate")}</label>
-              <DatePicker id={id("date")} time label={t("specificDate")} value={toLocalInput(cfg.date, dateZone)} onChange={(v) => onUpdateConfig({ date: fromLocalInput(v, dateZone) })} variant="field" />
-              <p className={help}>{isValidTimeZone(cfg.timezone) ? dateZone : tZone("inZone", { zone: timeZoneShortLabel(dateZone) })}</p>
+              <DatePicker id={id("date")} time label={t("specificDate")} value={toLocalInput(cfg.date, dateZone)} onChange={(v) => onUpdateConfig({ date: contactZone ? v || undefined : fromLocalInput(v, dateZone) })} variant="field" />
+              {!contactZone && <p className={help}>{isValidTimeZone(cfg.timezone) ? dateZone : tZone("inZone", { zone: timeZoneShortLabel(dateZone) })}</p>}
             </div>
           )}
           <p className={help}>{t("pastDate")}</p>
@@ -217,6 +228,10 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
           </>
         )}
       </div>
+
+      {(contactZone || mode === "until_date" || !!sendWindow) && (
+        <ContactTimeZoneField node={node} onChange={(on) => onUpdateConfig(contactZonePatch(cfg, on, dateZone))} />
+      )}
 
       {instagram && mayOutlastWindow(cfg) && (
         <p role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>

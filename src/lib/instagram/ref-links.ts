@@ -16,6 +16,11 @@
 export const IG_REF_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 /** A ref Bodhinox may store from an inbound message (Meta allows a-z, A-Z, 0-9 and +/=-.:_ up to 250). */
 export const IG_REF_STORED = /^[A-Za-z0-9_=+/.:-]{1,250}$/;
+/**
+ * The data a link may carry after its key (A06): `?ref=<key>=<data>`. Meta allows only letters, digits, - _ and = in a ref,
+ * and a key cannot hold "=". Anybody can change it in the address: a label, never proof of who someone is or what they agreed to.
+ */
+export const IG_REF_DATA = /^[A-Za-z0-9_-]{1,64}$/;
 /** An Instagram username (letters, digits, periods, underscores; at most 30). */
 const IG_USERNAME = /^[A-Za-z0-9._]{1,30}$/;
 
@@ -36,11 +41,28 @@ export function refKeyMatches(keys: readonly unknown[], ref: string): boolean {
   return keys.some((key) => isRefKey(key) && key.toLowerCase() === wanted);
 }
 
-/** The link that opens a chat with `username` carrying `ref`, or null when either is not valid. */
-export function refLinkUrl(username: string, ref: string): string | null {
+/**
+ * The key and data of an inbound ref that has a "=" (A06), or null when it has none or no valid key before it. Data that is
+ * missing, too long or holds another character (a second "=" too) is dropped: the key still counts.
+ */
+export function splitRefData(value: unknown): { key: string; data: string | null } | null {
+  if (typeof value !== 'string') return null;
+  const ref = value.trim();
+  const at = ref.indexOf('=');
+  const key = ref.slice(0, at);
+  if (at < 0 || !isRefKey(key)) return null;
+  const data = ref.slice(at + 1);
+  return { key, data: IG_REF_DATA.test(data) ? data : null };
+}
+
+/**
+ * The link that opens a chat with `username` carrying `ref` and, when given, `data`; null when any of them is not valid.
+ * The "=" before the data is written as it is: Meta names it as allowed, and nobody promises that "%3D" arrives as "=".
+ */
+export function refLinkUrl(username: string, ref: string, data = ''): string | null {
   const name = username.trim().replace(/^@/, '');
-  if (!IG_USERNAME.test(name) || !isRefKey(ref)) return null;
-  return `https://ig.me/m/${name}?ref=${encodeURIComponent(ref)}`;
+  if (!IG_USERNAME.test(name) || !isRefKey(ref) || (data && !IG_REF_DATA.test(data))) return null;
+  return `https://ig.me/m/${name}?ref=${encodeURIComponent(ref)}${data ? `=${data}` : ''}`;
 }
 
 /**

@@ -15,6 +15,7 @@ import { AI_REPLY_LIMITS, aiReplyMaxTurns } from "../ai-reply-node";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
 import { planSmartDelay } from "../nodes/smart-delay";
+import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { workspaceTimezone } from "@/lib/analytics/range";
@@ -366,7 +367,9 @@ export async function scheduleDelay(
     return "lost";
   }
   Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString(), ...vars });
-  await logEvent(db, run.id, "delay_scheduled", node.node_key, { seconds, until: until.toISOString() });
+  // A06: the end of a pause in the contact's own time zone would tell every member that zone, so only the setting is logged.
+  await logEvent(db, run.id, "delay_scheduled", node.node_key,
+    usesContactTimeZone(node.config) ? { contact_timezone: true } : { seconds, until: until.toISOString() });
   return "scheduled";
 }
 
@@ -571,17 +574,19 @@ export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: Flo
   return result;
 }
 
-/** A smart delay's plan for this run: the step's (or workspace's) time zone and, when it reads one, the custom field's value. */
+/** A smart delay's plan for this run: the contact's own (A06), the step's or the workspace's time zone and, when it reads one, the custom field's value. */
 export async function planSmartDelayFor(db: AdminClient, run: FlowRunRow, cfg: SmartDelayNodeConfig): Promise<ReturnType<typeof planSmartDelay>> {
   const fieldId = cfg.mode === "duration" ? cfg.amount_field_id : cfg.date_field_id;
-  const [timezone, fieldValue] = await withTenant({ accountId: run.account_id, role: "owner" }, async (tx) => {
+  const now = new Date();
+  const [contactZone, timezone, fieldValue] = await withTenant({ accountId: run.account_id, role: "owner" }, async (tx) => {
+    const own = usesContactTimeZone(cfg) ? await contactTimeZone(tx, run.account_id, run.contact_id, now) : null;
     const zone = await workspaceTimezone(tx, run.account_id);
-    if (!fieldId || !run.contact_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fieldId)) return [zone, null] as const;
+    if (!fieldId || !run.contact_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fieldId)) return [own, zone, null] as const;
     const [row] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
       WHERE account_id=${run.account_id}::uuid AND contact_id=${run.contact_id}::uuid AND custom_field_id=${fieldId}::uuid`;
-    return [zone, row?.value ?? null] as const;
+    return [own, zone, row?.value ?? null] as const;
   }, getWorkerPrisma());
-  return planSmartDelay(cfg, { now: new Date(), timezone, fieldValue });
+  return planSmartDelay(contactZone ? { ...cfg, timezone: contactZone } : cfg, { now, timezone, fieldValue });
 }
 
 /**

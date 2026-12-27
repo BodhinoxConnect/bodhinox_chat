@@ -73,7 +73,7 @@ function validatePayload(input: InboundActionsPayload): void {
     (input.contextMetaId!==undefined && (typeof input.contextMetaId!=="string" || input.contextMetaId.length>256)) ||
     (input.templateQuickReply!==undefined && input.templateQuickReply!==true) ||
     (input.channel!==undefined && input.channel!=="messenger") ||
-    [input.spam,input.contactCard,input.ignored,input.quiet,input.opened].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
+    [input.spam,input.contactCard,input.ignored,input.quiet,input.opened,input.aiButtonTap].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
   if (input.kind==="message" && input.adReferral!==undefined && !validAdReferral(input.adReferral)) throw new Error("Invalid message actions contract");
   if (input.kind==="status" && !["sent","delivered","read","failed"].includes(input.status)) throw new Error("Invalid status actions contract");
 }
@@ -612,7 +612,7 @@ async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeywo
  * a message an automation already answered.
  */
 async function respondWithInstagramAutomations(input:MessageInput,text:string,stage:Stage): Promise<{replied:boolean|"ai_fallback";matched:boolean}> {
-  const context={message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined};
+  const context={message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined,...(input.aiButtonTap ? {tap:true as const} : {})};
   const replied=await stage("reply_resume",()=>resumeAwaitingReply({
     accountId:input.accountId,contactId:input.contactId,channel:"instagram",reserveMenuTextForAi:input.contentType==="text",context,
   }));
@@ -741,7 +741,8 @@ async function flowMessageBody(db:ReturnType<typeof createAdminClient>,input:Mes
     const context_template=await repliedTemplate(db,input);
     return {kind:"interactive_reply",reply_id:input.interactiveReplyId,reply_title:text,meta_message_id,...(context_template?{context_template}:{})};
   }
-  if(!MEDIA_TYPES.has(input.contentType)&&input.contentType!=="location"&&input.contentType!=="interactive") return {kind:"text",text,meta_message_id};
+  if(!MEDIA_TYPES.has(input.contentType)&&input.contentType!=="location"&&input.contentType!=="interactive")
+    return {kind:"text",text,meta_message_id,...(input.aiButtonTap ? {tap:true as const} : {})};
   const {data,error}=await db.from("messages").select("media_url,media_type,interactive_payload")
     .eq("account_id",input.accountId).eq("id",input.messageId).maybeSingle();
   if(error) throw new Error("Inbound message lookup failed");
@@ -851,7 +852,7 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
     // The AI's own buttons are text for the flows too; a button of an allowed message still starts the flow made for it.
     const message=explicit.handled ? null : aiTap&&isOwnAiReplyId(input.interactiveReplyId)
-      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId} : await flowMessage(db,input,text);
+      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId,tap:true as const} : await flowMessage(db,input,text);
     const flow=!message ? {consumed:true,outcome:undefined} : await stage("flow",()=>dispatchInboundToFlows({
       accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
       message,

@@ -157,6 +157,10 @@ export interface FlowEditorContextValue {
   extraSteps: boolean;
   /** A05: the flow's entry limit is on offer. */
   entryLimit: boolean;
+  /** A06: 7 to 12 paths in a random split, and the contact's own time zone, are on offer. */
+  stepOptions: boolean;
+  /** A06: ref links have a QR code and may carry data. */
+  refExtras: boolean;
   /** v2.3-d: a Send template step may have a backup SMS. */
   backupSms: boolean;
   /** What the server said about a backup SMS when it refused the flow; an entry goes once its step is edited. What the form does not show is in `issues` too. */
@@ -542,9 +546,11 @@ interface ProviderProps {
   section?: FlowChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
-  /** A05: likewise (extra_steps, entry_limit). */
+  /** A05, A06: likewise (extra_steps, entry_limit, step_options, ref_extras). */
   extraSteps?: boolean;
   entryLimit?: boolean;
+  stepOptions?: boolean;
+  refExtras?: boolean;
   /** v2.3-d: likewise (backup_sms). */
   backupSms?: boolean;
   children: ReactNode;
@@ -627,6 +633,8 @@ export function FlowEditorProvider({
   sendFailurePath = false,
   extraSteps = false,
   entryLimit = false,
+  stepOptions = false,
+  refExtras = false,
   backupSms = false,
   children,
 }: ProviderProps) {
@@ -757,9 +765,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, extraSteps, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
+        { consentV2, sendFailurePath, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, admin],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, stepOptions, admin],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1165,6 +1173,8 @@ export function FlowEditorProvider({
       sendFailurePath,
       extraSteps,
       entryLimit,
+      stepOptions,
+      refExtras,
       backupSms,
       publishIssues,
       addNode,
@@ -1210,6 +1220,8 @@ export function FlowEditorProvider({
       sendFailurePath,
       extraSteps,
       entryLimit,
+      stepOptions,
+      refExtras,
       backupSms,
       publishIssues,
       addNode,
