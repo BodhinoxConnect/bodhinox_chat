@@ -45,6 +45,7 @@ import {
 import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
+import { waitsWithoutPass } from '@/lib/broadcasts/several-numbers';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
@@ -369,6 +370,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
         });
       };
+      // A pass that stopped goes on when its send window opens. When its people were moved to another number (backlog 74), which only
+      // happens to a pass that lost its lock, nobody else would go on with them.
+      const afterStop = async (payload: Record<string, unknown>) => {
+        if (await requeueForSendWindow(accountId, broadcastId, payload, job.id)) return;
+        if (await withTenant({ accountId, role: 'owner' }, (tx) => waitsWithoutPass(tx, accountId, broadcastId, job.id), getWorkerPrisma())) await queuePendingPass();
+      };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
         const shouldStop = () => broadcastHalted(accountId, broadcastId, undefined, several === null);
@@ -432,7 +439,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (scope === 'pending' && plan.personMediaKind) {
           const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
             { deadline: deadline!, assertLease, shouldStop });
-          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (phase.stopped) return await afterStop(job.payload);
           if (!phase.done) {
             await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
@@ -525,8 +532,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
-          await requeueForSendWindow(accountId, broadcastId, rest, job.id);
-          return;
+          return await afterStop(rest);
         }
         // Backlog 79: the campaign goes on tomorrow.
         if (result.dayFull && !several) return await waitForNextDay(result.dayFull);

@@ -557,9 +557,6 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       // The person being sent to is unclear at that moment; the two others are moved, and the running pass does not send to them from B.
       expect(moved).toEqual({ moved: 2, review: 1 });
       expect(calls.filter((c) => c.from === B)).toHaveLength(1);
-      await q('UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1', [again.id]);
-      await resume(again.id);
-      await work(again.id);
       expect(accepted.filter((a) => a.from === C)).toHaveLength(2);
       expect(accepted).toHaveLength(6);
     });
@@ -579,11 +576,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
         };
         await work(id);
         expect(moved).toEqual({ moved: 3, review: 1 });
-        expect(calls.map((c) => c.from)).toEqual([A]);
-        await q('UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1', [id]);
-        await resume(id);
-        await work(id);
+        // It stopped at once, and the pass it queued goes on from the new number without anybody pressing Resume.
         expect(calls.map((c) => c.from)).toEqual([A, C, C, C]);
+        expect(await jobs(id)).toEqual([]);
+        expect(await campaign(id)).toMatchObject({ status: 'sent' });
       }
     });
 

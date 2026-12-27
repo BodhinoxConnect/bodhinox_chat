@@ -68,6 +68,7 @@ vi.mock('@/lib/broadcasts/send-window', () => ({
 }));
 // A campaign without a time per person (backlog 92; local-time.integration.test.ts has the others).
 vi.mock('@/lib/broadcasts/local-time', () => ({ timedCampaign: async () => null, tryAgainLater: async () => {} }));
+vi.mock('@/lib/broadcasts/several-numbers', async (original) => ({ ...(await original<object>()), waitsWithoutPass: async () => false }));
 // One number (backlog 74; several-numbers.integration.test.ts has the others).
 vi.mock('@/lib/broadcasts/daily-limit', async (original) => ({ ...(await original<object>()), numbersOfPass: async () => null }));
 vi.mock('@/lib/broadcasts/instagram', () => ({
