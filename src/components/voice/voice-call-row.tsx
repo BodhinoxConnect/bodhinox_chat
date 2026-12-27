@@ -15,12 +15,12 @@ import { cn } from '@/lib/utils';
 import type { VoiceCallListItem } from '@/lib/voice/call-list';
 
 export const VOICE_RESULTS = [
-  'ringing', 'dialing', 'inProgress', 'answered', 'missed', 'notAnsweredTechnical', 'endedTechnical', 'unknown', 'testNotStarted', 'testCancelled',
+  'ringing', 'dialing', 'inProgress', 'answered', 'missed', 'notAnsweredTechnical', 'notConnected', 'endedTechnical', 'unknown', 'testNotStarted', 'testCancelled',
 ] as const;
 export type VoiceResult = (typeof VOICE_RESULTS)[number];
 
 /** What happened, as a key of Voice.calls.results. `reason` is known on the call page only. */
-export function voiceResult(call: Pick<VoiceCallListItem, 'channel' | 'status' | 'answered_at'>, reason?: string | null): VoiceResult {
+export function voiceResult(call: Pick<VoiceCallListItem, 'channel' | 'direction' | 'status' | 'answered_at'>, reason?: string | null): VoiceResult {
   switch (call.status) {
     case 'ringing': return 'ringing';
     case 'dialing': return 'dialing';
@@ -29,7 +29,8 @@ export function voiceResult(call: Pick<VoiceCallListItem, 'channel' | 'status' |
     case 'missed':
       if (call.channel !== 'web_test') return 'missed';
       return reason === 'test_cancelled' ? 'testCancelled' : 'testNotStarted';
-    case 'failed': return call.answered_at ? 'endedTechnical' : 'notAnsweredTechnical';
+    // A call we make that nobody answered fails too: busy is no technical problem (ca3-c).
+    case 'failed': return call.answered_at ? 'endedTechnical' : call.direction === 'outbound' && call.channel !== 'web_test' ? 'notConnected' : 'notAnsweredTechnical';
     case 'unknown': return 'unknown';
   }
 }

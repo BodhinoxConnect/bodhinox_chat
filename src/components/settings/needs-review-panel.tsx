@@ -60,7 +60,9 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
 
   async function resolve(item: NeedsReviewItem, action: 'was_sent' | 'send_again') {
     if (action === 'send_again') {
-      const ok = await confirm(item.can_send_again
+      const ok = await confirm(item.kind === 'voice_dial'
+        ? { title: t('confirmCallTitle'), body: t('confirmCallBody'), confirmLabel: t('callAgain'), destructive: true }
+        : item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
         : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
       if (!ok) return;
@@ -76,7 +78,9 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
       else if (!res.ok) throw new Error(String(res.status));
       else {
         const result = (await res.json()) as { requeued: boolean };
-        toast.success(item.kind === 'voice_action' ? t('doneHandled') : action === 'was_sent' ? t('doneSent')
+        toast.success(item.kind === 'voice_action' ? t('doneHandled')
+          : item.kind === 'voice_dial' ? t(result.requeued ? 'doneCallAgain' : action === 'was_sent' && item.can_send_again ? 'doneCalled' : 'doneNoCall')
+          : action === 'was_sent' ? t('doneSent')
           : item.kind === 'campaign' ? t('doneCampaign')
             : result.requeued ? t('doneQueued') : t('doneCleared'));
       }
@@ -124,6 +128,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
 /**
  * A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
  * A voice_field is no send: it is approved or rejected on the page of its call. A voice_action is none either: staff look and close it.
+ * So is a voice_dial that nobody can be called again for.
  */
 export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewItem; busy: boolean; onResolve: (action: 'was_sent' | 'send_again') => void }) {
   const t = useTranslations('NeedsReview');
@@ -134,6 +139,7 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
   // The page belongs to chats; these links open contacts and calls.
   const { isOpen } = useAreaAccess();
   const contactHref = `/contacts/${encodeURIComponent(item.contact?.id ?? '')}`;
+  const dial = item.kind === 'voice_dial', closeOnly = item.kind === 'voice_action' || (dial && !item.can_send_again);
   const callHref = `/inbox/calls/ai/${item.call_id}`;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
@@ -171,13 +177,13 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
         </div>
         {item.kind !== 'voice_field' && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {item.kind !== 'voice_action' && (
+            {!closeOnly && (
               <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('send_again')}>
-                {item.can_send_again ? t('sendAgain') : t('markNotSent')}
+                {dial ? t('callAgain') : item.can_send_again ? t('sendAgain') : t('markNotSent')}
               </Button>
             )}
             <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('was_sent')}>
-              {t(item.kind === 'voice_action' ? 'markHandled' : 'wasSent')}
+              {t(closeOnly ? 'markHandled' : dial ? 'wentOut' : 'wasSent')}
             </Button>
           </div>
         )}

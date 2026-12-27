@@ -80,6 +80,9 @@ describe('the row of an AI call', () => {
       expect(row({ status: status as VoiceStatus })).toContain(c.results[result as keyof typeof c.results]);
     }
     expect(word({ status: 'failed', answered_at: null })).toBe('notAnsweredTechnical');
+    // ca3-c: a call we make that was busy is no technical problem.
+    expect(word({ status: 'failed', answered_at: null, direction: 'outbound' }, 'busy')).toBe('notConnected');
+    expect(word({ status: 'failed', direction: 'outbound' })).toBe('endedTechnical');
     expect(word({ status: 'missed', channel: 'web_test' })).toBe('testNotStarted');
     expect(word({ status: 'missed', channel: 'web_test' }, 'test_cancelled')).toBe('testCancelled');
     expect(word({ status: 'missed' }, 'test_cancelled')).toBe('missed');
@@ -114,6 +117,7 @@ describe('the call page', () => {
     expect(Object.keys(p.reasons).sort()).toEqual([...VOICE_REASONS, 'technical'].sort());
     const by: EndedBy[] = ['caller', 'agent', 'limit', 'staff', 'service', 'provider', 'sweep'];
     for (const ended_by of by) expect(page(detail({ ended_by }))).toContain(p.endedByValues[ended_by]);
+    expect(page(detail({ ended_by: 'caller', direction: 'outbound' }))).toContain(p.endedByValues.person);
   });
 
   it('names a deleted agent, a cancelled test and an unconfirmed call', () => {
