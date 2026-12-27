@@ -79,10 +79,15 @@ export function adScopeMatch(facts: Pick<CommentFacts, 'adId' | 'adCommentsEnabl
   return facts.adCommentsEnabled === true && typeof facts.adId === 'string' && MEDIA_ID.test(facts.adId) ? 'yes' : 'no';
 }
 
+/** Whether an ig_comment trigger listens on this account and post, whatever the comment says ('check': only if it is the next post). */
+export function triggerPostMatch(cfg: IgCommentTriggerConfig, comment: Omit<CommentFacts, 'text'>, resolvedNext: string | null = null): PostMatch {
+  if (cfg.instagram_account_id && cfg.instagram_account_id !== comment.instagramAccountId) return 'no';
+  return cfg.any_ad === true && cfg.post_scope === 'ad' ? adScopeMatch(comment) : postScopeMatch(cfg, comment.mediaId, resolvedNext);
+}
+
 /** Whether a comment fits an ig_comment trigger ('check': only if its post is the next post). */
 export function commentMatchesTrigger(cfg: IgCommentTriggerConfig, comment: CommentFacts, resolvedNext: string | null = null): PostMatch {
-  if (cfg.instagram_account_id && cfg.instagram_account_id !== comment.instagramAccountId) return 'no';
-  const post = cfg.any_ad === true && cfg.post_scope === 'ad' ? adScopeMatch(comment) : postScopeMatch(cfg, comment.mediaId, resolvedNext);
+  const post = triggerPostMatch(cfg, comment, resolvedNext);
   if (post === 'no') return 'no';
   if (hasKeywords(cfg.include_keywords) && !keywordListMatches(comment.text, cfg.include_keywords, cfg.include_mode)) return 'no';
   if (keywordListMatches(comment.text, cfg.exclude_keywords, cfg.exclude_mode)) return 'no';

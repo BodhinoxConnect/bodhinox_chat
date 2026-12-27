@@ -3,6 +3,7 @@
 //   - an agent reads the posts of its own workspace's account, with that account's own token
 //   - another workspace's account id is not_found before any token is loaded or Instagram called
 //   - a viewer is refused; a disconnected account is refused; nothing is written
+//   - a post link names the flows that listen on that post, as published and as the engine reads them (A06)
 //   - Meta failures become fixed codes; everything is refused while Instagram is off
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -12,7 +13,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
-const graph = vi.hoisted(() => ({ listMediaPage: vi.fn() }));
+const graph = vi.hoisted(() => ({ listMediaPage: vi.fn(), onConnection: vi.fn((_kind: unknown, run: () => unknown) => run()) }));
 vi.mock('@/lib/instagram/graph', async (original) => ({ ...(await original<typeof import('@/lib/instagram/graph')>()), ...graph }));
 
 import { findPostByLink, listPickerMedia } from './media-picker';
@@ -73,6 +74,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
     vi.unstubAllEnvs();
     enable();
     graph.listMediaPage.mockReset();
+    graph.onConnection.mockClear();
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
@@ -92,6 +94,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
     graph.listMediaPage.mockResolvedValueOnce({ media: [], next: null });
     await listPickerMedia(actor('agent'), igA, 'QVFIUnext');
     expect(graph.listMediaPage).toHaveBeenLastCalledWith(`91${seed}`, 'test-only-token-a', 'QVFIUnext');
+  });
+
+  it.each(['instagram_login', 'facebook_page', 'unified'])('asks the host of the account’s own connection kind: %s', async (kind) => {
+    await owner.query("UPDATE instagram_accounts SET connection_kind=$2,facebook_page_id=CASE WHEN $2='facebook_page' THEN '123456' END WHERE id=$1", [igA, kind]);
+    try {
+      graph.listMediaPage.mockResolvedValueOnce({ media: [post], next: null }).mockResolvedValueOnce({ media: [post], next: 'c1' }).mockResolvedValueOnce({ media: [post], next: null });
+      await listPickerMedia(actor('agent'), igA);
+      await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123');
+      expect(graph.onConnection.mock.calls.map(([asked]) => asked)).toEqual([kind, kind, kind]);
+    } finally { await owner.query("UPDATE instagram_accounts SET connection_kind='instagram_login',facebook_page_id=NULL WHERE id=$1", [igA]); }
   });
 
   it('refuses another workspace’s account, a viewer and a disconnected account before any Instagram call', async () => {
@@ -115,16 +127,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
   it('finds the post of a link by its code, page by page, and stops at the first match', async () => {
     const at = (id: string, code: string) => ({ ...post, id, permalink: `https://www.instagram.com/reel/${code}/` });
     graph.listMediaPage.mockResolvedValueOnce({ media: [at('1', 'DAother1'), post], next: 'c1' }).mockResolvedValueOnce({ media: [at('2', 'DAbc_123')], next: 'c2' });
-    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123/?igsh=x')).toMatchObject({ id: '2' });
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123/?igsh=x')).toEqual({ post: expect.objectContaining({ id: '2' }), flows: [] });
     expect(graph.listMediaPage.mock.calls).toEqual([[`91${seed}`, 'test-only-token-a', undefined], [`91${seed}`, 'test-only-token-a', 'c1']]);
     // Codes are case sensitive; a short account ends early.
     graph.listMediaPage.mockResolvedValueOnce({ media: [at('3', 'dabc_123')], next: null });
-    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123')).toBeNull();
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123')).toEqual({ post: null, flows: [] });
   });
 
   it('reads at most 8 pages, and refuses a foreign address and another workspace’s account before any Instagram call', async () => {
     graph.listMediaPage.mockResolvedValue({ media: [post], next: 'more' });
-    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/tv/DAbc_123')).toBeNull();
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/tv/DAbc_123')).toEqual({ post: null, flows: [] });
     expect(graph.listMediaPage).toHaveBeenCalledTimes(8);
     graph.listMediaPage.mockClear();
     expect(await codeOf(findPostByLink(actor('agent'), igA, 'https://evil.example/p/DAbc_123'))).toBe('invalid_request');
@@ -133,6 +145,59 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
     expect(graph.listMediaPage).not.toHaveBeenCalled();
     graph.listMediaPage.mockRejectedValueOnce(new MetaApiError('Meta API error: 401', { code: 190, httpStatus: 401 }));
     expect(await codeOf(findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123'))).toBe('instagram_token_invalid');
+  });
+
+  it('names the flows of the post from their published version, each kind of post choice as the engine decides it', async () => {
+    vi.stubEnv('IG_CAPTION_CODE_ENABLED', 'true');
+    const comment = (config: object) => ({ trigger_type: 'ig_comment', config });
+    /** A flow with this published trigger; its draft has moved on to post 99 and to every other name. */
+    const flow = async (trigger: { trigger_type: string; config: object }, o: { status?: string; extra?: object[]; account?: string; user?: string; published?: boolean } = {}) => {
+      const account = o.account ?? accountA, by = o.user ?? ownerA;
+      const { id } = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,entry_node_id) VALUES($1,$2,'F','ig_comment',$3,'instagram','start') RETURNING id::text`,
+        [account, by, JSON.stringify({ post_scope: 'specific', media_ids: ['99'] })])).rows[0] as { id: string };
+      if (o.published === false) return id;
+      const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+        VALUES($1,$2,1,$3,$4,$5,'start','{}','instagram','[]',$6) RETURNING id`, [account, id, trigger.trigger_type, JSON.stringify(trigger.config), JSON.stringify(o.extra ?? []), by])).rows[0].id;
+      await owner.query('UPDATE flows SET status=$3,published_version_id=$2 WHERE id=$1', [id, version, o.status ?? 'active']);
+      return id;
+    };
+    /** The flow's first comment run, which binds a "next post" to `media`. */
+    const run = async (flowId: string, media: string) => {
+      const contact = (await owner.query("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'C',$3) RETURNING id", [accountA, ownerA, `9190000000${media}`])).rows[0].id;
+      await owner.query("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,status,vars) VALUES($1,$2,$3,$4,'completed',$5)", [accountA, flowId, ownerA, contact, JSON.stringify({ ig_media_id: media })]);
+    };
+    const code = async (flowId: string, value: string, media: string) => owner.query(`INSERT INTO instagram_caption_code_bindings(account_id,flow_id,trigger_index,code,instagram_account_id,media_id)
+      VALUES($1,$2,0,$3,$4,$5)`, [accountA, flowId, value, igA, media]);
+    const next = { post_scope: 'next', next_after: '2026-12-01T00:00:00Z' };
+
+    const specific = await flow(comment({ post_scope: 'specific', media_ids: ['16', '17'] }));
+    const every = await flow(comment({ post_scope: 'any', include_keywords: ['price'] }));
+    const settled = await flow(comment(next)), other = await flow(comment(next)), open = await flow(comment({ ...next, next_after: '2026-12-10T00:00:00Z' }));
+    await run(settled, '17');
+    await run(other, '16');
+    const coded = await flow(comment({ post_scope: 'caption_code', caption_code: 'bxab12' })), waiting = await flow(comment({ post_scope: 'caption_code', caption_code: 'bxcd34' }));
+    await code(coded, 'bxab12', '17');
+    const further = await flow({ trigger_type: 'keyword', config: { keywords: ['x'] } }, { extra: [comment({ post_scope: 'any' }), comment({ post_scope: 'specific', media_ids: ['17'] })] });
+    const stopped = await flow(comment({ post_scope: 'any', instagram_account_id: igA }), { status: 'paused' });
+    // None of these: another post or account, any ad, never published, deleted, another workspace.
+    await flow(comment({ post_scope: 'specific', media_ids: ['18'] }));
+    await flow(comment({ post_scope: 'any', instagram_account_id: igGone }));
+    await flow(comment({ post_scope: 'ad', any_ad: true }));
+    await flow(comment({}), { published: false });
+    await flow(comment({ post_scope: 'any' }), { status: 'archived' });
+    await flow(comment({ post_scope: 'any' }), { account: accountB, user: ownerB });
+
+    const at = (id: string, letter: string, day: string) => ({ ...post, id, permalink: `https://www.instagram.com/p/DAbc_${letter}/`, timestamp: `2026-12-${day}T09:00:00+0000` });
+    graph.listMediaPage.mockResolvedValue({ media: [at('18', 'new', '20'), at('17', 'this', '12'), at('16', 'old', '05'), at('99', 'draft', '01')], next: null });
+    const found = async (letter: string) => Object.fromEntries((await findPostByLink(actor('agent'), igA, `instagram.com/p/DAbc_${letter}`)).flows.map((f) => [f.id, f.fit]));
+    const always = { [every]: 'every', [stopped]: 'every' };
+    expect(await found('this')).toEqual({ ...always, [specific]: 'chosen', [settled]: 'chosen', [open]: 'chosen', [coded]: 'chosen', [further]: 'chosen' });
+    expect(await found('old')).toEqual({ ...always, [specific]: 'chosen', [other]: 'chosen', [further]: 'every' });
+    // The post of the drafts only; the code that waits for its post is on none.
+    expect(await found('draft')).toEqual({ ...always, [further]: 'every' });
+    expect(waiting).toBeTruthy();
+    vi.stubEnv('IG_CAPTION_CODE_ENABLED', '');
+    expect(await found('this')).not.toHaveProperty(coded);
   });
 
   it('refuses everything while Instagram is off', async () => {

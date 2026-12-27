@@ -1,14 +1,16 @@
 // A06, feature 146: "Use the contact's own time zone" on a smart delay and on conditions for time, day and date.
 //
-// The zone comes from the country of the phone number, and only when every zone of that country shows the same clock now
-// and in half a year. Any other number does not say where the person is: the caller then uses the step's own zone, then the
-// workspace's. Neither the number, the country nor the zone may reach a log, a run event or a masked member.
+// The zone comes from the country of the phone number, and only when every zone of that country shows the same clock today
+// and at three more dates over the year. Any other number does not say where the person is: the caller then uses the step's
+// own zone, then the workspace's. The number, the country and the zone are never written to a log or a run event. The run log
+// still shows which path a condition took and when a step ran, so the zone is an aid to timing, not a kept secret.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { countryForPhone } from '@/lib/analytics/rate-card';
 import { zonesOfCountry } from '@/lib/geo/time-zone-country';
 import { flowStepOptionsEnabled } from './extra-steps-flag';
 
-const HALF_A_YEAR_MS = 182 * 86_400_000;
+/** Today and a quarter, a half and three quarters of a year on: zones that change their clocks on other days differ at one of them. */
+const CHECKED_DAYS = [0, 91, 182, 273];
 /** Calling codes that countryForPhone gives to one country although another with a different clock shares them (+262: Réunion and Mayotte). */
 const SHARED_CODE = new Set(['RE']);
 
@@ -22,7 +24,8 @@ export function phoneTimeZone(phone: string | null | undefined, now: Date = new 
   const zones = SHARED_CODE.has(country) ? [] : zonesOfCountry(country);
   if (!zones.length) return null;
   try {
-    const same = [now.getTime(), now.getTime() + HALF_A_YEAR_MS].every((at) => {
+    const same = CHECKED_DAYS.every((days) => {
+      const at = now.getTime() + days * 86_400_000;
       const clock = offsetAt(zones[0], at);
       return clock !== undefined && zones.every((zone) => offsetAt(zone, at) === clock);
     });

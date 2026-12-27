@@ -138,7 +138,8 @@ export async function findEntryFlow(
   // A06: keyword replies switched off count for words, written or spoken, never for a tap. A failed read throws and the job tries again.
   const { keywordRepliesOff, flowOrder } = await flowSettingsForEngine(accountId);
   const place = placeIn(flowOrder);
-  const wordsOff = keywordRepliesOff && message.kind !== "interactive_reply";
+  const tapped = message.kind === "interactive_reply" || (message.kind === "text" && message.tap === true);
+  const wordsOff = keywordRepliesOff && !tapped;
   // Stage 5: a flow listens on its primary trigger and each of its extra
   // triggers (effectiveTriggers; Instagram flows only). Every trigger is
   // ordered by its own tier, so a flow's story-reply trigger still outranks

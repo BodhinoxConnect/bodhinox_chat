@@ -1700,6 +1700,8 @@ export type ParsedInbound = (
       text: string;
       /** Meta's `messages[0].id` — used for idempotency. */
       meta_message_id: string;
+      /** A tap on a button the AI wrote: matched as its label, but not a typed word (A06, keyword replies off). */
+      tap?: true;
     }
   | {
       kind: "interactive_reply";

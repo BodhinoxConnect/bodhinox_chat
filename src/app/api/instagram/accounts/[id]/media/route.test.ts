@@ -23,7 +23,7 @@ vi.mock('@/lib/instagram/media-picker', () => ({
   findPostByLink: async (_actor: unknown, id: string, link: string) => {
     if (h.fail) throw h.fail;
     h.calls.push(`link:${id}:${link}`);
-    return null;
+    return { post: null, flows: [] };
   },
   listPickerMedia: async (actor: { accountId: string; userId: string; role: string }, id: string, after?: string) => {
     if (h.fail) throw h.fail;
@@ -124,7 +124,7 @@ describe('GET /api/instagram/accounts/{id}/media', () => {
     expect(h.calls).toEqual([]);
     vi.stubEnv('FLOW_MANAGE_TOOLS_ENABLED', 'true');
     const found = await media(IG, query);
-    expect([found.status, await found.json(), h.calls]).toEqual([200, { post: null }, [`link:${IG}:${link}`]]);
+    expect([found.status, await found.json(), h.calls]).toEqual([200, { post: null, flows: [] }, [`link:${IG}:${link}`]]);
     h.fail = new InstagramError('invalid_request');
     expect((await media(IG, '?link=https://evil.example/')).status).toBe(400);
     h.role = 'viewer';

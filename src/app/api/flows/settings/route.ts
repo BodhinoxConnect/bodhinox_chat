@@ -2,7 +2,8 @@
 // 404 not_available while FLOW_MANAGE_TOOLS_ENABLED is off.
 // GET (any member): 200 { keyword_replies_off, keyword_replies_changed_at, keyword_replies_changed_by, flow_order, favourite_flows }.
 //   flow_order holds flow ids of all channels, first first; favourite_flows the caller's own stars. Flows that are gone are left out.
-//   ?flows=1 adds live_flows, oldest first: { id, name, channel, kinds } of each live flow that can have an order, as published.
+//   ?flows=1 adds live_flows, oldest first: { id, name, channel, kinds } of each live flow that can have an order, as published,
+//   and draft_differs: whether the triggers of its draft are others.
 // PUT (admins and owners), exactly one of:
 //   { keyword_replies_off: boolean }
 //   { flow_order, previous_order }: the whole new list (at most 500) and the list the screen read.
