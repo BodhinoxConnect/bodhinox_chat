@@ -99,7 +99,7 @@ export interface CampaignNumber {
 }
 export interface CampaignNumbersView {
   mode: string | null; numbers: CampaignNumber[]; targets: string[];
-  /** It is sending right now: a pass runs, or the next one is due. Not while it waits, is held or stopped part-way. */
+  /** It is sending right now: a pass runs, or the next one is due (not long overdue). Not while it waits, is held or stopped part-way. */
   active: boolean;
 }
 
@@ -120,7 +120,7 @@ export async function readCampaignNumbers(scope: TenantContext, broadcastId: str
     const targets = movable(campaign) ? await usableNumbers(tx, scope.accountId, await loadChannelAccess(tx, scope), campaign.number!) : [];
     const [{ next }] = campaign.status !== 'sending' || campaign.busy ? [{ next: false }] : await tx.$queryRaw<{ next: boolean }[]>`
       SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.tenant_id=${scope.accountId}::uuid AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId}
-        AND (j.status='running' OR (j.status='pending' AND j.run_at <= now() + interval '1 minute'))) AS next`;
+        AND (j.status='running' OR (j.status='pending' AND j.run_at BETWEEN now() - interval '5 minutes' AND now() + interval '1 minute'))) AS next`;
     return { mode: campaign.number_mode, numbers: rows, targets, active: campaign.status === 'sending' && (campaign.busy || next) };
   }, getWorkerPrisma());
 }

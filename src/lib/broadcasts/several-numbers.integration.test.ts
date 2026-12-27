@@ -562,7 +562,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       expect(await active()).toBe(false);
       await q('UPDATE broadcasts SET delivery_locked_at=now() WHERE id=$1', [id]);
       expect(await active()).toBe(true);
-      // An old stall: no pass and no job.
+      // An old stall: a job nobody took, or no pass and no job.
+      await q("UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1", [id]);
+      await q("UPDATE jobs SET run_at=now() - interval '1 hour' WHERE payload->>'broadcastId'=$1", [id]);
+      expect(await active()).toBe(false);
       await q("UPDATE broadcasts SET delivery_locked_at=now() - interval '2 hours' WHERE id=$1", [id]);
       await q("UPDATE jobs SET status='failed' WHERE payload->>'broadcastId'=$1", [id]);
       expect(await active()).toBe(false);
