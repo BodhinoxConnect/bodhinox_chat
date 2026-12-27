@@ -12,7 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { bulkContactAction, scopeContacts } from './bulk';
@@ -154,6 +154,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contacts redesign', { timeo
     expect(kinds).toContain('blocked');
     expect(JSON.stringify(overview!.timeline)).not.toContain('Pune');
     expect(await contactOverview(asViewer, other)).toBeNull();
+    // A07: the page asks for the activity details only when it is told so.
+    expect(overview).not.toHaveProperty('contact_tools');
+    vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
+    expect((await contactOverview(asViewer, zed))?.contact_tools).toBe(true);
+    vi.unstubAllEnvs();
     expect(await setInstagramConsentByMember(asAgent, zed, 'opted_out')).toBe('no_identity');
     expect(await setInstagramConsentByMember(asAgent, other, 'opted_out')).toBe('not_found');
   });

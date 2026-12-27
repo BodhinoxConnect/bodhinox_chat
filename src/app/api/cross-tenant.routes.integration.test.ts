@@ -240,6 +240,7 @@ export const CASES: Case[] = [
   { route: 'pipelines/[id]/board', method: 'GET', params: rid('pipelines') },
   { route: 'pipelines/[id]/deals', method: 'GET', params: rid('pipelines'), query: (b) => `stage=${b.ids.pipeline_stages}` },
   { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId') },
+  { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId'), env: CONTACT_TOOLS_ON, as: 'agent' },
   { route: 'contacts/[id]/payments', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]/timeline', method: 'GET', params: id('contactId') },
   // Needs review: another workspace's uncertain send can be neither marked sent nor sent again.

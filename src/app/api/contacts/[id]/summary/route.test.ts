@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
   requireRole: vi.fn(),
   summary: vi.fn(),
   page: vi.fn(),
+  activity: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -17,6 +18,8 @@ vi.mock('@/lib/contacts/commerce-summary', () => ({
   contactPaymentsPage: mocks.page,
 }));
 
+vi.mock('@/lib/contacts/activity-stats', () => ({ contactActivityStats: mocks.activity }));
+
 import { GET as summaryGET } from './route';
 import { GET as paymentsGET } from '../payments/route';
 
@@ -27,6 +30,7 @@ const ctx = (role: string) => ({ db: {}, accountId: '22222222-2222-4222-8222-222
 beforeEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset();
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('GET /api/contacts/[id]/summary', () => {
   it('answers any member with the tenant-scoped summary', async () => {
@@ -45,6 +49,27 @@ describe('GET /api/contacts/[id]/summary', () => {
     expect((await summaryGET(new Request('http://localhost/x'), params())).status).toBe(404);
     expect((await summaryGET(new Request('http://localhost/x'), params('nope'))).status).toBe(404);
     expect(mocks.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts activity only while CONTACT_TOOLS_ENABLED is on, for the member who asks', async () => {
+    const summary = { orders: null, payments: null, deals: { count: 0, items: [] } };
+    mocks.getCurrentAccount.mockResolvedValue(ctx('agent'));
+    mocks.summary.mockResolvedValue(summary);
+    const body = async () => JSON.stringify(await (await summaryGET(new Request('http://localhost/x'), params())).json());
+    for (const off of ['', 'false', '1']) {
+      vi.stubEnv('CONTACT_TOOLS_ENABLED', off);
+      expect(await body()).toBe(JSON.stringify(summary));
+    }
+    expect(mocks.activity).not.toHaveBeenCalled();
+
+    vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
+    mocks.activity.mockResolvedValueOnce({ status: 'active', handed_over: 2 }).mockResolvedValue(null);
+    expect(await body()).toBe(JSON.stringify({ ...summary, activity: { status: 'active', handed_over: 2 } }));
+    expect(mocks.activity).toHaveBeenCalledWith({ accountId: ctx('agent').accountId, userId: ctx('agent').userId, role: 'agent' }, ID);
+    // The counts failed: the rest of the answer is there.
+    expect(await body()).toBe(JSON.stringify({ ...summary, activity: null }));
+    mocks.summary.mockResolvedValue(null);
+    expect((await summaryGET(new Request('http://localhost/x'), params())).status).toBe(404);
   });
 
   it('refuses without a session', async () => {
