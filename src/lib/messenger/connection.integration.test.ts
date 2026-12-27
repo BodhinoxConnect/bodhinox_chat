@@ -214,7 +214,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger Pages on PostgreSQL', { timeo
   it('checks a Page: broken token, missing permission, another Page, well again; no answer changes nothing', async () => {
     await connect(pair.a);
     const { id } = await row(pair.a);
-    const check = async (facts: object) => { meta.page = facts; return checkPage(actor(pair.a), id); };
+    const check = async (facts: Record<string, unknown>) => { meta.page = facts; return checkPage(actor(pair.a), id); };
     expect(await check({ is_valid: false, error: { code: 190, subcode: 460 } })).toMatchObject({ status: 'token_invalid', lastErrorCode: '190:460' });
     expect(await check({ scopes: ['pages_show_list', 'pages_manage_metadata'] })).toMatchObject({ status: 'permission_missing', missingPermissions: ['pages_messaging'], lastErrorCode: null });
     expect(await check({ profile_id: '1' })).toMatchObject({ status: 'token_invalid' });

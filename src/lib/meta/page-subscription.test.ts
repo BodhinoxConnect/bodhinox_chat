@@ -314,9 +314,10 @@ describe('every order of connecting and disconnecting', () => {
           whole();
           if (mode === 'replace' && live.size) expect([...state.fields].sort(), label).toEqual([...new Set([...live].flatMap((u) => NEEDS[u]))].sort());
         }
-        // `feed` alone stays when it was not Instagram that left last: an account subscribed by hand may need it.
-        expect(state.fields.filter((f) => f !== 'feed'), label).toEqual([]);
-        if (leaves[2] === ig || ig === 'facebook_page') expect(state.fields, label).toEqual([]);
+        // `feed` stays when it was not Instagram that left last: an account subscribed by hand may need it. If Meta only
+        // ever adds fields, the others cannot be taken off beside it and stay too (nothing reads them any more).
+        if (ig === 'facebook_page' || leaves[2] === ig) expect(state.fields, label).toEqual([]);
+        else if (mode === 'replace') expect(state.fields.filter((f) => f !== 'feed'), label).toEqual([]);
       }
     });
 
