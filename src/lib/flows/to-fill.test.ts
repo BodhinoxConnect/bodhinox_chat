@@ -119,7 +119,7 @@ describe('[SEC-03][DUR-01] a mark "still to fill in"', () => {
     const flow = { name: 'F', trigger_type: 'manual' as const, trigger_config: { to_fill: { ad_ids: true } }, entry_node_id: 'end', extra_triggers: [{ trigger_type: 'ig_ref', config: { to_fill: { refs: true } } }], fallback_policy: { to_fill: { number: true, max_reprompts: true } } };
     const found = (over: object = {}) => validateFlowForActivation({ ...flow, ...over }, nodes).filter((i) => i.code === 'toFill');
     expect(found()).toEqual([['trigger', 'trigger_config.ad_ids'], ['trigger', 'extra_triggers.0.config.refs'], ['flow', 'number'], ['flow', 'fallback_policy.max_reprompts'], ['node', 'x', 'end']]
-      .map(([scope, field, node_key]) => ({ severity: 'error', scope, ...(node_key ? { node_key } : {}), field, code: 'toFill', message: 'Fill this in.' })));
+      .map(([scope, field, node_key]) => ({ severity: 'error', scope, ...(node_key ? { node_key } : {}), field, code: 'toFill', message: 'The file could not bring this over. Fill it in, or choose “Leave it as it is”.' })));
     // Only WhatsApp flows have a number.
     expect(found({ channel_scope: 'instagram' }).map((i) => i.field)).not.toContain('number');
     expect(validateFlowForActivation({ ...flow, trigger_config: {}, extra_triggers: [], fallback_policy: {} }, [{ ...nodes[0], config: {} }]).filter((i) => i.severity === 'error')).toEqual([]);

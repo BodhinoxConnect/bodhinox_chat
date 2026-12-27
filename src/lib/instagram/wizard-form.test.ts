@@ -138,6 +138,10 @@ describe('reading a guided setup flow back into the form', () => {
     const edit = (key: string, patch: Record<string, unknown>) =>
       nodes.map((n) => (n.node_key === key ? { ...n, config: { ...(n.config as object), ...patch } } : n));
     expect(wizardAnswersFromFlow(flow, edit('wait', { amount: 30 }))).toBeNull();
+    // A06: something a flow file could not bring over is filled in there, wherever it is.
+    expect(wizardAnswersFromFlow({ ...flow, trigger_config: { ...flow.trigger_config, to_fill: { instagram_account_id: true } } }, nodes)).toBeNull();
+    expect(wizardAnswersFromFlow({ ...flow, fallback_policy: { to_fill: { entry_limit: true } } }, nodes)).toBeNull();
+    expect(wizardAnswersFromFlow({ ...flow, fallback_policy: {} }, nodes)).not.toBeNull();
     expect(wizardAnswersFromFlow(flow, edit('wait', { unit: 'days' }))).toBeNull();
     expect(wizardAnswersFromFlow(flow, edit('clicked', { false_next: 'end' }))).toBeNull();
     expect(wizardAnswersFromFlow(flow, edit('link', { track_clicks: false }))).toBeNull();

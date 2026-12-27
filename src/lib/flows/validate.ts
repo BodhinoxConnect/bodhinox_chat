@@ -62,7 +62,7 @@ const tIntent = getT("Flows.triggers.intent");
 const tChannel = getT("Flows.channel");
 const tSection = getT("Flows.channelSection");
 const tNames = getT("Channels.names");
-const tFill = getT("Sms.form.problems");
+const tFill = getT("Flows.file.fill");
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -164,7 +164,7 @@ export interface FlowValidationContext {
  */
 function toFillIssues(flow: FlowInput, nodes: NodeInput[]): ValidationIssue[] {
   const issue = (scope: ValidationIssue["scope"], field: string, node_key?: string): ValidationIssue =>
-    ({ severity: "error", scope, ...(node_key === undefined ? {} : { node_key }), field, code: "toFill", message: tFill("required") });
+    ({ severity: "error", scope, ...(node_key === undefined ? {} : { node_key }), field, code: "toFill", message: tFill("issue") });
   const extras = Array.isArray(flow.extra_triggers) ? flow.extra_triggers as Array<{ config?: unknown } | null> : [];
   const numbered = flow.channel_scope !== "instagram" && flow.channel_scope !== "webchat";
   return [

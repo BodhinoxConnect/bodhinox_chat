@@ -35,16 +35,14 @@ import { flowTriggerGatedOff } from './contact-event-start';
 import { triggersForChannel } from './copy-to-channel';
 import { flowStepGatedOff } from './extra-steps-flag';
 import { validEntryLimit } from './fallback';
-import { LEFT_OUT_KINDS, NOTE_FIELDS, REF_KINDS, SETTINGS_FIELDS, STEP_FIELDS, TIMING_FIELDS, TRIGGER_FIELDS, type LeftOutKind, type RefKind, type Spec } from './flow-file-refs';
+import { FLOW_FILE_FORMAT, FLOW_FILE_LIMITS, FLOW_FILE_VERSION, LEFT_OUT_KINDS, NOTE_FIELDS, REF_KINDS, SETTINGS_FIELDS, STEP_FIELDS, TIMING_FIELDS, TRIGGER_FIELDS, type LeftOutKind, type RefKind, type Spec } from './flow-file-refs';
 import { effectiveTriggers } from './flow-triggers';
 import { isImplementedNodeType } from './node-registry';
 import { openToFill, withToFill } from './to-fill';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, type FlowTriggerType } from './types';
 import { smsTemplatesFor } from './versions';
 
-export const FLOW_FILE_FORMAT = 'bodhinox-flows';
-export const FLOW_FILE_VERSION = 1;
-export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60, missing: 1000 } as const;
+export { FLOW_FILE_LIMITS };
 
 export type FlowFileErrorCode = 'invalid_request' | 'flow_not_found' | 'too_many_flows' | 'too_many_steps' | 'file_too_large' | 'invalid_file' | 'wrong_format'
   | 'unsupported_version' | 'unknown_step' | 'unknown_trigger' | 'step_not_enabled' | 'trigger_not_enabled' | 'setting_not_enabled' | 'channel_not_available'

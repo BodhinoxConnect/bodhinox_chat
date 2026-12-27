@@ -3,6 +3,7 @@
 // POST /api/instagram/wizards belongs to. Client-safe (no server imports).
 
 import { withEndStep } from '@/lib/flows/end-steps';
+import { openToFill } from '@/lib/flows/to-fill';
 
 export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
 
@@ -125,6 +126,7 @@ export interface WizardFlowSource {
   trigger_config: unknown;
   extra_triggers?: unknown;
   channel_scope?: string | null;
+  fallback_policy?: unknown;
 }
 export interface WizardNodeSource {
   node_key: string;
@@ -169,6 +171,8 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
   if (flow.channel_scope !== 'instagram') return null;
   if (Array.isArray(flow.extra_triggers) ? flow.extra_triggers.length > 0 : flow.extra_triggers != null) return null;
   if (!isObj(flow.trigger_config)) return null;
+  // A setting that a flow file could not bring over is shown in the flow builder only (A06); one of the trigger or a step is an extra key below.
+  if (openToFill(flow.fallback_policy).length > 0) return null;
   const byKey = new Map<string, WizardNodeSource>();
   // A setup saved without its End step (the End step is optional) reads back as the shape it was built with.
   for (const n of withEndStep(nodes)) {

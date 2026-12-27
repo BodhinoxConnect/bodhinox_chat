@@ -67,6 +67,11 @@ function spots(value: unknown, pattern: readonly string[], at: Spot = { path: ''
   }
   return pattern.includes('*') ? [] : [{ ...at, path: path(pattern.join('.')), value: undefined }];
 }
+/** The entry of a list a path is in (undefined outside a list), and the value there now. */
+export function toFillSpot(config: unknown, path: string): { entry?: unknown; value: unknown } {
+  const spot = spots(config, patternOf(path).split('.')).find((found) => found.path === path);
+  return { entry: spot?.entry, value: spot?.value };
+}
 const byPattern = (paths: readonly string[]) => {
   const groups = new Map<string, string[]>();
   for (const path of paths) {

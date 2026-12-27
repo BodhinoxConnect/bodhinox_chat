@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { NumberSelect } from "@/components/settings/numbers/number-select";
 import { useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 import { useFlowEditor } from "./flow-editor-state";
+import { ToFillNote } from "./to-fill-note";
 import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from "./forms/node-config-form";
 
 const label = "mb-1.5 block text-xs font-medium text-muted-foreground";
@@ -145,7 +146,7 @@ function EntryLimitSection() {
 }
 
 export function FlowSettings() {
-  const { state, setState, flow, triggerNumber, setTriggerNumber, entryLimit, issues } = useFlowEditor();
+  const { state, setState, flow, triggerNumber, setTriggerNumber, numberAnswered, entryLimit, issues } = useFlowEditor();
   const tHeader = useTranslations("Flows.header");
   const t = useTranslations("Flows.menuFallback");
   const tn = useTranslations("whatsappNumbers");
@@ -161,7 +162,8 @@ export function FlowSettings() {
     setSavingNumber(true);
     const saved = await persistTriggerNumber(flow.id, triggerNumber, next, setTriggerNumber);
     setSavingNumber(false);
-    if (!saved) toast.error(tn("picker.flowNumberSaveFailed"));
+    if (saved) numberAnswered();
+    else toast.error(tn("picker.flowNumberSaveFailed"));
   };
   const policy = state.fallback_policy as FlowRow["fallback_policy"];
   const message = (policy.fallback_message ?? { text: "" }) as FallbackMessage;
@@ -192,6 +194,7 @@ export function FlowSettings() {
 
   return (
     <div data-support-area="automation.flow-builder.settings" className="flex flex-col gap-4 px-6 pt-1 pb-3 text-sm">
+      <ToFillNote place="settings" />
       <section className="flex flex-col gap-3">
         <h3 className={section}>{t("sectionFlow")}</h3>
         {/* Internal note about the flow (moved here from under the title to give the canvas the room). */}

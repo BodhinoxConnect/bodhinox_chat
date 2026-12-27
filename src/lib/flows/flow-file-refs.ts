@@ -6,6 +6,11 @@
 // an id of Meta or Google `omit`. Never `text` for those.
 import type { CanvasNote, FallbackMessage, FlowAction, FlowActionType, FlowFallbackPolicy, FlowNodeConfig, FlowNodeType, FlowTriggerConfig, FlowTriggerType, IgCard, IgCardButton, NodeTiming, AiGoal, AiGoalType, AiTask, ConditionRule } from './types';
 
+// Here and not in flow-file.ts, which runs on the server only: the screens check a file before it is sent.
+export const FLOW_FILE_FORMAT = 'bodhinox-flows';
+export const FLOW_FILE_VERSION = 1;
+export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60, missing: 1000 } as const;
+
 /** Things of a workspace that a file names by kind and name. */
 export const REF_KINDS = ['tag', 'field', 'segment', 'workspace_field', 'sequence', 'template', 'sms_template', 'form', 'service', 'location',
   'pipeline', 'stage', 'product', 'conversion', 'flow'] as const;

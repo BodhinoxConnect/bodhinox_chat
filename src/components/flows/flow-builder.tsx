@@ -86,6 +86,7 @@ import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTrigg
 import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
+import { ToFillNote } from './to-fill-note';
 import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
@@ -589,6 +590,7 @@ function TriggerPanel({
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="empty:hidden md:col-span-2"><ToFillNote place={{ trigger: 0 }} /></div>
         <div className="md:col-span-2">
           <label className="text-muted-foreground mb-1 block text-xs">
             {t('whenLabel')}
@@ -611,9 +613,9 @@ function TriggerPanel({
       </div>
       <ExtraTriggersList state={state} setState={setState} triggerTypes={offered} scope={own}
         instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn} />
-      {triggerIssues.length > 0 && (
+      {triggerIssues.some((i) => !shownInPlace(i)) && (
         <div className="mt-3 flex flex-col gap-1">
-          {triggerIssues.map((i, ix) => (
+          {triggerIssues.filter((i) => !shownInPlace(i)).map((i, ix) => (
             <IssueLine key={ix} issue={i} />
           ))}
         </div>
@@ -659,6 +661,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            <div className="px-3 pb-3 empty:hidden"><ToFillNote place={{ trigger: index }} /></div>
             {open === index && (
               <div className="grid grid-cols-1 gap-3 border-t border-border p-3 md:grid-cols-2">
                 <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn}
@@ -772,10 +775,11 @@ function StepEditor({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="px-4 py-4">
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <ToFillNote place={{ step: node.node_key }} />
         <NodeConfigWithAdvanced node={node} allNodes={allNodes} onUpdate={onUpdate} onUpdateConfig={onUpdateConfig} t={t} />
         {listed.length > 0 && (
-          <div className="mt-3 flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
+          <div className="flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
             {listed.map((i, ix) => (
               <IssueLine key={ix} issue={i} />
             ))}

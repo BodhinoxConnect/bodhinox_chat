@@ -119,6 +119,7 @@ import {
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { WINDOW_STEPS } from './forms/message-bubble';
+import { ToFillNote } from './to-fill-note';
 import { IssueLine, shownInPlace } from './validation-panel';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { canRouteInto, entryLocked } from './nodes/ig-node-config';
@@ -637,7 +638,9 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       setSelectedNodeKeyRaw(reveal.key);
       setSelectedTrigger(null);
     } else if (reveal.target === 'trigger') {
-      setSelectedTrigger(0);
+      // What a flow file left open in a further trigger (`extra_triggers.0.config...`) is shown there; every other error is listed at the first one.
+      const further = issues.some((i) => i.code === 'toFill' && i.field === reveal.field) ? /^extra_triggers\.(\d+)\./.exec(reveal.field ?? '') : null;
+      setSelectedTrigger(further ? Number(further[1]) + 1 : 0);
       setSelectedNodeKeyRaw(null);
     }
   }
@@ -1269,7 +1272,7 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       ) : selectedTrigger !== null ? (
         // Keyed by trigger, so opening another trigger starts on its summary, not the last one's form.
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
-          revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
+          revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger' && !shownInPlace(i))} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} sheet={phone} />
       ) : null}
         {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
@@ -1664,6 +1667,7 @@ function NodeInspector({
               {issues.filter((i) => !shownInPlace(i, node.node_type)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
+          <ToFillNote place={{ step: node.node_key }} disabled={readOnly} />
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
             className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
@@ -1734,6 +1738,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
             </Select>
           </div>
         )}
+        <ToFillNote place={{ trigger: index }} disabled={readOnly} />
         {index === 0 && issues.length > 0 && (
           <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
             issues.some((i) => i.severity === 'error') ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>

@@ -63,6 +63,8 @@ import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from "@/lib/fallbac
 import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
+import { withoutToFill } from "@/lib/flows/to-fill";
+import { adoptMarks, keepMarks } from "./to-fill-ui";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
@@ -221,9 +223,10 @@ export interface FlowEditorContextValue {
   /**
    * Shows the next error (a toast that explains it, and a jump to its step or
    * trigger), cycling through the errors on each call. Resolves false when
-   * there is none, so the caller can go ahead and publish.
+   * there is none, so the caller can go ahead and publish. With `only`: just
+   * the jump, among these errors.
    */
-  revealNextIssue: () => boolean;
+  revealNextIssue: (only?: (issue: ValidationIssue) => boolean) => boolean;
 
   /**
    * The WhatsApp number the flow triggers on (null = every number).
@@ -234,6 +237,8 @@ export interface FlowEditorContextValue {
    */
   triggerNumber: string | null;
   setTriggerNumber: (next: string | null) => void;
+  /** The number was saved: what a flow file left open about it is answered (to-fill.ts), as on the server. */
+  numberAnswered: () => void;
   /** Which channels the flow runs on (Phase 11). Saved on its own, like the trigger number. */
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
@@ -715,8 +720,10 @@ export function FlowEditorProvider({
     options?: EditOptions,
   ) => {
     const key = options?.key !== undefined ? options.key : focusedFieldKey(typeof document === "undefined" ? null : document.activeElement);
-    record(updaterOrValue, key);
+    // What a flow file could not bring over stays marked through every edit (A06, to-fill.ts).
+    record((prev) => keepMarks(prev, typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue), key);
   }, [record]);
+  const numberAnswered = useCallback(() => replace((s) => ({ ...s, fallback_policy: withoutToFill(s.fallback_policy, ["number"]) })), [replace]);
 
   // Cross-view "look here" signal (see FlowEditorContextValue docs).
   // Tracked via a ref alongside state so a rapid second click on a
@@ -777,11 +784,11 @@ export function FlowEditorProvider({
   // ---- Set live on a flow that is not ready: jump to each error in turn ----
   const [reveal, setReveal] = useState<IssueReveal | null>(null);
   const revealedRef = useRef<string | null>(null);
-  const revealNextIssue = useCallback(() => {
-    const next = nextIssueToReveal(issues, revealedRef.current);
+  const revealNextIssue = useCallback((only?: (issue: ValidationIssue) => boolean) => {
+    const next = nextIssueToReveal(only ? issues.filter(only) : issues, revealedRef.current);
     if (!next) return false;
     revealedRef.current = issueId(next.issue);
-    toast.error(next.issue.message, {
+    if (!only) toast.error(next.issue.message, {
       id: "flow-go-live",
       description: next.total > 1 ? tGoLive("progress", { index: next.index + 1, total: next.total }) : undefined,
     });
@@ -818,15 +825,15 @@ export function FlowEditorProvider({
 
   /** One PUT of the current draft. `overwrite` omits the base, replacing a newer draft. */
   const putDraft = useCallback(async (overwrite = false): Promise<SaveOutcome> => {
-    const startSeq = seqRef.current, nodes = stateRef.current.nodes;
+    const startSeq = seqRef.current, sent = stateRef.current, nodes = sent.nodes;
     setSaving(true);
     try {
       const res = await authFetch(`/api/flows/${initialFlow.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draftPayload(stateRef.current, scopeRef.current, overwrite ? null : baseUpdatedAtRef.current)),
+        body: JSON.stringify(draftPayload(sent, scopeRef.current, overwrite ? null : baseUpdatedAtRef.current)),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: unknown; issues?: unknown; draft_hash?: unknown; flow?: { updated_at?: unknown; draft_saved_at?: unknown } };
+      const json = (await res.json().catch(() => ({}))) as { error?: unknown; issues?: unknown; draft_hash?: unknown; flow?: { updated_at?: unknown; draft_saved_at?: unknown }; nodes?: unknown };
       if (isDraftConflict(res.status, json)) {
         setConflict(true);
         return { ok: false, conflict: true };
@@ -839,6 +846,7 @@ export function FlowEditorProvider({
       if (draftMarker(json.flow)) baseUpdatedAtRef.current = draftMarker(json.flow);
       savedSeqRef.current = startSeq;
       setSavedSeq(startSeq);
+      replace((s) => adoptMarks(s, sent, json));
       setConflict(false);
       return { ok: true };
     } catch {
@@ -846,7 +854,7 @@ export function FlowEditorProvider({
     } finally {
       setSaving(false);
     }
-  }, [initialFlow.id, setDraftHash, t]);
+  }, [initialFlow.id, setDraftHash, t, replace]);
 
   const isDirty = useCallback(() => seqRef.current !== savedSeqRef.current, []);
   const autosave = useAutosave({ save: () => putDraft(false), isDirty, seq: history.seq, enabled: !conflict });
@@ -1195,6 +1203,7 @@ export function FlowEditorProvider({
       revealNextIssue,
       triggerNumber,
       setTriggerNumber,
+      numberAnswered,
       channelScope,
       setChannelScope,
       section,
@@ -1241,6 +1250,7 @@ export function FlowEditorProvider({
       reveal,
       revealNextIssue,
       triggerNumber,
+      numberAnswered,
       channelScope,
       section,
       nodeTypes,
