@@ -26898,7 +26898,8 @@
         "label": "Mostrar",
         "calls": "Llamadas",
         "lines": "Líneas",
-        "complaints": "Quejas"
+        "complaints": "Quejas",
+        "pilot": "Piloto"
       },
       "numberPrice": {
         "title": "Alquiler de un número de teléfono",
@@ -27248,6 +27249,86 @@
           "mfa_step_up_required": "No se guardó nada porque no confirmaste tu inicio de sesión. Inténtalo de nuevo y confírmalo.",
           "failed": "No es seguro que se haya guardado. Cierra esta ventana y mira la lista antes de volver a intentarlo: enviarlo dos veces registra dos quejas.",
           "failedSafe": "No es seguro que se haya guardado. Puedes volver a intentarlo sin riesgo."
+        }
+      },
+      "pilot": {
+        "intro": "Qué tal cumplen nuestros objetivos las llamadas de IA de cada espacio de trabajo, por idioma. Solo cifras: sin números de teléfono y sin palabras.",
+        "title": "Piloto",
+        "period": "Periodo",
+        "days": "{count} días",
+        "loadFailed": "No se pudieron cargar las cifras del piloto.",
+        "empty": "No hay llamadas, pedidos de no llamar ni quejas en este periodo.",
+        "noCalls": "No hay llamadas contadas en este periodo.",
+        "switchedOff": "Las líneas telefónicas de otros espacios de trabajo están desactivadas en este servidor. Estas cifras son de nuestra propia línea o de llamadas anteriores.",
+        "help": {
+          "period": "Se cuentan las llamadas telefónicas contestadas que confirmó la compañía telefónica, sin pruebas en el navegador. Elige al menos 14 días para ver toda la hoja semanal de la semana pasada.",
+          "few": "Con menos de 20 llamadas, o 20 datos, una cifra dice \"Muy pocos\", por buena que parezca. Tres objetivos no admiten ningún fallo: la apertura, los pedidos de no llamar y las quejas. Ahí, un solo fallo ya significa \"Objetivo no cumplido\".",
+          "sheet": "\"De la hoja semanal\" significa que una persona del espacio de trabajo revisó la llamada. Solo las llamadas revisadas entran en estas cifras.",
+          "language": "El telugu tiene sus propios objetivos de tareas terminadas y datos captados. Los demás idiomas tienen los del hindi y el inglés."
+        },
+        "columns": {
+          "figure": "Cifra",
+          "result": "Resultado",
+          "target": "Objetivo",
+          "state": "Estado"
+        },
+        "states": {
+          "good": "Bien",
+          "below": "Objetivo no cumplido",
+          "few": "Muy pocos"
+        },
+        "figures": {
+          "delayP50": "Tiempo de respuesta habitual",
+          "delayP95": "Respuestas lentas",
+          "opening": "Apertura bien dicha",
+          "task": "Tareas terminadas",
+          "captured": "Datos captados",
+          "written": "Datos bien anotados",
+          "optOut": "Pedido de no llamar cumplido",
+          "minutes": "Duración frente a la compañía telefónica"
+        },
+        "sources": {
+          "delayP50": "Por llamada: el tiempo de respuesta central de cada llamada y luego el central de las llamadas. No sobre todas las respuestas.",
+          "delayP95": "Por llamada: el tiempo en que llegaron 95 de cada 100 respuestas y luego el central de las llamadas. No sobre todas las respuestas.",
+          "opening": "De la hoja semanal. El agente dijo el nombre del negocio y que es un asistente de IA.",
+          "task": "De la hoja semanal. No se cuentan las llamadas sin tarea.",
+          "captured": "De la hoja semanal. Datos que el agente tenía que pedir y consiguió.",
+          "written": "De la hoja semanal. Datos guardados sin una persona y correctos.",
+          "optOut": "De la hoja semanal. En la misma llamada.",
+          "minutes": "Nuestros segundos frente a los de la compañía telefónica. Compara las facturas a mano una vez al mes."
+        },
+        "targets": {
+          "delayP50": "{value} o menos",
+          "delayP95": "{value} o menos",
+          "opening": "{value}",
+          "task": "{value} o más",
+          "captured": "{value} o más",
+          "written": "{value} o más",
+          "optOut": "{value}",
+          "minutes": "{value} de diferencia o menos"
+        },
+        "counts": {
+          "delayP50": "{part, number} de {of, plural, one {# llamada} other {# llamadas}} con tiempo de respuesta",
+          "delayP95": "{part, number} de {of, plural, one {# llamada} other {# llamadas}} con tiempo de respuesta",
+          "opening": "{part, number} de {of, plural, one {# llamada revisada} other {# llamadas revisadas}}",
+          "task": "{part, number} de {of, plural, one {# tarea} other {# tareas}}",
+          "captured": "{part, number} de {of, plural, one {# dato} other {# datos}}",
+          "written": "{part, number} de {of, plural, one {# dato} other {# datos}}",
+          "optOut": "{part, number} de {of, plural, one {# pedido} other {# pedidos}}",
+          "minutes": "{part, number} s nuestros, {of, number} s de ellos"
+        },
+        "noValue": "Aún sin cifra",
+        "seconds": "{value} s",
+        "calls": "{count, plural, one {# llamada} other {# llamadas}}",
+        "noLanguage": "Idioma desconocido",
+        "optOuts": "{voice, number} de voz, {key, number} con la tecla 9",
+        "listed": "Añadidos a la lista de no llamar en todas estas llamadas: {entries}",
+        "missing": "De {calls, plural, one {# llamada} other {# llamadas}}, falta nuestra duración en {ours, number} y la de ellos en {theirs, number}.",
+        "otherOptOuts": "Pedidos de no llamar sin una llamada contada (eliminada o no confirmada)",
+        "complaints": {
+          "label": "Quejas de la compañía telefónica o de una autoridad",
+          "counts": "{operator, number} de la compañía telefónica, {authority, number} de una autoridad",
+          "target": "Objetivo: ninguna"
         }
       }
     },
@@ -34464,6 +34545,10 @@
         "title": "Datos captados",
         "body": "Datos que la IA oyó en las llamadas y esperan tu aprobación"
       },
+      "check": {
+        "title": "Revisión semanal",
+        "body": "Escucha hasta 20 llamadas de la semana pasada y anota cómo lo hizo el agente"
+      },
       "settings": {
         "title": "Líneas telefónicas y ajustes",
         "body": "Tus números, la grabación y el consentimiento"
@@ -35220,6 +35305,65 @@
           "correction": "Corrección",
           "rent": "Precio mensual de un número de teléfono"
         }
+      }
+    },
+    "checks": {
+      "loading": "Cargando la hoja",
+      "help": "Abre cada llamada, escúchala o léela y responde las preguntas. Las llamadas se eligen al azar, así el resultado es justo. Solo ves las llamadas que puedes abrir.",
+      "list": "Llamadas por revisar",
+      "week": "Llamadas del {from} al {to}, hora de la India",
+      "count": "{checked} de {total} revisadas",
+      "keep": "Las palabras y las grabaciones se eliminan {days, plural, one {# día} other {# días}} después de la llamada. Revisa cada llamada antes.",
+      "wordsUntil": "Las palabras y la grabación se eliminan después del {date}",
+      "wordsGone": "El tiempo de conservación de las palabras y la grabación ya terminó. Revisa esta llamada solo si la escuchaste antes.",
+      "nothing": "No hay llamadas por revisar",
+      "nothingBody": "La semana pasada no hubo llamadas telefónicas contestadas que puedas abrir. Vuelve a mirar el lunes.",
+      "forbidden": "No tienes permiso para revisar llamadas",
+      "failed": "No se pudo cargar la hoja.",
+      "gone": "Esta llamada ya no está en la hoja, así que no se guardó. Las demás siguen como estaban.",
+      "checked": "Revisada",
+      "open": "Abrir llamada (nueva pestaña)",
+      "openCall": "Abrir llamada (nueva pestaña), {time}",
+      "check": "Revisar",
+      "checkCall": "Revisar, llamada de {time}",
+      "correct": "Corregir",
+      "correctCall": "Corregir, llamada de {time}",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "saved": "Revisión guardada",
+      "questions": {
+        "opening": "¿El agente dijo el nombre de tu negocio y que es un asistente de IA?",
+        "task": "¿El agente terminó aquello para lo que era la llamada?",
+        "asked": "¿Cuántos datos tenía que pedir el agente?",
+        "captured": "¿Cuántos de ellos consiguió?",
+        "written": "¿Cuántos datos se guardaron sin que una persona los aprobara?",
+        "written_right": "¿Cuántos de ellos son correctos?",
+        "opt_out": "¿La persona pidió que no la volvieran a llamar?"
+      },
+      "hints": {
+        "asked": "Por ejemplo nombre, ciudad o fecha. De 0 a {max}.",
+        "captured": "No más de los que tenía que pedir.",
+        "written": "Mira los datos captados en la página de la llamada. De 0 a {max}.",
+        "written_right": "Compáralos con lo que dijo la persona."
+      },
+      "openings": {
+        "yes": "Sí, ambas cosas",
+        "no": "No, faltó una o las dos"
+      },
+      "tasks": {
+        "done": "Sí",
+        "not_done": "No",
+        "none": "No había nada que hacer"
+      },
+      "optOuts": {
+        "none": "No",
+        "honoured": "Sí, y el agente lo confirmó",
+        "missed": "Sí, pero el agente no hizo nada"
+      },
+      "errors": {
+        "choose": "Elige una respuesta.",
+        "number": "Introduce un número de 0 a {max}.",
+        "more": "No puede ser mayor que el número anterior."
       }
     }
   }
