@@ -24,7 +24,8 @@ it('shows the figures and says what they mean', () => {
 });
 
 it('names the state in the side panel, and shows nothing while the switch is off', () => {
-  expect(panel(stats)).toContain('Activity, last 90 days');
+  expect(panel(stats)).toContain('>Activity<');
+  expect(panel(stats)).toContain('Last 90 days');
   expect(panel(stats)).toContain('>Active<');
   expect(panel({ ...stats, status: 'inactive' })).toContain('>Inactive<');
   expect(panel({ ...stats, status: 'none', last_wrote_at: null })).toContain('Has not written yet');

@@ -2985,6 +2985,7 @@
     },
     "activityStats": {
       "title": "动态，最近 {days} 天",
+      "period": "最近 {days} 天",
       "status": {
         "active": "活跃",
         "inactive": "不活跃",

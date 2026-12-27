@@ -2984,6 +2984,7 @@
     },
     "activityStats": {
       "title": "செயல்பாடு, கடந்த {days} நாட்கள்",
+      "period": "கடந்த {days} நாட்கள்",
       "status": {
         "active": "செயலில்",
         "inactive": "செயலற்றவர்",

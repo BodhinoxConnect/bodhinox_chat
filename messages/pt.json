@@ -3001,6 +3001,7 @@
     },
     "activityStats": {
       "title": "Atividade, últimos {days} dias",
+      "period": "Últimos {days} dias",
       "status": {
         "active": "Ativo",
         "inactive": "Inativo",

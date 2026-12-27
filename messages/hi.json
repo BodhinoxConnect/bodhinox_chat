@@ -3000,6 +3000,7 @@
     },
     "activityStats": {
       "title": "गतिविधि, पिछले {days} दिन",
+      "period": "पिछले {days} दिन",
       "status": {
         "active": "सक्रिय",
         "inactive": "निष्क्रिय",

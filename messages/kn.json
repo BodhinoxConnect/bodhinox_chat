@@ -2984,6 +2984,7 @@
     },
     "activityStats": {
       "title": "ಚಟುವಟಿಕೆ, ಕಳೆದ {days} ದಿನಗಳು",
+      "period": "ಕಳೆದ {days} ದಿನಗಳು",
       "status": {
         "active": "ಸಕ್ರಿಯ",
         "inactive": "ನಿಷ್ಕ್ರಿಯ",

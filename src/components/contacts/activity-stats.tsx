@@ -8,7 +8,7 @@ import { StatusPill } from '@/components/inbox/panel-records';
 import type { ContactActivityStats } from '@/lib/contacts/activity-stats';
 import { Row } from './shop-stats';
 
-/** "Activity, last 90 days": 90 also while the figures load or could not be counted. */
+/** The contact page's title, "Activity, last 90 days": 90 also while the figures load or could not be counted. */
 export function ActivityTitle({ stats }: { stats: ContactActivityStats | null | undefined }) {
   return useTranslations('Contacts.activityStats')('title', { days: stats?.days ?? 90 });
 }
@@ -19,13 +19,14 @@ export function ActivityPill({ stats }: { stats: ContactActivityStats }) {
   return <StatusPill tone={stats.status === 'active' ? 'green' : 'grey'}>{t(`status.${stats.status}`)}</StatusPill>;
 }
 
-/** The figures; one quiet line when they could not be counted. */
-export function ActivityStatsBlock({ stats }: { stats: ContactActivityStats | null }) {
+/** The figures; one quiet line when they could not be counted. `period` names the days above them, where the title has no room for it. */
+export function ActivityStatsBlock({ stats, period = false }: { stats: ContactActivityStats | null; period?: boolean }) {
   const t = useTranslations('Contacts.activityStats');
   const format = useFormatter();
   if (!stats) return <p className="py-1 text-xs text-muted-foreground">{t('failed')}</p>;
   return (
     <div className="mb-2 text-xs">
+      {period && <p className="mb-1 text-muted-foreground">{t('period', { days: stats.days })}</p>}
       <dl className="flex flex-col gap-1">
         {stats.last_wrote_at && <Row label={t('lastWrote')}>{format.dateTime(new Date(stats.last_wrote_at), { dateStyle: 'medium' })}</Row>}
         <Row label={t('received')}>{format.number(stats.messages_received)}</Row>

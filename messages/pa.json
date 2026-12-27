@@ -2984,6 +2984,7 @@
     },
     "activityStats": {
       "title": "ਸਰਗਰਮੀ, ਪਿਛਲੇ {days} ਦਿਨ",
+      "period": "ਪਿਛਲੇ {days} ਦਿਨ",
       "status": {
         "active": "ਸਰਗਰਮ",
         "inactive": "ਗੈਰ-ਸਰਗਰਮ",

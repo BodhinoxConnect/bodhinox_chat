@@ -3001,6 +3001,7 @@
     },
     "activityStats": {
       "title": "활동, 최근 {days}일",
+      "period": "최근 {days}일",
       "status": {
         "active": "활성",
         "inactive": "비활성",

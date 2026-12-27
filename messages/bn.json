@@ -2984,6 +2984,7 @@
     },
     "activityStats": {
       "title": "কাজকর্ম, গত {days} দিন",
+      "period": "গত {days} দিন",
       "status": {
         "active": "সক্রিয়",
         "inactive": "নিষ্ক্রিয়",

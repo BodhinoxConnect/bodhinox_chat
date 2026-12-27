@@ -2984,6 +2984,7 @@
     },
     "activityStats": {
       "title": "النشاط، آخر {days} يومًا",
+      "period": "آخر {days} يومًا",
       "status": {
         "active": "نشط",
         "inactive": "غير نشط",
