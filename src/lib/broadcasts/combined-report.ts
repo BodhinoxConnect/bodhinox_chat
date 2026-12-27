@@ -104,7 +104,7 @@ export async function combinedReport(tx: TenantTransaction, accountId: string, s
   // One more than the limit tells whether a template has more campaigns.
   const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT b.id::text AS id FROM broadcasts b
     WHERE b.account_id=${accountId}::uuid AND b.channel='whatsapp' AND b.status<>'draft' AND ${match}
-      AND ${Prisma.raw(WHATSAPP_CAMPAIGN_ACCESS_SQL)}
+      AND ${WHATSAPP_CAMPAIGN_ACCESS_SQL}
     ORDER BY b.created_at DESC, b.id LIMIT ${COMBINED_CAMPAIGNS_MAX + 1}`);
   const ids = found.slice(0, COMBINED_CAMPAIGNS_MAX).map((row) => row.id);
   const truncated = found.length > COMBINED_CAMPAIGNS_MAX;

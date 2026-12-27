@@ -18,10 +18,11 @@ import { disconnectNumber } from '@/lib/whatsapp/number-admin';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import type { AnalyticsRange } from '@/lib/analytics/range';
 import { combinedReport } from './combined-report';
 import { campaignReach, createCampaign } from './create-campaign';
 import { loadCampaignDraft, saveCampaignDraft } from './drafts';
-import { moveCampaignNumber, readCampaignNumbers } from './number-choice';
+import { moveCampaignNumber, numberForContactSql, readCampaignNumbers } from './number-choice';
 import { pauseBroadcast } from './pause';
 import { releaseAwaitingCampaigns } from './awaiting-template';
 import { priceRefusedBefore } from './price-refusals';
@@ -199,6 +200,34 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(new Set(Object.values(await byNumber(made.id)))).toEqual(new Set([A]));
   });
 
+  it('own number, with many chats in the workspace: counting, the limit check and creating are quick', async () => {
+    const { accountId, users } = pair.a;
+    const { audience, contacts } = await people(1);
+    const tag = audience.tagIds[0];
+    await q(`SET session_replication_role = replica;
+      WITH c AS (INSERT INTO contacts(account_id,user_id,name,phone) SELECT '${accountId}','${users.owner.userId}','many','+9197${seed}' || lpad(n::text,5,'0') FROM generate_series(1,30000) n RETURNING id, phone),
+      v AS (INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,last_message_at) SELECT '${accountId}','${users.owner.userId}',c.id,'${B}',now() FROM c)
+      INSERT INTO contact_tags(account_id,contact_id,tag_id) SELECT '${accountId}',c.id,'${tag}' FROM c WHERE right(c.phone,5) <= '02000';
+      RESET session_replication_role; ANALYZE contacts; ANALYZE conversations; ANALYZE contact_tags`);
+    try {
+      await limit(B, 5000);
+      const quick = async <R,>(work: () => Promise<R>) => { const began = performance.now(); const result = await work(); expect(performance.now() - began).toBeLessThan(6_000); return result; };
+      const numbers = { mode: 'own' as const };
+      expect((await quick(() => campaignReach(owner(), { audience, whatsappConfigId: A, numbers }))).numbers).toEqual([
+        { id: A, people: 1, ownLimit: null }, { id: B, people: 2000, ownLimit: { perDay: 5000, usedToday: 0 } }]);
+      const { id } = await quick(() => createCampaign(owner(), { name: 'Many chats', templateId: template, audience, variables: {}, whatsappConfigId: A, numbers } as Input));
+      expect(await q('SELECT whatsapp_config_id::text AS number, count(*)::int AS n FROM broadcast_recipients WHERE broadcast_id=$1 GROUP BY 1 ORDER BY 2', [id])).toEqual([{ number: A, n: 1 }, { number: B, n: 2000 }]);
+      const [plan] = await withTenant(owner(), (tx) => tx.$queryRaw<unknown[]>(Prisma.sql`EXPLAIN (FORMAT JSON) SELECT ${numberForContactSql(accountId, 'own', [A, B], '')} FROM contacts c WHERE c.id=${contacts[0]}::uuid`));
+      expect(JSON.stringify(plan)).toContain('idx_conversations_wa_contact_number');
+    } finally {
+      await q(`SET session_replication_role = replica;
+        DELETE FROM broadcast_recipients r USING contacts c WHERE r.contact_id=c.id AND c.name='many' AND c.account_id='${accountId}';
+        DELETE FROM contact_tags t USING contacts c WHERE t.contact_id=c.id AND c.name='many' AND c.account_id='${accountId}';
+        DELETE FROM conversations v USING contacts c WHERE v.contact_id=c.id AND c.name='many' AND c.account_id='${accountId}';
+        DELETE FROM contacts WHERE name='many' AND account_id='${accountId}'; RESET session_replication_role`);
+    }
+  });
+
   it('refuses what may not be chosen: switch off, other account, other workspace, not connected, without the main number, not granted', async () => {
     const attempt = (over: Record<string, unknown>) => create(2, over).then(() => 'made', (error) => error.message as string);
     for (const [numbers, reason] of [[split(A, elsewhere), /same WhatsApp account/], [split(A, foreign), /same WhatsApp account/], [split(B, C), /main number/],
@@ -316,6 +345,88 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(sentFrom()).toEqual(await byNumber(id));
   });
 
+  /** `number` has sent all it may today. */
+  const fill = async (number: string) => {
+    await limit(number, 1);
+    await work((await create(1, { numbers: undefined, whatsappConfigId: number })).id);
+    calls.length = accepted.length = 0;
+  };
+
+  it('one number is full and nobody on the others can be sent to any more: the campaign waits for the next day and does not stop', async () => {
+    await fill(A);
+    const { id } = await create(4);
+    await q('UPDATE contacts SET opted_out_at=now() WHERE id IN (SELECT contact_id FROM broadcast_recipients WHERE broadcast_id=$1 AND whatsapp_config_id=$2)', [id, B]);
+    await work(id);
+    expect(calls).toEqual([]);
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'daily_limit' });
+    expect(await jobs(id)).toHaveLength(1);
+    for (let day = 0; day < 2; day++) await work(id, (await jobs(id))[0].run_at);
+    expect(accepted.map((a) => a.from)).toEqual([A, A]);
+    expect(await campaign(id)).toMatchObject({ status: 'sent' });
+  });
+
+  it('Retry failed on a full number: its people wait for the next day, those who still wait on another number do not', async () => {
+    await fill(B);
+    const { id } = await create(4);
+    await q("UPDATE broadcast_recipients SET status='failed', error_code=131000 WHERE broadcast_id=$1 AND whatsapp_config_id=$2", [id, B]);
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+    await q("UPDATE jobs SET run_at=now() + interval '10 minutes' WHERE payload->>'broadcastId'=$1", [id]);
+    expect((await resume(id, 'failed')).status).toBe(202);
+    await work(id);
+    expect(calls).toEqual([]);
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: null });
+    // The pass of the waiting people comes the same day.
+    await q("UPDATE jobs SET run_at=now() WHERE payload->>'broadcastId'=$1 AND payload->>'scope' IS DISTINCT FROM 'failed'", [id]);
+    await work(id);
+    expect(accepted.map((a) => a.from)).toEqual([A, A]);
+    for (let day = 0; day < 2; day++) await work(id, (await jobs(id))[0].run_at);
+    expect(sentFrom()).toEqual(await byNumber(id));
+    expect(await campaign(id)).toMatchObject({ status: 'sent' });
+  });
+
+  it('Retry failed leaves out the people of a number that cannot send, and says how many; people refused for good do not count', async () => {
+    const failed = async (number: string, code: number) => {
+      const { id } = await create(4);
+      await q("UPDATE broadcasts SET status='sent' WHERE id=$1", [id]);
+      await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [id]);
+      await q("UPDATE broadcast_recipients SET status='failed', error_code=CASE WHEN whatsapp_config_id=$2 THEN $3::int ELSE 131000 END, whatsapp_message_id='wamid.' || id WHERE broadcast_id=$1", [id, number, code]);
+      return id;
+    };
+    const off = (number: string) => q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE id=$1", [number]);
+    const messages = (id: string, number: string) => q('SELECT count(whatsapp_message_id)::int AS n FROM broadcast_recipients WHERE broadcast_id=$1 AND whatsapp_config_id=$2 AND status=$3', [id, number, 'failed']);
+    const [final, out, token, none] = [await failed(B, 131026), await failed(B, 131000), await failed(B, 131000), await failed(B, 131000)];
+    await off(B);
+    const refused = await resume(final, 'failed');
+    expect(refused).toMatchObject({ status: 202, body: { resuming: 2 } });
+    expect(refused.body).not.toHaveProperty('number_not_working');
+    await work(final);
+    expect(accepted.map((a) => a.from)).toEqual([A, A]);
+    expect(await resume(out, 'failed')).toMatchObject({ status: 202, body: { resuming: 2, number_not_working: 2 } });
+    await work(out);
+    expect(accepted.map((a) => a.from)).toEqual([A, A, A, A]);
+    // Not tried, so a late answer of Meta still finds them.
+    expect(await messages(out, B)).toEqual([{ n: 2 }]);
+    await q("UPDATE whatsapp_config SET status='connected', access_token=$2, health_error='token' WHERE id=$1", [B, encrypt('test-only-token')]);
+    expect(await resume(token, 'failed')).toMatchObject({ status: 202, body: { resuming: 2, number_not_working: 2 } });
+    await work(token);
+    expect(accepted).toHaveLength(6);
+    await off(A); await off(B);
+    expect(await resume(none, 'failed')).toMatchObject({ status: 409, body: { code: 'whatsapp_number_disconnected' } });
+    // A person without a number of their own has the main one.
+    await q("UPDATE whatsapp_config SET status='connected', access_token=$2, health_error=NULL WHERE account_id=$1", [pair.a.accountId, encrypt('test-only-token')]);
+    const { id } = await create(3, { numbers: undefined });
+    await q("UPDATE broadcast_recipients SET status='failed', error_code=131000 WHERE id=(SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY id LIMIT 1)", [id]);
+    await moveCampaignNumber(owner(), id, A, C);
+    await q("UPDATE broadcast_recipients SET status='failed', error_code=131000 WHERE broadcast_id=$1", [id]);
+    await q("UPDATE broadcasts SET status='sent' WHERE id=$1", [id]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [id]);
+    await off(A);
+    expect(await resume(id, 'failed')).toMatchObject({ status: 202, body: { resuming: 2, number_not_working: 1 } });
+    accepted.length = 0;
+    await work(id);
+    expect(accepted.map((a) => a.from)).toEqual([C, C]);
+  });
+
   it('works with a time per person: a full number waits, the others get it at their time', async () => {
     vi.stubEnv('CAMPAIGN_LOCAL_TIME_ENABLED', 'true');
     await limit(B, 1);
@@ -416,6 +527,45 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       await work(again.id);
       expect(accepted.filter((a) => a.from === C)).toHaveLength(2);
       expect(accepted).toHaveLength(6);
+    });
+
+    it('a pass planned with one number that lost its lock stops after the move, with and without a daily limit', async () => {
+      for (const limited of [false, true]) {
+        if (limited) await limit(A, 100);
+        const { id } = await create(4, { numbers: undefined });
+        calls.length = accepted.length = 0;
+        let moved: unknown;
+        answer = async () => {
+          if (!moved) {
+            await q("UPDATE broadcasts SET delivery_locked_at=now() - interval '31 minutes' WHERE id=$1", [id]);
+            moved = await moveCampaignNumber(owner(), id, A, C);
+          }
+          return accept();
+        };
+        await work(id);
+        expect(moved).toEqual({ moved: 3, review: 1 });
+        expect(calls.map((c) => c.from)).toEqual([A]);
+        await q('UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1', [id]);
+        await resume(id);
+        await work(id);
+        expect(calls.map((c) => c.from)).toEqual([A, C, C, C]);
+      }
+    });
+
+    it('the page hears whether the campaign sends right now, waits, or stopped part-way', async () => {
+      const { id } = await create(4);
+      const active = async () => (await call(pair.a.users.owner, 'GET', id)).body.active;
+      expect(await campaign(id)).toMatchObject({ status: 'sending' });
+      expect(await active()).toBe(true);
+      // It waits for the next day, or its send window.
+      await q("UPDATE jobs SET run_at=now() + interval '1 hour' WHERE payload->>'broadcastId'=$1", [id]);
+      expect(await active()).toBe(false);
+      await q('UPDATE broadcasts SET delivery_locked_at=now() WHERE id=$1', [id]);
+      expect(await active()).toBe(true);
+      // An old stall: no pass and no job.
+      await q("UPDATE broadcasts SET delivery_locked_at=now() - interval '2 hours' WHERE id=$1", [id]);
+      await q("UPDATE jobs SET status='failed' WHERE payload->>'broadcastId'=$1", [id]);
+      expect(await active()).toBe(false);
     });
 
     it('a campaign with one number can be moved as a whole and goes on, also with the old number disconnected', async () => {
@@ -589,6 +739,32 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(await seen()).not.toContain(id);
     await only(B);
     expect(await seen()).toContain(id);
+  });
+
+  it('the figures of a campaign: a limited member sees one only when all its numbers are theirs, alone, compared and by name', async () => {
+    const split = await create(4), one = await create(2, { numbers: undefined }), moved = await create(2, { numbers: undefined }), part = await create(4, { numbers: undefined });
+    await moveCampaignNumber(owner(), moved.id, A, B);
+    // Two got it from A before the rest was moved.
+    await q("UPDATE broadcast_recipients SET status='sent', sent_at=now() WHERE id IN (SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 LIMIT 2)", [part.id]);
+    await moveCampaignNumber(owner(), part.id, A, B);
+    const all = [split.id, one.id, moved.id, part.id];
+    const range = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 3_600_000) } as AnalyticsRange;
+    const seen = async (user: FixtureUser) => {
+      const ids = (scope: Parameters<typeof campaignFunnel>[2]) => withTenant(user.context, async (tx) => (await campaignFunnel(tx, pair.a.accountId, scope)).broadcasts.map((b) => b.id).filter((id) => all.includes(id)).sort());
+      const alone = (await Promise.all(all.map((broadcastId) => ids({ broadcastId })))).flat().sort();
+      expect([await ids({ ids: all }), await ids({ range })]).toEqual([alone, alone]);
+      return alone;
+    };
+    const { agent, owner: boss } = pair.a.users;
+    expect(await seen(boss)).toEqual([...all].sort());
+    expect(await seen(agent)).toEqual([...all].sort());
+    await only(A);
+    expect(await seen(agent)).toEqual([one.id]);
+    await q('DELETE FROM member_channel_grants WHERE account_id=$1', [pair.a.accountId]);
+    await only(B);
+    expect(await seen(agent)).toEqual([moved.id]);
+    await only(A);
+    expect(await seen(agent)).toEqual([...all].sort());
   });
 
   it('50,000 people on two numbers: planning, moving and the waiting check are quick, with the rights of the worker and no scan of the table', async () => {

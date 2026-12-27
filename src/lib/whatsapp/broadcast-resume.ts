@@ -175,8 +175,8 @@ export async function planBroadcastResume(
   scope: ResumeScope,
   /** ie-a: only these recipient rows (at most RESUME_MAX_PER_REQUEST), still under every rule of the scope. */
   only?: string[],
-  /** Backlog 74, for a campaign with several numbers (daily-limit numbersOfPass): `all` must be connected, people of `full` are left out. */
-  several?: { all: string[]; full: string[] } | null
+  /** Backlog 74, for a campaign with several numbers (daily-limit numbersOfPass): `all` must be connected, people of `full` and `out` are left out. */
+  several?: { all: string[]; full: string[]; out?: string[] } | null
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
@@ -204,7 +204,7 @@ export async function planBroadcastResume(
     .or(RETRYABLE_RECIPIENT_FILTER);
   if (lostVersion) query = query.neq('variant_id', lostVersion);
   if (only) query = query.in('id', only);
-  const roomOnly = notOnFilter(several?.full ?? []);
+  const roomOnly = notOnFilter([...(several?.full ?? []), ...(several?.out ?? [])], (broadcast as { whatsapp_config_id?: string | null }).whatsapp_config_id);
   if (roomOnly) query = query.or(roomOnly);
   const {
     data: rawRows,

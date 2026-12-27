@@ -18,6 +18,8 @@ import { syncFailedTag } from './failed-tags';
 import { startOfChosenDay } from './local-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { numbersToRetry } from './several-numbers';
+import type { ResumeScope } from '@/lib/whatsapp/broadcast-resume';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
@@ -68,7 +70,7 @@ export async function unlockBroadcastDelivery(accountId: string, broadcastId: st
  * request never bumps (and so never resends) twice. Uncertain rows are left to
  * staff reconciliation. Returns the number of rows set up for a new send.
  */
-export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string): Promise<number> {
+export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed'): Promise<number> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const claimed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET retry_request_id=${retryId}::uuid
@@ -78,13 +80,16 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     if (!claimed.length) return 0;
     // Not sent by this request (planBroadcastResume), so they keep their message id.
     const skipped = await lostVersionUnavailable(tx, accountId, broadcastId);
+    // The same for people of a number that cannot send now (backlog 74).
+    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId))?.out ?? [] : [];
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
         AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
         -- Meta's final refusals for a person and our own skips (lib/whatsapp/send-refusal-codes) are not retried.
         AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
-        AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)`;
+        AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)
+        AND (COALESCE(whatsapp_config_id, (SELECT b.whatsapp_config_id FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid)) = ANY(${out}::uuid[])) IS NOT TRUE`;
   }, getWorkerPrisma());
 }
 

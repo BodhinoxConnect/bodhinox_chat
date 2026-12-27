@@ -16,7 +16,7 @@ import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
-import { numbersInUse } from '@/lib/broadcasts/several-numbers'
+import { notOnFilter, numbersInUse, numbersToRetry } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -58,10 +58,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
     // check their account per recipient when they send.
+    // "Retry failed" of a campaign with several numbers leaves out the people of one that cannot send, and says how many.
+    const retry = !instagram && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => numbersToRetry(tx, accountId, id)) : null
     if (!instagram) try {
       // With several numbers: every one the people of this request have (backlog 74).
-      const numbers = await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope)))
-      for (const number of numbers?.map((n) => n.id) ?? [(data.whatsapp_config_id as string | null | undefined) ?? null])
+      const numbers = scope === 'failed' ? retry?.all : (await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope))))?.map((n) => n.id)
+      for (const number of numbers ?? [(data.whatsapp_config_id as string | null | undefined) ?? null])
         await loadSenderConfig(db, accountId, number)
     } catch (numberError) {
       const mapped = broadcastNumberError(numberError)
@@ -94,7 +96,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         .eq('broadcast_id', id).in('status', scopeStatuses(scope)).is('outcome_uncertain_at', null)
         // Meta's final refusals (131049, 131026) are never retried.
         .or(RETRYABLE_RECIPIENT_FILTER)
-      return lostVersion ? query.neq('variant_id', lostVersion) : query
+      const kept = lostVersion ? query.neq('variant_id', lostVersion) : query
+      const working = notOnFilter(retry?.out ?? [], data.whatsapp_config_id as string | null)
+      return working ? kept.or(working) : kept
     }
     const counted = await recipients('id', { count: 'exact', head: true })
     if (counted.error) throw new Error('Broadcast recipient count failed')
@@ -124,7 +128,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // In the job as well: a worker of the release before reads the header file only there.
     const header = headerMediaUrl || (instagram ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
     const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
-    return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
+    return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(retry?.skipped ? { number_not_working: retry.skipped } : {}), ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }
 

@@ -56,8 +56,9 @@ export async function campaignNumbers(tx: TenantTransaction, scope: TenantContex
  */
 export function numberForContactSql(accountId: string, mode: NumberChoice['mode'], numbers: readonly string[], salt: string): Prisma.Sql {
   if (mode === 'split') return Prisma.sql`(${[...numbers]}::uuid[])[1 + ((dense_rank() OVER (ORDER BY md5(${salt}::text || ':number:' || c.id::text)) - 1) % ${numbers.length}::int)::int]`;
+  // `channel`: without it idx_conversations_wa_contact_number is not used, and each person reads the workspace's chats.
   return Prisma.sql`COALESCE((SELECT v.whatsapp_config_id FROM conversations v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id
-    AND v.whatsapp_config_id = ANY(${[...numbers]}::uuid[]) ORDER BY v.last_message_at DESC NULLS LAST, v.id LIMIT 1), ${numbers[0]}::uuid)`;
+    AND v.channel='whatsapp' AND v.whatsapp_config_id = ANY(${[...numbers]}::uuid[]) ORDER BY v.last_message_at DESC NULLS LAST, v.id LIMIT 1), ${numbers[0]}::uuid)`;
 }
 
 export interface NumberShare { id: string; people: number; ownLimit: { perDay: number; usedToday: number } | null }
@@ -96,14 +97,18 @@ export interface CampaignNumber {
   /** false: disconnected, or Meta refuses its access. */
   works: boolean;
 }
-export interface CampaignNumbersView { mode: string | null; numbers: CampaignNumber[]; targets: string[] }
+export interface CampaignNumbersView {
+  mode: string | null; numbers: CampaignNumber[]; targets: string[];
+  /** It is sending right now: a pass runs, or the next one is due. Not while it waits, is held or stopped part-way. */
+  active: boolean;
+}
 
 /** The campaign page's numbers: who is sent to from which, and the numbers this member may move waiting people. Nothing in it: one number as always. */
 export async function readCampaignNumbers(scope: TenantContext, broadcastId: string): Promise<CampaignNumbersView | null> {
   return withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<Campaign[]>(campaignSql(scope.accountId, broadcastId));
     if (!campaign) return null;
-    if (!movable(campaign) && !campaign.number_mode) return { mode: null, numbers: [], targets: [] };
+    if (!movable(campaign) && !campaign.number_mode) return { mode: null, numbers: [], targets: [], active: false };
     const rows = await tx.$queryRaw<CampaignNumber[]>`
       SELECT w.id::text AS id, n.people, n.waiting,
         (w.status='connected' AND w.access_token<>'' AND w.health_error IS DISTINCT FROM 'token') AS works
@@ -113,7 +118,10 @@ export async function readCampaignNumbers(scope: TenantContext, broadcastId: str
       JOIN whatsapp_config w ON w.account_id=${scope.accountId}::uuid AND w.id=n.id
       ORDER BY n.people DESC, w.created_at, w.id`;
     const targets = movable(campaign) ? await usableNumbers(tx, scope.accountId, await loadChannelAccess(tx, scope), campaign.number!) : [];
-    return { mode: campaign.number_mode, numbers: rows, targets };
+    const [{ next }] = campaign.status !== 'sending' || campaign.busy ? [{ next: false }] : await tx.$queryRaw<{ next: boolean }[]>`
+      SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.tenant_id=${scope.accountId}::uuid AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId}
+        AND (j.status='running' OR (j.status='pending' AND j.run_at <= now() + interval '1 minute'))) AS next`;
+    return { mode: campaign.number_mode, numbers: rows, targets, active: campaign.status === 'sending' && (campaign.busy || next) };
   }, getWorkerPrisma());
 }
 

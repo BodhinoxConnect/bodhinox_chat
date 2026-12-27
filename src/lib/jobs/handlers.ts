@@ -51,7 +51,7 @@ import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
-import { campaignControl, dayWaitUntil, markWaiting, numbersOfPass } from '@/lib/broadcasts/daily-limit';
+import { campaignControl, dayWaitUntil, markWaiting, numbersOfPass, othersHaveRoom } from '@/lib/broadcasts/daily-limit';
 import { dueRecipients, moveHeld, nextDayTime, nextTime, queueNextTime, queueWaiting, timedCampaign, tryAgainLater } from '@/lib/broadcasts/local-time';
 import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { withJobScope } from './scope';
@@ -352,6 +352,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Backlog 92: a campaign with a time per person goes on by its people's times (lib/broadcasts/local-time); null for every other one.
       let timed: Awaited<ReturnType<typeof timedCampaign>> = null;
       let failed = false;
+      // Backlog 74: a campaign with several numbers; null for every other one, undefined until it was read. Decided by the people, never by the switch.
+      let several: Awaited<ReturnType<typeof numbersOfPass>> | undefined;
       const queuePendingPass = () => {
         const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
         void _after; void _ids;
@@ -364,7 +366,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
-        const shouldStop = () => broadcastHalted(accountId, broadcastId);
+        const shouldStop = () => broadcastHalted(accountId, broadcastId, undefined, several === null);
         // A pass of pending recipients ends after about 30 s and queues the next one, so one large
         // campaign takes turns with other workspaces' bulk work. Only pending rows: each one leaves
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
@@ -391,16 +393,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (timed && scope === 'all') scope = 'failed';
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
-          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId));
+          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId), scope);
         // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
-        // Backlog 74: a campaign with several numbers; null for every other one. Decided by the people, never by the switch.
-        const several = await numbersOfPass(accountId, broadcastId, scope);
+        several = await numbersOfPass(accountId, broadcastId, scope);
         // The job comes first, so a crash in between never leaves the campaign waiting without one.
-        const waitForNextDay = async (held: string[]) => {
+        const waitForNextDay = async (held: string[], goesOn = false) => {
           const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);
           if (!timed || scope === 'failed')
             await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held });
+          // Others still wait on numbers with room: only the people held here wait, and the campaign goes on.
+          if (goesOn) return;
           if (timed && (await nextTime(accountId, broadcastId)) !== null) await queueWaiting(accountId, broadcastId, job.payload, job.id, until);
           await markWaiting(accountId, broadcastId, until);
         };
@@ -524,7 +527,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
         // Backlog 74: only the full numbers' people wait. The failed ones of this retry have their own job tomorrow; the pending
         // ones are left out by the next pass, which goes on with the others or waits when nobody else is left.
-        if (result.dayFull && scope !== 'pending') await waitForNextDay(result.dayFull);
+        if (result.dayFull && scope !== 'pending') await waitForNextDay(result.dayFull, await othersHaveRoom(accountId, broadcastId));
         if (result.throttled) {
           const next = result.sent > 0 ? 1 : throttles + 1;
           // Still throttled after about an hour with no progress: stop and leave the rest
@@ -589,7 +592,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A links pass whose people were all handled meanwhile still hands over to the pending people.
           // A minute later: nobody of this pass could be sent to, so the next one must not follow at once for ever.
           if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, 60_000);
-          else if (pendingAfter) await queuePendingPass();
+          // Nobody left on the numbers with room (all opted out, say), but people wait on a full one: the next pass waits for the next day.
+          else if (pendingAfter || (scope === 'pending' && several?.full.length)) await queuePendingPass();
           return;
         }
         if (

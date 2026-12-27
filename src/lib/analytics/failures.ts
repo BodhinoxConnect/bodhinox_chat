@@ -30,7 +30,7 @@ import {
   type FailureReasonId,
   type FailureRetry,
 } from '@/lib/whatsapp/failure-reasons';
-import { PERSON_NUMBER, personNumberSql } from '@/lib/broadcasts/several-numbers';
+import { everyNumberSql, PERSON_NUMBER, personNumberSql } from '@/lib/broadcasts/several-numbers';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { FAILURE_REPORT_MAX_DAYS } from './failures-config';
 import type { InsightFilters } from './insights';
@@ -78,13 +78,10 @@ const CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
  * The same rule for a report of WhatsApp campaigns only, alias `b` (the combined campaign report): owners and
  * admins, members without a channel limit, and members granted the campaign's number (with several, backlog 74: all of them).
  */
-export const WHATSAPP_CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
+export const WHATSAPP_CAMPAIGN_ACCESS_SQL = Prisma.sql`(${Prisma.raw(SESSION_ROLE_SQL)} NOT IN ('agent','viewer')
   OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
-  OR (EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-    AND g.user_id = app_user_id() AND g.whatsapp_config_id = b.whatsapp_config_id)
-    AND (b.number_mode IS NULL OR NOT EXISTS (SELECT 1 FROM broadcast_recipients pn WHERE pn.account_id = b.account_id AND pn.broadcast_id = b.id
-      AND pn.whatsapp_config_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-        AND g.user_id = app_user_id() AND g.whatsapp_config_id = pn.whatsapp_config_id)))))`;
+  OR ${everyNumberSql('b', (id) => Prisma.sql`EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
+    AND g.user_id = app_user_id() AND g.whatsapp_config_id = ${id})`)})`;
 
 export async function failureReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters, role: AccountRole): Promise<FailureReport> {

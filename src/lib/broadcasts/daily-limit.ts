@@ -30,7 +30,7 @@ import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 import { campaignDailyLimitEnabled, type NumberDailyLimit } from './daily-limit-flag';
 import { notBefore, zoneKeySql, type TimedCampaign } from './local-time';
 import { insideWindow, localDay, nextDayStart, windowFromRow } from './send-window';
-import { numbersInUse, personNumberSql } from './several-numbers';
+import { numbersInUse, numbersToRetry, personNumberSql } from './several-numbers';
 
 /**
  * 'stop': the pass ends as after a Pause. 'plan_limit': the campaign pauses. `skip`: this person fails with the reason.
@@ -68,9 +68,9 @@ export async function campaignControl(input: {
   const countedFrom = new Map<string, string>();
   return {
     gate: async (recipientRowId, whatsappConfigId = input.whatsappConfigId) => {
-      const row = await worker(accountId, (tx) => readGate(tx, accountId, recipientRowId, whatsappConfigId));
+      const row = await worker(accountId, (tx) => readGate(tx, accountId, recipientRowId, whatsappConfigId, !!several));
       // A disconnected number holds the campaign, as planBroadcastResume does.
-      // Moved to another number since the pass was planned: the next pass has the right one.
+      // Moved to another number since the pass was planned, or its campaign got several: the next pass has the right one.
       if (!row || row.status !== 'sending' || !row.connected || !row.same_number) return 'stop';
       const window = windowFromRow(row);
       if (window && !insideWindow(new Date(), window)) return 'stop';
@@ -109,10 +109,12 @@ interface GateRow {
 }
 
 /** Everything about one person's send that can change while a pass runs, in one read. */
-export async function readGate(tx: TenantTransaction, accountId: string, recipientRowId: string, whatsappConfigId: string): Promise<GateRow | null> {
+export async function readGate(tx: TenantTransaction, accountId: string, recipientRowId: string, whatsappConfigId: string,
+  /** The pass was planned with several numbers (backlog 74). */
+  several = false): Promise<GateRow | null> {
   const [row] = await tx.$queryRaw<GateRow[]>`
     SELECT b.status, b.send_window_start, b.send_window_end, b.send_window_time_zone,
-      (b.number_mode IS NULL OR ${personNumberSql} = ${whatsappConfigId}::uuid) AS same_number,
+      (CASE WHEN ${several} THEN ${personNumberSql} = ${whatsappConfigId}::uuid ELSE b.number_mode IS NULL END) AS same_number,
       c.id IS NOT NULL AS has_contact, c.opted_out_at::text AS opted_out_at, c.blocked_at::text AS blocked_at,
       EXISTS(SELECT 1 FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid AND w.id=${whatsappConfigId}::uuid
         AND NOT (w.status='disconnected' AND COALESCE(w.access_token,'')='')) AS connected,
@@ -257,13 +259,24 @@ async function fullNumbers(tx: TenantTransaction, accountId: string, ids: readon
 
 /**
  * The numbers a pass needs, and which of them have no place left today; null with one number (backlog 74). A "Retry failed" pass
- * plans everybody: it holds the people of a full number itself, by name, for the next day.
+ * plans the people of a full number too: it holds them itself, by name, for the next day. `out`: numbers that cannot send, whose
+ * failed people it leaves as they are.
  */
-export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope): Promise<{ all: string[]; full: string[] } | null> {
+export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope): Promise<{ all: string[]; full: string[]; out?: string[] } | null> {
   return worker(accountId, async (tx) => {
+    if (scope === 'failed') {
+      const retry = await numbersToRetry(tx, accountId, broadcastId);
+      return retry && { all: retry.all, full: [], out: retry.out };
+    }
     const all = (await numbersInUse(tx, accountId, broadcastId, scope === 'all' ? ['pending', 'failed'] : [scope]))?.map((n) => n.id);
     return all ? { all, full: scope === 'pending' ? await fullNumbers(tx, accountId, all) : [] } : null;
   });
+}
+
+/** Somebody waits on a number of this campaign that still has a place today, so the campaign as a whole does not wait. */
+export async function othersHaveRoom(accountId: string, broadcastId: string): Promise<boolean> {
+  const waiting = await numbersOfPass(accountId, broadcastId, 'pending');
+  return !!waiting && waiting.full.length < waiting.all.length;
 }
 
 async function usedOn(tx: TenantTransaction, accountId: string, whatsappConfigId: string, day: string): Promise<number> {

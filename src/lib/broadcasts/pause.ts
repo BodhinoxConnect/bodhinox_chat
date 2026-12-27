@@ -84,15 +84,16 @@ export async function campaignHeaderMedia(scope: TenantContext, broadcastId: str
 /**
  * Read by the dispatcher before each recipient: true once a member paused or
  * cancelled the campaign, or its send window (quiet hours) has closed. The
- * dispatcher then requeues the rest for when the window opens (lib/broadcasts/send-window).
+ * dispatcher then requeues the rest for when the window opens (lib/broadcasts/send-window). `oneNumber`: the pass was planned with one
+ * number, so it also ends once people were moved to another (backlog 74), or a pass that lost its lock would go on from the old one.
  */
-export async function broadcastHalted(accountId: string, broadcastId: string, now = new Date()): Promise<boolean> {
+export async function broadcastHalted(accountId: string, broadcastId: string, now = new Date(), oneNumber = false): Promise<boolean> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
-    status: string; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
+    status: string; several: boolean; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
   }[]>`
-    SELECT status, send_window_start, send_window_end, send_window_time_zone
+    SELECT status, number_mode IS NOT NULL AS several, send_window_start, send_window_end, send_window_time_zone
     FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  if (!rows[0] || rows[0].status === 'paused' || rows[0].status === 'cancelled') return true;
+  if (!rows[0] || rows[0].status === 'paused' || rows[0].status === 'cancelled' || (oneNumber && rows[0].several)) return true;
   const window = windowFromRow(rows[0]);
   return window !== null && !insideWindow(now, window);
 }
