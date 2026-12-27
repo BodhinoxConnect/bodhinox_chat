@@ -573,6 +573,22 @@ export async function platformVoiceDncRemove(input: { accountId: string; phone: 
   return rows[0].changed;
 }
 
+// ---------------------------------------------------------------- the pilot of AI calls (ca3-f)
+/** One language of crm_platform_voice_pilot, as the database names it; the migration 20270421100900 says what each count is. */
+export type VoicePilotCounts = { language: string | null; delay_p50_ms: number | null; delay_p95_ms: number | null }
+  & Record<'calls' | 'delay_calls' | 'timed_calls' | 'our_seconds' | 'provider_calls' | 'provider_seconds' | 'checks' | 'opening_ok' | 'task_done' | 'task_not_done'
+    | 'asked' | 'captured' | 'written' | 'written_right' | 'opt_out_honoured' | 'opt_out_missed' | 'opt_outs_voice' | 'opt_outs_key', number>;
+export interface VoicePilotRow { accountId: string; accountName: string; complaintsOperator: number; complaintsAuthority: number; optOutsVoiceOther: number;
+  optOutsKeyOther: number; languages: VoicePilotCounts[] }
+
+/** The workspaces with a figure in the last 7, 14 or 28 days (crm_platform_voice_pilot). Counts, seconds and milliseconds only. */
+export async function platformVoicePilot(days: number): Promise<VoicePilotRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_pilot(${days}::int)`);
+  return rows.map((r) => ({ accountId: String(r.account_id), accountName: String(r.account_name), complaintsOperator: num(r.complaints_operator),
+    complaintsAuthority: num(r.complaints_authority), optOutsVoiceOther: num(r.opt_outs_voice_other), optOutsKeyOther: num(r.opt_outs_key_other),
+    languages: r.languages as VoicePilotCounts[] }));
+}
+
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */
 export async function platformFailedJobs(limit = 50, includeDismissed = false): Promise<PlatformFailedJobRow[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
