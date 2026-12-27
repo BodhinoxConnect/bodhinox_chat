@@ -4303,7 +4303,8 @@
         "savedAs": "Guardado como {key}",
         "reason": "Motivo: {reason}",
         "next": "Siguiente: {step}",
-        "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo."
+        "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo.",
+        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo."
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -10711,7 +10712,11 @@
       "smsStopLinkHost": "El enlace de baja en \"{name}\" va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
       "smsValueDoesNotFit": "El valor de \"{name}\" no encaja en esta plantilla.",
       "smsNoStopLink": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o asegúrate de que el texto aprobado lo diga.",
-      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo."
+      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
+      "backupEmailNeedsSubject": "Escribe un asunto para el correo.",
+      "backupEmailNeedsText": "Escribe el texto del correo.",
+      "backupEmailTooLong": "Este texto es demasiado largo. Acórtalo.",
+      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -19418,7 +19423,9 @@
     "orderBackup": {
       "title": "SMS de respaldo para mensajes de pedidos",
       "help": "Si WhatsApp no puede entregar un mensaje de pedido, el cliente puede recibir un SMS en su lugar. Configúralo para cada mensaje.",
-      "productName": "Nombre del producto"
+      "productName": "Nombre del producto",
+      "titleAny": "SMS y correo de respaldo para mensajes de pedidos",
+      "helpAny": "Si WhatsApp no puede entregar un mensaje de pedido, el cliente puede recibir un SMS o un correo en su lugar. Configúralo para cada mensaje."
     }
   },
   "Payments": {
@@ -34277,7 +34284,34 @@
         "not_sent": "{count, number} no enviados"
       },
       "noTap": "El SMS no tiene botones de respuesta, así que el flujo termina para quienes lo reciben en su lugar. Define un tiempo de espera y su paso siguiente, y el flujo continuará para ellos.",
-      "failedPath": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del SMS. Si el fallo se notifica más tarde, sale el SMS."
+      "failedPath": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del SMS. Si el fallo se notifica más tarde, sale el SMS.",
+      "emailTitle": "Si el SMS también falla, enviar un correo",
+      "emailTitleAlone": "Si WhatsApp no puede entregar, enviar un correo",
+      "emailHint": "El correo sale solo cuando es seguro que el SMS falló o no podía enviarse a esta persona.",
+      "emailHintAlone": "El correo sale unos 2 minutos después de que WhatsApp informe de que no pudo entregar. En raros casos una persona recibe ambos mensajes.",
+      "emailService": "Escribe solo sobre el pedido o la solicitud, sin publicidad.",
+      "emailMarketing": "Llega solo a personas que aceptaron recibir correos. Añadimos tu dirección postal y un enlace para darse de baja.",
+      "emailSubject": "Asunto",
+      "emailText": "Texto del correo",
+      "insertValue": "Insertar valor",
+      "insertInSubject": "Insertar valor en el asunto",
+      "insertInText": "Insertar valor en el texto del correo",
+      "emailEmptyValue": "Una persona sin alguno de estos valores no recibe ningún correo.",
+      "emailPreview": "Vista previa del correo",
+      "unsubscribeLink": "Enlace para darse de baja",
+      "senderMissing": "Un correo de respaldo necesita tu nombre de remitente y tu dirección postal.",
+      "senderMissingAsk": "Un correo de respaldo necesita un nombre de remitente y una dirección postal. Pide a un administrador que los complete.",
+      "openEmailSettings": "Abrir ajustes de correo",
+      "emailSwitchedOff": "El correo de respaldo no está disponible ahora. Desactívalo aquí para continuar.",
+      "backupIncomplete": "El mensaje de respaldo no está completo. Revísalo o desactívalo aquí.",
+      "marketingLimitHintAny": "Meta limita cuántos mensajes de marketing recibe una persona de todas las empresas. Con esta opción activada, quienes superen ese límite reciben el mensaje de respaldo.",
+      "maxAny": "Máximo de personas con mensaje de respaldo",
+      "maxHintAny": "Al llegar a este número de personas no salen más mensajes de respaldo, ni por SMS ni por correo. Tu proveedor de SMS te cobra los SMS y no cuentan en el límite de costo de esta campaña.",
+      "peopleEmail": "Hasta {count, plural, one {# persona puede} other {# personas pueden}} recibir un correo.",
+      "peopleBoth": "Hasta {count, plural, one {# persona puede} other {# personas pueden}} recibir un SMS desde tu propia cuenta de SMS, o un correo.",
+      "lineEmail": "Correo de respaldo: {parts}",
+      "noTapAny": "El mensaje de respaldo no tiene botones de respuesta, así que el flujo termina para quienes lo reciben en su lugar. Define un tiempo de espera y su paso siguiente, y el flujo continuará para ellos.",
+      "failedPathAny": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del mensaje de respaldo. Si el fallo se notifica más tarde, sale el mensaje de respaldo."
     },
     "title": "SMS",
     "description": "Envía SMS desde tu propia cuenta de Exotel con tus datos DLT aprobados. SMS solo envía: un nombre de remitente DLT no puede recibir respuestas.",

@@ -4303,7 +4303,8 @@
         "savedAs": "Salvo como {key}",
         "reason": "Motivo: {reason}",
         "next": "Próximo: {step}",
-        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado."
+        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado.",
+        "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar."
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -10711,7 +10712,11 @@
       "smsStopLinkHost": "O link de descadastro em \"{name}\" vai para um endereço diferente do que este modelo permite. Use um modelo que permita links para este app.",
       "smsValueDoesNotFit": "O valor de \"{name}\" não serve neste modelo.",
       "smsNoStopLink": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou confira se o texto aprovado diz isso.",
-      "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo."
+      "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
+      "backupEmailNeedsSubject": "Digite um assunto para o e-mail.",
+      "backupEmailNeedsText": "Digite o texto do e-mail.",
+      "backupEmailTooLong": "Este texto é longo demais. Encurte-o.",
+      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -19418,7 +19423,9 @@
     "orderBackup": {
       "title": "SMS de reserva para mensagens de pedidos",
       "help": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS no lugar. Configure para cada mensagem.",
-      "productName": "Nome do produto"
+      "productName": "Nome do produto",
+      "titleAny": "SMS e e-mail de reserva para mensagens de pedidos",
+      "helpAny": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS ou um e-mail no lugar. Configure para cada mensagem."
     }
   },
   "Payments": {
@@ -34277,7 +34284,34 @@
         "not_sent": "{count, number} não enviados"
       },
       "noTap": "O SMS não tem botões de resposta, então o fluxo termina para quem o recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
-      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado."
+      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado.",
+      "emailTitle": "Se o SMS também falhar, enviar um e-mail",
+      "emailTitleAlone": "Se o WhatsApp não conseguir entregar, enviar um e-mail",
+      "emailHint": "O e-mail só sai quando é certo que o SMS falhou ou não podia ir para esta pessoa.",
+      "emailHintAlone": "O e-mail sai cerca de 2 minutos depois que o WhatsApp informa que não conseguiu entregar. Em casos raros, a pessoa recebe as duas mensagens.",
+      "emailService": "Escreva só sobre o pedido ou a solicitação, sem propaganda.",
+      "emailMarketing": "Vai só para quem aceitou receber e-mails. Nós incluímos seu endereço postal e um link para cancelar a inscrição.",
+      "emailSubject": "Assunto",
+      "emailText": "Texto do e-mail",
+      "insertValue": "Inserir valor",
+      "insertInSubject": "Inserir valor no assunto",
+      "insertInText": "Inserir valor no texto do e-mail",
+      "emailEmptyValue": "Uma pessoa sem algum destes valores não recebe e-mail.",
+      "emailPreview": "Prévia do e-mail",
+      "unsubscribeLink": "Link para cancelar a inscrição",
+      "senderMissing": "Um e-mail de reserva precisa do seu nome de remetente e do seu endereço postal.",
+      "senderMissingAsk": "Um e-mail de reserva precisa de um nome de remetente e de um endereço postal. Peça a um administrador para preencher.",
+      "openEmailSettings": "Abrir configurações de e-mail",
+      "emailSwitchedOff": "O e-mail de reserva não está disponível agora. Desative-o aqui para continuar.",
+      "backupIncomplete": "A mensagem de reserva não está completa. Verifique ou desative-a aqui.",
+      "marketingLimitHintAny": "A Meta limita quantas mensagens de marketing uma pessoa recebe de todas as empresas. Com isto ativado, quem passar desse limite recebe a mensagem de reserva no lugar.",
+      "maxAny": "Máximo de pessoas com mensagem de reserva",
+      "maxHintAny": "Depois deste número de pessoas, nenhuma outra mensagem de reserva é enviada, nem por SMS nem por e-mail. Seu provedor de SMS cobra pelos SMS, e eles não contam no limite de custo desta campanha.",
+      "peopleEmail": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um e-mail.",
+      "peopleBoth": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um SMS da sua própria conta de SMS, ou um e-mail.",
+      "lineEmail": "E-mail de reserva: {parts}",
+      "noTapAny": "A mensagem de reserva não tem botões de resposta, então o fluxo termina para quem a recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
+      "failedPathAny": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez da mensagem de reserva. Se a falha for informada depois, a mensagem de reserva é enviada."
     },
     "title": "SMS",
     "description": "Envie SMS pela sua própria conta Exotel com seus dados DLT aprovados. O SMS apenas envia: um nome de remetente DLT não pode receber respostas.",

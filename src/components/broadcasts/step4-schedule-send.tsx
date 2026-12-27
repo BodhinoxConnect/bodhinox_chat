@@ -96,8 +96,8 @@ interface Step4Props {
   /** The campaign's cost cap in paise; null = off, 0 = on with no valid amount yet. */
   costCap?: { capMinor: number } | null;
   onCostCapChange?: (cap: { capMinor: number } | null) => void;
-  /** The backup SMS (v2.3-d); absent while it is off. `max`: the most it may send, null without a rule. `check`: false keeps the confirmation closed. */
-  backup?: { form: ReactNode; max: number | null; check: () => boolean };
+  /** The backup SMS or email (v2.3-d, v2.3-e); absent while it is off. `max`: the most people it may reach, null without a rule. `check`: false keeps the confirmation closed. */
+  backup?: { form: ReactNode; max: number | null; by?: 'sms' | 'email' | 'both'; check: () => boolean };
   onBack: () => void;
   isProcessing: boolean;
 }
@@ -258,7 +258,7 @@ export function Step4ScheduleSend({
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
   // The same number the reach route answers for `fallbackMax`, without a new count for every digit typed.
-  const backupPeople = backup && backup.max !== null && reachState === 'ready' ? tBackup('people', { count: Math.min(estimatedReach, backup.max) }) : null;
+  const backupPeople = backup && backup.max !== null && reachState === 'ready' ? tBackup(({ sms: 'people', email: 'peopleEmail', both: 'peopleBoth' } as const)[backup.by ?? 'sms'], { count: Math.min(estimatedReach, backup.max) }) : null;
 
   const audienceLabel =
     audience.type === 'all'

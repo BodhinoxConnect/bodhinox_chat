@@ -57,7 +57,7 @@ describe('what is saved', () => {
     const rule = { rule: body.rule };
     expect(fallbackBody(toFallbackForm(rule))).toEqual(rule);
     expect(toFallbackForm(null)).toBeNull();
-    // v2.3-e: an email part has no fields here yet, and stays as it is, also without an SMS.
+    // v2.3-e: an email part stays as it is while its switch is off, also without an SMS. Its fields: fallback-email.test.tsx.
     const email = { channel: 'email' as const, subject: 'S', text: 'T', values: {} };
     for (const steps of [[body.rule.steps[0], email], [email]] as SavedFallback['rule']['steps'][]) {
       const form = toFallbackForm({ rule: { steps, on_marketing_limit: false } });

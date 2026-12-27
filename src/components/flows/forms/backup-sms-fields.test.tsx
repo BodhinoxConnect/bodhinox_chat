@@ -98,6 +98,36 @@ describe('the form in the step', () => {
     expect(text(fields({ fallback_rule: RULE, buttons: [] }).ui.result())).not.toContain('noTap');
     expect(text(fields({ buttons }).ui.result())).not.toContain('noTap');
   });
+  it('keeps an email beside an SMS that has no template yet, and an email it cannot read only while no field shows it (v2.3-e)', () => {
+    vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', 'true');
+    const email = { channel: 'email', subject: 'Hi {{v1}}', text: 'x', values: { v1: { type: 'static', value: '{{contact.name}}' } } } as never;
+    const { form, config } = fields({ fallback_rule: { steps: [email], on_marketing_limit: false } });
+    expect(form()!.value).toMatchObject({ smsOff: true, email });
+    form()!.onChange({ ...form()!.value!, smsOff: undefined });
+    expect(config().fallback_rule).toEqual({ steps: [email], on_marketing_limit: false });
+    expect(form()!.value!.smsOff).toBeUndefined();
+    expect(form()!.errorAt!('template_id')).toContain('smsNeedsTemplate');
+    form()!.onChange({ ...form()!.value!, templateId: 't1' });
+    expect(config().fallback_rule).toMatchObject({ steps: [{ channel: 'sms', template_id: 't1' }, email] });
+    form()!.onChange({ ...form()!.value!, templateId: '', values: {}, smsOff: true });
+    expect(form()!.value!.smsOff).toBe(true);
+    const broken = { steps: [{ channel: 'email', subject: 1 }] };
+    expect(stepFallback(broken)).toMatchObject({ templateId: '', values: {} });
+    expect(stepFallback(broken)).not.toHaveProperty('email');
+    vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', '');
+    expect(stepFallback(broken)).toMatchObject({ email: { subject: 1 } });
+  });
+  it('shows what the server refused about the email at its field (v2.3-e)', () => {
+    vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', 'true');
+    const at = (field: string, message: string) => ({ severity: 'error', node_key: 'offer', field, message });
+    h.editor!.publishIssues = [at('fallback_rule.email', 'No sender'), at('fallback_rule.email.values.v1', 'Not this'), at('fallback_rule', 'The SMS is not complete')];
+    const { form, ui } = fields({ fallback_rule: { steps: [{ channel: 'email', subject: '', text: 'x', values: {} }], on_marketing_limit: false }, failure_next: 'x' });
+    expect(form()!.errorAt!('email')).toBe('No sender');
+    expect(form()!.errorAt!('email.values.v1')).toBe('Not this');
+    expect(form()!.errorAt!('email.subject')).toContain('backupEmailNeedsSubject');
+    expect(text(ui.result())).not.toContain('The SMS is not complete');
+    expect(text(ui.result())).toContain('failedPathAny');
+  });
   it('opens a stored rule it cannot read as an empty one', () => {
     for (const raw of [{}, { steps: [] }, { steps: [{ template_id: 't1' }] }, { steps: [{ template_id: 't1', values: { a: null } }] }]) expect(stepFallback(raw)).toMatchObject({ templateId: '', values: {} });
     expect(stepFallback(null)).toBeNull();
@@ -133,6 +163,11 @@ it('lists what the form does not show: warnings always, errors without a form, a
   const nodes = [step({ fallback_rule: RULE }), { ...step(), node_key: 'plain' }], said = [at('error', 'E'), at('warning', 'W')];
   expect(backupListIssues(nodes, said, true, true, 'Off')).toEqual([at('warning', 'W')]);
   expect(backupListIssues(nodes, said, true, false, 'Off')).toEqual(said);
+  // The email has no fields while its screens are off (v2.3-e).
+  const email = { ...at('error', 'M'), field: 'fallback_rule.email.text' };
+  expect(backupListIssues(nodes, [email], true, true, 'Off')).toEqual([email]);
+  vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', 'true');
+  expect(backupListIssues(nodes, [email], true, true, 'Off')).toEqual([]);
   // The server says it as well: once is enough.
   expect(backupListIssues(nodes, [...said, at('warning', 'Off')], false, false, 'Off')).toEqual([at('warning', 'Off'), ...said]);
   expect(backupListIssues([step()], [], false, false, 'Off')).toEqual([]);

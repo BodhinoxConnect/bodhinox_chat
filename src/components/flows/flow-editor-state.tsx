@@ -59,7 +59,7 @@ import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import { withoutEndSteps } from "@/lib/flows/end-steps";
-import { sendFallbackUiEnabled } from "@/lib/fallback/flag";
+import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from "@/lib/fallback/flag";
 import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
@@ -570,7 +570,7 @@ export function backupIssuesOf(json: { issues?: unknown }): ValidationIssue[] {
 export function backupListIssues(nodes: readonly BuilderNode[], said: readonly ValidationIssue[], offered: boolean, form: boolean, offText: string): ValidationIssue[] {
   const off = offered ? [] : nodes.filter((n) => n.node_type === "send_template" && n.config.fallback_rule != null)
     .map((n): ValidationIssue => ({ severity: "warning", scope: "node", node_key: n.node_key, field: "fallback_rule", message: offText }));
-  return [...off, ...said.filter((i) => (!form || i.severity === "warning") && !off.some((o) => o.node_key === i.node_key && o.message === i.message))];
+  return [...off, ...said.filter((i) => (!form || i.severity === "warning" || (i.field?.startsWith("fallback_rule.email") && !sendFallbackEmailUiEnabled())) && !off.some((o) => o.node_key === i.node_key && o.message === i.message))];
 }
 
 /**
