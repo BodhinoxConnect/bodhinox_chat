@@ -178,8 +178,8 @@ export function fitsCall(facts: ProviderFacts, call: MatchCandidate): 'fits' | '
 }
 
 /** A call our agent answered, with an end of its own: the one that may be charged. */
-const conversation = (call: MatchCandidate) => !call.fallback && call.answered_at !== null && call.ended_by !== 'sweep';
-const sameLength = (facts: ProviderFacts, call: MatchCandidate) => facts.durationSeconds !== null && call.duration_seconds != null
+export const conversation = (call: MatchCandidate) => !call.fallback && call.answered_at !== null && call.ended_by !== 'sweep';
+export const sameLength = (facts: ProviderFacts, call: MatchCandidate) => facts.durationSeconds !== null && call.duration_seconds != null
   && Math.abs(call.duration_seconds - facts.durationSeconds) <= DURATION_GAP_SECONDS;
 
 // ------------------------------------------------------------------------------------------------------------------ rows

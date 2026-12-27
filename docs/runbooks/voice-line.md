@@ -407,7 +407,7 @@ Set **`VOICE_DIALING_PAUSED=true` on Bodhinox-Worker**. Every value but empty an
 - Nobody was dialled, because something is missing (switch, money, trunk, a free place): the request waits and tries again.
 - It is not clear whether the phone rang: nobody is phoned again by itself.
 
-The app looks for Plivo's record 3, 10, 30 and 55 minutes after the end of each call. **A record is proof. No record proves nothing:** it never means that the phone did not ring. When Plivo cannot be reached, the next look asks again; only the last one is repeated. A record that shows another number than our line (Plivo changed the carrier) counts from the look after 30 minutes on.
+The app looks for Plivo's record 3, 10, 30 and 55 minutes after the end of each call. **A record is proof. No record proves nothing:** it never means that the phone did not ring. When Plivo cannot be reached, the next look asks again; only the last one is repeated. A record that shows another number than our line (Plivo changed the carrier) counts at once when it has the same length as the talk our agent had, and otherwise from the look after 30 minutes on.
 
 **Deleting a call that was dialled ends the wish to phone that person**, also when it ended as `busy` or `dial_failed`. Without the call nothing shows any more whether somebody answered. So do not delete such a call while the person is still to be phoned.
 

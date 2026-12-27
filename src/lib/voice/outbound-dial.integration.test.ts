@@ -1129,10 +1129,12 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       expect(await q('SELECT remote_phone FROM voice_calls WHERE id = $1', [callId])).toEqual([{ remote_phone: NUMBER }]);
       // The realtime copies of a contact that was only deleted go by age (data-retention.ts).
       await q('DELETE FROM outbox_events WHERE account_id = $1', [a.accountId]);
-      // Another person: the same last ten digits, in another country.
-      contactId = await contact(a, `+1${NUMBER.slice(2)}`);
-      await erase();
-      expect(await calls()).toHaveLength(1);
+      // Other people: the same last ten digits in another country, and a whole number of ten digits abroad.
+      for (const abroad of [`+1${NUMBER.slice(2)}`, `+${NUMBER.slice(2)}`]) {
+        contactId = await contact(a, abroad);
+        await erase();
+        expect(await calls()).toHaveLength(1);
+      }
       contactId = await contact(a, saved);
       await erase();
       await gone(id, callId);
@@ -1565,6 +1567,20 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await reports();
       expect(await waiting(id, LADDER[0])).toMatchObject({ attempts: 1 });
       expect((await receipts()).filter((r) => r.call_id === callId)).toMatchObject([{ line_number: a.number, outcome: 'matched' }]);
+    });
+
+    it('takes a failover at the first look when it is the talk our agent had, and not one of another length', async () => {
+      const id = await request(), { callId, token } = await dialled(id);
+      await end(token, talked());
+      await q("UPDATE voice_call_events SET occurred_at = now() - interval '21 seconds' WHERE call_id = $1 AND event_key = 'app:dial_sent'", [callId]);
+      record({ from_number: '918047000001' }, 10, seconds(-10));
+      await lookup(callId);
+      expect(await receipts()).toEqual([]);
+      plivo.records.length = 0;
+      record({ from_number: '918047000001' }, 20, seconds(-20));
+      await lookup(callId);
+      await reports();
+      expect(await proof(callId)).toEqual({ confirmed: true, length: 20 });
     });
 
     it('a pushed report of a call out changes nothing until it is proven whose it is, before the look or after it', async () => {

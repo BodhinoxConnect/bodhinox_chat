@@ -19,7 +19,7 @@ import { lockCall } from './call-tokens';
 import { callerSpellings } from './caller-number';
 import { DIAL_LOOK_MINUTES, DIAL_SENT_KEY, queueDialLookup } from './outbound-settle';
 import { queueStatusLook, storeProviderReceipts, type ProviderEndedCall } from './provider-receipts';
-import { fitsCall, MATCH_START_AFTER_SECONDS, MATCH_START_BEFORE_SECONDS, matchCandidates } from './provider-status';
+import { conversation, fitsCall, MATCH_START_AFTER_SECONDS, MATCH_START_BEFORE_SECONDS, matchCandidates, sameLength } from './provider-status';
 import { fetchRecordPage, plivoCredentials } from './telephony/plivo-records';
 
 /** A call of ours has ended by then: its longest talk (900 s), the ringing, and what the clocks may differ. */
@@ -90,7 +90,12 @@ async function linkRecord(tx: TenantTransaction, accountId: string, callId: stri
     if (!taken.length) fits.push(record);
   }
   let chosen = fits.filter((record) => record.lineNumber !== null && sameNumber(record.lineNumber, dial.line_number));
-  if (!chosen.length && look >= FAILOVER_LOOK) for (const record of fits) if (record.lineNumber !== null && !(await anyLine(tx, record))) chosen = [...chosen, record];
+  // A failover before that look only when it is the very talk our agent had: nobody has two with the same end and length. The alert for a talk without
+  // proof starts earlier than the look.
+  const sameTalk = (record: ProviderEndedCall) => conversation(ours) && call?.end_reason !== 'voicemail' && sameLength(record, ours);
+  if (!chosen.length) for (const record of fits) {
+    if ((look >= FAILOVER_LOOK || sameTalk(record)) && record.lineNumber !== null && !(await anyLine(tx, record))) chosen = [...chosen, record];
+  }
   if (chosen.length !== 1) return;
 
   // The reader of all records may have stored it already, and Plivo may have sent it to us as well.

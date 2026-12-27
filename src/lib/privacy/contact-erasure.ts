@@ -127,8 +127,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   const worker = getWorkerPrisma();
 
   const found = await withTenant(scope, async (tx) => {
-    const contact = await tx.$queryRaw<{ phone: string | null; wa: string | null }[]>`
-      SELECT NULLIF(phone_normalized,'') AS phone, NULLIF(wa_user_id,'') AS wa FROM contacts
+    const contact = await tx.$queryRaw<{ phone: string | null; abroad: boolean; wa: string | null }[]>`
+      SELECT NULLIF(phone_normalized,'') AS phone, phone ~ '^\\s*\\+' AS abroad, NULLIF(wa_user_id,'') AS wa FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact[0]) return null;
     // A01: an outbound message can be a forwarded copy of another customer's file, so its file counts only when no message
@@ -266,7 +266,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const callNumbers = longEnough(found.contact.phone) ? callerSpellings(found.contact.phone) : [];
     // ca3-c: only Indian numbers are phoned, and the call of a deleted contact keeps the number with its country code. The person may be saved anew without
     // it (09000012345 or 9000012345). For calls out alone: of a call that came in nobody can tell whether such a number is the same person's.
-    const local = /^0?([1-9]\d{9})$/.exec(found.contact.phone ?? '');
+    // Ten digits saved with a plus are a whole number of another country (+65 8123 4567), so of another person.
+    const local = found.contact.abroad ? null : /^0?([1-9]\d{9})$/.exec(found.contact.phone ?? '');
     const phonedNumbers = local ? callerSpellings(`91${local[1]}`) : [];
     const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
       AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND (c.remote_phone = ANY(${callNumbers}::text[])
