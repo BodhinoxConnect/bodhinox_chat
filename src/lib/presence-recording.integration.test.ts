@@ -325,6 +325,7 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
       try {
         await client.query('BEGIN');
         await client.query('LOCK TABLE member_presence_spans IN ACCESS EXCLUSIVE MODE');
+        const started = Date.now();
         await beat(agent.context);
         expect(Date.now() - started).toBeLessThan(5_000);
       } finally {
@@ -344,6 +345,7 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
     try {
       await client.query('BEGIN');
       await client.query('SELECT 1 FROM account_memberships WHERE account_id=$1 AND user_id=$2 FOR UPDATE', [A, agent.userId]);
+      const started = Date.now();
       await beat(agent.context);
       expect(Date.now() - started).toBeLessThan(3_000);
     } finally {
