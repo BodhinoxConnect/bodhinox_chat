@@ -481,6 +481,14 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
+  it('keeps the Facebook Pages (v2.3-f) off the generic API and a chat\'s Page server-managed', () => {
+    expect(() => getResource('messenger_pages', true)).toThrow();
+    expect(() => getResource('messenger_pages')).toThrow();
+    expect(() => resourceBySlug('messenger-pages')).toThrow();
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { messenger_page_id: '33333333-3333-4333-8333-333333333333' }, { ...tenant, role: 'owner' }, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
   it('keeps call recordings, their settings and transcripts off the generic API (v2.0-e, v2.0-e2)', () => {
     for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings', 'whatsapp_call_transcripts']) {
       expect(() => getResource(table, true), table).toThrow();

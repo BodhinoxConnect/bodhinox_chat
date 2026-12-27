@@ -714,6 +714,27 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(key).toEqual({ app: false, worker: true, app_resolves: false, worker_resolves: true });
   });
 
+  it("[TEN-01] covers the Facebook Pages (v2.3-f): forced RLS, the Page token is worker-only, the app role writes nothing, only the worker resolves a Page", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(COALESCE(p.polqual, p.polwithcheck), p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'messenger_resolve_owner') AS scoped,
+        ARRAY(SELECT p FROM unnest(ARRAY['INSERT','UPDATE','REFERENCES']) p WHERE has_any_column_privilege('bodhinox_app', c.oid, p)) AS app_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS deletes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT has_column_privilege('bodhinox_app', c.oid, a.attnum, 'SELECT') ORDER BY 1) AS app_cannot_read,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read,
+        ARRAY(SELECT f || ' ' || r FROM unnest(ARRAY['crm_resolve_messenger_page(text)','crm_messenger_page_owner(text)','crm_page_subscription_uses(text,uuid)']) f,
+          unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r WHERE has_function_privilege(r, f, 'EXECUTE') ORDER BY 1) AS runs,
+        (SELECT bool_and(prosecdef AND proconfig = ARRAY['search_path=public, pg_temp']) FROM pg_proc
+          WHERE proname IN ('crm_resolve_messenger_page','crm_messenger_page_owner','crm_page_subscription_uses')) AS narrow,
+        (SELECT count(*)::int FROM pg_constraint WHERE convalidated AND conname IN ('contact_channel_identities_channel_check','conversations_channel_sender_check',
+          'member_channel_grants_one_channel','webhook_endpoints_channels_check') AND pg_get_constraintdef(oid) LIKE '%messenger%') AS valid
+      FROM pg_class c WHERE c.oid = 'messenger_pages'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["messenger_resolve_owner", "tenant_read", "worker_write"], scoped: true, app_writes: [], deletes: false,
+      app_cannot_read: ["page_token_enc"], others_read: false, narrow: true, valid: 4,
+      runs: ["crm_messenger_page_owner(text) bodhinox_worker", "crm_page_subscription_uses(text,uuid) bodhinox_worker", "crm_resolve_messenger_page(text) bodhinox_worker"] }]);
+  });
+
   it("[TEN-01] covers the SMS stop links (v2.3-b): forced RLS, no access for the app role, ids only from the resolver, the widened checks valid", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,

@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -795,7 +795,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules'];
+  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -852,6 +852,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
       JSON.stringify({ conditions: [{ field: 'tags', op: 'has_any', tagIds: [t.ids.tags] }] })]),
+    messengerPage: await one("INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,connected_by_user_id) VALUES($1,$2,$3,'enc',$4)",
+      [a, String(Date.now()) + String(Math.floor(Math.random() * 1e6)), `p15 page ${tag}`, u]),
     customRole: await one("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,$2,'agent')", [a, `p15 role ${tag}`]),
     team: await one('INSERT INTO teams(account_id,name) VALUES($1,$2)', [a, `p15 team ${tag}`]),
     paymentLink: await one("INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,order_id,contact_id,status) VALUES($1,'razorpay',$2,1000,'INR',$3,$4,'created')",

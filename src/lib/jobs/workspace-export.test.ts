@@ -104,6 +104,11 @@ describe('export rows and domains', () => {
     expect(sanitizeRow({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' })).toEqual({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' });
   });
 
+  it('exports the Facebook Pages (v2.3-f) without their token', () => {
+    expect(EXPORT_DOMAINS.find((d) => d.table === 'messenger_pages')).toMatchObject({ key: ['id'] });
+    expect(sanitizeRow({ id: 'p', page_id: '1', page_token_enc: 'x' })).toEqual({ id: 'p', page_id: '1' });
+  });
+
   it('exports a fixed allowlist of tenant tables and never a secret-bearing one', () => {
     const tables = EXPORT_DOMAINS.map((d) => d.table);
     expect(new Set(tables).size).toBe(tables.length);

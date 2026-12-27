@@ -140,6 +140,21 @@ export async function requireItemRoom(tx: TenantTransaction, accountId: string, 
 }
 
 /**
+ * Before a Facebook Page is connected for Messenger (v2.3-f), in the transaction that writes it. `pageId` is the Page's Facebook id:
+ * reconnecting a Page this workspace already holds live never needs room, as with Instagram accounts.
+ */
+export async function requireMessengerPageRoom(tx: TenantTransaction, accountId: string, pageId: string): Promise<void> {
+  const [held] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM messenger_pages
+    WHERE account_id=${accountId}::uuid AND page_id=${pageId} AND status<>'disconnected'`;
+  if (held) return;
+  await gateLimit(tx, accountId, 'messenger_pages', async () => {
+    const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM messenger_pages
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected' AND page_id<>${pageId}`;
+    return row?.n ?? 0;
+  });
+}
+
+/**
  * Before a member, an import or the public API creates `adding` contacts, in
  * the transaction that inserts them. Inbound-created contacts (WhatsApp,
  * Instagram, storefront, booking, webhooks) never call this: customers who
