@@ -72,6 +72,8 @@ test('a viewer reads reactions, opt-outs, pauses and messages by tag at both wid
 
 test('the downloads hold the tags and a line per version', async ({ page }) => {
   test.setTimeout(120_000);
+  // Tall, so that the block is near the window and loads.
+  await page.setViewportSize({ width: 1440, height: 3600 });
   await login(page, fixtures().users.viewer);
   await page.goto('/analytics/campaigns');
   const download = async (press: () => Promise<void>) => {
@@ -80,7 +82,6 @@ test('the downloads hold the tags and a line per version', async ({ page }) => {
     return fs.readFileSync(await (await waiting).path(), 'utf8');
   };
   const tags = page.getByRole('region', { name: 'Messages outside campaigns by tag' });
-  await tags.scrollIntoViewIfNeeded();
   expect(await download(() => tags.getByRole('button', { name: 'Export CSV' }).press('Enter'))).toContain(`'${TAG},3,1`);
   await page.getByRole('button', { name: NAME }).first().press('Enter');
   const text = await download(() => page.getByRole('dialog').getByRole('button', { name: 'Export CSV' }).press('Enter'));

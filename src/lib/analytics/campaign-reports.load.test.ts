@@ -28,13 +28,13 @@ beforeAll(async () => {
   await q(`ANALYZE ${TABLES}`);
   await quiet(`INSERT INTO contacts(account_id,user_id,name,phone,created_at,opted_out_at) SELECT '${account}', '${user}', 'Load', '9198' || lpad(i::text, 8, '0'), now() - interval '200 days',
     CASE WHEN i % 10 = 0 THEN now() - interval '5 days' + (i % 90) * interval '1 hour' END FROM generate_series(1, ${PEOPLE}) i`);
-  await quiet(`INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) SELECT account_id, user_id, id, '${number}' FROM contacts WHERE account_id='${account}' AND name='Load'`);
+  await quiet(`INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,created_at) SELECT account_id, user_id, id, '${number}', '2026-01-01Z' FROM contacts WHERE account_id='${account}' AND name='Load'`);
   await quiet(`INSERT INTO contact_consent_events(account_id,contact_id,channel,kind,state,source,created_at)
-    SELECT account_id, id, 'whatsapp', 'marketing', 'opted_out', 'test', opted_out_at FROM contacts WHERE account_id='${account}' AND opted_out_at IS NOT NULL`);
+    SELECT account_id, id, 'whatsapp', 'marketing', 'opted_out', 'keyword', opted_out_at FROM contacts WHERE account_id='${account}' AND opted_out_at IS NOT NULL`);
   campaigns = (await q<{ id: string }>(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,started_at,created_at,whatsapp_config_id)
     SELECT $1, $2, 'Load', 'load', 'sent', now() - interval '5 days' + i * interval '4 hours', now() - interval '6 days' + i * interval '4 hours', $3 FROM generate_series(0, 5) i RETURNING id`, [account, user, number])).map((c) => c.id);
   await q("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language,template_variables) VALUES($1,$2,0,'load','en_US','{}'),($1,$2,1,'load_b','en_US','{}')", [account, campaigns[0]]);
-  const people = `(SELECT contact_id, id, row_number() OVER (ORDER BY contact_id) AS n FROM conversations WHERE account_id='${account}' AND contact_id IN (SELECT id FROM contacts WHERE account_id='${account}' AND name='Load'))`;
+  const people = `(SELECT contact_id, id, row_number() OVER (ORDER BY contact_id) AS n FROM conversations WHERE account_id='${account}' AND created_at='2026-01-01Z')`;
   for (const [k, id] of campaigns.entries())
     await quiet(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at,delivered_at,whatsapp_message_id,variant_id)
       SELECT '${account}', b.id, p.contact_id, 'delivered', b.started_at, b.started_at + interval '1 minute', 'cload.${k}.' || p.n,
