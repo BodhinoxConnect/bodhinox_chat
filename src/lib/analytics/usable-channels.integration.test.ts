@@ -231,8 +231,14 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
     const one = at(() => import('@/app/api/analytics/campaigns/route'), `${api}/campaigns?preset=30d`);
     const several = at(() => import('@/app/api/analytics/compare/campaigns/route'), `${api}/compare/campaigns?`);
     const compared = async (user: FixtureUser, ids: string[]) => (JSON.parse((await get(user, several, `ids=${ids.join(',')}`)).body).campaigns as { id: string }[]).map((c) => c.id).sort();
+    const all = [onMain, onSecond, open, onShop];
+    const ofRange = async (user: FixtureUser) => {
+      const { totals, broadcasts } = JSON.parse((await get(user, one, '')).body).funnel as { totals: { recipients: number }; broadcasts: { id: string }[] };
+      return [totals.recipients, broadcasts.map((c) => c.id).filter((c) => all.includes(c)).sort()];
+    };
     try {
-      const all = [onMain, onSecond, open, onShop];
+      const [recipients, rows] = await ofRange(agent);
+      expect(rows).toEqual([...all].sort());
       expect(await compared(agent, all)).toEqual([...all].sort());
       await limitTo(agent, { numbers: [second], accounts: [studio] });
       const unknown = await get(agent, one, `broadcast=${randomUUID()}`);
@@ -240,6 +246,9 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
       // One from before numbers were kept is for everybody.
       for (const seen of [onSecond, open]) expect(JSON.parse((await get(agent, one, `broadcast=${seen}`)).body).funnel.broadcasts).toMatchObject([{ id: seen }]);
       expect(await compared(agent, all)).toEqual([onSecond, open].sort());
+      // The list the comparison is chosen from names the same campaigns; the totals stay the workspace's.
+      expect(await ofRange(agent)).toEqual([recipients, [onSecond, open].sort()]);
+      expect(await ofRange(owner)).toEqual([recipients, [...all].sort()]);
       await limitTo(agent, { accounts: [shop] });
       expect(await compared(agent, all)).toEqual([open, onShop].sort());
       expect(await compared(owner, all)).toEqual([...all].sort());
