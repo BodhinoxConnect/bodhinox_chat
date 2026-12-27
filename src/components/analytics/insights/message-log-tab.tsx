@@ -24,6 +24,7 @@ import { Block } from '@/components/analytics/kit/block';
 import { ShareBar, type SharePart } from '@/components/analytics/kit/share-bar';
 import { CHART_COLORS } from './charts';
 import { authFetch } from '@/lib/auth/client';
+import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import { cn } from '@/lib/utils';
 import { MESSAGE_LOG_SOURCES, MESSAGE_LOG_STATUSES, type MessageLogSource, type MessageLogStatus } from '@/lib/reports/message-log-config';
 import type { MessageLogItem } from '@/lib/reports/message-log';
@@ -270,7 +271,7 @@ function LogTable({ rows, timeZone }: { rows: MessageLogItem[]; timeZone?: strin
         <tbody role="rowgroup" className="max-sm:block">
           {rows.map((m) => {
             const sender = m.source === 'team' ? m.sender_name : m.source === 'campaign' ? m.campaign?.name : null;
-            const channel = m.channel === 'instagram' || m.channel === 'webchat' ? m.channel : 'whatsapp';
+            const channel = conversationChannelOf(m);
             return (
               <tr key={m.id} role="row" className="border-t border-border transition-colors duration-150 hover:bg-muted/50 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3 max-sm:first:border-t-0">
                 <td role="cell" data-label={t('cols.time')} className={cn(cell, line, 'whitespace-nowrap tabular-nums')}>{format.dateTime(new Date(m.at), { dateStyle: 'medium', timeStyle: 'short', timeZone })}</td>

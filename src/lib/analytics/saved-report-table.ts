@@ -54,7 +54,7 @@ export async function savedReportData(tx: TenantTransaction, accountId: string, 
   if (report.group === 'day' || report.group === 'week') {
     filled = fillRows(bucketKeys({ ...range, bucket: report.group }), rows).map((row) => ({ row, name: null }));
   } else if (report.group === 'channel') {
-    filled = fillRows(report.channel === 'all' ? ['whatsapp', 'instagram'] : [report.channel], rows).map((row) => ({ row, name: null }));
+    filled = fillRows(report.channel === 'all' ? ['whatsapp', 'instagram', ...(rows.some((r) => r.key === 'messenger') ? ['messenger'] : [])] : [report.channel], rows).map((row) => ({ row, name: null }));
   } else if (report.group === 'agent') {
     // Current members (idle ones with zeros), then anyone else credited in the range (a former member).
     const members = await tx.$queryRaw<{ id: string; name: string | null }[]>(Prisma.sql`
@@ -92,7 +92,7 @@ export interface SavedReportColumn {
   value: (row: SavedReportRow) => unknown;
 }
 
-const CHANNEL_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram' };
+const CHANNEL_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Messenger' };
 
 /** CSV/PDF/Excel columns for a saved report's rows (English headers; times local to `timezone`). */
 export function savedReportColumns(data: SavedReportData, timezone: string): SavedReportColumn[] {
