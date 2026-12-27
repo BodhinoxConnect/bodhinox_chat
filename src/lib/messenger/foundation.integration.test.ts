@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminClient } from '@/lib/data/admin';
+import { dataError } from '@/lib/data/errors';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { findDuplicates } from '@/lib/contacts/duplicates';
@@ -36,7 +37,7 @@ let number = '', page1 = '', page2 = '', pageB = '';
 
 const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows as T[];
 const one = async (sql: string, args: unknown[]) => (await q<{ id: string }>(`${sql} RETURNING id`, args))[0].id;
-const code = (work: Promise<unknown>) => work.then(() => null, (error: { code?: string; meta?: { code?: string } }) => error.meta?.code ?? error.code ?? 'other');
+const code = (work: Promise<unknown>) => work.then(() => null, (error: { code?: string }) => (error.code === 'P2010' ? dataError(error).code : error.code) ?? 'other');
 const newPage = (account: string, pageId = digits(), status = 'active') => one(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,scopes,status)
   VALUES($1,$2,'Shop',CASE WHEN $3='disconnected' THEN NULL ELSE 'enc-token' END,ARRAY['pages_messaging'],$3)`, [account, pageId, status]);
 const newContact = (name: string, phone = '', account = A, user = admin) =>
