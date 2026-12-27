@@ -1,6 +1,7 @@
 // v2.3-f piece F on a real PostgreSQL: the WhatsApp send and reaction routes refuse a Messenger chat by every branch before an intent
 // exists, and the reports show it under its own key without a WhatsApp error code. The contact has a phone and the workspace a
 // connected default number, so anything that fell back to WhatsApp would really send. Every request is caught here; nothing leaves.
+import { S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
@@ -13,14 +14,16 @@ import { parseRange } from '@/lib/analytics/range';
 import { savedReportData } from '@/lib/analytics/saved-report-table';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { mediaObjectUrl } from '@/lib/storage/client';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 
+const WEBP = Uint8Array.from([...'RIFF\x08\0\0\0WEBPVP8 '].map((char) => char.charCodeAt(0)));
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 
 describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to WhatsApp (real database)', { timeout: 120_000 }, () => {
   let pair: TenantPair, a: TenantFixture;
-  let chat = '', message = '', form = '';
+  let chat = '', message = '', form = '', sticker = '';
 
   const call = async (route: (r: Request) => Promise<Response>, path: string, body: unknown) => {
     const res = await callRoute(route, await signedRequest(a.users.agent, 'POST', path, body));
@@ -44,8 +47,12 @@ describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to Wh
       VALUES($1,$2,'customer','text','hi',$3) RETURNING id`, [a.accountId, chat, `m_${seed}`]);
     [{ id: form }] = await q<{ id: string }>(`INSERT INTO whatsapp_forms(account_id,user_id,category,name,definition,status,meta_flow_id)
       VALUES($1,$3,'SURVEY','Lead','{}'::jsonb,'published',$2) RETURNING id`, [a.accountId, seed, a.users.owner.userId]);
+    const key = `account-${a.accountId}/uploads/${seed}.webp`;
+    await q(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,'image/webp',16)`, [a.accountId, key]);
+    sticker = mediaObjectUrl('chat-media', key);
   }, 120_000);
   beforeEach(() => {
+    for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, name === 'S3_ENDPOINT' ? 'https://storage.example.invalid' : 'test-only');
     vi.stubEnv('INBOX_FORWARD_ENABLED', 'true');
     vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'true');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { throw new Error('nothing here may reach the network'); });
@@ -80,8 +87,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to Wh
     ];
     for (const body of bodies)
       expect({ type: body.message_type, ...await call(send, '/api/whatsapp/send', { conversation_id: chat, ...body }) }).toEqual({ type: body.message_type, ...refused });
-    // A sticker's file is checked first; this one is not in our storage.
-    expect((await call(send, '/api/whatsapp/send', { conversation_id: chat, message_type: 'sticker', media_url: file })).status).toBeGreaterThanOrEqual(400);
+    // A sticker's file is checked first: this one is a small WebP in this workspace's own storage, so only the channel refuses it.
+    const stored = vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({ ContentRange: 'bytes 0-15/16', Body: { transformToByteArray: async () => WEBP } }));
+    expect(await call(send, '/api/whatsapp/send', { conversation_id: chat, message_type: 'sticker', media_url: sticker })).toEqual(refused);
+    expect(stored).toHaveBeenCalledTimes(1);
     // A WhatsApp message forwarded into the Messenger chat.
     expect(await call(send, '/api/whatsapp/send', { conversation_id: chat, forward_message_id: a.messageId })).toEqual({ status: 409, code: 'forward_target_unsupported' });
     expect(await call(react, '/api/whatsapp/react', { message_id: message, emoji: '👍' })).toEqual(refused);

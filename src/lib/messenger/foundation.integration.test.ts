@@ -14,8 +14,12 @@ import { startFlowById } from '@/lib/flows/engine';
 import { withJobScope } from '@/lib/jobs/scope';
 import { listMemberChannels, membersWithChannelAccess, setMemberChannels } from '@/lib/inbox/channel-access';
 import { assignConversations, resolveConversations } from '@/lib/inbox/conversation-actions';
-import { listInboxConversations } from '@/lib/inbox/conversation-list';
+import { openChatForExport } from '@/lib/inbox/chat-export';
+import { countInboxConversations, listInboxConversations } from '@/lib/inbox/conversation-list';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
+import { createNotification } from '@/lib/inbox/notify';
+import { listSavedFilters } from '@/lib/inbox/saved-filters-store';
+import { searchInboxMessages } from '@/lib/inbox/search';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { sendApiConversationText } from '@/lib/api/v1/conversation-send';
@@ -162,6 +166,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Messenger foundation on Pos
       expect(await code(q('UPDATE conversations SET assigned_agent_id=$1 WHERE id=$2', [limited, second.chat]))).toBe('42501');
       // A write goes through the same rule.
       expect(await withTenant(as(limited), (tx) => resolveConversations(tx, A, [second.chat]))).toEqual([]);
+    });
+
+    it('a limited member without the Page does not find the chat in counts, search, export, notifications or a shared view', async () => {
+      vi.stubEnv('INBOX_FIND_TOOLS_ENABLED', 'true');
+      vi.stubEnv('MESSENGER_ENABLED', 'true');
+      const shared = await one("INSERT INTO saved_filters(account_id,user_id,name,filters,shared) VALUES($1,$2,'Messenger chats',$3,true)", [A, admin, { channel: 'messenger' }]);
+      const { chat, message } = await customer(page2);
+      const word = `zebra${digits()}`;
+      await q('UPDATE messages SET content_text=$1 WHERE id=$2', [word, message]);
+      const query = parseListQuery(new URLSearchParams(), { messenger: true });
+      const look = async (userId: string) => {
+        const me = as(userId), inTenant = <T,>(work: Parameters<typeof withTenant<T>>[1]) => withTenant(me, work);
+        return {
+          listed: (await listInboxConversations(me, query)).conversations.some((row) => row.id === chat),
+          counted: (await countInboxConversations(me, query)).channels.messenger! > 0,
+          found: (await inTenant((tx) => searchInboxMessages(tx, { accountId: A, userId, role: 'agent' }, { query: word, filters: {}, limit: 5 }))).results.length,
+          exported: await code(inTenant((tx) => openChatForExport(tx, me, chat))),
+          view: (await listSavedFilters(me)).some((view) => view.id === shared),
+        };
+      };
+      await setMemberChannels(asAdmin, limited, { mode: 'selected', whatsapp: [number], instagram: [], messenger: [] }, ON);
+      expect(await look(limited)).toEqual({ listed: false, counted: false, found: 0, exported: 'not_found', view: false });
+      expect(await look(free)).toEqual({ listed: true, counted: true, found: 1, exported: null, view: true });
+      expect((await withTenant(asAdmin, (tx) => createNotification(tx, { accountId: A, userIds: [limited, free], event: 'mention', title: 'Mentioned',
+        conversationId: chat, dedupeKey: `messenger-page:${chat}` }))).inApp).toEqual([free]);
+      // Positive control: with the Page ticked it is all there.
+      await setMemberChannels(asAdmin, limited, { mode: 'selected', whatsapp: [number], instagram: [], messenger: [page2] }, ON);
+      expect(await look(limited)).toEqual({ listed: true, counted: true, found: 1, exported: null, view: true });
+      vi.unstubAllEnvs();
     });
 
     it('the switch off, or a body without Pages, neither shows nor loses the stored Pages', async () => {
