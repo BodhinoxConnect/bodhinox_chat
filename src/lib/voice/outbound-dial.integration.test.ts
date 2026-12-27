@@ -10,7 +10,10 @@ import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { answered, finish, grantCall, postVoice, q, ready, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { mergeContacts } from '@/lib/contacts/merge';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { callEndedTx } from './call-ended';
+import { lockCall } from './call-tokens';
 import { deleteVoiceCall } from './delete-call';
 import { setVoiceLineOutboundTrunk } from './lines';
 import { runVoiceDial, runVoiceDialPlace, scheduleVoiceDials } from './outbound-dial';
@@ -624,6 +627,261 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       expect(await of(id)).toMatchObject({ state: 'unclear' });
       await clearLostDials(a.accountId);
       expect(await of(id)).toMatchObject({ state: 'done', code: 'no_word', number: null });
+    });
+  });
+
+  /** Until so many statements of this database wait for a lock. */
+  const blocked = (n: number) => vi.waitFor(async () => expect((await q<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))[0].n)
+    .toBeGreaterThanOrEqual(n), { timeout: 10_000, interval: 50 });
+
+  describe('erasing the contact', () => {
+    const erase = (id = contactId) => runContactErasure(a.accountId, { contactId: id, requestedBy: a.users.owner.userId }, randomUUID());
+    /** Every table of this workspace that still holds the number or the name, whatever the column. */
+    const traces = async () => {
+      const tables = await q<{ t: string; c: string }>(`SELECT c.table_name AS t, c.column_name AS c FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.column_name IN ('account_id', 'tenant_id') AND c.data_type = 'uuid'`);
+      return (await q<{ t: string }>(tables.map(({ t, c }) => `SELECT '${t}' AS t FROM "${t}" x WHERE x."${c}" = $1 AND (x::text LIKE $2 OR x::text LIKE '%Dial test%')`).join(' UNION '), [a.accountId, `%${NUMBER.slice(2)}%`])).map((r) => r.t);
+    };
+    const requests = () => q('SELECT id FROM voice_call_requests WHERE account_id = $1', [a.accountId]);
+    /** Nothing is left, and neither a job that was queued before nor the clean-up brings anything back or phones anybody. */
+    const gone = async (id: string, callId?: string) => {
+      const before = dials().length;
+      expect(await traces()).toEqual([]);
+      for (const again of [false, true]) await dial(id, again);
+      if (callId) for (let i = 0; i < 2; i++) await place(callId);
+      await runVoiceCallsSweep(a.accountId);
+      await clearLostDials(a.accountId);
+      expect(await requests()).toEqual([]);
+      expect(await calls()).toEqual([]);
+      expect(dials()).toHaveLength(before);
+      expect(await traces()).toEqual([]);
+    };
+    /** The person is saved anew with a request of their own, while the old phone may ring; and 20 minutes after the dial. */
+    const heldBack = async () => {
+      const before = dials().length;
+      contactId = await contact(a, `+${NUMBER}`);
+      const id = await request();
+      await dial(id);
+      expect(await waiting(id, 2 * MINUTE)).toMatchObject({ code: 'contact_busy', attempts: 0, failures: 0 });
+      expect(await calls()).toEqual([]);
+      await q("UPDATE outbound_intents SET created_at = created_at - interval '19 minutes' WHERE account_id = $1", [a.accountId]);
+      await dueNow(id);
+      await dial(id);
+      expect(await waiting(id, 2 * MINUTE)).toMatchObject({ code: 'contact_busy' });
+      expect(dials()).toHaveLength(before);
+      await q("UPDATE outbound_intents SET created_at = created_at - interval '2 minutes' WHERE account_id = $1", [a.accountId]);
+      await dueNow(id);
+      livekit.dial = null;
+      await dialled(id);
+      expect(dials()).toHaveLength(before + 1);
+    };
+
+    it('while it waits: the queued job finds nothing', async () => {
+      const id = await request();
+      expect(await traces()).toContain('contacts');
+      expect(await erase()).toMatchObject({ contacts: 1, voiceRequests: 1, voiceCalls: 0 });
+      await gone(id);
+      expect(livekit.sent).toEqual([]);
+    });
+
+    it('before the phone is dialled: the queued dial finds nothing, the money comes back, and nobody else has to wait', async () => {
+      const id = await request(), { callId, token } = await prepared(id);
+      expect(await erase()).toMatchObject({ voiceRequests: 1, voiceCalls: 1 });
+      await gone(id, callId);
+      expect(dials()).toEqual([]);
+      expect((await postVoice('finish', finish({ outcome: 'failed', ended_by: 'service', reason: 'not_dialled' }), token)).status).toBe(401);
+      await settleWallet(a.accountId);
+      expect(await holds()).toEqual(['released']);
+      contactId = await contact(a, `+${NUMBER}`);
+      await dialled(await request());
+      expect(dials()).toHaveLength(1);
+    });
+
+    it.each(['ringing', 'talking'])('while the phone is %s: the service is told, the money is settled, and the number is not phoned again for 20 minutes', async (state) => {
+      const id = await request(), { callId, token } = await dialled(id);
+      if (state === 'talking') await say(token, [answered()]);
+      expect(await traces()).toContain('voice_call_requests');
+      expect(await erase()).toMatchObject({ voiceRequests: 1, voiceCalls: 1 });
+      // 401 is what makes the service hang up, as in a call that came in.
+      expect((await postVoice('turns', { turns: [], events: [answered()] }, token)).status).toBe(401);
+      expect((await postVoice('finish', finish(talked()), token)).status).toBe(401);
+      await gone(id, callId);
+      expect(await intents()).toEqual([{ key: callId, status: 'accepted' }]);
+      expect(await q('SELECT DISTINCT result FROM outbound_intents WHERE account_id = $1', [a.accountId])).toEqual([{ result: {} }]);
+      await settleWallet(a.accountId);
+      expect(await holds()).toEqual(['released']);
+      await heldBack();
+    });
+
+    it('while LiveKit is still asked: its answer brings nothing back', async () => {
+      let reply!: (r: Response) => void;
+      livekit.dial = () => new Promise((resolve) => { reply = resolve; });
+      const id = await request(), { callId } = await prepared(id), running = place(callId);
+      await vi.waitFor(() => expect(dials()).toHaveLength(1), { timeout: 10_000 });
+      await erase();
+      reply(Response.json({ sip_call_id: 'SCL_lateanswer' }));
+      await running;
+      await gone(id, callId);
+      expect(await q('SELECT status, result FROM outbound_intents WHERE account_id = $1', [a.accountId])).toEqual([{ status: 'accepted', result: {} }]);
+      await heldBack();
+    });
+
+    it('while it is unclear, also when the call has ended', async () => {
+      livekit.dial = twirp(503, 'unavailable');
+      const id = await request(), { callId, token } = await dialled(id);
+      await end(token, { outcome: 'failed', ended_by: 'service', reason: 'service_error' });
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+      await erase();
+      await gone(id, callId);
+      // The item for a person stays, with ids only.
+      expect(await intents()).toEqual([{ key: callId, status: 'unknown' }]);
+      await settleWallet(a.accountId);
+      expect(await holds()).toEqual(['released']);
+      await heldBack();
+    });
+
+    it('while it is unclear and its call was deleted before: the send record is found by the request', async () => {
+      const id = await request(), { callId, token } = await dialled(id);
+      await end(token, { outcome: 'failed', ended_by: 'service', reason: 'service_error' });
+      await deleteVoiceCall({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, callId);
+      expect(await erase()).toMatchObject({ voiceRequests: 1, voiceCalls: 0 });
+      await gone(id, callId);
+      expect(await q('SELECT status, result FROM outbound_intents WHERE account_id = $1', [a.accountId])).toEqual([{ status: 'accepted', result: {} }]);
+      await heldBack();
+    });
+
+    it('a talk that had ended is still charged', async () => {
+      const id = await request(), { token } = await dialled(id);
+      await say(token, [answered()]);
+      await end(token, talked());
+      await erase();
+      await settleWallet(a.accountId);
+      expect(await holds()).toEqual(['charged']);
+      expect(await q('SELECT seconds FROM voice_wallet_ledger WHERE account_id = $1 AND kind = $2', [a.accountId, 'call'])).toEqual([{ seconds: 20 }]);
+    });
+
+    it('leaves the requests of another contact with the same number, and those of another workspace', async () => {
+      const twin = await contact(a, '+91 0 90000 12345'), other = await contact(b, `+${NUMBER}`);
+      const own = await request(), running = await request({ contact_id: twin }), foreign = await request({ account_id: b.accountId, contact_id: other, line_id: b.lineId, created_by: null });
+      const { callId } = await prepared(running);
+      expect(await erase()).toMatchObject({ voiceRequests: 1, voiceCalls: 0 });
+      expect(await of(own)).toBeUndefined();
+      expect(await of(foreign)).toMatchObject({ state: 'waiting' });
+      expect(await of(running)).toMatchObject({ state: 'calling', number: NUMBER });
+      await place(callId);
+      expect(dials()).toHaveLength(1);
+    });
+
+    it('a contact or a call that is only deleted stops no other dial once the call is over', async () => {
+      const id = await request(), first = await dialled(id), next = await request({ contact_id: await contact(a, '+919000054321') });
+      await end(first.token, busy);
+      await deleteVoiceCall({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, first.callId);
+      await dialled(next);
+      expect(dials()).toHaveLength(2);
+    });
+
+    it('another request that waits for the number while the erasure runs is not dialled either', async () => {
+      const id = await request(), { token } = await dialled(id), twin = await request({ contact_id: await contact(a, '+91 0 90000 12345') });
+      await end(token, { outcome: 'failed', ended_by: 'service', reason: 'service_error' });
+      const db = await fixtureOwnerPool().connect();
+      try {
+        // The erasure stops between the delete of the request and its commit.
+        await db.query('BEGIN');
+        await db.query('LOCK TABLE webhook_failed_payloads IN SHARE MODE');
+        const erased = erase();
+        await blocked(1);
+        const second = dial(twin);
+        await blocked(2);
+        await db.query('COMMIT');
+        await Promise.all([erased, second]);
+      } finally { db.release(); }
+      expect(await waiting(twin, 2 * MINUTE)).toMatchObject({ code: 'contact_busy', attempts: 0, failures: 0 });
+      expect(await calls()).toEqual([]);
+      expect(await holds()).toHaveLength(1);
+      expect(dials()).toHaveLength(1);
+    });
+
+    it('at the same moment as the start of a call: nothing is left and nobody is phoned', async () => {
+      for (let round = 0; round < 8; round++) {
+        const id = await request();
+        await Promise.all(round % 2 ? [erase(), dial(id)] : [dial(id), erase()]);
+        await gone(id);
+        contactId = await contact(a, `+${NUMBER}`);
+      }
+      expect(dials()).toEqual([]);
+      await settleWallet(a.accountId);
+      expect((await holds()).filter((state) => state !== 'released')).toEqual([]);
+    });
+
+    it('at the same moment as the dial, the end, the sweep and the clean-up: nothing is left, and at most one dial', async () => {
+      for (let round = 0; round < 8; round++) {
+        const id = await request(), before = dials().length, { callId, token } = await prepared(id);
+        await age('voice_calls', callId, '181 seconds');
+        const [status] = await Promise.all([postVoice('finish', finish(busy), token).then((r) => r.status), place(callId), erase(), runVoiceCallsSweep(a.accountId), clearLostDials(a.accountId), dial(id, true)]);
+        expect([200, 401]).toContain(status);
+        expect(dials().length - before).toBeLessThanOrEqual(1);
+        await gone(id, callId);
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+        contactId = await contact(a, `+${NUMBER}`);
+      }
+      expect(lines.join()).not.toContain('not settled');
+      await settleWallet(a.accountId);
+      expect((await holds()).filter((state) => state !== 'released')).toEqual([]);
+    });
+  });
+
+  // crm_merge_contacts refuses to run at all for an owner that row security binds (20270221600000).
+  describe('merging the contact', () => {
+    const merge = (keep: string) => mergeContacts({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, keep, contactId);
+    const contactOf = async (id: string) => (await q<{ id: string }>('SELECT contact_id::text AS id FROM voice_call_requests WHERE id = $1', [id]))[0].id;
+    const canMerge = async () => (await q<{ free: boolean }>("SELECT r.rolsuper OR r.rolbypassrls AS free FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner WHERE p.proname = 'crm_merge_contacts'"))[0].free;
+
+    it('during a call: the call is settled on the contact that stays, whose own request waits for its end', async () => {
+      if (!await canMerge()) return;
+      const keep = await contact(a, ''), id = await request(), own = await request({ contact_id: keep }), { token } = await dialled(id);
+      await merge(keep);
+      expect(await contactOf(id)).toBe(keep);
+      await dial(own);
+      expect(await waiting(own, 2 * MINUTE)).toMatchObject({ code: 'contact_busy' });
+      await end(token, busy);
+      await waiting(id, LADDER[0]);
+      // An answer that comes late still counts: the calls moved too.
+      await say(token, [answered()]);
+      await dueNow(id);
+      await dial(id);
+      expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+      expect(dials()).toHaveLength(1);
+    });
+
+    // The merge has the request and waits for the call, the settling has the call and waits for the request. PostgreSQL ends the one that looks first, a second after it began to wait.
+    it.each([['merge', 0], ['settling', 1_300]] as const)('at the same moment as the settling: PostgreSQL ends the %s, nothing is lost, and it is done again', async (loser, pause) => {
+      if (!await canMerge()) return;
+      const keep = await contact(a, ''), id = await request(), { callId } = await dialled(id);
+      await q("UPDATE voice_calls SET status = 'failed', end_reason = 'busy', ended_at = now(), ended_by = 'service' WHERE id = $1", [callId]);
+      let merged!: Promise<string>;
+      await withTenant({ accountId: a.accountId, role: 'owner' }, async (tx) => {
+        await lockCall(tx, callId);
+        merged = merge(keep).then(() => 'done', () => 'ended');
+        await blocked(1);
+        await new Promise((resolve) => { setTimeout(resolve, pause); });
+        await callEndedTx(tx, a.accountId, callId);
+      }, getWorkerPrisma());
+      if (loser === 'merge') {
+        expect(await merged).toBe('ended');
+        expect(await contactOf(id)).toBe(contactId);
+        await waiting(id, LADDER[0]);
+        await merge(keep);
+      } else {
+        expect(await merged).toBe('done');
+        expect(lines.join()).toContain('a dial was not settled');
+        expect(await of(id)).toMatchObject({ state: 'calling', number: NUMBER });
+        await age('voice_calls', callId, '11 minutes');
+        await clearLostDials(a.accountId);
+      }
+      expect(await contactOf(id)).toBe(keep);
+      expect(await waiting(id, LADDER[0])).toMatchObject({ code: 'busy', attempts: 1 });
+      expect(await q('SELECT contact_id::text AS id FROM voice_calls WHERE id = $1', [callId])).toEqual([{ id: keep }]);
+      expect(dials()).toHaveLength(1);
     });
   });
 

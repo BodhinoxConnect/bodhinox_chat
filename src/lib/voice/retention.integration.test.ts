@@ -1,7 +1,7 @@
 // ca1-a retention of AI calls on PostgreSQL, with only the S3 client's network call replaced: pending recordings are
 // settled from what storage holds, audio goes before its row, words go on time even while storage is down, and a new
 // upload address or an erasure that arrives during the sweep never leaves a file without a row.
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,6 +106,22 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI call retention on PostgreSQL (ca1-a
     expect(await recording(good.id)).toMatchObject({ status: 'ready', call_id: good.callId, byte_size: '500', ready_at: expect.any(Date) });
     expect([...store.objects.keys()]).toEqual([good.key]);
     for (const { id } of gone) expect(await recording(id)).toBeUndefined();
+  });
+
+  it('deletes requests to phone somebody 365 days after their end, and never one that is still open (ca3-c)', async () => {
+    const ask = async (account: string, owner: string, state: string, days: number) => (await q(`WITH c AS (INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Old') RETURNING id),
+        l AS (INSERT INTO voice_lines(account_id,label,phone_number) VALUES($1,'Old',$4) RETURNING id)
+      INSERT INTO voice_call_requests(account_id,contact_id,line_id,purpose,state,phone_number,created_at,next_at,ended_at)
+      SELECT $1,c.id,l.id,'service',$5::text,CASE WHEN $5::text='unclear' THEN $3 END,now()-interval '900 days',now()-interval '900 days',CASE WHEN $5::text IN ('done','cancelled') THEN now()-make_interval(days=>$6) END
+      FROM c, l RETURNING id`, [account, owner, `9190${randomInt(10_000_000, 99_999_999)}`, `9180${randomInt(10_000_000, 99_999_999)}`, state, days]))[0].id as string;
+    const old = [await ask(A, ownerA, 'done', 366), await ask(A, ownerA, 'cancelled', 366)];
+    const kept = [await ask(A, ownerA, 'done', 364), await ask(A, ownerA, 'cancelled', 364), await ask(A, ownerA, 'waiting', 0), await ask(A, ownerA, 'unclear', 0), await ask(B, ownerB, 'done', 366)];
+    // Whether storage answers or not.
+    store.down = true;
+    expect(await sweepVoiceData(A)).toBe(2);
+    expect((await q('SELECT id FROM voice_call_requests WHERE id=ANY($1::uuid[])', [[...old, ...kept]])).map((r) => r.id).sort()).toEqual([...kept].sort());
+    await q('DELETE FROM contacts WHERE account_id=ANY($1::uuid[])', [[A, B]]);
+    await q('DELETE FROM voice_lines WHERE account_id=ANY($1::uuid[])', [[A, B]]);
   });
 
   it('waits for an hour after the upload address ended, also without a call or after a failure', async () => {

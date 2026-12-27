@@ -111,6 +111,22 @@ async function inAnotherCall(tx: TenantTransaction, accountId: string, contactId
   return row?.yes !== false;
 }
 
+/** The longest a phone can ring and talk after its dial: 900 s (MAX_CALL_SECONDS), 45 s of ringing, LiveKit's 60 s more, and some spare. */
+const ERASED_DIAL_MINUTES = 20;
+/**
+ * A dial of this workspace whose contact was erased while the phone may still ring. Its request and call are gone and nothing holds the number, so nobody can
+ * tell whom it was to: every dial waits. The send record stays, with ids only. A contact that was only deleted leaves its call (inAnotherCall), and a
+ * deleted call its request.
+ */
+async function erasedDialOpen(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT EXISTS (SELECT 1 FROM outbound_intents i
+    WHERE i.account_id = ${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:voice-dial:%`} AND i.status <> 'failed'
+      AND i.created_at > now() - make_interval(mins => ${ERASED_DIAL_MINUTES}::int)
+      AND NOT EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = i.account_id AND r.id::text = split_part(i.idempotency_key, ':', 3))
+      AND NOT EXISTS (SELECT 1 FROM voice_calls c WHERE c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid)) AS yes`;
+  return row?.yes !== false;
+}
+
 interface RequestRow { id: string; contact_id: string; line_id: string; channel: string; purpose: OutboundDial['purpose']; created_by: string | null; expired: boolean }
 interface StartedDial { callId: string; room: string; claim: string }
 
@@ -171,6 +187,8 @@ async function newCall(tx: TenantTransaction, accountId: string, request: Reques
   const { claim } = await createClaim(tx, { callId: call.id, agentId: target.agentId });
   await tx.$executeRaw`UPDATE voice_call_requests SET state = 'calling', call_id = ${call.id}::uuid, phone_number = ${target.phoneNumber}, code = NULL
     WHERE account_id = ${accountId}::uuid AND id = ${request.id}::uuid`;
+  // Last: an erasure that ran until now held the number, and the UPDATE waited for it.
+  if (await erasedDialOpen(tx, accountId)) return 'contact_busy';
   return { callId: call.id, room, claim };
 }
 
