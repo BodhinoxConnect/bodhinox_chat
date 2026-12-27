@@ -26,6 +26,9 @@ vi.mock('@/lib/webchat/composer-send', () => {
   }
   return { WebchatSendError, sendWebchatFromComposer: vi.fn((input: Record<string, unknown>) => webchatSend.fn!(input)) }
 })
+// v2.3-f: the Messenger branch sends through composer-send (mocked here; composer-send.integration.test.ts has the real one).
+const messengerSend = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/messenger/composer-send', () => ({ sendMessengerFromComposer: messengerSend }))
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 // A03 (235): agent-name.integration.test.ts has the real one.
@@ -682,7 +685,7 @@ describe('POST /api/whatsapp/send — contact_id with two numbers', () => {
 })
 
 
-describe('POST /api/whatsapp/send: a Messenger chat (v2.3-f) gets nothing by any branch', () => {
+describe('POST /api/whatsapp/send: a Messenger chat (v2.3-f) never reaches WhatsApp', () => {
   // The same branches on a real database, with forms and forwards: src/lib/messenger/channel-fallback.integration.test.ts.
   const CONV = '44444444-4444-4444-8444-444444444444'
   beforeEach(() => {
@@ -700,21 +703,49 @@ describe('POST /api/whatsapp/send: a Messenger chat (v2.3-f) gets nothing by any
     vi.clearAllMocks()
   })
 
-  it.each(['', 'true'].flatMap((flag) => [
+  const post = (body: Record<string, unknown>) => POST(new Request('http://localhost/api/whatsapp/send', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: CONV, ...body }),
+  }))
+
+  it.each([
     { message_type: 'text', content_text: 'Hello' },
     { message_type: 'image', media_url: 'https://example.com/a.png' },
     { message_type: 'template', template_name: 'order_update' },
     { message_type: 'ig_template', template_id: CONV },
-  ].map((body) => [flag, body.message_type, body] as const)))('MESSENGER_ENABLED=%j, %s', async (flag, _type, body) => {
-    vi.stubEnv('MESSENGER_ENABLED', flag)
-    const res = await POST(new Request('http://localhost/api/whatsapp/send', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: CONV, ...body }),
-    }))
+  ])('is refused as before with the switch off: $message_type', async (body) => {
+    vi.stubEnv('MESSENGER_ENABLED', '')
+    const res = await post(body)
     // ig_template answers in the Instagram shape: the code is in `error`.
     const json = await res.json()
     expect([res.status, json.code ?? json.error]).toEqual([409, 'channel_not_supported'])
     expect(sendTemplateMessage).not.toHaveBeenCalled()
     expect(messageInserts).toHaveLength(0)
+    expect(claimOnAgentReply).not.toHaveBeenCalled()
+    expect(messengerSend).not.toHaveBeenCalled()
+  })
+
+  it('goes to the Messenger composer with the switch on, and the member takes the chat', async () => {
+    vi.stubEnv('MESSENGER_ENABLED', 'true')
+    messengerSend.mockResolvedValueOnce({ messageId: 'row-1', providerMessageId: 'm_1' })
+    const res = await post({ message_type: 'text', content_text: 'Hello', channel: 'whatsapp', client_request_id: CONV })
+    expect([res.status, await res.json()]).toEqual([200, { success: true, message_id: 'row-1', provider_message_id: 'm_1' }])
+    expect(messengerSend).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONV, messageType: 'text', contentText: 'Hello', requestId: CONV,
+      member: expect.objectContaining({ accountId: 'acct-1', role: 'agent' }) }))
+    expect(claimOnAgentReply).toHaveBeenCalledTimes(1)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('answers a refusal with its code, the stored row and no words; an unseen chat as an unknown one', async () => {
+    vi.stubEnv('MESSENGER_ENABLED', 'true')
+    const { MessengerError } = await import('@/lib/messenger/errors')
+    const answer = async (error: Error) => {
+      messengerSend.mockRejectedValueOnce(error)
+      const res = await post({ message_type: 'text', content_text: 'Hello' })
+      return [res.status, await res.json()]
+    }
+    expect(await answer(new MessengerError('messenger_window_closed'))).toEqual([409, { error: 'messenger_window_closed' }])
+    expect(await answer(new MessengerError('delivery_uncertain', 'row-2'))).toEqual([409, { error: 'delivery_uncertain', message_id: 'row-2' }])
+    expect(await answer(new MessengerError('not_found'))).toEqual([404, { error: 'Conversation not found' }])
     expect(claimOnAgentReply).not.toHaveBeenCalled()
   })
 })

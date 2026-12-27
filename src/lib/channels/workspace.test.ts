@@ -351,6 +351,7 @@ describe('Facebook Messenger state (v2.3-f)', () => {
   it('says whether the plan has it and whether a Page is or was connected, beside website chat', async () => {
     h.messengerFeature = true;
     expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, on)).messenger).toEqual({ available: true, unavailableReason: null, inUse: true });
+    expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, { ...on, MESSENGER_HUMAN_AGENT_ENABLED: 'true' })).messenger).toMatchObject({ humanAgent: true });
     h.messengerFeature = false;
     const state = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { ...on, WEBCHAT_ENABLED: 'true' });
     expect(state).toMatchObject({ messenger: { available: false, unavailableReason: 'plan', inUse: false }, webchat: { inUse: false } });
