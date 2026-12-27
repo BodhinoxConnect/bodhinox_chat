@@ -98,7 +98,7 @@ function url(path: string, params: Params = {}): string {
   return `${GRAPH_BASE}/${path}${qs ? `?${qs}` : ''}`;
 }
 
-async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
+export async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
   options: { params?: Params; json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
   // Staging (v1.1-a): no ad, campaign, audience or conversion write reaches Meta. The Page webhook
   // subscription is still allowed there; it is written by src/lib/meta/page-subscription.ts.
@@ -128,7 +128,7 @@ interface Paged<T> {
 }
 
 /** Follows `after` cursors (never Meta's `next` URL) up to MAX_PAGES. */
-async function getAll<T>(path: string, token: string, params: Params): Promise<T[]> {
+export async function getAll<T>(path: string, token: string, params: Params): Promise<T[]> {
   const out: T[] = [];
   let after: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {

@@ -1,4 +1,4 @@
-// One Facebook Page used for lead forms (Meta Ads) and Instagram, through the real connect and disconnect code on
+// One Facebook Page used for lead forms (Meta Ads), Instagram and Messenger, through the real connect and disconnect code on
 // PostgreSQL: in either order, in one workspace or two, what the other connection receives never stops. Meta is a
 // stubbed fetch that keeps one field list per Page and replaces it on every write (or adds to it, in `adds` mode).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,12 +8,14 @@ import { disconnect as disconnectInstagram } from '@/lib/instagram/connection';
 import { connectPageAccount, sealPick } from '@/lib/instagram/page-login';
 import { connectUnifiedAccount, sealUnifiedPick } from '@/lib/instagram/unified-login';
 import { disconnect as disconnectAds, finishConnection } from '@/lib/meta-ads/connection';
+import { connectPages, disconnectPage, listPages } from '@/lib/messenger/connection';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 
 const APP = '1659296118988721';
 const seed = String(Date.now()).slice(-9);
 const PAGE = `81${seed}`, IG = `82${seed}`, AD_ACCOUNT = `83${seed}`;
 const IG_SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages'];
+const MESSENGER_SCOPES = ['pages_show_list', 'pages_manage_metadata', 'pages_messaging'];
 const LEAD_SCOPES = ['leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'];
 
 const fetchMock = vi.fn();
@@ -42,12 +44,19 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
       scopes: IG_SCOPES, clientBusinessId: null, configId: '111222333', accounts: [{ id: IG, username: 'shop' }] }) }),
     page: (t: TenantFixture) => connectPageAccount(admin(t), { instagramUserId: IG, pickCookie: sealPick({
       accountId: t.accountId, userId: t.users.admin.userId, expiresAt: Date.now() + 60_000, userToken: token(t, 'ig'), scopes: IG_SCOPES }) }),
+    messenger: async (t: TenantFixture) => {
+      const outcome = await connectPages(admin(t), { pageIds: [PAGE], pickCookie: sealPick({
+        accountId: `messenger:${t.accountId}`, userId: t.users.admin.userId, expiresAt: Date.now() + 60_000, userToken: token(t, 'ms'), scopes: MESSENGER_SCOPES }) });
+      expect(outcome.failed).toEqual([]);
+    },
   };
   const disconnect = {
     ads: (t: TenantFixture) => disconnectAds(admin(t)),
     instagram: async (t: TenantFixture) => disconnectInstagram(admin(t), await igRow(t)),
+    messenger: async (t: TenantFixture) => disconnectPage(admin(t), (await listPages(admin(t)))[0].id),
   };
-  const FIELDS = { ads: ['leadgen'], unified: ['feed'], page: ['messages', 'messaging_postbacks'] };
+  const FIELDS = { ads: ['leadgen'], unified: ['feed'], page: ['messages', 'messaging_postbacks'],
+    messenger: ['message_echoes', 'messages', 'messaging_postbacks'] };
 
   beforeAll(async () => {
     pair = await createTenantPair({ label: 'page-subscription' });
@@ -61,6 +70,7 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
       META_APP_ID: APP, META_APP_SECRET: 'test-only-secret', META_APP_SECRET_PRIMARY: 'test-only-secret', INSTAGRAM_UNIFIED_CONFIG_ID: '111222333',
       INSTAGRAM_APP_ID: '1234567890', INSTAGRAM_APP_SECRET: 'test-only-ig-secret', INSTAGRAM_PAGE_LOGIN_ENABLED: 'true',
       META_ADS_ENABLED: 'true', META_ADS_LOGIN_CONFIG_ID: '444555666',
+      MESSENGER_ENABLED: 'true', MESSENGER_LOGIN_CONFIG_ID: '777888999', META_PAGE_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
     })) vi.stubEnv(key, value);
     Object.assign(meta, { fields: null, tokens: [], readFails: false, adds: false });
     fetchMock.mockReset().mockImplementation(async (input: string | URL, init?: RequestInit) => {
@@ -68,7 +78,7 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
       const bearer = String((init?.headers as Record<string, string>)?.Authorization ?? '').replace('Bearer ', '');
       if (url.pathname.endsWith('/me/adaccounts')) return json({ data: [{ account_id: AD_ACCOUNT, name: 'Main', currency: 'INR' }] });
       if (url.pathname.endsWith('/me/accounts'))
-        return json({ data: [{ id: PAGE, name: 'Shop', access_token: `${bearer}-page`, instagram_business_account: { id: IG, username: 'shop' } }] });
+        return json({ data: [{ id: PAGE, name: 'Shop', access_token: `${bearer}-page`, tasks: ['MESSAGING', 'MODERATE'], instagram_business_account: { id: IG, username: 'shop' } }] });
       if (url.pathname.endsWith(`/${PAGE}/subscribed_apps`)) {
         meta.tokens.push(bearer);
         if (method === 'GET') return meta.readFails ? json({ error: { code: 2 } }, 500)
@@ -108,6 +118,24 @@ describe.skipIf(!fixtureDatabaseUrls())('one Page for ads and Instagram on Postg
     if (adsLeaves) await disconnect.instagram(ig); else await disconnect.ads(ads);
     expect(meta.fields).toBeNull();
   });
+
+  // Three uses for two workspaces: ads and Messenger in A, Instagram in B. Every order: page-subscription.test.ts.
+  const rounds = [['ads', 'ig', 'messenger'], ['messenger', 'ads', 'ig'], ['ig', 'messenger', 'ads']] as const;
+  it.each((['page', 'unified'] as const).flatMap((kind) => rounds.flatMap((connects) => rounds.map((leaves) => ({ kind, connects, leaves })))))(
+    'lead forms, Instagram ($kind) and Messenger: connected $connects, disconnected $leaves', async ({ kind, connects, leaves }) => {
+      const whole = (live: readonly (typeof rounds)[number][number][]) =>
+        expect(onPage()).toEqual(live.length ? [...new Set(live.flatMap((use) => FIELDS[use === 'ig' ? kind : use]))].sort() : null);
+      for (const [i, use] of connects.entries()) {
+        await (use === 'ig' ? connect[kind](pair.b) : connect[use](pair.a));
+        whole(connects.slice(0, i + 1));
+      }
+      for (const [i, use] of leaves.entries()) {
+        meta.tokens = [];
+        await (use === 'ig' ? disconnect.instagram(pair.b) : disconnect[use](pair.a));
+        expect(meta.tokens.every((t) => t.includes(use === 'ig' ? '-B-' : '-A-'))).toBe(true);
+        whole(leaves.slice(i + 1));
+      }
+    });
 
   it('a Page whose list was replaced before this change gets the other workspace\'s field back on disconnect', async () => {
     await connect.unified(pair.b);
