@@ -18,6 +18,7 @@ const TABLES = 'messages, conversations, contacts, contact_tags, contact_consent
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 /** Triggers (campaign counters, unread counts) are not what is measured. */
 const quiet = (sql: string) => q(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`);
+const autovacuum = (setting: string) => q(TABLES.split(', ').map((table) => `ALTER TABLE ${table} ${setting}`).join('; '));
 let pair: { a: TenantFixture; b: TenantFixture } | undefined;
 let campaigns: string[] = [];
 
@@ -25,6 +26,8 @@ beforeAll(async () => {
   if (!enabled) return;
   pair = await createTenantPair({ label: 'campaign-reports-load' });
   const account = pair.a.accountId, user = pair.a.users.owner.userId, number = pair.a.whatsappConfigId;
+  // No automatic ANALYZE while the rows come in: the first round has the statistics of the empty tables.
+  await autovacuum('SET (autovacuum_enabled = false)');
   await q(`ANALYZE ${TABLES}`);
   await quiet(`INSERT INTO contacts(account_id,user_id,name,phone,created_at,opted_out_at) SELECT '${account}', '${user}', 'Load', '9198' || lpad(i::text, 8, '0'), now() - interval '200 days',
     CASE WHEN i % 10 = 0 THEN now() - interval '5 days' + (i % 90) * interval '1 hour' END FROM generate_series(1, ${PEOPLE}) i`);
@@ -54,6 +57,7 @@ beforeAll(async () => {
 }, 900_000);
 
 afterAll(async () => {
+  if (enabled) await autovacuum('RESET (autovacuum_enabled)');
   if (enabled && pair) {
     const own = `account_id='${pair.a.accountId}'`;
     await quiet(['message_reactions', 'contact_tags', 'contact_consent_events', 'messages', 'broadcast_recipients', 'conversations'].map((table) => `DELETE FROM ${table} WHERE ${own}`).join('; ')

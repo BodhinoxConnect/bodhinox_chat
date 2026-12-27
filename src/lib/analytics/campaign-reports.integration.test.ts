@@ -296,6 +296,14 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
       expect(await list()).toBeUndefined();
       expect(await hint(owner)).toEqual({ retried: 0, recovered: 0 });
     }
+    // Without a session it is 404 too: the switch comes first.
+    for (const [route, path] of [[detailsRoute, 'campaign-details'], [tagsRoute, 'messages-by-tag']] as const) {
+      const nobody = () => route(new Request(`http://localhost/api/analytics/${path}?${DAYS}`));
+      expect((await callRoute(nobody, new Request('http://localhost'))).status).toBe(404);
+      vi.stubEnv('CAMPAIGN_REPORTS_ENABLED', 'true');
+      expect((await callRoute(nobody, new Request('http://localhost'))).status).toBe(401);
+      vi.stubEnv('CAMPAIGN_REPORTS_ENABLED', '');
+    }
     vi.stubEnv('CAMPAIGN_REPORTS_ENABLED', 'true');
   });
 });
