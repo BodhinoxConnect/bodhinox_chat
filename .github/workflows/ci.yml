@@ -49,8 +49,8 @@ jobs:
       DATABASE_ENV_FILE: .env.test
     steps:
       - uses: actions/checkout@v7
-      # The type check inside next build may use a 6 GB heap, about all the memory of a private
-      # repository's machine; without spare swap the machine sometimes died there.
+      # The type check inside next build may use an 8 GB heap, more than the memory of a private
+      # repository's machine has; without spare swap the machine sometimes died there.
       - run: sudo fallocate -l 8G /ci-swap && sudo chmod 600 /ci-swap && sudo mkswap /ci-swap && sudo swapon /ci-swap && free -h && df -h /
       - uses: actions/setup-node@v7
         with:
@@ -66,7 +66,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          # Its type check reads the test files too and went over 6 GB.
+          NODE_OPTIONS: --max-old-space-size=8192
 
   unit:
     name: unit tests

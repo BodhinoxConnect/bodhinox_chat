@@ -55,7 +55,7 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
       <div className="space-y-2 p-4">
         <h2 className="font-medium text-foreground">{t('history')}</h2>
         {pauses.lines.length ? (
-          <ol className="max-h-64 divide-y divide-separator overflow-y-auto" tabIndex={pauses.lines.length > 5 ? 0 : undefined} aria-label={t('history')}>
+          <ol className="slim-scroll max-h-64 divide-y divide-separator overflow-y-auto outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50" tabIndex={pauses.lines.length > 5 ? 0 : undefined} aria-label={t('history')}>
             {pauses.lines.map((line, i) => (
               <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5">
                 <span className="min-w-0 [overflow-wrap:anywhere]">

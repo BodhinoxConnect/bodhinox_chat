@@ -46,7 +46,7 @@ beforeAll(async () => {
     SELECT '${account}', p.id, CASE WHEN i % 3 = 0 THEN 'agent' ELSE 'bot' END, 'text', 'delivered', now() - ((i::bigint * 7919) % 7776000) * interval '1 second', 'cchat.' || i
     FROM generate_series(1, 300000) i JOIN ${people} p ON p.n = 1 + i % ${PEOPLE}`);
   await quiet(`INSERT INTO message_reactions(account_id,message_id,conversation_id,actor_type,actor_id,emoji)
-    SELECT m.account_id, m.id, m.conversation_id, 'customer', c.contact_id::text, (ARRAY['a','b','c','d','e','f'])[1 + abs(hashtext(m.id::text)) % 6]
+    SELECT m.account_id, m.id, m.conversation_id, 'customer', c.contact_id, (ARRAY['a','b','c','d','e','f'])[1 + abs(hashtext(m.id::text)) % 6]
     FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.account_id='${account}' AND m.message_id LIKE 'cload.0.%' AND abs(hashtext(m.message_id)) % 100 < 15`);
   await q("INSERT INTO tags(account_id,user_id,name) SELECT $1, $2, 'tag ' || i FROM generate_series(1, 40) i", [account, user]);
   await quiet(`INSERT INTO contact_tags(account_id,contact_id,tag_id) SELECT '${account}', p.contact_id, t.id
