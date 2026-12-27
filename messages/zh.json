@@ -6267,5 +6267,71 @@
       "openChat": "打开聊天",
       "tooLong": "这条消息太长了。"
     }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "用户名",
+      "title": "WhatsApp 用户名",
+      "current": "当前用户名",
+      "none": "还没有用户名",
+      "reserved": "已保留",
+      "reservedHint": "此名称已为您保留。客户暂时看不到。",
+      "active": "已启用",
+      "activeHint": "在 WhatsApp 提供用户名功能的地区，客户会看到此名称。",
+      "phoneApp": "此号码也在 WhatsApp Business 应用中使用。请在该应用中更改用户名。",
+      "suggested": "WhatsApp 推荐",
+      "suggestedHint": "WhatsApp 更有可能接受这些名称。",
+      "field": "新用户名",
+      "rules": "3 到 35 个字符：a 到 z、数字、点和下划线，至少包含一个字母。",
+      "same": "这已经是此号码的用户名。",
+      "save": "保留用户名",
+      "saving": "正在询问 WhatsApp…",
+      "confirmTitle": "将 {username} 用于 {name}？",
+      "confirmBody": "14 天内最多可以更改 2 次。",
+      "confirmOld": "WhatsApp 会为您保留旧名称 {username} 60 天。",
+      "confirm": "保留",
+      "savedReserved": "{username} 已保留",
+      "savedActive": "{username} 已启用",
+      "adminsOnly": "只有管理员可以更改用户名。",
+      "loading": "正在加载用户名…",
+      "openManager": "打开 WhatsApp Manager",
+      "newTab": "在新标签页中打开",
+      "problems": {
+        "length": "请使用 3 到 35 个字符。",
+        "characters": "只能使用 a 到 z、数字、点和下划线。",
+        "letter": "请至少使用一个字母。",
+        "dots": "点不能在开头或结尾，也不能连续出现两个点。",
+        "www": "用户名不能以 www. 开头。",
+        "domain": "用户名不能像网址那样结尾，例如 .com。"
+      },
+      "guide": {
+        "title": "须知",
+        "what": "人们可以在 WhatsApp 上通过用户名找到您的商家，例如 @yourshop。",
+        "number": "您的电话号码仍然可见。",
+        "each": "每个号码都需要自己的用户名。",
+        "old": "更改后，WhatsApp 会为您保留旧名称 60 天。",
+        "manager": "您也可以在 WhatsApp Manager 中更改或删除：电话号码、您的号码、资料、用户名。"
+      },
+      "errors": {
+        "invalid_username": "WhatsApp 不接受这种格式的用户名。请换一个。",
+        "taken": "此用户名已被占用或不允许使用。请换一个。",
+        "limit_too_low": "您的商家需要更高的 WhatsApp 消息限额才能拥有用户名。",
+        "linked_page": "此用户名属于一个 Facebook 主页。请先在 Meta 中将此号码与该主页关联，然后重试。",
+        "linked_instagram": "此用户名属于一个 Instagram 账号。请先在 Meta 中将此号码与该账号关联，然后重试。",
+        "other_number": "您商家的另一个号码正在使用此用户名。您可以在 WhatsApp Manager 中转移它。",
+        "other_reserved": "此号码已保留另一个用户名。请使用该用户名，或先在 WhatsApp Manager 中将其删除。",
+        "too_many_changes": "此号码的用户名更改次数已用完。最早一次更改的 14 天后，WhatsApp 才允许再次更改。",
+        "not_registered": "此号码尚未在 WhatsApp 中完成设置。请完成设置，然后重试。",
+        "no_permission": "WhatsApp 不允许 Bodhinox Connect 管理此号码。请在 Meta 商务设置中授予对该 WhatsApp 账号的完整访问权限，然后重试。",
+        "number_unknown": "WhatsApp 通过当前连接找不到此号码。请重新连接该号码，然后重试。",
+        "reconnect": "WhatsApp 不再接受此号码的连接。请重新连接该号码，然后重试。",
+        "busy": "当前请求过多。请等待一分钟，然后重试。",
+        "refused": "WhatsApp 没有接受。未作任何更改。",
+        "unclear": "WhatsApp 没有给出明确答复。我们没有再次请求。请过几分钟再来这里查看，然后再决定是否重试。",
+        "read_failed": "无法从 WhatsApp 读取用户名。请重试。",
+        "disconnected": "此号码已断开连接。请先重新连接。",
+        "not_found": "此号码未连接到此工作区。"
+      }
+    }
   }
 }

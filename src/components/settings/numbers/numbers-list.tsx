@@ -15,7 +15,7 @@ import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { atLeast } from '@/lib/auth/member-access';
 import { toast } from 'sonner';
-import { Check, Loader2, Pencil, Star, Trash2, Unplug, X } from 'lucide-react';
+import { AtSign, Check, Loader2, Pencil, Star, Trash2, Unplug, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
@@ -30,6 +30,7 @@ import { EmbeddedSignupButton } from './embedded-signup-button';
 import { NumberCallingRow } from './number-calling-row';
 import { NumberMarketingRouteRow } from './number-marketing-route-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
+import { UsernameDialog } from './username-dialog';
 import { WHATSAPP_MANAGER_URL } from './finish-setup-checklist';
 
 /** A Meta verification or review enum as one of the shown words. */
@@ -124,6 +125,8 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  // The number whose WhatsApp username is open; it stays set while the window slides away.
+  const [username, setUsername] = useState<{ number: WhatsAppNumberDto; open: boolean } | null>(null);
   // "2 of 3 numbers used" against the plan, with two or more numbers (one number looks as before);
   // no line when the plan is unlimited.
   const planUsage = useLimitUsage('whatsapp_numbers', numbers.length);
@@ -278,17 +281,19 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
                   {selected && <Check className="size-4" aria-hidden />}
                   {selected ? t('settings.selected') : t('settings.select')}
                 </Button>
-                {canEdit && (
+                {/* Without the right to edit only the username is left, which every member may read. */}
+                <span className="contents" data-number-menu={n.id}>
                   <SettingsMoreMenu
                     actions={[
-                      { label: t('settings.makeDefault'), icon: Star, disabled: busy, hidden: n.is_default || n.removed, onSelect: () => void makeDefault(n) },
-                      { label: t('settings.rename'), icon: Pencil, disabled: busy, hidden: renamingId === n.id,
+                      { label: t('settings.makeDefault'), icon: Star, disabled: busy, hidden: !canEdit || n.is_default || n.removed, onSelect: () => void makeDefault(n) },
+                      { label: t('settings.rename'), icon: Pencil, disabled: busy, hidden: !canEdit || renamingId === n.id,
                         onSelect: () => { setRenamingId(n.id); setDraftName(n.display_name ?? ''); } },
-                      { label: t('settings.disconnect'), icon: Trash2, destructive: true, disabled: busy, hidden: n.removed, onSelect: () => void disconnect(n) },
-                      { label: t('settings.releaseNumber'), icon: Unplug, destructive: true, disabled: busy, hidden: n.removed, onSelect: () => void disconnect(n, true) },
+                      { label: t('username.menu'), icon: AtSign, hidden: !n.username, onSelect: () => setUsername({ number: n, open: true }) },
+                      { label: t('settings.disconnect'), icon: Trash2, destructive: true, disabled: busy, hidden: !canEdit || n.removed, onSelect: () => void disconnect(n) },
+                      { label: t('settings.releaseNumber'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || n.removed, onSelect: () => void disconnect(n, true) },
                     ]}
                   />
-                )}
+                </span>
               </div>
               </div>
               <div className="mt-1 space-y-1 empty:hidden">
@@ -336,6 +341,17 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
             </div>
           );
         })}
+        {username && (
+          <UsernameDialog
+            key={username.number.id}
+            numberId={username.number.id}
+            numberName={numberLabel(username.number, t)}
+            open={username.open}
+            onOpenChange={(open) => setUsername({ ...username, open })}
+            canEdit={canEdit}
+            finalFocus={() => document.querySelector<HTMLElement>(`[data-number-menu="${username.number.id}"] button`) ?? true}
+          />
+        )}
     </SettingsGroup>
   );
 }

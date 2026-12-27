@@ -6267,5 +6267,71 @@
       "openChat": "Chat öffnen",
       "tooLong": "Diese Nachricht ist zu lang."
     }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "Nutzername",
+      "title": "WhatsApp-Nutzername",
+      "current": "Aktueller Nutzername",
+      "none": "Noch kein Nutzername",
+      "reserved": "Reserviert",
+      "reservedHint": "Dieser Name ist für dich reserviert. Kunden sehen ihn noch nicht.",
+      "active": "Aktiv",
+      "activeHint": "Kunden sehen diesen Namen überall dort, wo WhatsApp Nutzernamen anbietet.",
+      "phoneApp": "Diese Nummer wird auch in der WhatsApp Business App verwendet. Ändere den Nutzernamen in der App.",
+      "suggested": "Von WhatsApp vorgeschlagen",
+      "suggestedHint": "Diese nimmt WhatsApp eher an.",
+      "field": "Neuer Nutzername",
+      "rules": "3 bis 35 Zeichen: a bis z, Ziffern, Punkte und Unterstriche, mit mindestens einem Buchstaben.",
+      "same": "Das ist schon der Nutzername dieser Nummer.",
+      "save": "Nutzernamen reservieren",
+      "saving": "WhatsApp wird gefragt…",
+      "confirmTitle": "{username} für {name} verwenden?",
+      "confirmBody": "Du kannst das höchstens 2 Mal in 14 Tagen ändern.",
+      "confirmOld": "WhatsApp hält deinen alten Namen {username} 60 Tage lang für dich frei.",
+      "confirm": "Reservieren",
+      "savedReserved": "{username} ist reserviert",
+      "savedActive": "{username} ist aktiv",
+      "adminsOnly": "Nur Admins können den Nutzernamen ändern.",
+      "loading": "Nutzername wird geladen…",
+      "openManager": "WhatsApp Manager öffnen",
+      "newTab": "Öffnet sich in einem neuen Tab",
+      "problems": {
+        "length": "Verwende 3 bis 35 Zeichen.",
+        "characters": "Verwende nur a bis z, Ziffern, Punkte und Unterstriche.",
+        "letter": "Verwende mindestens einen Buchstaben.",
+        "dots": "Ein Punkt darf nicht am Anfang oder Ende stehen, und zwei Punkte dürfen nicht aufeinander folgen.",
+        "www": "Ein Nutzername darf nicht mit www. beginnen.",
+        "domain": "Ein Nutzername darf nicht wie eine Webadresse enden, zum Beispiel auf .com."
+      },
+      "guide": {
+        "title": "Gut zu wissen",
+        "what": "Man kann dein Unternehmen auf WhatsApp über den Nutzernamen finden, zum Beispiel @yourshop.",
+        "number": "Deine Telefonnummer bleibt sichtbar.",
+        "each": "Jede Nummer braucht einen eigenen Nutzernamen.",
+        "old": "Nach einer Änderung hält WhatsApp den alten Namen 60 Tage lang für dich frei.",
+        "manager": "Du kannst ihn auch im WhatsApp Manager ändern oder löschen: Telefonnummern, deine Nummer, Profil, Nutzername."
+      },
+      "errors": {
+        "invalid_username": "WhatsApp nimmt einen Nutzernamen in dieser Form nicht an. Versuche einen anderen.",
+        "taken": "Dieser Nutzername ist vergeben oder nicht erlaubt. Versuche einen anderen.",
+        "limit_too_low": "Dein Unternehmen braucht ein höheres WhatsApp-Nachrichtenlimit, bevor es einen Nutzernamen haben kann.",
+        "linked_page": "Dieser Nutzername gehört zu einer Facebook-Seite. Verknüpfe diese Nummer zuerst in Meta mit der Seite und versuche es dann erneut.",
+        "linked_instagram": "Dieser Nutzername gehört zu einem Instagram-Konto. Verknüpfe diese Nummer zuerst in Meta mit dem Konto und versuche es dann erneut.",
+        "other_number": "Eine andere Nummer deines Unternehmens verwendet diesen Nutzernamen. Du kannst ihn im WhatsApp Manager verschieben.",
+        "other_reserved": "Für diese Nummer ist schon ein anderer Nutzername reserviert. Verwende diesen oder lösche ihn zuerst im WhatsApp Manager.",
+        "too_many_changes": "Diese Nummer hat alle Änderungen des Nutzernamens verbraucht. WhatsApp erlaubt die nächste 14 Tage nach der ältesten.",
+        "not_registered": "Diese Nummer ist bei WhatsApp noch nicht vollständig eingerichtet. Schließe die Einrichtung ab und versuche es dann erneut.",
+        "no_permission": "WhatsApp lässt Bodhinox Connect diese Nummer nicht verwalten. Gib in den Meta-Unternehmenseinstellungen vollen Zugriff auf das WhatsApp-Konto und versuche es dann erneut.",
+        "number_unknown": "WhatsApp findet diese Nummer mit der aktuellen Verbindung nicht. Verbinde die Nummer neu und versuche es dann erneut.",
+        "reconnect": "WhatsApp nimmt die Verbindung dieser Nummer nicht mehr an. Verbinde die Nummer neu und versuche es dann erneut.",
+        "busy": "Gerade gibt es zu viele Anfragen. Warte eine Minute und versuche es dann erneut.",
+        "refused": "WhatsApp hat das nicht angenommen. Es wurde nichts geändert.",
+        "unclear": "WhatsApp hat keine klare Antwort gegeben. Wir haben nicht ein zweites Mal gefragt. Sieh in ein paar Minuten hier nach, bevor du es noch einmal versuchst.",
+        "read_failed": "Der Nutzername konnte nicht aus WhatsApp gelesen werden. Versuche es erneut.",
+        "disconnected": "Diese Nummer ist getrennt. Verbinde sie zuerst neu.",
+        "not_found": "Diese Nummer ist nicht mit diesem Arbeitsbereich verbunden."
+      }
+    }
   }
 }
