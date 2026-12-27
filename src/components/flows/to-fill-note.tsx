@@ -12,7 +12,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import type { IssueReveal } from './go-live';
 import { useFlowEditor } from './flow-editor-state';
-import { fillItems, issueField, leaveAsIs, type FillItem, type FillPlace } from './to-fill-ui';
+import { fillItems, issueField, leaveAsIs, neededAnyway, type FillItem, type FillPlace } from './to-fill-ui';
 
 /** The jumps that already moved the focus, so opening a panel again later does not. */
 const followed = new WeakSet<IssueReveal>();
@@ -43,8 +43,7 @@ export function ToFillNote({ place, disabled = false }: { place: FillPlace; disa
 
   if (!items.length && !said) return null;
   const nameOf = (item: FillItem) => (item.entry === null ? tKind(item.kind) : t(typeof item.entry === 'number' ? 'entry' : 'entryNamed', { what: tKind(item.kind), entry: item.entry }));
-  // The flow would be refused all the same (a tag step without a tag): then there is nothing to leave.
-  const required = (item: FillItem) => issues.some((i) => i.severity === 'error' && i.code !== 'toFill' && i.node_key === step && i.field === issueField(place, item.path));
+  const required = (item: FillItem) => neededAnyway(issues, step, issueField(place, item.path));
   const leave = (item: FillItem) => {
     leaving.current = true;
     setSaid(t('left', { what: nameOf(item) }));
@@ -57,7 +56,7 @@ export function ToFillNote({ place, disabled = false }: { place: FillPlace; disa
       {items.length > 0 && (
         <>
           <p className="text-foreground flex items-center gap-2 font-semibold"><FileInput className="size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />{t('title')}</p>
-          <p className="text-muted-foreground mt-0.5 text-xs">{t('intro')}</p>
+          <p className="text-muted-foreground mt-0.5 text-xs">{t(items.every(required) ? 'introFill' : 'intro')}</p>
           <ul className="divide-border/70 mt-1 divide-y">
             {items.map((item) => (
               <li key={item.path} data-to-fill={item.path} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 last:pb-0">
@@ -86,7 +85,7 @@ export function ToFillBar() {
   return (
     <div role="status" data-testid="to-fill-bar" data-support-area="automation.flow-builder.to-fill"
       className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-amber-500/[0.09] px-4 py-1.5 text-[13px] text-foreground">
-      <span className="flex min-w-0 items-center gap-2"><FileInput className="size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />{t('bar', { count })}</span>
+      <span className="flex min-w-0 items-center gap-2"><FileInput className="size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden /><bdi>{t('bar', { count })}</bdi></span>
       <Button type="button" variant="ghost" size="sm" onClick={() => revealNextIssue((issue) => issue.code === 'toFill')}>{t('next')}</Button>
     </div>
   );

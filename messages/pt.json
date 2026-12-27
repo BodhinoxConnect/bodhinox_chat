@@ -6380,6 +6380,7 @@
       "fill": {
         "title": "Falta preencher",
         "intro": "O arquivo não pôde trazer isto. Preencha abaixo ou diga que pode ficar como está.",
+        "introFill": "O arquivo não pôde trazer isto. Preencha abaixo.",
         "required": "O fluxo precisa disto antes de ficar ativo.",
         "leave": "Deixar como está",
         "leaveNamed": "Deixar como está: {what}",

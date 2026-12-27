@@ -64,7 +64,7 @@ import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { withoutToFill } from "@/lib/flows/to-fill";
-import { adoptMarks, keepMarks } from "./to-fill-ui";
+import { adoptMarks, keepMarks, goLiveOrder } from "./to-fill-ui";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
@@ -785,7 +785,7 @@ export function FlowEditorProvider({
   const [reveal, setReveal] = useState<IssueReveal | null>(null);
   const revealedRef = useRef<string | null>(null);
   const revealNextIssue = useCallback((only?: (issue: ValidationIssue) => boolean) => {
-    const next = nextIssueToReveal(only ? issues.filter(only) : issues, revealedRef.current);
+    const next = nextIssueToReveal(only ? issues.filter(only) : goLiveOrder(issues), revealedRef.current);
     if (!next) return false;
     revealedRef.current = issueId(next.issue);
     if (!only) toast.error(next.issue.message, {

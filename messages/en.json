@@ -6380,6 +6380,7 @@
       "fill": {
         "title": "Still to fill in",
         "intro": "The file could not bring this over. Fill it in below, or say that it can stay as it is.",
+        "introFill": "The file could not bring this over. Fill it in below.",
         "required": "The flow needs this before it can go live.",
         "leave": "Leave it as it is",
         "leaveNamed": "Leave it as it is: {what}",

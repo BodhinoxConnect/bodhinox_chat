@@ -15,7 +15,7 @@ import en from '../../../messages/en.json';
 import type { BuilderState } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { ToFillBar, ToFillNote } from './to-fill-note';
-import { adoptMarks, EMPTY_MEANS, entryNumber, fillItems, keepMarks, leaveAsIs, type FillPlace } from './to-fill-ui';
+import { adoptMarks, EMPTY_MEANS, entryNumber, fillItems, goLiveOrder, keepMarks, leaveAsIs, type FillPlace } from './to-fill-ui';
 import { TriggerForm } from './triggers/trigger-form';
 
 const real = (children: React.ReactNode) => renderToStaticMarkup(
@@ -102,7 +102,13 @@ describe('a loaded draft', () => {
     h.editor = { ...editorFor(state({ nodes: [tagStep(open)] })), issues: [{ severity: 'error', scope: 'node', node_key: 'it', field: 'tag_id', code: 'tag', message: '' }] };
     const html = real(<ToFillNote place={{ step: 'it' }} />);
     expect(html).toContain('The flow needs this before it can go live.');
+    expect(html).toContain('Fill it in below.');
     expect(html).not.toContain('<button');
+  });
+
+  it('Set live names a field once, and errors before what may stay as it is', () => {
+    const issue = (field: string, code?: 'toFill') => ({ severity: 'error' as const, scope: 'node' as const, node_key: 'it', field, message: field, code });
+    expect(goLiveOrder([issue('tag_id', 'toFill'), issue('assign_to', 'toFill'), issue('tag_id')])).toEqual([issue('tag_id'), issue('assign_to', 'toFill')]);
   });
 
   it('counts a number only where flows have one, and the bar counts every open thing', () => {

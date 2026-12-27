@@ -2,6 +2,7 @@
 // them, how the ones of the server's answer come back, and what each one is called. Pure.
 import { SETTINGS_FIELDS, STEP_FIELDS, TRIGGER_FIELDS, type LeftOutKind, type RefKind, type Spec } from '@/lib/flows/flow-file-refs';
 import { carryToFill, openToFill, toFillOf, toFillSpot, withToFill } from '@/lib/flows/to-fill';
+import type { ValidationIssue } from '@/lib/flows/validate';
 import type { BuilderState } from './flow-editor-state';
 
 type Json = Record<string, unknown>;
@@ -89,6 +90,15 @@ export function issueField(place: FillPlace, path: string): string {
   if ('step' in place) return path;
   return place.trigger === 0 ? `trigger_config.${path}` : `extra_triggers.${place.trigger - 1}.config.${path}`;
 }
+
+/** Another error on the same field stops the flow anyway (a tag step without a tag): then there is nothing to leave as it is. */
+export function neededAnyway(issues: readonly ValidationIssue[], node_key: string | undefined, field: string | undefined): boolean {
+  return issues.some((i) => i.severity === 'error' && i.code !== 'toFill' && i.node_key === node_key && i.field === field);
+}
+
+/** What Set live goes through: errors first, then what may also stay as it is; a field once. */
+export const goLiveOrder = (issues: readonly ValidationIssue[]): ValidationIssue[] => [...issues.filter((i) => i.code !== 'toFill'),
+  ...issues.filter((i) => i.code === 'toFill' && !neededAnyway(issues, i.node_key, i.field))];
 
 /** The name of a kind (Flows.file.kinds). */
 export type FillKind = RefKind | LeftOutKind | 'text';

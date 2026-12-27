@@ -6380,6 +6380,7 @@
       "fill": {
         "title": "Falta completar",
         "intro": "El archivo no pudo traer esto. Complétalo abajo o indica que puede quedar así.",
+        "introFill": "El archivo no pudo traer esto. Complétalo abajo.",
         "required": "El flujo necesita esto antes de activarse.",
         "leave": "Dejar como está",
         "leaveNamed": "Dejar como está: {what}",
