@@ -160,6 +160,11 @@ describe('[SEC-01] contact erasure', () => {
     const at = (needle: string) => h.sql.findIndex((s) => s.sql.includes(needle));
     expect(at('DELETE FROM voice_calls')).toBeGreaterThan(-1);
     expect(at('DELETE FROM voice_calls')).toBeLessThan(at('DELETE FROM contacts'));
+    // ca3-c: the requests to phone the contact go after its calls are locked and before they are deleted; those of another contact stay.
+    const asked = h.sql[at('DELETE FROM voice_call_requests')];
+    expect(at('SELECT 1 FROM voice_calls c')).toBeLessThan(h.sql.indexOf(asked));
+    expect(h.sql.indexOf(asked)).toBeLessThan(at('DELETE FROM voice_calls'));
+    expect((asked.values[0] as Sql).values).toEqual([A, CONTACT]);
     // ca2-b: the contact, its calls, then the tasks, as an AI action and the delete of one call lock them.
     const locks = ['SELECT 1 FROM contacts', 'SELECT 1 FROM voice_calls', 'DELETE FROM tasks'].map(at);
     expect(locks).toEqual([...locks].sort((x, y) => x - y));

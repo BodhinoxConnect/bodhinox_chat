@@ -19,6 +19,8 @@
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      deletes the contact's AI calls and the calls from the same number that belong to no contact (ca1-a; words, events,
 //      metrics and the weekly check (ca3-f) cascade; the audio loses its call and goes with the hourly retention sweep, src/lib/voice/retention.ts);
+//      deletes the requests to phone the contact (ca3-c), waiting, running or unclear, so nobody is phoned for one any more; a talk that runs loses its
+//      call as one that came in does, and the send record of its dial holds back new dials while the phone may still ring (voice/outbound-dial.ts);
 //      keeps the contact's number on the do-not-call list, without its call and hidden from the workspace, or the calls would start again; an
 //      entry that was taken off the list goes; a complaint about a call stays, it holds no words, no number and now no call (ca3-d1);
 //      finishes Plivo's waiting reports of a call from the contact's number on one of this workspace's lines (ca1-d);
@@ -239,7 +241,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
           WHERE m.account_id=${accountId}::uuid AND m.conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
         UNION SELECT id::text FROM flow_runs WHERE ${where} UNION SELECT id::text FROM automation_logs WHERE ${where}
         UNION SELECT id::text FROM broadcast_recipients WHERE ${where} UNION SELECT id::text FROM whatsapp_calls WHERE ${where}
-        UNION SELECT id::text FROM voice_calls WHERE ${where})
+        UNION SELECT id::text FROM voice_calls WHERE ${where} UNION SELECT id::text FROM voice_call_requests WHERE ${where})
       UPDATE outbound_intents i SET result='{}'::jsonb
       WHERE i.account_id=${accountId}::uuid AND i.result IS DISTINCT FROM '{}'::jsonb AND (i.result IS NOT NULL OR i.status='dispatching')
         AND (i.contact_id=${contactId}::uuid OR EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
@@ -265,6 +267,9 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
       AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND c.remote_phone = ANY(${callNumbers}::text[])))`;
     await tx.$queryRaw`SELECT 1 FROM voice_calls c WHERE ${theirCalls} ORDER BY c.id FOR UPDATE`;
+    // ca3-c: after the lock of the calls and before they go, the order of voice/outbound-settle.ts; a call that goes first would leave its request unclear.
+    // One of another contact with the same number stays, as that contact's calls do.
+    c.voiceRequests = await tx.$executeRaw`DELETE FROM voice_call_requests WHERE ${where}`;
     // v1.3-h: tasks about the contact, their chats or their deals go (staff-written titles and notes can name them).
     // An appointment's task stays with the appointment, without its note. ca2-b: an unknown caller's task is tied to the call only.
     c.tasks = await tx.$executeRaw`DELETE FROM tasks WHERE account_id=${accountId}::uuid AND (

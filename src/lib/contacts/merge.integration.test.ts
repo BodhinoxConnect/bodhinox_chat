@@ -213,6 +213,10 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       voiceCall = await id(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds)
         VALUES($1,'pstn','inbound','ringing',$2,$3,$4,300) RETURNING id`, [accountA, merged, mergedWa, `SCL_merge_${seed}`]);
       await q("INSERT INTO voice_call_turns(account_id,call_id,seq,speaker,content) VALUES($1,$2,0,'caller','Hello')", [accountA, voiceCall]);
+      // ca3-c: two requests to phone the merged contact, one of them running in that call.
+      const line = await id("INSERT INTO voice_lines(account_id,label,phone_number) VALUES($1,'Merge',$2) RETURNING id", [accountA, `9180${String(Date.now()).slice(-8)}`]);
+      await q("INSERT INTO voice_call_requests(account_id,contact_id,line_id,purpose,state,phone_number,call_id) VALUES($1,$2,$3,'service','waiting',NULL,NULL),($1,$2,$3,'service','calling','447700900456',$4)",
+        [accountA, merged, line, voiceCall]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -256,7 +260,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       const columns = await contactColumns();
       // The sweep below must cover every contact child the brief names.
       for (const table of ['conversations', 'contact_tags', 'contact_notes', 'orders', 'deals', 'appointments',
-        'whatsapp_form_responses', 'sequence_subscriptions', 'contact_activity', 'domain_events', 'tasks', 'voice_calls']) {
+        'whatsapp_form_responses', 'sequence_subscriptions', 'contact_activity', 'domain_events', 'tasks', 'voice_calls', 'voice_call_requests']) {
         expect(columns.map((c) => c.table)).toContain(table);
       }
 
@@ -295,6 +299,8 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       }
       expect(await one(`SELECT c.contact_id, c.conversation_id, t.content FROM voice_calls c JOIN voice_call_turns t ON t.call_id = c.id WHERE c.id = $1`, [voiceCall]))
         .toEqual({ contact_id: keep, conversation_id: keepWa, content: 'Hello' });
+      expect(await q('SELECT state, phone_number, call_id FROM voice_call_requests WHERE contact_id = $1 ORDER BY state', [keep]))
+        .toEqual([{ state: 'calling', phone_number: '447700900456', call_id: voiceCall }, { state: 'waiting', phone_number: null, call_id: null }]);
       // send_guard_ledger (ie-a): the marketing messages both numbers got count for the kept contact.
       for (const table of ['shop_product_views', 'contact_nudges', 'send_guard_ledger'])
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n }).toEqual({ table, n: 2 });

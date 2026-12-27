@@ -218,6 +218,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     await q(`INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,confidence,turns,quote) SELECT account_id,id,'city','Pune',0.9,'{0}','Pune' FROM voice_calls WHERE account_id=$1`, [C]);
     // ca2-b: nor what its agent did.
     await q(`INSERT INTO voice_action_runs(account_id,call_id,step,action,state,code) SELECT account_id,id,'s1','create_task','done','created' FROM voice_calls WHERE account_id=$1`, [C]);
+    // ca3-c: nor a request to phone somebody, in any state, with the call it points at.
+    await q("INSERT INTO voice_lines(account_id,label,phone_number) VALUES($1,'Purge',$2)", [C, `9180${randomInt(10_000_000, 99_999_999)}`]);
+    await q(`INSERT INTO voice_call_requests(account_id,contact_id,line_id,purpose,state,phone_number,call_id,ended_at)
+      SELECT c.account_id, c.contact_id, l.id, 'service', s.state, s.phone, c.id, CASE WHEN s.state IN ('done','cancelled') THEN now() END
+      FROM voice_calls c JOIN voice_lines l ON l.account_id=c.account_id
+      CROSS JOIN (VALUES ('waiting',NULL),('calling','14155550123'),('unclear','14155550124'),('done',NULL),('cancelled',NULL)) s(state,phone) WHERE c.account_id=$1`, [C]);
+    expect(await count('SELECT count(*) AS n FROM voice_call_requests WHERE account_id=$1', [C])).toBe(5);
     await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now()-interval '31 days',now()-interval '1 day')", [C]);
     // B is closing too, but its grace period has not ended.
     await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now()+interval '30 days')", [B]);
@@ -247,7 +254,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect(purged).toMatchObject({ state: 'purged', invoicesRetained: 1, storageCleared: false, counts: { contacts: 1 } });
     expect(await count('SELECT count(*) AS n FROM accounts WHERE id=$1', [C])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM contacts WHERE account_id=$1', [C])).toBe(0);
-    for (const table of ['voice_calls', 'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs'])
+    for (const table of ['voice_calls', 'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_call_requests'])
       expect(await count(`SELECT count(*) AS n FROM ${table} WHERE account_id=$1`, [C])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM account_lifecycle WHERE account_id=$1', [C])).toBe(0);
     expect((await q('SELECT counts, invoices_retained, storage_cleared_at FROM workspace_purges WHERE account_id=$1', [C])).rows)

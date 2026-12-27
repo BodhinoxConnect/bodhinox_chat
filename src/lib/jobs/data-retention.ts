@@ -22,7 +22,8 @@
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
 //   - AI calls (ca1-a), per workspace: audio past the workspace's own setting (90 days by default), failed or without its call
-//     (object deleted first, then the row); words, events and unlinked caller numbers of old calls (src/lib/voice/retention.ts);
+//     (object deleted first, then the row); words, events and unlinked caller numbers of old calls, and requests to phone
+//     somebody 365 days after their end (ca3-c) (src/lib/voice/retention.ts);
 //   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
 //     waiting (a send that needs review) are cleared after 7 days;
 //   - Instagram comment moderation actions (igp-d), per workspace: settled ones (never 'queued') older than 90 days;
