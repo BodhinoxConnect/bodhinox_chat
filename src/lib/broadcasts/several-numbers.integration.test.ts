@@ -272,6 +272,16 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(await campaign(id)).toMatchObject({ status: 'sent' });
   });
 
+  it('a limit set later the same day counts who already got something from that number, whatever the main number of the campaign', async () => {
+    await work((await create(4)).id);
+    await limit(B, 2);
+    const { id } = await create(2);
+    accepted.length = 0;
+    await work(id);
+    expect(accepted.map((a) => a.from)).toEqual([A]);
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'daily_limit' });
+  });
+
   it('the people of a full number do not keep the others from their turn, however many they are', async () => {
     await limit(B, 1);
     const { id } = await create(4);
@@ -499,7 +509,8 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       await work(id);
       expect(calls.map((c) => c.from)).toEqual([A, B, A]);
       expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'max_price' });
-      // The same in the next pass, which reads it from the database.
+      // The same in the next pass, which reads it from the database. The clock stood still in this one: B was accepted after A's refusal.
+      await q("UPDATE broadcast_recipients SET sent_at=now() WHERE broadcast_id=$1 AND status='sent'", [id]);
       const before = async (number: string) => worker((tx) => priceRefusedBefore(tx, pair.a.accountId, { broadcastId: id, recipientId: waiting.find((r) => r.number === number)!.id, late: false }));
       const waiting = (await rows(id)).filter((r) => r.status === 'pending');
       expect([await before(A), await before(B)]).toEqual([true, false]);
