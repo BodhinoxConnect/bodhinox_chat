@@ -222,6 +222,8 @@ export const RATE_LIMITS = {
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
   flowTestRequest: { limit: 10, windowMs: 60_000 },
+  /** A06: saving flows to a file, and loading one, each per member (src/lib/flows/flow-file.ts). */
+  flowFile: { limit: 10, windowMs: 3_600_000 },
   /** Public REST API (`/api/v1/*`), keyed per API key. 120/min ≈ 2
    *  req/s sustained — comfortable for a polling integration or an
    *  automation firing on inbound events, while bounding a runaway

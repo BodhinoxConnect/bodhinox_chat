@@ -106,6 +106,7 @@ const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-clien
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 // Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
 const FLOW_MANAGE_ON = { FLOW_MANAGE_TOOLS_ENABLED: 'true' };
+const FLOW_FILES_ON = { FLOW_FILES_ENABLED: 'true' };
 const CLOSE_TOOLS_ON = { INBOX_CLOSE_TOOLS_ENABLED: 'true' };
 const INBOX_RULES_ON = { INBOX_RULES_ENABLED: 'true' };
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
@@ -444,6 +445,8 @@ export const CASES: Case[] = [
   // A06: another workspace's flow gets no place in the caller's order and no star.
   { route: 'flows/settings', method: 'PUT', params: () => ({}), body: (_a, b) => ({ flow_order: [b.ids.flows], previous_order: [] }), env: FLOW_MANAGE_ON },
   { route: 'flows/favourites', method: 'PUT', params: () => ({}), body: (_a, b) => ({ flow_id: b.ids.flows, favourite: true }), env: FLOW_MANAGE_ON },
+  // A06: another workspace's flow is not saved to a file, alone or beside the caller's own.
+  { route: 'flows/export', method: 'POST', params: () => ({}), body: (a, b) => ({ flow_ids: [a.ids.flows, b.ids.flows] }), env: FLOW_FILES_ON },
   // A04: another workspace's closing reason is not found, and its chat cannot be closed with one.
   { route: 'inbox/close-reasons/[id]', method: 'PATCH', params: extra('closeReason'), body: () => ({ name: 'p15 tamper', archived: true }), env: CLOSE_TOOLS_ON },
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), body: (a) => ({ close_reason_id: a.extra.closeReason }), env: CLOSE_TOOLS_ON },
@@ -1260,6 +1263,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
+    { route: 'flows/export', method: 'POST', as: 'agent', params: () => ({}), body: (_a, b) => ({ flow_ids: [b.ids.flows] }), env: FLOW_FILES_ON, target: () => ({}) },
+    { route: 'flows/import', method: 'POST', as: 'viewer', params: () => ({}), body: () => ({}), env: FLOW_FILES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules/[id]', method: 'PATCH', as: 'agent', params: extra('inboxRule'), body: () => ({ enabled: false }), env: INBOX_RULES_ON, target: extra('inboxRule') },
