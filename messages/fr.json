@@ -2993,6 +2993,22 @@
       "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
       "topCategories": "Catégories principales",
       "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
+    },
+    "views": {
+      "saveAsNew": "Enregistrer comme nouvelle vue",
+      "kept": "Une vue conserve les filtres, le tri, les colonnes et la disposition. Vous seul la voyez.",
+      "searchNotKept": "Votre texte de recherche n’est pas enregistré avec la vue.",
+      "manageHint": "Renommez vos vues, changez leur ordre ou supprimez-les. Vous seul les voyez.",
+      "rename": "Renommer la vue {name}",
+      "limit": "Vous pouvez enregistrer jusqu’à {max} vues.",
+      "gone": "Cette vue n’existe plus. Vous pouvez enregistrer le tableau comme nouvelle vue.",
+      "edited": "Modifiée",
+      "notes": {
+        "segment": "Le segment de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "list": "La liste de cette vue a été supprimée. Le tableau peut maintenant afficher plus de contacts.",
+        "tags": "Un tag de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "lead": "Vous ne pouvez pas utiliser le score des leads pour le moment ; cette vue fonctionne donc sans lui. Le tableau peut afficher plus de contacts."
+      }
     }
   },
   "Settings": {

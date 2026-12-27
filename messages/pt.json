@@ -3009,6 +3009,22 @@
       "aboutDays": "{days, plural, =0 {Menos de um dia} one {Cerca de # dia} other {Cerca de # dias}}",
       "topCategories": "Principais categorias",
       "capped": "Os números abrangem os {count, number} pedidos pagos mais recentes."
+    },
+    "views": {
+      "saveAsNew": "Salvar como nova visualização",
+      "kept": "Uma visualização guarda os filtros, a ordem, as colunas e o layout. Só você a vê.",
+      "searchNotKept": "O texto da busca não é salvo com a visualização.",
+      "manageHint": "Renomeie suas visualizações, mude a ordem ou exclua-as. Só você as vê.",
+      "rename": "Renomear a visualização {name}",
+      "limit": "Você pode salvar até {max} visualizações.",
+      "gone": "Esta visualização não existe mais. Você pode salvar a tabela como uma nova visualização.",
+      "edited": "Editada",
+      "notes": {
+        "segment": "O segmento desta visualização foi excluído. Agora a tabela pode mostrar mais contatos.",
+        "list": "A lista desta visualização foi excluída. Agora a tabela pode mostrar mais contatos.",
+        "tags": "Uma tag desta visualização foi excluída. Agora a tabela pode mostrar mais contatos.",
+        "lead": "No momento você não pode usar a pontuação do lead, então esta visualização funciona sem ela. A tabela pode mostrar mais contatos."
+      }
     }
   },
   "Pipelines": {

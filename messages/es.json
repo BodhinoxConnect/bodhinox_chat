@@ -3009,6 +3009,22 @@
       "aboutDays": "{days, plural, =0 {Menos de un día} one {Aprox. # día} other {Aprox. # días}}",
       "topCategories": "Categorías principales",
       "capped": "Las cifras abarcan los {count, number} pedidos pagados más recientes."
+    },
+    "views": {
+      "saveAsNew": "Guardar como vista nueva",
+      "kept": "Una vista conserva los filtros, el orden, las columnas y el diseño. Solo tú la ves.",
+      "searchNotKept": "El texto de búsqueda no se guarda con la vista.",
+      "manageHint": "Cambia el nombre o el orden de tus vistas, o elimínalas. Solo tú las ves.",
+      "rename": "Cambiar el nombre de la vista {name}",
+      "limit": "Puedes guardar hasta {max} vistas.",
+      "gone": "Esta vista ya no existe. Puedes guardar la tabla como una vista nueva.",
+      "edited": "Modificada",
+      "notes": {
+        "segment": "Se eliminó el segmento de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "list": "Se eliminó la lista de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "tags": "Se eliminó una etiqueta de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "lead": "Ahora no puedes usar la puntuación del cliente potencial, así que esta vista funciona sin ella. La tabla puede mostrar más contactos."
+      }
     }
   },
   "Pipelines": {

@@ -3009,6 +3009,22 @@
       "aboutDays": "{days, plural, =0 {Less than a day} one {About # day} other {About # days}}",
       "topCategories": "Top categories",
       "capped": "Figures cover the newest {count, number} paid orders."
+    },
+    "views": {
+      "saveAsNew": "Save as new view",
+      "kept": "A view keeps the filters, sort order, columns and layout. Only you see it.",
+      "searchNotKept": "Your search text is not saved with the view.",
+      "manageHint": "Rename your views, change their order or delete them. Only you see them.",
+      "rename": "Rename view {name}",
+      "limit": "You can save up to {max} views.",
+      "gone": "This view no longer exists. You can save the table as a new view.",
+      "edited": "Edited",
+      "notes": {
+        "segment": "The segment of this view was deleted. The table can now show more contacts.",
+        "list": "The list of this view was deleted. The table can now show more contacts.",
+        "tags": "A tag of this view was deleted. The table can now show more contacts.",
+        "lead": "You cannot use the lead score at the moment, so this view works without it. The table can now show more contacts."
+      }
     }
   },
   "Pipelines": {

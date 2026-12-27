@@ -95,7 +95,8 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
 import { ContactProfile } from '@/components/contacts/contact-profile';
 import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
-import { CONTACT_COLUMNS, useContactColumns, useContactsLayout, type ContactColumn } from '@/components/contacts/contact-columns';
+import { CONTACT_COLUMNS, CONTACT_SORT_KEYS, toggleContactColumn, useContactColumns, useContactOrder, useContactsLayout, useContactTools, type ContactColumn, type ContactsLayout } from '@/components/contacts/contact-columns';
+import { ContactViewNotes, ContactViewsMenu, type OpenContactView } from '@/components/contacts/contact-views-menu';
 import { contactInitials, contactLabel, formatDay, formatLastSeen } from '@/components/contacts/format';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFeature } from '@/hooks/use-feature';
@@ -107,6 +108,7 @@ import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import type { ContactSort } from '@/lib/contacts/bulk';
+import type { ContactView, ContactViewDto } from '@/lib/contacts/views';
 
 const PAGE_SIZE = 25;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,7 +173,6 @@ type Stage5BulkAction =
   | { type: 'assign_owner'; ownerId: string | null };
 
 const TH = 'h-11 text-xs font-medium text-muted-foreground';
-const SORTS: ContactSort[] = ['name', 'city', 'owner', 'seen', 'created'];
 const defaultDir = (sort: ContactSort): 'asc' | 'desc' => (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
 
 /** The round tick of the list. Its ring is darker than a field's edge, so an empty one still shows in dark mode. */
@@ -198,6 +199,7 @@ function useIsWide() {
 function ContactsPeople() {
   const t = useTranslations('Contacts.page');
   const tr = useTranslations('Contacts.redesign');
+  const tv = useTranslations('Contacts.views');
   const tGate = useTranslations('GatedButton');
   const tDup = useTranslations('Contacts.duplicates');
   const router = useRouter();
@@ -205,8 +207,19 @@ function ContactsPeople() {
   const isWide = useIsWide();
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
-  const [layout, setLayout] = useContactsLayout();
-  const [visibleColumns, setVisibleColumns] = useContactColumns();
+  const contactTools = useContactTools();
+  // A07 (176): the open saved view. Its columns and layout stand in for the member's usual ones, which stay as they are.
+  const [openView, setOpenView] = useState<OpenContactView | null>(null);
+  const [usualLayout, setUsualLayout] = useContactsLayout();
+  const [usualColumns, saveUsualColumn] = useContactColumns();
+  const layout = openView?.layout ?? usualLayout;
+  const visibleColumns = openView?.columns ?? usualColumns;
+  const setLayout = (next: ContactsLayout) => (openView ? setOpenView({ ...openView, layout: next }) : setUsualLayout(next));
+  const setVisibleColumns = async (column: ContactColumn, on: boolean) => {
+    if (!openView) return saveUsualColumn(column, on);
+    setOpenView({ ...openView, columns: new Set(toggleContactColumn(openView.columns, column, on)) });
+    return true;
+  };
   const tableMode = layout === 'table';
   const db = createClient();
   const canEdit = useCan('send-messages');
@@ -266,7 +279,7 @@ function ContactsPeople() {
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('');
   const [leadFilter, setLeadFilter] = useState<'' | LeadTemperature>('');
   const tAssess = useTranslations('AiAssessment');
-  const [sort, setSort] = useState<{ key: ContactSort; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
+  const { sort, ready: sortReady, pick: pickSort, show: showSort } = useContactOrder();
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
@@ -454,19 +467,61 @@ function ContactsPeople() {
   }
 
 
-  /** The current view as a bulk scope (POST /api/contacts/bulk). */
-  function viewScope() {
-    // The term the visible rows were fetched for, so a bulk action matches what is on screen.
-    const term = searchTerm;
+  /** The filters in use without the search text, as a saved view keeps them. */
+  function viewFilters(): ContactView['filters'] {
     return {
       ...(segmentId ? { segmentId } : listId ? { listId } : selectedTagIds.length ? { tagIds: selectedTagIds } : {}),
-      ...(term ? { search: term.slice(0, 200) } : {}),
       ...(channelView ? { channel: channelView } : {}),
       ...(subscribedOnly ? { subscribedOnly: true } : {}),
       ...(ownerFilter ? { ownerId: ownerFilter } : {}),
       ...(consentFilter ? { consent: consentFilter } : {}),
       ...(leadFilter ? { lead: leadFilter } : {}),
     };
+  }
+
+  /** The current view as a bulk scope (POST /api/contacts/bulk). */
+  function viewScope() {
+    // The term the visible rows were fetched for, so a bulk action matches what is on screen.
+    return { ...viewFilters(), ...(searchTerm ? { search: searchTerm.slice(0, 200) } : {}) };
+  }
+
+  /** Opens a saved view; null goes back to every contact and the member's usual table. The search box is emptied: no view holds its text. */
+  function showView(saved: ContactViewDto | null) {
+    const { lead, ...rest } = saved?.view.filters ?? {};
+    const filters = lead && canUseLeads ? { ...rest, lead } : rest;
+    setSearch('');
+    setSearchTerm('');
+    setSegmentId(rest.segmentId ?? '');
+    setListId(rest.listId ?? '');
+    setSelectedTagIds(rest.tagIds ?? []);
+    setChannelView(rest.channel ?? '');
+    setSubscribedOnly(rest.subscribedOnly ?? false);
+    setOwnerFilter(rest.ownerId ?? '');
+    setConsentFilter(rest.consent ?? '');
+    setLeadFilter(filters === rest ? '' : lead ?? '');
+    showSort(saved?.view.sort ?? null);
+    setPage(0);
+    setOpenView(saved && {
+      saved,
+      view: { ...saved.view, filters },
+      layout: saved.view.layout,
+      columns: new Set(saved.view.columns),
+      notes: [...saved.removed, ...(lead && !canUseLeads ? ['lead' as const] : [])],
+    });
+    // Made in another window after this page was loaded: read the names, so no filter works unseen.
+    if (rest.tagIds?.some((id) => !tagsMap[id])) void fetchTags();
+    if (rest.segmentId && !segments.some((s) => s.id === rest.segmentId)) void loadSegments();
+    if (rest.listId && !lists.some((l) => l.id === rest.listId)) void loadLists();
+  }
+
+  /** A view that lost a filter can show many more contacts than the member expects, so it asks once more. */
+  async function selectAllMatching() {
+    if (openView?.notes.length && !(await confirm({
+      title: t('selectAllMatching', { count: totalCount }),
+      body: openView.notes.map((note) => tv(`notes.${note}`)).join(' '),
+      focusCancel: true,
+    }))) return;
+    setAllMatching(true);
   }
 
   /**
@@ -545,8 +600,8 @@ function ContactsPeople() {
   }, [fetchTags]);
 
   useEffect(() => {
-    fetchContacts();
-  }, [fetchContacts]);
+    if (sortReady) void fetchContacts();
+  }, [fetchContacts, sortReady]);
 
   function openAddForm() {
     setEditContact(null);
@@ -786,7 +841,12 @@ function ContactsPeople() {
     set(value);
     setPage(0);
   };
-  const ownerName = (id: string) => (id === 'none' ? tr('owner.noOne') : members.find((m) => m.user_id === id)?.full_name || tr('owner.unnamedMember'));
+  const ownerName = (id: string) => {
+    if (id === 'none') return tr('owner.noOne');
+    const member = members.find((m) => m.user_id === id);
+    // A saved view can name a member who has left since.
+    return member || members.length === 0 ? member?.full_name || tr('owner.unnamedMember') : tr('owner.formerMember');
+  };
   const leadLabel = (value: LeadTemperature) => `${tAssess(`temperatureShort.${value}`)} (${LEAD_BOUNDS[value].join('–')})`;
   const filterCategories: FilterCategory[] = [
     {
@@ -914,7 +974,7 @@ function ContactsPeople() {
   });
 
   function sortBy(key: ContactSort, dir?: 'asc' | 'desc') {
-    setSort((prev) => ({ key, dir: dir ?? (prev.key === key ? (prev.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key)) }));
+    pickSort({ key, dir: dir ?? (sort.key === key ? (sort.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key)) });
     setPage(0);
   }
 
@@ -971,7 +1031,8 @@ function ContactsPeople() {
           then the ... menu and Add contact. The filters in use show underneath as chips, each removable on its own. */}
       <div data-tuck="" data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 max-sm:-order-2 sm:max-w-sm">
+          {/* With the saved views the bar is fuller: it wraps before the search box gets too narrow. */}
+          <div className={cn('relative min-w-0 flex-1 max-sm:-order-2 sm:max-w-sm', contactTools && 'sm:min-w-32')}>
             <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -996,6 +1057,17 @@ function ContactsPeople() {
             doneLabel={tr('filters.done')}
             save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
+
+          {contactTools && (
+            <ContactViewsMenu
+              open={openView}
+              setOpen={setOpenView}
+              current={{ filters: viewFilters(), sort, columns: CONTACT_COLUMNS.filter(show), layout }}
+              searching={search.trim() !== ''}
+              onShow={showView}
+              className={CHIP}
+            />
+          )}
 
           {/* Lead score, one press away; the same choice is in the Filters panel. */}
           {canUseLeads && (
@@ -1043,7 +1115,7 @@ function ContactsPeople() {
                 <DropdownMenuSubTrigger>{tr('sortBy')}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="bg-popover border-border">
                   <DropdownMenuRadioGroup value={sort.key} onValueChange={(value) => sortBy(value as ContactSort, defaultDir(value as ContactSort))}>
-                    {SORTS.map((key) => (
+                    {CONTACT_SORT_KEYS.map((key) => (
                       <DropdownMenuRadioItem key={key} value={key}>{sortLabel(key)}</DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
@@ -1192,6 +1264,7 @@ function ContactsPeople() {
             )}
           </div>
         )}
+        {openView && <ContactViewNotes notes={openView.notes} onDismiss={() => setOpenView({ ...openView, notes: [] })} />}
       </div>
 
 
@@ -1230,7 +1303,7 @@ function ContactsPeople() {
           {!allMatching && allOnPageSelected && totalCount > contacts.length && (
             <button
               type="button"
-              onClick={() => setAllMatching(true)}
+              onClick={() => void selectAllMatching()}
               className="text-[13px] text-primary underline-offset-2 hover:underline"
             >
               {t('selectAllMatching', { count: totalCount })}

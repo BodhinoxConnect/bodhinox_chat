@@ -2993,6 +2993,22 @@
       "aboutDays": "{days, plural, =0 {Weniger als ein Tag} one {Etwa # Tag} other {Etwa # Tage}}",
       "topCategories": "Top-Kategorien",
       "capped": "Die Zahlen umfassen die neuesten {count, number} bezahlten Bestellungen."
+    },
+    "views": {
+      "saveAsNew": "Als neue Ansicht speichern",
+      "kept": "Eine Ansicht behält Filter, Sortierung, Spalten und Layout. Nur Sie sehen sie.",
+      "searchNotKept": "Ihr Suchtext wird nicht mit der Ansicht gespeichert.",
+      "manageHint": "Benennen Sie Ihre Ansichten um, ändern Sie die Reihenfolge oder löschen Sie sie. Nur Sie sehen sie.",
+      "rename": "Ansicht {name} umbenennen",
+      "limit": "Sie können bis zu {max} Ansichten speichern.",
+      "gone": "Diese Ansicht gibt es nicht mehr. Sie können die Tabelle als neue Ansicht speichern.",
+      "edited": "Geändert",
+      "notes": {
+        "segment": "Das Segment dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "list": "Die Liste dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "tags": "Ein Tag dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "lead": "Sie können die Lead-Bewertung zurzeit nicht nutzen, daher arbeitet diese Ansicht ohne sie. Die Tabelle kann mehr Kontakte zeigen."
+      }
     }
   },
   "Settings": {

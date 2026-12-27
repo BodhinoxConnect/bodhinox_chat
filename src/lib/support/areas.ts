@@ -114,6 +114,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.page": { crumbs: ["People"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
   "contacts.toolbar": { crumbs: ["People", "Search and filters"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
   "contacts.toolbar.active-filters": { crumbs: ["People", "Search and filters", "Active filters"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
+  "contacts.saved-views": { crumbs: ["People", "Saved views"], files: ["src/components/contacts/contact-views-menu.tsx", "src/app/(dashboard)/contacts/page.tsx"] },
   "contacts.bulk-actions": { crumbs: ["People", "Bulk actions"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
   "contacts.bulk-actions.set-field": { crumbs: ["People", "Bulk actions", "Set field"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
   "contacts.table": { crumbs: ["People", "Contacts table"], files: ["src/app/(dashboard)/contacts/page.tsx", "src/components/contacts/contact-columns.ts"] },
