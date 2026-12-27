@@ -334,7 +334,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       if (job.attempts >= job.max_attempts) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       // Quiet hours: outside the campaign's send window this pass waits for it to open (lib/broadcasts/send-window).
       if (await requeueForSendWindow(accountId, broadcastId, job.payload, job.id)) return;
-      if (!(await lockBroadcastDelivery(accountId, broadcastId))) {
+      const lock = await lockBroadcastDelivery(accountId, broadcastId);
+      if (!lock) {
         // Another pass is running; try again shortly instead of sending in parallel.
         await enqueueJob('broadcast.dispatch', job.payload, {
           tenantId: accountId,
@@ -614,7 +615,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
         throw error;
       } finally {
-        await unlockBroadcastDelivery(accountId, broadcastId);
+        await unlockBroadcastDelivery(accountId, broadcastId, lock);
         // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
         if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       }

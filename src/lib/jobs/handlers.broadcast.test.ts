@@ -47,7 +47,7 @@ vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
 vi.mock('@/lib/broadcasts/schedule', () => ({
   broadcastDispatchable: async () => true,
-  lockBroadcastDelivery: async () => true,
+  lockBroadcastDelivery: async () => '2026-12-27 10:00:00.123456+00',
   unlockBroadcastDelivery: async () => { h.unlocked += 1; },
   claimBroadcastStart: async () => { h.claimed += 1; return h.claimOk; },
   failDeletedTemplatePeople: async (...args: unknown[]) => { h.deletedCalls.push(args); return h.deletedTemplate; },

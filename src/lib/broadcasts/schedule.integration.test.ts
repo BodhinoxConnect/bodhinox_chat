@@ -123,14 +123,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('scheduled and large campaig
 
   it('allows one delivery pass per campaign at a time and frees a stale lock', async () => {
     const { id } = await createCampaign(a, campaign());
-    expect(await lockBroadcastDelivery(account, id)).toBe(true);
-    expect(await lockBroadcastDelivery(account, id)).toBe(false);
-    expect(await lockBroadcastDelivery(other, id)).toBe(false);
-    await unlockBroadcastDelivery(account, id);
-    expect(await lockBroadcastDelivery(account, id)).toBe(true);
+    const first = (await lockBroadcastDelivery(account, id))!;
+    expect(first).toBeTruthy();
+    expect(await lockBroadcastDelivery(account, id)).toBeNull();
+    expect(await lockBroadcastDelivery(other, id)).toBeNull();
+    await unlockBroadcastDelivery(other, id, first);
+    expect(await lockBroadcastDelivery(account, id)).toBeNull();
+    await unlockBroadcastDelivery(account, id, first);
+    const second = (await lockBroadcastDelivery(account, id))!;
+    expect(second).toBeTruthy();
     await owner.query("UPDATE broadcasts SET delivery_locked_at=now()-interval '31 minutes' WHERE id=$1", [id]);
-    expect(await lockBroadcastDelivery(account, id)).toBe(true);
-    await unlockBroadcastDelivery(account, id);
+    const third = (await lockBroadcastDelivery(account, id))!;
+    expect(third).toBeTruthy();
+    // The pass that lost its lock ends later: the lock of the one that took over stays.
+    await unlockBroadcastDelivery(account, id, second);
+    expect(await lockBroadcastDelivery(account, id)).toBeNull();
+    await unlockBroadcastDelivery(account, id, third);
   });
 
   it('skips a cancelled or future campaign and leaves the status alone when planning fails', async () => {

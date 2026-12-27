@@ -45,20 +45,23 @@ export async function broadcastDispatchable(accountId: string, broadcastId: stri
 /**
  * One dispatch pass per campaign at a time, so a Resume during a throttle
  * backoff cannot run beside the waiting pass. A lock older than 30 minutes
- * is treated as left by a crashed worker.
+ * is treated as left by a crashed worker. Returns the lock's own time, with which
+ * only this pass gives it back; null when another pass has it.
  */
-export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
+export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<string | null> {
+  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ lock: string }[]>`
     UPDATE broadcasts SET delivery_locked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
       AND (delivery_locked_at IS NULL OR delivery_locked_at < now() - interval '30 minutes')
-    RETURNING id`, getWorkerPrisma());
-  return rows.length > 0;
+    RETURNING delivery_locked_at::text AS lock`, getWorkerPrisma());
+  return rows[0]?.lock ?? null;
 }
 
-export async function unlockBroadcastDelivery(accountId: string, broadcastId: string): Promise<void> {
+/** Gives back this pass's own lock. A pass that ran for so long that another one took over leaves the other's lock alone. */
+export async function unlockBroadcastDelivery(accountId: string, broadcastId: string, lock: string): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
+    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
+      AND delivery_locked_at=${lock}::timestamptz`, getWorkerPrisma());
 }
 
 /**
