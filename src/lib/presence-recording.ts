@@ -43,7 +43,7 @@ export async function setPresenceRecording(ctx: TenantContext, enabled: boolean)
           ON CONFLICT(account_id) DO UPDATE SET enabled=true,since=now(),changed_at=now(),changed_by=EXCLUDED.changed_by WHERE NOT presence_recording.enabled`
       : await tx.$executeRaw`UPDATE presence_recording SET enabled=false,changed_at=now(),changed_by=${ctx.userId}::uuid
           WHERE account_id=${ctx.accountId}::uuid AND enabled`;
-    if (changed) await audit(tx, ctx, enabled ? 'presence.recording_on' : 'presence.recording_off', {});
+    if (changed) await audit(tx, ctx, enabled ? 'team.presence_recording_on' : 'team.presence_recording_off', {});
     return readPresenceRecording(tx, ctx.accountId);
   });
 }
@@ -55,7 +55,7 @@ export async function deletePresenceLines(ctx: TenantContext): Promise<number> {
     const [row] = await tx.$queryRaw<{ enabled: boolean }[]>`SELECT enabled FROM presence_recording WHERE account_id=${ctx.accountId}::uuid FOR UPDATE`;
     if (row?.enabled) throw new RecordingOnError('Turn recording off first');
     const deleted = await tx.$executeRaw`DELETE FROM member_presence_spans WHERE account_id=${ctx.accountId}::uuid`;
-    if (deleted) await audit(tx, ctx, 'presence.lines_deleted', { deleted });
+    if (deleted) await audit(tx, ctx, 'team.presence_lines_deleted', { deleted });
     return deleted;
   });
 }

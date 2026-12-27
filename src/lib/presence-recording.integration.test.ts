@@ -318,8 +318,8 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
         expect(await lines(agent)).toEqual([]);
         expect(await lines(pair.b.users.agent)).toHaveLength(1);
         expect(await q('SELECT user_id::text AS who,action FROM audit_logs WHERE account_id=$1 ORDER BY created_at', [A])).toEqual([
-          { who: admin.userId, action: 'presence.recording_on' }, { who: owner.userId, action: 'presence.recording_off' },
-          { who: owner.userId, action: 'presence.lines_deleted' }]);
+          { who: admin.userId, action: 'team.presence_recording_on' }, { who: owner.userId, action: 'team.presence_recording_off' },
+          { who: owner.userId, action: 'team.presence_lines_deleted' }]);
       } finally {
         await setCustomRole(viewer, null);
       }
