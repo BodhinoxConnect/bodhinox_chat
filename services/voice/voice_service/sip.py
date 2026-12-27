@@ -4,7 +4,7 @@ Also what the end of a phone that we called means (contract, section 8).
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from typing import Literal
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -22,10 +22,13 @@ _UNANSWERED: dict[str, Unanswered] = {
 }
 
 
-def unanswered(disconnect_reason: str | None) -> Unanswered:
+def unanswered(disconnect_reason: str | None, states: Set[str]) -> Unanswered:
     """Every other reason, an unknown one or none is `service_error`: the phone may have rung, so the app
-    must not phone again by itself."""
-    return _UNANSWERED.get(disconnect_reason or "", ("failed", "service_error", "service"))
+    must not phone again by itself. So is a trunk that failed after the phone rang, and every reason after
+    `active`: somebody picked up. `states`: each `sip.callStatus` the phone has had."""
+    rang = disconnect_reason == "SIP_TRUNK_FAILURE" and "ringing" in states
+    reason = "" if rang or "active" in states else disconnect_reason or ""
+    return _UNANSWERED.get(reason, ("failed", "service_error", "service"))
 
 
 class SipFieldsMissing(Exception):

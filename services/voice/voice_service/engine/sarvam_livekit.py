@@ -613,6 +613,9 @@ class SarvamLiveKitEngine:
                 self._last_turns.stop_calls()
             raise StopResponse()  # code answers: only it knows whether the app took the wish
 
+        finished = "the caller has clearly finished"
+        if self._call and self._call.outbound:
+            finished += ", has no time now or is not interested"
         tools = [
             function_tool(
                 look_up,
@@ -622,7 +625,7 @@ class SarvamLiveKitEngine:
             function_tool(
                 end_call,
                 name="end_call",
-                description="Ends the call. Only when the caller has clearly finished. No arguments.",
+                description=f"Ends the call. Only when {finished}. No arguments.",
             ),
         ]
         if self._call and self._call.opt_out:

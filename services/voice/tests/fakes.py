@@ -126,15 +126,18 @@ class FakeRoom:
         self._why = "left"
         self._picked_up = asyncio.Event()
         self.reason: str | None = None
+        self.states: set[str] = set()
 
     # ---- the test's side ----
 
     def join(self, caller: Any) -> None:
         self.caller = caller
+        self.states.add(caller.attributes.get("sip.callStatus", ""))
         self._joined.set()
 
     def pick_up(self) -> None:
         """The dialled phone is answered."""
+        self.states.add("active")
         self._picked_up.set()
 
     def leave(self, reason: str | None = None) -> None:
@@ -178,6 +181,9 @@ class FakeRoom:
 
     async def phone_answered(self) -> None:
         await self._picked_up.wait()
+
+    def phone_states(self) -> set[str]:
+        return self.states
 
     def why_left(self) -> str | None:
         return self.reason

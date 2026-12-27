@@ -969,6 +969,13 @@ def tool(engine: Engine, name: str) -> Any:
     return next(tool for tool in engine.session.started["agent"].tools if tool.info.name == name)
 
 
+async def test_only_on_a_call_we_made_may_the_model_end_it_when_the_caller_has_no_time():
+    calls = settings(), replace(settings(), outbound=True)
+    theirs, ours = [tool((await started(call))[0], "end_call").info.description for call in calls]
+    assert theirs == "Ends the call. Only when the caller has clearly finished. No arguments."
+    assert "has no time now or is not interested" in ours
+
+
 async def test_end_call_only_asks_and_the_model_says_nothing_more():
     engine, events, _ = await started()
     await end_call(engine)

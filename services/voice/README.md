@@ -15,8 +15,9 @@ Section 8 of the contract. The job comes with a claim, and `direction` in its re
   `callee` within 30 s and is picked up within 60 s, when `sip.callStatus` is `active`. Before that there is no
   sound, no subscription, no recording and no turn. After it everything is as on a call that came in.
 - A phone that leaves unanswered: `sip.unanswered()` knows three reasons of LiveKit. Any other one, or none, is
-  `service_error`, because the phone may have rung and the app must not phone again by itself.
-- The room is ended before `finish`, so no phone rings on. Goodbyes and the first lines of the prompt have their own form.
+  `service_error`, because the phone may have rung and the app must not phone again by itself. So is a trunk failure
+  after `ringing`, and every reason after `active`.
+- The room is ended before `finish`, so no phone rings on. When that fails, `finish` waits up to 40 s for the next tries. Goodbyes and the first lines of the prompt have their own form.
 - LiveKit's own detection (`AMD`, `engine.detect_machine()`) listens beside the talk for 25 s, on the words the session
   hears anyway and with a second client of the same Sarvam model. A sure answering machine ends the call at once as
   `voicemail`, without a message; it may have recorded the first words of the notice. A person never waits for it, and

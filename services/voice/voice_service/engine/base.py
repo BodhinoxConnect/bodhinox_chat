@@ -189,6 +189,7 @@ class CallRoom(Protocol):
     # A phone that the app dials (ca3-c). It may still ring when it joins.
     async def wait_for_phone(self) -> Caller: ...
     async def phone_answered(self) -> None: ...  # returns when it was picked up, never otherwise
+    def phone_states(self) -> Set[str]: ...  # each sip.callStatus it has had
     def why_left(self) -> str | None: ...  # LiveKit's name for the reason, None when it gave none we know
     def subscribe_caller(self) -> None: ...  # with the engine's start, this answers the call
     async def delete(self) -> None: ...  # one try of DeleteRoom; may raise RoomNotFound

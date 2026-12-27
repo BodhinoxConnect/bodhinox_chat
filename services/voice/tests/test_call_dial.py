@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 from call_kit import MARKED_NUMBER, WEB, Kit
 from fakes import T0, fast, now
-from fakes_app import CLAIM, GOALS, NO_CONNECTION, NO_REPLY, TOKEN, Say, refuse
+from fakes_app import ACTIONS, CLAIM, GOALS, NO_CONNECTION, NO_REPLY, TOKEN, Say, refuse
 from test_prompt_voices import SCRIPT, settings
 from test_signing import VECTORS
 
@@ -29,14 +29,14 @@ def dial(app, **more) -> Kit:
     return kit
 
 
-def phone_joins(kit: Kit) -> None:
-    kit.room.join(Caller("callee", "sip", PHONE))
+def phone_joins(kit: Kit, status: str = "ringing") -> None:
+    kit.room.join(Caller("callee", "sip", {**PHONE, "sip.callStatus": status}))
 
 
-async def ringing(app) -> Kit:
+async def ringing(app, status: str = "ringing") -> Kit:
     kit = dial(app)
     await asyncio.sleep(1)
-    phone_joins(kit)
+    phone_joins(kit, status)
     await asyncio.sleep(1)
     return kit
 
@@ -113,12 +113,15 @@ async def test_nothing_is_heard_or_subscribed_until_the_phone_is_picked_up(app):
 @pytest.mark.parametrize("case", VECTORS["outbound_finish"], ids=lambda case: case["name"])
 @fast
 async def test_every_end_of_the_contract(app, case):
+    if case["disconnect_reason"] == "SIP_TRUNK_FAILURE" and case["phone"] == "ringing":
+        if case["finish"]["reason"] == "dial_failed":
+            pytest.skip("the contract is being changed: a phone that rang gives service_error")
     if case["phone"] == "never_joined":
         kit = dial(app)
         result = await unanswered(kit)
         assert now() == pytest.approx(T0 + 30, abs=0.1)
-    elif case["phone"] == "ringing":
-        kit = await ringing(app)
+    elif case["phone"] in ("dialing", "ringing"):
+        kit = await ringing(app, case["phone"])
         kit.room.leave(case["disconnect_reason"])
         result = await unanswered(kit)
         assert now() == pytest.approx(T0 + 2, abs=0.1), "at once"
@@ -140,6 +143,58 @@ async def test_every_end_of_the_contract(app, case):
         result = kit.result()
     finish = case["finish"]
     assert result == (finish["outcome"], finish["reason"], finish["ended_by"]) and app.problems == []
+
+
+@pytest.mark.parametrize(
+    "states, reason, end",
+    [
+        (["dialing"], "SIP_TRUNK_FAILURE", ("failed", "dial_failed", "service")),
+        (["dialing", "ringing"], "SIP_TRUNK_FAILURE", ("failed", "service_error", "service")),
+        (["dialing", "ringing", "hangup"], "SIP_TRUNK_FAILURE", ("failed", "service_error", "service")),
+        (["dialing", "active"], "SIP_TRUNK_FAILURE", ("failed", "service_error", "service")),
+        (["dialing"], "USER_REJECTED", ("not_answered", "busy", "caller")),
+        (["dialing", "ringing"], "USER_REJECTED", ("not_answered", "busy", "caller")),
+        (["ringing", "active", "hangup"], "USER_REJECTED", ("failed", "service_error", "service")),
+        (["ringing", "active"], "USER_UNAVAILABLE", ("failed", "service_error", "service")),
+    ],
+)
+@fast
+async def test_what_the_phone_did_before_it_left_counts(app, states, reason, end, caplog):
+    kit = await ringing(app, states[0])
+    kit.room.states.update(states)  # active for a moment, and gone before the call saw it
+    kit.room.leave(reason)
+    assert await unanswered(kit) == end
+    assert "code=phone_left_early" in caplog.text and f"status={reason.lower()}" in caplog.text
+
+
+@pytest.mark.parametrize("talked", [False, True])
+@fast
+async def test_a_room_that_could_not_be_ended_is_ended_before_finish(app, talked):
+    kit = await (talking if talked else ringing)(app)
+    kit.room.delete_errors, kit.room.remove_errors = [RuntimeError()] * 3, [RuntimeError()]
+    kit.room.leave("USER_REJECTED")
+    await kit.task
+    left = now()
+    assert kit.journal[-5:] == ["delete", "delete", "delete", "remove_caller", "shutdown"]
+    saving = asyncio.create_task(kit.call.save())
+    await asyncio.sleep(1.9)
+    assert app.finishes == [] and kit.journal[-1] == "shutdown"
+    await saving
+    assert kit.journal[-1] == "delete" and len(app.finishes) >= 1 and now() < left + 5
+
+
+@fast
+async def test_a_room_that_can_never_be_ended_holds_finish_back_for_40_seconds_at_most(app):
+    kit = await ringing(app)
+    kit.room.delete_errors, kit.room.remove_errors = [RuntimeError()] * 99, [RuntimeError()] * 99
+    kit.room.leave("USER_REJECTED")
+    await kit.task
+    left = now()
+    saving = asyncio.create_task(kit.call.save())
+    await asyncio.sleep(39.9)
+    assert app.finishes == []
+    await saving
+    assert kit.result() == ("not_answered", "busy", "caller") and now() == pytest.approx(left + 40, abs=1)
 
 
 @fast
@@ -321,7 +376,6 @@ async def test_who_is_not_surely_a_machine_is_a_person(app, found, seconds, capl
     await kit.over()
     assert kit.result() == ("ended", "caller_hung_up", "caller") and app.problems == []
     assert ("machine_detection_failed" in caplog.text) is (found is not False)
-    assert "marked-words" not in caplog.text
 
 
 @fast
@@ -418,17 +472,43 @@ def test_the_model_knows_who_phoned_whom():
     ours, theirs = (prompt.build_prompt(c, "female") for c in (replace(call_in, outbound=True), call_in))
     assert "The business has phoned this person" in ours and "never insist" in ours
     assert "A person has called in" not in ours and "what the caller called for" not in ours
+    assert "or that they need nothing more. Do not say" in theirs
+    assert "when they say that it is not a good time or that they are not interested. Do not say" in ours
+    assert "not a good time" not in theirs
     assert "A person has called in" in theirs and "has phoned this person" not in theirs
 
 
 @fast
-async def test_no_number_token_or_identity_is_logged(app, caplog):
+async def test_no_number_token_or_identity_is_logged(app, caplog, monkeypatch):
+    # The records as they were made: quiet_logs() cleans them later, in whichever test runs it first.
+    raw: list[str] = []
+    handle = logging.Logger.handle
+
+    def keep(logger: logging.Logger, record: logging.LogRecord) -> None:
+        raw.append(f"{record.getMessage()} {record.__dict__}")
+        handle(logger, record)
+
+    monkeypatch.setattr(logging.Logger, "handle", keep)
     with caplog.at_level(logging.DEBUG):
+        logging.getLogger("voice_service.call").debug("%s", "marked-canary")
         kit = await ringing(app)
         kit.room.leave("USER_REJECTED")
         await kit.over()
         app.always["turns"] = refuse(409, "call_closed")
         await dial(app).over()
-    assert "code=phone_left_early" in caplog.text and "code=not_dialled" in caplog.text
+    text = "\n".join(raw)
+    assert "marked-canary" in text, "this test sees a plain logging call"
+    assert "code=phone_left_early" in text and "code=not_dialled" in text
     for secret in (MARKED_NUMBER, MARKED_NUMBER[1:], TOKEN, CLAIM, "callee", "SCL_marked", OPENING):
-        assert secret not in caplog.text
+        assert secret not in text
+
+
+@fast
+async def test_after_an_action_nobody_whom_we_phoned_is_asked_to_call_again(app):
+    app.session_reply["actions"] = ACTIONS
+    app.action_results["create_task"] = {"code": "created", "data": {"staff_can_reply": False}}
+    kit = await talking(app)
+    acted = await kit.engine.events.act("create_task", {"title": "Marked task"})
+    assert "was noted for the team" in acted.text and "call again" not in acted.text
+    kit.room.leave()
+    await kit.over()

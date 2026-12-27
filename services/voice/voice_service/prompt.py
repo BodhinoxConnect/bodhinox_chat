@@ -87,13 +87,19 @@ RULES = "\n".join(
     ]
 )
 
+_FINISHED = "or that they need nothing more."
+_OR_NOT_NOW = (
+    "or that they need nothing more, or when they say that it is not a good time or that they are not "
+    "interested."
+)
+
 TOOLS = "\n".join(
     [
         "Tools:",
         "- look_up(question): searches the knowledge of the business. Use it when the answer is not in the "
         'information below. It answers "checking" at once; go on talking, the result comes a moment later.',
         "- end_call(): use it only when the caller has clearly finished, for example after they said goodbye "
-        "or that they need nothing more. Do not say goodbye yourself: the phone system says it.",
+        f"{_FINISHED} Do not say goodbye yourself: the phone system says it.",
     ]
 )
 
@@ -214,6 +220,11 @@ _STAFF_CANNOT_REPLY = (
     "Say that the request was noted for the team. The team cannot reach this caller, so promise no call back "
     "and no answer. Ask the caller to write to the business on WhatsApp, to call again, or to give a number."
 )
+# On a call that we made nobody called us, so nobody is asked to call again (ca3-c).
+_NOT_AGAIN = (
+    ("ask them to call again", "ask them to write to the business on WhatsApp"),
+    ("on WhatsApp, to call again, or to give", "on WhatsApp or to give"),
+)
 _DONE = {
     "send_whatsapp": "Say that the message was sent. Do not promise that it has arrived.",
 }
@@ -232,7 +243,12 @@ def not_started(name: str, text: str) -> str:
 
 
 def action_note(
-    name: str, state: str, code: str, data: dict[str, Any] | None = None, ref: str | None = None
+    name: str,
+    state: str,
+    code: str,
+    data: dict[str, Any] | None = None,
+    ref: str | None = None,
+    outbound: bool = False,
 ) -> str:
     """What the model is told when an action has ended. Only `done` lets it say that it is done.
 
@@ -280,6 +296,9 @@ def action_note(
         )
     else:
         text = f"it is NOT done. {_CANNOT}"
+    if outbound:
+        for call_again, instead in _NOT_AGAIN:
+            text = text.replace(call_again, instead)
     if data is None:
         return start + text
     return (
@@ -389,7 +408,8 @@ def build_prompt(call: CallSettings, gender: Gender) -> str:
     """The order of design 3.9: our rules, language, the instructions, goals, knowledge, earlier calls."""
     rules = RULES.replace(_CALLED_IN, _WE_CALLED) if call.outbound else RULES
     parts = [rules, emergency_sentences(call.allowed_languages)]
-    parts.append(f"{TOOLS}\n{STOP_CALLS}" if call.opt_out else TOOLS)
+    tools = TOOLS.replace(_FINISHED, _OR_NOT_NOW) if call.outbound else TOOLS
+    parts.append(f"{tools}\n{STOP_CALLS}" if call.opt_out else tools)
     if call.actions:
         parts.append(action_rules(call.actions))
     if all(action.name != "customer_facts" for action in call.actions):

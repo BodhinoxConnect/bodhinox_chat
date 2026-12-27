@@ -91,6 +91,9 @@ FAILURES_IN_A_ROW = 3  # of the model, or breaks in the hearing; then a goodbye
 HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing gets this long to return
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
+# Before `finish` of a call we made, for a room that could not be ended. At most 109 s from the claim to the
+# end of the ringing, 9 s for the first tries, and these: below the 180 s after which the app closes the call.
+ROOM_END_SECONDS = 40.0
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
 STOP_KEY = "9"
 KEY_ALONE_SECONDS = 1.5  # no other key this long before and after a 9 that counts
@@ -486,10 +489,10 @@ class Call:
                 return Refusal("phone_left", "end_room", self._make_end("ended", "service", "service_error"))
             return Refusal("phone_left", "end_room", self._make_end("ended", "caller", "caller_hung_up"))
         why = self._room.why_left() if gone == "left" else None
-        log_event("phone_left_early", level=logging.WARNING, status=why or gone)
+        log_event("phone_left_early", level=logging.WARNING, status=(why or gone).lower())
         if gone == "left" and self._caller is None:
             return self._start_failure("phone_left", "not_dialled", "failed")
-        outcome, reason, ended_by = unanswered(why)
+        outcome, reason, ended_by = unanswered(why, self._room.phone_states())
         return Refusal("phone_left", "end_room", self._make_end(outcome, ended_by, reason))
 
     async def _browser_joins(self) -> Caller:
@@ -1235,7 +1238,14 @@ class Call:
             self._engine.remove_actions(gone)
         wrong = reply.state == "not_done" and reply.error in ("invalid", "too_large")
         acted = Acted(
-            prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data, reply.id),
+            prompt.action_note(
+                name,
+                "invalid" if wrong else reply.state,
+                reply.code,
+                reply.data,
+                reply.id,
+                outbound=self._outbound,
+            ),
             self._tools_after(name, reply, wrong),
             done=reply.state in ("done", "simulated"),
         )
@@ -1339,6 +1349,9 @@ class Call:
                 self._lone_key.cancel()
                 self._key_stood_alone()
             await self._last_actions()
+            if self._outbound and self._hangup:
+                # After `finish` the app may phone again, and in this room a phone could still ring.
+                await asyncio.wait({self._hangup}, timeout=ROOM_END_SECONDS)
             recording = None
             keep = self.end is not None and self._queue is not None and not self._app.dead
             if self._recorder:

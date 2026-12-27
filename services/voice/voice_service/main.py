@@ -12,7 +12,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Set
 from typing import Any
 
 from livekit import api, rtc
@@ -58,6 +58,7 @@ class LiveKitCallRoom:
         self._why: Gone = "left"
         self._reason: int | None = None  # why the caller left, as LiveKit says it
         self._dialled = False  # the app dials this caller
+        self._states: set[str] = set()
         self._joined = asyncio.Event()
         self._picked_up = asyncio.Event()
         self._check: asyncio.Task[None] | None = None
@@ -109,12 +110,16 @@ class LiveKitCallRoom:
             and participant.identity == CALLEE
         ):
             self._caller = participant
+            self._states.add(participant.attributes.get("sip.callStatus", ""))
             self._joined.set()
             if already_active(participant.attributes):
                 self._picked_up.set()
 
     async def phone_answered(self) -> None:
         await self._picked_up.wait()
+
+    def phone_states(self) -> Set[str]:
+        return self._states
 
     async def caller_gone(self) -> Gone:
         await self._gone.wait()

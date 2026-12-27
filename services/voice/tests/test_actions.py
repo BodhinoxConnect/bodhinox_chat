@@ -222,6 +222,16 @@ def test_staff_who_were_not_told_and_an_earlier_message_that_is_unclear():
     assert "the team will check" in note and "Send no other message" in note
 
 
+@pytest.mark.parametrize(
+    "note",
+    [("hand_off", "refused", "staff_not_told"), ("create_task", "done", "x"), ("hand_off", "done", "x", {})],
+)
+def test_nobody_whom_we_phoned_is_asked_to_call_again(note):
+    theirs, ours = action_note(*note), action_note(*note, outbound=True)
+    assert "call again" in theirs
+    assert "call again" not in ours and "write to the business on WhatsApp" in ours
+
+
 def test_the_model_takes_the_date_from_the_descriptions():
     dated = {**ACTIONS[0], "description": "List free times. Today is Friday, 2026-01-02, in the time zone X."}
     call = settings(actions=[dated])

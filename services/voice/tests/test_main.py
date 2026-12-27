@@ -434,11 +434,13 @@ async def test_only_the_dialled_phone_is_waited_for_and_only_active_is_an_answer
         changes({"sip.callStatus": status}, callee)
         await asyncio.sleep(0.01)
         assert not answered.done(), status
+    assert room.phone_states() == {"dialing", "ringing", "automation", "hangup", "ACTIVE", ""}
     assert not callee.track_publications["t1"].subscribed
     # Our own connection was made anew: LiveKit has a new object for the same phone.
     again = phone("active")
     joins(again)
     await asyncio.wait_for(answered, 1)
+    assert "active" in room.phone_states()
     room.subscribe_caller()
     assert again.track_publications["t1"].subscribed
 

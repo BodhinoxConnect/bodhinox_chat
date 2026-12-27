@@ -635,11 +635,11 @@ async def test_a_room_that_cannot_be_deleted_still_ends_the_job_and_saving_start
     await kit.task
     assert kit.journal[-5:] == ["delete", "delete", "delete", "remove_caller", "shutdown"]
     assert "code=hangup_failed" in caplog.text and "room-marked" not in caplog.text
-    app.always["finish"] = NO_CONNECTION  # saving takes a while, and both steps are tried again every 15 s
+    app.always["finish"] = NO_CONNECTION  # saving takes a while, and both steps are tried again
     asyncio.get_running_loop().call_later(40, app.always.pop, "finish")
     await kit.call.save()
     assert kit.journal[-3:] == ["shutdown", "delete", "delete"], (
-        "15 s later the second try of a new round works"
+        "2 s later the second try of a new round works"
     )
     assert "code=hangup_done" in caplog.text
     assert kit.result() == ("ended", "caller_hung_up", "caller"), (

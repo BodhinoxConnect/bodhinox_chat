@@ -87,11 +87,11 @@ async def test_shutdown_is_called_even_when_ending_is_cancelled():
 
 
 @fast
-async def test_after_a_failure_both_steps_are_tried_again_every_15_seconds():
+async def test_after_a_failure_both_steps_are_tried_again_after_2_seconds_and_then_every_15():
     room = FakeRoom()
     room.delete_errors, room.remove_errors = errors(7), errors(2)
     await keep_hanging_up(room)
-    assert asyncio.get_running_loop().time() == pytest.approx(45.0)
+    assert asyncio.get_running_loop().time() == pytest.approx(32.0)
     assert room.journal == ["delete", "delete", "delete", "remove_caller"] * 2 + ["delete", "delete"]
     assert await hang_up(FakeRoom()) is True
 

@@ -14,6 +14,7 @@ from .quiet_logs import log_event
 
 DELETE_TRIES = 3
 TRY_SECONDS = 2.0
+FIRST_RETRY = 2.0  # a phone may still ring in the room, or a caller hears silence
 RETRY_EVERY = 15.0
 END_CALL_GRACE = 1.5  # the caller's words this long after the goodbye still cancel the end
 
@@ -51,12 +52,15 @@ async def end_room(room: CallRoom) -> bool:
 
 
 async def keep_hanging_up(room: CallRoom) -> None:
-    """After a failed end: both steps again every 15 s, while saving runs. The caller of this cancels it."""
+    """After a failed end: both steps again after 2 s and then every 15 s, while saving runs. The caller of
+    this cancels it."""
+    wait = FIRST_RETRY
     while True:
-        await asyncio.sleep(RETRY_EVERY)
+        await asyncio.sleep(wait)
         if await hang_up(room):
             log_event("hangup_done")
             return
+        wait = RETRY_EVERY
 
 
 class EndCallRule:
