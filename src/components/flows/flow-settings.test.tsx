@@ -49,6 +49,18 @@ describe('flow trigger number', () => {
     expect(renderToStaticMarkup(<FlowSettings />)).not.toContain('flow-trigger-number')
   })
 
+  it('offers a Messenger flow no WhatsApp number, and only the files Messenger takes', () => {
+    h.numbers = ['a', 'b'].map((id) => ({ id, display_phone_number: id, is_default: false }))
+    h.editor = editor(null, 'messenger')
+    const html = renderToStaticMarkup(<FlowSettings />)
+    expect(html).not.toContain('flow-trigger-number')
+    expect(html).toContain('accept="image/png,image/jpeg,image/gif"')
+    expect(html).toContain('accept="video/mp4"')
+    h.editor = editor(null)
+    expect(renderToStaticMarkup(<FlowSettings />)).toContain('flow-trigger-number')
+    expect(renderToStaticMarkup(<FlowSettings />)).toContain('accept="image/*"')
+  })
+
   it('keeps the saved number in editor state after a successful save', async () => {
     h.fetch.mockResolvedValue({ ok: true })
     const set = vi.fn()
