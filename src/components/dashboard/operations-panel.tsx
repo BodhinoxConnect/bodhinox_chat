@@ -122,7 +122,7 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
   const format = useFormatter();
   const [pipelineId, setPipelineId] = useState('');
   const selected =
-    data.pipelines.find((item) => item.id === pipelineId) ?? data.pipelines[0];
+    data.pipelines?.find((item) => item.id === pipelineId) ?? data.pipelines?.[0];
   const minutes = (value: number | null) =>
     value === null ? '—' : t('minutes', { count: Math.round(value * 10) / 10 });
   const timestamp = (value: string) =>
@@ -286,14 +286,14 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
             <p className="text-muted-foreground text-xs">{t('teamEmpty')}</p>
           )}
         </Panel>
-        <Panel title={t('pipelines')}>
+        {data.pipelines && <Panel title={t('pipelines')}>
           {selected ? (
             <>
               <div className="space-y-1 text-sm">
                 <span id="ops-pipeline-label">{t('pipeline')}</span>
                 <Select value={selected.id} onValueChange={(v) => { if (v) setPipelineId(v); }}>
                   <SelectTrigger aria-labelledby="ops-pipeline-label" className="min-h-11 w-full sm:min-h-9">
-                    <SelectValue>{(v: string) => data.pipelines.find((item) => item.id === v)?.name ?? ''}</SelectValue>
+                    <SelectValue>{(v: string) => data.pipelines?.find((item) => item.id === v)?.name ?? ''}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {data.pipelines.map((item) => (
@@ -332,7 +332,7 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
               {t('pipelinesEmpty')}
             </p>
           )}
-        </Panel>
+        </Panel>}
         <Panel title={t('campaigns')}>
           <dl className="space-y-2 text-sm">
             {(
