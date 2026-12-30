@@ -17376,6 +17376,14 @@
         "default": null,
         "reference": null,
         "definition": "superseded_at timestamptz"
+      },
+      {
+        "name": "hot_alerted_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "hot_alerted_at timestamptz"
       }
     ],
     "ai_insight_runs": [

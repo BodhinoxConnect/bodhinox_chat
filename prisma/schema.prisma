@@ -3942,8 +3942,11 @@ model ai_assessments {
   prompt_version String
   created_at DateTime @db.Timestamptz(6) @default(now())
   superseded_at DateTime? @db.Timestamptz(6)
+  /// v3.4-a (20270420200100): the team was told that this contact is a hot lead.
+  hot_alerted_at DateTime? @db.Timestamptz(6)
   // The partial indexes ai_assessments_current_key (unique) and ai_assessments_contact_idx
-  // (WHERE superseded_at IS NULL) and ai_assessments_superseded_idx (WHERE superseded_at IS NOT NULL)
+  // (WHERE superseded_at IS NULL), ai_assessments_superseded_idx (WHERE superseded_at IS NOT NULL) and
+  // ai_assessments_hot_alert_idx (account_id, contact_id, created_at DESC WHERE lead_score IS NOT NULL)
   // are owned by the SQL.
   @@unique([account_id, id])
   @@index([created_at], map: "ai_assessments_created_idx")
@@ -7723,4 +7726,20 @@ model ai_contact_suggestions {
   @@unique([account_id, id])
   @@unique([account_id, recording_id, field], map: "ai_contact_suggestions_one_per_field")
   @@index([account_id, contact_id], map: "ai_contact_suggestions_contact_idx")
+}
+
+/// v3.4-a (20270420200000_ai_lead_rules): a workspace's own scoring rules for leads, at most five. Admins write, agents and above read, the
+/// worker only reads. Checks (text 3 to 120 characters on one line, points -20 to 20 and not 0) and forced RLS are owned by the SQL.
+model ai_lead_rules {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 0 to 4
+  position Int @db.SmallInt
+  text String
+  points Int @db.SmallInt
+  enabled Boolean @default(true)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, position], map: "ai_lead_rules_position_key")
 }
