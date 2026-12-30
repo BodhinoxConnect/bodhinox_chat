@@ -30,7 +30,6 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { isValidTimeZone } from '@/lib/automations/time-of-day';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
 import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';

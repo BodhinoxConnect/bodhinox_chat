@@ -92,11 +92,11 @@ describe('flow sends on Messenger', () => {
   ])('refuses %s before an intent', async (_name, what, code) => { expect(await refused(what)).toBe(code); });
 
   it('refuses a stored file of another type, one byte too much, or a caption that is too long', async () => {
-    mock.file = { content_type: 'image/webp', byte_size: 1n };
+    mock.file = { content_type: 'image/webp', byte_size: BigInt(1) };
     expect(await refused(media('image'))).toBe('unsupported_media');
     mock.file = { content_type: 'image/png', byte_size: BigInt(25 * 1024 * 1024 + 1) };
     expect(await refused(media('image'))).toBe('unsupported_media');
-    mock.file = { content_type: 'image/png', byte_size: 1n };
+    mock.file = { content_type: 'image/png', byte_size: BigInt(1) };
     expect(await refused(media('image', undefined, 'x'.repeat(2000)))).toBe('text_too_long');
   });
 

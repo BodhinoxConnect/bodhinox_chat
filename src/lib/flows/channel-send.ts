@@ -408,7 +408,7 @@ async function instagramFlowSend(key: string, send: FlowSend): Promise<FlowSendR
 
 interface MessengerPrepared { content: MessengerContent; row: Prepared['row'] & { media_url?: string }; preview: string; caption?: string }
 
-const optionsPayload = (kind: 'button_template' | 'quick_replies', body: string, buttons: Record<string, string>[]) =>
+const optionsPayload = (kind: 'button_template' | 'quick_replies', body: string, buttons: ({ id: string; title: string } | { url: string; title: string })[]) =>
   ({ kind: 'buttons', body, buttons, messenger: { [kind]: true } });
 
 /** A flow send as Messenger content and our own row of it; a shape Messenger cannot carry is refused. */

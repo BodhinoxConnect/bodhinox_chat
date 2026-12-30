@@ -151,14 +151,16 @@ describe.skipIf(!databases)('website chat AI sender on PostgreSQL (v1.5-i)', { t
     expect(await webchatAiReady(on.accountId, on.conversationId)).toBeNull();
   });
 
-  it('migration: agents may list webchat, still 1 to 3 known channels; the workspace switch defaults off', async () => {
+  it('migration: agents may list webchat, 1 to 4 known channels; the workspace switch defaults off', async () => {
     const insert = (channels: string[]) => q(`INSERT INTO ai_agents(account_id, name, channels) VALUES ($1, $2, $3::text[]) RETURNING id`,
       [a.accountId, `Agent ${randomUUID().slice(0, 8)}`, channels]).then(() => 'ok', (e: { code?: string }) => e.code ?? 'error');
     expect(await insert(['whatsapp', 'instagram', 'webchat'])).toBe('ok');
     expect(await insert(['webchat'])).toBe('ok');
     expect(await insert(['sms'])).toBe('23514');
     expect(await insert([])).toBe('23514');
-    expect(await insert(['whatsapp', 'instagram', 'webchat', 'whatsapp'])).toBe('23514');
+    expect(await insert(['whatsapp', 'instagram', 'webchat', 'messenger'])).toBe('ok');
+    expect(await insert(['whatsapp', 'instagram', 'webchat', 'sms'])).toBe('23514');
+    expect(await insert(['whatsapp', 'instagram', 'webchat', 'messenger', 'whatsapp'])).toBe('23514');
     const [constraint] = await q<{ convalidated: boolean }>(
       "SELECT convalidated FROM pg_constraint WHERE conname='ai_agents_channels_check' AND conrelid='ai_agents'::regclass");
     expect(constraint.convalidated).toBe(true);
