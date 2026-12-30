@@ -20,6 +20,7 @@ describe('parseReviewKey', () => {
     expect(parseReviewKey(`broadcast:${A}:${B}:text:0`)).toMatchObject({ kind: 'campaign', ref1: A, ref2: B });
     expect(parseReviewKey(`scheduled-reply:${A}`)).toMatchObject({ kind: 'scheduled_reply', ref1: A });
     expect(parseReviewKey(`ig-comment-action:${A}`)).toMatchObject({ kind: 'instagram_comment', ref1: A });
+    expect(parseReviewKey(`ig-first-comment:${A}`)).toMatchObject({ kind: 'instagram_comment', ref1: A, ref2: null });
     expect(parseReviewKey(`ig-post:${A}:2`)).toMatchObject({ kind: 'instagram_post', ref1: A, ref2: null });
     expect(parseReviewKey(`inbox-template:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });
     expect(parseReviewKey(`campaign-test:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });

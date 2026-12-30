@@ -27,6 +27,14 @@ describe('publishBlock', () => {
     expect(accountPublishBlock({ status: 'permission_missing', scopes: [BASIC_SCOPE, PUBLISH_SCOPE] })).toBeNull();
   });
 
+  it('asks for the comments permission for a first comment (v3.3-e)', async () => {
+    const comment = () => publishBlock(tx as unknown as TenantTransaction, A, A, 'comments');
+    expect(await comment()).toBe('permission_missing');
+    h.account = { status: 'active', scopes: [BASIC_SCOPE, COMMENTS_SCOPE] };
+    expect(await comment()).toBeNull();
+    expect(await block()).toBe('permission_missing');
+  });
+
   it('refuses while the switch is off, for a blocked or demo workspace and for an account of nobody, before anything else', async () => {
     vi.stubEnv('IG_PUBLISHING_ENABLED', '');
     expect(await block()).toBe('publishing_off');

@@ -783,8 +783,8 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       { name: "instagram_scheduled_post_media", ...all, policies: ["admin_insert", "admin_update", "tenant_read", "worker_write"], app_updates: ["alt_text", "position", "post_id"],
         app_inserts: ["account_id", "byte_size", "content_type", "duration_ms", "height", "id", "media_kind", "object_key", "uploaded_by", "width"] },
       { name: "instagram_scheduled_posts", ...all, policies: ["admin_insert", "admin_update", "instagram_posts_due_owner", "tenant_read", "worker_write"],
-        app_updates: ["caption", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status", "version"],
-        app_inserts: ["account_id", "caption", "created_by_user_id", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status"] },
+        app_updates: ["automation_code", "automation_flow_id", "automation_trigger_index", "caption", "first_comment", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status", "version"],
+        app_inserts: ["account_id", "automation_code", "automation_flow_id", "automation_trigger_index", "caption", "created_by_user_id", "first_comment", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status"] },
     ]);
     const { rows: [due] } = await pool.query(`SELECT prosecdef AND proconfig = ARRAY['search_path=public, pg_temp'] AND pg_get_function_result(oid) = 'TABLE(account_id uuid)' AS narrow,
         ARRAY(SELECT r FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r WHERE has_function_privilege(r, oid, 'EXECUTE')) AS runs,

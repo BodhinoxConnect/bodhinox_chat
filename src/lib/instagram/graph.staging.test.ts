@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { replyToComment, sendPrivateReply, sendText, subscribe } from './graph';
+import { commentOnMedia, replyToComment, sendPrivateReply, sendText, subscribe } from './graph';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
 // v1.1-a: in staging, Instagram messages go only to allow-listed ids, and comment replies only with ig:comments.
@@ -36,11 +36,13 @@ describe('Instagram sends in staging', () => {
     staging('ig:222');
     await expect(sendPrivateReply('111', TOKEN, '333', 'Thanks')).rejects.toBeInstanceOf(StagingSendRefusedError);
     await expect(replyToComment('333', TOKEN, 'Thanks')).rejects.toBeInstanceOf(StagingSendRefusedError);
+    await expect(commentOnMedia('444', TOKEN, 'Hi')).rejects.toBeInstanceOf(StagingSendRefusedError);
     expect(fetchMock).not.toHaveBeenCalled();
     staging('ig:comments');
     await sendPrivateReply('111', TOKEN, '333', 'Thanks');
     await replyToComment('333', TOKEN, 'Thanks');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await commentOnMedia('444', TOKEN, 'Hi');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('a POST without a recipient (webhook subscription) passes', async () => {

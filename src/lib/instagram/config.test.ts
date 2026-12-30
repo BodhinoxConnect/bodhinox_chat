@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
 } from './config';
 
 const FULL = {
@@ -268,6 +268,15 @@ describe('ignoring replies under comments (igp-a)', () => {
   ])('IG_PUBLISHING_ACCOUNTS limits posting to its workspaces: %s (v3.3-d)', (_name, value, a, b) => {
     const env = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true', IG_PUBLISHING_ACCOUNTS: value };
     expect([igPublishingEnabled(WS_A, env), igPublishingEnabled(WS_B, env)]).toEqual([a, b]);
+  });
+  it('reads the posts that waiting triggers are linked to with either switch, for the workspaces that may post (v3.3-e)', () => {
+    const read = (env: Record<string, string>) => [igPostBindingsEnabled(WS_A, env), igPostBindingsEnabled(WS_B, env)];
+    const on = { INSTAGRAM_ENABLED: 'true' };
+    expect(read(on)).toEqual([false, false]);
+    expect(read({ IG_CAPTION_CODE_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true' })).toEqual([false, false]);
+    expect(read({ ...on, IG_CAPTION_CODE_ENABLED: 'true' })).toEqual([true, true]);
+    expect(read({ ...on, IG_PUBLISHING_ENABLED: 'true', IG_PUBLISHING_ACCOUNTS: WS_A })).toEqual([true, false]);
+    expect(igCaptionCodeEnabled({ ...on, IG_PUBLISHING_ENABLED: 'true' })).toBe(false);
   });
   it.each([
     ['IG_COMMENT_MATCH_V2_ENABLED', igCommentMatchV2Enabled, 'commentMatchV2Enabled'],

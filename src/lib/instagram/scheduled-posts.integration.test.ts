@@ -6,10 +6,15 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { changePost, createPost, getPost, getPostFile, listPosts, type PostCreateInput, type PostView } from './posts';
+import { listCaptionCodeBindings, listFlowPosts, runCaptionCodePoll } from './caption-codes';
+import { handleInstagramJob } from './jobs';
+import { changePost, createPost, getPost, getPostFile, listPosts, listWaitingAutomations, postRange, type PostCreateInput, type PostView } from './posts';
+import { processInstagramWebhookJob } from './process-webhook';
 import { resolvePost, runPostsDue, runPostStep, scheduleInstagramPosts } from './scheduled-posts';
+import { persistInstagramWebhook } from './webhook';
 
 vi.mock('@/lib/storage/server', async (original) => ({
   ...(await original<typeof import('@/lib/storage/server')>()),
@@ -41,7 +46,7 @@ const asAgent = { accountId: A, userId: agent, role: 'agent' as const };
 const asB = { accountId: B, userId: userB, role: 'owner' as const };
 const seed = String(Date.now()).slice(-9);
 const IG1 = `61${seed}`, IG2 = `62${seed}`, IGB = `63${seed}`;
-const SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_content_publish'];
+const SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments', 'instagram_business_content_publish'];
 const MINUTE = 60_000;
 const inMs = (ms: number) => new Date(Date.now() + ms).toISOString();
 let db: pg.Client;
@@ -70,6 +75,10 @@ const meta = {
   refusedWith: [400, 100] as [number, number],
   /** Meta no longer knows any container. */
   forgotten: null as null | number,
+  comments: [] as { media: string; text: unknown; token: string }[],
+  /** The answer to our own comment (v3.3-e). */
+  comment: 'ok' as 'ok' | 'timeout' | 'server_error' | 'try_later' | 'refused' | 'throttled' | 'token',
+  onComment: null as null | (() => Promise<void>),
 };
 const nextId = () => `17${seed}${String(++meta.n).padStart(5, '0')}`;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -103,6 +112,13 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     meta.live.push({ ig: path[0], id, caption: (made.caption as string) ?? null, type: TYPES[String(made.media_type)] ?? 'IMAGE' });
     if (meta.publish === 'lost') throw new DOMException('timed out', 'TimeoutError');
     return json(200, { id });
+  }
+  if (init?.method === 'POST' && path[1] === 'comments') {
+    meta.comments.push({ media: path[0], text: body.message, token });
+    await meta.onComment?.();
+    if (meta.comment === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+    const error = { server_error: [500, 2], try_later: [400, -1], refused: [400, 100], throttled: [400, 4], token: [400, 190] }[meta.comment as string];
+    return error ? refusal(error[0], error[1]) : json(200, { id: nextId() });
   }
   if (path[1] === 'content_publishing_limit') return json(200, { data: [{ quota_usage: meta.limit.used, config: { quota_total: meta.limit.total } }] });
   if (path[1] === 'media' || path[1] === 'stories')
@@ -162,7 +178,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
   beforeEach(async () => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
     vi.stubGlobal('fetch', fetchMock);
-    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, onPublish: null, onCreate: null, onRead: null, refusedWith: [400, 100], forgotten: null });
+    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, onPublish: null, onCreate: null, onRead: null, refusedWith: [400, 100], forgotten: null, comments: [], comment: 'ok', onComment: null });
     hooks.beforeSend = null;
     bodies.clear();
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -791,6 +807,415 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       expect(await ids({ statuses: ['scheduled', 'failed'] })).toEqual([far.id, near.id]);
       expect(await ids({ instagramAccountId: ig2 })).toEqual([far.id]);
       expect(await listPosts(asAgent, { instagramAccountId: null, statuses: [], page: 3 })).toMatchObject({ posts: [], total: 3 });
+    });
+  });
+
+  // ---------------------------------------------------------------- v3.3-e
+  describe('auto DM and first comment (v3.3-e)', () => {
+    const NODES = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'pr' } }, { node_key: 'pr', node_type: 'ig_private_reply', config: { text: 'Here is the link', next_node_key: 'done' } },
+      { node_key: 'done', node_type: 'end', config: {} }];
+    const receipts: string[] = [];
+    let n = 0;
+    const newCode = () => `bx${(36 ** 3 + ++n).toString(36)}`;
+    const waits = (value: string, more: Record<string, unknown> = {}) => ({ post_scope: 'caption_code', caption_code: value, code_after: new Date(Date.now() - 60_000).toISOString(), ...more });
+    /** An automation; turned on with `config` unless `off`. */
+    async function flow(config: Record<string, unknown>, { account = A, user = owner, off = false } = {}): Promise<string> {
+      const id = (await db.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,extra_triggers,entry_node_id,channel_scope)
+        VALUES($1,$2,'Guide','ig_comment',$3,'[]','start','instagram') RETURNING id::text AS id`, [account, user, config])).rows[0].id as string;
+      if (!off) await turnOn(id, config, account, user);
+      return id;
+    }
+    async function turnOn(id: string, config: Record<string, unknown>, account = A, user = owner): Promise<void> {
+      const version = (await db.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+        VALUES($1,$2,1,'ig_comment',$3,'[]','start','{}'::jsonb,'instagram',$4,$5) RETURNING id::text AS id`, [account, id, config, JSON.stringify(NODES), user])).rows[0].id;
+      await db.query("UPDATE flows SET status='active', published_version_id=$1 WHERE id=$2", [version, id]);
+    }
+    const links = async (flowId: string) => (await db.query('SELECT code, media_id, instagram_account_id::text AS ig, trigger_index, permalink FROM instagram_caption_code_bindings WHERE flow_id=$1', [flowId])).rows;
+    const jobsOf = async (id: string) => (await db.query("SELECT dedupe_key AS key FROM jobs WHERE tenant_id=$1 AND type='instagram.first_comment' AND payload->>'postId'=$2 ORDER BY created_at", [A, id])).rows.map((r) => r.key as string);
+    const comment = (id: string, account = A) => handleInstagramJob(account, 'instagram.first_comment', { postId: id });
+    const sends = async (id: string) => (await db.query('SELECT id::text AS id, status FROM outbound_intents WHERE idempotency_key=$1', [`${A}:ig-first-comment:${id}`])).rows;
+    /** A comment by a customer (or `from`), and which automations are asked to answer it. */
+    async function say(media: string, from: Record<string, unknown> = { id: nextId() }): Promise<string[] | null> {
+      const id = nextId();
+      const body = { object: 'instagram', entry: [{ id: IG1, time: Date.now(), changes: [{ field: 'comments', value: { id, text: 'link please', media: { id: media }, from } }] }] };
+      const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
+      receipts.push(receiptId);
+      await processInstagramWebhookJob({ receiptId });
+      const event = (await db.query('SELECT id::text AS id FROM instagram_comment_events WHERE comment_id=$1', [id])).rows[0];
+      if (!event) return null;
+      const job = (await db.query("SELECT payload FROM jobs WHERE type='instagram.private_reply' AND dedupe_key=$1", [`igpr:${event.id}`])).rows[0];
+      return ((job?.payload?.flows ?? []) as { flowId: string }[]).map((f) => f.flowId);
+    }
+    afterEach(async () => { await db.query('DELETE FROM flows WHERE account_id=ANY($1::uuid[])', [[A, B]]); });
+    afterAll(async () => {
+      await db.query("DELETE FROM jobs WHERE type='instagram.webhook' AND payload->>'receiptId' = ANY($1::text[])", [receipts]);
+      await db.query('DELETE FROM webhook_receipts WHERE id=ANY($1::uuid[])', [receipts]);
+    });
+
+    describe('linking the automation', () => {
+      it('publishes, comments and answers a comment on exactly that post, with only posting switched on', async () => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ auto_dm: { flow_id: id, code: value }, first_comment: ' More in our bio ' });
+        expect(post).toMatchObject({ autoDm: { flowId: id, flowName: 'Guide', code: value, live: true, linked: false }, firstComment: { text: 'More in our bio', status: 'none', reasonCode: null } });
+        await step(post.id);
+        const media = meta.live[0].id;
+        // The code is only the key of the link.
+        expect(JSON.stringify(meta.made)).not.toContain(value);
+        expect(await links(id)).toEqual([{ code: value, media_id: media, ig: ig1, trigger_index: 0, permalink: `https://www.instagram.com/p/${media}/` }]);
+        expect(await jobsOf(post.id)).toEqual([`ig-first-comment:${post.id}`]);
+        await comment(post.id);
+        expect(meta.comments).toEqual([{ media, text: 'More in our bio', token: 'Bearer token-shop' }]);
+        expect(await getPost(asAgent, post.id)).toMatchObject({ status: 'published', autoDm: { linked: true }, firstComment: { status: 'posted' } });
+        expect((await row(post.id)).first_comment_id).toMatch(/^\d+$/);
+        expect(await say(media)).toEqual([id]);
+        expect(await say(nextId()) ?? []).toEqual([]);
+        // Our own comment, also when Meta names the account by another id.
+        expect(await say(media, { id: IG1 })).toBeNull();
+        expect(await say(media, { id: nextId(), username: 'shop' })).toBeNull();
+        expect(await listFlowPosts(asAgent, id)).toEqual([{ code: value, postId: post.id, status: 'published', scheduledAt: expect.any(String) }]);
+        expect(await listCaptionCodeBindings(asAgent, id)).toMatchObject([{ code: value, mediaId: media }]);
+        // Off, or not for this workspace: it listens to nothing, and is there again afterwards.
+        vi.stubEnv('IG_PUBLISHING_ACCOUNTS', B);
+        expect(await say(media) ?? []).toEqual([]);
+        expect(await code(listCaptionCodeBindings(asAgent, id))).toBe('instagram_not_enabled');
+        vi.stubEnv('IG_PUBLISHING_ACCOUNTS', '');
+        expect(await say(media)).toEqual([id]);
+      });
+
+      it('links once, however often and by how many workers the post is settled', async () => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ auto_dm: { flow_id: id, code: value }, first_comment: 'Hi' });
+        await Promise.all([runPostStep(A, { postId: post.id }), runPostStep(A, { postId: post.id })]);
+        // Settled again by three workers, as after a crash before "published" was stored.
+        await db.query('BEGIN');
+        await db.query("SET LOCAL session_replication_role='replica'");
+        await db.query("UPDATE instagram_scheduled_posts SET status='needs_look' WHERE id=$1", [post.id]);
+        await db.query('COMMIT');
+        await Promise.all([1, 2, 3].map(() => runPostStep(A, { postId: post.id })));
+        expect((await row(post.id)).status).toBe('published');
+        expect(await links(id)).toHaveLength(1);
+        expect(await jobsOf(post.id)).toHaveLength(1);
+        expect(meta.publishes).toHaveLength(1);
+      });
+
+      it('links when the id is found later: after a lost answer, or after a person says it is there', async () => {
+        const first = newCode(), second = newCode(), a = await flow(waits(first)), b = await flow(waits(second));
+        const lost = await picture({ auto_dm: { flow_id: a, code: first }, first_comment: 'One' });
+        meta.publish = 'lost';
+        const unseen = async () => { meta.onPublish = null; meta.blind = true; };
+        meta.onPublish = unseen;
+        await step(lost.id);
+        expect((await row(lost.id)).status).toBe('publishing');
+        expect(await links(a)).toEqual([]);
+        expect(await jobsOf(lost.id)).toEqual([]);
+        meta.blind = false;
+        await step(lost.id);
+        expect(await links(a)).toMatchObject([{ media_id: meta.live[0].id }]);
+        expect(await jobsOf(lost.id)).toHaveLength(1);
+
+        const unclear = await picture({ auto_dm: { flow_id: b, code: second }, first_comment: 'Two' });
+        meta.onPublish = unseen;
+        await step(unclear.id);
+        await age(unclear.id, 'publish_started_at', 6 * MINUTE);
+        await step(unclear.id);
+        expect(await row(unclear.id)).toMatchObject({ status: 'needs_look', first_comment_status: 'none' });
+        await Promise.all([resolvePost(asOwner, unclear.id, 'published'), code(resolvePost(asAdmin, unclear.id, 'published'))]);
+        expect(await links(b)).toMatchObject([{ media_id: meta.live[1].id }]);
+        await comment(unclear.id);
+        expect(meta.comments.map((c) => c.text)).toEqual(['Two']);
+      });
+
+      it('leaves both open when the id cannot be found, says so, and catches up if it is found after all', async () => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ caption: 'twice', auto_dm: { flow_id: id, code: value }, first_comment: 'Hi' });
+        meta.live.push({ ig: IG1, id: nextId(), caption: 'twice', type: 'IMAGE' });
+        meta.publish = 'lost';
+        await step(post.id);
+        expect(await getPost(asOwner, post.id)).toMatchObject({ status: 'published', autoDm: { live: true, linked: false }, firstComment: { status: 'failed', reasonCode: 'post_unknown' } });
+        expect(await links(id)).toEqual([]);
+        expect(await jobsOf(post.id)).toEqual([]);
+        await comment(post.id);
+        expect(meta.comments).toEqual([]);
+      });
+
+      it('publishes without a link when the automation was deleted, also while the result is stored', async () => {
+        const value = newCode(), other = newCode(), gone = await flow(waits(value)), going = await flow(waits(other));
+        const post = await picture({ auto_dm: { flow_id: gone, code: value } }), racing = await picture({ auto_dm: { flow_id: going, code: other } });
+        await db.query('DELETE FROM flows WHERE id=$1', [gone]);
+        expect(await getPost(asOwner, post.id)).toMatchObject({ version: 1, status: 'scheduled', autoDm: { flowId: null, flowName: null, code: value, live: false } });
+        await step(post.id);
+        expect((await row(post.id)).status).toBe('published');
+        // Deleted, but not committed yet, when the post is stored: one waits for the other, neither is stopped as a deadlock.
+        const second = new pg.Client({ connectionString: ownerUrl });
+        await second.connect();
+        try {
+          let deleting: Promise<unknown> = Promise.resolve();
+          meta.onPublish = async () => {
+            await second.query('BEGIN');
+            await second.query('SELECT 1 FROM flows WHERE id=$1 FOR UPDATE', [going]);
+            deleting = new Promise((done) => setTimeout(done, 700)).then(() => second.query('DELETE FROM flows WHERE id=$1', [going])).then(() => second.query('COMMIT'));
+          };
+          await step(racing.id);
+          await deleting;
+        } finally { await second.end(); }
+        expect(await row(racing.id)).toMatchObject({ status: 'published', automation_flow_id: null, automation_code: other });
+        // Stored at the first try: a deadlock would have made it read the post a second time.
+        expect(fetchMock.mock.calls.filter(([u]) => new URL(String(u)).pathname.endsWith(`/${meta.live[1].id}`))).toHaveLength(1);
+        expect(await links(going)).toEqual([]);
+      });
+
+      it('links an automation that is not turned on, which then answers once it is', async () => {
+        const value = newCode(), config = waits(value), id = await flow(config, { off: true });
+        const post = await picture({ auto_dm: { flow_id: id, code: value } });
+        expect(post.autoDm).toMatchObject({ live: false });
+        await step(post.id);
+        const media = meta.live[0].id;
+        expect(await say(media) ?? []).toEqual([]);
+        await turnOn(id, config);
+        expect((await getPost(asOwner, post.id)).autoDm).toMatchObject({ live: true, linked: true });
+        expect(await say(media)).toEqual([id]);
+      });
+
+      it('and the caption poll at the same moment make one link', async () => {
+        vi.stubEnv('IG_CAPTION_CODE_ENABLED', 'true');
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ caption: `New #${value}`, auto_dm: { flow_id: id, code: value } });
+        meta.onPublish = async () => { meta.onPublish = null; setTimeout(() => { polls.push(runCaptionCodePoll(A), runCaptionCodePoll(A)); }, 0); };
+        const polls: Promise<unknown>[] = [];
+        await step(post.id);
+        await Promise.all([...polls, runCaptionCodePoll(A)]);
+        expect(await links(id)).toMatchObject([{ media_id: meta.live[0].id }]);
+        // A code that somebody wrote under another post first stays there: this post then says it has no link.
+        const early = newCode(), taken = await flow(waits(early));
+        const later = await picture({ mode: 'schedule', scheduled_at: inMs(5 * MINUTE), auto_dm: { flow_id: taken, code: early } });
+        meta.live.push({ ig: IG1, id: nextId(), caption: `By hand #${early}`, type: 'IMAGE' });
+        await runCaptionCodePoll(A);
+        await changePost(asOwner, later.id, { version: 1, mode: 'now' });
+        await step(later.id);
+        expect(await getPost(asOwner, later.id)).toMatchObject({ status: 'published', autoDm: { live: true, linked: false } });
+        expect(await links(taken)).toHaveLength(1);
+      });
+    });
+
+    describe('attaching', () => {
+      const attach = (flowId: string, value: string, more: Partial<PostCreateInput> = {}) => code(picture({ mode: 'draft', auto_dm: { flow_id: flowId, code: value }, ...more }));
+
+      it('takes only a waiting automation of this workspace for this account, once', async () => {
+        const value = newCode(), id = await flow(waits(value)), foreignCode = newCode(), foreign = await flow(waits(foreignCode), { account: B, user: userB });
+        expect(await attach(foreign, foreignCode)).toBe('automation_not_found');
+        expect(await attach(randomUUID(), value)).toBe('automation_not_found');
+        expect(await attach(id, newCode())).toBe('automation_not_waiting');
+        const anyPost = await flow({ post_scope: 'any', caption_code: value });
+        expect(await attach(anyPost, value)).toBe('automation_not_waiting');
+        const elsewhere = newCode(), studio = await flow(waits(elsewhere, { instagram_account_id: ig2 }));
+        expect(await attach(studio, elsewhere)).toBe('automation_other_account');
+        expect(await attach(studio, elsewhere, { instagram_account_id: ig2 })).toBe('ok');
+        const old = newCode(), stored = await flow(waits(old));
+        await db.query("UPDATE flows SET status='archived' WHERE id=$1", [stored]);
+        expect(await attach(stored, old)).toBe('automation_not_found');
+        // Two at the same moment, and one later.
+        expect((await Promise.all([attach(id, value), attach(id, value)])).sort()).toEqual(['automation_taken', 'ok']);
+        expect(await attach(id, value)).toBe('automation_taken');
+        // A code that is linked already.
+        const used = newCode(), done = await flow(waits(used));
+        await db.query("INSERT INTO instagram_caption_code_bindings(account_id,flow_id,trigger_index,code,instagram_account_id,media_id) VALUES($1,$2,0,$3,$4,'5')", [A, done, used, ig1]);
+        expect(await attach(done, used)).toBe('automation_taken');
+        // The database refuses another workspace's automation too.
+        const mine = await picture({ mode: 'draft' });
+        await expect(db.query('UPDATE instagram_scheduled_posts SET automation_flow_id=$2, automation_code=$3, automation_trigger_index=0 WHERE id=$1', [mine.id, foreign, foreignCode])).rejects.toThrow(/automation_flow_fkey/);
+      });
+
+      it('lists what can be attached: on and off, with the post that has it, never what another account listens for or what is linked', async () => {
+        const [one, two, three, four] = [newCode(), newCode(), newCode(), newCode()];
+        const on = await flow(waits(one)), off = await flow(waits(two), { off: true });
+        await flow(waits(three, { instagram_account_id: ig2 }));
+        const linked = await flow(waits(four));
+        await db.query("INSERT INTO instagram_caption_code_bindings(account_id,flow_id,trigger_index,code,instagram_account_id,media_id) VALUES($1,$2,0,$3,$4,'5')", [A, linked, four, ig1]);
+        await flow({ post_scope: 'any' });
+        await flow(waits(newCode()), { account: B, user: userB });
+        const post = await picture({ mode: 'draft', auto_dm: { flow_id: on, code: one } });
+        const list = await listWaitingAutomations(asAgent, ig1);
+        expect(list.sort((x, y) => x.code.localeCompare(y.code))).toEqual([{ flowId: on, name: 'Guide', code: one, live: true, postId: post.id }, { flowId: off, name: 'Guide', code: two, live: false, postId: null }]);
+        vi.stubEnv('IG_PUBLISHING_ENABLED', '');
+        expect(await code(listWaitingAutomations(asAgent, ig1))).toBe('instagram_not_enabled');
+      });
+
+      it('is given free by a cancelled or failed post, is taken off, and moves to another account only when it listens there', async () => {
+        const value = newCode(), id = await flow(waits(value, { instagram_account_id: ig1 })), dm = { flow_id: id, code: value };
+        const cancelled = await picture({ mode: 'draft', auto_dm: dm });
+        await changePost(asOwner, cancelled.id, { version: 1, status: 'cancelled' });
+        const failed = await picture({ auto_dm: dm });
+        meta.newContainer = 'ERROR';
+        await step(failed.id);
+        expect((await row(failed.id)).status).toBe('failed');
+        meta.newContainer = 'FINISHED';
+        const third = await picture({ mode: 'draft', auto_dm: dm, first_comment: 'Hi' });
+        expect(await code(changePost(asOwner, third.id, { version: 1, instagram_account_id: ig2 }))).toBe('automation_other_account');
+        expect(await changePost(asOwner, third.id, { version: 1, auto_dm: null, first_comment: '  ' })).toMatchObject({ version: 2, autoDm: null, firstComment: null });
+        const fourth = await picture({ mode: 'draft', auto_dm: dm });
+        expect(await code(changePost(asOwner, third.id, { version: 2, auto_dm: dm }))).toBe('automation_taken');
+        // Sending the same choice again is no conflict with itself.
+        expect((await changePost(asOwner, fourth.id, { version: 1, auto_dm: dm })).autoDm).toMatchObject({ flowId: id });
+        expect(await links(id)).toEqual([]);
+      });
+
+      it('refuses both on a story, a comment that is too long, and members', async () => {
+        const value = newCode(), id = await flow(waits(value)), dm = { flow_id: id, code: value };
+        const story = { kind: 'story' as const, caption: null };
+        expect(await code(picture({ ...story, first_comment: 'Hi' }))).toBe('first_comment_not_allowed');
+        expect(await code(picture({ ...story, auto_dm: dm }))).toBe('auto_dm_not_allowed');
+        expect(await code(picture({ first_comment: '😀'.repeat(2201) }))).toBe('first_comment_too_long');
+        const post = await picture({ mode: 'draft', first_comment: '😀'.repeat(2200), auto_dm: dm });
+        expect(await code(changePost(asOwner, post.id, { version: 1, kind: 'story', caption: null }))).toBe('first_comment_not_allowed');
+        expect(await code(changePost(asOwner, post.id, { version: 1, kind: 'story', caption: null, first_comment: null }))).toBe('auto_dm_not_allowed');
+        expect(await changePost(asOwner, post.id, { version: 1, kind: 'story', caption: null, first_comment: null, auto_dm: null })).toMatchObject({ kind: 'story' });
+        expect(await code(createPost(asAgent, { instagram_account_id: ig1, kind: 'picture', mode: 'draft', first_comment: 'Hi' }))).toBe('forbidden');
+      });
+    });
+
+    describe('moving a post', () => {
+      it('before and after its container exists: published once, at the new time, with its automation', async () => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ mode: 'schedule', scheduled_at: inMs(20 * MINUTE), auto_dm: { flow_id: id, code: value }, first_comment: 'Hi' });
+        const at = inMs(10 * MINUTE);
+        expect(await changePost(asAdmin, post.id, { version: 1, scheduled_at: at })).toMatchObject({ version: 2, status: 'scheduled', scheduledAt: at, autoDm: { flowId: id }, firstComment: { text: 'Hi' } });
+        await step(post.id);
+        expect((await row(post.id)).container_id).not.toBeNull();
+        // Its automation was changed meanwhile: moving still works.
+        await db.query('UPDATE flows SET trigger_config=$2 WHERE id=$1', [id, { post_scope: 'any' }]);
+        await changePost(asAdmin, post.id, { version: 2, scheduled_at: inMs(60 * MINUTE) });
+        expect(await row(post.id)).toMatchObject({ status: 'scheduled', container_id: null });
+        expect(await runPostsDue(A)).toBe(0);
+        await changePost(asAdmin, post.id, { version: 3, mode: 'now' });
+        await step(post.id);
+        expect(meta.publishes).toHaveLength(1);
+        expect(meta.made).toHaveLength(2);
+        expect(await links(id)).toHaveLength(1);
+      });
+
+      it('during publishing is refused; of two moves at once one wins', async () => {
+        const post = await picture(), other = await picture({ mode: 'schedule', scheduled_at: inMs(60 * MINUTE) });
+        const answers: string[] = [];
+        meta.onPublish = async () => { answers.push(await code(changePost(asOwner, post.id, { version: 1, scheduled_at: inMs(30 * MINUTE) }))); };
+        await step(post.id);
+        expect(answers).toEqual(['not_changeable']);
+        const times = [inMs(90 * MINUTE), inMs(120 * MINUTE)];
+        const moves = await Promise.all(times.map((t) => code(changePost(asOwner, other.id, { version: 1, scheduled_at: t }))));
+        expect(moves.sort()).toEqual(['ok', 'version_changed']);
+        expect((await row(other.id)).version).toBe(2);
+      });
+    });
+
+    describe('the first comment', () => {
+      const published = async (more: Partial<PostCreateInput> = {}) => { const post = await picture({ first_comment: 'Hi all', ...more }); await step(post.id); return post; };
+
+      it('is posted once by simultaneous and repeated jobs, and no lock is held during the call', async () => {
+        const post = await published();
+        meta.onComment = async () => { await db.query('SELECT 1 FROM instagram_scheduled_posts WHERE id=$1 FOR UPDATE NOWAIT', [post.id]); await new Promise((done) => setTimeout(done, 150)); };
+        await Promise.all([comment(post.id), comment(post.id), comment(post.id)]);
+        await comment(post.id);
+        expect(meta.comments).toHaveLength(1);
+        expect(await getPost(asOwner, post.id)).toMatchObject({ firstComment: { status: 'posted', reasonCode: null } });
+        expect(await sends(post.id)).toMatchObject([{ status: 'accepted' }]);
+        // The worker died after the send was recorded and before the post was: stored from the record.
+        await db.query("UPDATE instagram_scheduled_posts SET first_comment_status='waiting', first_comment_id=NULL WHERE id=$1", [post.id]);
+        await comment(post.id);
+        expect(meta.comments).toHaveLength(1);
+        expect((await row(post.id)).first_comment_id).toMatch(/^\d+$/);
+      });
+
+      it.each(['timeout', 'server_error', 'try_later'] as const)('is unknown after an unclear answer (%s), shown for review and never sent again', async (answer) => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await published({ auto_dm: { flow_id: id, code: value } });
+        meta.comment = answer;
+        await comment(post.id);
+        meta.comment = 'ok';
+        for (let i = 0; i < 3; i++) await comment(post.id);
+        expect(meta.comments).toHaveLength(1);
+        expect(await getPost(asOwner, post.id)).toMatchObject({ status: 'published', autoDm: { linked: true }, firstComment: { status: 'unknown', reasonCode: 'outcome_unknown' } });
+        const { items } = await listNeedsReview(asOwner, { kind: 'instagram_comment' });
+        expect(items).toMatchObject([{ kind: 'instagram_comment', can_send_again: false }]);
+        const sent = answer !== 'timeout';
+        expect(await resolveNeedsReview(asOwner, items[0].id, sent ? 'was_sent' : 'send_again')).toMatchObject({ requeued: false });
+        expect(await jobsOf(post.id)).toEqual([`ig-first-comment:${post.id}`, `ig-first-comment-reviewed:${items[0].id}`]);
+        await comment(post.id);
+        expect((await getPost(asOwner, post.id)).firstComment).toMatchObject(sent ? { status: 'posted', reasonCode: null } : { status: 'failed', reasonCode: 'not_posted' });
+        expect(meta.comments).toHaveLength(1);
+        expect((await listNeedsReview(asOwner)).total).toBe(0);
+      });
+
+      it('of a worker that died during the call is unknown, not sent again', async () => {
+        const post = await published();
+        await db.query("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [A, `${A}:ig-first-comment:${post.id}`]);
+        await comment(post.id);
+        expect(meta.comments).toEqual([]);
+        expect((await row(post.id)).first_comment_status).toBe('unknown');
+      });
+
+      it.each([['refused', 'meta_rejected'], ['throttled', 'rate_limited'], ['token', 'token_invalid']] as const)('that Meta refuses (%s) changes neither the post nor the auto DM', async (answer, reason) => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await published({ auto_dm: { flow_id: id, code: value } });
+        meta.comment = answer;
+        await comment(post.id);
+        await comment(post.id);
+        expect(await getPost(asOwner, post.id)).toMatchObject({ status: 'published', autoDm: { linked: true }, firstComment: { status: 'failed', reasonCode: reason } });
+        expect(meta.comments).toHaveLength(1);
+        expect((await listNeedsReview(asOwner)).total).toBe(0);
+      });
+
+      it.each([
+        ['account_disconnected', "UPDATE instagram_accounts SET status='disconnected', access_token_enc=NULL WHERE id=$1"],
+        ['permission_missing', "UPDATE instagram_accounts SET scopes=ARRAY['instagram_business_basic','instagram_business_content_publish'] WHERE id=$1"],
+      ])('is not posted with %s', async (reason, sql) => {
+        const post = await published(), token = (await db.query('SELECT access_token_enc AS t FROM instagram_accounts WHERE id=$1', [ig1])).rows[0].t;
+        try {
+          await db.query(sql, [ig1]);
+          await comment(post.id);
+        } finally { await db.query('UPDATE instagram_accounts SET access_token_enc=$2 WHERE id=$1', [ig1, token]); }
+        expect(await row(post.id)).toMatchObject({ first_comment_status: 'failed', first_comment_reason: reason });
+        expect(meta.comments).toEqual([]);
+        expect(await sends(post.id)).toEqual([]);
+      });
+
+      it('is not posted once posting is off, by another workspace\'s job, or before the post is published', async () => {
+        const post = await published(), waiting = await picture({ first_comment: 'Early', mode: 'schedule', scheduled_at: inMs(30 * MINUTE) });
+        await comment(post.id, B);
+        await comment(waiting.id);
+        await comment('not-an-id');
+        expect((await row(post.id)).first_comment_status).toBe('waiting');
+        expect((await row(waiting.id)).first_comment_status).toBe('none');
+        vi.stubEnv('IG_PUBLISHING_ENABLED', '');
+        await comment(post.id);
+        expect(await row(post.id)).toMatchObject({ first_comment_status: 'failed', first_comment_reason: 'publishing_off' });
+        expect(meta.comments).toEqual([]);
+      });
+
+      it('has a result only the worker can write', async () => {
+        const post = await picture({ mode: 'draft', first_comment: 'Hi' });
+        for (const set of ["first_comment_status='posted'", "first_comment_id='1'", "first_comment_reason='x'"])
+          await expect(withTenant(asOwner, (tx) => tx.$executeRawUnsafe(`UPDATE instagram_scheduled_posts SET ${set} WHERE id='${post.id}'`))).rejects.toThrow(/permission denied/);
+        await expect(db.query("UPDATE instagram_scheduled_posts SET first_comment_status='waiting' WHERE id=$1", [post.id])).rejects.toThrow(/first_comment_status_check/);
+      });
+    });
+
+    it('lists a range of days: by the time a post was published, or is planned for', async () => {
+      const midnight = new Date(Date.now() + 3 * 24 * 60 * MINUTE); // stands for midnight in the workspace's zone
+      midnight.setUTCHours(18, 30, 0, 0);
+      const at = (ms: number) => new Date(midnight.getTime() + ms).toISOString();
+      const before = await picture({ mode: 'schedule', scheduled_at: at(-1) }), first = await picture({ mode: 'schedule', scheduled_at: at(0) });
+      const last = await picture({ mode: 'schedule', scheduled_at: at(24 * 60 * MINUTE - 1) });
+      await picture({ mode: 'draft' });
+      const range = (from: string, to: string) => postRange(from, to) as { from: Date; to: Date };
+      const ids = async (from: string, to: string) => (await listPosts(asAgent, { instagramAccountId: null, statuses: [], page: 0, range: range(from, to) })).posts.map((p) => p.id);
+      expect(await ids(at(0), at(24 * 60 * MINUTE))).toEqual([last.id, first.id]);
+      expect(await ids(at(-24 * 60 * MINUTE), at(0))).toEqual([before.id]);
+      // Published an hour after its planned time: it belongs to the day it went live.
+      const late = await picture();
+      await age(late.id, 'scheduled_at', 50 * MINUTE);
+      await step(late.id);
+      expect(await ids(inMs(-MINUTE), inMs(MINUTE))).toEqual([late.id]);
+      expect(await listPosts(asAgent, { instagramAccountId: null, statuses: [], page: 0, range: range(at(0), at(MINUTE)) })).toMatchObject({ pageSize: 100, total: 1 });
+      expect((await listPosts(asB, { instagramAccountId: null, statuses: [], page: 0, range: range(inMs(-MINUTE), at(MINUTE)) })).total).toBe(0);
     });
   });
 
