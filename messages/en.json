@@ -3202,6 +3202,35 @@
       "lostThisMonth": "Lost this month",
       "lostThisMonthTooltip": "Since the 1st of this month.",
       "title": "Pipeline stats"
+    },
+    "aiMoves": {
+      "title": "AI may move leads",
+      "help": "After a reply, the AI can move the customer's open lead along these steps. It can never mark a lead won or lost.",
+      "starts": "A move can start automations and flows that send messages.",
+      "limits": "At most 3 moves per lead in 24 hours. With more than one open lead that has a step, the AI moves none.",
+      "step": "Step {n}",
+      "from": "From stage",
+      "to": "To stage",
+      "when": "When",
+      "placeholder": "For example: asks for a price or a quote",
+      "add": "Add a step",
+      "remove": "Remove step",
+      "count": "{count} of {max} steps",
+      "fromLimit": "At most {max} steps from one stage",
+      "duplicate": "This step is already in the list",
+      "same": "Choose two different stages",
+      "whenMissing": "Write when the AI should do this",
+      "empty": "No steps yet. The AI does not move leads in this pipeline.",
+      "readOnly": "Only admins who may change the AI settings can change these steps.",
+      "loadFailed": "The steps for the AI could not be loaded.",
+      "retry": "Try again",
+      "saveFailed": "The steps for the AI could not be saved. Try again.",
+      "refused": "The steps for the AI were not accepted. A stage may have been removed. Close this window and open it again.",
+      "gone": "The AI can no longer move leads in this pipeline.",
+      "rateLimited": "Too many changes at once. Wait a minute and try again.",
+      "moved": "Moved from {from} to {to} by AI",
+      "movedUnknown": "Moved to another stage by AI",
+      "history": "Moved by AI"
     }
   },
   "Broadcasts": {
@@ -33910,7 +33939,12 @@
       "missing": "Field no longer available",
       "save": "Save",
       "saved": "Fields saved.",
-      "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there."
+      "choiceNote": "Choice fields show the value stored in {provider}, which can differ from the text people see there.",
+      "aiUse": "AI may use this when it answers customers",
+      "aiHelp": "The AI may tell the customer what a ticked field says. Email addresses and phone numbers are hidden from it. Nothing is ticked at first.",
+      "aiWhere": "Only in WhatsApp chats, and only when the CRM has exactly one record with the customer's phone number.",
+      "aiProvider": "What a ticked field says is sent to the AI provider. Summaries and suggested replies for your team use it too.",
+      "aiCount": "Used by the AI: {count}"
     },
     "backfill": {
       "title": "Send existing contacts to {provider}",
