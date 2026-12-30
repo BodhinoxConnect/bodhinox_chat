@@ -31,17 +31,18 @@ import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
-import { quietHoursToast } from './resume-toast';
+import { canGoOnNow } from './daily-limit-ui';
+import { numberLeftOut, quietHoursToast, resumeToast } from './resume-toast';
 import { createSmsResultSegment, SMS_SEGMENT_RESULTS, SmsCampaignError, type SmsSegmentResult } from './sms/sms-client';
 
 export type BroadcastAction =
-  | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'resume' | 'cancelRemaining' | 'retryFailed'
+  | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'goOnNow' | 'resume' | 'cancelRemaining' | 'retryFailed'
   | 'createSegment' | 'labels' | 'archive' | 'unarchive' | 'duplicate' | 'delete';
 
 /** Statuses whose recipients have results to split into a segment (matches lib/broadcasts/result-segment). */
 const STARTED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 
-type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'channel'>;
+type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'waiting_until' | 'channel'>;
 
 /** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c).
  *  `canEdit`: an agent or above, also one whose custom role may not send campaigns (as canSend when left out). */
@@ -53,8 +54,11 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if (b.status === 'draft') list.push('edit');
     if (b.status === 'scheduled') list.push(...(opts.inDetail ? [] : ['reschedule' as const]), 'sendNow', 'cancelSchedule');
     if (b.status === 'sending' && b.kind !== 'api') list.push('pause');
+    // The campaign page has it on its own card.
+    if (!opts.inDetail && canGoOnNow(b)) list.push('goOnNow');
     if (b.status === 'paused') list.push('resume');
-    if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
+    // An API campaign only while it waits for the next day.
+    if ((b.status === 'sending' || b.status === 'paused') && (b.kind !== 'api' || b.waiting_until)) list.push('cancelRemaining');
     // The campaign page has its own Retry failed card, which counts only what can be retried.
     if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
   }
@@ -83,7 +87,7 @@ export function primaryAction(b: ActionRow, canSend: boolean): BroadcastAction |
 }
 
 const ICONS: Record<BroadcastAction, typeof Eye> = {
-  open: Eye, edit: Pencil, reschedule: CalendarClock, sendNow: Send, cancelSchedule: X, pause: Pause, resume: Play,
+  open: Eye, edit: Pencil, reschedule: CalendarClock, sendNow: Send, cancelSchedule: X, pause: Pause, goOnNow: Play, resume: Play,
   cancelRemaining: Ban, retryFailed: RotateCcw, createSegment: UsersRound, labels: Tag, archive: Archive, unarchive: ArchiveRestore,
   duplicate: Copy, delete: Trash2,
 };
@@ -98,6 +102,8 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
   const td = useTranslations('Broadcasts.detail');
+  const tnum = useTranslations('Campaigns.numbers');
+  const tl = useTranslations('Campaigns.dailyLimit');
   const tSms = useTranslations('Campaigns.sms');
   const canEdit = useCan('send-messages');
   const canSend = useFeature('campaigns.send') && canEdit;
@@ -111,7 +117,8 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     action === 'open' ? (b.status === 'draft' ? t('open') : t('viewReport'))
       : action === 'edit' ? (b.status === 'draft' ? t('editAndSend') : t('edit'))
         : action === 'cancelRemaining' || action === 'createSegment' ? tc(action)
-          : t(action);
+          : action === 'goOnNow' ? tl(action)
+            : t(action);
 
   async function makeSegment(b: ActionRow, result: SegmentResult | SmsSegmentResult) {
     setBusy(b.id);
@@ -130,10 +137,12 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     }
   }
 
-  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started. An SMS may have to wait for its hours. */
+  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started, and whom a number that cannot send leaves out. An SMS may have to wait for its hours. */
   async function resume(b: ActionRow, scope: 'pending' | 'failed'): Promise<string | undefined> {
     const answer = await resumeCampaign(b.id, scope);
     if (b.channel === 'sms') return answer.resuming ? tSms('toastQueued') : td('toastResumeNothing');
+    const left = numberLeftOut(answer);
+    if (left) return `${td(...resumeToast(answer))} ${tnum(...left)}`;
     const held = quietHoursToast(answer);
     return held ? td(...held) : undefined;
   }
@@ -212,6 +221,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       case 'pause':
         void guarded(b, () => pauseCampaign(b.id), t('toastPaused'));
         return;
+      case 'goOnNow':
       case 'resume':
         void guarded(b, () => resume(b, 'pending'), t('toastResumed'));
         return;

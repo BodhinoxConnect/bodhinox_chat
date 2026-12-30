@@ -91,6 +91,13 @@ describe('event trigger filters', () => {
     expect(eventTriggerVars('payment_received')).not.toContain('event_order_number');
   });
 
+  it('offers only variables the event really carries', () => {
+    // The payloads: the order trigger of 20261205000000 and cart-followup-jobs.ts.
+    const order = ['order_id', 'source', 'status', 'from_status', 'total_minor', 'currency', 'conversation_id'].map((k) => `event_${k}`);
+    for (const trigger of ['order_created', 'order_paid', 'order_shipped', 'order_delivered'] as const) expect(order).toEqual(expect.arrayContaining([...eventTriggerVars(trigger)]));
+    expect(eventTriggerVars('cart_abandoned')).toEqual(['event_session_id', 'event_item_count']);
+  });
+
   it('has a filter list for every event trigger', () => {
     expect(Object.keys(EVENT_TRIGGER_FILTERS).sort()).toEqual([...EVENT_TRIGGER_TYPES].sort());
   });

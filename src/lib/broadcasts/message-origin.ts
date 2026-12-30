@@ -10,10 +10,14 @@ export interface BroadcastOrigin {
 }
 
 /** The interactive_payload a broadcast send stores on its message row. */
-export function broadcastMessagePayload(broadcastId: string, broadcastName?: string | null): Record<string, string> {
+export function broadcastMessagePayload(broadcastId: string, broadcastName?: string | null, quiet = false): Record<string, string | true> {
   const name = broadcastName?.trim();
-  return { broadcast_id: broadcastId, ...(name ? { broadcast_name: name.slice(0, 200) } : {}) };
+  return { broadcast_id: broadcastId, ...(name ? { broadcast_name: name.slice(0, 200) } : {}), ...(quiet ? { quiet: true as const } : {}) };
 }
+
+/** A campaign message that leaves its chat where it is in the list until the customer replies (backlog 71). */
+export const isQuietCampaignMessage = (payload: unknown): boolean =>
+  broadcastOrigin(payload) !== null && (payload as { quiet?: unknown }).quiet === true;
 
 /** The broadcast a stored message came from, or null for any other message. */
 export function broadcastOrigin(payload: unknown): BroadcastOrigin | null {

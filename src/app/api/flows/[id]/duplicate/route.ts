@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -9,15 +10,17 @@ import { apiNodeUsesSecrets } from '@/lib/flows/api-request';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
 import { isOwnScope } from '@/lib/channels/capabilities';
 import { FlowChannelError, flowChannelErrorResponse, ownScopeRefusal, ownScopeSwitchOn } from '@/lib/flows/channel-section';
-import type { FlowTriggerType } from '@/lib/flows/types';
+import { makesDiscountCodes, type FlowTriggerType } from '@/lib/flows/types';
 
 const t = getT('Api');
 const FLOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class SecretNeedsAdmin extends Error {}
+class DiscountCodeNeedsAdmin extends Error {}
 class WrongChannel extends Error {}
 class StepNotEnabled extends Error {}
 
@@ -75,6 +78,8 @@ export async function POST(
   if (!FLOW_ID.test(id)) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
 
   const { accountId, userId } = caller;
+  const shopRole = areaRole(caller, 'shop');
+  const shopAdmin = !!shopRole && hasMinRole(shopRole, 'admin');
   // Secret workspace values are admin-only (see PUT /api/flows/[id]): a
   // copy would hand a non-admin a new, editable step that sends the secret.
   const secrets = hasMinRole(caller.role, 'admin') ? null : await secretAttributeKeys(accountId);
@@ -91,6 +96,8 @@ export async function POST(
       if (secrets?.size && nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config as Record<string, unknown>, secrets))) {
         throw new SecretNeedsAdmin();
       }
+      // Backlog 341: only admins (with a custom role: of the shop) create coupons, so only they may copy a step that makes discount codes.
+      if (!shopAdmin && nodes.some((n) => makesDiscountCodes(n.config))) throw new DiscountCodeNeedsAdmin();
 
       if (nodes.some((n) => flowStepGatedOff(n.node_type))) throw new StepNotEnabled();
 
@@ -99,8 +106,9 @@ export async function POST(
       const channel = target ?? source;
       if (isOwnScope(channel) ? channel !== source || !ownScopeSwitchOn(channel) : isOwnScope(source)) throw new WrongChannel();
       if (channel === 'messenger' && await ownScopeRefusal(tx, accountId, channel)) throw new FlowChannelError('channel_disabled', channel);
+      const orderTriggers = { instagramOrders: instagramOrderFlowsEnabled() };
       // A copy on its own channel keeps every trigger exactly as stored.
-      const mapped = channel === flow.channel_scope || isOwnScope(channel) ? null : triggersForChannel(flow, channel);
+      const mapped = channel === flow.channel_scope || isOwnScope(channel) ? null : triggersForChannel(flow, channel, orderTriggers);
       const triggers = mapped ?? { trigger_type: flow.trigger_type, trigger_config: flow.trigger_config,
         extra_triggers: flow.extra_triggers, dropped: [] as FlowTriggerType[] };
 
@@ -133,12 +141,13 @@ export async function POST(
           })),
         });
       }
-      const issues: ValidationIssue[] = mapped && !isOwnScope(channel) ? copyIssues(channel, mapped, nodes) : [];
+      const issues: ValidationIssue[] = mapped && !isOwnScope(channel) ? copyIssues(channel, mapped, nodes, orderTriggers) : [];
       return { flow: copy, issues, dropped_triggers: triggers.dropped };
     });
     if (!result) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
+    if (err instanceof DiscountCodeNeedsAdmin) return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
     if (err instanceof FlowChannelError) return flowChannelErrorResponse(err)!;
     if (err instanceof SecretNeedsAdmin) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
     if (err instanceof WrongChannel) return NextResponse.json({ error: getT('Flows.channelSection')('channelInvalid') }, { status: 400 });

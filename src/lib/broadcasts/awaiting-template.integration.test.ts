@@ -246,6 +246,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
     await q("UPDATE message_templates SET status='APPROVED', header_media_url='https://example.invalid/fixed.png' WHERE id=$1", [t.id]);
     expect((await release(t.id)).released).toHaveLength(1);
     expect((await jobs(id))[0].payload).toEqual({ broadcastId: id, scope: 'pending', headerMediaUrl: sent });
+    expect(await q('SELECT header_media_url FROM broadcasts WHERE id=$1', [id]), 'kept for Resume').toEqual([{ header_media_url: sent }]);
   });
 
   it('refuses a campaign whose template came back with another header type, also with a chosen link', async () => {

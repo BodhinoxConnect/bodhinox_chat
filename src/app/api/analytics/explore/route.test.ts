@@ -14,6 +14,10 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => (h.limited ? { success: false, reset: Date.now() + 1000 } : { success: true }),
   rateLimitResponse: () => new Response(JSON.stringify({ error: 'slow down' }), { status: 429 }),
 }));
+// The check of the filter itself: usable-channels.integration.test.ts.
+vi.mock('@/lib/analytics/usable-channels', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/usable-channels')>()), assertReportChannels: async () => {},
+}));
 vi.mock('@/lib/analytics/queries', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/queries')>()),
   runAnalytics: async (context: unknown, operation: (tx: unknown, tz: string) => Promise<unknown>) => {

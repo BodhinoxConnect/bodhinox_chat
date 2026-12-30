@@ -97,18 +97,34 @@ export function parseWorkingHours(value: unknown): WorkingHours | null {
 
 interface LocalTime { date: string; weekdayIndex: number; minute: number }
 
+const localFormat = (timeZone: string) => new Intl.DateTimeFormat('en-US', {
+  timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+});
+
 /** Wall-clock date (YYYY-MM-DD), weekday (0 = Sunday) and minute of day in a zone. */
-function localTime(date: Date, timeZone: string): LocalTime {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    }).formatToParts(date).map((p) => [p.type, p.value]),
-  );
+function localTime(date: Date, timeZone: string, format = localFormat(timeZone)): LocalTime {
+  const parts = Object.fromEntries(format.formatToParts(date).map((p) => [p.type, p.value]));
   const y = Number(parts.year), m = Number(parts.month), d = Number(parts.day);
   return {
     date: `${parts.year}-${parts.month}-${parts.day}`,
     weekdayIndex: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
     minute: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+/**
+ * localTime for many instants: the wall clock is worked out once per quarter of an hour and the minutes are added, because
+ * formatting a date is slow and every zone's offset and clock change falls on a quarter hour. Share one between schedules.
+ */
+export function localClock(): (date: Date, timeZone: string) => LocalTime {
+  const zones = new Map<string, { format: Intl.DateTimeFormat; quarters: Map<number, LocalTime> }>();
+  return (date, timeZone) => {
+    let zone = zones.get(timeZone);
+    if (!zone) zones.set(timeZone, zone = { format: localFormat(timeZone), quarters: new Map() });
+    const minute = Math.floor(date.getTime() / 60_000), quarter = Math.floor(minute / 15);
+    let start = zone.quarters.get(quarter);
+    if (!start) zone.quarters.set(quarter, start = localTime(new Date(quarter * 900_000), timeZone, zone.format));
+    return { ...start, minute: start.minute + minute - quarter * 15 };
   };
 }
 
@@ -137,14 +153,32 @@ export function isHoliday(holidays: readonly Holiday[] | undefined, localDate: s
  * time zone falls back to India time.
  */
 export function isWithinWorkingHours(settings: HoursSchedule, date: Date = new Date()): boolean {
+  return workingHoursTest(settings, localTime)(date);
+}
+
+/** isWithinWorkingHours for many instants of one schedule (reports): the week is read once, and the wall clock through `clock`. */
+export function workingHoursTest(settings: HoursSchedule, clock: (date: Date, timeZone: string) => LocalTime = localClock()): (date: Date) => boolean {
   const hours = parseWorkingHours(settings.working_hours) ?? {};
   const configured = hasSchedule(hours);
-  if (!configured && !settings.holidays?.length) return true;
-  const now = localTime(date, zoneOf(settings));
-  if (isHoliday(settings.holidays, now.date)) return false;
-  if (!configured) return true;
-  return (hours[SUNDAY_FIRST[now.weekdayIndex]] ?? [])
-    .some((r) => minutes(r.start) <= now.minute && now.minute < minutes(r.end));
+  if (!configured && !settings.holidays?.length) return () => true;
+  const zone = zoneOf(settings);
+  return (date) => {
+    const now = clock(date, zone);
+    if (isHoliday(settings.holidays, now.date)) return false;
+    if (!configured) return true;
+    return (hours[SUNDAY_FIRST[now.weekdayIndex]] ?? [])
+      .some((r) => minutes(r.start) <= now.minute && now.minute < minutes(r.end));
+  };
+}
+
+/** Whether a week has any opening time; without one a chat counts as always open. */
+export const hasOpeningTimes = (week: unknown): boolean => hasSchedule(parseWorkingHours(week) ?? {});
+
+/** The longest slot, in minutes, in which none of these weeks opens or closes: 15, or 5, 3 or 1 with odd times. */
+export function hoursSlotMinutes(weeks: readonly unknown[]): number {
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  return weeks.flatMap((week) => Object.values(parseWorkingHours(week) ?? {}).flat())
+    .reduce((slot, r) => gcd(gcd(slot, minutes(r.start)), minutes(r.end)), 15);
 }
 
 /**

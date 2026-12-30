@@ -61,9 +61,9 @@ describe('what a Messenger flow can use', () => {
   });
 
   it('leaves out the actions publishing refuses, and nothing on the other channels', () => {
-    const types = (messenger: boolean) => actionPickerGroups(false, true, true, messenger).flatMap((g) => g.types);
+    const types = (messenger: boolean) => actionPickerGroups(false, true, true, true, messenger).flatMap((g) => g.types);
     expect(types(true).filter((type) => MESSENGER_REFUSED_ACTIONS.has(type))).toEqual([]);
-    expect(types(false)).toContain('log_conversion');
+    expect(types(false)).toEqual(expect.arrayContaining(['log_conversion', 'create_discount_code']));
     expect(types(true).length).toBeLessThan(FLOW_ACTION_TYPES.length);
   });
 });

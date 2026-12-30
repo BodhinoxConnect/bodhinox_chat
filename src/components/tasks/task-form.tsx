@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
 import { Textarea } from '@/components/ui/textarea';
+import { useAreaAccess } from '@/hooks/use-area';
 import { localParts, minutesOf } from '@/lib/appointments/time';
 import type { TaskKind, TaskStatus } from '@/lib/appointments/types';
 import { dueDay } from './grouping';
@@ -61,6 +62,9 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
 }) {
   const t = useTranslations('Tasks');
   const ui = useTranslations('UiKit');
+  // A closing reminder is named after its deal: without the area Deals its title is a neutral one and stays as it is.
+  const access = useAreaAccess();
+  const titleFixed = task?.kind === 'deal_closing' && !access.isOpen('/pipelines');
   const reminder = task?.remind_at ? localParts(new Date(task.remind_at), timeZone) : null;
   const initialDue = task?.due_at ? dueDay(task.due_at, timeZone) : '';
   const [title, setTitle] = useState(task?.title ?? '');
@@ -80,7 +84,7 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
     const remindChanged = remindDay !== (reminder?.date ?? '') || (!!remindDay && remindTime !== reminder?.hhmm);
     const body = {
       ...(task ? {} : link),
-      title: title.trim(),
+      ...(!titleFixed && title.trim() !== task?.title ? { title: title.trim() } : {}),
       note: note.trim() || null,
       assigned_to: assignee || null,
       ...(due !== initialDue ? { due_at: dueAtFromDay(due) } : {}),
@@ -103,7 +107,9 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="task-title">{t('form.title')}</Label>
-            <Input id="task-title" autoFocus required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input id="task-title" autoFocus required maxLength={200} readOnly={titleFixed} aria-describedby={titleFixed ? 'task-title-hint' : undefined}
+              value={title} onChange={(e) => setTitle(e.target.value)} />
+            {titleFixed && <p id="task-title-hint" className="text-xs text-muted-foreground">{t('form.titleFromDeal')}</p>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="task-note">{t('form.note')}</Label>

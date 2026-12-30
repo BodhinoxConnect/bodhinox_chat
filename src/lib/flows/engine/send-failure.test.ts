@@ -83,6 +83,7 @@ import { BotRepliesPausedError, ConsentSuppressedError } from '@/lib/whatsapp/bo
 import { FormSendError } from '@/lib/whatsapp/forms/send';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
+import { TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { advanceFromNodeKey, claimReplyTransition } from '../engine';
 import type { FlowNodeRow, FlowRunRow } from '../types';
@@ -169,6 +170,7 @@ describe('sendFailureCode', () => {
     ['meta_error', meta(403)],
     ['send_refused', meta(400, -1)],
     ['no_number', new NoNumberError('none')],
+    ['template_refused', new TemplateSendRefusedError('Private detail')],
     ['channel_not_supported', new ChannelUnavailableError('list')],
     ['instagram_input', new InstagramGraphInputError('Private detail')],
     ['window_closed', new InstagramError('instagram_window_closed')],

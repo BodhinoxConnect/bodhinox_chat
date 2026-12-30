@@ -36,7 +36,8 @@ import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
-import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { cartGoesToStoreSql } from '@/lib/commerce/cart-to-store';
+import { isManagedInStore } from '@/lib/commerce/store-order';
 import { formatMoney } from '@/lib/format/money';
 import { checkInstagramButtonTemplate, checkInstagramText, loadInstagramTarget, sendInstagramButtonTemplate, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { paymentCard, paymentCardPayload } from './payment-card';
@@ -64,6 +65,19 @@ export const TERMINAL_STATUSES: ReadonlySet<PaymentLinkStatus> = new Set(['paid'
 export const PAYMENT_EVENT_JOB = 'payments.razorpay_event';
 /** Job that applies one verified PayU webhook delivery (v1.5-h, payu-events.ts). */
 export const PAYU_EVENT_JOB = 'payments.payu_event';
+/** Job that looks, some minutes after a failed payment attempt, whether its link is still unpaid (backlog 348, payment-failed.ts). */
+export const FAILED_PAYMENT_JOB = 'payments.failed_check';
+/** The customer's time to try again before a "payment failed" message. */
+const FAILED_PAYMENT_DELAY_MINUTES = 10;
+
+/** Queues that check in the transaction that claims the verified delivery; once per receipt, and once per numbered re-check of it. */
+export async function queueFailedPaymentCheckTx(tx: Pick<TenantTransaction, '$executeRaw'>, accountId: string, receiptId: string, recheck = 0): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES(${FAILED_PAYMENT_JOB},${accountId}::uuid,${JSON.stringify(recheck ? { receiptId, recheck } : { receiptId })}::jsonb,
+      ${recheck ? `payment-failed:${receiptId}:${recheck}` : `payment-failed:${receiptId}`},
+      now() + make_interval(mins => ${FAILED_PAYMENT_DELAY_MINUTES}::int))
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+}
 
 /** A creating row older than this is treated as an unknown outcome (the provider call times out at 15 s). */
 export const STALE_CREATING_MS = 2 * 60_000;
@@ -101,6 +115,7 @@ export type PaymentLinkErrorCode =
   | 'link_exists'
   | 'cash_on_delivery'
   | 'external_readonly'
+  | 'shopify_cart'
   | 'workspace_manual_blocked'
   | 'demo_workspace';
 
@@ -129,6 +144,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   link_exists: 409,
   cash_on_delivery: 409,
   external_readonly: 409,
+  shopify_cart: 409,
   workspace_manual_blocked: 403,
   demo_workspace: 403,
 };
@@ -407,7 +423,7 @@ export async function paymentLinkStatusCounts(tx: TenantTransaction, accountId: 
 }
 
 /** The credentials of the link's own provider; not_connected when it has none (or PayU is switched off). */
-async function secretsOrThrow(accountId: string, provider: string): Promise<LinkSecrets> {
+export async function secretsOrThrow(accountId: string, provider: string): Promise<LinkSecrets> {
   try {
     if (!isLinkProviderName(provider)) throw new PaymentProviderError('not_connected');
     return await loadLinkSecrets(accountId, provider);
@@ -425,7 +441,7 @@ export async function razorpayConnected(accountId: string): Promise<boolean> {
   return (await connectedLinkProviders(accountId)).length > 0;
 }
 
-function providerError(error: unknown): PaymentLinkError {
+export function providerError(error: unknown): PaymentLinkError {
   const failure = providerFailure(error);
   if (failure) {
     if (failure.reason === 'auth') return new PaymentLinkError('provider_auth');
@@ -455,11 +471,13 @@ async function resolveTargets(tx: TenantTransaction, input: CreateLinkInput): Pr
     contactId ??= appointments[0].contact_id;
   }
   if (orderId) {
-    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string }[]>`
-      SELECT contact_id,conversation_id,source FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
+    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string; finished_at: Date | null; paid_at: Date | null; to_store: boolean }[]>`
+      SELECT o.contact_id,o.conversation_id,o.source,o.finished_at,o.paid_at,${cartGoesToStoreSql()} AS to_store
+      FROM orders o WHERE o.account_id=${input.accountId}::uuid AND o.id=${orderId}::uuid`;
     if (!orders[0]) throw new PaymentLinkError('target_not_found');
-    // A connected store's order is paid in that store.
-    if (isStoreOrderSource(orders[0].source)) throw new PaymentLinkError('external_readonly');
+    // A connected store's order is paid in that store, and so is a cart finished there.
+    if (isManagedInStore(orders[0])) throw new PaymentLinkError('external_readonly');
+    if (orders[0].to_store) throw new PaymentLinkError('shopify_cart');
     // Never bind one customer's link to another customer's order.
     if (contactId && orders[0].contact_id && orders[0].contact_id !== contactId) throw new PaymentLinkError('target_not_found');
     conversationId ??= orders[0].conversation_id;
@@ -489,10 +507,13 @@ export const LIVE_LINK_STATUSES = ['creating', 'created', 'unknown', 'partially_
 async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target: { orderId: string | null; appointmentId: string | null },
   referenceId: string, amount: { minor: number; currency: string }): Promise<void> {
   if (target.orderId) {
-    const [order] = await tx.$queryRaw<{ cod: boolean; status: string; priced_at: Date | null; due_minor: bigint }[]>`
-      SELECT (payment_method='cod' AND paid_at IS NULL) AS cod, status, priced_at,
-        COALESCE(total_minor, subtotal_minor) - amount_paid_minor AS due_minor FROM orders
-      WHERE account_id=${accountId}::uuid AND id=${target.orderId}::uuid FOR UPDATE`;
+    const [order] = await tx.$queryRaw<{ cod: boolean; status: string; priced_at: Date | null; due_minor: bigint; source: string; finished_at: Date | null; paid_at: Date | null; to_store: boolean }[]>`
+      SELECT (o.payment_method='cod' AND o.paid_at IS NULL) AS cod, o.status, o.priced_at,
+        COALESCE(o.total_minor, o.subtotal_minor) - o.amount_paid_minor AS due_minor, o.source, o.finished_at, o.paid_at, ${cartGoesToStoreSql()} AS to_store
+      FROM orders o WHERE o.account_id=${accountId}::uuid AND o.id=${target.orderId}::uuid FOR UPDATE`;
+    // Again under the lock (resolveTargets read it without): the cart may have been finished in the store, or given its Shopify link, meanwhile.
+    if (order && isManagedInStore(order)) throw new PaymentLinkError('external_readonly');
+    if (order?.to_store) throw new PaymentLinkError('shopify_cart');
     // A cash-on-delivery order is paid to the courier or recorded as cash: an online link could collect twice.
     // The one exception (ie-f) is the link of the worker's own pay-now offer, for exactly its amount, while no courier was booked.
     if (order?.cod) {

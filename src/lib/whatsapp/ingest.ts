@@ -13,6 +13,7 @@ import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferral
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
+import { latePriceRefusal } from "@/lib/broadcasts/price-refusals";
 import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
 import { sendFallbackEnabled } from "@/lib/fallback/flag";
@@ -21,6 +22,8 @@ import { whatsappExtrasEnabled } from "@/lib/inbox/whatsapp-extras";
 import { inboxRulesEnabled } from "@/lib/inbox/resolve-flags";
 import { isContactCards } from "@/lib/whatsapp/contact-cards";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
+import { inboxReportsEnabled } from "@/lib/analytics/inbox-reports-config";
+import { Prisma } from "@prisma/client";
 
 export interface IngestInboundInput {
   accountId: string; userId: string; contactId: string; conversationId: string;
@@ -298,7 +301,8 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
     // (delivered, or read when that arrived first); a later status never overwrites it.
     const pricing = status === "delivered" || status === "read" ? statusPricing(event.pricing) : null;
     if (pricing) {
-      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}
+      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}${
+          pricing.subtype && inboxReportsEnabled() ? Prisma.sql`,pricing_subtype=${pricing.subtype}` : Prisma.empty}
         WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND pricing_category IS NULL`;
     }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${status},
@@ -310,24 +314,28 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         (${status}<>'failed' AND array_position(ARRAY['sending','sent','delivered','read'],${status})
           > array_position(ARRAY['sending','sent','delivered','read'],status)))
       RETURNING id,conversation_id`;
+    // Backlog 95: Meta's answer about a maximum price, for this person or for everyone; null with its switch off.
+    const price = status === "failed" ? await latePriceRefusal(tx, accountId, event.id, failure?.code) : null;
     const recipients = await tx.$queryRaw<{ id: string }[]>`UPDATE broadcast_recipients SET status=${status},
       sent_at=CASE WHEN ${status}='sent' THEN ${when} ELSE sent_at END,
       delivered_at=CASE WHEN ${status}='delivered' THEN ${when} ELSE delivered_at END,
       read_at=CASE WHEN ${status}='read' THEN ${when} ELSE read_at END,
-      error_message=CASE WHEN ${status}='failed' THEN ${failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END,
-      error_code=CASE WHEN ${status}='failed' THEN ${Number.isSafeInteger(failure?.code) ? failure!.code : null}::int ELSE error_code END
+      error_message=CASE WHEN ${status}='failed' THEN ${price ? price.message : failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null} ELSE error_message END,
+      error_code=CASE WHEN ${status}='failed' THEN ${price ? price.code : Number.isSafeInteger(failure?.code) ? failure!.code : null}::int ELSE error_code END
       WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id} AND
         ((${status}='failed' AND status IN ('pending','sent')) OR
         (${status}<>'failed' AND array_position(ARRAY['pending','sent','delivered','read','replied'],${status})
           > array_position(ARRAY['pending','sent','delivered','read','replied'],status)))
       RETURNING id::text AS id`;
-    // Meta accepted a campaign message and then refused it for the spam limit or a payment problem: the
+    // Meta accepted a campaign message and then refused it for the spam limit, a payment problem or its price: the
     // campaigns it affects pause in this transaction, so the rest of their audience is not burnt.
-    const halt = status === "failed" ? haltReasonForCode(failure?.code) : null;
+    // The price answer only when it changed the person now: a repeated status never pauses a resumed campaign again.
+    const halt = status !== "failed" ? null : price?.pause && recipients.length ? "max_price" : haltReasonForCode(failure?.code);
     if (halt) {
-      const owners = await tx.$queryRaw<{ broadcast_id: string }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id
+      const owners = await tx.$queryRaw<{ broadcast_id: string; number: string | null }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id, whatsapp_config_id::text AS number
         FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id}`;
-      for (const { broadcast_id } of owners) await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt });
+      for (const { broadcast_id, number } of owners)
+        await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt, whatsappConfigId: number, late: true });
     }
     for (const row of updated) {
       const payload: StatusActionsPayload = { kind: "status", messageId: row.id, accountId,

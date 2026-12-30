@@ -14,7 +14,7 @@
 // suggestion (category only) is stored and shown instead.
 
 import { withTenant } from '@/lib/db/tenant';
-import type { AccountRole } from '@/lib/auth/roles';
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { loadAgentProfileTx, type AgentProfile } from '../agent-profile';
 import { autoTranslateEnabled } from '../auto-translate-flag';
 import { isAiFeatureAvailable, readAiSettings, TRANSLATION_LANGUAGE_NAMES } from '../settings';
@@ -34,10 +34,9 @@ import {
 } from './prompts';
 import { insertSuggestions } from './suggestions';
 
-export interface AssistMember {
+export interface AssistMember extends RoleHolder {
   accountId: string;
   userId: string;
-  role: AccountRole;
 }
 
 export type AssistFailureReason = AiFallbackReason | 'not_found' | 'no_messages';
@@ -89,7 +88,8 @@ export async function summarizeConversation(member: AssistMember, conversationId
   if (!availability.ok) return fail(availability.reason);
   const promptVersion = language ? SUMMARY_LANGUAGE_PROMPT_VERSION : SUMMARY_PROMPT_VERSION;
 
-  const context = await loadContext(['contactBasics', 'openDeal', 'crmRecord', 'orderStatus', 'appointmentStatus'], request);
+  const context = await loadContext(
+    ['contactBasics', ...(areaRole(member, 'deals') ? ['openDeal' as const] : []), 'crmRecord', 'orderStatus', 'appointmentStatus'], request);
   const result = await runAiTask<SummaryOutput>({
     accountId: member.accountId, userId: member.userId, role: member.role, feature: 'summary',
     promptVersion, system: SUMMARY_SYSTEM(language), schema: summarySchema, audience: 'staff',

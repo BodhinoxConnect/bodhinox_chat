@@ -147,6 +147,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect(await sql("SELECT 1 FROM domain_events WHERE account_id=$1 AND type='deal.stage_changed' AND data::text LIKE $2", [t.a.accountId, `%${d}%`])).toHaveLength(1)
       const seen = (await contactOverview(t.a.users.viewer.context, c.contactId))?.timeline.find((e) => e.kind === 'deal_stage_moved')
       expect(seen).toMatchObject({ actor_id: null, detail: { by: 'ai', from_stage: 'New', to_stage: 'Qualified' } })
+      // Not for a member whose custom role leaves the deals out.
+      expect((await contactOverview(t.a.users.viewer.context, c.contactId, false))?.timeline.some((e) => e.kind === 'deal_stage_moved')).toBe(false)
       expect((await getDeal(t.a.users.viewer.context, d)).ai_moves).toEqual([{ from: 'New', to: 'Qualified', at: expect.any(String) }])
       // The job again, and the step again with the same message: nothing more.
       await run(job).catch(() => undefined)

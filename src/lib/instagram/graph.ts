@@ -267,6 +267,8 @@ export interface InstagramProfile {
   username: string | null;
   /** The customer's profile photo (profile_pic): an expiring Instagram CDN link. Only with `photo: true`, and only when it is one. */
   photoUrl?: string;
+  /** Meta refused a requested field, so this was read without the photo: it does not say whether there is one. */
+  photoRefused?: true;
   /** Present only when asked for with `facts: true`. */
   facts?: InstagramProfileFacts;
 }
@@ -312,13 +314,16 @@ export async function getProfile(igsid: string, token: string, options: { facts?
   const read = (photo: boolean) => call<Record<string, unknown>>('GET', graph(assertId(igsid), {
     fields: ['name', 'username', ...(photo ? ['profile_pic'] : []), ...(options.facts ? PROFILE_FACT_FIELDS : [])].join(','),
   }), token);
+  let photoRefused = false;
   const row = await read(!!options.photo).catch((error: unknown) => {
-    if (options.photo && isFieldRefusal(error)) return read(false);
-    throw error;
+    if (!options.photo || !isFieldRefusal(error)) throw error;
+    photoRefused = true;
+    return read(false);
   });
   const profile: InstagramProfile = { name: str(row.name, 500), username: str(row.username, 64) };
   const photo = options.photo ? instagramPhotoUrl(row.profile_pic) : null;
   if (photo) profile.photoUrl = photo;
+  if (photoRefused) profile.photoRefused = true;
   if (options.facts) profile.facts = {
     followsBusiness: bool(row.is_user_follow_business),
     businessFollows: bool(row.is_business_follow_user),
