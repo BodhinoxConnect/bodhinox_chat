@@ -118,6 +118,11 @@ async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, cont
     FROM expired e WHERE l.account_id=${accountId}::uuid AND l.id=e.log_id`;
 }
 
+/** Ends what runs for the contact on one channel, as a STOP there does. */
+export function endChannelRunsTx(tx: TenantTransaction, accountId: string, contactId: string, channel: ConsentChannel): Promise<void> {
+  return channel === 'instagram' ? endInstagramRunsTx(tx, accountId, contactId) : endFlowRunsTx(tx, accountId, contactId, channel);
+}
+
 /**
  * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide), Instagram and
  * Messenger consent together, in one worker transaction, also while Messenger is not in use, so that it holds once it is. Opting

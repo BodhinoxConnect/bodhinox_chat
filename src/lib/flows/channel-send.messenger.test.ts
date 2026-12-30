@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mock = vi.hoisted(() => ({ file: null as null | { content_type: string; byte_size: bigint }, last: new Date(), row: {} as Record<string, unknown>,
-  intents: [] as string[], sent: [] as { content: unknown; tag: boolean }[], refusal: null as string | null }));
+  intents: [] as string[], sent: [] as { content: unknown; tag: boolean }[], refusal: null as string | null,
+  /** What changed while Meta took the first message. */ later: {} as { refusal?: string; stop?: string } }));
 
 vi.mock('./admin-client', () => ({ databaseAdmin: () => {
   const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { channel: 'messenger' }, error: null }) };
@@ -20,8 +21,8 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, work: (tx: u
   },
 }) }));
 vi.mock('@/lib/instagram/connection', () => ({ readToken: () => 'token', asWorker: async (accountId: string, work: (tx: unknown) => unknown) => (await import('@/lib/db/tenant')).withTenant({ accountId, role: 'owner' }, work as never) }));
-vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: async () => undefined, automatedSendStopReason: async () => null }));
-vi.mock('@/lib/messenger/automation', () => ({ messengerAutomationRefusal: async () => mock.refusal }));
+vi.mock('@/lib/whatsapp/bot-pause', () => ({ assertBotRepliesEnabled: async () => undefined, automatedSendStopReason: async () => (mock.sent.length ? mock.later.stop : null) ?? null }));
+vi.mock('@/lib/messenger/automation', () => ({ messengerAutomationRefusal: async () => (mock.sent.length ? mock.later.refusal : null) ?? mock.refusal }));
 vi.mock('@/lib/storage/server', () => ({ ownMediaObject: (url: string) => (url.startsWith('/api/media/object') ? { bucket: 'flow-media', key: 'k' } : null), providerMediaUrl: async () => 'https://files.test/signed' }));
 vi.mock('@/lib/jobs/dispatch', async (original) => ({ ...(await original<object>()), dispatchOnce: async (_a: string, key: string, action: () => Promise<unknown>) => { mock.intents.push(key); return action(); } }));
 vi.mock('@/lib/messenger/graph', () => ({ sendMessage: async (_p: string, _t: string, _to: string, content: unknown, options: { humanAgentTag: boolean }) => {
@@ -49,7 +50,7 @@ const refused = async (what: FlowSend) => {
 beforeEach(() => {
   vi.stubEnv('MESSENGER_ENABLED', 'true');
   vi.stubEnv('MESSENGER_HUMAN_AGENT_ENABLED', 'true');
-  Object.assign(mock, { file: null, last: new Date(Date.now() - 1000), row: {}, intents: [], sent: [], refusal: null });
+  Object.assign(mock, { file: null, last: new Date(Date.now() - 1000), row: {}, intents: [], sent: [], refusal: null, later: {} });
 });
 
 describe('flow sends on Messenger', () => {
@@ -75,6 +76,13 @@ describe('flow sends on Messenger', () => {
       expect(mock.sent.map((s) => s.content)).toEqual([{ type, url: 'https://files.test/signed' }, { text: 'Look' }]);
       expect(mock.intents).toEqual(['flow:1', 'flow:1:caption']);
     });
+
+  it.each([{ stop: 'bot_paused' }, { refusal: 'contact_opted_out' }, { refusal: 'channel_off' }])('the caption stays unsent when this came while Meta fetched the file: %o', async (later) => {
+    mock.file = { content_type: 'image/png', byte_size: BigInt(1) };
+    mock.later = later;
+    expect(await send(media('image', undefined, 'Look'))).toMatchObject({ provider_message_id: 'mid' });
+    expect([mock.intents, mock.sent.length]).toEqual([['flow:1'], 1]);
+  });
 
   it.each<[string, FlowSend, string]>([
     ['a text of 2,000', { kind: 'text', args: { ...base, text: 'x'.repeat(2000) } }, 'text_too_long'],

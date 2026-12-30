@@ -2,7 +2,8 @@
 // wait, and just before every send. Server only.
 import { planIncludes } from '@/lib/billing/feature-gate';
 import { messengerAutomationAllowed } from '@/lib/contacts/channel-consent';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { messengerAutomationEnabled } from './config';
 import { messengerWindow } from './window';
 
@@ -16,6 +17,13 @@ export type MessengerAutomationRefusal = 'channel_off' | 'contact_opted_out';
 export async function messengerAutomationRefusal(accountId: string, contactId: string): Promise<MessengerAutomationRefusal | null> {
   if (!messengerAutomationEnabled() || !(await planIncludes(accountId, 'messenger'))) return 'channel_off';
   return (await messengerAutomationAllowed(accountId, contactId)) ? null : 'contact_opted_out';
+}
+
+/** The same for a flow run that goes on: the chat's contact decides, because the person can be linked to another contact after the run failed. */
+export async function messengerRunRefusal(run: { account_id: string; contact_id: string | null; conversation_id: string | null }): Promise<MessengerAutomationRefusal | null> {
+  const [chat] = run.contact_id && run.conversation_id ? await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<{ contact_id: string }[]>`
+    SELECT contact_id::text AS contact_id FROM conversations WHERE account_id=${run.account_id}::uuid AND id=${run.conversation_id}::uuid`, getWorkerPrisma()) : [];
+  return chat ? messengerAutomationRefusal(run.account_id, chat.contact_id) : 'channel_off';
 }
 
 /** Whether something automatic may be sent in this chat now: 24 hours from the person's own last message, never longer. */

@@ -28,7 +28,7 @@ function fakeDb() {
 }
 vi.mock('@/lib/flows/admin-client', () => ({ databaseAdmin: () => fakeDb() }));
 vi.mock('@/lib/automations/admin-client', () => ({ databaseAdmin: () => fakeDb() }));
-vi.mock('@/lib/whatsapp/bot-pause', () => ({ botRepliesPaused: async () => false }));
+vi.mock('@/lib/whatsapp/bot-pause', () => ({ botRepliesPaused: async () => false, assertBotRepliesEnabled: async () => undefined }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
   fn({ $queryRaw: async () => [{ channel: h.channel }], $executeRaw: async () => 0 }) }));
 

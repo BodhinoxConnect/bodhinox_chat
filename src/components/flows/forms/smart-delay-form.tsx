@@ -86,11 +86,12 @@ export function contactZonePatch(cfg: Record<string, unknown>, on: boolean, time
   return { contact_timezone: on ? true : undefined, ...(wall ? { date: on ? wall : fromLocalInput(wall, timeZone) ?? wall } : {}) };
 }
 
-export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, whatsapp = false }: {
+export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, messenger = false, whatsapp = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   instagram: boolean;
+  messenger?: boolean;
   /** A WhatsApp flow: a send after a long wait needs an approved template. */
   whatsapp?: boolean;
 }) {
@@ -233,8 +234,8 @@ export function SmartDelayForm({ node, allNodes, onUpdateConfig, instagram, what
         <ContactTimeZoneField node={node} onChange={(on) => onUpdateConfig(contactZonePatch(cfg, on, dateZone))} />
       )}
 
-      {instagram && mayOutlastWindow(cfg) && (
-        <p role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">{t("instagramWarning")}</p>
+      {(instagram || messenger) && mayOutlastWindow(cfg) && (
+        <p role="note" className="rounded-xl bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">{t(messenger ? "messengerWarning" : "instagramWarning")}</p>
       )}
       {whatsapp && mayOutlastWindow(cfg) && (
         <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">{t("whatsappWarning")}</p>

@@ -45,6 +45,16 @@ describe('the AI banner follows the conversation channel switch', () => {
   });
 });
 
+describe('a Messenger thread (v2.3-g)', () => {
+  it('follows its own switch, and shows nothing when the server did not send it', () => {
+    expect(autoReplyOnFor(aiAccountStatus(config({ auto_reply_enabled: true, instagram_auto_reply_enabled: true })), 'messenger')).toBe(false);
+    const on = aiAccountStatus(config({ messenger_auto_reply_enabled: true }));
+    expect(autoReplyOnFor(on, 'messenger')).toBe(true);
+    expect(autoReplyOnFor(on, 'whatsapp')).toBe(false);
+    expect(autoReplyOnFor(aiAccountStatus(config({ messenger_auto_reply_enabled: true, is_active: false })), 'messenger')).toBe(false);
+  });
+});
+
 describe("Khaga's state on a thread", () => {
   it('is paused whenever ai_autoreply_disabled is set (take over, handoff, or a reply from the Instagram app)', () => {
     expect(khagaMood(true, null)).toBe('paused');

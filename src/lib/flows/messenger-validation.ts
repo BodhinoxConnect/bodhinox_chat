@@ -4,6 +4,7 @@
 import { getT } from "@/lib/i18n/translate";
 import { messengerConfigProblem, messengerLongText, type NodeAvailability } from "@/lib/channels/capabilities";
 import { MESSENGER_LIMITS } from "@/lib/messenger/limits";
+import { resolveFallbackMessage } from "./fallback";
 import { configCards } from "./instagram-validation";
 import type { FlowNodeType } from "./types";
 
@@ -13,8 +14,8 @@ interface Node { node_key: string; node_type: string; config: Record<string, unk
 
 export interface MessengerIssue {
   severity: "error";
-  scope: "node";
-  node_key: string;
+  scope: "flow" | "node";
+  node_key?: string;
   field: string;
   message: string;
 }
@@ -34,9 +35,12 @@ export function messengerStepIssue(node: Node, availability: NodeAvailability): 
   return null;
 }
 
-/** Limits of a supported step that hold on Messenger only. */
-export function messengerIssues(nodes: readonly Node[]): MessengerIssue[] {
+/** Limits of a supported step, and of the message for an unexpected answer, that hold on Messenger only. */
+export function messengerIssues(flow: { fallback_policy?: unknown }, nodes: readonly Node[]): MessengerIssue[] {
   const issues: MessengerIssue[] = [];
+  const fallback = resolveFallbackMessage((flow.fallback_policy as { fallback_message?: unknown } | null | undefined)?.fallback_message);
+  if (fallback?.media_type && messengerConfigProblem("send_media", { ...fallback }))
+    issues.push({ severity: "error", scope: "flow", field: "fallback_policy.fallback_message", message: t("issueMediaType") });
   for (const node of nodes) {
     const cfg = node.config ?? {};
     if (node.node_type === "send_buttons") {
