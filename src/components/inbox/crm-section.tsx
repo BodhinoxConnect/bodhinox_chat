@@ -178,8 +178,9 @@ export default function CrmSection({ contactId, refreshToken, proposals, isAdmin
     for (const { provider } of proposals?.items ?? []) if (!shown.some((entry) => entry.provider === provider)) shown.push({ provider });
   if (!shown.length) return null;
   const urlOf = (record?: CrmPanelRecord) => (record?.url && safeHttpUrl(record.url)?.startsWith('https://') ? record.url : null);
+  // One customer can have several chats: what was said or opened in one does not stay in the next.
   const list = (provider: CrmProvider, record?: CrmPanelRecord) => proposals && (
-    <CrmProposalList provider={provider} proposals={proposals} isAdmin={isAdmin} recordUrl={urlOf(record)} />
+    <CrmProposalList key={proposals.chat} provider={provider} proposals={proposals} isAdmin={isAdmin} recordUrl={urlOf(record)} />
   );
   const opened = (provider: CrmProvider) => (!proposals?.items.some((item) => item.provider === provider && item.can_decide) ? 0 : proposals.wanted ? 2 : 1);
   return (

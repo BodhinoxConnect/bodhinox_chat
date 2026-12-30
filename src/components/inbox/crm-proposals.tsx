@@ -18,6 +18,8 @@ import { POLL_DELAYS_MS } from './crm-panel-client';
 
 const PROBLEMS = ['decided', 'open', 'not_undoable', 'not_listed', 'reconnect_needed'] as const;
 export type ProposalProblem = (typeof PROBLEMS)[number] | 'failed';
+/** Between two looks once POLL_DELAYS_MS is used up: the worker tries a busy CRM again for minutes. Ends by itself: after an hour the job counts as lost. */
+const SLOW_LOOK_MS = 60_000;
 /** Finished ones shown before "Show all". */
 const FINISHED_SHOWN = 3;
 
@@ -50,6 +52,8 @@ const sending = (item: CrmProposalDto) => item.status === 'queued' && !item.can_
 const isOpen = (item: CrmProposalDto) => item.status === 'waiting' || item.status === 'queued' || item.status === 'unknown';
 
 export interface CrmProposals {
+  /** The chat they belong to. */
+  chat: string | null;
   items: CrmProposalDto[];
   busy: boolean;
   /** Takes an action; what went wrong, or null. Undefined: another one is on its way, nothing was sent. */
@@ -69,29 +73,35 @@ export function useCrmProposals(conversationId: string | null, enabled: boolean,
   const request = useRef(0);
   const working = useRef(false);
   const chat = enabled ? conversationId : null;
+  /** The chat that is open now: an action that ends after a switch must not load the chat it came from. */
+  const open = useRef(chat);
 
   /** `step`: how many looks in a row found one still being sent. */
-  const load = useCallback(async (step = 0): Promise<void> => {
-    if (!chat) return;
+  const load = useCallback(async (step = 0): Promise<CrmProposalDto[] | null> => {
+    if (!chat || chat !== open.current) return null;
     const mine = ++request.current;
     const next = await loadCrmProposals(chat);
-    if (mine !== request.current) return;
+    if (mine !== request.current) return null;
     setState((prev) => ({
       chat, step, items: next === 'none' ? [] : next ?? (prev?.chat === chat ? prev.items : []), again: next !== 'none' && (!next || next.some(sending)),
     }));
+    return next === 'none' ? null : next;
   }, [chat]);
   useEffect(() => {
+    open.current = chat;
     void load();
     return () => {
       // Counts the reads, not a DOM element.
       // eslint-disable-next-line react-hooks/exhaustive-deps
       request.current++;
     };
-  }, [load, newest]);
+  }, [chat, load, newest]);
   // Again later while one is being sent, or after a read that failed.
   useEffect(() => {
-    if (!state?.again || state.chat !== chat || state.step >= POLL_DELAYS_MS.length) return;
-    const timer = setTimeout(() => void load(state.step + 1), POLL_DELAYS_MS[state.step]);
+    if (!state?.again || state.chat !== chat) return;
+    const delay = POLL_DELAYS_MS[state.step] ?? (state.items.some(sending) ? SLOW_LOOK_MS : null);
+    if (delay === null) return;
+    const timer = setTimeout(() => void load(state.step + 1), delay);
     return () => clearTimeout(timer);
   }, [state, chat, load]);
 
@@ -105,14 +115,16 @@ export function useCrmProposals(conversationId: string | null, enabled: boolean,
       setState((prev) => prev && { ...prev, items: action === 'dismiss' ? prev.items.filter((item) => item.id !== id)
         : prev.items.map((item) => (item.id === id ? { ...item, status: 'queued' as const, code: null, can_decide: false } : item)) });
     }
-    await load();
+    const now = (await load())?.find((item) => item.id === id);
     working.current = false;
     setBusy(false);
+    // The answer got lost on its way, but the list says that it was taken.
+    if (problem === 'failed' && now && (action === 'accept' ? now.status !== 'waiting' && !now.can_decide : action === 'undo' && now.undo === null)) return null;
     return problem;
   }, [load]);
 
   return {
-    items: state && state.chat === chat ? state.items : [], busy, act, reload: useCallback(() => void load(), [load]),
+    chat, items: state && state.chat === chat ? state.items : [], busy, act, reload: useCallback(() => void load(), [load]),
     wanted: wantedFor !== null && wantedFor === chat, show: useCallback(() => setWantedFor(chat), [chat]), shown: useCallback(() => setWantedFor(null), []),
   };
 }
@@ -249,13 +261,15 @@ export function CrmProposalList({ provider, proposals, isAdmin, recordUrl }: { p
   const visible = [...own.filter(isOpen), ...(all ? finished : finished.slice(0, FINISHED_SHOWN))];
   const title = `crm-proposals-${provider}`;
 
-  // "Review" above the messages.
+  const waits = own.some((item) => item.can_decide);
+
+  // "Review" above the messages: to the CRM where something waits.
   useEffect(() => {
-    if (!wanted || !root.current) return;
+    if (!wanted || !waits || !root.current) return;
     root.current.scrollIntoView({ block: 'start' });
     root.current.focus({ preventScroll: true });
     shown();
-  }, [wanted, shown]);
+  }, [wanted, waits, shown]);
   // The pressed button is gone: on to the entry in its place, or to the list.
   useEffect(() => {
     const at = focusAt.current;

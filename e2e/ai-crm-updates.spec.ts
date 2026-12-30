@@ -153,6 +153,50 @@ test('not proven, unclear, not updated, and someone who was faster', async ({ pa
   await expect(banner(page)).toHaveCount(0);
 });
 
+test('a decision that ends after a switch to another chat of the customer leaves that chat alone; Review goes to the CRM where something waits', async ({ page }) => {
+  const second = randomUUID();
+  await withDb(async (db) => {
+    await db.query(`WITH number AS (INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status) VALUES($2,$3,$5,'unused','connected') RETURNING id)
+      INSERT INTO conversations(id,account_id,user_id,contact_id,whatsapp_config_id,status,last_message_text,last_message_at)
+      SELECT $1::uuid,$2,$3,$4::uuid,id,'open','the second chat',now() - interval '1 hour' FROM number`, [second, shop.accountId, shop.owner.id, contact, `e2e-${second}`]);
+    await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'customer','text','the second chat','delivered')", [shop.accountId, second]);
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, shop.owner);
+  await proposals(page, []);
+  let release = () => {}, asked = 0;
+  await page.route(/\/api\/ai\/crm-proposals/, async (route) => {
+    if (route.request().method() === 'POST') {
+      if (asked++) await new Promise<void>((done) => { release = done; });
+      return route.fulfill({ status: 409, json: { error: 'open', code: 'open' } });
+    }
+    const other = route.request().url().includes(second);
+    return route.fulfill({ json: { proposals: other ? [item('s1', { field: 'City' }), item('s2', { provider: 'zoho', field: 'Plan', status: 'applied', can_decide: false })] : [item('p1')] } });
+  });
+  await openChat(page);
+  const accept = page.getByRole('button', { name: 'Accept: Team size' });
+  await accept.click();
+  await expect(page.getByText(t.errors.open)).toBeVisible();
+  await expect(accept).not.toHaveAttribute('aria-disabled', 'true');
+  await accept.click();
+  await expect.poll(() => asked).toBe(2);
+  await page.getByText('the second chat').first().click();
+  await expect(row(page, 'City')).toBeVisible();
+  // What was said in the first chat is not said here.
+  await expect(page.getByText(t.errors.open)).toHaveCount(0);
+  const answered = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().includes('/crm-proposals/'));
+  release();
+  await answered;
+  await expect(page.getByRole('button', { name: 'Accept: City' })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(banner(page)).toBeVisible();
+  await expect(row(page, 'Team size')).toHaveCount(0);
+  // The other CRM, with nothing to decide, is open too.
+  await page.locator('[data-panel-section="crm"] summary').filter({ hasText: 'Zoho' }).click();
+  await expect(row(page, 'Plan')).toBeVisible();
+  await banner(page).getByRole('button', { name: t.review }).click();
+  await expect(list(page).filter({ hasText: 'City' })).toBeFocused();
+});
+
 test('with the switch off the chat says nothing about it', async ({ page }) => {
   await login(page, shop.owner);
   await proposals(page, null);

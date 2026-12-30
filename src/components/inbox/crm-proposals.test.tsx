@@ -3,9 +3,17 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
+vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRunner(await original<typeof import('react')>()));
+vi.mock('@/lib/auth/client', async (original) => ({ ...(await original<typeof import('@/lib/auth/client')>()), authFetch }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: { crm: true } }) }));
+
 import type { CrmProposalDto } from '@/lib/ai/crm-proposal-decisions';
-import { CrmProposalBanner, CrmProposalItem, CrmProposalList, loadCrmProposals, sendCrmProposal, type CrmProposals } from './crm-proposals';
+import { mount } from '@/test/hook-runner';
+import { CrmProposalBanner, CrmProposalItem, CrmProposalList, loadCrmProposals, sendCrmProposal, useCrmProposals, type CrmProposals } from './crm-proposals';
+import CrmSection from './crm-section';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const t = messages.Crm.proposals;
@@ -93,7 +101,7 @@ describe('one proposal', () => {
 });
 
 describe('the list and the line above the messages', () => {
-  const state = (items: CrmProposalDto[]): CrmProposals => ({ items, busy: false, act: async () => null, reload: () => {}, wanted: false, show: () => {}, shown: () => {} });
+  const state = (items: CrmProposalDto[]): CrmProposals => ({ chat: 'A', items, busy: false, act: async () => null, reload: () => {}, wanted: false, show: () => {}, shown: () => {} });
   const list = (items: CrmProposalDto[]) => render(<CrmProposalList provider="hubspot" proposals={state(items)} isAdmin={false} recordUrl={null} />);
 
   it('shows the open ones and the newest three finished ones of this CRM', () => {
@@ -133,5 +141,154 @@ describe('our API', () => {
     expect(send).toHaveBeenCalledWith('/api/ai/crm-proposals/p1', expect.objectContaining({ method: 'POST', body: '{"action":"accept"}' }));
     for (const code of ['decided', 'open', 'not_undoable', 'not_listed', 'reconnect_needed']) expect(await sendCrmProposal('p1', 'undo', answer(409, { code }))).toBe(code);
     expect(await sendCrmProposal('p1', 'dismiss', answer(429, { code: 'rate_limited' }))).toBe('failed');
+  });
+});
+
+describe('the open chat over time', () => {
+  /** An answer that comes when the test says so. */
+  const held = () => {
+    let give!: (value: Response) => void;
+    return { promise: new Promise<Response>((resolve) => { give = resolve; }), give };
+  };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  const list = (...proposals: CrmProposalDto[]) => json({ proposals });
+  const ids = (view: { result: () => CrmProposals }) => view.result().items.map((item) => item.id);
+  const OTHER = { ...ITEM, id: 'b1', field: 'City' };
+  const SENDING = { ...ITEM, status: 'queued' as const, ...decided };
+  let chats: Record<string, () => Response>;
+  let post: () => Promise<Response>;
+  let looks: string[];
+  const start = async () => {
+    const open = { chat: 'A' };
+    const view = mount(() => useCrmProposals(open.chat, true, undefined));
+    await view.settle();
+    return { ...view, async open(next: string) { open.chat = next; view.rerender(); await view.settle(); } };
+  };
+  const wait = async (view: { settle: () => Promise<void> }, ms: number) => { vi.advanceTimersByTime(ms); await view.settle(); };
+
+  beforeEach(() => {
+    authFetch.mockReset();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    looks = [];
+    chats = { A: () => list(ITEM), B: () => list(OTHER) };
+    authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return post();
+      const chat = url.split('conversation=')[1];
+      looks.push(chat);
+      return chats[chat]();
+    });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a decision that ends after another chat was opened leaves that chat as it is, also while it is still loading', async () => {
+    const view = await start();
+    let answer = held();
+    post = () => answer.promise;
+    const first = view.result().act('p1', 'accept');
+    await view.open('B');
+    answer.give(json({ status: 'queued' }));
+    expect(await first).toBeNull();
+    await view.settle();
+    expect(ids(view)).toEqual(['b1']);
+    expect(view.result().busy).toBe(false);
+
+    await view.open('A');
+    answer = held();
+    const second = view.result().act('p1', 'dismiss');
+    const slow = held();
+    const usual = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation((url: string, init?: RequestInit) => (url.endsWith('=B') ? slow.promise : usual(url, init)));
+    await view.open('B');
+    answer.give(json({ status: 'dismissed' }));
+    await second;
+    slow.give(list(OTHER));
+    await view.settle();
+    expect(ids(view)).toEqual(['b1']);
+  });
+
+  it('back in the first chat its decision still loads the list again', async () => {
+    const view = await start();
+    const answer = held();
+    post = () => answer.promise;
+    const done = view.result().act('p1', 'accept');
+    await view.open('B');
+    await view.open('A');
+    chats.A = () => list(SENDING);
+    answer.give(json({ status: 'queued' }));
+    await done;
+    await view.settle();
+    expect(view.result().items[0].status).toBe('queued');
+  });
+
+  it('looks again until nothing is being sent, once a minute after the first half minute, and then stops', async () => {
+    chats.A = () => list(SENDING);
+    const view = await start();
+    for (const ms of [2000, 3000, 5000, 8000, 12000]) await wait(view, ms);
+    expect(looks).toHaveLength(6);
+    await wait(view, 59_000);
+    expect(looks).toHaveLength(6);
+    chats.A = () => list({ ...SENDING, status: 'applied' });
+    await wait(view, 1000);
+    expect(view.result().items[0].status).toBe('applied');
+    await wait(view, 600_000);
+    expect(looks).toHaveLength(7);
+  });
+
+  it('gives up on a server that does not answer, and never asks for a chat that is not open', async () => {
+    chats.A = () => json({}, 500);
+    const view = await start();
+    for (let i = 0; i < 20; i++) await wait(view, 60_000);
+    expect(looks).toHaveLength(6);
+    chats.A = () => list(SENDING);
+    await view.open('B');
+    await view.open('A');
+    await view.open('B');
+    looks = [];
+    await wait(view, 600_000);
+    expect(looks).toEqual([]);
+  });
+
+  it('does not say that it failed when only the answer was lost', async () => {
+    const view = await start();
+    post = async () => { throw new Error('offline'); };
+    expect(await view.result().act('p1', 'accept')).toBe('failed');
+    chats.A = () => list(SENDING);
+    expect(await view.result().act('p1', 'accept')).toBeNull();
+    chats.A = () => list({ ...ITEM, status: 'applied', undo: 'available', ...decided });
+    expect(await view.result().act('p1', 'undo')).toBe('failed');
+    chats.A = () => list({ ...ITEM, status: 'applied', undo: null, ...decided });
+    expect(await view.result().act('p1', 'undo')).toBeNull();
+    chats.A = () => json({}, 404);
+    expect(await view.result().act('p1', 'dismiss')).toBe('failed');
+    await view.settle();
+    expect(ids(view)).toEqual([]);
+  });
+
+  it('sends one of two quick clicks', async () => {
+    const view = await start();
+    const answer = held();
+    post = () => answer.promise;
+    const { act } = view.result();
+    const first = act('p1', 'accept');
+    expect(await act('p1', 'accept')).toBeUndefined();
+    answer.give(json({ status: 'queued' }));
+    expect(await first).toBeNull();
+    expect(authFetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+  });
+
+  it('two chats of one customer: the list starts anew, so no message of the first stays', () => {
+    authFetch.mockImplementation(async () => json({ records: [] }));
+    const proposals = { chat: 'A', items: [ITEM], busy: false, act: async () => null, reload: () => {}, wanted: false, show: () => {}, shown: () => {} } as CrmProposals;
+    const view = mount(() => CrmSection({ contactId: 'c1', variant: 'panel', proposals: { ...proposals } }));
+    const keyOf = (node: unknown): string | null | undefined => {
+      if (Array.isArray(node)) return node.map(keyOf).find((key) => key !== undefined);
+      if (!React.isValidElement<{ children?: React.ReactNode }>(node)) return undefined;
+      return node.type === CrmProposalList ? node.key : keyOf(node.props.children);
+    };
+    expect(keyOf(view.result())).toBe('A');
+    proposals.chat = 'B';
+    view.rerender();
+    expect(keyOf(view.result())).toBe('B');
+    view.unmount();
   });
 });
