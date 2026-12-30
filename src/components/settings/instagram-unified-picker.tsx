@@ -7,6 +7,11 @@
  * server cookie (ids and usernames only) and connects the chosen one. Its own
  * settings group with Connect as the one primary action, like the Facebook Page
  * choice. No token ever reaches the browser.
+ *
+ * With `multi` (IG_MULTI_CONNECT_ENABLED) every account has a checkbox, one press
+ * connects the ticked ones, and each row then says Connected or why not. Rows that
+ * can be tried again stay ticked; once none is left the sign-in is used up, and only
+ * the rows with an outcome stay.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -16,11 +21,17 @@ import { useTranslations } from 'next-intl';
 
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { PageLoading } from '@/components/ui/page-loading';
+import { RETRYABLE_CONNECT_CODES } from '@/lib/instagram/errors';
 import { SettingsBlock, SettingsGroup } from './settings-row';
 
 interface Choice { instagramUserId: string; username: string | null }
+interface Outcome { instagramUserId: string; ok: boolean; code?: string }
+
+const choiceName = (choice: Choice) => (choice.username ? `@${choice.username}` : choice.instagramUserId);
+const canRetry = (outcome: Outcome) => !outcome.ok && RETRYABLE_CONNECT_CODES.has(outcome.code ?? '');
 
 /** API error code -> Settings.instagram.unified.errors key (anything else is a generic failure). */
 export const UNIFIED_PICK_ERROR_KEYS: Record<string, 'expired' | 'alreadyConnected' | 'planLimit'> = {
@@ -30,12 +41,15 @@ export const UNIFIED_PICK_ERROR_KEYS: Record<string, 'expired' | 'alreadyConnect
   feature_unavailable: 'planLimit',
 };
 
-export function InstagramUnifiedPicker({ onConnected }: { onConnected: () => void }) {
+export function InstagramUnifiedPicker({ onConnected, multi = false }: { onConnected: () => void; multi?: boolean }) {
   const t = useTranslations('Settings.instagram.unified');
+  const tCard = useTranslations('Settings.instagram');
   const [busy, setBusy] = useState<string | null>('load');
   const [choices, setChoices] = useState<Choice[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
 
   const fail = useCallback((code: unknown) => {
     const key = typeof code === 'string' ? UNIFIED_PICK_ERROR_KEYS[code] : undefined;
@@ -80,6 +94,80 @@ export function InstagramUnifiedPicker({ onConnected }: { onConnected: () => voi
     }
   };
 
+  const connectTicked = async () => {
+    setBusy('connect');
+    try {
+      const { ok, json } = await instagramCall('/api/instagram/unified/connect', jsonInit('POST', { instagramUserIds: ticked }));
+      if (!ok || !Array.isArray(json.results)) return fail(json.error);
+      const now = json.results as Outcome[];
+      setOutcomes((before) => [...before.filter((o) => !now.some((n) => n.instagramUserId === o.instagramUserId)), ...now]);
+      setTicked(now.filter(canRetry).map((o) => o.instagramUserId));
+      setDone(!now.some(canRetry));
+    } catch {
+      fail(null);
+    } finally {
+      setBusy(null);
+      // Also without an answer: some accounts may be connected by now.
+      onConnected();
+    }
+  };
+
+  if (multi) {
+    const outcomeText = (outcome: Outcome) => {
+      if (outcome.ok) return tCard('statusActive');
+      if (outcome.code === 'not_tried') return t('errors.notTried');
+      if (outcome.code === 'instagram_token_invalid') return t('errors.expired');
+      return t(`errors.${UNIFIED_PICK_ERROR_KEYS[outcome.code ?? ''] ?? 'failed'}`);
+    };
+    const rows = (choices ?? []).map((choice) => ({ choice, outcome: outcomes.find((o) => o.instagramUserId === choice.instagramUserId) }));
+    return (
+      <SettingsGroup
+        title={t('multiTitle')}
+        action={rows.length > 0 && !done ? (
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connectTicked()} disabled={!!busy || ticked.length === 0}>
+            {busy === 'connect' && <Loader2 className="size-3.5 animate-spin" />}
+            {t('multiConnect', { count: ticked.length })}
+          </Button>
+        ) : undefined}
+      >
+        <GroupedListRow
+          title={<span role="status">
+            {busy === 'connect' ? t('multiConnecting')
+              : outcomes.length > 0 ? t('multiDone', { connected: outcomes.filter((o) => o.ok).length, total: outcomes.length })
+                : t('multiHelp')}
+          </span>}
+          className="text-subhead [&_.truncate]:whitespace-normal"
+        />
+        {busy === 'load' && <SettingsBlock><PageLoading rows={2} /></SettingsBlock>}
+        {choices?.length === 0 && (
+          <GroupedListRow title={<span className="text-muted-foreground">{t('noAccounts')}</span>} className="[&_.truncate]:whitespace-normal" />
+        )}
+        {rows.filter(({ outcome }) => outcome || !done).map(({ choice, outcome }) => {
+          const id = `ig-pick-${choice.instagramUserId}`;
+          return (
+            <GroupedListRow
+              key={choice.instagramUserId}
+              leading={
+                <Checkbox
+                  id={id}
+                  aria-describedby={outcome ? `${id}-outcome` : undefined}
+                  checked={outcome?.ok === true || ticked.includes(choice.instagramUserId)}
+                  disabled={!!busy || done || (outcome !== undefined && !canRetry(outcome))}
+                  onCheckedChange={(on) => setTicked((before) => (on
+                    ? [...before, choice.instagramUserId] : before.filter((x) => x !== choice.instagramUserId)))}
+                />
+              }
+              // The label covers the whole row, so the row is the touch target.
+              title={<label htmlFor={id} className="after:absolute after:inset-0">{choiceName(choice)}</label>}
+              subtitle={outcome && <span id={`${id}-outcome`}>{outcomeText(outcome)}</span>}
+              className="[&_.truncate]:whitespace-normal"
+            />
+          );
+        })}
+      </SettingsGroup>
+    );
+  }
+
   if (done) return null;
   const chosen = choices?.find((c) => c.instagramUserId === picked) ?? null;
   return (
@@ -100,7 +188,7 @@ export function InstagramUnifiedPicker({ onConnected }: { onConnected: () => voi
       {choices?.map((choice) => (
         <GroupedListRow
           key={choice.instagramUserId}
-          title={choice.username ? `@${choice.username}` : choice.instagramUserId}
+          title={choiceName(choice)}
           selected={choice.instagramUserId === picked}
           onClick={() => setPicked(choice.instagramUserId)}
         />

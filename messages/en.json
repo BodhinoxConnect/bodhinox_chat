@@ -8659,7 +8659,13 @@
         "noAccounts": "No shared Instagram account is waiting. Connect again.",
         "connect": "Connect this account",
         "connected": "Instagram account connected",
+        "multiTitle": "Connect Instagram accounts",
+        "multiHelp": "You shared more than one Instagram account. Tick the ones to connect to this workspace.",
+        "multiConnect": "{count, plural, =0 {Connect accounts} one {Connect # account} other {Connect # accounts}}",
+        "multiConnecting": "Connecting accounts, this can take a minute",
+        "multiDone": "{connected, number} of {total, number} accounts connected",
         "errors": {
+          "notTried": "Not tried yet",
           "expired": "This sign-in expired. Connect again.",
           "alreadyConnected": "This Instagram account is already connected to another workspace.",
           "planLimit": "Your plan has no room for another Instagram account.",
