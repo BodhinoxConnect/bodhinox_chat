@@ -6392,6 +6392,8 @@
       "empty": "아직 플로우가 없습니다. Messenger에서 사람들을 환영하거나 자주 묻는 질문에 답할 플로우를 만드세요.",
       "namePlaceholder": "Messenger 환영 인사",
       "linkButtonsHelp": "링크를 눌러도 플로우는 계속되지 않습니다.",
+      "imageLabel": "이미지 (PNG, JPEG, GIF)",
+      "videoLabel": "동영상 (MP4)",
       "listHint": "옵션은 메시지 아래에 버튼으로 표시됩니다(최대 {max}개). 각 옵션은 각자의 다음 단계로 이어집니다.",
       "calendarHelp": "Messenger에는 달력이 없습니다. \"다른 날짜\"를 누르면 날짜를 입력해 달라고 요청합니다.",
       "failurePathHint": "보낼 때 Messenger가 이 메시지를 거부하거나 24시간 창이 닫혀 있으면, 플로우는 멈추지 않고 실패 포트에서 계속됩니다. 메시지가 전송되었는지 불분명할 때는 사용되지 않습니다.",

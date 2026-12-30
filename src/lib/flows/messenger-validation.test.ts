@@ -49,6 +49,8 @@ describe('steps on Messenger', () => {
     expect(ok(rows(1, 'x'.repeat(19)))).toBe(false);
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(19)) })).toContain(t('issueList', { max: 13, chars: 20 }));
     // The wording with the unknown-step text is for steps Messenger does not have at all.
+    // One sentence with Messenger's own limit, not WhatsApp's 24 too.
+    expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(30)) }).join()).not.toContain('24 chars');
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
   });
 

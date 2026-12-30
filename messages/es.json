@@ -6392,6 +6392,8 @@
       "empty": "Aún no hay flujos. Crea uno para dar la bienvenida o responder preguntas frecuentes en Messenger.",
       "namePlaceholder": "Bienvenida en Messenger",
       "linkButtonsHelp": "Tocar un enlace no hace avanzar el flujo.",
+      "imageLabel": "Imagen (PNG, JPEG, GIF)",
+      "videoLabel": "Vídeo (MP4)",
       "listHint": "Las opciones aparecen como botones debajo del mensaje (hasta {max}). Cada opción lleva a su propio paso siguiente.",
       "calendarHelp": "Messenger no tiene calendario: \"Otra fecha\" les pide que la escriban.",
       "failurePathHint": "Si Messenger rechaza este mensaje al enviarlo, o la ventana de 24 horas está cerrada, el flujo continúa por el puerto Fallido en lugar de detenerse. No se usa cuando no está claro si el mensaje salió.",

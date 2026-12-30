@@ -97,9 +97,11 @@ describe('step forms on Messenger', () => {
 
   it('takes the files Messenger shows and offers no audio', () => {
     const html = form('send_media', { media_type: 'image' });
+    expect(html).toContain('Image (PNG, JPEG, GIF)');
+    expect(html).toContain('Video (MP4)');
+    expect(html).not.toContain('WebP');
     expect(html).toContain('accept="image/png,image/jpeg,image/gif"');
     expect(html).not.toContain(en.Flows.builder.form.audioLabel);
-    expect(html).toContain(en.Flows.builder.form.videoLabel);
   });
 
   it('warns about a wait over 24 hours with Messenger\'s own words', () => {

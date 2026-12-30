@@ -6392,6 +6392,8 @@
       "empty": "No flows yet. Create one to welcome people or answer common questions on Messenger.",
       "namePlaceholder": "Welcome on Messenger",
       "linkButtonsHelp": "A tap on a link doesn't continue the flow.",
+      "imageLabel": "Image (PNG, JPEG, GIF)",
+      "videoLabel": "Video (MP4)",
       "listHint": "The options show as buttons under the message (up to {max}). Each option leads to its own next step.",
       "calendarHelp": "Messenger has no calendar: \"Other date\" asks them to type it.",
       "failurePathHint": "If Messenger refuses this message when it is sent, or the 24-hour window is closed, the flow carries on from the Failed port instead of stopping. It is not used when it is unclear whether the message went out.",
