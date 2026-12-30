@@ -171,9 +171,12 @@ export default function CrmSection({ contactId, refreshToken, proposals, isAdmin
   useEffect(() => { void panel.current?.reload(); }, [on, contactId, refreshToken]);
 
   const records = on ? state?.records ?? [] : [];
-  // A CRM without details here (not loaded, or not this member's to read) still shows what waits for a decision.
-  const alone = on && variant === 'panel' ? [...new Set(proposals?.items.map((item) => item.provider))].filter((p) => !records.some((r) => r.provider === p)) : [];
-  if (!records.length && !alone.length) return null;
+  // A CRM without details here (not loaded yet, or not this member's to read) still shows what waits for a decision. One list with one key
+  // per CRM: when its details arrive the section stays, with the focus and what was opened.
+  const shown = records.map((record): { provider: CrmProvider; record?: CrmPanelRecord } => ({ provider: record.provider, record }));
+  if (on && variant === 'panel')
+    for (const { provider } of proposals?.items ?? []) if (!shown.some((entry) => entry.provider === provider)) shown.push({ provider });
+  if (!shown.length) return null;
   const urlOf = (record?: CrmPanelRecord) => (record?.url && safeHttpUrl(record.url)?.startsWith('https://') ? record.url : null);
   const list = (provider: CrmProvider, record?: CrmPanelRecord) => proposals && (
     <CrmProposalList provider={provider} proposals={proposals} isAdmin={isAdmin} recordUrl={urlOf(record)} />
@@ -181,22 +184,19 @@ export default function CrmSection({ contactId, refreshToken, proposals, isAdmin
   const opened = (provider: CrmProvider) => (!proposals?.items.some((item) => item.provider === provider && item.can_decide) ? 0 : proposals.wanted ? 2 : 1);
   return (
     <>
-      {alone.map((provider) => (
-        <PanelSection key={provider} provider={provider} className={className} titleClassName={titleClassName} opened={opened(provider)}>{list(provider)}</PanelSection>
-      ))}
-      {records.map((record) => {
-        const view = (
+      {shown.map(({ provider, record }) => {
+        const view = record && (
           <CrmRecordView record={record} busy={state?.busy[record.provider]} slow={state?.slow[record.provider]} refused={state?.refused[record.provider]}
             onAct={(action) => void panel.current?.act(record.provider, action)} />
         );
-        const title = CRM_PROVIDER_NAMES[record.provider];
+        const title = CRM_PROVIDER_NAMES[provider];
         return variant === 'panel' ? (
-          <PanelSection key={record.provider} provider={record.provider} className={className} titleClassName={titleClassName} opened={opened(record.provider)}>
-            {list(record.provider, record)}
-            <div data-panel-card className="bg-card ring-border/80 rounded-xl px-3 py-2.5 ring-1">{view}</div>
+          <PanelSection key={provider} provider={provider} className={className} titleClassName={titleClassName} opened={opened(provider)}>
+            {list(provider, record)}
+            {view && <div data-panel-card className="bg-card ring-border/80 rounded-xl px-3 py-2.5 ring-1">{view}</div>}
           </PanelSection>
         ) : (
-          <section key={record.provider} className={className} aria-label={title} data-support-area="contacts.profile.crm">
+          <section key={provider} className={className} aria-label={title} data-support-area="contacts.profile.crm">
             <h2 className={cn(titleClassName, 'mb-2')}>{title}</h2>
             <div data-slot="grouped-list-group" className={cardClassName}>{view}</div>
           </section>

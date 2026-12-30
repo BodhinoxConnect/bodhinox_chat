@@ -296,7 +296,7 @@ describe('the fields the AI may propose, and its updates in the log (v3.4-e)', (
   const field = { name: 'size', label: 'Team size', type: 'text' as const, objects: ['contact'], when: '', auto: false };
 
   it('shows the row only while the server sends the list, and where to allow changing a record', () => {
-    expect(card(entry())).not.toContain(texts.title);
+    expect(card(entry({}))).not.toContain(texts.title);
     expect(card(entry({ settings: { ...SETTINGS, ai_write_fields: [field] } }))).toContain('1 of 10 fields');
     expect(card(entry({ status: 'token_invalid', settings: { ...SETTINGS, ai_write_fields: [field] } }))).not.toContain(texts.title);
     const noAccess = card(entry({ settings: { ...SETTINGS, chat_link_ready: false, ai_write_fields: [] } }));

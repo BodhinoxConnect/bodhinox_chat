@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InlineError } from '@/components/ui/inline-error';
@@ -95,7 +96,7 @@ export function AiFieldsList({ provider, fields, entries, missing, savedAuto, qu
         <label className="hover:bg-muted/50 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 sm:min-h-9">
           <Checkbox checked={!!entry} disabled={!entry && full} onCheckedChange={() => onToggle(name)} aria-label={label} />
           <span className="min-w-0 flex-1">
-            <span dir="auto" className="block truncate text-sm">{label}</span>
+            <span className="block truncate text-sm"><Bdi>{label}</Bdi></span>
             <span className={field ? 'text-muted-foreground block truncate text-xs' : 'text-destructive block text-xs'}>{sub}</span>
           </span>
         </label>

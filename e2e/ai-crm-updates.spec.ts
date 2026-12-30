@@ -37,9 +37,10 @@ async function proposals(page: Page, items: CrmProposalDto[] | null) {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), crm: true } });
   });
-  await page.route(/\/api\/contacts\/[^/]+\/crm$/, (route) => route.fulfill({ json: { records: [{
+  // The details come after the suggestions: the focus must not be lost then.
+  await page.route(/\/api\/contacts\/[^/]+\/crm$/, async (route) => { await new Promise((done) => setTimeout(done, 1500)); await route.fulfill({ json: { records: [{
     provider: 'hubspot', connection: 'active', linked: true, name: 'Asha Verma', owner: 'Ravi', stage: 'Lead', company: 'Verma Traders', last_activity: null, extra: [],
-    url: 'https://app.hubspot.com/contacts/1/record/0-1/2', error: null, synced_at: new Date().toISOString(), tried_at: null, stale: false, push: null, has_phone: true, can_act: true }] } }));
+    url: 'https://app.hubspot.com/contacts/1/record/0-1/2', error: null, synced_at: new Date().toISOString(), tried_at: null, stale: false, push: null, has_phone: true, can_act: true }] } }); });
   await page.route(/\/api\/ai\/crm-proposals/, async (route) => {
     const id = /crm-proposals\/([^/?]+)$/.exec(route.request().url())?.[1];
     if (!state.items) return route.fulfill({ status: 404, json: { code: 'not_found' } });
@@ -103,6 +104,8 @@ test('on a phone: found above the messages, accepted, put back, and another one 
   await banner(page).getByRole('button', { name: t.review }).press('Enter');
   await expect(list(page)).toBeFocused();
   await expect(list(page)).toBeInViewport();
+  await expect(page.getByText('Verma Traders')).toBeVisible();
+  await expect(list(page)).toBeFocused();
   await expect(row(page, 'Team size')).toContainText('we are 40 people now');
   await expect(row(page, 'Favourite plan').getByText(call.empty, { exact: true })).toBeVisible();
   await noSideways(page);

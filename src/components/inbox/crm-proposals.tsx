@@ -169,14 +169,14 @@ export function CrmProposalItem({ item, busy, isAdmin, recordUrl, onAct }: {
       {item.is_undo && <p className={NOTE}>{t('undoNote')}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px] leading-5 [&_dd]:[overflow-wrap:anywhere] [&_dt]:text-muted-foreground">
         <dt>{item.status === 'applied' ? t('before') : tCall('now')}</dt>
-        {item.current === null ? <dd className="text-muted-foreground">{tCall('empty')}</dd> : <dd dir="auto">{text(item.current)}</dd>}
+        {item.current === null ? <dd className="text-muted-foreground">{tCall('empty')}</dd> : <dd><Bdi>{text(item.current)}</Bdi></dd>}
         <dt>{t('new')}</dt>
-        {item.value === null ? <dd className="text-muted-foreground">{t('gone')}</dd> : <dd dir="auto" className="font-medium">{text(item.value)}</dd>}
+        {item.value === null ? <dd className="text-muted-foreground">{t('gone')}</dd> : <dd className="font-medium"><Bdi>{text(item.value)}</Bdi></dd>}
       </dl>
       {item.reason && (
         <div className="text-[12px] leading-4">
           <p className="text-muted-foreground">{t('wrote')}</p>
-          <p dir="auto" className="mt-0.5 border-s-2 border-separator ps-2 [overflow-wrap:anywhere]">{item.reason}</p>
+          <p className="mt-0.5 border-s-2 border-separator ps-2 [overflow-wrap:anywhere]"><Bdi>{item.reason}</Bdi></p>
         </div>
       )}
       {unproven && (
@@ -196,7 +196,7 @@ export function CrmProposalItem({ item, busy, isAdmin, recordUrl, onAct }: {
       {item.status === 'applied' && (
         <p className={cn(NOTE, 'flex gap-1.5')}>
           <Check className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
-          <span>{t('updated', { provider })}{item.applied_at && ` · ${format.dateTime(new Date(item.applied_at), { dateStyle: 'medium' })}`}{item.auto && <><br />{t('auto')}</>}</span>
+          <span>{t('updated', { provider })}{item.applied_at && <> · <Bdi>{format.dateTime(new Date(item.applied_at), { dateStyle: 'medium' })}</Bdi></>}{item.auto && <><br />{t('auto')}</>}</span>
         </p>
       )}
       {(item.status === 'failed' || item.status === 'changed_meanwhile') && (

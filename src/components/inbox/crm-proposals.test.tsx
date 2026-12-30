@@ -10,7 +10,7 @@ import { CrmProposalBanner, CrmProposalItem, CrmProposalList, loadCrmProposals, 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const t = messages.Crm.proposals;
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>)
-  .replaceAll('&#x27;', "'");
+  .replaceAll('&#x27;', "'").replace(/<\/?bdi>/g, '');
 const ITEM: CrmProposalDto = {
   id: 'p1', provider: 'hubspot', field: 'Team size', type: 'text', current: '12', value: '40', reason: 'we are 40 people now', message_id: 'm1', status: 'waiting', code: null,
   auto: false, record_proven: true, is_undo: false, can_decide: true, undo: null, decided_by: null, created_at: '2027-04-22T10:00:00Z', applied_at: null,
