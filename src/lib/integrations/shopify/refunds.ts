@@ -48,7 +48,11 @@ export async function runShopifyRefundSync(
 
   const total = await fetchOrderRefundTotal({ shop, accessToken: token.accessToken, orderId, fetchImpl: deps.fetchImpl });
   if (total.kind === 'retry') throw new Error('Shopify refund fetch must be retried');
-  if (total.kind === 'denied') console.error('[shopify] refund fetch denied');
+  if (total.kind === 'denied') {
+    // The token was replaced between reading and using it (an exchange ends the old one at once): ask again with the new one.
+    if ((await loadShopifyToken(accountId))?.accessToken !== token.accessToken) throw new Error('Shopify refund fetch must be retried');
+    console.error('[shopify] refund fetch denied');
+  }
   if (total.kind !== 'ok') return total.kind;
   if (total.currency !== order.currency) return 'currency_mismatch';
   const refundedMinor = storeAmount(total.amount, total.currency);

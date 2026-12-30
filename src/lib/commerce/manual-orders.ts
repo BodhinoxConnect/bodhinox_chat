@@ -41,6 +41,9 @@ import { loadBuyerPricingTx } from './price-rules-store';
 import { reserveTx, StockError } from './stock';
 import { assertStoreOpenTx, loadVariants, seededUuid } from './storefront';
 import { loadBuyerSettingsTx } from './buyer-settings';
+import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
+import { MADE_IN_CHAT } from './order-state';
 import { checkExtras } from './checkout-extras';
 import { loadPricingSettings, StoreError } from './store-settings';
 
@@ -59,15 +62,18 @@ export interface ManualOrderInput {
   lines: CartLine[];
   note: string | null;
   clientRequestId: string;
+  /** The inbox chat the order was made in; absent when it was made elsewhere. */
+  conversationId?: string;
 }
 
-/** Validate the POST body: { contact_id, lines: [{ variant_id, qty }], note?, client_request_id }. Prices are never accepted. */
+/** Validate the POST body: { contact_id, conversation_id?, lines: [{ variant_id, qty }], note?, client_request_id }. Prices are never accepted. */
 export function parseManualOrder(body: unknown): ManualOrderInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ManualOrderError('invalid', 400);
   const b = body as Record<string, unknown>;
-  const allowed = new Set(['contact_id', 'lines', 'note', 'client_request_id']);
+  const allowed = new Set(['contact_id', 'conversation_id', 'lines', 'note', 'client_request_id']);
   if (Object.keys(b).some((k) => !allowed.has(k))) throw new ManualOrderError('invalid', 400);
   if (typeof b.contact_id !== 'string' || !UUID.test(b.contact_id)) throw new ManualOrderError('invalid', 400);
+  if (b.conversation_id !== undefined && (typeof b.conversation_id !== 'string' || !UUID.test(b.conversation_id))) throw new ManualOrderError('invalid', 400);
   if (typeof b.client_request_id !== 'string' || !UUID.test(b.client_request_id)) throw new ManualOrderError('invalid', 400);
   if (!Array.isArray(b.lines) || b.lines.length === 0 || b.lines.length > CART_LIMITS.maxLines) throw new ManualOrderError('invalid', 400);
   const lines: CartLine[] = [];
@@ -87,7 +93,8 @@ export function parseManualOrder(body: unknown): ManualOrderInput {
     if (typeof b.note !== 'string' || b.note.trim().length > ORDER_LIMITS.noteMaxLength) throw new ManualOrderError('invalid', 400);
     note = b.note.trim() || null;
   }
-  return { contactId: b.contact_id.toLowerCase(), lines: merged, note, clientRequestId: b.client_request_id.toLowerCase() };
+  return { contactId: b.contact_id.toLowerCase(), lines: merged, note, clientRequestId: b.client_request_id.toLowerCase(),
+    ...(typeof b.conversation_id === 'string' ? { conversationId: b.conversation_id.toLowerCase() } : {}) };
 }
 
 /** The order id for a member's click: the same request id always maps to the same order. */
@@ -111,10 +118,14 @@ export async function createManualOrder(ctx: StaffContext, input: ManualOrderInp
     const contact = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
       WHERE account_id=${ctx.accountId}::uuid AND id=${input.contactId}::uuid`;
     if (!contact[0]) throw new ManualOrderError('contact_not_found', 404);
+    // Backlog 339: the chat the member made the order in, when it is this customer's and they may see it. Off: the latest chat, as before.
+    const madeIn = instagramOrderFlowsEnabled() ? input.conversationId ?? null : null;
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null }[]>`
       SELECT id::text AS id, whatsapp_config_id::text AS whatsapp_config_id FROM conversations
       WHERE account_id=${ctx.accountId}::uuid AND contact_id=${input.contactId}::uuid
+        AND (${madeIn}::uuid IS NULL OR (id=${madeIn}::uuid AND ${conversationVisible('conversations')}))
       ORDER BY last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
+    if (madeIn && !conversation) throw new ManualOrderError('contact_not_found', 404);
 
     const priced = await priceOrderTx(tx, ctx.accountId, input.contactId, input.lines, now);
     if (!priced.ok) throw new ManualOrderError(priced.code, 409, priced.variantId);
@@ -123,7 +134,7 @@ export async function createManualOrder(ctx: StaffContext, input: ManualOrderInp
     const created = await insertPricedOrderTx(tx, {
       accountId: ctx.accountId, orderId, source: 'manual', status: 'confirmed', contactId: input.contactId,
       conversation: conversation ?? null, quote, note: input.note, now, reserveUntil: null, checkoutAttempt: null,
-      eventKind: 'manual_created', actorUserId: ctx.userId,
+      eventKind: 'manual_created', actorUserId: ctx.userId, eventDetail: madeIn ? MADE_IN_CHAT : null,
     });
     if (!created) return { orderId, created: false };
     await auditOrder(tx, ctx, 'order.manual_created', orderId, {
@@ -157,7 +168,7 @@ export async function priceOrderTx(tx: TenantTransaction, accountId: string, con
 export async function insertPricedOrderTx(tx: TenantTransaction, o: {
   accountId: string; orderId: string; source: 'manual' | 'ai'; status: 'confirmed' | 'awaiting_payment'; contactId: string;
   conversation: { id: string; whatsapp_config_id: string | null } | null; quote: Quote; note: string | null; now: Date;
-  reserveUntil: Date | null; checkoutAttempt: number | null; eventKind: string; actorUserId: string | null;
+  reserveUntil: Date | null; checkoutAttempt: number | null; eventKind: string; actorUserId: string | null; eventDetail?: string | null;
 }): Promise<boolean> {
   const { accountId, orderId, quote } = o;
   // What was applied: names and savings only, as checkout stores them.
@@ -188,7 +199,7 @@ export async function insertPricedOrderTx(tx: TenantTransaction, o: {
       JOIN shop_bundle_parts b ON b.account_id=v.account_id AND b.product_id=p.id WHERE v.account_id=i.account_id AND v.id=i.variant_id)
     WHERE i.account_id=${accountId}::uuid AND i.order_id=${orderId}::uuid AND i.bundle_parts IS NULL`;
   await reserveTx(tx, accountId, orderId, quote.lines.map((l) => ({ variantId: l.variantId, quantity: l.qty })), o.reserveUntil);
-  await orderEventTx(tx, accountId, orderId, o.eventKind, { actorUserId: o.actorUserId });
+  await orderEventTx(tx, accountId, orderId, o.eventKind, { actorUserId: o.actorUserId, detail: o.eventDetail });
   return true;
 }
 

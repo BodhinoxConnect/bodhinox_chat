@@ -74,6 +74,19 @@ describe('GET /api/analytics/templates', () => {
     expect(body.range).toMatchObject({ startDay: '2026-01-01', endDay: '2026-03-31', days: 90 });
   });
 
+  it('says that details exist for one template only while TEMPLATE_REPORTS_ENABLED is exactly true', async () => {
+    sql.template = [{ id: TEMPLATE_ID, name: 'promo', language: 'en_US', category: 'MARKETING', status: 'APPROVED', quality_score: null }];
+    try {
+      for (const [value, details] of [['', undefined], ['1', undefined], ['true', true]] as const) {
+        vi.stubEnv('TEMPLATE_REPORTS_ENABLED', value);
+        expect((await (await get(`?templateId=${TEMPLATE_ID}`)).json()).details).toBe(details);
+        expect(await (await get()).json()).not.toHaveProperty('details');
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('is a 404 for a template outside the account, without running the report', async () => {
     const res = await get(`?templateId=${TEMPLATE_ID}`);
     expect(res.status).toBe(404);

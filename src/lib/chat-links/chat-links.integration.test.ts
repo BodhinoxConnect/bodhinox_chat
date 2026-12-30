@@ -41,7 +41,7 @@ const asApp = <T>(t: TenantFixture, role: 'admin' | 'agent', fn: (tx: TenantTran
 const asWorker = <T>(t: TenantFixture, fn: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId: t.accountId, role: 'owner' }, fn, getWorkerPrisma());
 const attribute = (t: TenantFixture, code: string, messageId = randomUUID(), conversationId = t.conversationId) =>
   attributeChatLink({ accountId: t.accountId, conversationId, messageId, text: `Hi (ref ${code})` });
-const click = (code: string, headers: Record<string, string> = {}) => CLICK(new Request(`https://crm.tenancy.test/c/${code}`, { headers }), { params: Promise.resolve({ code }) });
+const click = (code: string, headers: Record<string, string> = {}) => CLICK(new Request(`https://crm.tenancy.test/c/${code}`, { headers: { 'user-agent': 'iPhone Mobile', ...headers } }), { params: Promise.resolve({ code }) });
 
 describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { timeout: 120_000 }, () => {
   beforeAll(async () => {

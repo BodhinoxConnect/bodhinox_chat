@@ -1,9 +1,10 @@
-// GET  /api/appointments/tasks?status=open|done|cancelled&appointment_id=&assigned_to=&limit= — (any member). 200 { tasks }.
+// GET  /api/appointments/tasks?status=open|done|cancelled&appointment_id=&assigned_to=&limit= — (any member). 200 { tasks }; the titles of deals only with the area Deals.
 // POST /api/appointments/tasks { title, kind?: 'manual'|'next_step'|'rebook', due_at?, assigned_to?, contact_id?, appointment_id? }
 //   Agents and above with appointments.manage. A task on an appointment takes that appointment's contact. 201 { item }.
 export const runtime = 'nodejs';
 
-import { createTask, listTasks } from '@/lib/appointments/tasks';
+import { areaRole } from '@/lib/auth/custom-roles';
+import { createTask, listTasks, withoutDealTitle } from '@/lib/appointments/tasks';
 import type { TaskStatus } from '@/lib/appointments/types';
 import { appointmentErrorResponse, inTenantOpen, json, mutationLimit, readJson, staffCaller } from '../_lib/http';
 
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
       assignedTo: params.get('assigned_to') ?? undefined,
       limit: params.get('limit') ? Number(params.get('limit')) : undefined,
     }));
-    return json({ tasks });
+    return json({ tasks: areaRole(caller, 'deals') ? tasks : tasks.map(withoutDealTitle) });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

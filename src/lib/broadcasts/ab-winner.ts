@@ -19,6 +19,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { notifyAbChoiceNeeded } from '@/lib/notifications/emit';
 import { CAMPAIGN_SEND_EXTRAS_KEY, parseCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { abResults, type AbVersionResult } from './ab-results';
+import { assertStoredCampaignNumbers } from './number-access';
 import { broadcastDispatchable } from './schedule';
 
 export type AbMetric = 'read' | 'click' | 'reply';
@@ -161,7 +162,9 @@ async function retryWhileHeld(accountId: string, broadcastId: string, jobId: str
     SELECT 1 FROM broadcasts b JOIN broadcast_ab_holdouts h ON h.account_id=b.account_id AND h.broadcast_id=b.id
     WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND h.state='waiting'`, getWorkerPrisma());
   if (waiting.length) await enqueueJob('broadcast.ab_decide', { broadcastId }, {
-    tenantId: accountId, runAt: new Date(Date.now() + HELD_RETRY_MS), dedupeKey: `broadcast:${broadcastId}:ab_decide:${jobId}`,
+    tenantId: accountId, runAt: new Date(Date.now() + HELD_RETRY_MS),
+    // beginAbWait queues the first timer again with the same id, so an earlier hold's timer may have this key.
+    requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:ab_decide:${jobId}`,
   });
 }
 
@@ -209,6 +212,7 @@ export async function chooseAbWinner(scope: TenantContext, broadcastId: string, 
     assertFeature(await getEntitlements(tx, scope.accountId), 'broadcasts');
     const row = await lock(tx, scope.accountId, broadcastId);
     if (!row) throw new AuthError('Campaign unavailable', 404, 'not_found');
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     if (row.state === 'released') return refuse('already_released');
     if (row.status === 'scheduled') return refuse('sample_sending');
     if (row.status !== 'sending' && row.status !== 'paused') return refuse('not_active');

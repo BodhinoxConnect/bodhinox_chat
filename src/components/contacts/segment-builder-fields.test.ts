@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { campaignOpKey } from '@/lib/audience/outcomes';
-import { campaignOutcomes, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
+import { CAMPAIGN_OUTCOMES, campaignOpKey } from '@/lib/audience/outcomes';
+import { campaignOps, campaignOutcomes, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer for an SMS campaign only the results an SMS can have', () => {
@@ -8,6 +8,9 @@ describe('segment builder fields', () => {
     expect(campaignOutcomes(campaigns, 'a')).toEqual(['received', 'delivered', 'failed', 'not_received']);
     expect(campaignOutcomes(campaigns, 'b')).toContain('read');
     expect(campaignOutcomes(undefined, 'a')).toContain('read');
+    // A saved payment group (backlog 347) stays a choice for a WhatsApp campaign, never for an SMS one.
+    expect(campaignOutcomes(campaigns, 'b', 'did_not_buy')).toContain('did_not_buy');
+    expect(campaignOutcomes(campaigns, 'a', 'did_not_buy')).not.toContain('did_not_buy');
   });
   it('say for an SMS campaign who was sent it: whether it arrived is not known', () => {
     expect((['received', 'delivered', 'failed', 'not_received'] as const).map((op) => campaignOpKey('sms', op)))
@@ -42,6 +45,10 @@ describe('segment builder fields', () => {
     const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
     expect([offersAudienceTools(false, null), offersAudienceTools(false, other), offersAudienceTools(false, using), offersAudienceTools(true, null)])
       .toEqual([false, false, true, true]);
+  });
+  it('keep the payment group (backlog 347) of a saved segment, and offer none otherwise', () => {
+    expect(campaignOps('read')).toEqual([...CAMPAIGN_OUTCOMES]);
+    expect(campaignOps('did_not_buy')).toEqual([...CAMPAIGN_OUTCOMES, 'did_not_buy']);
   });
   it('keep a saved choice the server no longer lists', () => {
     const options = [{ value: 'a', label: 'A' }];

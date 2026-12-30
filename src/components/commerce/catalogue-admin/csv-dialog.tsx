@@ -146,14 +146,14 @@ export function CsvImportDialog({ open, onOpenChange, onDone }: { open: boolean;
   );
 }
 
-function ErrorTable({ errors, capped, fieldName, codeName }: {
-  errors: RowError[]; capped: boolean; fieldName: (f: string) => string; codeName: (c: string) => string;
+export function ErrorTable({ errors, capped = false, title, fieldName, codeName }: {
+  errors: RowError[]; capped?: boolean; title?: string; fieldName: (f: string) => string; codeName: (c: string) => string;
 }) {
   const t = useTranslations("Commerce.catalogue.csv");
   if (!errors.length) return null;
   return (
     <div className="space-y-1">
-      <h4 className="text-sm font-medium">{t("errorsTitle")}</h4>
+      <h4 className="text-sm font-medium">{title ?? t("errorsTitle")}</h4>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card">
         <Table>
           <TableHeader>

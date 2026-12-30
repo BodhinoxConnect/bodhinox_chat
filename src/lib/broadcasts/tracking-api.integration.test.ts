@@ -62,17 +62,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('click tracking and API camp
     expect(rows.every((r) => /^[0-9a-f]{32}$/.test(r.click_token))).toBe(true);
     expect(new Set(rows.map((r) => r.click_token)).size).toBe(2);
 
-    expect(await recordClick(rows[0].click_token, '203.0.113.9')).toBe('https://shop.example/sale');
-    expect(await recordClick(rows[0].click_token, '203.0.113.9')).toBe('https://shop.example/sale');
-    expect(await recordClick(rows[1].click_token, null)).toBe('https://shop.example/sale');
+    expect(await recordClick(rows[0].click_token)).toBe('https://shop.example/sale');
+    expect(await recordClick(rows[0].click_token)).toBe('https://shop.example/sale');
+    expect(await recordClick(rows[1].click_token)).toBe('https://shop.example/sale');
     const campaign = (await owner.query('SELECT click_count, tracked_url FROM broadcasts WHERE id=$1', [id])).rows[0];
     expect(campaign).toEqual({ click_count: 2, tracked_url: 'https://shop.example/sale' });
     const clicks = (await owner.query('SELECT ip_hash FROM broadcast_clicks WHERE broadcast_id=$1', [id])).rows;
     expect(clicks).toHaveLength(3);
-    expect(clicks.some((c) => c.ip_hash?.includes('203.0.113.9'))).toBe(false);
+    expect(clicks.every((c) => c.ip_hash === null)).toBe(true);
 
-    expect(await recordClick('0'.repeat(32), null)).toBeNull();
-    expect(await recordClick("x' OR '1'='1", null)).toBeNull();
+    expect(await recordClick('0'.repeat(32))).toBeNull();
+    expect(await recordClick("x' OR '1'='1")).toBeNull();
   });
 
   it('adds API batches to one campaign, sending repeats once and rejecting bad or opted-out numbers', async () => {

@@ -1,4 +1,4 @@
-import { internalFields } from '@/lib/data/contracts';
+import { HIDDEN_RECIPIENT_FIELDS, internalFields } from '@/lib/data/contracts';
 
 /**
  * Note events tell the browser which conversation's notes changed; the panel
@@ -50,6 +50,8 @@ export function projectRealtimePayload(payload: unknown): unknown {
   const hidden = event.table === 'messages' && (hiddenRow(event.new) || (event.new == null && hiddenRow(event.old)));
   const keep = (key: string) =>
     !internalFields.has(key) &&
+    // Every member's stream gets this event.
+    !(event.table === 'broadcast_recipients' && HIDDEN_RECIPIENT_FIELDS.has(key)) &&
     (event.table !== 'conversation_notes' || NOTE_EVENT_FIELDS.has(key)) &&
     (!hidden || HIDDEN_EVENT_FIELDS.has(key));
   const project = (value: unknown) =>
