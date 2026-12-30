@@ -156,7 +156,7 @@ describe('openAiCart and activateAiCart (send time)', () => {
     await openAiCart('acct-1', aiCart)
     expect(h.issue).toHaveBeenCalledWith(expect.anything(), 'acct-1', {
       sessionId: SESSION, contactId: 'contact-1', conversationId: 'conv-1', whatsappConfigId: 'cfg-1',
-      purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null, keepOtherLinks: true,
+      purpose: 'shop', source: 'ai', orderId: null, ttlHours: 24, createdBy: null, keepOtherLinks: true,
     })
     expect(h.cart).toHaveBeenCalledWith(expect.anything(), 'acct-1', SESSION, { expectedVersion: 4, lines, queueReminder: false })
   })
