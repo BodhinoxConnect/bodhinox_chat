@@ -3643,6 +3643,8 @@ model contact_channel_identities {
   /// 20261117130300: the ref link key the person last opened a chat from, and when (worker writes).
   last_ref String?
   last_ref_at DateTime? @db.Timestamptz(6)
+  /// 20270418100000: when a live profile read last said the person follows the account (worker writes).
+  last_seen_following_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, instagram_account_id, external_id])
   @@index([account_id, contact_id], map: "contact_channel_identities_contact_idx")

@@ -35,11 +35,11 @@ import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
-import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
+import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername, stricterLimit } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
 import { isFlowSettingsUnread } from "./settings";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
-import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
+import { executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
@@ -50,6 +50,7 @@ import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 import { skipKnownAnswer } from "./engine/known-answer";
+import { evaluateConditionStep } from "./engine/follow-gate";
 import { locationFromStep } from "./location-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
@@ -736,10 +737,11 @@ export async function advanceFromNodeKey(
     if (node.node_type === "condition") {
       const cfg = node.config as unknown as ConditionNodeConfig;
       let branch: "true" | "false";
+      let reason: string | undefined;
       try {
-        branch = (await evaluateConditionNode(db, run, cfg))
-          ? "true"
-          : "false";
+        const result = await evaluateConditionStep(db, run, node);
+        branch = result.holds ? "true" : "false";
+        reason = result.reason;
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "condition_evaluation_failed",
@@ -753,6 +755,7 @@ export async function advanceFromNodeKey(
       await logEvent(db, run.id, "node_entered", node.node_key, {
         condition_result: branch,
         advancing_to: currentKey,
+        ...(reason ? { reason } : {}),
       });
       continue;
     }
@@ -1223,12 +1226,13 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
+    // v3.3-b: "once every N days" is asked again when the run is written, so two messages at once (also in two chats) give one reply.
+    const limit = stricterLimit(flowEntryLimit(entry.flow), entry.everyDays ? entry.everyDays * 24 : undefined);
     // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
     if (entry.delaySeconds) {
-      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true,
-        flowEntryLimit(entry.flow));
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true, limit);
     }
-    return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, flowEntryLimit(entry.flow));
+    return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, limit);
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     // A06: read before any flow was chosen, so nothing was sent: the job tries again.

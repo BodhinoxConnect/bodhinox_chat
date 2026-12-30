@@ -927,5 +927,6 @@
   "20270416100900_messenger_automation_validate": "a34fadd1d65d6242b2666fd5db51b0b05a6558a2a83af5d336b5db09ce1d6c0a",
   "20270417100000_instagram_public_reply_rotation": "67e9ed4ad0fa0994f3dc2e29438efc167eafba7e2f06af44a234d5f3f7b5da59",
   "20270417100010_instagram_comment_events_public_reply_variant": "5431172483aaeee5257781cd1faaba0774418e4993debf95ee0f478435327c0f",
-  "20270417100100_instagram_public_reply_rotation_validate": "0835eee132bf8cd38450acd8df23ed3e5ee74dee051e93014ccd9ddee7b62abb"
+  "20270417100100_instagram_public_reply_rotation_validate": "0835eee132bf8cd38450acd8df23ed3e5ee74dee051e93014ccd9ddee7b62abb",
+  "20270418100000_instagram_last_seen_following": "50222bc691053cbcfdcf5c028357b25e1802bf373b5c93fb25dab18873b8c1e1"
 }

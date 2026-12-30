@@ -52,6 +52,36 @@ describe('parseDryRunRequest', () => {
   });
 });
 
+describe('v3.3-b: "Ask to follow" and the time and link checks in the dry run', () => {
+  const gate = (extra: Record<string, unknown>) => [
+    n('start', 'start', { next_node_key: 'check' }),
+    n('check', 'condition', { subject: 'ig_profile', subject_key: 'follows_business', operator: 'equals', value: 'true', true_next: 'link', false_next: 'ask', ...extra }),
+    n('ask', 'send_buttons', { text: 'Follow us', buttons: [{ reply_id: 'followed', title: 'I followed', next_node_key: 'check' }] }),
+    n('link', 'send_message', { text: 'The link', next_node_key: '' }),
+  ];
+  /** "Does not follow" and "I followed" again and again; how often the person is asked before the link comes, or null when it never does. */
+  const asked = (extra: Record<string, unknown>, followGateV2?: boolean) => {
+    const g = graph(gate(extra));
+    const { trace } = simulateDryRun({ ...g, flow: { ...g.flow, channel_scope: 'instagram' } }, { inputs: Array.from({ length: 9 }, (_, i) => ({ option_id: i % 2 ? 'followed' : 'false' })), apiPorts: {} },
+      { workspace, contact: null, caps: ALL_CAPABILITIES, comments: { followGateV2 } });
+    const texts = trace.filter((m) => m.from === 'bot').map((m) => m.text);
+    expect(trace.some((m) => m.note === 'follow_gate_sent_anyway')).toBe(texts.includes('The link'));
+    return texts.includes('The link') ? texts.indexOf('The link') : null;
+  };
+
+  it('sends the link after N tries, the first "does not follow" not counted, and only with the switch', () => {
+    expect([asked({ follow_max_tries: 1 }, true), asked({ follow_max_tries: 2 }, true)]).toEqual([1, 2]);
+    expect([asked({ follow_max_tries: 2 }, false), asked({ follow_max_tries: 2 }), asked({}, true), asked({ follow_max_tries: 9 }, true)]).toEqual([null, null, null, null]);
+  });
+
+  it('fills later texts with the time and link as they are stored', () => {
+    const said = (validation: string, text: string) => simulateDryRun(graph([
+      n('start', 'start', { next_node_key: 'q' }), n('q', 'collect_input', { prompt_text: '?', var_key: 'v', validation, next_node_key: 'm' }), n('m', 'send_message', { text: '{{vars.v}}', next_node_key: '' }),
+    ]), { inputs: [{ option_id: 'text', text }], apiPorts: {} }, { workspace, contact: null, caps: ALL_CAPABILITIES }).trace.filter((m) => m.from === 'bot').map((m) => m.text)[1];
+    expect([said('time', '5 pm'), said('url', 'shop.example/x'), said('any', '5 pm')]).toEqual(['17:00', 'https://shop.example/x', '5 pm']);
+  });
+});
+
 describe('A06: a ref link in the dry run', () => {
   const nodes = [n('start', 'start', { next_node_key: 'm' }), n('m', 'send_message', { text: '{{vars.ig_ref}}/{{vars.ig_ref_data}}!', next_node_key: 'e' }), n('e', 'end', {})];
   const said = (flow: Partial<DryRunGraph['flow']>) => {

@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/data/client';
 import type { QueryResult } from '@/lib/data/types';
+import { isInternalRunVar } from '@/lib/flows/types';
 import type {
   Contact,
   ContactCustomValue,
@@ -223,6 +224,7 @@ export function flowAnswers(
 ): Array<{ key: string; value: string }> {
   if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return [];
   return Object.entries(vars).flatMap(([key, value]) => {
+    if (isInternalRunVar(key)) return [];
     if (typeof value === 'string')
       return value.trim() ? [{ key, value: value.trim() }] : [];
     if (
