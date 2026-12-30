@@ -165,6 +165,7 @@ import {
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
+import { reportTemplateUsed } from './template-state';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import type { InboxFeatures } from './inbox-list-api';
@@ -1036,9 +1037,16 @@ export function MessageThread({
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
+  // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
+  const openChatRef = useRef(conversationId);
+  useEffect(() => {
+    openChatRef.current = conversationId;
+  }, [conversationId]);
+
+  // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string) => {
-      if (!conversation) return;
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+      if (!conversation) return false;
 
       const tempId = newTempMessageId();
 
@@ -1067,6 +1075,7 @@ export function MessageThread({
             reply_to_message_id: replyToId,
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
+            ...(linkPreview ? { link_preview: true } : {}),
           }),
         });
 
@@ -1080,26 +1089,28 @@ export function MessageThread({
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
           onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
-          return;
+          return false;
         }
 
         // Success — the realtime INSERT event will replace the temp bubble
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        return true;
       } catch (err) {
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
-    async (payload: SendMediaPayload) => {
-      if (!conversation) return;
+    async (payload: SendMediaPayload): Promise<boolean> => {
+      if (!conversation) return false;
 
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
@@ -1121,8 +1132,8 @@ export function MessageThread({
         created_at: new Date().toISOString(),
         reply_to_message_id: payload.replyToId,
       };
-      onNewMessage(optimisticMsg);
-      setReplyTo(null);
+      // The composer has cleared the quote itself: one chosen since is for the next message.
+      if (openChatRef.current === conversation.id) onNewMessage(optimisticMsg);
 
       try {
         const res = await authFetch('/api/whatsapp/send', {
@@ -1144,29 +1155,28 @@ export function MessageThread({
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
-          const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
-          // An uncertain Instagram send may have delivered the file: keep it.
-          if (uncertain) return;
+          const update = failedSendUpdate(data, res.status);
+          onUpdateMessage(tempId, update);
+          // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
+          if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
             void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
               () => {}
             );
-          return;
+          return false;
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
+        return true;
       } catch (err) {
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
+        // No answer: the message may have gone, so the file stays.
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
-        if (payload.path)
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {}
-          );
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
@@ -1394,6 +1404,7 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (workspaceChannels?.composerTools) void reportTemplateUsed(template.id);
       } catch (err) {
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
@@ -1401,7 +1412,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t, workspaceChannels?.composerTools]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -2682,6 +2693,7 @@ export function MessageThread({
             }}
           />}
         sessionExpired={sessionExpired}
+        composerTools={workspaceChannels?.composerTools === true}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}

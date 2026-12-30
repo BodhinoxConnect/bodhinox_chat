@@ -855,6 +855,20 @@
       "draftWithAI": "Ask Khaga to draft",
       "addCaption": "Add a caption…",
       "removeAttachment": "Remove attachment",
+      "filesToSend": "Files to send",
+      "removeFile": "Remove {name}",
+      "captionFor": "Caption for {name}",
+      "addingFiles": "Adding files: {count}",
+      "dropFiles": "Drop files here to add them",
+      "tooManyFiles": "You can add up to {max} files at a time.",
+      "fileTypeNotAllowed": "This type of file can't be sent here.",
+      "fileNotAvailable": "This file is no longer available.",
+      "filesKept": "Files not sent yet: {count}. They are still here, so you can check and send again.",
+      "filesNotSent": "Files not sent: {count}. Open that chat and add them again.",
+      "filesStoppedAt": "Sending stopped at {name}. Check the chat before you send it again.",
+      "linkPreview": "Link preview",
+      "removeLinkPreview": "Remove link preview",
+      "linkPreviewHint": "WhatsApp decides how it looks.",
       "moreActions": "More",
       "interactiveMessage": "Interactive message",
       "quickReplies": "Quick replies",
@@ -1027,7 +1041,9 @@
       "couponLabel": "Code for \"{text}\"",
       "couponHint": "Leave empty to use the code saved with the template.",
       "cardTitle": "Card {n}",
-      "cardBodyVarLabel": "Card {n}, body {var}"
+      "cardBodyVarLabel": "Card {n}, body {var}",
+      "recentlyUsed": "Recently used",
+      "allTemplates": "All templates"
     },
     "sidebar": {
       "contactInfo": "Contact info",
@@ -30417,7 +30433,22 @@
       "search": "Search quick replies",
       "noMatch": "Nothing matches",
       "noMatchHint": "Try a different word.",
-      "clear": "Clear search"
+      "clear": "Clear search",
+      "audience": "Who can use it",
+      "audienceTeam": "Whole team",
+      "audienceMe": "Only me",
+      "audienceTeamHint": "Everyone on the team can use it. You can't make it private later.",
+      "audienceMeHint": "Only you can see and use it. You can share it later.",
+      "files": "Files",
+      "filesHint": "Up to {max}. Each file is sent as its own message.",
+      "addFile": "Add file",
+      "fileGone": "No longer available",
+      "fileUp": "Move {name} up",
+      "fileDown": "Move {name} down",
+      "fileMoved": "{name}: {position} of {count}",
+      "filesChanged": "A file is no longer in the library. Remove it and save again.",
+      "fileCount": "Files: {count}",
+      "filesGone": "Files no longer available"
     },
     "languages": {
       "en": "English",
@@ -34671,5 +34702,18 @@
       "unreadMark": "Marked unread for you",
       "starredEmpty": "No starred messages yet"
     }
+  },
+  "VoicePlayer": {
+    "player": "Voice note player",
+    "note": "Voice note",
+    "play": "Play voice note",
+    "pause": "Pause voice note",
+    "retry": "Try again",
+    "position": "Position in the voice note",
+    "positionOf": "{time} of {length}",
+    "speed": "Speed: {speed}",
+    "close": "Close player",
+    "failed": "This voice note couldn’t be played. Try again.",
+    "offline": "You’re offline. Connect to the internet and try again."
   }
 }

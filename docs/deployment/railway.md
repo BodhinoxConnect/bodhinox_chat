@@ -2688,6 +2688,16 @@ Store builder release (V1 redesign, part 8):
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
 
+Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270412110000` to `20270412110600`, additive, applied by the normal CI `migrate` job before the code. They add `quick_replies.files` (default `[]`), `quick_replies.owner_user_id` (empty = the whole team, as every reply today), the restrictive policy `own_or_shared`, and the table `template_member_state`. Each waits at most 5 seconds for its lock. `20270412110100` briefly blocks writes to both `account_memberships` and `quick_replies`, because a key between two existing tables has to; if it times out, run the `migrate resolve` line at the top of the file and deploy again.
+- **Off (default):** `POST /api/inbox/link-preview` and `/api/whatsapp/templates/state` answer 404, saved reply requests that use `file_ids` or `private` answer 404, and replies are sent to WhatsApp exactly as before. Private replies made earlier stay private: the database keeps them so.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the composer screens of this batch are live:** the inbox screens before them know nothing of files in a saved reply and send it without them, with no message.
+- **Check:** send a reply with a link and `link_preview: true` to a test number: WhatsApp shows the preview. Only a real number can prove this.
+- **Watch:** nothing new is logged; links and pages are never stored.
+- **Private saved replies:** support and admins cannot see one. A member's private replies are deleted with their membership; ask them to share what the team needs first.
+- **Rollback:** unset it on Bodhinox-Web.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.

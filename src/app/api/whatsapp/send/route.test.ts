@@ -457,6 +457,24 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
     error.mockRestore()
   })
 
+  it('asks for a link preview only for exactly true and only while INBOX_COMPOSER_TOOLS_ENABLED is on (A02)', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api')
+    existingConversation = { ...existingConversation, last_customer_message_at: new Date().toISOString() }
+    vi.mocked(sendTextMessage).mockResolvedValue({ messageId: 'wamid.text' })
+    const sent = async (extra: Record<string, unknown>) => {
+      const res = await POST(new Request('http://localhost/api/whatsapp/send', { method: 'POST',
+        body: JSON.stringify({ conversation_id: 'conv-existing', message_type: 'text', content_text: 'See https://example.com', ...extra }) }))
+      expect(res.status).toBe(200)
+      return vi.mocked(sendTextMessage).mock.lastCall![0]
+    }
+    vi.stubEnv('INBOX_COMPOSER_TOOLS_ENABLED', '')
+    expect(await sent({ link_preview: true })).not.toHaveProperty('linkPreview')
+    vi.stubEnv('INBOX_COMPOSER_TOOLS_ENABLED', 'true')
+    for (const link_preview of [undefined, false, 'true', 1]) expect(await sent({ link_preview })).not.toHaveProperty('linkPreview')
+    expect(await sent({ link_preview: true })).toMatchObject({ text: 'See https://example.com', linkPreview: true })
+    vi.unstubAllEnvs()
+  })
+
   it('refuses a manual reply with 403 while a platform admin blocks manual replies, before anything is sent', async () => {
     callerRole = 'agent'
     manualBlock.block = 'blocked'

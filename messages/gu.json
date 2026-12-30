@@ -855,6 +855,20 @@
       "draftWithAI": "Khaga પાસે ડ્રાફ્ટ કરાવો",
       "addCaption": "કૅપ્શન ઉમેરો…",
       "removeAttachment": "અટેચમેન્ટ દૂર કરો",
+      "filesToSend": "મોકલવાની ફાઇલો",
+      "removeFile": "{name} દૂર કરો",
+      "captionFor": "{name} માટે કૅપ્શન",
+      "addingFiles": "ફાઇલો ઉમેરાઈ રહી છે: {count}",
+      "dropFiles": "ઉમેરવા માટે ફાઇલો અહીં છોડો",
+      "tooManyFiles": "તમે એકસાથે {max} સુધી ફાઇલો ઉમેરી શકો છો.",
+      "fileTypeNotAllowed": "આ પ્રકારની ફાઇલ અહીં મોકલી શકાતી નથી.",
+      "fileNotAvailable": "આ ફાઇલ હવે ઉપલબ્ધ નથી.",
+      "filesKept": "હજી ન મોકલાયેલી ફાઇલો: {count}. તે અહીં જ છે, તપાસીને ફરી મોકલો.",
+      "filesNotSent": "ન મોકલાયેલી ફાઇલો: {count}. તે ચૅટ ખોલો અને તેમને ફરી ઉમેરો.",
+      "filesStoppedAt": "મોકલવાનું {name} પર અટક્યું. ફરી મોકલતા પહેલાં ચૅટ તપાસો.",
+      "linkPreview": "લિંક પ્રીવ્યૂ",
+      "removeLinkPreview": "લિંક પ્રીવ્યૂ દૂર કરો",
+      "linkPreviewHint": "તે કેવું દેખાશે તે WhatsApp નક્કી કરે છે.",
       "moreActions": "વધુ",
       "interactiveMessage": "ઇન્ટરેક્ટિવ મેસેજ",
       "quickReplies": "ક્વિક રિપ્લાય",
@@ -1027,7 +1041,9 @@
       "couponLabel": "\"{text}\" માટે કોડ",
       "couponHint": "ટેમ્પલેટ સાથે સાચવેલો કોડ વાપરવા ખાલી રાખો.",
       "cardTitle": "કાર્ડ {n}",
-      "cardBodyVarLabel": "કાર્ડ {n}, મુખ્ય લખાણ {var}"
+      "cardBodyVarLabel": "કાર્ડ {n}, મુખ્ય લખાણ {var}",
+      "recentlyUsed": "તાજેતરમાં વપરાયેલા",
+      "allTemplates": "બધા ટેમ્પલેટ"
     },
     "sidebar": {
       "contactInfo": "કોન્ટેક્ટ માહિતી",
@@ -28530,7 +28546,22 @@
       "search": "ક્વિક રિપ્લાય શોધો",
       "noMatch": "કંઈ મળતું નથી",
       "noMatchHint": "બીજો શબ્દ અજમાવો.",
-      "clear": "શોધ સાફ કરો"
+      "clear": "શોધ સાફ કરો",
+      "audience": "આનો ઉપયોગ કોણ કરી શકે",
+      "audienceTeam": "આખી ટીમ",
+      "audienceMe": "ફક્ત હું",
+      "audienceTeamHint": "ટીમમાં દરેક આનો ઉપયોગ કરી શકે છે. પછીથી તેને ખાનગી બનાવી શકાશે નહીં.",
+      "audienceMeHint": "ફક્ત તમે આને જોઈ અને વાપરી શકો છો. પછીથી શેર કરી શકો છો.",
+      "files": "ફાઇલો",
+      "filesHint": "વધુમાં વધુ {max}. દરેક ફાઇલ અલગ મેસેજ તરીકે મોકલાય છે.",
+      "addFile": "ફાઇલ ઉમેરો",
+      "fileGone": "હવે ઉપલબ્ધ નથી",
+      "fileUp": "{name} ઉપર ખસેડો",
+      "fileDown": "{name} નીચે ખસેડો",
+      "fileMoved": "{name}: {count} માંથી {position}",
+      "filesChanged": "એક ફાઇલ હવે લાઇબ્રેરીમાં નથી. તેને દૂર કરો અને ફરી સેવ કરો.",
+      "fileCount": "ફાઇલો: {count}",
+      "filesGone": "ફાઇલો હવે ઉપલબ્ધ નથી"
     },
     "languages": {
       "en": "અંગ્રેજી",
@@ -32733,5 +32764,18 @@
       "unreadMark": "તમારા માટે ન વાંચેલી",
       "starredEmpty": "હજી કોઈ સ્ટાર કરેલા મેસેજ નથી"
     }
+  },
+  "VoicePlayer": {
+    "player": "વૉઇસ નોટ પ્લેયર",
+    "note": "વૉઇસ નોટ",
+    "play": "વૉઇસ નોટ ચલાવો",
+    "pause": "વૉઇસ નોટ થોભાવો",
+    "retry": "ફરી પ્રયાસ કરો",
+    "position": "વૉઇસ નોટમાં સ્થાન",
+    "positionOf": "{length} માંથી {time}",
+    "speed": "ઝડપ: {speed}",
+    "close": "પ્લેયર બંધ કરો",
+    "failed": "આ વૉઇસ નોટ ચલાવી શકાઈ નહીં. ફરી પ્રયાસ કરો.",
+    "offline": "તમે ઑફલાઇન છો. ઇન્ટરનેટથી કનેક્ટ થાઓ અને ફરી પ્રયાસ કરો."
   }
 }

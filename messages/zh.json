@@ -854,6 +854,20 @@
       "draftWithAI": "让 Khaga 起草",
       "addCaption": "添加说明…",
       "removeAttachment": "移除附件",
+      "filesToSend": "待发送的文件",
+      "removeFile": "移除 {name}",
+      "captionFor": "{name} 的说明",
+      "addingFiles": "正在添加文件：{count}",
+      "dropFiles": "将文件拖放到此处即可添加",
+      "tooManyFiles": "一次最多可添加 {max} 个文件。",
+      "fileTypeNotAllowed": "无法在此发送这种类型的文件。",
+      "fileNotAvailable": "此文件已不可用。",
+      "filesKept": "尚未发送的文件：{count}。它们仍在这里，请检查后重新发送。",
+      "filesNotSent": "未发送的文件：{count}。请打开该聊天并重新添加。",
+      "filesStoppedAt": "发送在 {name} 处停止。重新发送前请先查看聊天。",
+      "linkPreview": "链接预览",
+      "removeLinkPreview": "移除链接预览",
+      "linkPreviewHint": "显示效果由 WhatsApp 决定。",
       "moreActions": "更多",
       "interactiveMessage": "互动消息",
       "quickReplies": "快捷回复",
@@ -1026,7 +1040,9 @@
       "couponLabel": "“{text}”的代码",
       "couponHint": "留空则使用模板中保存的代码。",
       "cardTitle": "卡片 {n}",
-      "cardBodyVarLabel": "卡片 {n}，正文 {var}"
+      "cardBodyVarLabel": "卡片 {n}，正文 {var}",
+      "recentlyUsed": "最近使用",
+      "allTemplates": "所有模板"
     },
     "sidebar": {
       "contactInfo": "联系人信息",
@@ -4124,7 +4140,22 @@
       "search": "搜索快捷回复",
       "noMatch": "没有匹配项",
       "noMatchHint": "请尝试其他词语。",
-      "clear": "清除搜索"
+      "clear": "清除搜索",
+      "audience": "谁可以使用",
+      "audienceTeam": "整个团队",
+      "audienceMe": "仅自己",
+      "audienceTeamHint": "团队中的所有人都可以使用。之后无法再改为私密。",
+      "audienceMeHint": "只有您可以查看和使用。之后可以共享。",
+      "files": "文件",
+      "filesHint": "最多 {max} 个。每个文件作为一条单独的消息发送。",
+      "addFile": "添加文件",
+      "fileGone": "已不可用",
+      "fileUp": "上移 {name}",
+      "fileDown": "下移 {name}",
+      "fileMoved": "{name}：第 {position} 个，共 {count} 个",
+      "filesChanged": "有文件已不在媒体库中。请移除后重新保存。",
+      "fileCount": "文件：{count}",
+      "filesGone": "文件已不可用"
     },
     "languages": {
       "en": "英语 (English)",
@@ -4304,7 +4335,6 @@
       "whatsapp-numbers": "电话号码",
       "instagram": "Instagram",
       "webchat": "网站聊天",
-      "sms": "SMS",
       "members": "团队",
       "invite": "邀请同事",
       "inbox": "工作时间",
@@ -4351,7 +4381,8 @@
       "shop-store": "店铺",
       "shop-selling": "销售",
       "shop-customers": "客户",
-      "shop-other": "其他"
+      "shop-other": "其他",
+      "sms": "SMS"
     }
   },
   "Workspaces": {
@@ -5670,6 +5701,150 @@
       "body": "打开回复即可查看答案。"
     }
   },
+  "ChatTools": {
+    "messageOptions": "消息选项",
+    "star": "加星标",
+    "unstar": "取消星标",
+    "starredMark": "已加星标",
+    "starred": "星标消息",
+    "starredEmpty": "此聊天中没有星标消息",
+    "starredHint": "只有你能看到自己的星标。",
+    "starFailed": "无法更新星标，请重试。",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "linkCopyFailed": "无法复制链接",
+    "chatUnavailable": "此聊天不可用。它可能已被删除，或者你没有访问权限。",
+    "messageUnavailable": "此消息不可用。它可能已被删除或隐藏。",
+    "finding": "正在查找消息…",
+    "stop": "停止",
+    "search": {
+      "open": "在此聊天中搜索",
+      "count": "第 {index} 条，共 {total} 条",
+      "countCapped": "第 {index} 条，共 {total}+ 条",
+      "none": "没有结果。请输入完整的词。",
+      "next": "较早的结果",
+      "previous": "较新的结果",
+      "close": "关闭搜索"
+    },
+    "files": {
+      "title": "文件",
+      "kinds": "文件类型",
+      "image": "照片",
+      "video": "视频",
+      "document": "文档",
+      "audio": "语音消息",
+      "search": "按文件名搜索",
+      "empty": "这里还没有内容",
+      "noMatch": "没有该名称的文件",
+      "showInChat": "在聊天中显示"
+    },
+    "forward": {
+      "action": "转发",
+      "title": "转发消息",
+      "hint": "仅列出回复窗口仍开放的 WhatsApp 聊天。",
+      "effect": "转发等同于回复：机器人会暂停，未分配的聊天会分配给你。",
+      "search": "搜索聊天",
+      "noChats": "未找到聊天",
+      "chosen": "已选 {count} 个聊天，最多 {max} 个",
+      "selected": "已选 {count} 条，最多 {max} 条",
+      "select": "选择：{text}",
+      "remove": "移除 {name}",
+      "send": "发送",
+      "progress": "已发送 {sent}/{total}",
+      "done": "完成",
+      "unclearAdvice": "部分消息可能已发送。再次转发前请先查看这些聊天。",
+      "gone": "该消息或聊天已不可用",
+      "targetUnsupported": "此聊天无法接收转发的消息",
+      "state": {
+        "waiting": "等待中",
+        "sending": "正在发送…",
+        "sent": "已发送",
+        "failed": "未发送",
+        "unclear": "可能已发送",
+        "not_sent": "未尝试"
+      },
+      "refusal": {
+        "hidden": "隐藏的消息无法转发",
+        "deleted": "已删除的消息无法转发",
+        "unsupported": "此类消息无法转发",
+        "file_not_stored": "文件已不再保存，无法转发",
+        "sending": "仍在发送"
+      }
+    },
+    "list": {
+      "sort": "排序",
+      "sortedBy": "排序：{order}",
+      "newest": "最新优先",
+      "oldest": "最早优先",
+      "waiting": "等待回复最久",
+      "open": "打开时间最长",
+      "sortFailed": "无法保存排序。请重试。",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "muted": "已静音",
+      "mutedDone": "已为你静音。提及、分配和来电仍会提醒你。",
+      "unmutedDone": "已取消静音",
+      "unreadForMe": "仅对我标为未读",
+      "unreadMark": "已为你标为未读",
+      "starredEmpty": "还没有星标消息"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "未找到角色",
+        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      }
+    },
+    "templates": {
+      "productTemplatesOff": "商品模板不可用。",
+      "unpause": {
+        "notPaused": "此模板未处于暂停状态。请刷新页面查看其状态。",
+        "notConfigured": "请先连接此模板的 WhatsApp 号码。"
+      }
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "移除自定义角色",
+          "buttonNamed": "移除 {name} 的自定义角色",
+          "title": "要移除 {name} 的自定义角色吗？",
+          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
+          "reason": "原因（至少 10 个字符）",
+          "cancel": "取消",
+          "done": "自定义角色已移除。该用户需要重新登录。",
+          "none": "此人没有自定义角色。未做任何更改。",
+          "errors": {
+            "invalid": "请输入 10 到 500 个字符的原因。",
+            "not_member": "此人已不在工作区中。",
+            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "您无权访问此页面。请咨询工作区所有者。",
+    "profile": "打开您的个人资料"
+  },
+  "VoicePlayer": {
+    "player": "语音消息播放器",
+    "note": "语音消息",
+    "play": "播放语音消息",
+    "pause": "暂停语音消息",
+    "retry": "重试",
+    "position": "语音消息的播放位置",
+    "positionOf": "{time}，共 {length}",
+    "speed": "速度：{speed}",
+    "close": "关闭播放器",
+    "failed": "无法播放此语音消息。请重试。",
+    "offline": "您已离线。请连接网络后重试。"
+  },
   "Sms": {
     "title": "SMS",
     "description": "使用您自己的 Exotel 账户和已获批准的 DLT 信息发送 SMS。SMS 仅用于发送：DLT 发件人名称无法接收回复。",
@@ -5950,136 +6125,5 @@
       "number_removed": "测试号码已随某联系人的数据一并删除。",
       "internal_error": "发送前我们这边出了问题。"
     }
-  },
-  "ChatTools": {
-    "messageOptions": "消息选项",
-    "star": "加星标",
-    "unstar": "取消星标",
-    "starredMark": "已加星标",
-    "starred": "星标消息",
-    "starredEmpty": "此聊天中没有星标消息",
-    "starredHint": "只有你能看到自己的星标。",
-    "starFailed": "无法更新星标，请重试。",
-    "copyLink": "复制链接",
-    "linkCopied": "链接已复制",
-    "linkCopyFailed": "无法复制链接",
-    "chatUnavailable": "此聊天不可用。它可能已被删除，或者你没有访问权限。",
-    "messageUnavailable": "此消息不可用。它可能已被删除或隐藏。",
-    "finding": "正在查找消息…",
-    "stop": "停止",
-    "search": {
-      "open": "在此聊天中搜索",
-      "count": "第 {index} 条，共 {total} 条",
-      "countCapped": "第 {index} 条，共 {total}+ 条",
-      "none": "没有结果。请输入完整的词。",
-      "next": "较早的结果",
-      "previous": "较新的结果",
-      "close": "关闭搜索"
-    },
-    "files": {
-      "title": "文件",
-      "kinds": "文件类型",
-      "image": "照片",
-      "video": "视频",
-      "document": "文档",
-      "audio": "语音消息",
-      "search": "按文件名搜索",
-      "empty": "这里还没有内容",
-      "noMatch": "没有该名称的文件",
-      "showInChat": "在聊天中显示"
-    },
-    "forward": {
-      "action": "转发",
-      "title": "转发消息",
-      "hint": "仅列出回复窗口仍开放的 WhatsApp 聊天。",
-      "effect": "转发等同于回复：机器人会暂停，未分配的聊天会分配给你。",
-      "search": "搜索聊天",
-      "noChats": "未找到聊天",
-      "chosen": "已选 {count} 个聊天，最多 {max} 个",
-      "selected": "已选 {count} 条，最多 {max} 条",
-      "select": "选择：{text}",
-      "remove": "移除 {name}",
-      "send": "发送",
-      "progress": "已发送 {sent}/{total}",
-      "done": "完成",
-      "unclearAdvice": "部分消息可能已发送。再次转发前请先查看这些聊天。",
-      "gone": "该消息或聊天已不可用",
-      "targetUnsupported": "此聊天无法接收转发的消息",
-      "state": {
-        "waiting": "等待中",
-        "sending": "正在发送…",
-        "sent": "已发送",
-        "failed": "未发送",
-        "unclear": "可能已发送",
-        "not_sent": "未尝试"
-      },
-      "refusal": {
-        "hidden": "隐藏的消息无法转发",
-        "deleted": "已删除的消息无法转发",
-        "unsupported": "此类消息无法转发",
-        "file_not_stored": "文件已不再保存，无法转发",
-        "sending": "仍在发送"
-      }
-    },
-    "list": {
-      "sort": "排序",
-      "sortedBy": "排序：{order}",
-      "newest": "最新优先",
-      "oldest": "最早优先",
-      "waiting": "等待回复最久",
-      "open": "打开时间最长",
-      "sortFailed": "无法保存排序。请重试。",
-      "mute": "静音",
-      "unmute": "取消静音",
-      "muted": "已静音",
-      "mutedDone": "已为你静音。提及、分配和来电仍会提醒你。",
-      "unmutedDone": "已取消静音",
-      "unreadForMe": "仅对我标为未读",
-      "unreadMark": "已为你标为未读",
-      "starredEmpty": "还没有星标消息"
-    }
-  },
-  "Api": {
-    "instagram": {
-      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
-    },
-    "account": {
-      "members": {
-        "customRoleNotFound": "未找到角色",
-        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
-      }
-    },
-    "templates": {
-      "productTemplatesOff": "商品模板不可用。",
-      "unpause": {
-        "notPaused": "此模板未处于暂停状态。请刷新页面查看其状态。",
-        "notConfigured": "请先连接此模板的 WhatsApp 号码。"
-      }
-    }
-  },
-  "Platform": {
-    "workspace": {
-      "team": {
-        "removeCustomRole": {
-          "button": "移除自定义角色",
-          "buttonNamed": "移除 {name} 的自定义角色",
-          "title": "要移除 {name} 的自定义角色吗？",
-          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
-          "reason": "原因（至少 10 个字符）",
-          "cancel": "取消",
-          "done": "自定义角色已移除。该用户需要重新登录。",
-          "none": "此人没有自定义角色。未做任何更改。",
-          "errors": {
-            "invalid": "请输入 10 到 500 个字符的原因。",
-            "not_member": "此人已不在工作区中。",
-            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
-          }
-        }
-      }
-    }
-  },
-  "NoAccess": {
-    "message": "您无权访问此页面。请咨询工作区所有者。",
-    "profile": "打开您的个人资料"
   }
 }

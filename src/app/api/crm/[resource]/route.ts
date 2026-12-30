@@ -62,7 +62,9 @@ async function handle(
               ? error.code
               : status === 401
                 ? 'UNAUTHENTICATED'
-                : 'REQUEST_ERROR',
+                : status === 403
+                  ? 'FORBIDDEN'
+                  : 'REQUEST_ERROR',
         },
       },
       { status, headers: { 'cache-control': 'no-store' } }

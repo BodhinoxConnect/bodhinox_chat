@@ -855,6 +855,20 @@
       "draftWithAI": "Pedir rascunho ao Khaga",
       "addCaption": "Adicionar uma legenda…",
       "removeAttachment": "Remover anexo",
+      "filesToSend": "Arquivos para enviar",
+      "removeFile": "Remover {name}",
+      "captionFor": "Legenda de {name}",
+      "addingFiles": "Adicionando arquivos: {count}",
+      "dropFiles": "Solte os arquivos aqui para adicioná-los",
+      "tooManyFiles": "Você pode adicionar até {max} arquivos por vez.",
+      "fileTypeNotAllowed": "Este tipo de arquivo não pode ser enviado aqui.",
+      "fileNotAvailable": "Este arquivo não está mais disponível.",
+      "filesKept": "Arquivos ainda não enviados: {count}. Eles continuam aqui para você conferir e enviar de novo.",
+      "filesNotSent": "Arquivos não enviados: {count}. Abra essa conversa e adicione-os novamente.",
+      "filesStoppedAt": "O envio parou em {name}. Confira a conversa antes de enviar de novo.",
+      "linkPreview": "Prévia do link",
+      "removeLinkPreview": "Remover prévia do link",
+      "linkPreviewHint": "O WhatsApp decide a aparência.",
       "moreActions": "Mais",
       "interactiveMessage": "Mensagem interativa",
       "quickReplies": "Respostas rápidas",
@@ -1027,7 +1041,9 @@
       "couponLabel": "Código para \"{text}\"",
       "couponHint": "Deixe em branco para usar o código salvo no modelo.",
       "cardTitle": "Cartão {n}",
-      "cardBodyVarLabel": "Cartão {n}, corpo {var}"
+      "cardBodyVarLabel": "Cartão {n}, corpo {var}",
+      "recentlyUsed": "Usados recentemente",
+      "allTemplates": "Todos os modelos"
     },
     "sidebar": {
       "contactInfo": "Informações do contato",
@@ -30417,7 +30433,22 @@
       "search": "Buscar respostas rápidas",
       "noMatch": "Nada encontrado",
       "noMatchHint": "Tente outra palavra.",
-      "clear": "Limpar busca"
+      "clear": "Limpar busca",
+      "audience": "Quem pode usar",
+      "audienceTeam": "Toda a equipe",
+      "audienceMe": "Só eu",
+      "audienceTeamHint": "Toda a equipe pode usar. Depois não será possível torná-la privada.",
+      "audienceMeHint": "Só você pode ver e usar. Você pode compartilhar depois.",
+      "files": "Arquivos",
+      "filesHint": "Até {max}. Cada arquivo é enviado como uma mensagem separada.",
+      "addFile": "Adicionar arquivo",
+      "fileGone": "Não está mais disponível",
+      "fileUp": "Mover {name} para cima",
+      "fileDown": "Mover {name} para baixo",
+      "fileMoved": "{name}: {position} de {count}",
+      "filesChanged": "Um arquivo não está mais na biblioteca. Remova-o e salve de novo.",
+      "fileCount": "Arquivos: {count}",
+      "filesGone": "Os arquivos não estão mais disponíveis"
     },
     "languages": {
       "en": "Inglês (English)",
@@ -34671,5 +34702,18 @@
       "unreadMark": "Marcada como não lida para você",
       "starredEmpty": "Ainda não há mensagens com estrela"
     }
+  },
+  "VoicePlayer": {
+    "player": "Leitor de mensagens de voz",
+    "note": "Mensagem de voz",
+    "play": "Reproduzir mensagem de voz",
+    "pause": "Pausar mensagem de voz",
+    "retry": "Tentar novamente",
+    "position": "Posição na mensagem de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidade: {speed}",
+    "close": "Fechar leitor",
+    "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
+    "offline": "Você está offline. Conecte-se à internet e tente novamente."
   }
 }

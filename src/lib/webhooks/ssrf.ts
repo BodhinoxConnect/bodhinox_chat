@@ -163,7 +163,11 @@ function isReservedIPv6(b: number[]): boolean {
     if (b[2] === 0x0d && b[3] === 0xb8) return true;
   }
 
+  // IPv4-translated ::ffff:0:0:0/96 (SIIT) — an IPv4 address behind a translator; never a public target.
+  if (zerosThrough(8) && b[8] === 0xff && b[9] === 0xff && b[10] === 0 && b[11] === 0) return true;
+
   if (b[0] === 0xfe && (b[1] & 0xc0) === 0x80) return true; // fe80::/10 link-local
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0xc0) return true; // fec0::/10 site-local (deprecated)
   if ((b[0] & 0xfe) === 0xfc) return true; // fc00::/7 ULA
   if (b[0] === 0xff) return true; // ff00::/8 multicast
   // 100::/64 discard-only.

@@ -855,6 +855,20 @@
       "draftWithAI": "Pedir a Khaga un borrador",
       "addCaption": "Agregar una descripción…",
       "removeAttachment": "Quitar adjunto",
+      "filesToSend": "Archivos para enviar",
+      "removeFile": "Quitar {name}",
+      "captionFor": "Descripción de {name}",
+      "addingFiles": "Añadiendo archivos: {count}",
+      "dropFiles": "Suelta los archivos aquí para añadirlos",
+      "tooManyFiles": "Puedes añadir hasta {max} archivos a la vez.",
+      "fileTypeNotAllowed": "Este tipo de archivo no se puede enviar aquí.",
+      "fileNotAvailable": "Este archivo ya no está disponible.",
+      "filesKept": "Archivos aún sin enviar: {count}. Siguen aquí para que los revises y los envíes de nuevo.",
+      "filesNotSent": "Archivos no enviados: {count}. Abre ese chat y vuelve a añadirlos.",
+      "filesStoppedAt": "El envío se detuvo en {name}. Revisa el chat antes de volver a enviarlo.",
+      "linkPreview": "Vista previa del enlace",
+      "removeLinkPreview": "Quitar la vista previa del enlace",
+      "linkPreviewHint": "WhatsApp decide cómo se ve.",
       "moreActions": "Más",
       "interactiveMessage": "Mensaje interactivo",
       "quickReplies": "Respuestas rápidas",
@@ -1027,7 +1041,9 @@
       "couponLabel": "Código para \"{text}\"",
       "couponHint": "Déjalo vacío para usar el código guardado en la plantilla.",
       "cardTitle": "Tarjeta {n}",
-      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}"
+      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}",
+      "recentlyUsed": "Usadas recientemente",
+      "allTemplates": "Todas las plantillas"
     },
     "sidebar": {
       "contactInfo": "Información del contacto",
@@ -30417,7 +30433,22 @@
       "search": "Buscar respuestas rápidas",
       "noMatch": "No hay coincidencias",
       "noMatchHint": "Prueba con otra palabra.",
-      "clear": "Borrar búsqueda"
+      "clear": "Borrar búsqueda",
+      "audience": "Quién puede usarla",
+      "audienceTeam": "Todo el equipo",
+      "audienceMe": "Solo yo",
+      "audienceTeamHint": "Todo el equipo puede usarla. Después no podrás hacerla privada.",
+      "audienceMeHint": "Solo tú puedes verla y usarla. Puedes compartirla más tarde.",
+      "files": "Archivos",
+      "filesHint": "Hasta {max}. Cada archivo se envía como un mensaje aparte.",
+      "addFile": "Añadir archivo",
+      "fileGone": "Ya no está disponible",
+      "fileUp": "Subir {name}",
+      "fileDown": "Bajar {name}",
+      "fileMoved": "{name}: {position} de {count}",
+      "filesChanged": "Un archivo ya no está en la biblioteca. Quítalo y guarda de nuevo.",
+      "fileCount": "Archivos: {count}",
+      "filesGone": "Los archivos ya no están disponibles"
     },
     "languages": {
       "en": "Inglés (English)",
@@ -34671,5 +34702,18 @@
       "unreadMark": "Marcada como no leída para ti",
       "starredEmpty": "Aún no hay mensajes destacados"
     }
+  },
+  "VoicePlayer": {
+    "player": "Reproductor de notas de voz",
+    "note": "Nota de voz",
+    "play": "Reproducir nota de voz",
+    "pause": "Pausar nota de voz",
+    "retry": "Reintentar",
+    "position": "Posición en la nota de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidad: {speed}",
+    "close": "Cerrar reproductor",
+    "failed": "No se pudo reproducir esta nota de voz. Inténtalo de nuevo.",
+    "offline": "No tienes conexión. Conéctate a internet e inténtalo de nuevo."
   }
 }

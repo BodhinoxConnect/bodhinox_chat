@@ -2,11 +2,27 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive';
 import { assertInteractiveTargets } from '@/lib/whatsapp/interactive-actions';
+import { tenantOf } from '@/lib/audience/http';
+import { validateWrite } from '@/lib/data/contracts';
+import { withTenant } from '@/lib/db/tenant';
+import {
+  parseQuickReplyExtras,
+  QuickReplyError,
+  quickReplyData,
+  quickReplyErrorResponse,
+  resolveQuickReplyFiles,
+  storedFiles,
+} from '@/lib/inbox/quick-reply-files';
+import { isMediaId as isUuid } from '@/lib/inbox/media-library';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
 
-// Use the authenticated tenant client; role and RLS both apply.
+// Role and RLS both apply; another member's private reply is not found, for
+// admins too. PATCH takes two optional fields while INBOX_COMPOSER_TOOLS_ENABLED
+// is on (404 when it is off): file_ids replaces the files of a text reply (one it
+// already holds may stay after it left the library), and private: false shares a
+// private reply. A shared reply never becomes private (409): an AI agent may use it.
 
 export async function PATCH(
   request: Request,
@@ -26,6 +42,13 @@ export async function PATCH(
       { error: t('common.invalidJson') },
       { status: 400 }
     );
+
+  let extras;
+  try {
+    extras = parseQuickReplyExtras(body);
+  } catch (err) {
+    return quickReplyErrorResponse(err);
+  }
 
   const update: Record<string, unknown> = {};
   if (typeof body.title === 'string') {
@@ -60,13 +83,8 @@ export async function PATCH(
     } else {
       const text =
         typeof body.content_text === 'string' ? body.content_text : '';
-      if (!text.trim()) {
-        return NextResponse.json(
-          { error: t('quickReplies.contentTextRequired') },
-          { status: 400 }
-        );
-      }
-      update.content_text = text;
+      // Without text the reply needs a file; checked below, with the row.
+      update.content_text = text.trim() ? text : null;
       update.interactive_payload = null;
     }
   } else {
@@ -85,21 +103,40 @@ export async function PATCH(
     }
   }
 
-  if (Object.keys(update).length === 0) {
+  if (Object.keys(update).length === 0 && !Object.keys(extras).length) {
     return NextResponse.json({ ok: true });
   }
 
-  const { data, error } = await ctx.db
-    .from('quick_replies')
-    .update(update)
-    .eq('id', id)
-    .eq('account_id', ctx.accountId)
-    .select('id');
-  if (error)
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  if (!data?.length)
-    return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
-  return NextResponse.json({ ok: true });
+  try {
+    if (Object.keys(update).length) validateWrite('quick_replies', update, ctx, false, 'update');
+    await withTenant(tenantOf(ctx), async (tx) => {
+      const [row] = isUuid(id)
+        ? await tx.$queryRaw<{ kind: string; content_text: string | null; files: unknown; owner_user_id: string | null }[]>`
+          SELECT kind, content_text, files, owner_user_id::text AS owner_user_id FROM quick_replies
+          WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid FOR UPDATE`
+        : [];
+      if (!row) throw new QuickReplyError('not_found', 404, t('common.notFound'));
+      if (extras.private && !row.owner_user_id)
+        throw new QuickReplyError('already_shared', 409, 'A shared reply cannot be made private.');
+
+      const current = storedFiles(row.files);
+      const text = (update.kind ?? row.kind) === 'text';
+      if (!text && extras.fileIds?.length)
+        throw new QuickReplyError('files_text_only', 400, 'Only a text reply can hold files.');
+      const files = !text ? [] : extras.fileIds ? await resolveQuickReplyFiles(tx, ctx, extras.fileIds, current) : current;
+      const content = 'content_text' in update ? update.content_text : row.content_text;
+      if (text && ('kind' in update || extras.fileIds) && !files.length && !(typeof content === 'string' && content.trim()))
+        throw new QuickReplyError('content_required', 400, t('quickReplies.contentTextRequired'));
+
+      await tx.quick_replies.updateMany({
+        where: { id, account_id: ctx.accountId },
+        data: { ...quickReplyData(update), files, ...(extras.private === false ? { owner_user_id: null } : {}) },
+      });
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return quickReplyErrorResponse(err);
+  }
 }
 
 export async function DELETE(

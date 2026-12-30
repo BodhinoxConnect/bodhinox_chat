@@ -174,6 +174,8 @@ export interface SendMessageParams {
   interactivePayload?: InteractiveMessagePayload | null;
   /** The place for `messageType === 'location'`. */
   location?: unknown;
+  /** `messageType === 'text'` from the inbox only: ask WhatsApp to show a preview of the first link. */
+  linkPreview?: boolean;
   replyToMessageId?: string | null;
   /**
    * The signed-in member sending from the inbox, stored as messages.sender_id
@@ -607,6 +609,7 @@ export async function sendMessageToConversation(
       to: phone,
       text: contentText!,
       contextMessageId,
+      ...(params.linkPreview === true ? { linkPreview: true } : {}),
     });
     return { id: result.messageId };
   };
