@@ -101,6 +101,8 @@ const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
 const AI_DETAILS_ON = { AI_CONTACT_DETAILS_V2_ENABLED: 'true' };
 // Scoring rules for leads (v3.4-a): a save answers 404 while the switch is off.
 const HOT_LEADS_ON = { AI_HOT_LEADS_ENABLED: 'true' };
+// The deal steps the AI may take (v3.4-d): a save answers 404 while the switch is off.
+const DEAL_STEPS_ON = { AI_DEAL_STAGES_ENABLED: 'true' };
 // Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
 const BRIDGE_ON = {
   ...CALLING_ON, WHATSAPP_CALL_BRIDGE_ENABLED: 'true',
@@ -257,6 +259,8 @@ export const CASES: Case[] = [
   { route: 'deals/[id]', method: 'GET', params: rid('deals') },
   { route: 'pipelines/[id]/board', method: 'GET', params: rid('pipelines') },
   { route: 'pipelines/[id]/deals', method: 'GET', params: rid('pipelines'), query: (b) => `stage=${b.ids.pipeline_stages}` },
+  { route: 'pipelines/[id]/ai-moves', method: 'GET', params: rid('pipelines') },
+  { route: 'pipelines/[id]/ai-moves', method: 'PUT', params: rid('pipelines'), body: () => ({ moves: [] }), env: DEAL_STEPS_ON },
   { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]/payments', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]/timeline', method: 'GET', params: id('contactId') },
@@ -811,7 +815,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
   }, 120000);
 });
 
-const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_lead_rules', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
+const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_lead_rules', 'ai_deal_moves', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
@@ -1310,6 +1314,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'appointments/external-connections/[id]', method: 'DELETE', as: 'agent', params: extra('externalBooking'), env: EXTERNAL_BOOKINGS_ON, target: extra('externalBooking') },
     { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', as: 'agent', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON,
       target: (a) => ({ provider: 'hubspot', id: a.extra.crmLog }) },
+    { route: 'pipelines/[id]/ai-moves', method: 'PUT', as: 'agent', params: rid('pipelines'), body: () => ({ moves: [] }), env: DEAL_STEPS_ON, target: (t) => ({ id: t.ids.pipelines }) },
     { route: 'ai/lead-rules', method: 'GET', as: 'agent', params: () => ({}), env: HOT_LEADS_ON, target: () => ({}) },
     { route: 'ai/lead-rules', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ rules: [] }), env: HOT_LEADS_ON, target: () => ({}) },
     { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },

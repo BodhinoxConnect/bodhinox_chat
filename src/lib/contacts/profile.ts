@@ -57,7 +57,9 @@ export type ActivityKind =
   | 'blocked'
   | 'unblocked'
   | 'tag_removed'
-  | 'template_sent';
+  | 'template_sent'
+  /** v3.4-d: the AI moved a deal (deal, stage and message ids). */
+  | 'deal_stage_moved';
 
 /** Appends one timeline row in the caller's transaction (ids and states only). */
 export async function recordContactActivity(
@@ -75,6 +77,14 @@ export async function recordContactActivity(
 export function logContactActivity(ctx: TenantContext, contactId: string, kind: ActivityKind,
   detail: Record<string, string | boolean | null> = {}): Promise<void> {
   return withTenant(ctx, (tx) => recordContactActivity(tx, ctx, contactId, kind, detail));
+}
+
+/** Names of the stages in 'deal_stage_moved' rows (v3.4-d); a deleted stage has none. No query without such a row. */
+export async function dealStageNames(tx: TenantTransaction, accountId: string, rows: readonly { detail: Record<string, unknown> }[]): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.flatMap(({ detail }) => [detail.from_stage_id, detail.to_stage_id]))].filter((id): id is string => typeof id === 'string' && UUID_RE.test(id));
+  if (!ids.length) return new Map();
+  return new Map((await tx.$queryRaw<{ id: string; name: string }[]>`
+    SELECT id::text, name FROM pipeline_stages WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[])`).map((s) => [s.id, s.name]));
 }
 
 /** Whether userId is a member of the workspace (a contact owner must be). */
@@ -279,12 +289,14 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
       ? new Map((await tx.$queryRaw<{ id: string; name: string }[]>`
           SELECT id::text, name FROM tags WHERE account_id=${ctx.accountId}::uuid AND id = ANY(${removedIds}::uuid[])`).map((t) => [t.id, t.name]))
       : new Map<string, string>();
+    const stageNames = await dealStageNames(tx, ctx.accountId, activity.filter((a) => a.kind === 'deal_stage_moved'));
 
     const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
     const events: TimelineEvent[] = [];
     for (const a of activity) {
       const detail = { ...a.detail };
       if (a.kind === 'tag_removed' && typeof detail.tag_id === 'string') detail.tag_name = removedNames.get(detail.tag_id) ?? null;
+      if (a.kind === 'deal_stage_moved') Object.assign(detail, { from_stage: stageNames.get(String(detail.from_stage_id)) ?? null, to_stage: stageNames.get(String(detail.to_stage_id)) ?? null });
       events.push({ kind: a.kind, at: a.created_at.toISOString(), actor_id: a.actor_id, detail });
     }
     for (const t of tags) if (t.created_at) events.push({ kind: 'tag_added', at: t.created_at.toISOString(), actor_id: null, detail: { tag_id: t.tag_id, tag_name: t.name } });

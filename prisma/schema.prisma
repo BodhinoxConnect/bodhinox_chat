@@ -6711,6 +6711,8 @@ model crm_connections {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270311200100_crm_push_contact_changes: "Send later changes" (left-b).
   push_contact_changes Boolean @default(false)
+  /// v3.4-d (20270421300000): the names among display_fields that the AI may use when it answers customers.
+  ai_read_fields Json @db.JsonB @default("[]")
   @@unique([account_id, provider])
   @@unique([account_id, id])
 }
@@ -7840,4 +7842,20 @@ model instagram_scheduled_post_media {
   @@unique([account_id, id])
   // The migration also owns the deferred unique (account_id, post_id, position), the partial index
   // instagram_scheduled_post_media_unused_idx, the column grants and the guard trigger.
+}
+
+/// v3.4-d (20270421300100_ai_deal_moves): the deal steps the AI may take in a pipeline. Admins write, members and the worker read. The keys to
+/// both stages (account, pipeline, stage; cascade), the check that they differ and forced RLS are owned by the SQL.
+model ai_deal_moves {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  pipeline_id String @db.Uuid
+  from_stage_id String @db.Uuid
+  to_stage_id String @db.Uuid
+  /// 1 to 160 characters on one line
+  when_text String
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, from_stage_id, to_stage_id], map: "ai_deal_moves_step_key")
+  @@index([account_id, pipeline_id, to_stage_id], map: "ai_deal_moves_to_idx")
 }

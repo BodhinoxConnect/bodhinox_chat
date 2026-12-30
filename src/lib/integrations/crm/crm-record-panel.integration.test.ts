@@ -266,6 +266,47 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM details beside the chat (real datab
       expect(JSON.stringify(lines)).not.toMatch(/Asha|Rao|Secretname|Shop|test-access|hubapi/);
     });
 
+    it('v3.4-d: with fields ticked for the AI it also asks whether the number finds this record alone, and a failed question costs nothing', async () => {
+      vi.stubEnv('AI_CRM_READ_ENABLED', 'true');
+      const id = await connect(pair.a, [{ name: 'size', label: 'Shoe size' }]);
+      const person = await contact(pair.a);
+      const linkId = await link(pair.a, id, person.id);
+      const digits = person.phone.slice(1);
+      hub.records.set('901', { firstname: 'Asha', size: '42' });
+      const searches = () => h.safeFetch.mock.calls.filter(([url]) => String(url).endsWith('/contacts/search')).length;
+      const refresh = async () => {
+        await q("UPDATE crm_record_links SET fields_synced_at=NULL WHERE id=$1", [linkId]);
+        await run(pair.a, refreshJob(id, linkId));
+        const row = await stored(linkId);
+        expect(row.fields_synced_at).not.toBeNull();
+        expect(row.cached_fields).toMatchObject({ extra: { size: '42' }, error: null });
+        return row.cached_fields!.phone;
+      };
+      // Nothing ticked, or switched off: not asked.
+      expect(await refresh()).toBeUndefined();
+      await q(`UPDATE crm_connections SET ai_read_fields='["size"]' WHERE id=$1`, [id]);
+      vi.stubEnv('AI_CRM_READ_ENABLED', '');
+      expect(await refresh()).toBeUndefined();
+      expect(searches()).toBe(0);
+      vi.stubEnv('AI_CRM_READ_ENABLED', 'true');
+      // Linked by an email address: the CRM has another number, or another person under this one.
+      expect(await refresh()).toBeNull();
+      hub.people.push({ id: '902', phone: person.phone });
+      expect(await refresh()).toBeNull();
+      // A shared number.
+      hub.people.push({ id: '901', phone: person.phone });
+      expect(await refresh()).toBeNull();
+      hub.people.shift();
+      expect(await refresh()).toBe(digits);
+      // "Send later changes" wrote to a record the CRM had before: the number there may be our own.
+      await q('UPDATE crm_record_links SET push_seq=1 WHERE id=$1', [linkId]);
+      expect(await refresh()).toBeNull();
+      await q("UPDATE crm_record_links SET origin='created' WHERE id=$1", [linkId]);
+      expect(await refresh()).toBe(digits);
+      h.safeFetch.mockImplementation(async (url: string, init: { body?: string }) => (url.endsWith('/contacts/search') ? reply(429, {}) : answer(url, init)));
+      expect(await refresh()).toBeNull();
+    });
+
     it('a contact erased during the call changes nothing and does not fail the job', async () => {
       const id = await connect(pair.a);
       const person = await contact(pair.a);

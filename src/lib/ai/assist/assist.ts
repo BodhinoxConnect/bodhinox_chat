@@ -89,7 +89,7 @@ export async function summarizeConversation(member: AssistMember, conversationId
   if (!availability.ok) return fail(availability.reason);
   const promptVersion = language ? SUMMARY_LANGUAGE_PROMPT_VERSION : SUMMARY_PROMPT_VERSION;
 
-  const context = await loadContext(['contactBasics', 'openDeal', 'orderStatus', 'appointmentStatus'], request);
+  const context = await loadContext(['contactBasics', 'openDeal', 'crmRecord', 'orderStatus', 'appointmentStatus'], request);
   const result = await runAiTask<SummaryOutput>({
     accountId: member.accountId, userId: member.userId, role: member.role, feature: 'summary',
     promptVersion, system: SUMMARY_SYSTEM(language), schema: summarySchema, audience: 'staff',
@@ -144,7 +144,7 @@ export async function suggestReplies(member: AssistMember, conversationId: strin
     if (error instanceof AuthError && error.status === 402) return fail('quota');
     throw error;
   }
-  const context = await loadContext(['contactBasics', 'knowledge'], { ...request, query: redactForProvider(latest).text });
+  const context = await loadContext(['contactBasics', 'crmRecord', 'knowledge'], { ...request, query: redactForProvider(latest).text });
   const allow = urlAllowlist({
     citations: context.citations,
     profile: prep.profile ?? null,
