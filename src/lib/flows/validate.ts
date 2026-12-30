@@ -271,7 +271,7 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
-  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(nodes));
+  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
   issues.push(...eventFlowIssues(flow, nodes));
 

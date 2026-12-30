@@ -121,6 +121,21 @@ describe.skipIf(!fixtureDatabaseUrls())('answering a Messenger chat on PostgreSQ
       .toEqual({ last_message_text: 'private words', assigned_agent_id: a.users.agent.userId, bot_paused: true });
   });
 
+  it('ends the flow that was waiting in this chat, as on WhatsApp and Instagram, and no other; a refused answer does not', async () => {
+    const one = async (sql: string, args: unknown[]) => (await q<{ id: string }>(`${sql} RETURNING id::text AS id`, args))[0].id;
+    const flow = await one("INSERT INTO flows(account_id,user_id,name,trigger_type,channel_scope) VALUES($1,$2,'Flow','manual','messenger')", [a.accountId, a.users.owner.userId]);
+    const elsewhere = await one("INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4)", [a.accountId, a.users.owner.userId, contact, a.whatsappConfigId]);
+    for (const conversation of [chat, elsewhere])
+      await q("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status) VALUES($1,$2,$3,$4,$5,'active')", [a.accountId, flow, a.users.owner.userId, contact, conversation]);
+    const run = async (conversation: string) => (await q('SELECT status, end_reason FROM flow_runs WHERE conversation_id=$1', [conversation]))[0];
+    metaRefuses(100);
+    expect((await post()).status).not.toBe(200);
+    expect(await run(chat)).toMatchObject({ status: 'active' });
+    meta = () => json({ message_id: `m_${page}_ok` });
+    expect((await post()).status).toBe(200);
+    expect([await run(chat), await run(elsewhere)]).toMatchObject([{ status: 'paused_by_agent', end_reason: 'agent_replied' }, { status: 'active' }]);
+  });
+
   it('after 24 hours nothing is recorded; an answer from the Page inbox does not open the window', async () => {
     await customerWrote(24 * HOUR);
     await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_payload) VALUES($1,$2,'agent','text','x','m_page','{\"messenger\":{\"external_echo\":true}}')", [a.accountId, chat]);

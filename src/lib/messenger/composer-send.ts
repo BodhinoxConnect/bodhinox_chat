@@ -104,8 +104,13 @@ async function settle(accountId: string, conversationId: string, id: string, mid
       await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND message_id=${mid}
         AND id<>${id}::uuid AND sender_type='agent' AND interactive_payload#>>'{messenger,external_echo}'='true'`;
       await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid} WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status IN ('sending','unknown')`;
-      if (preview !== null) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview}, last_message_at=now(), updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      if (preview !== null) {
+        await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview}, last_message_at=now(), updated_at=now()
+          WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+        // v2.3-g: the flow that waits in this chat yields to the person, as on WhatsApp and Instagram: it must not take the next message as its answer.
+        await tx.$executeRaw`UPDATE flow_runs SET status='paused_by_agent', ended_at=now(), end_reason='agent_replied'
+          WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND status='active'`;
+      }
     });
   } catch {
     // Meta has it: "not sent" would make somebody send it twice.
