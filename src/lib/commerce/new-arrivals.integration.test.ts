@@ -165,6 +165,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('often bought together and n
     await expect(createNewArrivalsCampaign(agent, campaign({ bodyValues: [] }))).rejects.toMatchObject({ code: 'body_values' });
   });
 
+  it('sends only from a number the member may use, also when it is the default', async () => {
+    const add = async (name: string, standard: boolean) => (await db.query(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,is_default)
+      VALUES($1,$2,$3,'arrivals-waba','x','connected',$4) RETURNING id::text`, [account, owner, `${name}-${account}`, standard])).rows[0].id as string;
+    const [first, second] = [await add('first', true), await add('second', false)];
+    try {
+      await db.query('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [account, owner]);
+      await db.query('INSERT INTO member_channel_grants(account_id,user_id,whatsapp_config_id) VALUES($1,$2,$3)', [account, owner, second]);
+      for (const over of [{}, { whatsappConfigId: first }])
+        await expect(createNewArrivalsCampaign(agent, campaign(over))).rejects.toMatchObject({ status: 403, code: 'number_not_allowed' });
+      expect((await createNewArrivalsCampaign(agent, campaign({ whatsappConfigId: second }))).id).toEqual(expect.any(String));
+    } finally {
+      await db.query('DELETE FROM member_channel_scopes WHERE account_id=$1', [account]);
+      await db.query('DELETE FROM broadcasts WHERE account_id=$1 AND whatsapp_config_id IS NOT NULL', [account]);
+      await db.query('DELETE FROM whatsapp_config WHERE account_id=$1', [account]);
+    }
+  });
+
   it('refuses a viewer, and an unpublished shop', async () => {
     await expect(createNewArrivalsCampaign({ ...agent, userId: viewer, role: 'viewer' }, campaign())).rejects.toMatchObject({ status: 403 });
     // A viewer id carrying an agent role is still refused: the live membership decides.

@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
@@ -33,11 +34,14 @@ interface Step1Props {
   onSelect: (template: MessageTemplate) => void;
   onNext: () => void;
   onBack: () => void;
+  /** Product templates can be used here (backlog 75): their switch is on, and this is not version B. */
+  products?: boolean;
+  /** The editor offers them, also while version B is chosen. */
+  productEditor?: boolean;
 }
 
 // With the switch on, a template in review can be picked too: the campaign sends once Meta approves it.
 const autosend = templateApprovalAutosendPublicEnabled();
-const sendable = (tpl: MessageTemplate) => campaignSelectable(tpl, { allowPending: autosend });
 const listed = (tpl: MessageTemplate) => tpl.status === 'APPROVED' || (autosend && tpl.status === 'PENDING');
 
 /** A template campaign needs the templates part: without it the step says so instead of failing to load, and leads back. */
@@ -54,7 +58,8 @@ export function Step1ChooseTemplate(props: Step1Props) {
   );
 }
 
-function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
+function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack, products = false, productEditor = products }: Step1Props) {
+  const sendable = (tpl: MessageTemplate) => campaignSelectable(tpl, { allowPending: autosend, products });
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns.sendControls');
   // Writing a template is an admin action (the draft and submit routes require it).
@@ -239,7 +244,7 @@ function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Pro
             const isSelected = selectedTemplate?.id === template.id;
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
             // Authentication templates carry a code typed for one person, and named placeholders cannot be filled; the server refuses both too.
-            const refused = templateSendRefusal(template, 'campaign');
+            const refused = templateSendRefusal(template, 'campaign', { products });
             const selectable = sendable(template);
 
             return (
@@ -267,7 +272,8 @@ function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Pro
                 <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
                 {refused && (
                   <p id={`tpl-refused-${template.id}`} className="text-xs text-amber-700 dark:text-amber-400">
-                    {templateKindOf(template) === 'authentication' ? t('chooseTemplate.authNotForCampaigns') : refused}
+                    {templateKindOf(template) === 'authentication' ? t('chooseTemplate.authNotForCampaigns')
+                      : isProductTemplateKind(template.template_kind) ? t('chooseTemplate.productsUnavailable') : refused}
                   </p>
                 )}
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -279,7 +285,7 @@ function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Pro
                     </span>
                   )}
                 </div>
-                {template.status === 'PENDING' && (
+                {template.status === 'PENDING' && selectable && (
                   <p className="text-[11px] text-muted-foreground">{t('chooseTemplate.pendingSendsOnApproval')}</p>
                 )}
               </button>
@@ -311,6 +317,7 @@ function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Pro
           initial={emptyTemplateForm(templateLanguageForAppLocale())}
           editingId={null}
           draftId={null}
+          productsEnabled={productEditor}
           onRefresh={refreshFromEditor}
         />
       )}

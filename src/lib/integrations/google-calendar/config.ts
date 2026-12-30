@@ -69,6 +69,18 @@ export function googleCalendarConfig(env: Env = process.env): GoogleCalendarConf
 }
 
 /**
+ * Backlog 330 c: Google Meet links for bookings. GOOGLE_MEET_LINKS_ENABLED exactly `true` (web and worker; the worker first), and
+ * only with the calendar itself on: the link belongs to the calendar event.
+ */
+export function meetLinksEnabled(env: Env = process.env): boolean {
+  return env.GOOGLE_MEET_LINKS_ENABLED === 'true' && googleCalendarConfig(env) !== null;
+}
+
+/** Whether this service's bookings get a Google Meet link now. Off, every service is as before, whatever was saved. */
+export const usesMeet = (service: { mode: string; meeting_link_kind: string }): boolean =>
+  service.mode === 'online' && service.meeting_link_kind === 'google_meet' && meetLinksEnabled();
+
+/**
  * Whether the member's card can have anything to show, without a query: 'remove_only' when the switch is off but the OAuth
  * client is still set, so a connection made earlier can be removed; 'off' (nothing is even asked) when it was never set up.
  */

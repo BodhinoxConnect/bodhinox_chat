@@ -1,5 +1,6 @@
 // POST /api/broadcasts/[id]/segment { result } — create a saved segment of this campaign's recipients by result
-// (read_not_replied | delivered_not_read | failed | clicked). Agent+ (RLS enforces segment writes too).
+// (read_not_replied | delivered_not_read | failed | clicked; with CAMPAIGN_PAYMENT_RESULTS_ENABLED also
+// paid | payment_pending | payment_failed | did_not_buy). Agent+ (RLS enforces segment writes too).
 
 import { NextResponse } from 'next/server';
 

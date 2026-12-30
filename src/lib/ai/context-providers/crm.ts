@@ -92,6 +92,7 @@ interface OrderRow {
   total_minor: bigint | null;
   subtotal_minor: bigint;
   paid_at: Date | null;
+  finished_at: Date | null;
   refund_state: string;
   dispatched_at: Date | null;
   delivered_at: Date | null;
@@ -106,7 +107,7 @@ export const orderStatusProvider: ContextProvider = {
   load: (request) => withContact(request, async (tx, contactId) => {
     const out = emptyContext();
     const rows = await tx.$queryRaw<OrderRow[]>`
-      SELECT id, status, currency, total_minor, subtotal_minor, paid_at, refund_state, dispatched_at, delivered_at, created_at
+      SELECT id, status, currency, total_minor, subtotal_minor, paid_at, finished_at, refund_state, dispatched_at, delivered_at, created_at
       FROM orders WHERE account_id=${request.accountId}::uuid AND contact_id=${contactId}::uuid
       ORDER BY created_at DESC LIMIT 3`;
     out.facts.order_count_recent = rows.length;
@@ -114,7 +115,7 @@ export const orderStatusProvider: ContextProvider = {
       const lines = rows.map((o) => {
         const total = Number(o.total_minor ?? o.subtotal_minor) / 100;
         return `Order ${o.id.slice(0, 8)} (created ${day(o.created_at)}): status ${clip(o.status)}, total ${total} ${clip(o.currency)}, ` +
-          `payment ${o.paid_at ? `recorded ${day(o.paid_at)}` : 'not recorded'}, refund ${clip(o.refund_state)}, ` +
+          `payment ${o.paid_at ? `recorded ${day(o.paid_at)}` : o.finished_at ? 'none needed (finished in the Shopify store)' : 'not recorded'}, refund ${clip(o.refund_state)}, ` +
           `dispatch ${o.dispatched_at ? `recorded ${day(o.dispatched_at)}` : 'not recorded'}, delivery ${o.delivered_at ? `recorded ${day(o.delivered_at)}` : 'not recorded'}`;
       });
       out.blocks.push({ source: 'crm', label: 'order records (data from the database)', text: lines.join('\n') });

@@ -89,7 +89,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI agents and reply ratings
     const { agents } = await listAgents(adminA);
     const def = agents.find((a) => a.is_default)!;
     const sales = agents.find((a) => a.name === 'Sales')!;
-    await updateAgent(adminA, sales.id, { enabled: true });
+    // Made with hours 00:00 to 23:59, which leave out the last minute of the day.
+    await updateAgent(adminA, sales.id, { enabled: true, hours: { mode: 'always', from: null, to: null } });
     await updateAgent(adminA, sales.id, { move: 'up' });
     // Sales is first now, on WhatsApp only; the default still covers Instagram.
     let pick = await worker((tx) => pickAgentTx(tx, accountA, 'whatsapp', conversationA));

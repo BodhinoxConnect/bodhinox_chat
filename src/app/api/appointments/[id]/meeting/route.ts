@@ -5,6 +5,8 @@
 //                           new meeting (new reference) is queued
 //   { action:'use_link' }  "Use supplied link": the meeting is set to manual and
 //                           the link staff supplied before Zoom is restored
+// Backlog 330 c: on a booking that uses Google Meet the same actions ask for a Meet link (again), or put the service's own
+// link in its place (409 calendar_not_connected without a connected calendar).
 // 200 { status:'ok' }; 404 another workspace's or an unknown appointment; Zoom
 // refusals are code-only (Validation.meetings.*). Audited.
 export const runtime = 'nodejs';
@@ -12,6 +14,7 @@ export const runtime = 'nodejs';
 import { MeetingError } from '@/lib/meetings/types';
 // useSuppliedLink is a service, not a React hook; aliased so the hooks lint rule does not misread it.
 import { recreateMeeting, useSuppliedLink as restoreSuppliedLink } from '@/lib/meetings/sync';
+import { meetStaffAction } from '@/lib/integrations/google-calendar/meet';
 import { getT } from '@/lib/i18n/translate';
 import { AppointmentError } from '@/lib/appointments/types';
 import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../../_lib/http';
@@ -34,7 +37,8 @@ export async function POST(request: Request, context: Context) {
       SELECT id FROM appointments WHERE account_id=${caller.accountId}::uuid AND id=${id}::uuid`).length > 0);
     if (!exists) throw new AppointmentError('not_found');
     const actor = { accountId: caller.accountId, userId: caller.userId, role: caller.role };
-    if (action === 'recreate') await recreateMeeting(actor, id);
+    if (await meetStaffAction(actor, id, action)) { /* Google Meet; else Zoom, as before. */ }
+    else if (action === 'recreate') await recreateMeeting(actor, id);
     else await restoreSuppliedLink(actor, id);
     await inTenantOpen(caller, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${caller.accountId}::uuid,${caller.userId}::uuid,${`appointments.meeting.${action}`},${id},'{}'::jsonb)`);

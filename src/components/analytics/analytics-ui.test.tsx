@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ConversationStats } from '@/lib/analytics/queries';
 import { FlowDropOff } from './flow-dropoff';
+import { AnalyticsFiltersProvider } from './insights/context';
 import { OverviewTiles, percentChange, type OverviewReport } from './overview-section';
 import { NumberFilter, rangeParams } from './range-picker';
 import { reportQuery } from './shared';
@@ -76,15 +77,19 @@ describe('analytics panels', () => {
     const picked = render(<NumberFilter numbers={two} value="n2" onChange={noop} />);
     expect(picked).toContain('Analytics.numbers.fallback');
     expect(picked).not.toContain('>n2<');
+    // One number is no choice, unless the workspace has more than the member may use.
+    expect(render(<NumberFilter numbers={[two[0]]} value="" onChange={noop} />)).toBe('');
+    expect(render(<NumberFilter numbers={[{ ...two[0], oneOfSeveral: true }]} value="" onChange={noop} />)).toContain('data-slot="select-trigger"');
   });
 
   it('lists the flow drop-off as a table', () => {
-    const flows = render(<FlowDropOff loading={false} error={false} onRetry={noop} flowId="" onFlowChange={noop}
+    const flows = render(<AnalyticsFiltersProvider><FlowDropOff loading={false} error={false} onRetry={noop} flowId="" onFlowChange={noop}
       flows={[{ id: 'f1', name: 'Welcome' }]}
-      stats={{ started: 5, completed: 2, handedOff: 1, timedOut: 1, failed: 1, cancelled: 0, active: 0,
-        dropOff: [{ flowId: 'f1', nodeKey: 'ask_name', nodeType: 'question', runs: 2 }] }} />);
+      stats={{ started: 6, completed: 2, handedOff: 1, timedOut: 1, pausedByAgent: 1, failed: 1, cancelled: 0, active: 0,
+        dropOff: [{ flowId: 'f1', nodeKey: 'ask_name', nodeType: 'question', runs: 2 }] }} /></AnalyticsFiltersProvider>);
     expect(flows).toContain('Welcome · ask_name (question)');
     expect(flows).toContain('data-slot="select-trigger"');
     expect(flows).toContain('Analytics.flows.allFlows');
+    expect(flows).toContain('Analytics.flows.outcome.pausedByAgent');
   });
 });

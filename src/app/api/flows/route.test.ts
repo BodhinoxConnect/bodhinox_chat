@@ -235,6 +235,30 @@ describe('POST /api/flows', () => {
     expect(h.writes).toEqual([]);
   });
 
+  it('takes an order trigger for an Instagram ready-made only while INSTAGRAM_ORDER_FLOWS_ENABLED is on (backlog 339)', async () => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    const make = () => create({ template_slug: 'welcome_menu', channel_scope: 'instagram', trigger_type: 'order_shipped' });
+    try {
+      expect((await make()).status).toBe(400);
+      expect(h.writes).toEqual([]);
+      vi.stubEnv('INSTAGRAM_ORDER_FLOWS_ENABLED', 'true');
+      expect((await make()).status).toBe(201);
+      expect(inserted()[0]).toMatchObject({ channel_scope: 'instagram', trigger_type: 'order_shipped' });
+      // The two payment triggers keep their own switch as well.
+      expect((await create({ template_slug: 'welcome_menu', channel_scope: 'instagram', trigger_type: 'payment_failed' })).status).toBe(400);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("copies a template's own answer to an unknown reply, and leaves the default to the others", async () => {
+    for (const name of ['SHOPIFY_STARTER_FLOWS_ENABLED', 'EXTERNAL_ORDERS_ENABLED', 'NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED']) vi.stubEnv(name, 'true');
+    try {
+      expect((await create({ template_slug: 'shopify_order_paid' })).status).toBe(201);
+      expect((await create({ template_slug: 'welcome_menu' })).status).toBe(201);
+      expect(inserted()[0]).toMatchObject({ fallback_policy: { on_unknown_reply: 'ignore', on_timeout_hours: 24 } });
+      expect(inserted()[1]).not.toHaveProperty('fallback_policy');
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('creates the WhatsApp default reply ready-made on WhatsApp only', async () => {
     expect((await create({ template_slug: 'wa_default_reply' })).status).toBe(201);
     expect(inserted()[0]).toMatchObject({ channel_scope: 'whatsapp', trigger_type: 'default_reply', trigger_config: { frequency: 'once_per_24h' } });

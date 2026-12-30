@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePicker } from '@/components/ui/date-picker';
+import type { ReportNumber } from '@/lib/analytics/usable-channels';
 
 export type Preset = 'today' | '7d' | '30d' | '90d' | 'this_week' | 'last_week' | 'this_month' | 'last_month' | 'custom';
 export interface RangeValue {
@@ -114,7 +115,7 @@ export function NumberFilter({
   value,
   onChange,
 }: {
-  numbers: { id: string; label: string | null; isDefault: boolean }[];
+  numbers: ReportNumber[];
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -124,7 +125,7 @@ export function NumberFilter({
   const [kept, setKept] = useState(numbers);
   if (numbers.length > 0 && numbers !== kept) setKept(numbers);
   const shown = numbers.length > 0 ? numbers : kept;
-  if (shown.length < 2 && !value) return null;
+  if (shown.length < 2 && !value && !shown[0]?.oneOfSeveral) return null;
   const numberLabel = (id: string) => {
     const i = shown.findIndex((number) => number.id === id);
     if (i < 0) return t('label');

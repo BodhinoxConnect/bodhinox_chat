@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { InstagramPhonePreview } from './instagram-phone-preview';
 import { SmsPreview, storedSmsText } from './sms/sms-preview';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
+import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 
 type Mapping = { type?: string; value?: string };
 
@@ -32,7 +33,7 @@ export function bodySamples(variables: Record<string, unknown> | undefined, labe
     const m = variables[key] as Mapping | null;
     const index = Number(key) - 1;
     if (!m || typeof m !== 'object') continue;
-    out[index] = m.type === 'static' ? String(m.value ?? '')
+    out[index] = m.type === 'static' ? String(m.value ?? '').replaceAll(ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE)
       : m.type === 'custom_field' ? `{${labels.customField}}`
         : `{${String(m.value ?? '')}}`;
   }
