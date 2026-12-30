@@ -74,6 +74,7 @@ describe('steps on Messenger', () => {
     [label('types.log_conversion'), { type: 'log_conversion', event_type_id: ID }],
     [label('types.subscribe_sequence'), { type: 'subscribe_sequence', sequence_id: ID }],
     [label('types.unsubscribe_sequence'), { type: 'unsubscribe_sequence', sequence_id: ID }],
+    [label('types.create_discount_code'), { type: 'create_discount_code', percent: 10, hours: 24, var_key: 'gift' }],
   ];
   const ALLOWED: Record<string, unknown>[] = [
     { type: 'add_tag', tag_id: ID }, { type: 'remove_tag', tag_id: ID }, { type: 'set_field', target: 'contact_field', key: 'name', value: 'x' },
@@ -85,7 +86,7 @@ describe('steps on Messenger', () => {
     ['the Actions step', 'actions.0', (action: unknown) => ({ node_type: 'actions', config: { actions: [action], next_node_key: 'start' } })],
     ['a question\'s actions on a valid answer', 'on_success_actions.0', (action: unknown) => ({ node_type: 'collect_input',
       config: { prompt_text: 'Name?', var_key: 'n', next_node_key: 'start', on_success_actions: [action] } })],
-  ] as const)('refuses consent, conversion and sequence actions by name in %s, and takes the others', (_holder, field, step) => {
+  ] as const)('refuses consent, conversion, sequence and discount code actions by name in %s, and takes the others', (_holder, field, step) => {
     const found = (action: unknown, channel_scope = 'messenger') => validate(step(action), { channel_scope }).filter((i) => i.severity === 'error' && i.node_key === 'hi').map((i) => [i.node_key, i.field, i.message]);
     for (const [name, action] of REFUSED) expect(found(action), JSON.stringify(action)).toEqual([['hi', field, t('issueAction', { action: name })]]);
     for (const action of ALLOWED) expect(found(action), JSON.stringify(action)).toEqual([]);

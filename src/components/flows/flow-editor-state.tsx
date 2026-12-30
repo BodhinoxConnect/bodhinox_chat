@@ -72,9 +72,12 @@ import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type Builder
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useCommentMatchV2Enabled, usePublicReplyV2Enabled } from "./triggers/ig-post-picker";
 import { useFlowList } from "./forms/use-pickers";
+import { useWorkspaceCapabilities } from "./palette";
 import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { isPaymentEventTrigger } from "@/lib/events/payment-events-flag";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
 
 // ============================================================
@@ -154,6 +157,8 @@ export interface FlowEditorContextValue {
   canActivate: boolean;
   /** v1.3-f: message steps may carry a Failed path on this deployment. */
   sendFailurePath: boolean;
+  /** Backlog 341: ONE_TIME_CODES_ENABLED, for the "Create discount code" action. */
+  oneTimeCodes: boolean;
   /** A05: the map pin step, "skip if known" and "returning customer" are on offer. */
   extraSteps: boolean;
   /** A05: the flow's entry limit is on offer. */
@@ -302,7 +307,7 @@ const BUILDER_TRIGGER_ORDER = {
   keyword: 1, ig_comment: 2, ig_live_comment: 3, ig_story_reply: 4, ig_story_mention: 5, ig_ref: 6, template_reply: 7,
   first_inbound_message: 8, contact_created: 9, tag_added: 10, outside_hours: 11, order_received: 12, ad_click: 13, default_reply: 14,
   manual: 15, ig_share_to_story: 16, ig_shared_post: 16.5,
-  order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
+  order_created: 17, order_paid: 18, order_shipped: 19, order_delivered: 20, order_returned: 21, payment_received: 22, payment_failed: 22.3, refund_completed: 22.6, form_submitted: 23, deal_stage_changed: 24, cart_abandoned: 25, appointment_booked: 26, appointment_cancelled: 27, appointment_rescheduled: 28, appointment_completed: 29, appointment_no_show: 30,
   tag_removed: 31, field_changed: 32, conversation_assigned: 33, contact_date: 34, message_received: 35, button_reply: 36, schedule: 37,
 } satisfies Record<FlowTriggerType, number>;
 const BUILDER_TRIGGERS = (Object.keys(BUILDER_TRIGGER_ORDER) as FlowTriggerType[])
@@ -328,12 +333,16 @@ export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, ex
  * The trigger picker for a scope: triggers every channel it runs on offers.
  * The Rules-into-Flows triggers (P3 row 10a, forms in row 10c) join only while
  * the workspace's switch is on (useRulesIntoFlows().enabled); off or still
- * loading, the picker is exactly as before.
+ * loading, the picker is exactly as before. "Payment failed" and "Refund completed" the same way, while
+ * `paymentEvents` (PAYMENT_EVENT_TRIGGERS_ENABLED, from the workspace's channel state) is on. Instagram offers the order and
+ * payment triggers only while `instagramOrders` (INSTAGRAM_ORDER_FLOWS_ENABLED, from the same state) is on.
  */
-export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false): BuilderState["trigger_type"][] {
+export function triggerTypesForScope(scope: FlowChannelScope | null | undefined, rulesIntoFlows = false, paymentEvents = false,
+  instagramOrders = false): BuilderState["trigger_type"][] {
   const channels = scopeChannels(scope);
   return BUILDER_TRIGGERS.filter((trigger) => (rulesIntoFlows || !isRulesIntoFlows(trigger))
-    && channels.every((channel) => triggerAvailableOn(trigger, channel)));
+    && (paymentEvents || !isPaymentEventTrigger(trigger))
+    && channels.every((channel) => triggerAvailableOn(trigger, channel, { instagramOrders })));
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
@@ -547,6 +556,7 @@ interface ProviderProps {
   section?: FlowChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
+  oneTimeCodes?: boolean;
   /** A05, A06: likewise (extra_steps, entry_limit, step_options, ref_extras). */
   extraSteps?: boolean;
   entryLimit?: boolean;
@@ -632,6 +642,7 @@ export function FlowEditorProvider({
   initialDraftHash = null,
   section: sectionProp,
   sendFailurePath = false,
+  oneTimeCodes = false,
   extraSteps = false,
   entryLimit = false,
   stepOptions = false,
@@ -697,8 +708,12 @@ export function FlowEditorProvider({
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope, extraSteps), commentTrigger, state.nodes),
     [channelScope, extraSteps, commentTrigger, state.nodes]);
-  const { enabled: rulesIntoFlows } = useRulesIntoFlows();
-  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows), [channelScope, rulesIntoFlows]);
+  const { enabled: rulesIntoFlows, dateDaysBefore } = useRulesIntoFlows();
+  const { data: channelState } = useWorkspaceChannels();
+  const paymentEvents = channelState?.paymentEvents === true;
+  const instagramOrders = channelState?.instagramOrders === true;
+  const triggerTypes = useMemo(() => triggerTypesForScope(channelScope, rulesIntoFlows, paymentEvents, instagramOrders),
+    [channelScope, rulesIntoFlows, paymentEvents, instagramOrders]);
 
   // ---- Dirty tracking: history.seq counts edits; savedSeq is the seq the last save included. ----
   const seqRef = useRef(history.seq);
@@ -750,6 +765,7 @@ export function FlowEditorProvider({
   // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
+  const shopifyMessages = useWorkspaceCapabilities()?.shopifyMessages;
   // As the server decides when the flow goes live (smsNeedsStopLink).
   const admin = useCan("edit-settings");
   // v3.3-a: while the switches are not known nothing is called wrong; the server checks again when the flow goes live.
@@ -768,10 +784,10 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2 } },
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2 } },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
         : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, stepOptions, admin, matchV2, replyV2],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1175,6 +1191,7 @@ export function FlowEditorProvider({
       issues: listed,
       canActivate,
       sendFailurePath,
+      oneTimeCodes,
       extraSteps,
       entryLimit,
       stepOptions,
@@ -1222,6 +1239,7 @@ export function FlowEditorProvider({
       listed,
       canActivate,
       sendFailurePath,
+      oneTimeCodes,
       extraSteps,
       entryLimit,
       stepOptions,

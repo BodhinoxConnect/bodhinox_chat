@@ -13,7 +13,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { requirePermission } from '@/lib/auth/permissions';
 import { getT } from '@/lib/i18n/translate';
 import { parseAmountField } from '@/lib/commerce/money';
-import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { isManagedInStore } from '@/lib/commerce/store-order';
 import { cancelPaymentLinkRecord, PaymentLinkError } from './links';
 import { creditOrderTx, lockOrderTx, orderSettlementPlan, type OrderLockRow } from './settle';
 import { auditTx, stableUuid, UUID } from './ledger';
@@ -51,7 +51,7 @@ export interface OfflinePaymentInput {
 
 function planOrThrow(order: OrderLockRow, amountMinor: number): void {
   // A connected store's order is paid in that store, never here.
-  if (isStoreOrderSource(order.source)) throw new OfflinePaymentError('external_readonly');
+  if (isManagedInStore(order)) throw new OfflinePaymentError('external_readonly');
   const plan = orderSettlementPlan(order, { amountMinor, currency: order.currency });
   if (plan === 'amount_mismatch' || (plan === 'duplicate_payment' && order.status === 'awaiting_payment')) throw new OfflinePaymentError('amount_not_due');
   if (plan === 'currency_mismatch') throw new OfflinePaymentError('currency_mismatch');
@@ -119,7 +119,7 @@ export async function recordOfflinePayment(ctx: TenantContext & { userId: string
   if (amountMinor <= 0) throw new OfflinePaymentError('invalid_amount');
   // Refuse a wrong amount or a closed order before touching any link; checked again under the lock below.
   const current = await withTenant(ctx, (tx) => tx.$queryRaw<OrderLockRow[]>`SELECT id::text AS id,status,source,external_id,priced_at,total_minor,subtotal_minor,
-      amount_paid_minor,currency,contact_id::text AS contact_id,conversation_id::text AS conversation_id,payment_method,paid_at
+      amount_paid_minor,currency,contact_id::text AS contact_id,conversation_id::text AS conversation_id,payment_method,paid_at,finished_at
     FROM orders WHERE account_id=${ctx.accountId}::uuid AND id=${orderId}::uuid`, db);
   if (current[0]) planOrThrow(current[0], amountMinor);
 

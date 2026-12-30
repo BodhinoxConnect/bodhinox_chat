@@ -158,6 +158,8 @@ it("sends a number's own phone only for numbers the member may access", async ()
   expect(text).not.toMatch(/access_token|verify_token|enc-secret|forms_private|_key/);
   expect((await res.json()).numbers.map((n: { id: string; accessible: boolean; display_phone_number: string | null }) => [n.id, n.accessible, n.display_phone_number]))
     .toEqual([[ID, false, null], [OTHER, true, "919800000002"]]);
+  // Nor how it is doing at Meta.
+  expect(JSON.parse(text).numbers).toMatchObject([{ quality_rating: null, messaging_limit_tier: null }, { quality_rating: "GREEN", messaging_limit_tier: "TIER_1K" }]);
 });
 
 it("refuses the list without a session", async () => {

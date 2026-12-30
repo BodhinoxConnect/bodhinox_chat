@@ -3,7 +3,8 @@
  * run by the worker for every workspace with a connected number, so a template Meta paused, disabled
  * or rejected shows up even when the template webhooks are not subscribed.
  *
- * One job per workspace per UTC day (dedupe key); several workers never double up. A Meta error or
+ * One job per workspace per UTC day (dedupe key); several workers never double up. A template report with a status the app does
+ * not know, or an unpause with an unclear answer, asks for one more, at most once an hour (queueTemplateSync). A Meta error or
  * timeout is logged as a fixed category and the job completes (tomorrow's run tries again); a database
  * error throws so the job retries. Tokens, Meta messages and template content are never logged.
  */
@@ -21,6 +22,19 @@ const SCHEDULE_CHECK_MS = 60 * 60 * 1000;
 /** One job per workspace per UTC day. */
 export function templateSyncDedupeKey(accountId: string, now: number): string {
   return `whatsapp-templates:${accountId}:${Math.floor(now / DAY_MS)}`;
+}
+
+/**
+ * One extra sync for one workspace, at most once per clock hour. When this hour's has already started, the next hour's is
+ * queued, so what happened in between is still read.
+ */
+export async function queueTemplateSync(accountId: string, now: number = Date.now()): Promise<void> {
+  const hour = Math.floor(now / SCHEDULE_CHECK_MS);
+  const queue = (h: number, runAt?: Date) => enqueueJob(TEMPLATE_SYNC_JOB, {},
+    { tenantId: accountId, dedupeKey: `whatsapp-templates:${accountId}:report:${h}`, maxAttempts: 3, ...(runAt && { runAt }) });
+  const id = await queue(hour);
+  const [job] = await getWorkerPrisma().$queryRaw<{ status: string }[]>`SELECT status FROM jobs WHERE id=${id}::uuid`;
+  if (job?.status !== 'pending') await queue(hour + 1, new Date((hour + 1) * SCHEDULE_CHECK_MS));
 }
 
 let lastScheduleCheck = Number.NEGATIVE_INFINITY;

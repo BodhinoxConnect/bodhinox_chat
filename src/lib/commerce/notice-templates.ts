@@ -15,6 +15,7 @@ import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { wooCodConfirmEnabled } from '@/lib/integrations/woocommerce/cod';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 import { NOTICE_TEMPLATE_CATEGORY, NOTICE_TEMPLATE_KINDS, type NoticeTemplateKind } from './order-followup';
 
 export type NoticeTemplateErrorCode = 'invalid' | 'template_not_found' | 'wrong_category';
@@ -96,6 +97,7 @@ export async function getNoticeTemplates(ctx: TenantContext): Promise<NoticeTemp
       SELECT DISTINCT name, language, upper(category) AS category FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND upper(coalesce(status,''))='APPROVED' AND language IS NOT NULL
         AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING')
+        AND ${NOT_PRODUCT_TEMPLATE}
       ORDER BY name, language LIMIT 500`;
     return {
       settings: NOTICE_TEMPLATE_KINDS.map((kind) => {
@@ -122,7 +124,7 @@ export async function saveNoticeTemplate(ctx: TenantContext & { userId: string }
     if (input.template) {
       const [template] = await tx.$queryRaw<{ category: string | null }[]>`
         SELECT category FROM message_templates WHERE account_id=${ctx.accountId}::uuid AND name=${input.template.name}
-          AND lower(language)=lower(${input.template.language})
+          AND lower(language)=lower(${input.template.language}) AND ${NOT_PRODUCT_TEMPLATE}
         ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
       if (!template) throw new NoticeTemplateError('template_not_found');
       if (upper(template.category) !== NOTICE_TEMPLATE_CATEGORY[input.kind]) throw new NoticeTemplateError('wrong_category');

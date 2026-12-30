@@ -6,6 +6,7 @@
  * reads the number's own token, to make its Meta exit calls before clearing it.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { waitsOnSql } from '@/lib/broadcasts/several-numbers';
 import { getT } from '@/lib/i18n/translate';
 import type { AccountIssue } from './account-issue';
 import { decrypt } from './encryption';
@@ -237,7 +238,7 @@ export async function disconnectNumber(
   });
   const held = await tx.$queryRaw<{ id: string; name: string; status: string }[]>`
     SELECT id::text AS id, name, status FROM broadcasts
-    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${configId}::uuid
+    WHERE account_id=${accountId}::uuid AND ${waitsOnSql([configId])}
       AND (status IN ('scheduled','sending') OR (kind='api' AND status<>'cancelled'))
     ORDER BY created_at, id`;
   for (const campaign of held) {

@@ -3,6 +3,7 @@
  * nothing else, so no table, column or SQL ever comes from a request. Pure: shared by both sides.
  */
 
+import type { Area } from '@/lib/auth/route-areas';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { VizUnit } from '@/lib/analytics/viz';
 
@@ -24,6 +25,8 @@ export type GroupId = (typeof GROUPS)[number];
 
 interface SourceDef {
   minRole: 'viewer' | 'agent' | 'admin';
+  /** The figures follow this area of a custom role; without it, Reports alone decides. */
+  area?: Area;
   feature?: Feature;
   groups: readonly GroupId[];
   /** Second groupings one figure can be split by (few values each, so every part keeps a colour). */
@@ -41,7 +44,7 @@ export const SOURCES: Record<SourceId, SourceDef> = {
   ads: { minRole: 'agent', groups: ['time', 'day', 'week', 'month', 'weekday', 'adCampaign', 'ad'], splits: [] },
   campaigns: { minRole: 'viewer', feature: 'advanced_reports', groups: [...WHEN, 'campaign'], splits: [] },
   contacts: { minRole: 'viewer', groups: [...WHEN, 'tag'], splits: [] },
-  deals: { minRole: 'viewer', groups: [...WHEN, 'pipeline', 'dealStatus'], splits: ['dealStatus'] },
+  deals: { minRole: 'viewer', area: 'deals', groups: [...WHEN, 'pipeline', 'dealStatus'], splits: ['dealStatus'] },
   calls: { minRole: 'viewer', groups: [...WHEN, 'callDirection', 'callStatus'], splits: ['callDirection', 'callStatus'] },
   bookings: { minRole: 'viewer', groups: [...WHEN, 'service', 'bookingStatus', 'bookingSource'], splits: ['bookingStatus', 'bookingSource'] },
   webchat: { minRole: 'viewer', feature: 'web_chat', groups: [...WHEN, 'utmSource'], splits: [] },

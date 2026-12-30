@@ -45,10 +45,12 @@
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { PERSON_NUMBER } from '@/lib/broadcasts/several-numbers';
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
 import { memberFiguresVisible } from './member-figures';
 import { replyOpenTimesEnabled } from './reply-time-config';
+import { campaignUsableSql } from './usable-channels';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
@@ -85,6 +87,15 @@ export async function runAnalytics<T>(context: TenantContext,
     await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(ANALYTICS_STATEMENT_TIMEOUT_MS)}, true)`;
     return operation(tx, await workspaceTimezone(tx, context.accountId));
   });
+}
+
+/**
+ * JIT off for the rest of this transaction only. Per-row subplans make the planner's estimate large enough
+ * to trigger full JIT compilation, which took longer than the queries themselves (about 380 ms of 480 ms for
+ * 30 days at 200,000 calls, calls.load.test.ts; over 1 s of 1.6 s for 30 days of templates).
+ */
+export async function withoutJit(tx: TenantTransaction): Promise<void> {
+  await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
 }
 
 const from = (range: AnalyticsRange) => Prisma.sql`${range.from.toISOString()}::timestamptz`;
@@ -187,7 +198,7 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
         c.reopened_count, c.reopened_at, c.inbound_created_meta_id IS NOT NULL AS inbound, c.inbound_created_meta_id, c.whatsapp_config_id, c.channel
       FROM conversations c WHERE c.account_id=${accountId}::uuid ${scopeFilter}
     ), campaign_sends AS MATERIALIZED (
-      SELECT r.contact_id, r.sent_at, ${numberOf('b.whatsapp_config_id')} AS number_id
+      SELECT r.contact_id, r.sent_at, ${numberOf(PERSON_NUMBER)} AS number_id
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} - ${REPLY_WINDOW} AND r.sent_at < ${to(range)}
         AND r.contact_id IS NOT NULL AND b.channel<>'sms' -- An SMS cannot be answered in a WhatsApp chat (v2.3-b).
@@ -333,32 +344,35 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
  * Funnel for the campaigns scheduled (or created) in a range, for one
  * campaign, or for a set of 2-5 campaigns to compare (any date; ids from
  * another workspace simply match nothing under RLS and the account filter).
+ * A range's totals are the workspace's; its rows are the campaigns the member may open one by one.
  */
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
   scope: { range: AnalyticsRange } | { broadcastId: string } | { ids: string[] }): Promise<CampaignFunnel> {
   let match: Prisma.Sql;
+  let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {
     assertUuid(scope.broadcastId, 'campaign');
-    match = Prisma.sql`id=${scope.broadcastId}::uuid`;
+    match = Prisma.sql`id=${scope.broadcastId}::uuid AND ${campaignUsableSql(accountId)}`;
   } else if ('ids' in scope) {
     const ids = [...new Set(scope.ids.map((id) => id.toLowerCase()))];
     if (ids.length < COMPARE_CAMPAIGNS_MIN || ids.length > COMPARE_CAMPAIGNS_MAX) throw new AnalyticsInputError('Invalid campaigns');
     for (const id of ids) assertUuid(id, 'campaign');
-    match = Prisma.sql`id = ANY(${ids}::uuid[])`;
+    match = Prisma.sql`id = ANY(${ids}::uuid[]) AND ${campaignUsableSql(accountId)}`;
   } else {
     // SMS campaigns have no read, reply or click: in the totals of a period they would only lower every rate.
     match = Prisma.sql`channel<>'sms' AND COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
+    listed = campaignUsableSql(accountId);
   }
   const rows = await tx.$queryRaw<{ funnel: CampaignFunnel }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, b AS (
-      SELECT id, name, template_name, channel, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id
+      SELECT id, name, template_name, channel, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id, ${listed} AS listed
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
       SELECT r.broadcast_id, b.channel, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
         b.channel='whatsapp' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
-            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM b.number_id
+            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
@@ -371,7 +385,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       'answers', (SELECT json_build_object(${sendColumns}) FROM r WHERE channel='whatsapp'),
       'broadcasts', COALESCE((SELECT json_agg(x) FROM (
         SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at, 'channel', channel)::jsonb || counts::jsonb) AS x
-        FROM per ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
+        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
     ) AS funnel`);
   return rows[0].funnel;
 }
@@ -383,6 +397,8 @@ export interface FlowStats {
   completed: number;
   handedOff: number;
   timedOut: number;
+  /** A person replied while the run waited (status paused_by_agent). */
+  pausedByAgent: number;
   failed: number;
   cancelled: number;
   active: number;
@@ -432,6 +448,7 @@ export async function flowStats(tx: TenantTransaction, accountId: string, range:
     SELECT json_build_object(
       'started', count(*), 'completed', count(*) FILTER (WHERE status='completed'),
       'handedOff', count(*) FILTER (WHERE status='handed_off'), 'timedOut', count(*) FILTER (WHERE status='timed_out'),
+      'pausedByAgent', count(*) FILTER (WHERE status='paused_by_agent'),
       'failed', count(*) FILTER (WHERE status='failed'), 'cancelled', count(*) FILTER (WHERE status='cancelled'),
       'active', count(*) FILTER (WHERE status='active'),
       'dropOff', COALESCE((SELECT json_agg(json_build_object('flowId', flow_id, 'nodeKey', node_key, 'nodeType', node_type, 'runs', runs)
@@ -513,18 +530,22 @@ export interface TemplateDailyRow {
 }
 
 /**
- * Template sends per bucket and template: campaign recipients (by sent time)
+ * CTEs `dn` and `sends`: every template send of the range, one row each: campaign recipients (by sent time)
  * plus template messages sent from the inbox, flows and automations. Clicks
  * are tracked for campaigns only. In an A/B campaign each recipient counts
  * under the template of their own version.
+ *
+ * A campaign also writes its message into the chat (broadcasts/thread-message.ts).
+ * That row is left out while a counted recipient stands for it: the one with its
+ * Meta id. A recipient without one ("Retry failed" clears it, or staff marked an
+ * unclear send as sent) stands for one message of its contact in the campaign, the
+ * newest that no other recipient has (a CSV may name a person twice): a failed
+ * recipient for a failed message, any other for one that did not fail. Earlier
+ * failed tries count from the chat, and so does everything once the campaign is deleted.
+ *
+ * A row has its broadcast_id and contact_id (campaign) or its message_id (chat), and mid, Meta's id. template-report.ts reads the same rows.
  */
-export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
-  templateName?: string | null): Promise<TemplateDailyRow[]> {
-  if (templateName != null && (typeof templateName !== 'string' || templateName.length < 1 || templateName.length > 512))
-    throw new AnalyticsInputError('Invalid template');
-  const bucket = range.bucket === 'week' ? 'week' : 'day';
-  return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
-    WITH ${defaultNumberCte(accountId)}, sends AS (
+export const templateSendsCte = (accountId: string, range: AnalyticsRange, templateNames: readonly string[] | null) => Prisma.sql`${defaultNumberCte(accountId)}, sends AS (
       SELECT COALESCE(v.template_name, b.template_name) AS template_name, r.sent_at AS at,
         (r.delivered_at IS NOT NULL OR r.status IN ('delivered','read','replied')) AS delivered,
         (r.read_at IS NOT NULL OR r.status IN ('read','replied')) AS read,
@@ -532,21 +553,45 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
         r.contact_id IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages i ON i.account_id=c.account_id AND i.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND i.sender_type='customer'
-            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf('b.whatsapp_config_id')}
-            AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
+            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf(PERSON_NUMBER)}
+            AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied,
+        b.id AS broadcast_id, NULL::uuid AS message_id, r.whatsapp_message_id AS mid, r.error_code AS code, r.outcome_uncertain_at IS NOT NULL AS uncertain, r.contact_id
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
       WHERE r.account_id=${accountId}::uuid AND b.channel<>'sms' AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
-        ${templateName ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=${templateName}` : Prisma.empty}
+        ${templateNames ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=ANY(${templateNames}::text[])` : Prisma.empty}
       UNION ALL
       SELECT m.template_name, m.created_at, m.status IN ('delivered','read'), m.status='read', false, m.status='failed',
         EXISTS (SELECT 1 FROM messages i WHERE i.account_id=m.account_id AND i.conversation_id=m.conversation_id
-          AND i.sender_type='customer' AND i.created_at > m.created_at AND i.created_at <= m.created_at + ${REPLY_WINDOW})
+          AND i.sender_type='customer' AND i.created_at > m.created_at AND i.created_at <= m.created_at + ${REPLY_WINDOW}),
+        NULL::uuid, m.id, m.message_id, m.error_code, false, NULL::uuid
       FROM messages m
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL
-        ${templateName ? Prisma.sql`AND m.template_name=${templateName}` : Prisma.empty}
-    )
+        ${templateNames ? Prisma.sql`AND m.template_name=ANY(${templateNames}::text[])` : Prisma.empty}
+        AND NOT CASE
+          WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
+            AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL) THEN true
+          WHEN m.interactive_payload->>'broadcast_id' IS NULL THEN false
+          ELSE (SELECT count(*) FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
+              WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id'
+                AND (r.status='failed')=(m.status='failed') AND r.whatsapp_message_id IS NULL AND r.sent_at IS NOT NULL)
+            > (SELECT count(*) FROM messages n WHERE n.account_id=${accountId}::uuid AND n.conversation_id=m.conversation_id
+                AND (n.created_at, n.id) > (m.created_at, m.id) AND (n.status='failed')=(m.status='failed')
+                AND n.interactive_payload->>'broadcast_id'=m.interactive_payload->>'broadcast_id'
+                AND NOT EXISTS (SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${accountId}::uuid AND o.whatsapp_message_id=n.message_id))
+          END
+    )`;
+
+/** Template sends per bucket and template. */
+export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
+  templateName?: string | null): Promise<TemplateDailyRow[]> {
+  if (templateName != null && (typeof templateName !== 'string' || templateName.length < 1 || templateName.length > 512))
+    throw new AnalyticsInputError('Invalid template');
+  const bucket = range.bucket === 'week' ? 'week' : 'day';
+  await withoutJit(tx);
+  return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
+    WITH ${templateSendsCte(accountId, range, templateName ? [templateName] : null)}
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,
       count(*) FILTER (WHERE delivered)::int AS delivered, count(*) FILTER (WHERE read)::int AS read,

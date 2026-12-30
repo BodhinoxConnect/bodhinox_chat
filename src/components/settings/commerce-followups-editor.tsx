@@ -23,6 +23,7 @@ import type { CommerceSource } from '@/lib/commerce/event-rules';
 import { createClient } from '@/lib/data/client';
 import { templateVariables } from './commerce-rules-editor';
 import { SettingsGroup, SettingsSheetFooter } from './settings-row';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 
 const URL = '/api/integrations/commerce-rules/followups';
 const MAX_STEPS = 2;
@@ -72,8 +73,8 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
       if (!res.ok || !data) return void toast.error(t('loadFailed'));
       setView(data);
       if (!data.enabled) return;
-      const tpl = await createClient().from('message_templates').select('name,language,body_text').eq('status', 'APPROVED').order('name');
-      setTemplates((tpl.data as TemplateOption[] | null) ?? []);
+      const tpl = await createClient().from('message_templates').select('name,language,body_text,template_kind').eq('status', 'APPROVED').order('name');
+      setTemplates(((tpl.data as (TemplateOption & { template_kind?: string | null })[] | null) ?? []).filter((x) => !isProductTemplateKind(x.template_kind)));
     } catch {
       toast.error(t('loadFailed'));
     }

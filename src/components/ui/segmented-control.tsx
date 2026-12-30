@@ -27,6 +27,8 @@ export type SegmentedControlProps<T extends string> = {
   options: SegmentedOption<T>[]
   "aria-label": string
   size?: "sm" | "md"
+  /** Long labels break onto a second line instead of scrolling out of sight. */
+  wrap?: boolean
   className?: string
 }
 
@@ -67,6 +69,7 @@ export function SegmentedControl<T extends string>({
   options,
   "aria-label": ariaLabel,
   size = "md",
+  wrap = false,
   className,
 }: SegmentedControlProps<T>) {
   const rtl = useDirection() === "rtl"
@@ -98,7 +101,7 @@ export function SegmentedControl<T extends string>({
       <div
         role="radiogroup"
         aria-label={ariaLabel}
-        className="relative inline-flex min-w-max gap-0.5 rounded-xl bg-muted p-[3px]"
+        className={cn("relative inline-flex gap-0.5 rounded-xl bg-muted p-[3px]", wrap ? "max-w-full" : "min-w-max")}
       >
         <SlidingPill />
         {options.map((option, index) => {
@@ -113,6 +116,7 @@ export function SegmentedControl<T extends string>({
               role="radio"
               aria-checked={checked}
               data-slot="segmented-item"
+              data-wrap={wrap || undefined}
               data-state={checked ? "checked" : "unchecked"}
               disabled={option.disabled}
               tabIndex={index === tabStop ? 0 : -1}
@@ -124,6 +128,7 @@ export function SegmentedControl<T extends string>({
                 "relative z-10 flex items-center justify-center gap-1.5 rounded-[9px] font-medium whitespace-nowrap transition-colors duration-(--motion-fast) outline-none focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40",
                 size === "sm" ? "h-7 px-3 text-[12px]" : "h-8 px-3.5 text-[13px]",
                 "pointer-coarse:h-11",
+                wrap && "h-auto min-h-8 py-1 whitespace-normal pointer-coarse:h-auto pointer-coarse:min-h-11",
                 checked ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 // Before the pill is measured (first paint), the selected item draws its own background.
                 checked && "bg-card shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#3a3a3e]"

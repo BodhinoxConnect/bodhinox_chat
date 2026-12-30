@@ -48,6 +48,7 @@ import {
 } from "@/lib/whatsapp/template-send-builder";
 import { useTranslations } from "next-intl";
 import { DatePicker } from "@/components/ui/date-picker";
+import { isProductTemplateKind } from "@/lib/whatsapp/product-templates";
 import { FavouriteToggle } from "./quick-replies/favourite-toggle";
 import { NO_STARS, orderTemplates, useTemplateState } from "./template-state";
 
@@ -233,7 +234,8 @@ export function TemplatePicker({
         setFailed(true);
       } else {
         setFailed(false);
-        setLoaded((data as MessageTemplate[]) ?? []);
+        // A product template is sent from a campaign only, where its products are chosen.
+        setLoaded(((data as MessageTemplate[]) ?? []).filter((x) => !isProductTemplateKind(x.template_kind)));
       }
       setLoading(false);
     })();

@@ -9,9 +9,10 @@ import { Check, X } from 'lucide-react';
 import { GROUP_SURFACE, ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { groupsFor, MAX_MEASURES, MEASURE_IDS, MEASURES, SOURCES, type MeasureId, type SourceId } from '@/lib/analytics/explore/catalogue';
-import { hasMinRole } from '@/lib/auth/roles';
+import { atLeast } from '@/lib/auth/member-access';
 import { cn } from '@/lib/utils';
 import { useExploreWords } from './words';
 
@@ -85,13 +86,17 @@ function FigureList({ chosen, focus, searchRef, onChange }: {
   const t = useTranslations('Analytics.builder.editor.figures');
   const words = useExploreWords();
   const { accountRole } = useAuth();
+  const { roleFor } = useAreaAccess();
   const id = useId();
   const [text, setText] = useState('');
   const [active, setActive] = useState<MeasureId | null>(null);
   const groups = findMeasures(text, words.measure, words.source);
   const flat = groups.flatMap((g) => g.ids);
   const at = active ? flat.indexOf(active) : -1;
-  const noAccess = (source: SourceId) => !!accountRole && !hasMinRole(accountRole, SOURCES[source].minRole);
+  const noAccess = (source: SourceId) => {
+    const { area, minRole } = SOURCES[source];
+    return !!accountRole && !atLeast(area ? roleFor(area) : accountRole, minRole);
+  };
   const blocked = (m: MeasureId) => !chosen.includes(m) && (noAccess(MEASURES[m].source) || !!clash(m, chosen));
 
   const toggle = (m: MeasureId) => {
