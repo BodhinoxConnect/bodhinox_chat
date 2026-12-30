@@ -350,7 +350,8 @@ function WizardFields({
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
-  const remembers = useFollowGateV2Enabled() === true && choices.followRemember === true;
+  const followV2 = useFollowGateV2Enabled();
+  const tFollow = useTranslations('Flows.nodes.igProfile');
   const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const accounts = useInstagramAccounts();
   const hoursLabelId = useId();
@@ -408,6 +409,9 @@ function WizardFields({
     <div data-field="follow_options" className="empty:hidden">
       <FollowGateOptions remember={choices.followRemember === true} tries={choices.followMaxTries} error={errorFor('follow_max_tries') ?? errorFor('follow_remember')}
         onRemember={(followRemember) => onChoices({ followRemember })} onTries={(followMaxTries) => onChoices({ followMaxTries })} />
+      {followV2 === false && (choices.followRemember || choices.followMaxTries !== undefined) && (
+        <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-400">{tFollow('followOptionsOff')}</p>
+      )}
     </div>
   );
   const examples = keywordList(t('wordExamples'));
@@ -594,7 +598,7 @@ function WizardFields({
           <Card>
             {field('follow_prompt', t('followPrompt'), { long: true })}
             {field('followed_label', t('followedButtonLabel'))}
-            {!remembers && <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>}
+            {!(followV2 && choices.followRemember) && <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>}
             {followOptions}
           </Card>
           <Card>

@@ -96,8 +96,6 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
 
 const MessageAccessNote = () => <p className={help}>{useTranslations("Flows.triggers")("needsMessageAccess")}</p>;
 
-const inactive = "text-xs text-amber-700 dark:text-amber-400";
-
 /**
  * How often a default reply answers one person: the two shared choices and (v3.3-b) every 1 to 90 days, which is stored
  * beside "once per 24 hours", its meaning while IG_DEFAULT_REPLY_V2_ENABLED is off. An emptied box is stored as 0, which
@@ -131,7 +129,6 @@ function DefaultReplyFrequencyField({ config, onChange, enabled }: Props & { ena
             aria-describedby={`${wrong ? "trigger-every-days-error " : ""}trigger-every-days-help`} onChange={(e) => setDays(Number(e.target.value))} />
           <FieldError id="trigger-every-days-error" message={wrong ? tr("badEveryDays", { max: DEFAULT_REPLY_DAYS_MAX }) : undefined} />
           <p id="trigger-every-days-help" className={help}>{tr("daysHelp", { max: DEFAULT_REPLY_DAYS_MAX })}</p>
-          {enabled === false && <p role="status" className={inactive}>{tr("everyDaysOff")}</p>}
         </div>
       )}
     </div>
@@ -144,7 +141,8 @@ export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props
   const showAccount = instagram && (accounts.length > 1 || typeof config.instagram_account_id === "string");
   const scope = useOptionalFlowEditor()?.channelScope ?? (instagram ? "instagram" : "whatsapp");
   const v2 = useDefaultReplyV2Enabled();
-  // Only an Instagram chat has story replies; a website chat has neither choice. A saved one always shows, so it can be taken off.
+  // Only an Instagram chat has story replies; a website chat has neither choice. A saved one always shows, so it can be
+  // taken off; the publish checks above the form say when it does not work.
   const hasStories = scope === "instagram" || scope === "any";
   const skipStory = config.skip_story_replies === true;
   const frequency = <DefaultReplyFrequencyField config={config} onChange={onChange} enabled={scope === "webchat" ? null : v2} />;
@@ -166,8 +164,7 @@ export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props
               onCheckedChange={(on) => onChange(setOptional(config, "skip_story_replies", on === true ? true : null))} />
             {t("skipStory")}
           </label>
-          <p id="trigger-skip-story-help" className={hasStories ? help : "text-destructive mt-1 text-xs"}>{t(hasStories ? "skipStoryHelp" : "skipStoryOnlyInstagram")}</p>
-          {skipStory && hasStories && v2 === false && <p role="status" className={inactive}>{t("skipStoryOff")}</p>}
+          <p id="trigger-skip-story-help" className={help}>{t("skipStoryHelp")}</p>
         </div>
       )}
       <p className={help}>{t("oneOnly")}</p>

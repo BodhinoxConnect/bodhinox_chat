@@ -3,7 +3,7 @@
 /**
  * v3.3-b (IG_FOLLOW_GATE_V2_ENABLED): the two choices of "Ask to follow", in the condition step and in quick automations:
  * do not ask a follower again for 30 days, and let people pass after a number of tries. While the switch is off, or not
- * known, only a choice already saved shows, so it can be seen and taken off.
+ * known, only a choice already saved shows, so it can be seen and taken off (the publish checks of the step say it is off).
  */
 
 import { useId } from "react";
@@ -64,7 +64,6 @@ export function FollowGateOptions({ remember, tries, onRemember, onTries, error 
           )}
         </div>
       )}
-      {enabled === false && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t("followOptionsOff")}</p>}
     </div>
   );
 }

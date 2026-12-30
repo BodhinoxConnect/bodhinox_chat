@@ -83,21 +83,18 @@ describe("default reply", () => {
     box(0).onCheckedChange!(false);
     expect(saved).toEqual({ frequency: "every_time" });
     h.scope = "whatsapp";
-    expect(form({ frequency: "every_time", skip_story_replies: true })).toContain(reply.skipStoryOnlyInstagram);
+    expect(form({ frequency: "every_time", skip_story_replies: true })).toContain(reply.skipStory);
   });
 
-  it("switch off: hidden when unused, saved ones stay with a line; nothing is said while it is not known", () => {
+  it("switch off: hidden when unused, saved ones stay, also while it is not known", () => {
     const config = { frequency: "once_per_24h", every_days: 14, skip_story_replies: true };
     h.reply = false;
     expect(form({ frequency: "every_time" })).not.toMatch(new RegExp(`${reply.everyDays}|${reply.skipStory}`));
-    let html = form(config);
-    expect(html).toContain('value="14"');
-    expect(html).toContain(reply.everyDaysOff);
-    expect(html).toContain(reply.skipStoryOff);
-    h.reply = null;
-    html = form(config);
-    expect(html).toContain('value="14"');
-    expect(html).not.toContain("not turned on");
+    for (h.reply of [false, null]) {
+      const html = form(config);
+      expect(html).toContain('value="14"');
+      expect(html).toContain(reply.skipStory);
+    }
   });
 });
 
@@ -138,12 +135,11 @@ describe("ask to follow", () => {
     const options = (remember: boolean, tries?: number) => render(<FollowGateOptions remember={remember} tries={tries} onRemember={() => {}} onTries={() => {}} />);
     h.follow = false;
     expect(options(false)).toBe("");
-    expect(options(true)).toContain(follow.followOptionsOff);
+    expect(options(true)).toContain(follow.remember);
     expect(options(true)).not.toContain(follow.sendAnyway);
     expect(options(false, 4)).toContain('value="4"');
     h.follow = null;
     expect(options(true)).toContain(follow.remember);
-    expect(options(true)).not.toContain(follow.followOptionsOff);
   });
 });
 

@@ -55,6 +55,12 @@ const isSaved = (page: Page) => expect(page.locator('[data-save-state="saved"]')
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways').toBe(true);
 
+// next dev's own badge sits in the bottom left corner, on top of the phone sheet's first button. It is not in the product.
+test.beforeEach(({ page }) => page.addInitScript(() => {
+  const style = document.createElement('style');
+  style.textContent = 'nextjs-portal { display: none; }';
+  document.addEventListener('DOMContentLoaded', () => document.head.append(style));
+}));
 test.beforeAll(async () => { shop = await seedWorkspace('default-reply'); });
 test.afterAll(async () => { if (shop) await removeWorkspaces([shop.accountId], [shop.owner.id]); });
 
@@ -127,6 +133,7 @@ test('the form fits a phone, dark, and from right to left', async ({ page }) => 
   await openTrigger(page, id);
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
   await noSideScroll(page);
+  await page.getByRole('checkbox', { name: reply.skipStory }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/default-reply-phone-dark.png', animations: 'disabled' });
 
   await settled(page);
@@ -138,5 +145,15 @@ test('the form fits a phone, dark, and from right to left', async ({ page }) => 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(panel.getByText(reply.skipStory)).toBeVisible();
   await noSideScroll(page);
+  await panel.getByText(reply.skipStory).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/default-reply-phone-arabic.png', animations: 'disabled' });
+
+  // The two choices of "Ask to follow" in the step.
+  await panel.getByRole('button', { name: en.Flows.builder.studioClose, exact: true }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'First step' }).click();
+  await expect(page.getByRole('checkbox', { name: follow.remember })).toBeChecked();
+  await expect(page.getByRole('spinbutton', { name: follow.tries })).toHaveValue('2');
+  await page.getByRole('spinbutton', { name: follow.tries }).scrollIntoViewIfNeeded();
+  await noSideScroll(page);
+  await page.screenshot({ path: 'test-results/default-reply-phone-step.png', animations: 'disabled' });
 });
