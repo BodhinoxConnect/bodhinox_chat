@@ -123,6 +123,7 @@ describe('reading a guided setup flow back into the form', () => {
   it.each([
     ['no follow-up', base],
     ['a follow-up after 6 hours', { ...base, followUp: true, followUpHours: 6 }],
+    ['a follow gate that remembers and lets people pass (v3.3-b)', { ...base, askFollow: true, followRemember: true, followMaxTries: 2 }],
     ['a follow-up with every other step on', { ...base, askEmail: true, askFollow: true, followUp: true, followUpHours: 1,
       moreLinks: [{ label: 'Pricing', url: 'https://x.example/p' }] }],
   ])('gives back the answers it was built from: %s', (_name, choices) => {

@@ -15,11 +15,12 @@ import { hasKeywords, hasUsernameToken, stillReplyWithoutUsername, usesCommentMa
 import { INSTAGRAM_LIMITS, charLength, utf8Bytes, validCommentReply, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { isRefKey } from "@/lib/instagram/ref-links";
-import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_LIMITS, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, type FlowChannelScope, type FlowTriggerType } from "./types";
+import { CAPTION_CODE_PATTERN, DEFAULT_REPLY_DAYS_MAX, FLOW_TRIGGER_LIMITS, FOLLOW_TRIES_MAX, IG_COMMENT_FREQUENCIES, IG_PROFILE_FACTS, IG_PUBLIC_REPLY_WHEN, IG_TRIGGER_LIMITS, startsFromComment, defaultReplyDays, type FlowChannelScope, type FlowTriggerType } from "./types";
 
 /** v2.4-d: code_after as toISOString writes it. */
 const CODE_AFTER_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+import { followMaxTries, isFollowGate } from "./conditions";
 import { effectiveTriggers, effectiveTriggerTypes } from "./flow-triggers";
 import { wordingIssues } from "./wording-rules";
 
@@ -87,6 +88,9 @@ export interface CommentPublishContext {
   matchV2?: boolean;
   /** IG_PUBLIC_REPLY_V2_ENABLED */
   replyV2?: boolean;
+  /** v3.3-b, IG_DEFAULT_REPLY_V2_ENABLED and IG_FOLLOW_GATE_V2_ENABLED. When false, their options get a warning, never an error: they act as before. */
+  defaultReplyV2?: boolean;
+  followGateV2?: boolean;
   /** Fewest different wordings per Instagram account id; an account that is not listed has no rule. Server only. */
   minWordings?: Readonly<Record<string, number>>;
 }
@@ -116,7 +120,8 @@ const maxWordings = (comments: CommentPublishContext): number =>
 export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<string, unknown>, adCommentsEnabled?: boolean,
   comments: CommentPublishContext = {}): IgIssue[] {
   const issues: IgIssue[] = [];
-  const at = (field: string, message: string) => issues.push({ severity: "error", scope: "trigger", field: `trigger_config.${field}`, message });
+  const at = (field: string, message: string, severity: IgIssue["severity"] = "error") => issues.push({ severity, scope: "trigger", field: `trigger_config.${field}`, message });
+  const warn = (field: string, message: string) => at(field, message, "warning");
   // Stage 5: "wait before replying" on comment triggers, 0 to 10 minutes (whole seconds).
   if ((triggerType === "ig_comment" || triggerType === "ig_live_comment" || triggerType === "ig_shared_post") && config.reply_delay_seconds !== undefined) {
     const delay = config.reply_delay_seconds;
@@ -226,6 +231,13 @@ export function igTriggerIssues(triggerType: FlowTriggerType, config: Record<str
     if (config.frequency !== undefined && !FREQUENCIES.includes(config.frequency as string)) at("frequency", tTriggers("igStoryMention.badFrequency"));
     if (config.instagram_account_id !== undefined && (typeof config.instagram_account_id !== "string" || !UUID.test(config.instagram_account_id)))
       at("instagram_account_id", tTriggers("igComment.badAccount"));
+    // v3.3-b: a number of days is stored beside "once per 24 hours", which is what it means while the switch is off.
+    if (config.every_days !== undefined) {
+      if (defaultReplyDays(config) === null || config.frequency !== "once_per_24h") at("every_days", tTriggers("defaultReply.badEveryDays", { max: DEFAULT_REPLY_DAYS_MAX }));
+      else if (comments.defaultReplyV2 === false) warn("every_days", tTriggers("defaultReply.everyDaysOff"));
+    }
+    if (config.skip_story_replies !== undefined && typeof config.skip_story_replies !== "boolean") at("skip_story_replies", tTriggers("defaultReply.badSkipStory"));
+    else if (config.skip_story_replies === true && comments.defaultReplyV2 === false) warn("skip_story_replies", tTriggers("defaultReply.skipStoryOff"));
   }
   return issues;
 }
@@ -381,6 +393,22 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>, co
   return issues;
 }
 
+/** v3.3-b: "Remember for 30 days" and "Send anyway after N tries" belong to a step whose one rule is "follows you". */
+function followGateIssues(node: NodeInput, comments: CommentPublishContext): IgIssue[] {
+  const issues: IgIssue[] = [];
+  const { follow_remember: remember, follow_max_tries: tries } = node.config;
+  const at = (field: string, message: string, severity: IgIssue["severity"] = "error") => issues.push({ severity, scope: "node", node_key: node.node_key, field, message });
+  const check = (field: string, value: unknown, valid: boolean, message: string) => {
+    if (value === undefined || value === false) return;
+    if (!isFollowGate(node.config)) at(field, tNodes("igProfile.followOptionsOnly"));
+    else if (!valid) at(field, message);
+    else if (comments.followGateV2 === false) at(field, tNodes("igProfile.followOptionsOff"), "warning");
+  };
+  check("follow_remember", remember, remember === true, tNodes("igProfile.badFollowRemember"));
+  check("follow_max_tries", tries, followMaxTries(node.config) !== null, tNodes("igProfile.badFollowTries", { max: FOLLOW_TRIES_MAX }));
+  return issues;
+}
+
 /** The next nodes of a node for the comment-flow walk (every branch, plus a timeout port). */
 type Successors = (node: NodeInput) => string[];
 
@@ -393,8 +421,13 @@ export function igFlowIssues(
   flow: { trigger_type: FlowTriggerType; trigger_config?: unknown; extra_triggers?: unknown; entry_node_id: string | null; channel_scope?: FlowChannelScope | null },
   nodes: readonly NodeInput[],
   successors: Successors,
+  comments: CommentPublishContext = {},
 ): IgIssue[] {
   const issues: IgIssue[] = [];
+  // v3.3-b: only an Instagram chat has story replies.
+  if (flow.trigger_type === "default_reply" && (flow.trigger_config as { skip_story_replies?: unknown } | null | undefined)?.skip_story_replies === true
+    && !scopeIncludes(flow.channel_scope, "instagram"))
+    issues.push({ severity: "error", scope: "trigger", field: "trigger_config.skip_story_replies", message: tTriggers("defaultReply.skipStoryOnlyInstagram") });
   const onWhatsApp = scopeIncludes(flow.channel_scope, "whatsapp");
   // Stage 5: a flow may also start from extra triggers. Any comment trigger makes it a comment flow
   // (its comment runs still open with the private reply); a run that starts from a message instead
@@ -414,6 +447,7 @@ export function igFlowIssues(
         if (onWhatsApp || flow.channel_scope === "messenger") at(field, tNodes("igProfile.onlyInstagram"));
         if (!(IG_PROFILE_FACTS as readonly unknown[]).includes(rule.subject_key)) at(field.replace(/subject$/, "subject_key"), tNodes("igProfile.badFact"));
       });
+      issues.push(...followGateIssues(node, comments));
     }
     // A Live comment gets no public reply (Stage 3): that step stays in post-comment flows.
     if (node.node_type === "ig_comment_reply" && !postComment) at("node_type", tNodes("igCommentReply.onlyCommentFlows"));

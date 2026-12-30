@@ -68,6 +68,18 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     expect(sent.some((m) => m.tag)).toBe(false);
   });
 
+  it('a default reply every N days answers once in that time (v3.3-b)', async () => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('IG_DEFAULT_REPLY_V2_ENABLED', 'true');
+    const flow = await liveFlow(a, ['default_reply', { frequency: 'once_per_24h', every_days: 3 }], { d: say('default', 'end'), end });
+    const write = async (hours: number) => {
+      await q("UPDATE flow_runs SET started_at=now()-make_interval(hours => $2::int) WHERE flow_id=$1", [flow, hours]);
+      await customerSays(a, c, 'hi');
+      return texts().length;
+    };
+    expect([await write(0), await write(1), await write(71), await write(73)]).toEqual([1, 1, 1, 2]);
+  });
+
   it('starts on a first message, a new contact, a tap nobody waited for, every message, and as the default reply; an old "any" flow never', async () => {
     await liveFlow(a, hi, { any: say('ANY', 'end'), end }, 'any');
     await liveFlow(a, ['default_reply', { frequency: 'every_time' }], { d: say('default', 'end'), end });

@@ -4936,6 +4936,7 @@
           "conversion_event": "A conversion is reported to Meta (simulated; nothing is sent)",
           "book_appointment": "Offers free times and books the one the customer picks (simulated; nothing is booked)",
           "condition_true": "The condition is true for this contact",
+          "follow_gate_sent_anyway": "The tries are used up; the flow goes on without a follow",
           "condition_false": "The condition is false for this contact",
           "api_port": "The API result you picked: {port}",
           "send_failed": "Send failed (simulated)",
@@ -5448,7 +5449,12 @@
       "defaultReply": {
         "help": "Runs when a message starts no other flow and no flow is waiting for a reply.",
         "oneOnly": "Only one default reply can be live per channel.",
-        "accountHelp": "A reply for one account is used for that account instead of the one for all accounts."
+        "accountHelp": "A reply for one account is used for that account instead of the one for all accounts.",
+        "badEveryDays": "Enter a whole number of days from 1 to {max}.",
+        "everyDaysOff": "Replying once every few days is not turned on for this workspace yet. Until then each person gets this reply at most once per 24 hours.",
+        "badSkipStory": "Choose whether story replies are answered.",
+        "skipStoryOff": "Leaving story replies out is not turned on for this workspace yet. Until then this reply also answers them.",
+        "skipStoryOnlyInstagram": "Only Instagram has story replies. Turn this option off."
       },
       "igComment": {
         "help": "Starts when someone comments on your post.",
@@ -5771,7 +5777,11 @@
       },
       "igProfile": {
         "onlyInstagram": "Instagram profile checks work only in Instagram flows.",
-        "badFact": "Choose an Instagram profile detail to check."
+        "badFact": "Choose an Instagram profile detail to check.",
+        "followOptionsOnly": "This option works only when the step checks one thing: that the person follows you.",
+        "followOptionsOff": "This option is not turned on for this workspace yet. Until then people are asked to follow every time.",
+        "badFollowRemember": "Choose whether followers are remembered for 30 days.",
+        "badFollowTries": "Enter a whole number of tries from 1 to {max}."
       },
       "actions": {
         "title": "Perform these actions",

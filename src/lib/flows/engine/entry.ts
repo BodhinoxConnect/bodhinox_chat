@@ -1,7 +1,7 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, sharedPostMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
 import { instagramRefExtrasEnabled } from "../extra-steps-flag";
-import { instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
+import { igDefaultReplyV2Enabled, instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
@@ -13,7 +13,7 @@ import { flowSettingsForEngine, placeIn } from "../settings";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
-import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig, type FirstInboundTriggerConfig } from "../types";
+import { defaultReplyDays, type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig, type FirstInboundTriggerConfig } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
 import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, entryLimitAllows, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
@@ -33,7 +33,9 @@ async function prechatSubmitted(accountId: string, conversationId: string): Prom
 const wantsPrechat = (trigger: { trigger_type: string; config: unknown }): boolean =>
   trigger.trigger_type === "first_inbound_message" && (trigger.config as FirstInboundTriggerConfig | null)?.webchat_when === "prechat_submitted";
 
-type EntryMatch = { flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow; delaySeconds?: number };
+type EntryMatch = { flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow; delaySeconds?: number;
+  /** v3.3-b: the matching default reply runs once per person in this many days. */
+  everyDays?: number };
 
 export async function findEntryFlow(
   db: AdminClient,
@@ -232,8 +234,12 @@ export async function findEntryFlow(
         if (meant) yield meant;
         const cfg = config as DefaultReplyTriggerConfig;
         if (!defaultReplyForAccount(cfg, instagramAccountId, accountHasOwnDefaultReply)) continue;
-        if (defaultReplyApplies(message, igFacts, ourPostback) && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
-          yield found(flow, {});
+        // v3.3-b: switch off, a number of days is once per 24 hours and story replies are answered, exactly as before.
+        const v2 = igDefaultReplyV2Enabled();
+        const days = v2 ? defaultReplyDays(cfg) : null;
+        if (defaultReplyApplies(message, igFacts, ourPostback, v2 && cfg?.skip_story_replies === true)
+          && await frequencyAllows(db, accountId, flow.id, contactId, days ? "once_per_24h" : cfg?.frequency, days ?? 1)) {
+          yield { ...found(flow, {}), ...(days ? { everyDays: days } : {}) };
         }
       } else if (trigger.trigger_type === "contact_created") {
         // The message that created the contact (above first_inbound_message, triggers.ts).

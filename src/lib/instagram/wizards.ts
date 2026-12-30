@@ -26,6 +26,7 @@ import {
   type FlowTemplateNode,
 } from '@/lib/flows/templates';
 import {
+  FOLLOW_TRIES_MAX,
   IG_TRIGGER_LIMITS,
   type FlowTriggerType,
   type IgCommentTriggerConfig,
@@ -53,6 +54,14 @@ interface PostChoice {
   media_ids?: string[];
 }
 
+/** v3.3-b: kept whatever IG_FOLLOW_GATE_V2_ENABLED says, so editing an automation never drops them; off, they do nothing. */
+interface FollowOptions {
+  /** Do not ask again for 30 days a person who was seen following. */
+  follow_remember?: true;
+  /** Send the link anyway after this many tries (1 to FOLLOW_TRIES_MAX); absent: never. */
+  follow_max_tries?: number;
+}
+
 export interface CommentLinksInput extends PostChoice {
   wizard: 'comment_links';
   keywords: string[];
@@ -67,12 +76,12 @@ export interface CommentLinksInput extends PostChoice {
   /** Ask for an email before the link (saved on the contact). */
   email: { prompt: string; error: string } | null;
   /** Ask the person to follow before the link. */
-  follow: { prompt: string; followed_label: string } | null;
+  follow: ({ prompt: string; followed_label: string } & FollowOptions) | null;
   /** A reminder this many hours after the link (1–23), sent only when the link was not opened. */
   follow_up: { text: string; hours: number } | null;
 }
 
-export interface GrowFollowersInput extends PostChoice {
+export interface GrowFollowersInput extends PostChoice, FollowOptions {
   wizard: 'grow_followers';
   keywords: string[];
   public_replies: string[];
@@ -109,10 +118,10 @@ export interface WizardFlowDraft {
 /** The fields each wizard body may carry (anything else is refused). */
 export const WIZARD_FIELDS: Record<InstagramWizard, readonly string[]> = {
   comment_links: ['wizard', 'post_scope', 'media_ids', 'keywords', 'public_replies', 'message', 'opt_in_label', 'card_title', 'link_label', 'link_url',
-    'more_links', 'ask_email', 'email_prompt', 'email_error', 'ask_follow', 'follow_prompt', 'followed_label',
+    'more_links', 'ask_email', 'email_prompt', 'email_error', 'ask_follow', 'follow_prompt', 'followed_label', 'follow_remember', 'follow_max_tries',
     'ask_follow_up', 'follow_up_text', 'follow_up_hours'],
   grow_followers: ['wizard', 'post_scope', 'media_ids', 'keywords', 'public_replies', 'message', 'opt_in_label', 'follow_prompt',
-    'followed_label', 'reward_title', 'reward_label', 'reward_url'],
+    'followed_label', 'follow_remember', 'follow_max_tries', 'reward_title', 'reward_label', 'reward_url'],
   story_leads: ['wizard', 'keywords', 'reactions', 'email_prompt', 'email_error', 'thanks'],
 };
 
@@ -206,6 +215,18 @@ function flag(body: Record<string, unknown>, field: string): boolean {
   return value;
 }
 
+/** The two extra choices under "Ask to follow". */
+function followOptions(body: Record<string, unknown>): FollowOptions {
+  const tries = body.follow_max_tries;
+  if (tries !== undefined && (typeof tries !== 'number' || !Number.isInteger(tries) || tries < 1 || tries > FOLLOW_TRIES_MAX))
+    throw new WizardInputError('follow_max_tries', 'invalid');
+  return { ...(flag(body, 'follow_remember') ? { follow_remember: true as const } : {}), ...(tries !== undefined ? { follow_max_tries: tries } : {}) };
+}
+
+/** The same choices as the follow gate's graph takes them. */
+const gateOptions = (input: FollowOptions) => ({
+  ...(input.follow_remember ? { remember: true } : {}), ...(input.follow_max_tries ? { maxTries: input.follow_max_tries } : {}) });
+
 /** Hours before the follow-up: a whole number 1–23 (inside Instagram's 24-hour window); absent is 22. */
 function followUpHours(body: Record<string, unknown>): number {
   const value = body.follow_up_hours ?? 22;
@@ -257,7 +278,7 @@ export function parseWizardInput(body: unknown): WizardInput {
         ? { prompt: message(input, 'email_prompt', d('emailPrompt')), error: message(input, 'email_error', d('emailError')) }
         : null,
       follow: flag(input, 'ask_follow')
-        ? { prompt: message(input, 'follow_prompt', d('followPrompt')), followed_label: buttonTitle(input, 'followed_label', d('followedButton')) }
+        ? { prompt: message(input, 'follow_prompt', d('followPrompt')), followed_label: buttonTitle(input, 'followed_label', d('followedButton')), ...followOptions(input) }
         : null,
       follow_up: flag(input, 'ask_follow_up')
         ? { text: message(input, 'follow_up_text', d('followUp')), hours: followUpHours(input) }
@@ -275,6 +296,7 @@ export function parseWizardInput(body: unknown): WizardInput {
       opt_in_label: buttonTitle(input, 'opt_in_label', d('optInLabel')),
       follow_prompt: message(input, 'follow_prompt', d('followPrompt')),
       followed_label: buttonTitle(input, 'followed_label', d('followedButton')),
+      ...followOptions(input),
       reward_title: cardTitle(input, 'reward_title', d('rewardTitle')),
       reward_label: buttonTitle(input, 'reward_label', d('rewardButton')),
       reward_url: link(input, 'reward_url'),
@@ -339,7 +361,7 @@ function wizardFlowShape(input: WizardInput, now: Date): WizardFlowDraft {
           buttonLabel: input.link_label, url: input.link_url,
           ...(input.more_links.length ? { moreLinks: input.more_links } : {}),
           ...(input.email ? { email: input.email } : {}),
-          ...(input.follow ? { follow: { prompt: input.follow.prompt, followedLabel: input.follow.followed_label } } : {}),
+          ...(input.follow ? { follow: { prompt: input.follow.prompt, followedLabel: input.follow.followed_label, ...gateOptions(input.follow) } } : {}),
           ...(input.follow_up ? { followUp: input.follow_up } : {}),
         }),
       };
@@ -351,7 +373,7 @@ function wizardFlowShape(input: WizardInput, now: Date): WizardFlowDraft {
         nodes: followGateNodes({
           opening: input.message, optInLabel: input.opt_in_label, followPrompt: input.follow_prompt,
           followedLabel: input.followed_label, rewardTitle: input.reward_title, rewardButton: input.reward_label,
-          rewardUrl: input.reward_url,
+          rewardUrl: input.reward_url, ...gateOptions(input),
         }),
       };
     case 'story_leads':

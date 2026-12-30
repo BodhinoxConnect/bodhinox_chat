@@ -144,7 +144,8 @@ export interface FlowValidationContext {
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
-  /** v3.3-a: the comment keyword and public reply switches and the accounts' fewest wordings (instagram/comment-publish.ts). Without it, the rules from before v3.3-a. */
+  /** v3.3-a: the comment keyword and public reply switches and the accounts' fewest wordings (instagram/comment-publish.ts). Without it, the rules from before v3.3-a.
+   * v3.3-b: also the switches of the default reply and "Ask to follow" options. */
   comments?: CommentPublishContext;
   /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
@@ -274,7 +275,7 @@ export function validateFlowForActivation(
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   if (flow.channel_scope === "messenger") issues.push(...messengerIssues(nodes));
-  issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
+  issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
   issues.push(...eventFlowIssues(flow, nodes));
 
   // Warn rather than block: explicit starts may supply variables externally.
@@ -1595,7 +1596,7 @@ export function reachableFromEntry(
 const VAR_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean"];
+const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean", "time", "url"];
 const MEDIA_REPLY_TYPES: unknown[] = ["image", "video", "document", "audio"];
 const CONDITION_SUBJECTS: unknown[] = ["var", "tag", "contact_field", "custom_field", "time", "date", "ig_profile", ...STAGE5_CONDITION_SUBJECTS];
 /** Stage 5 subjects that hold or not ("true"/"false"), so only these operators make sense. */

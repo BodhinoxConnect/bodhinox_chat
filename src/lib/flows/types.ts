@@ -182,7 +182,7 @@ export interface AskRetry {
   exhausted_next?: string;
 }
 
-export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date" | "boolean";
+export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date" | "boolean" | "time" | "url";
 
 /**
  * Ask Question: captures the customer's next reply into
@@ -200,7 +200,8 @@ export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
   var_key: string;
   /**
    * Defaults to any non-empty text. `number` stores the parsed number,
-   * `date` stores YYYY-MM-DD and `boolean` stores "true"/"false".
+   * `date` stores YYYY-MM-DD and `boolean` stores "true"/"false". v3.3-b:
+   * `time` stores HH:MM and `url` an http(s) link (input-formats.ts).
    */
   validation?: InputFormat;
   /** Used only when `validation === 'regex'`. */
@@ -507,6 +508,9 @@ export const IG_PROFILE_FACTS = ["follows_business", "business_follows", "is_ver
  */
 export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id", "returning"] as const;
 
+/** v3.3-b: the most tries "Ask to follow" can ask for before it lets people pass. */
+export const FOLLOW_TRIES_MAX = 5;
+
 /** One test. `time` and `date` read the clock in the node's timezone (HH:MM, YYYY-MM-DD). */
 export interface ConditionRule {
   subject: ConditionSubject;
@@ -537,6 +541,13 @@ export interface ConditionNodeConfig extends Partial<ConditionRule> {
   timezone?: string;
   /** A06: `time` / `date` rules read the contact's own clock when their number decides it (contact-time-zone.ts), else `timezone`. */
   contact_timezone?: boolean;
+  /**
+   * v3.3-b (IG_FOLLOW_GATE_V2_ENABLED, engine/follow-gate.ts), only for a follow gate (conditions.ts isFollowGate): a person
+   * seen following in the last 30 days passes without asking Instagram again.
+   */
+  follow_remember?: boolean;
+  /** v3.3-b, as above: after this many tries (1 to FOLLOW_TRIES_MAX) the person passes without following. The first arrival is not a try. */
+  follow_max_tries?: number;
   /** Node to advance to when the predicate evaluates true. */
   true_next: string;
   /** Node to advance to when it evaluates false. */
@@ -1187,11 +1198,30 @@ export interface IgStoryMentionTriggerConfig {
  * it per contact. On Instagram, `instagram_account_id` makes it that account's
  * own default reply; one without it is the workspace-wide reply, used for an
  * account that has no own (triggers.ts defaultReplyForAccount).
+ * v3.3-b (IG_DEFAULT_REPLY_V2_ENABLED): `every_days` (1 to DEFAULT_REPLY_DAYS_MAX) answers a person once in that many days.
+ * It is stored beside `once_per_24h`, so with the switch off, and in older code, it is once per 24 hours. `skip_story_replies`
+ * (Instagram only) leaves replies and reactions to a story unanswered.
  */
 export interface DefaultReplyTriggerConfig {
   frequency: TriggerFrequency;
   instagram_account_id?: string;
+  every_days?: number;
+  skip_story_replies?: boolean;
 }
+
+export const DEFAULT_REPLY_DAYS_MAX = 90;
+
+/** v3.3-b: a default reply's "once per person every N days"; null when it has none, or a number it cannot use. */
+export function defaultReplyDays(cfg: { every_days?: unknown } | null | undefined): number | null {
+  const days = cfg?.every_days;
+  return typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= DEFAULT_REPLY_DAYS_MAX ? days : null;
+}
+
+/**
+ * v3.3-b: a run variable the engine keeps for itself about one step ("_known:ask", "_follow_tries:check"). Lists of a run's
+ * answers leave it out. A customer's variable never has a colon, and neither can a {{vars.x}} in a text.
+ */
+export const isInternalRunVar = (key: string): boolean => /^_[a-z_]+:/.test(key);
 
 // ------------------------------------------------------------ Automation-list triggers
 
