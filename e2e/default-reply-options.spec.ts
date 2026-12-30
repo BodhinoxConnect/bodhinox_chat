@@ -69,6 +69,9 @@ test('an owner sets the days and leaves story replies out with the keyboard', as
   await login(page, shop.owner);
   const id = await replyFlow({ frequency: 'every_time' });
   const panel = await openTrigger(page, id);
+  // The default reply has the longest name of all triggers: its box stays inside the panel.
+  const [box, frame] = [(await panel.locator('#canvas-trigger-type').boundingBox())!, (await panel.boundingBox())!];
+  expect(box.x + box.width).toBeLessThan(frame.x + frame.width);
   await panel.locator('#trigger-frequency').press('Enter');
   await page.getByRole('option', { name: reply.everyDays }).press('Enter');
   const days = panel.getByRole('spinbutton', { name: reply.days });
