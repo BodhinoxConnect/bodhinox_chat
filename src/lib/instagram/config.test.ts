@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igPublishingEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igCommentMatchV2Enabled, igPublicReplyV2Enabled,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igPublishingEnabled, igPublishingSwitchOn, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igCommentMatchV2Enabled, igPublicReplyV2Enabled,
 } from './config';
 
 const FULL = {
@@ -11,6 +11,8 @@ const FULL = {
   META_APP_SECRET: 'test-only-meta-secret',
   APP_URL: 'https://app.example.test/',
 };
+
+const WS_A = 'aaaaaaaa-1111-4111-8111-111111111111', WS_B = 'bbbbbbbb-2222-4222-8222-222222222222';
 
 describe('instagram config gate', () => {
   it('is off by default and with any flag value but exactly "true"', () => {
@@ -248,10 +250,24 @@ describe('ignoring replies under comments (igp-a)', () => {
   it('publishing posts needs IG_PUBLISHING_ENABLED and INSTAGRAM_ENABLED (v3.3-d)', () => {
     const on = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true' };
     for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_PUBLISHING_ENABLED: 'true' }, { ...on, IG_PUBLISHING_ENABLED: '1' }])
-      expect(igPublishingEnabled(env)).toBe(false);
-    expect(igPublishingEnabled(on)).toBe(true);
-    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, publishingEnabled: true });
-    expect(instagramStatus(FULL)).not.toHaveProperty('publishingEnabled');
+      expect([igPublishingSwitchOn(env), igPublishingEnabled(WS_A, env), igPublishingEnabled(WS_A, { ...env, IG_PUBLISHING_ACCOUNTS: WS_A })]).toEqual([false, false, false]);
+    expect([igPublishingSwitchOn(on), igPublishingEnabled(WS_A, on)]).toEqual([true, true]);
+    // It depends on the workspace, so the status route says it.
+    expect(instagramStatus({ ...FULL, ...on })).not.toHaveProperty('publishingEnabled');
+  });
+  it.each([
+    ['not set', undefined, true, true],
+    ['empty', '', true, true],
+    ['only spaces', '  ', true, true],
+    ['one workspace, in capitals and with spaces', ` ${WS_A.toUpperCase()} , `, true, false],
+    ['both', `${WS_A},${WS_B}`, true, true],
+    ['one valid and one malformed id', `${WS_A},${WS_B.slice(0, -1)}`, true, false],
+    ['no valid id', 'true', false, false],
+    ['only a comma', ',', false, false],
+    ['ids without a comma between them', `${WS_A} ${WS_B}`, false, false],
+  ])('IG_PUBLISHING_ACCOUNTS limits posting to its workspaces: %s (v3.3-d)', (_name, value, a, b) => {
+    const env = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true', IG_PUBLISHING_ACCOUNTS: value };
+    expect([igPublishingEnabled(WS_A, env), igPublishingEnabled(WS_B, env)]).toEqual([a, b]);
   });
   it.each([
     ['IG_COMMENT_MATCH_V2_ENABLED', igCommentMatchV2Enabled, 'commentMatchV2Enabled'],

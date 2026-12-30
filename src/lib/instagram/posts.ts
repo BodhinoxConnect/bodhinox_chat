@@ -184,7 +184,7 @@ export async function listPosts(actor: InstagramActor, filter: { instagramAccoun
     const found = await readPosts(tx, actor.accountId, where, filter.page);
     // A page past the end has no row to carry the total.
     const total = found.posts.length || !filter.page ? found.total : (await readPosts(tx, actor.accountId, where)).total;
-    return { posts: found.posts, total, page: filter.page, pageSize: POSTS_PAGE_SIZE, publishingEnabled: igPublishingEnabled() };
+    return { posts: found.posts, total, page: filter.page, pageSize: POSTS_PAGE_SIZE, publishingEnabled: igPublishingEnabled(actor.accountId) };
   });
 }
 
@@ -274,7 +274,7 @@ export async function changePost(actor: InstagramActor, id: string, input: PostC
       await tx.$executeRaw`UPDATE instagram_scheduled_posts SET status='cancelled' WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
       return readPost(tx, accountId, id);
     }
-    if (!igPublishingEnabled()) throw new InstagramError('instagram_not_enabled');
+    if (!igPublishingEnabled(accountId)) throw new InstagramError('instagram_not_enabled');
 
     const kind = input.kind ?? row.kind;
     const caption = cleanCaption(kind, input.caption === undefined ? row.caption : input.caption);

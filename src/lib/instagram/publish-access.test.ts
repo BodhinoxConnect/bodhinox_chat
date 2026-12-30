@@ -31,6 +31,9 @@ describe('publishBlock', () => {
     vi.stubEnv('IG_PUBLISHING_ENABLED', '');
     expect(await block()).toBe('publishing_off');
     vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', '99999999-9999-4999-8999-999999999999');
+    expect(await block()).toBe('publishing_off');
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', A);
     for (const reason of ['demo', 'admin', 'closing', 'billing']) {
       h.suspended = reason;
       expect(await block()).toBe('workspace_blocked');

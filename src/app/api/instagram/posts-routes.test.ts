@@ -61,6 +61,14 @@ it('answers 503 before the session while Instagram is off; with only posting off
   expect(h.sessions).toBe(0);
 });
 
+it('answers a workspace that IG_PUBLISHING_ACCOUNTS leaves out as with posting off', async () => {
+  vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ID);
+  expect(await statuses([...reads(), ...writes()])).toEqual([200, 200, 200, 503, 200, 200]);
+  expect(h.calls.map(([name]) => name)).not.toContain('create');
+  vi.stubEnv('IG_PUBLISHING_ACCOUNTS', `${ID},${ACCOUNT}`);
+  expect(await statuses(writes())).toEqual([201, 200, 200]);
+});
+
 it('lets every member read, and only admins with an Origin and CSRF proof write', async () => {
   h.role = 'viewer';
   expect(await statuses(reads())).toEqual([200, 200, 200]);

@@ -102,8 +102,6 @@ export type InstagramStatus =
     sharedPostTriggerEnabled?: true;
     /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
     multiConnectEnabled?: true;
-    /** v3.3-d: posts can be created and scheduled (each account then says publishAllowed); absent while the switch is off. */
-    publishingEnabled?: true;
     /** v3.3-a: the new comment keyword matching (whole word, starts with, one typing mistake, a second list, suggestions); absent while the switch is off. */
     commentMatchV2Enabled?: true;
     /** v3.3-a: public reply wordings in turn, up to 5, with the commenter's @username, and the account minimum; absent while the switch is off. */
@@ -294,16 +292,37 @@ export function igMultiConnectEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
 }
 
-/** v3.3-d: the publishing permissions the Facebook Page login asks for while IG_PUBLISHING_ENABLED is on; Meta wants both. */
+/** v3.3-d: the publishing permissions the Facebook Page login asks for where igPublishingEnabled(accountId); Meta wants both. */
 export const PAGE_PUBLISH_SCOPES = ['instagram_content_publish', 'pages_read_engagement'] as const;
 
 /**
  * v3.3-d: creating and scheduling Instagram posts, reels and stories. Off by default: the routes answer 503, nothing is
  * published and the login links ask for exactly the permissions they did before, until IG_PUBLISHING_ENABLED=true (with
  * INSTAGRAM_ENABLED). Set it on the worker first, then on web. Turned off later: waiting posts stay, nothing new is published.
+ * Only for a request before its session is read: whether a workspace may post is igPublishingEnabled(accountId).
  */
-export function igPublishingEnabled(env: Env = process.env): boolean {
+export function igPublishingSwitchOn(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_PUBLISHING_ENABLED?.trim() === 'true';
+}
+
+const WORKSPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * IG_PUBLISHING_ACCOUNTS (optional, comma-separated workspace ids; the same on web and worker): the only workspaces that may post
+ * while it is tried out. Null (empty or not set): every workspace, as with KHAGA_SUPPORT_ACCOUNTS. A value without one valid id
+ * allows nobody, so a slip never opens posting for all.
+ */
+export function igPublishingAccounts(env: Env = process.env): string[] | null {
+  const value = env.IG_PUBLISHING_ACCOUNTS?.trim().toLowerCase();
+  if (!value) return null;
+  return [...new Set(value.split(',').map((id) => id.trim()).filter((id) => WORKSPACE_ID.test(id)))];
+}
+
+/** Whether this workspace may post. One that is not listed sees and does what it would with the switch off. */
+export function igPublishingEnabled(accountId: string, env: Env = process.env): boolean {
+  if (!igPublishingSwitchOn(env)) return false;
+  const listed = igPublishingAccounts(env);
+  return !listed || listed.includes(accountId.toLowerCase());
 }
 
 /**
@@ -431,7 +450,7 @@ export function pageLoginConfig(env: Env = process.env): PageLoginConfig | null 
   return { appId, appSecret, redirectUri };
 }
 
-/** What the browser may know: never a secret or the verify token. */
+/** What the browser may know: never a secret or the verify token. publishingEnabled depends on the workspace: the status route adds it. */
 export function instagramStatus(env: Env = process.env): InstagramStatus {
   if (!instagramEnabled(env)) return { enabled: false, reason: 'flag_off' };
   const config = instagramConfig(env);
@@ -451,7 +470,6 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
     ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
-    ...(igPublishingEnabled(env) ? { publishingEnabled: true as const } : {}),
     ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),
     ...(igPublicReplyV2Enabled(env) ? { publicReplyV2Enabled: true as const } : {}),
   };

@@ -49,6 +49,14 @@ describe('POST /api/instagram/posts/media', () => {
     expect(h.sessions).toBe(0);
   });
 
+  it('answers 503 for a workspace that IG_PUBLISHING_ACCOUNTS leaves out, without reading the file', async () => {
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', LIBRARY);
+    const request = file();
+    expect([(await POST(request)).status, request.bodyUsed, h.store.mock.calls.length]).toEqual([503, false, 0]);
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ACCOUNT);
+    expect((await POST(file())).status).toBe(201);
+  });
+
   it('needs a session, the Origin and CSRF proof and an admin, and never reads the body otherwise', async () => {
     for (const [change, status] of [[{ signedIn: false }, 401], [{ mutationOk: false }, 403], [{ role: 'agent' }, 403], [{ role: 'viewer' }, 403]] as const) {
       Object.assign(h, { signedIn: true, mutationOk: true, role: 'admin' }, change);

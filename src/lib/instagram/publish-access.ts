@@ -5,7 +5,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { igPublishingEnabled, missingScopes } from './config';
 
 /**
- * Fixed codes, also used as a post's reason_code. 'publishing_off': the switch. 'workspace_blocked': the demo workspace, or one
+ * Fixed codes, also used as a post's reason_code. 'publishing_off': the switch, or a workspace IG_PUBLISHING_ACCOUNTS leaves out. 'workspace_blocked': the demo workspace, or one
  * suspended or closing. 'permission_missing': the account must be connected again to allow posting.
  */
 export type PublishBlock = 'publishing_off' | 'workspace_blocked' | 'account_not_found' | 'account_disconnected' | 'token_invalid' | 'permission_missing';
@@ -20,7 +20,7 @@ export function accountPublishBlock(account: { status: string; scopes: readonly 
 
 /** The workspace alone: the switch, then demo, suspended and closing workspaces. For uploads, which have no account yet. */
 export async function workspacePublishBlock(tx: TenantTransaction, accountId: string): Promise<PublishBlock | null> {
-  if (!igPublishingEnabled()) return 'publishing_off';
+  if (!igPublishingEnabled(accountId)) return 'publishing_off';
   return (await suspensionReason(tx, accountId)) ? 'workspace_blocked' : null;
 }
 

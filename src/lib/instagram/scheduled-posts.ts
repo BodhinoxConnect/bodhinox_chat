@@ -10,7 +10,7 @@
 //                a minute later, when the container still does not say so. After 5 minutes the post 'needs_look'. The call is never made a second time for the same attempt, and only a person's
 //                "it is not there, try again" (resolvePost) starts a new one, unless the container says PUBLISHED.
 //   More than 60 minutes late, or not allowed at its time (account, permission, workspace, daily limit): 'needs_look' and not published.
-// The post's own Instagram account and token are used throughout. Turned off later: nothing new is published, waiting posts stay, and
+// The post's own Instagram account and token are used throughout. Turned off later, or the workspace taken off IG_PUBLISHING_ACCOUNTS: nothing new is published, waiting posts stay, and
 // a publish already started is still settled. Captions, links and tokens are never logged.
 import { requireFeature, PlanLimitError } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -20,7 +20,7 @@ import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/j
 import { enqueueJob, enqueueTenantJobs } from '@/lib/jobs/queue';
 import { hasMinRole } from '@/lib/auth/roles';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { igPublishingEnabled, instagramConfig } from './config';
+import { igPublishingAccounts, igPublishingEnabled, instagramConfig } from './config';
 import { asWorker, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import {
@@ -53,14 +53,25 @@ export const postSendKey = (postId: string, attempt: number) => `ig-post:${postI
 export async function scheduleInstagramPosts(now: number = Date.now()): Promise<number> {
   if (!instagramConfig()) return 0;
   const accounts = await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_due_instagram_post_accounts()`;
+  const found = accounts.map((a) => a.account_id);
   const slot = Math.floor(now / SLOT_MS);
-  return enqueueTenantJobs(INSTAGRAM_POSTS_DUE_JOB, {}, accounts.map(({ account_id }) => ({ tenantId: account_id, dedupeKey: `ig-posts:${account_id}:${slot}` })), 2);
+  const queue = (ids: string[]) => enqueueTenantJobs(INSTAGRAM_POSTS_DUE_JOB, {}, ids.map((id) => ({ tenantId: id, dedupeKey: `ig-posts:${id}:${slot}` })), 2);
+  const listed = igPublishingAccounts();
+  if (!listed) return queue(found);
+  // Waiting posts of the other workspaces stay due and could fill the scan, which names a limited number of workspaces: a listed one
+  // it does not name is asked itself. The listed ones are queued first; the others only have started publishes to settle.
+  const first: string[] = [];
+  for (const id of listed) if (found.includes(id) || await hasDuePost(id)) first.push(id);
+  return await queue(first) + await queue(found.filter((id) => !listed.includes(id)));
 }
+
+const hasDuePost = async (accountId: string) => (await asWorker(accountId, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM instagram_scheduled_posts
+  WHERE account_id=${accountId}::uuid AND status IN ('scheduled','preparing','publishing') AND scheduled_at <= now() + interval '15 minutes' LIMIT 1`)).length > 0;
 
 /** instagram.posts_due: one step job per post that is ready, the longest waiting first. */
 export async function runPostsDue(accountId: string, now: number = Date.now()): Promise<number> {
   if (!instagramConfig()) return 0;
-  const statuses: PostStatus[] = igPublishingEnabled() ? ['scheduled', 'preparing', 'publishing'] : ['publishing'];
+  const statuses: PostStatus[] = igPublishingEnabled(accountId) ? ['scheduled', 'preparing', 'publishing'] : ['publishing'];
   // claimed_at is the last step: once a minute, and at once when the time has come since.
   const posts = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM instagram_scheduled_posts
     WHERE account_id=${accountId}::uuid AND status = ANY(${statuses}::text[]) AND scheduled_at <= now() + interval '15 minutes'
@@ -181,7 +192,7 @@ export async function runPostStep(accountId: string, payload: Record<string, unk
   });
   if (!post) return;
   if (post.status === 'publishing' || post.status === 'needs_look') return settle(post, { mayStart: post.status === 'publishing' });
-  if (!igPublishingEnabled()) return;
+  if (!igPublishingEnabled(accountId)) return;
   if (age(post, post.scheduled_at) > POST_LATE_MS) return end(post, 'needs_look', post.reason_code ?? 'missed_time');
   const block = await asWorker(accountId, (tx) => postBlock(tx, post));
   if (block) return blocked(post, block);
@@ -332,7 +343,7 @@ async function settle(post: Post, { mayStart = false, error }: { mayStart?: bool
   const waited = age({ ...post, now: new Date() }, post.publish_started_at);
   if (!intent) {
     // The worker stopped between the transaction and the call.
-    if (mayStart && waited < SETTLE_MS && igPublishingEnabled()) return send(post);
+    if (mayStart && waited < SETTLE_MS && igPublishingEnabled(post.accountId)) return send(post);
     if (waited < SETTLE_MS) return;
     // The key is taken first, so a worker that wakes up later cannot send either.
     const taken = await asWorker(post.accountId, (tx) => tx.$executeRaw`INSERT INTO outbound_intents(account_id,idempotency_key,status,last_error)
@@ -402,7 +413,7 @@ export type PostOutcome = 'published' | 'try_again' | 'drop';
 export async function resolvePost(actor: InstagramActor, id: string, outcome: PostOutcome, at: Date = new Date()): Promise<PostView> {
   if (!hasMinRole(actor.role, 'admin')) throw new InstagramError('forbidden');
   const { accountId, userId } = actor;
-  if (outcome === 'try_again' && !igPublishingEnabled()) throw new InstagramError('instagram_not_enabled');
+  if (outcome === 'try_again' && !igPublishingEnabled(accountId)) throw new InstagramError('instagram_not_enabled');
   const view = () => asWorker(accountId, (tx) => readPost(tx, accountId, id));
   const post = await asWorker(accountId, (tx) => loadPost(tx, accountId, id));
   if (!post) throw new InstagramError('not_found');

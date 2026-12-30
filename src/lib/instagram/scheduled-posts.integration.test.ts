@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { changePost, createPost, getPost, getPostFile, listPosts, type PostCreateInput, type PostView } from './posts';
@@ -392,6 +392,112 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       // Waiting posts can still be stopped.
       expect((await changePost(asAdmin, waiting.id, { version: 1, status: 'cancelled' })).status).toBe('cancelled');
       expect(await listPosts(asAgent, { instagramAccountId: null, statuses: [], page: 0 })).toMatchObject({ publishingEnabled: false, total: 2 });
+    });
+  });
+
+  describe('limited to some workspaces (IG_PUBLISHING_ACCOUNTS)', () => {
+    const only = (...ids: string[]) => vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ids.join(','));
+    const pictureOfB = async () => createPost(asB, { instagram_account_id: igB, kind: 'picture', files: [{ id: await file(asB) }], mode: 'now' });
+    let slot = Date.now();
+    /** One worker tick: the workspaces that got a job, the first first. */
+    async function tick(): Promise<string[]> {
+      slot += MINUTE;
+      await scheduleInstagramPosts(slot);
+      return (await db.query("SELECT tenant_id::text AS id FROM jobs WHERE type='instagram.posts_due' AND dedupe_key = ANY($1::text[]) ORDER BY run_at, id",
+        [[A, B].map((id) => `ig-posts:${id}:${Math.floor(slot / 30_000)}`)])).rows.map((r) => r.id as string);
+    }
+    const ready = () => db.query('UPDATE instagram_scheduled_posts SET claimed_at=NULL WHERE account_id=ANY($1::uuid[])', [[A, B]]);
+
+    it('publishes for the listed workspace only; the other one can still see and cancel', async () => {
+      const a = await picture(), b = await pictureOfB();
+      only(B);
+      expect(await runPostsDue(A)).toBe(0);
+      expect(await runPostsDue(B)).toBe(1);
+      await step(a.id);
+      await runPostStep(B, { postId: b.id });
+      expect(meta.publishes.map((p) => p.ig)).toEqual([IGB]);
+      expect(await row(a.id)).toMatchObject({ status: 'scheduled', container_id: null });
+      expect(await listPosts(asAgent, { instagramAccountId: null, statuses: [], page: 0 })).toMatchObject({ publishingEnabled: false, total: 1 });
+      expect(await listPosts(asB, { instagramAccountId: null, statuses: [], page: 0 })).toMatchObject({ publishingEnabled: true, total: 1 });
+      expect(await code(picture())).toBe('publishing_off');
+      expect(await code(changePost(asAdmin, a.id, { version: 1, caption: 'New' }))).toBe('instagram_not_enabled');
+      expect((await changePost(asAdmin, a.id, { version: 1, status: 'cancelled' })).status).toBe('cancelled');
+    });
+
+    it('allows nobody when the list has no valid id, and everybody when it is empty', async () => {
+      const a = await picture();
+      only('not-an-id');
+      await step(a.id);
+      expect(meta.publishes).toEqual([]);
+      only('');
+      await step(a.id);
+      expect(meta.publishes).toHaveLength(1);
+    });
+
+    it('does not publish a prepared post once its workspace is off the list, even in the middle of the step', async () => {
+      const post = await picture();
+      only(A);
+      meta.onRead = async () => only(B);
+      await step(post.id);
+      expect(await row(post.id)).toMatchObject({ status: 'preparing', publish_attempt: 0 });
+      await step(post.id);
+      expect(meta.publishes).toEqual([]);
+      only(A);
+      meta.onRead = null;
+      await step(post.id);
+      expect(meta.publishes).toHaveLength(1);
+      expect((await row(post.id)).status).toBe('published');
+    });
+
+    it('settles a started publish after its workspace left the list, and never sends it again', async () => {
+      const post = await picture(), waiting = await picture();
+      only(A);
+      meta.publish = 'timeout';
+      await step(post.id);
+      only(B);
+      await ready();
+      expect(await tick()).toContain(A);
+      expect(await runPostsDue(A)).toBe(1);
+      await step(post.id);
+      meta.containers.set(meta.publishes[0].container, 'PUBLISHED');
+      await step(post.id);
+      expect((await row(post.id)).status).toBe('published');
+      expect((await row(waiting.id)).status).toBe('scheduled');
+      expect(meta.publishes).toHaveLength(1);
+    });
+
+    it('starts no send that a stopped worker left, and refuses "try again", while the workspace is off the list', async () => {
+      const post = await picture();
+      only(A);
+      await step(post.id);
+      await db.query("DELETE FROM outbound_intents WHERE account_id=$1", [A]);
+      await db.query('BEGIN');
+      await db.query("SET LOCAL session_replication_role='replica'");
+      await db.query("UPDATE instagram_scheduled_posts SET status='publishing', published_at=NULL, media_id=NULL, permalink=NULL, publish_started_at=now() WHERE id=$1", [post.id]);
+      await db.query('COMMIT');
+      only(B);
+      await step(post.id);
+      expect(meta.publishes).toHaveLength(1);
+      await age(post.id, 'publish_started_at', 6 * MINUTE);
+      await step(post.id);
+      expect(await row(post.id)).toMatchObject({ status: 'needs_look', reason_code: 'missed_time' });
+      expect(await code(resolvePost(asAdmin, post.id, 'try_again'))).toBe('instagram_not_enabled');
+      expect((await resolvePost(asAdmin, post.id, 'drop')).status).toBe('cancelled');
+    });
+
+    it('queues a listed workspace first, and also when others fill the scan', async () => {
+      await picture();
+      await pictureOfB();
+      only(B);
+      expect(await tick()).toEqual([B, A]);
+      only(A);
+      expect(await tick()).toEqual([A, B]);
+      // The scan names a limited number of workspaces: here it has no room for B. An id of no workspace changes nothing.
+      only(randomUUID(), B);
+      vi.spyOn(getWorkerPrisma(), '$queryRaw').mockResolvedValueOnce([{ account_id: A }] as never);
+      expect(await tick()).toEqual([B, A]);
+      await db.query('DELETE FROM instagram_scheduled_posts WHERE account_id=$1', [B]);
+      expect(await tick()).toEqual([A]);
     });
   });
 

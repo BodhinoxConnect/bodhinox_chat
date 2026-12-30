@@ -1,4 +1,4 @@
-// v3.3-d: the files of Instagram posts. 503 instagram_not_enabled while IG_PUBLISHING_ENABLED is off.
+// v3.3-d: the files of Instagram posts. 503 instagram_not_enabled while IG_PUBLISHING_ENABLED is off or IG_PUBLISHING_ACCOUNTS leaves the workspace out.
 // POST /api/instagram/posts/media  (admin, Origin + CSRF) 201 { media }: one file for a post that is still to be made.
 //     The file itself as the body (JPEG, PNG or WebP up to 16 MB; MP4 or MOV up to 100 MB), Content-Length required; or, as
 //     application/json, { library_media_id }: a copy of a file of the workspace's library.
@@ -9,7 +9,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readBoundedBody } from '@/lib/api/bounded-body';
 import { PlanLimitError } from '@/lib/billing/entitlements';
-import { igPublishingEnabled } from '@/lib/instagram/config';
+import { igPublishingEnabled, igPublishingSwitchOn } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import { notEnabledResponse } from '@/lib/instagram/http';
 import { copyLibraryFileToPost, PostMediaError, storePostMedia } from '@/lib/instagram/post-media';
@@ -24,10 +24,11 @@ const smallJson = async (request: Request): Promise<unknown> =>
   readBoundedBody(request, 1024, 10_000).then((bytes) => JSON.parse(Buffer.from(bytes).toString('utf8'))).catch(() => null);
 
 export async function POST(request: Request) {
-  if (!igPublishingEnabled()) return notEnabledResponse();
+  if (!igPublishingSwitchOn()) return notEnabledResponse();
   try {
     const session = await adminMutation(request, 'post-media');
     if (session instanceof NextResponse) return session;
+    if (!igPublishingEnabled(session.accountId)) return notEnabledResponse();
     const contentType = request.headers.get('content-type') ?? '';
     const length = request.headers.get('content-length') ?? '';
     let media;

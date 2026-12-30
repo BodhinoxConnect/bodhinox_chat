@@ -121,6 +121,11 @@ describe('when enabled', () => {
     expect(parsed.searchParams.get('scope')).not.toContain('publish');
     vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
     expect(new URL((await startPageLogin(admin)).url).searchParams.get('scope')).toContain('instagram_content_publish');
+    // A workspace that is not listed gets the login link it always had.
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', OTHER);
+    const bare = (link: string) => { const u = new URL(link); u.searchParams.delete('state'); return u.toString(); };
+    expect(bare((await startPageLogin(admin)).url)).toBe(bare(url));
+    expect(new URL((await startPageLogin({ ...admin, accountId: OTHER })).url).searchParams.get('scope')).toContain('instagram_content_publish');
     expect(parsed.searchParams.get('redirect_uri')).toBe('https://app.example.test/api/instagram/page-login/callback');
     const state = readPageLoginState(FB_SECRET, stateCookie);
     expect(state).toMatchObject({ accountId: ACCOUNT, userId: USER });
