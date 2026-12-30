@@ -160,6 +160,60 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
     }
   });
 
+  it('five under way fit in the connections a bulk slot gets, with the rest of the pool taken by the other slots', async () => {
+    // A real worker pool of 5: what is left for one of the two bulk slots when the pool is 17. A send that held one connection
+    // while it asked for a second would wait here until it fails.
+    await disconnectDatabases();
+    vi.stubEnv('DB_POOL_SIZE', '5');
+    getWorkerPrisma();
+    vi.stubEnv('DB_POOL_SIZE', '17');
+    try {
+      await limit(A, 100);
+      const { id, targets } = await create(30);
+      const running = pass(id);
+      // All five answered at the same moment, so all five are saved at once while the next person is checked.
+      for (let n = 5; n <= 30; n += 5) {
+        await until(() => calls.length === n);
+        for (const call of open()) call.reply(accept());
+      }
+      await running;
+      expect(most).toBe(5);
+      expect(calls.map((c) => c.to)).toEqual(targets);
+      expect(await campaign(id)).toMatchObject({ status: 'sent', sent_count: 30, failed_count: 0 });
+    } finally {
+      // The next test gets the pool of 17 again.
+      await disconnectDatabases();
+    }
+  });
+
+  it('two workers on one campaign: only one sends, and nobody gets it twice', async () => {
+    const { id, targets } = await create(12);
+    const running = Promise.all([pass(id), pass(id)]);
+    await until(() => calls.length === 5);
+    await quiet();
+    expect(calls).toHaveLength(5);
+    auto = mixed;
+    for (const call of open()) call.reply(accept());
+    await running;
+    expect(calls.map((c) => c.to)).toEqual(targets);
+    expect(await campaign(id)).toMatchObject({ status: 'sent', sent_count: 12 });
+  });
+
+  it('who opts out or is blocked while others are under way is left out', async () => {
+    await limit(A, 100);
+    const { id, targets } = await create(9);
+    const running = pass(id);
+    await until(() => calls.length === 5);
+    await q('UPDATE contacts SET opted_out_at=now() WHERE account_id=$1 AND phone=$2', [pair.a.accountId, `+${targets[5]}`]);
+    await q('UPDATE contacts SET blocked_at=now() WHERE account_id=$1 AND phone=$2', [pair.a.accountId, `+${targets[7]}`]);
+    auto = accept;
+    for (const call of open()) call.reply(accept());
+    await running;
+    expect(calls.map((c) => c.to)).toEqual(targets.filter((_, i) => i !== 5 && i !== 7));
+    expect(await campaign(id)).toMatchObject({ status: 'sent', sent_count: 7, failed_count: 2 });
+    expect(await taken(A)).toBe(7);
+  });
+
   it('the rate per number stays: ten a second, however many are under way', async () => {
     vi.stubEnv('WHATSAPP_BULK_SENDS_PER_SECOND', '10');
     auto = async () => { await new Promise((done) => setTimeout(done, 350)); return accept(); };
