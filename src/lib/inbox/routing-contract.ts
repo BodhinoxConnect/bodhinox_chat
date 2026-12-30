@@ -65,6 +65,8 @@ export interface RoutingRuleInput {
   name: string;
   enabled: boolean;
   conditions: RoutingConditions;
+  /** Set by the server from `conditions.lead_temperature: null` in an update: the only way to take that condition off a stored rule. */
+  lead_removed?: true;
   assign_to: AssignTo;
   reassign_after_minutes: number | null;
 }

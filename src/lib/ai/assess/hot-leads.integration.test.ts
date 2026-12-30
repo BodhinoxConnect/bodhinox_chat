@@ -263,6 +263,20 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       expect(await inbound(await secondChat(first.contactId))).toBeNull();
     });
 
+    it('a save that leaves the condition out is refused: only null takes it off, so an older screen cannot make the rule match every chat', async () => {
+      const stored = await rule({ lead_temperature: 'hot' }, to(agent));
+      const save = (conditions: object) => updateRoutingRule(pair.a.users.admin.context, stored.id,
+        parseRoutingRuleInput({ name: 'Edited', enabled: true, conditions, assign_to: to(agent) }, true));
+      for (const flag of ['true', '']) {
+        vi.stubEnv('AI_HOT_LEADS_ENABLED', flag);
+        await expect(save({}), flag).rejects.toMatchObject({ code: 'invalid_conditions' });
+        await expect(save({ keywords_any: ['mugs'] }), flag).rejects.toMatchObject({ code: 'invalid_conditions' });
+      }
+      expect(await q('SELECT name,conditions FROM routing_rules WHERE id=$1', [stored.id])).toEqual([{ name: 'Lead', conditions: { lead_temperature: 'hot' } }]);
+      expect(await save({ keywords_any: ['mugs'], lead_temperature: null })).toMatchObject({ conditions: { keywords_any: ['mugs'] } });
+      expect(await save({})).toMatchObject({ name: 'Edited', conditions: {} });
+    });
+
     it('a stored rule survives an edit while the switch is off; a new or changed condition is refused', async () => {
       const stored = await rule({ lead_temperature: 'hot', keywords_any: ['mugs'] }, to(agent));
       vi.stubEnv('AI_HOT_LEADS_ENABLED', '');
