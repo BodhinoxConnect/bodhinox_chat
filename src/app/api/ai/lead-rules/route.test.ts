@@ -44,7 +44,7 @@ describe('/api/ai/lead-rules', () => {
     expect(h.can).toHaveBeenCalledWith(expect.anything(), 'ai.settings')
   })
 
-  it.each([['{', 'broken JSON'], [{ rules: [{ ...rule, points: 0 }] }, '0 points'], [{ rules: Array(6).fill(rule) }, 'six rules'], [{ rules: [rule], account_id: 'other' }, 'another key']])('400 and nothing saved: %j (%s)', async (body) => {
+  it.each([['{'], [{ rules: [{ ...rule, points: 0 }] }], [{ rules: Array(6).fill(rule) }], [{ rules: [rule], account_id: 'other' }]])('400 and nothing saved: %j', async (body) => {
     const response = await put(body)
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ code: 'invalid' })
