@@ -61,6 +61,7 @@ import type { CampaignControl } from '@/lib/broadcasts/daily-limit';
 import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { SendsUnderWay } from '@/lib/broadcasts/parallel-sends';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedLast, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
@@ -960,6 +961,13 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
 
     if (options && notSent) await releaseSendGuard(options.accountId, guardKey);
 
+    // Meta's answer must not get lost: "Cancel remaining" locks the campaign and then its people, this the person and then, for the
+    // counts, the campaign. When PostgreSQL ends this one for it, it is saved again.
+    const save = (work: () => PromiseLike<{ error: unknown } | void>) => repeatOnDeadlock(async () => {
+      const result = await work();
+      if (result?.error) throw result.error;
+    }).catch(() => { throw new Error('Broadcast recipient persistence failed'); });
+
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
     if (throttled) {
       // One best-effort log row per throttled recipient pass (the campaign page's automatic-retry line).
@@ -1006,18 +1014,18 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
         }
       }
       priceAnswers.push({ key: priceKey, position, refused: false });
-      const persisted = await db
+      const sentAt = new Date().toISOString();
+      await save(() => db
         .from('broadcast_recipients')
         .update({
           status: 'sent',
-          sent_at: new Date().toISOString(),
+          sent_at: sentAt,
           whatsapp_message_id: sentMessageId,
           error_message: null,
           error_code: null,
           outcome_uncertain_at: null,
         })
-        .eq('id', recipient.recipientRowId);
-      if (persisted.error) throw new Error('Broadcast recipient persistence failed');
+        .eq('id', recipient.recipientRowId));
     } else {
       // Never downgrade a row another pass already marked sent: a pass that lost the send
       // intent to it sees the intent mid-flight (uncertain) and would otherwise overwrite it.
@@ -1027,11 +1035,10 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       const errorMessage = price?.message ?? (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
       // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
       if (options && !uncertain && campaignFailureTagEnabled()) {
-        await recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode })
-          .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
+        await save(() => recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode }));
         return;
       }
-      const persisted = await db
+      await save(() => db
         .from('broadcast_recipients')
         .update({
           status: 'failed',
@@ -1041,8 +1048,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
           outcome_uncertain_at: uncertain ? new Date().toISOString() : null,
         })
         .eq('id', recipient.recipientRowId)
-        .neq('status', 'sent');
-      if (persisted.error) throw new Error('Broadcast recipient persistence failed');
+        .neq('status', 'sent'));
     }
   }
 }

@@ -14,7 +14,7 @@
 // ============================================================
 
 import { AuthError } from '@/lib/auth/errors';
-import { dataError } from '@/lib/data/errors';
+import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -140,20 +140,7 @@ export interface CancelRemainingResult {
  * saved meanwhile (several under way, backlog 81), hence more than one more try.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await cancelOnce(scope, broadcastId);
-    } catch (error) {
-      if (attempt >= CANCEL_ATTEMPTS || !isDeadlock(error)) throw error;
-    }
-  }
-}
-
-const CANCEL_ATTEMPTS = 5;
-const isDeadlock = (error: unknown) => dataError(error).code === '40P01';
-
-async function cancelOnce(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
-  return withTenant(scope, async (tx) => {
+  return repeatOnDeadlock(() => withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
@@ -178,5 +165,5 @@ async function cancelOnce(scope: TenantContext, broadcastId: string): Promise<Ca
       VALUES(${scope.accountId}::uuid,${scope.userId ?? null}::uuid,'campaigns.cancelled_remaining',${broadcastId},
         ${JSON.stringify({ broadcast_id: broadcastId, cancelled, held_for_review: n })}::jsonb)`;
     return { cancelled, heldForReview: n };
-  }, getWorkerPrisma());
+  }, getWorkerPrisma()));
 }
