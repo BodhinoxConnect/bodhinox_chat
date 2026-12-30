@@ -3,7 +3,7 @@
 // Instagram > Posts (v3.3-d): the posts, reels and stories made here, newest first, with their state and what went wrong. Members
 // read; admins make and change them. GET /api/instagram/posts says whether posting is on (IG_PUBLISHING_ENABLED): off, the list
 // stays and waiting posts can still be cancelled. While a post is on its way the list looks again by itself.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ExternalLink, Images, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -85,20 +85,22 @@ export function PostsList() {
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<{ post: PostView | null } | null>(null);
   const url = postsUrl({ account, status: FILTERS[filter], page });
-  const asked = useRef(0);
-
   /** `quiet`: the list looks again by itself, so a failure keeps what is on screen. */
-  const load = useCallback(async (quiet = false) => {
-    const ticket = ++asked.current;
-    const answer = await readPosts(url);
-    if (ticket !== asked.current) return; // an older question than the one on screen
-    if (!answer.ok) return void (quiet || setFailed(true));
-    setFailed(false);
-    setList(answer.data);
-    // The last post of this page left it (another state, or cancelled).
-    if (!answer.data.posts.length && answer.data.page > 0) setPage(0);
-  }, [url]);
-  useEffect(() => { void load(); }, [load]);
+  const [turn, setTurn] = useState({ quiet: false });
+  const load = () => setTurn({ quiet: false });
+
+  useEffect(() => {
+    let live = true; // an answer to an older question than the one on screen is dropped
+    void readPosts(url).then((answer) => {
+      if (!live) return;
+      if (!answer.ok) return void (turn.quiet || setFailed(true));
+      setFailed(false);
+      setList(answer.data);
+      // The last post of this page left it (another state, or cancelled).
+      if (!answer.data.posts.length && answer.data.page > 0) setPage(0);
+    });
+    return () => { live = false; };
+  }, [url, turn]);
   // Another filter or page: the old rows do not stay under it.
   const show = (change: () => void) => { change(); setList((old) => (old ? { ...old, posts: [], total: -1 } : old)); };
   const loading = !list || list.total < 0;
@@ -106,9 +108,9 @@ export function PostsList() {
   const moving = !!list?.publishingEnabled && list.posts.some((post) => isMoving(post, new Date()));
   useEffect(() => {
     if (!moving) return;
-    const timer = setInterval(() => void load(true), REFRESH_MS);
+    const timer = setInterval(() => setTurn({ quiet: true }), REFRESH_MS);
     return () => clearInterval(timer);
-  }, [moving, load]);
+  }, [moving]);
 
   const open = (id: string) => router.push(`${pathname}?post=${encodeURIComponent(id)}`, { scroll: false });
   const closeDetails = () => router.replace(pathname, { scroll: false });
@@ -136,7 +138,7 @@ export function PostsList() {
           </div>
         )}
         {list && list.publishingEnabled && !canEdit && <p className="px-1 text-xs text-muted-foreground">{t('readOnly')}</p>}
-        {failed ? <InlineError message={t('loadFailed')} onRetry={() => { setFailed(false); setList(null); void load(); }} />
+        {failed ? <InlineError message={t('loadFailed')} onRetry={() => { setFailed(false); setList(null); load(); }} />
           : loading ? <PageLoading rows={4} />
           : list.posts.length === 0
             ? <EmptyState icon={Images} title={t(filtered ? 'emptyFiltered' : 'empty')} body={!filtered && canCreate ? t('emptyBody') : undefined} />
@@ -152,16 +154,16 @@ export function PostsList() {
         )}
       </div>
       {openId && (
-        <PostDetails key={openId} id={openId} canEdit={canEdit} publishingEnabled={list?.publishingEnabled === true} onClose={closeDetails} onChanged={() => void load()}
+        <PostDetails key={openId} id={openId} canEdit={canEdit} publishingEnabled={list?.publishingEnabled === true} onClose={closeDetails} onChanged={load}
           onEdit={(post) => { closeDetails(); setEditing({ post }); }} />
       )}
       {editing && (
-        <PostSheet post={editing.post} accounts={accounts} onClose={() => setEditing(null)} onUnclear={() => void load()}
-          onShow={(post) => { setEditing(null); void load(); open(post.id); }}
+        <PostSheet post={editing.post} accounts={accounts} onClose={() => setEditing(null)} onUnclear={load}
+          onShow={(post) => { setEditing(null); load(); open(post.id); }}
           onSaved={(_post, mode) => {
             setEditing(null);
             toast.success(t(`saved.${mode}`));
-            void load();
+            load();
           }} />
       )}
     </div>

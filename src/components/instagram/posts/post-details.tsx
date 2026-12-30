@@ -3,7 +3,7 @@
 // One Instagram post (v3.3-d; every member; `?post=<id>`, also from an alert): what it holds, its state and why. Admins edit or
 // cancel it from here, and settle one that needs a look: Instagram did not say whether it is published, so a person looks there
 // first. "Try again" is the only choice that sends anything.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, FileQuestion, Pencil } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -44,13 +44,16 @@ export function PostDetails({ id, canEdit, publishingEnabled, onClose, onEdit, o
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
 
-  const load = useCallback(async () => {
-    setFailed(null);
-    const answer = await readPost(id);
-    if (answer.ok) setPost(answer.data.post);
-    else setFailed(answer.code);
-  }, [id]);
-  useEffect(() => { void load(); }, [load]);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void readPost(id).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setPost(answer.data.post);
+      else setFailed(answer.code);
+    });
+    return () => { live = false; };
+  }, [id, attempt]);
 
   const act = async (ask: (() => Promise<boolean>) | null, send: () => Promise<Answer<{ post: PostView }>>, done: string) => {
     if (running.current) return;
@@ -95,7 +98,7 @@ export function PostDetails({ id, canEdit, publishingEnabled, onClose, onEdit, o
         <SheetHeader className="border-b border-border/50 pe-12"><SheetTitle>{t('title')}</SheetTitle></SheetHeader>
         <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
           {failed === 'not_found' || failed === 'invalid_request' ? <EmptyState icon={FileQuestion} title={t('notFound')} />
-            : failed ? <InlineError message={t('loadFailed')} onRetry={() => void load()} />
+            : failed ? <InlineError message={t('loadFailed')} onRetry={() => { setFailed(null); setAttempt((n) => n + 1); }} />
             : !post ? <PageLoading rows={4} /> : (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
