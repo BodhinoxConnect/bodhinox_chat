@@ -194,7 +194,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       // The items were not made again.
       expect(meta.made).toHaveLength(3);
       expect(meta.made[0].body).toMatchObject({ is_carousel_item: true, alt_text: 'A cup' });
-      expect(meta.made[2].body).toMatchObject({ media_type: 'CAROUSEL', children: items });
+      expect(meta.made[2].body).toMatchObject({ media_type: 'CAROUSEL', children: items.join(',') });
       expect(meta.publishes).toHaveLength(1);
     });
 
@@ -571,11 +571,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       } finally {
         await db.query('UPDATE accounts SET is_demo=false WHERE id=$1', [A]);
       }
-      const plan = `posts-${seed}`, planned = await picture();
+      const plan = `posts_${seed}`, planned = await picture();
       await db.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'No Instagram','{"instagram":false}','{}')`, [plan]);
       await db.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$2,'active')", [A, plan]);
       try {
-        expect(await code(picture())).toBe('PlanLimitError: ');
+        expect(await code(picture())).toBe('plan_limit');
         await step(planned.id);
         expect((await row(planned.id)).status).toBe('needs_look');
         expect(meta.publishes).toEqual([]);
