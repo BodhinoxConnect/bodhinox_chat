@@ -325,6 +325,7 @@ const FLOW_TRIGGER_CHANNELS = {
   tag_added: ['whatsapp', 'instagram'],
   outside_hours: ['whatsapp', 'instagram'],
   // Batch 5: the event feed's triggers start a run on the contact's WhatsApp conversation (src/lib/flows/event-start.ts).
+  // Orders and payments also on Instagram while INSTAGRAM_ORDER_FLOWS_ENABLED is on (INSTAGRAM_ORDER_TRIGGERS below).
   order_created: ['whatsapp'],
   order_paid: ['whatsapp'],
   order_shipped: ['whatsapp'],
@@ -339,6 +340,9 @@ const FLOW_TRIGGER_CHANNELS = {
   appointment_rescheduled: ['whatsapp'],
   appointment_completed: ['whatsapp'],
   appointment_no_show: ['whatsapp'],
+  // Backlog 348: only while PAYMENT_EVENT_TRIGGERS_ENABLED is on (hidden from the pickers and refused by the APIs while off; this map is pure).
+  payment_failed: ['whatsapp'],
+  refund_completed: ['whatsapp'],
   // P3 row 10a (Rules into Flows): only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on (API create refuses and the
   // event path ignores them while off; this map is pure). Each starts an event run (src/lib/flows/contact-event-start.ts).
   tag_removed: ['whatsapp', 'instagram'],
@@ -367,8 +371,21 @@ export function flowTriggersFor(channel: ConversationChannel): readonly TriggerT
   return FLOW_TRIGGERS_BY_CHANNEL[channel];
 }
 
-export function triggerAvailableOn(triggerType: TriggerType, channel: ConversationChannel): boolean {
-  return FLOW_TRIGGERS_BY_CHANNEL[channel].includes(triggerType);
+/**
+ * Backlog 339: the order and payment triggers an Instagram flow also has while INSTAGRAM_ORDER_FLOWS_ENABLED is on. They
+ * stay WhatsApp-only in the map above, so a caller that does not pass the switch behaves as before.
+ */
+const INSTAGRAM_ORDER_TRIGGERS: readonly TriggerType[] = ['order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned',
+  'payment_received', 'payment_failed', 'refund_completed'];
+
+export const isInstagramOrderTrigger = (triggerType: TriggerType): boolean => INSTAGRAM_ORDER_TRIGGERS.includes(triggerType);
+
+/** `instagramOrders`: the switch, instagramOrderFlowsEnabled() on the server or the workspace's channel state in the browser. */
+export interface FlowTriggerOptions { instagramOrders?: boolean }
+
+export function triggerAvailableOn(triggerType: TriggerType, channel: ConversationChannel, opts: FlowTriggerOptions = {}): boolean {
+  return FLOW_TRIGGERS_BY_CHANNEL[channel].includes(triggerType)
+    || (opts.instagramOrders === true && channel === 'instagram' && isInstagramOrderTrigger(triggerType));
 }
 
 // Every automation trigger and step type, checked against the unions in
@@ -394,6 +411,8 @@ const ALL_AUTOMATION_TRIGGERS = Object.keys({
   order_delivered: true,
   order_returned: true,
   payment_received: true,
+  payment_failed: true,
+  refund_completed: true,
   form_submitted: true,
   deal_stage_changed: true,
   cart_abandoned: true,

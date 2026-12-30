@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   receipts: new Map<string, { id: string; payload: Record<string, unknown> }>(),
   jobs: [] as { type: string; tenant: string; payload: string; dedupe: string }[],
   failTx: false,
+  processed: [] as string[],
 }));
 
 vi.mock('@/lib/payments/providers', () => {
@@ -29,6 +30,7 @@ vi.mock('@/lib/commerce/webhook-receipts', () => ({
     h.receipts.set(key, { id, payload: input.payload });
     return { id, duplicate: false };
   },
+  markWebhookReceiptProcessed: async (_tx: unknown, id: string) => { h.processed.push(id); },
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -136,6 +138,32 @@ it('records a verified refund event with ids and amounts only, and queues the sa
   expect(receipt.payload).toEqual({ accountId: ACCOUNT, event: 'refund.processed', refundId: 'rfnd_Ref123', paymentId: 'pay_Xyz789', status: 'processed',
     amountMinor: 10000, currency: 'INR', providerAccountId: 'acc_Merchant1' });
   expect(JSON.stringify(receipt.payload)).not.toContain('9800000000');
+});
+
+const failed = (over: Record<string, unknown> = {}) => JSON.stringify({ event: 'payment.failed', account_id: 'acc_Merchant1', payload: { payment: { entity: {
+  id: 'pay_Xyz789', order_id: 'order_Abc123', status: 'failed', contact: '+919800000000', email: 'a@example.invalid', error_code: 'BAD_REQUEST_ERROR', ...over } } } });
+
+it('payment.failed is ignored while PAYMENT_EVENT_TRIGGERS_ENABLED is off (backlog 348)', async () => {
+  const raw = failed();
+  const res = await call(raw, { 'x-razorpay-signature': sign(raw), 'x-razorpay-event-id': 'evt_fail_off' });
+  expect([res.status, await res.json(), h.receipts.size, h.jobs]).toEqual([200, { ok: true }, 0, []]);
+});
+
+it('payment.failed queues one delayed check per delivery with ids only while the switch is on; a bad signature is still refused', async () => {
+  vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+  const raw = failed();
+  expect((await call(raw, { 'x-razorpay-signature': sign(raw, 'wrong'), 'x-razorpay-event-id': 'evt_fail_1' })).status).toBe(401);
+  expect(h.jobs).toEqual([]);
+  for (let i = 0; i < 2; i++) expect((await call(raw, { 'x-razorpay-signature': sign(raw), 'x-razorpay-event-id': 'evt_fail_1' })).status).toBe(200);
+  expect([...h.receipts.values()].map((r) => r.payload)).toEqual([{ accountId: ACCOUNT, event: 'payment.failed', paymentId: 'pay_Xyz789', orderId: 'order_Abc123' }]);
+  expect(h.jobs).toEqual([{ type: 'payments.failed_check', tenant: ACCOUNT, payload: JSON.stringify({ receiptId: 'r1' }), dedupe: 'payment-failed:r1' }]);
+  expect(h.processed).toEqual(['r1']);
+  // Without a usable order there is nothing to look up; every other payment.* stays ignored.
+  for (const other of [failed({ order_id: null }), JSON.stringify({ event: 'payment.captured', payload: {} })]) {
+    expect((await call(other, { 'x-razorpay-signature': sign(other) })).status).toBe(200);
+  }
+  expect(h.jobs).toHaveLength(1);
+  vi.unstubAllEnvs();
 });
 
 it('ignores payment.* events even when they carry a captured payment', async () => {

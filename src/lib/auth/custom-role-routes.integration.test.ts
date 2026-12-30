@@ -36,6 +36,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     channels: () => import('@/app/api/account/members/[id]/channels/route'),
     capacity: () => import('@/app/api/account/members/[id]/capacity/route'),
     deal: () => import('@/app/api/deals/[id]/route'),
+    shopifyCancel: () => import('@/app/api/commerce/orders/[id]/cancel-in-shopify/route'),
   };
   /** A role change ends the member's sessions; the fixture keeps one per person, so this is signing in again. */
   const signIn = (user: FixtureUser) => q('UPDATE auth_sessions SET revoked_at=NULL WHERE user_id=$1', [user.userId]);
@@ -186,6 +187,22 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect((await assign(admin, owner, role.id)).status).toBe(400);
     expect((await patch(owner, agent.userId, { custom_role_id: role.id, role: 'viewer' })).status).toBe(400);
     expect([await stored(owner), await stored(agent)]).toEqual([{ role: 'owner', custom_role_id: null }, { role: 'agent', custom_role_id: null }]);
+  });
+
+  it('cancelling an order in Shopify needs admin of the shop area, whatever the rest of the role is (B02 329 c)', async () => {
+    for (const name of ['EXTERNAL_ORDERS_ENABLED', 'DUPLICATE_ORDERS_ENABLED', 'SHOPIFY_ORDER_CANCEL_ENABLED']) vi.stubEnv(name, 'true');
+    const id = randomUUID();
+    const cancel = (user: FixtureUser) => call(user, 'POST', 'shopifyCancel', `/api/commerce/orders/${id}/cancel-in-shopify`, {}, id);
+    for (const [input, status] of [
+      [{ base_role: 'admin', access: { shop: 'agent' } }, 403], [{ base_role: 'admin', access: { shop: 'viewer' } }, 403], [{ base_role: 'admin', access: { shop: 'none' } }, 403],
+      [{ base_role: 'agent', access: { shop: 'agent' } }, 403],
+      // Past the role check: this order does not exist.
+      [{ base_role: 'admin', access: { shop: 'admin', chats: 'none', contacts: 'viewer' } }, 404],
+    ] as const) {
+      const role = await made(owner, input);
+      expect((await assign(owner, agent, role.id)).status).toBe(200);
+      expect((await cancel(agent)).status, JSON.stringify(input)).toBe(status);
+    }
   });
 
   it('leaves a role based on admin, and the members who have one, to the owner', async () => {

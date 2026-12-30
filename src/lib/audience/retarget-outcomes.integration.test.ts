@@ -175,10 +175,24 @@ describe.skipIf(!fixtureDatabaseUrls())('retargeting by button or form answer on
   it('has a valid index for the tap lookup', async () => {
     expect(await q(`SELECT i.indisvalid AS valid, pg_get_expr(i.indpred, i.indrelid) AS predicate FROM pg_index i
       WHERE i.indexrelid='messages_button_reply_idx'::regclass`)).toEqual([{ valid: true, predicate: expect.stringContaining('reply_to_message_id IS NOT NULL') }]);
-    // The condition's own SQL meets the index: its columns and its whole predicate. Not asked of EXPLAIN: on these tiny tables the
-    // planner is free to take any index that starts with the workspace.
-    const { text } = compileAudienceFilter(a.accountId, filterOf(tapped()));
-    for (const part of ['m.account_id=', 'm.reply_to_message_id=', "m.sender_type='customer'", "m.content_type='interactive'"]) expect(text).toContain(part);
+    // The condition's own SQL uses it. On a tiny table any index looks as good as another, so this chat is long: 4,000 sent
+    // messages of the same workspace and a tapped button on every fifth.
+    const [chat] = await q<{ id: string }>('SELECT id FROM conversations WHERE account_id=$1 AND contact_id=$2', [a.accountId, people.loose]);
+    await q(`WITH sent AS (INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id)
+        SELECT $1,$2,'bot','template','Plan',$3||g FROM generate_series(1,4000) g RETURNING account_id,conversation_id,id,message_id)
+      INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_reply_id,reply_to_message_id,message_id)
+        SELECT account_id,conversation_id,'customer','interactive','Plan','p',id,message_id||'r' FROM sent WHERE right(message_id,1) IN ('0','5')`,
+      [a.accountId, chat.id, `wamid.plan-${randomUUID()}-`]);
+    await q('ANALYZE messages');
+    const compiled = compileAudienceFilter(a.accountId, filterOf(tapped()));
+    const plan = await withTenant(a.users.agent.context, async (tx) => {
+      await tx.$executeRaw`SELECT set_config('enable_seqscan','off',true), set_config('enable_hashjoin','off',true), set_config('enable_mergejoin','off',true)`;
+      return tx.$queryRawUnsafe<Record<string, string>[]>(`EXPLAIN SELECT 1 FROM contacts c WHERE c.id='${people.yes}' AND ${compiled.text}`, ...compiled.values);
+    }, getPrisma());
+    await q("DELETE FROM messages WHERE account_id=$1 AND content_text='Plan'", [a.accountId]);
+    expect(JSON.stringify(plan)).toContain('messages_button_reply_idx');
+    // And it names the index's columns and its whole predicate.
+    for (const part of ['m.account_id=', 'm.reply_to_message_id=', "m.sender_type='customer'", "m.content_type='interactive'"]) expect(compiled.text).toContain(part);
   });
 
   it('offers the builder the choice questions and the reply buttons of this workspace only', async () => {

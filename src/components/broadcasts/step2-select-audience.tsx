@@ -5,6 +5,9 @@ import { createClient } from '@/lib/data/client';
 import { createPastedList, estimateInstagramAudience, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
 import { audienceReach, fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, readCampaignCsv, recheckedCsv, withCsvCountryCode } from '@/lib/broadcast-csv';
+import { campaignSendFrom } from '@/components/settings/numbers/number-select';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { templateOnNumber } from '@/components/templates/template-manager-helpers';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -70,6 +73,9 @@ interface Step2Props {
   onCountChange?: (count: number | null) => void;
   /** Check numbers and paste numbers (ie-b); null or omitted while they are switched off. */
   listTools?: CampaignListTools | null;
+  /** The template's WhatsApp account and the number chosen so far (null: none), so people are counted for the number that would send. */
+  templateWaba?: string | null;
+  fromNumberId?: string | null;
   onNext: () => void;
   onBack: () => void;
 }
@@ -102,6 +108,8 @@ export function Step2SelectAudience({
   onUpdate,
   onCountChange,
   listTools = null,
+  templateWaba = null,
+  fromNumberId: chosenNumberId = null,
   onNext,
   onBack,
 }: Step2Props) {
@@ -263,8 +271,12 @@ export function Step2SelectAudience({
     fetchFields();
   }, [audience.type, attempt, markFailed]);
 
+  const { numbers: allNumbers, loading: loadingNumbers } = useWhatsAppNumbers();
+  const { from: fromNumberId } = campaignSendFrom(allNumbers, allNumbers.filter((n) => templateOnNumber({ waba_id: templateWaba }, n.waba_id)), chosenNumberId);
   const fetchEstimatedCount = useCallback(async () => {
     setLoadingCount(true);
+    // Counted once it is known which number would send.
+    if (channel !== 'instagram' && loadingNumbers) return;
     try {
       if (channel === 'instagram') {
         // Who an Instagram campaign reaches now: contacts inside their 24-hour window.
@@ -290,7 +302,7 @@ export function Step2SelectAudience({
           listId: audience.listId,
           allowDuplicates: audience.allowDuplicates,
           skipRecentDays: audience.skipRecentDays,
-        }),
+        }, fromNumberId),
       );
     } catch {
       setEstimatedCount(null);
@@ -299,6 +311,8 @@ export function Step2SelectAudience({
     }
   }, [
     channel,
+    loadingNumbers,
+    fromNumberId,
     audience.type,
     audience.tagIds,
     audience.customField,

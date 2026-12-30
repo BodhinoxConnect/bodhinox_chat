@@ -21,6 +21,8 @@ import { handleCommerceEventJob, recordCommerceEvent } from '@/lib/commerce/even
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { dispatchInboundToFlows, handleFlowTimer } from '@/lib/flows/engine';
+import { handleFlowDateStart, handleFlowDateSweep } from '@/lib/flows/contact-event-start';
+import { addCalendarDays } from '@/lib/flows/date-days-before';
 import { handleJob } from '@/lib/jobs/handlers';
 import * as actionSend from '@/lib/actions/send';
 import * as formSend from '@/lib/whatsapp/forms/send';
@@ -235,6 +237,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('send guard at each automate
       expect(await intents(`flow:${f.run}:%`)).toEqual(['accepted']);
       expect(await ledger(f.p)).toEqual(['flow']);
       expect(await f.row()).toMatchObject({ status: 'completed' });
+    });
+
+    it('holds the template of a date flow that starts days before the date, then sends it once (backlog 73)', async () => {
+      vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
+      vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', 'true');
+      at(NIGHT);
+      const p = await person(), flow = randomUUID();
+      const field = (await q("INSERT INTO custom_fields(account_id,user_id,field_name,field_type) VALUES($1,$2,'Birthday','date') RETURNING id", [A, user]))[0].id;
+      await q('INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value) VALUES($1,$2,$3,$4)', [A, p.id, field, addCalendarDays(tomorrow, 7)]);
+      const cfg = { field_id: field, days_before: 7 };
+      const nodes = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'offer' } },
+        { node_key: 'offer', node_type: 'send_template', config: { template_name: 'promo', language: 'en', next_node_key: 'done' } },
+        { node_key: 'done', node_type: 'end', config: {} }];
+      await q("INSERT INTO flows(id,account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,$3,'Before','contact_date',$4,'start','whatsapp')", [flow, A, user, cfg]);
+      const version = (await q(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+        VALUES($1,$2,1,'contact_date',$3,'start','{}'::jsonb,'whatsapp',$4,$5) RETURNING id`, [A, flow, cfg, JSON.stringify(nodes), user]))[0].id;
+      await q("UPDATE flows SET status='active', published_version_id=$1 WHERE id=$2", [version, flow]);
+      expect(await handleFlowDateSweep(A, NIGHT)).toBe(1);
+      const [{ payload }] = await q("SELECT payload FROM jobs WHERE type='flow.date_start' AND tenant_id=$1", [A]);
+      const start = () => withJobScope({ accountId: A, role: 'owner' }, () => handleFlowDateStart(A, payload));
+      expect(await start()).toBe('started');
+      expect(await start()).toBe('duplicate');
+      expect(h.template).not.toHaveBeenCalled();
+      const [held] = await q('SELECT id, status, current_node_key, transition_seq, delay_until FROM flow_runs WHERE flow_id=$1', [flow]);
+      expect(held).toMatchObject({ status: 'active', current_node_key: 'offer', delay_until: OPEN });
+      at(OPEN);
+      const fire = () => withJobScope({ accountId: A, role: 'owner' }, () =>
+        handleFlowTimer({ accountId: A, runId: held.id, nodeKey: 'offer', seq: held.transition_seq, kind: 'delay' }));
+      expect(await fire()).toBe('fired');
+      expect(await fire()).toBe('stale');
+      expect(h.template).toHaveBeenCalledOnce();
     });
 
     it('does not swallow what the customer writes while the template waits', async () => {

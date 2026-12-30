@@ -8,7 +8,7 @@
  * After the hold the page waits for the code (and, for a paid service, the
  * payment) and turns into "Booked" without a reload.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CalendarX, Check, Copy, Loader2, MessageCircle } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -27,8 +27,9 @@ import {
   type FlowStep, type HoldState,
 } from './flow-helpers';
 import {
-  BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP,
+  BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP, ZoneSwitch, type ZoneChoice,
 } from './parts';
+import { browserTimeZone, formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants, windowWith } from './visitor-time';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -58,6 +59,13 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<PublicErrorCode | null>(null);
   const [hold, setHold] = useState<HoldResponse | null>(null);
+  // Backlog 330 b: the visitor's own zone, only when the server offers it (page.visitorTimezone).
+  const [browserZone, setBrowserZone] = useState<string | null>(null);
+  const [zoneChoice, setZoneChoice] = useState<ZoneChoice>('mine');
+  /** Set while the clock is switched: the same dates and the chosen time stay. */
+  const keep = useRef<{ from: string; slot: PublicSlot | null } | null>(null);
+  /** Only the newest slots answer counts. */
+  const request = useRef(0);
 
   const wantService = query.service ?? null;
   const wantStaff = query.staff ?? null;
@@ -67,6 +75,7 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
       .then((data) => {
         if (!live) return;
         setPage(data);
+        if (data.visitorTimezone) setBrowserZone(browserTimeZone());
         setLoadState(data.services.length ? 'ready' : 'not_found');
         const pick = preselect(data.services, { service: wantService, staff: wantStaff });
         setServiceId(pick.serviceId);
@@ -84,34 +93,51 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
   const service = page?.services.find((s) => s.id === serviceId) ?? null;
   const location = service?.locations.find((l) => l.id === locationId) ?? null;
   const timeZone = location?.timezone ?? null;
-  const today = useMemo(() => (timeZone ? todayIn(timeZone) : null), [timeZone]);
+  /** Online with the switch on: every time says its zone. A visit to a place stays in that place's time. */
+  const zoned = page?.visitorTimezone === true && service?.mode === 'online';
+  const ownZone = zoned && browserZone !== timeZone ? browserZone : null;
+  const shownZone = ownZone && zoneChoice === 'mine' ? ownZone : timeZone;
+  const today = useMemo(() => (shownZone ? todayIn(shownZone) : null), [shownZone]);
 
   const resetSlot = () => { setSlot(null); setRequestId(null); setError(null); };
 
-  const loadSlots = useCallback(async (from: string) => {
-    if (!serviceId || !locationId) return;
+  const loadSlots = useCallback(async (from: string, kept: PublicSlot | null = null) => {
+    if (!serviceId || !locationId || !timeZone || !shownZone) return;
+    const mine = ++request.current;
     setSlotsLoading(true);
     setError(null);
     try {
-      const data = await bookingApi.slots(slug, { serviceId, locationId, staffId: staffId || undefined, from, days: WINDOW_DAYS });
-      setSlots(data.slots);
-      setSelectedDate(slotDates(data.slots)[0] ?? null);
+      const own = shownZone !== timeZone;
+      const span = own ? locationWindow(from, shownZone, timeZone) : { from, days: WINDOW_DAYS };
+      const data = await bookingApi.slots(slug, { serviceId, locationId, staffId: staffId || undefined, ...span });
+      if (mine !== request.current) return;
+      const list = own ? slotsInZone(data.slots, shownZone, from) : data.slots;
+      const same = kept ? list.find((s) => s.startAt === kept.startAt) ?? null : null;
+      setSlots(list);
+      setSelectedDate(same?.localDate ?? slotDates(list)[0] ?? null);
+      if (kept) setSlot(same);
     } catch (e) {
+      if (mine !== request.current) return;
       setSlots([]);
+      if (kept) setSlot(null);
       setSelectedDate(null);
       const code = errorCode(e);
       setError(code === 'not_found' ? 'error' : code);
     } finally {
-      setSlotsLoading(false);
+      if (mine === request.current) setSlotsLoading(false);
     }
-  }, [slug, serviceId, locationId, staffId]);
+  }, [slug, serviceId, locationId, staffId, timeZone, shownZone]);
 
   useEffect(() => {
-    if (!today || !serviceId || !locationId) return;
-    setWindowFrom(today);
-    resetSlot();
-    void loadSlots(today);
-  }, [today, serviceId, locationId, staffId, loadSlots]);
+    if (!today || !shownZone || !serviceId || !locationId) return;
+    const kept = keep.current;
+    keep.current = null;
+    const wanted = kept ? windowWith(kept.from, shownZone, kept.slot?.startAt) : today;
+    const from = wanted > today ? wanted : today;
+    setWindowFrom(from);
+    if (!kept?.slot) resetSlot();
+    void loadSlots(from, kept?.slot);
+  }, [today, shownZone, serviceId, locationId, staffId, loadSlots]);
 
   const pageDates = (by: number) => {
     if (!windowFrom || !today) return;
@@ -121,6 +147,12 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
     resetSlot();
     void loadSlots(from);
   };
+
+  function switchZone(choice: ZoneChoice) {
+    if (choice === zoneChoice) return;
+    if (windowFrom) keep.current = { from: windowFrom, slot };
+    setZoneChoice(choice);
+  }
 
   function chooseService(s: PublicService) {
     const next = serviceSelection(serviceId, s);
@@ -151,11 +183,16 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
     setError(null);
     try {
       const details = Object.fromEntries(Object.entries(intake).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-      const result = await bookingApi.hold(slug, {
+      const body = {
         serviceId: service.id, locationId: location.id, staffId: staffId || undefined, startAt: slot.startAt, requestId: id,
         intake: Object.keys(details).length ? details : undefined,
-      });
-      setHold(result);
+      };
+      const own = shownZone !== timeZone ? shownZone : null;
+      setHold(await (own ? bookingApi.hold(slug, { ...body, timeZone: own }).catch((e: unknown) => {
+        // A zone too new for the server must not stop the booking: once more without it, the messages then use the business's time.
+        if (errorCode(e) !== 'invalid') throw e;
+        return bookingApi.hold(slug, body);
+      }) : bookingApi.hold(slug, body)));
     } catch (e) {
       const code = errorCode(e);
       setError(code === 'not_found' ? 'error' : code);
@@ -183,6 +220,7 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
         slug={slug}
         requestId={requestId}
         hold={hold}
+        zone={zoned ? shownZone : null}
         businessName={page.businessName}
         service={service}
         location={location}
@@ -196,6 +234,10 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
   const stepLabel = t('stepOf', { step: stepIndex, total: FLOW_STEPS.length });
   const price = service ? priceText(service.priceMinor, service.currency, locale, t('free')) : null;
   const dates = slotDates(slots);
+  const zonesDiffer = ownZone && timeZone && shownZone && windowFrom
+    ? !sameClock(ownZone, timeZone, windowInstants(windowFrom, shownZone)) : false;
+  // The confirm step shows both clocks when they differ at that moment.
+  const otherZone = ownZone && timeZone && slot && !sameClock(ownZone, timeZone, [slot.startAt]) ? (shownZone === ownZone ? timeZone : ownZone) : null;
   const back = step === 'time' ? () => setStep('service') : step === 'confirm' ? () => setStep('time') : undefined;
   const titles: Record<FlowStep, string> = { service: t('chooseService'), time: t('chooseTime'), confirm: t('confirmTitle') };
 
@@ -247,6 +289,7 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
               </div>
             </section>
           )}
+          {zonesDiffer && <ZoneSwitch value={zoneChoice} onChange={switchZone} />}
           <SlotPicker
             dates={dates}
             selectedDate={selectedDate}
@@ -254,7 +297,8 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
             slots={slots.filter((s) => s.localDate === selectedDate) as Slot[]}
             selectedStartAt={slot?.startAt ?? null}
             onSelect={(s) => { setSlot(s); setRequestId(null); setError(null); }}
-            timeZone={timeZone}
+            timeZone={shownZone ?? timeZone}
+            zonePerTime={zoned}
             loading={slotsLoading}
             showRemaining={service.group}
             onPreviousDates={windowFrom && today && windowFrom > today ? () => pageDates(-WINDOW_DAYS) : undefined}
@@ -276,7 +320,14 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
         <>
           <GroupedList>
             <InfoRow label={t('summaryService')}>{service.name}</InfoRow>
-            <InfoRow label={t('summaryWhen')}>{formatWhen(slot.startAt, timeZone, locale)}</InfoRow>
+            <InfoRow label={t('summaryWhen')} testId="booking-summary-when">
+              {zoned ? formatWhenZoned(slot.startAt, shownZone ?? timeZone, locale) : formatWhen(slot.startAt, timeZone, locale)}
+              {otherZone && (
+                <span className="text-muted-foreground block text-xs">
+                  {t(otherZone === timeZone ? 'businessTimeIs' : 'myTimeIs', { when: formatWhenZoned(slot.startAt, otherZone, locale) })}
+                </span>
+              )}
+            </InfoRow>
             <InfoRow label={t('summaryWhere')}>{service.mode === 'online' ? t('online') : location.name}</InfoRow>
             {staffId && <InfoRow label={t('summaryWith')}>{location.staff.find((s) => s.id === staffId)?.displayName}</InfoRow>}
             {price && <InfoRow label={t('summaryPrice')}>{price}</InfoRow>}
@@ -310,8 +361,10 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
   );
 }
 
-function HoldScreen({ slug, requestId, hold, businessName, service, location, practitioner, onRestart }: {
-  slug: string; requestId: string; hold: HoldResponse; businessName: string; service: PublicService; location: PublicLocation;
+function HoldScreen({ slug, requestId, hold, zone, businessName, service, location, practitioner, onRestart }: {
+  slug: string; requestId: string; hold: HoldResponse;
+  /** The clock the visitor chose (online services with their own zone on), else null: the business's time. */
+  zone: string | null; businessName: string; service: PublicService; location: PublicLocation;
   practitioner: string | null; onRestart: () => void;
 }) {
   const t = useTranslations('BookingPublic');
@@ -376,7 +429,7 @@ function HoldScreen({ slug, requestId, hold, businessName, service, location, pr
   const minutes = Math.max(0, Math.ceil((expiresAt - now) / 60_000));
   // The countdown ran out locally; a code sent at the last second can still flip it to Booked.
   const shown: HoldState = state === 'held' && minutes === 0 ? 'expired' : state;
-  const when = formatWhen(hold.startAt, hold.timezone, locale);
+  const when = zone ? formatWhenZoned(hold.startAt, zone, locale) : formatWhen(hold.startAt, hold.timezone, locale);
   const message = `BOOK ${hold.holdCode}`;
 
   if (shown === 'confirmed') {

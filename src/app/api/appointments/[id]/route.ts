@@ -1,11 +1,13 @@
 // GET   /api/appointments/[id] — one appointment with history, customer-message outcomes and tasks
-//   (any member). 200 { appointment, events, messages, tasks }. The staff note only with appointments.manage.
+//   (any member). 200 { appointment, events, messages, tasks }. The staff note only with appointments.manage,
+//   the linked deal only with the area Deals.
 // PATCH /api/appointments/[id] — agents and above with appointments.manage. Body by action:
 //   { action:'reschedule', expected_version, start_at, staff_id? }  move and/or reassign (version + 1)
 //   { action:'cancel', expected_version, reason?: 'customer'|'staff'|'other' }
 //   { action:'outcome', expected_version, outcome:'completed'|'no_show', note? }  only after the start
 //   { action:'details', outcome_note?, feedback_score? }  no version change
-//   { action:'deal', deal_id: uuid | null }  link or unlink a deal (same workspace; the booking's customer's deal)
+//   { action:'deal', deal_id: uuid | null }  link or unlink a deal (same workspace; the booking's customer's deal);
+//     needs the area Deals too
 //   { action:'refund_requested', refund_id }  record a refund already requested through the payments refund
 //     route (which alone moves money, admin + commerce.refunds); the refund must belong to this booking
 //   An outcome 'completed' also moves the linked open deal to settings.completed_deal_stage_id (same transaction).
@@ -13,6 +15,7 @@
 // Another workspace's id is a 404.
 export const runtime = 'nodejs';
 
+import { areaRole, requireAreaRole } from '@/lib/auth/custom-roles';
 import { can } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import {
@@ -33,7 +36,7 @@ export async function GET(request: Request, context: Context) {
     const caller = await staffCaller(request, { min: 'viewer' });
     if (!isId(id)) throw new AppointmentError('not_found');
     const { detail, manage } = await inTenantOpen(caller, async (tx) => ({
-      detail: await getAppointmentDetail(tx, caller.accountId, id),
+      detail: await getAppointmentDetail(tx, caller.accountId, id, areaRole(caller, 'deals') !== null),
       manage: await can(tx, caller, 'appointments.manage'),
     }));
     return json({ ...detail, appointment: publicRow(detail.appointment, manage) });
@@ -93,6 +96,7 @@ export async function PATCH(request: Request, context: Context) {
           return row;
         }
         case 'deal': {
+          requireAreaRole(caller, 'deals', 'viewer');
           if (body.deal_id !== null && !isId(body.deal_id)) throw new AppointmentError('invalid');
           return setAppointmentDeal(tx, { ...base, userId: caller.userId, dealId: body.deal_id as string | null });
         }

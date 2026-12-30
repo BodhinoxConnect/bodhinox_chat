@@ -13,6 +13,7 @@ import {
 import {
   automationChannel,
   channelPaletteIssues,
+  paymentTriggerIssues,
   validateStepsForActivation,
   validateTriggerForActivation,
 } from '@/lib/automations/validate';
@@ -123,11 +124,14 @@ export async function PATCH(
   }
 
   // Only the channel's triggers and steps, on any save (the builder offers no others).
-  const paletteIssues = channelPaletteIssues(
-    channel,
-    update.trigger_type,
-    Array.isArray(body.steps) ? body.steps : []
-  );
+  const paletteIssues = [
+    ...channelPaletteIssues(
+      channel,
+      update.trigger_type,
+      Array.isArray(body.steps) ? body.steps : []
+    ),
+    ...paymentTriggerIssues(update.trigger_type, existing.trigger_type),
+  ];
   if (paletteIssues.length > 0) return channelPaletteRefusal(paletteIssues);
 
   // If this PATCH leaves the automation active (either explicitly

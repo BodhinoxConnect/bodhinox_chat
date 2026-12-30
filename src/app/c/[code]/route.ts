@@ -4,8 +4,8 @@
 import { NextResponse } from 'next/server';
 
 import { recordClickAndTarget, resolveChatLink, uncountedTarget } from '@/lib/chat-links/click';
-import { chatSourceTrackingEnabled, CLICK_RECORD_PER_LINK, CODE_RE, UNCOUNTED_HEADER, type Device } from '@/lib/chat-links/config';
-import { classifyDevice, pagePath, referrerPage } from '@/lib/chat-links/ref';
+import { chatSourceTrackingEnabled, CLICK_RECORD_PER_LINK, CODE_RE, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
+import { classifyDevice, isRealClick, pagePath, referrerPage } from '@/lib/chat-links/ref';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -18,10 +18,6 @@ const open = (target: string | null) => target ? NextResponse.redirect(target, {
 /** Codes over CLICK_RECORD_PER_LINK, until their window ends: this process asks the shared counter no more. */
 const full = new Map<string, number>();
 
-/** A HEAD check (Next answers it from GET), a browser's prefetch or a robot is not a click. */
-const isClick = (request: Request, device: Device) => request.method !== 'HEAD' && device !== 'bot' &&
-  !/prefetch/i.test(`${request.headers.get('sec-purpose')} ${request.headers.get('purpose')}`);
-
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   if (!chatSourceTrackingEnabled()) return notFound();
   const code = (await params).code.toUpperCase();
@@ -33,7 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const link = await resolveChatLink(code);
     if (!link) return notFound();
     const device = classifyDevice(request.headers.get('user-agent'));
-    let record = isClick(request, device);
+    let record = isRealClick(request, device);
     if (record) {
       const limit = await checkRateLimit(`chatLinkClick:${link.linkId}`, CLICK_RECORD_PER_LINK);
       if (!limit.success) full.set(code, limit.reset);
