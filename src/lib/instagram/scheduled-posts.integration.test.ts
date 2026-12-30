@@ -396,7 +396,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
   });
 
   describe('limited to some workspaces (IG_PUBLISHING_ACCOUNTS)', () => {
-    const only = (...ids: string[]) => vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ids.join(','));
+    const only = (...ids: string[]) => { vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ids.join(',')); };
     const pictureOfB = async () => createPost(asB, { instagram_account_id: igB, kind: 'picture', files: [{ id: await file(asB) }], mode: 'now' });
     let slot = Date.now();
     /** One worker tick: the workspaces that got a job, the first first. */
