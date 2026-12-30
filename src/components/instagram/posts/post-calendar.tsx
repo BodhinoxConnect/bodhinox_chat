@@ -109,7 +109,7 @@ export function PostCalendar({ month, days, posts, loading, failed, canEdit, acc
 
   const shown = saving ? posts.map((post) => (post.id === saving.id ? { ...post, scheduledAt: zonedInputToIso(saving.at, timeZone) ?? post.scheduledAt } : post)) : posts;
   const byDay = postsByDay(shown, timeZone);
-  const dayName = (day: string, options: Intl.DateTimeFormatOptions) => format.dateTime(new Date(`${day}T12:00:00Z`), { ...options, timeZone: 'UTC' });
+  const dayName = (day: string, options: DayFormat) => format.dateTime(new Date(`${day}T12:00:00Z`), { ...options, timeZone: 'UTC' });
   const fullDay = (day: string) => dayName(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const heading = dayName(`${month}-01`, { month: 'long', year: 'numeric' });
   const arrow = 'size-11 sm:size-9';
@@ -203,13 +203,14 @@ function DayList({ days, today, byDay, movable, fullDay, accountLabel, onOpen, o
   );
 }
 
+type DayFormat = Pick<Intl.DateTimeFormatOptions, 'weekday' | 'day' | 'month' | 'year'>;
 const silent = { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined };
 
 function MonthGrid({ days, month, today, byDay, movable, savingId, dayName, fullDay, onOpen, onAsk, onDrop }: DaysProps & {
   days: string[];
   month: string;
   savingId: string | null;
-  dayName: (day: string, options: Intl.DateTimeFormatOptions) => string;
+  dayName: (day: string, options: DayFormat) => string;
   onDrop: (post: PostView, day: string) => void;
 }) {
   const [dragged, setDragged] = useState<PostView | null>(null);
@@ -220,7 +221,7 @@ function MonthGrid({ days, month, today, byDay, movable, savingId, dayName, full
     const day = over && String(over.id);
     const from = [...byDay].find(([, posts]) => posts.some((post) => post.id === active.id));
     const post = from?.[1].find((one) => one.id === active.id);
-    if (day && post && from[0] !== day) onDrop(post, day);
+    if (day && from && post && from[0] !== day) onDrop(post, day);
   };
   return (
     // The drag is for the mouse only and its result is said by the page, so dnd-kit's own (English) announcements stay out.
