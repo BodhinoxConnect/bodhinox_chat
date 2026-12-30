@@ -230,7 +230,7 @@ export async function handleAssessConversationJob(
   }
 
   const transcript = transcriptBlock(conversation.messages);
-  const task = await runAiTask({
+  const task = await runAiTask<AssessOutput>({
     accountId, userId: null, role: 'owner', feature: 'assess', promptVersion: rules.length ? ASSESS_RULES_PROMPT_VERSION : ASSESS_PROMPT_VERSION,
     system: rules.length ? ASSESS_RULES_SYSTEM_PROMPT : ASSESS_SYSTEM_PROMPT,
     // The rules first: a long transcript is cut to the room that is left.
