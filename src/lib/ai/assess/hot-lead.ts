@@ -17,14 +17,15 @@ const belowHot = (score: number | null) => score === null || score < LEAD_BOUNDS
 export async function storeHotLead(tx: TenantTransaction, row: NewAssessment): Promise<void> {
   const { accountId, contactId, conversationId } = row;
   // Contact, then chat, as a merge or an erasure locks them; the chat before anything else, as inbound.actions does.
-  await tx.$queryRaw`SELECT id FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR KEY SHARE`;
+  const [contact] = await tx.$queryRaw<{ blocked_at: Date | null }[]>`SELECT blocked_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR KEY SHARE`;
   const chat = await lockConversation(tx, accountId, conversationId);
   // One hot score of a contact at a time: two chats of it cannot both be the first.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`hot-lead:${accountId}:${contactId}`}, 0))`;
   const chatCrossed = belowHot(await readLastLeadScore(tx, accountId, contactId, conversationId));
   const contactCrossed = belowHot(await readLastLeadScore(tx, accountId, contactId));
   const assessmentId = await replaceAssessment(tx, row);
-  if (!chat || chat.spam_at) return;
+  // Spam, or a contact blocked since the message: as for a new message of theirs, nobody is told and nobody gets the chat.
+  if (!chat || chat.spam_at || contact?.blocked_at) return;
   // Routed first: with somebody assigned only that member is told.
   if (chatCrossed) await routeHotLead(tx, { accountId, conversationId, contactId, chat, leadScore: row.leadScore });
   if (!contactCrossed) return;

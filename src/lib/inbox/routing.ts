@@ -220,13 +220,14 @@ export function parseRoutingRuleInput(body: unknown, update = false): RoutingRul
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
   const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled(), messengerEnabled(), update || leadRoutingEnabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
+  const leadRemoved = update && isObject(body.conditions) && body.conditions.lead_temperature === null;
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
   const reassign = body.reassign_after_minutes ?? null;
   if (reassign !== null && (!Number.isInteger(reassign) || (reassign as number) < 1 || (reassign as number) > MAX_REASSIGN_MINUTES))
     throw new RoutingRuleError('invalid_reassign');
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') throw new RoutingRuleError('invalid_conditions');
-  return { name, enabled: body.enabled !== false, conditions, assign_to: assignTo, reassign_after_minutes: reassign as number | null };
+  return { name, enabled: body.enabled !== false, conditions, assign_to: assignTo, reassign_after_minutes: reassign as number | null, ...(leadRemoved ? { lead_removed: true as const } : {}) };
 }
 
 /** Rule rows read from the database: anything malformed matches nothing. */
@@ -486,25 +487,20 @@ export async function updateRoutingRule(tenant: TenantContext, id: string, input
   if (!isUuid(id)) throw new RoutingRuleError('not_found', 404);
   const mask = await resolvePhoneMask(tenant);
   return withTenant(tenant, async (tx) => {
-    if (mask) {
-      const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
-        WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
-      if (!stored) throw new RoutingRuleError('not_found', 404);
-      input = { ...input, conditions: unmaskedConditions(input.conditions, parseConditions(stored.conditions, true, true, true, true)) };
-    }
+    const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
+      WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+    if (!stored) throw new RoutingRuleError('not_found', 404);
+    const kept = parseConditions(stored.conditions, true, true, true, true);
+    if (mask) input = { ...input, conditions: unmaskedConditions(input.conditions, kept) };
     // While the switch is off a rule keeps the contact conditions it has, so it can still be renamed or turned off; new
     // or changed ones are refused. A custom field deleted since is no obstacle: the sheet cannot remove the condition.
     // The condition on the lead temperature (v3.4-a) the same way, with its own switches.
     const fieldsKept = !routingV2Enabled() && !!input.conditions.contact_fields?.length;
-    const leadKept = !leadRoutingEnabled() && !!input.conditions.lead_temperature;
-    if (fieldsKept || leadKept) {
-      const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
-        WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
-      if (!stored) throw new RoutingRuleError('not_found', 404);
-      const kept = parseConditions(stored.conditions, true, true, true, true);
-      if (fieldsKept && JSON.stringify(kept?.contact_fields) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
-      if (leadKept && kept?.lead_temperature !== input.conditions.lead_temperature) throw new RoutingRuleError('invalid_conditions');
-    }
+    const lead = input.conditions.lead_temperature;
+    if (fieldsKept && JSON.stringify(kept?.contact_fields) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
+    if (lead && !leadRoutingEnabled() && kept?.lead_temperature !== lead) throw new RoutingRuleError('invalid_conditions');
+    // A screen that does not know the condition leaves it out, and the rule would match every chat: only an explicit null takes it off.
+    if (!lead && kept?.lead_temperature && !input.lead_removed) throw new RoutingRuleError('invalid_conditions');
     await assertReferences(tx, tenant.accountId, input, fieldsKept);
     const rows = await tx.$queryRaw<RuleRow[]>`UPDATE routing_rules SET name=${input.name},enabled=${input.enabled},
         conditions=${JSON.stringify(input.conditions)}::jsonb,assign_to=${JSON.stringify(input.assign_to)}::jsonb,
