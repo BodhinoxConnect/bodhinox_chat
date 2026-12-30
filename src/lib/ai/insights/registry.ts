@@ -193,6 +193,7 @@ export function flowOutcomeMetrics(s: FlowStats): { metrics: Record<string, numb
       completed: num(s.completed),
       handed_off: num(s.handedOff),
       timed_out: num(s.timedOut),
+      stopped_by_reply: num(s.pausedByAgent),
       failed: num(s.failed),
       cancelled: num(s.cancelled),
       still_active: num(s.active),

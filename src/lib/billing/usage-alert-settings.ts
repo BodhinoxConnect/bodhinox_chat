@@ -13,6 +13,7 @@
  *
  * Must not import ./usage-alerts or ./usage-notices: both import this file.
  */
+import { countedDays, figureGaps, type FigureGaps } from '@/lib/analytics/known-days';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { formatMajor } from '@/lib/format/money';
@@ -54,7 +55,8 @@ export interface UsageAlertSettingsInput {
 export interface UsageAlertSettings {
   settings: UsageAlertSettingsInput & { spend_alert_currency: string | null };
   admins: { user_id: string; name: string; role: string }[];
-  spend: { currency: string | null; month_to_date: number; synced_at: string | null };
+  /** `gaps`: what is not in month_to_date, only while the spend report is on. */
+  spend: { currency: string | null; month_to_date: number; synced_at: string | null; gaps?: FigureGaps };
 }
 
 const ascending = (levels: readonly number[]) => levels.map(Number).sort((a, b) => a - b);
@@ -116,6 +118,7 @@ async function costCurrency(tx: TenantTransaction, accountId: string): Promise<s
   const [row] = await tx.$queryRaw<{ currency: string }[]>`
     SELECT currency FROM whatsapp_message_costs
     WHERE account_id=${accountId}::uuid AND currency IS NOT NULL AND day >= (now() AT TIME ZONE 'UTC')::date - 35
+      AND ${countedDays()}
     GROUP BY currency HAVING sum(cost) > 0 ORDER BY sum(cost) DESC, currency LIMIT 1`;
   return row?.currency ?? null;
 }
@@ -126,7 +129,8 @@ async function monthSpend(tx: TenantTransaction, accountId: string, currency: st
   const [row] = await tx.$queryRaw<{ spend: number }[]>`
     SELECT COALESCE(sum(cost), 0)::float8 AS spend FROM whatsapp_message_costs
     WHERE account_id=${accountId}::uuid AND currency=${currency}
-      AND day >= ${first}::date AND day < (${first}::date + interval '1 month')::date`;
+      AND day >= ${first}::date AND day < (${first}::date + interval '1 month')::date
+      AND ${countedDays()}`;
   return Number(row?.spend ?? 0);
 }
 
@@ -142,6 +146,8 @@ async function readSettings(tx: TenantTransaction, accountId: string): Promise<U
     SELECT max(synced_at) AS at FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid`;
   // A saved amount is compared in its own currency, so that is the one shown.
   const currency = row?.currency ?? (await costCurrency(tx, accountId));
+  const today = new Date().toISOString().slice(0, 10);
+  const gaps = await figureGaps(tx, accountId, `${today.slice(0, 7)}-01`, today);
   return {
     settings: {
       thresholds: ascending(row?.usage_thresholds ?? DEFAULT_USAGE_ALERT_THRESHOLDS),
@@ -154,6 +160,7 @@ async function readSettings(tx: TenantTransaction, accountId: string): Promise<U
       currency,
       month_to_date: currency ? await monthSpend(tx, accountId, currency, usagePeriod()) : 0,
       synced_at: synced?.at ? new Date(synced.at).toISOString() : null,
+      ...(gaps ? { gaps } : {}),
     },
   };
 }

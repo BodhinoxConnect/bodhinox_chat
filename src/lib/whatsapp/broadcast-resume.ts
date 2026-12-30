@@ -22,10 +22,12 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
 import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
 import { loadBroadcastVersions, lostVersionUnavailable } from '@/lib/broadcasts/ab-variants';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { notOnFilter } from '@/lib/broadcasts/several-numbers';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
@@ -134,6 +136,7 @@ export interface ResumePlan {
 interface RecipientRow {
   id: string;
   contact_id?: string | null;
+  whatsapp_config_id?: string | null;
   retry_generation?: number | null;
   whatsapp_message_id?: string | null;
   template_params: unknown;
@@ -171,11 +174,13 @@ export async function planBroadcastResume(
   broadcastId: string,
   scope: ResumeScope,
   /** ie-a: only these recipient rows (at most RESUME_MAX_PER_REQUEST), still under every rule of the scope. */
-  only?: string[]
+  only?: string[],
+  /** Backlog 74, for a campaign with several numbers (daily-limit numbersOfPass): `all` must be connected, people of `full` and `out` are left out. */
+  several?: { all: string[]; full: string[]; out?: string[] } | null
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind, audience_filter, header_media_url')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -190,7 +195,7 @@ export async function planBroadcastResume(
     : await withTenant({ accountId, role: 'owner' }, (tx) => lostVersionUnavailable(tx, accountId, broadcastId), getWorkerPrisma());
   let query = db
     .from('broadcast_recipients')
-    .select('id, contact_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, header_media_url, header_media_checked_at, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
+    .select('id, contact_id, whatsapp_config_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, header_media_url, header_media_checked_at, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
     .eq('broadcast_id', broadcastId)
     .in('status', statuses)
     // An uncertain send waits for staff to reconcile it; never resent blindly.
@@ -199,6 +204,8 @@ export async function planBroadcastResume(
     .or(RETRYABLE_RECIPIENT_FILTER);
   if (lostVersion) query = query.neq('variant_id', lostVersion);
   if (only) query = query.in('id', only);
+  const roomOnly = notOnFilter([...(several?.full ?? []), ...(several?.out ?? [])], (broadcast as { whatsapp_config_id?: string | null }).whatsapp_config_id);
+  if (roomOnly) query = query.or(roomOnly);
   const {
     data: rawRows,
     count: inScopeCount,
@@ -260,17 +267,19 @@ export async function planBroadcastResume(
 
   // The campaign's number; the workspace default when it has none. A
   // disconnected number holds the campaign (whatsapp_number_disconnected)
-  // until it is reconnected: never a fallback to another number.
-  let config: SenderConfigRow;
+  // until it is reconnected: never a fallback to another number. With several
+  // numbers any one of those still needed holds it; the campaign's own only
+  // counts while somebody has it.
+  const campaignNumber = (broadcast as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null;
+  const numberOf = (row: RecipientRow) => row.whatsapp_config_id ?? campaignNumber;
+  const configs = new Map<string | null, SenderConfigRow>();
   try {
-    config = assertNumberConnected(await loadSenderConfig(
-      db,
-      accountId,
-      (broadcast as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null
-    ));
+    for (const id of several ? new Set([...slice.map(numberOf), ...several.all]) : [campaignNumber])
+      configs.set(id, assertNumberConnected(await loadSenderConfig(db, accountId, id)));
   } catch (error) {
     throw broadcastNumberError(error);
   }
+  const config = configs.get(several ? numberOf(slice[0]) : campaignNumber)!;
 
   const resolvedTemplate = await resolveTemplateRow(
     db,
@@ -287,7 +296,7 @@ export async function planBroadcastResume(
 
   // A template synced from another WABA cannot go out from this number.
   try {
-    assertTemplateOnNumber(resolvedTemplate.row, config);
+    for (const one of configs.values()) assertTemplateOnNumber(resolvedTemplate.row, one);
   } catch (error) {
     throw broadcastNumberError(error);
   }
@@ -303,7 +312,7 @@ export async function planBroadcastResume(
       const resolved = await resolveTemplateRow(db, accountId, stored.template_name, stored.template_language);
       if (resolved.malformed) throw malformedTemplate();
       try {
-        assertTemplateOnNumber(resolved.row, config);
+        for (const one of configs.values()) assertTemplateOnNumber(resolved.row, one);
       } catch (error) {
         throw broadcastNumberError(error);
       }
@@ -324,12 +333,15 @@ export async function planBroadcastResume(
   const storedKind = (broadcast as { person_media_kind?: unknown }).person_media_kind;
   const personMediaKind = isMediaHeaderKind(storedKind) ? storedKind : null;
 
+  const senders = new Map([...configs].map(([id, one]) => [id, { whatsappConfigId: one.id, phoneNumberId: one.phone_number_id, accessToken: decrypt(one.access_token) }]));
   const plan: BroadcastPlan = {
     broadcastId,
+    unpaidSources: storedUnpaidSources((broadcast as { audience_filter?: unknown }).audience_filter),
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
+    accessToken: senders.get(several ? numberOf(slice[0]) : campaignNumber)!.accessToken,
+    ...(several ? { several: [...senders.values()].map((one) => one.whatsappConfigId) } : {}),
     templateRow: resolvedTemplate.row,
     whatsappConfigId: config.id || null,
     broadcastName: (broadcast as { name?: string | null }).name ?? null,
@@ -339,8 +351,10 @@ export async function planBroadcastResume(
     ),
     ...(versions ? { versions } : {}),
     ...(personMediaKind ? { personMediaKind } : {}),
+    headerMediaUrl: (broadcast as { header_media_url?: string | null }).header_media_url,
     planned: slice.map((row) => ({
       recipientRowId: row.id,
+      ...(several ? { sender: senders.get(numberOf(row))! } : {}),
       phone: contactTarget(row) ?? '',
       params: Array.isArray(row.template_params)
         ? row.template_params.filter((p): p is string => typeof p === 'string')

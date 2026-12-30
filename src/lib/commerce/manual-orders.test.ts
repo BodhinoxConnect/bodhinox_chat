@@ -33,6 +33,8 @@ describe('parseManualOrder', () => {
     expect(parseManualOrder(ok({ lines: [{ variant_id: VARIANT, qty: 2 }, { variant_id: OTHER, qty: 1 }, { variant_id: VARIANT, qty: 3 }], note: '  Gift wrap  ' })))
       .toEqual({ contactId: CONTACT, clientRequestId: REQ, note: 'Gift wrap', lines: [{ variantId: VARIANT, qty: 5 }, { variantId: OTHER, qty: 1 }] });
     expect(parseManualOrder(ok({ note: '   ' })).note).toBeNull();
+    expect(parseManualOrder(ok({ conversation_id: OTHER })).conversationId).toBe(OTHER);
+    for (const conversation_id of ['x', 7, null]) expect(refuses(ok({ conversation_id }))).toBe(true);
   });
 
   it('never takes a price, total or name from the browser', () => {

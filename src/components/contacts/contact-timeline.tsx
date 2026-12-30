@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
-  CalendarCheck, CalendarClock, CalendarX, ClipboardCheck, CreditCard, GitBranch, PackageCheck, ShoppingBag,
+  CalendarCheck, CalendarClock, CalendarX, CircleAlert, ClipboardCheck, CreditCard, GitBranch, PackageCheck, ShoppingBag,
   ShoppingCart, Truck, Undo2, UserX, type LucideIcon,
 } from 'lucide-react';
 
@@ -32,6 +32,8 @@ const ICONS: Record<DomainEventType, LucideIcon> = {
   'order.delivered': PackageCheck,
   'order.returned': Undo2,
   'payment.received': CreditCard,
+  'payment.failed': CircleAlert,
+  'refund.completed': Undo2,
   'form.submitted': ClipboardCheck,
   'deal.stage_changed': GitBranch,
   'cart.abandoned': ShoppingCart,

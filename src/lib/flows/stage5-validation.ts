@@ -18,7 +18,9 @@ import {
   SYSTEM_FACTS,
   type FlowActionType,
   type FlowChannelScope,
+  makesDiscountCodes,
 } from "./types";
+import { ONE_TIME_CODE_LIMITS, readOneTimeCode } from "@/lib/flows/one-time-code-config";
 
 const tFlows = getT("Validation.flows");
 const tActions = getT("Flows.nodes.actions");
@@ -31,9 +33,11 @@ const tMessenger = getT("Flows.messenger");
 
 /**
  * v2.3-g: actions a Messenger flow may not have. Consent is WhatsApp's or Instagram's own and must never change from a Messenger chat,
- * conversions are logged for those two channels only (analytics/conversion-log.ts), and there are no sequences on Messenger.
+ * conversions are logged for those two channels only (analytics/conversion-log.ts), there are no sequences on Messenger, and a discount
+ * code is for the shop, which no Messenger step opens.
  */
-export const MESSENGER_REFUSED_ACTIONS: ReadonlySet<FlowActionType> = new Set(["set_channel_consent", "log_conversion", "subscribe_sequence", "unsubscribe_sequence"]);
+export const MESSENGER_REFUSED_ACTIONS: ReadonlySet<FlowActionType> = new Set(["set_channel_consent", "log_conversion", "subscribe_sequence", "unsubscribe_sequence",
+  "create_discount_code"]);
 
 export interface Stage5Issue {
   severity: "error" | "warning";
@@ -72,6 +76,8 @@ export function validSaveTarget(target: unknown, key: unknown): boolean {
 export interface ConsentStepContext {
   channelScope?: FlowChannelScope | null;
   consentV2?: boolean;
+  /** Backlog 341: ONE_TIME_CODES_ENABLED. */
+  oneTimeCodes?: boolean;
 }
 
 /** The rule an action breaks, as a message, or null when it is well formed. `flowId`: this flow (never started or stopped by itself). */
@@ -126,6 +132,12 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
       if (Object.keys(a).some((k) => k !== "type" && k !== "consent_reply_id")) return tActions("invalid");
       return typeof a.consent_reply_id === "string" && a.consent_reply_id.trim() && a.consent_reply_id.length <= 256
         ? null : tActions("emailListNeedsButton");
+    case "create_discount_code":
+      if (consent.oneTimeCodes !== true) return tActions("discountCodeOff");
+      if (Object.keys(a).some((k) => !["type", "percent", "hours", "var_key"].includes(k))) return tActions("invalid");
+      if (!readOneTimeCode(a)) return tActions("discountCodeLimits", ONE_TIME_CODE_LIMITS);
+      // A name starting with "_" is the engine's own.
+      return typeof a.var_key === "string" && a.var_key.length <= 100 && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(a.var_key) ? null : tActions("discountCodeNeedsName");
     case "notify_team":
       if (a.target !== "assignee" && a.target !== "admins") return tActions("invalid");
       return a.note === undefined || (typeof a.note === "string" && a.note.length <= FLOW_STEP_LIMITS.notifyNoteChars) ? null : tActions("invalid");
@@ -265,6 +277,7 @@ export interface Stage5NodeContext {
   flowId?: string;
   channelScope?: FlowChannelScope | null;
   consentV2?: boolean;
+  oneTimeCodes?: boolean;
   /** False (FLOW_STEP_OPTIONS_ENABLED off) keeps a random split to 6 paths. */
   stepOptions?: boolean;
 }
@@ -461,4 +474,11 @@ export function buyButtonIssues(node: NodeInput, paymentsAvailable: boolean | un
     && (card as { buttons: Array<{ type?: unknown }> }).buttons.some((b) => b?.type === "buy"));
   return buy ? [{ severity: "error", scope: "node", node_key: node.node_key, field: node.node_type === "send_card" ? "card.buttons" : "cards",
     message: getT("Flows.buyButton")("needsPayments") }] : [];
+}
+
+/** A discount code needs the shop checkout, or nobody could use it (known on the server at publish). */
+export function discountCodeIssues(node: NodeInput, checkoutOpen: boolean | undefined): Stage5Issue[] {
+  if (checkoutOpen !== false || !makesDiscountCodes(node.config)) return [];
+  return [{ severity: "error", scope: "node", node_key: node.node_key, field: node.node_type === "actions" ? "actions" : "on_success_actions",
+    message: tActions("discountCodeNeedsShop") }];
 }

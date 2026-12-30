@@ -41,6 +41,7 @@ export function MyTasks() {
   const locale = useLocale();
   const linkedId = useSearchParams().get('task');
   const { user, accountRole } = useAuth();
+  const seesDeals = useAreaAccess().isOpen('/pipelines');
   const canWrite = !!accountRole && hasMinRole(accountRole, 'agent');
   // A task of an appointment changes through the appointment route: a custom role needs its level there too.
   const canBook = useCan('send-messages', 'appointments');
@@ -100,7 +101,7 @@ export function MyTasks() {
   const row = (task: LeadTaskDto) => {
     const links = [
       task.conversation_id && { href: `/inbox?c=${task.conversation_id}`, label: t('links.chat') },
-      task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
+      seesDeals && task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
       task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: safeName(task.contact_name) || t('links.contact') },
       task.appointment_id && { href: `/appointments?id=${task.appointment_id}`, label: t('links.appointment') },
     ].filter((link) => !!link).filter((link) => isOpen(link.href));
