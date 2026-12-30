@@ -187,6 +187,9 @@ export async function scheduleWork() {
   // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
   await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
     .catch(() => console.error('[worker] instagram caption code scheduling failed'));
+  // v3.3-d: Instagram posts due soon, to publish or to settle, one job per workspace; nothing while INSTAGRAM_ENABLED is off.
+  await import('@/lib/instagram/scheduled-posts').then((m) => m.scheduleInstagramPosts())
+    .catch(() => console.error('[worker] instagram post scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));
