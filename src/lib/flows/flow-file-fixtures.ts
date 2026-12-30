@@ -6,7 +6,7 @@ import type { FlowNodeConfig, FlowNodeType, FlowTriggerConfig, FlowTriggerType }
 export const id = (kind: RefKind, side: 'a' | 'b' = 'a') => (kind === 'template' || kind === 'workspace_field' ? `my_${kind}` : kind === 'product' ? `SKU-${side}`
   : `${side.repeat(8)}-0000-4000-8000-${String(REF_KINDS.indexOf(kind)).padStart(12, '0')}`);
 export const nameOf = (kind: RefKind, value: string) => (value === id(kind) ? (kind === 'template' || kind === 'workspace_field' ? value : `My ${kind} | {é}`) : undefined);
-export const find = (kind: RefKind, name: string, parent?: string) => (name === nameOf(kind, id(kind)) && (parent === undefined || parent === id('pipeline', 'b')) ? { id: id(kind, 'b') } : { reason: 'no_match' as const });
+export const find = (kind: RefKind, name: string, parent?: string) => (name === nameOf(kind, id(kind)) && (parent === undefined || parent === (kind === 'field' ? 'date' : id('pipeline', 'b'))) ? { id: id(kind, 'b') } : { reason: 'no_match' as const });
 export const inB = <T,>(config: T): T => JSON.parse(REF_KINDS.reduce((text, kind) => text.replaceAll(id(kind), id(kind, 'b')), JSON.stringify(config)));
 export const SECRET = '9f8e7d6c-1111-4222-8333-444455556666';
 export const MEMBER = '7a7a7a7a-1111-4222-8333-444455556666';

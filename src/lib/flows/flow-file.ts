@@ -201,7 +201,7 @@ interface Walk {
   inFile?(id: string): boolean;
   /** Saving: the fields still to fill in (to-fill.ts). */
   open?: ReadonlySet<string>;
-  /** Loading: this workspace's thing with that name (`parent`: the pipeline of a stage, '' when it has none; `outside`: a flow that is not in the file). */
+  /** Loading: this workspace's thing with that name (`parent`: the pipeline of a stage, '' when it has none, or the type of a custom field when only one will do; `outside`: a flow that is not in the file). */
   find(kind: RefKind, name: string, parent?: string, outside?: boolean): Found;
   step(key: string): string;
   token(value: string): string;
@@ -276,7 +276,7 @@ function walkRef(spec: Extract<Spec, { k: 'ref' }>, value: unknown, beside: Json
   const name = refOf(value, spec.kind);
   let found: Found = { reason: 'left_out' };
   if (name !== null) {
-    let parent: string | undefined;
+    let parent = spec.type;
     if (spec.within) {
       const pipeline = refOf(own(beside, spec.within), 'pipeline');
       const up = pipeline === null ? null : w.find('pipeline', pipeline);
@@ -341,13 +341,23 @@ function walk(spec: Spec, value: unknown, beside: Json, path: string, w: Walk): 
       const name = typeof value === 'string' ? cleanApiName(value) : '';
       return name || !hasContent(value) ? name : unknown() ?? '';
     }
-    // An entry of a list of things is left away without a match, so the list itself is what must be filled in.
-    case 'list': return Array.isArray(value) ? value.map((item, i) => walk(spec.of, item, beside, spec.of.k === 'ref' ? path : `${path}.${i}`, w)).filter((item) => item !== undefined) : undefined;
+    // An entry of a list of things or choices is left away without a match, so the list itself is what must be filled in.
+    case 'list': {
+      if (!Array.isArray(value)) return undefined;
+      const out: unknown[] = [];
+      for (const [i, item] of value.entries()) {
+        // Loading: an entry that is left away takes no number, so the marks of the ones after it are on their own entry.
+        const next = walk(spec.of, item, beside, spec.of.k === 'ref' || spec.of.k === 'one' ? path : `${path}.${w.load ? out.length : i}`, w);
+        if (next !== undefined) out.push(next);
+      }
+      return out;
+    }
     case 'obj': return isObject(value) ? walkFields(spec.of, value, path, w) : undefined;
     case 'map': {
       if (!isObject(value)) return undefined;
       return Object.fromEntries(Object.keys(value).flatMap((name) => {
-        const item = /^[\w .-]{1,64}$/.test(name) && !hasId(name) ? walk(spec.of, value[name], beside, `${path}.${name}`, w) : undefined;
+        // The names an SMS template may give its variables (sms/templates.ts), in any language.
+        const item = /^[\u200c\u200d\p{L}\p{M}\p{N}_ .-]{1,64}$/u.test(name) && !hasId(name) ? walk(spec.of, value[name], beside, `${path}.${name}`, w) : undefined;
         return item === undefined ? [] : [[name, item]];
       }));
     }
@@ -383,7 +393,7 @@ const live = Prisma.sql`archived_at IS NULL`;
 /** Where each kind lives, the part of the app its list belongs to, and what may still be chosen. A name never crosses a workspace: `account_id` and RLS. */
 const SOURCES: Record<RefKind, { area: RouteArea; from: Prisma.Sql; id: Prisma.Sql; name: Prisma.Sql; open?: Prisma.Sql; parent?: Prisma.Sql }> = {
   tag: { area: 'contacts', from: Prisma.sql`tags`, id: Prisma.sql`id::text`, name: Prisma.sql`name`, open: live },
-  field: { area: 'contacts', from: Prisma.sql`custom_fields`, id: Prisma.sql`id::text`, name: Prisma.sql`field_name` },
+  field: { area: 'contacts', from: Prisma.sql`custom_fields`, id: Prisma.sql`id::text`, name: Prisma.sql`field_name`, parent: Prisma.sql`field_type` },
   segment: { area: 'contacts', from: Prisma.sql`segments`, id: Prisma.sql`id::text`, name: Prisma.sql`name`, open: live },
   // Secret values are never offered in a step.
   workspace_field: { area: 'contacts', from: Prisma.sql`workspace_attributes`, id: Prisma.sql`key`, name: Prisma.sql`key`, open: Prisma.sql`NOT is_secret` },

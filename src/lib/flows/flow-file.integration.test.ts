@@ -305,6 +305,20 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect(toFill((await activate(none.body.flows[0].id)).body.issues)).toHaveLength(9);
   });
 
+  it('starts a flow on a date only from a date field, as nothing else ever starts it', async () => {
+    vi.stubEnv('RULES_INTO_FLOWS_ENABLED', 'true');
+    const field = (side: TenantFixture, type: string) => named('custom_fields', side, 'F6 Birthday', { ...by(side), field_type: type }, 'field_name');
+    const file = await save([await flow(t.a, 'F6 birthday', [['e', 'end', {}]], { trigger: 'contact_date', config: { field_id: await field(t.a, 'date') } })]);
+    const other = await field(t.b, 'text');
+    expect((await load(file.body)).body.flows[0].missing).toMatchObject([{ trigger: 'contact_date', field: 'field_id', kind: 'field', name: 'F6 Birthday', reason: 'no_match' }]);
+    await q("UPDATE custom_fields SET field_name='F6 Text' WHERE id=$1", [other]);
+    const date = await field(t.b, 'date');
+    file.body.flows[0].name = 'F6 birthday again';
+    const found = await load(file.body);
+    expect(found.body.flows[0].missing).toEqual([]);
+    expect((await q('SELECT trigger_config FROM flows WHERE id=$1', [found.body.flows[0].id]))[0].trigger_config).toMatchObject({ field_id: date });
+  });
+
   it('does not go live before every open field is filled in or confirmed, whatever the editor knows and the switch says', async () => {
     const file = { ...simple('F6 open', { note: 'N', assign_to: { left_out: 'member' } }, 'handoff'), flows: [{ ...simple('F6 open').flows[0], entry: 'tag', number: { left_out: 'number' }, triggers: [{ type: 'keyword', settings: { keywords: ['x'], match_type: { left_out: 'value' } } }], steps: [
       { key: 'tag', type: 'set_tag', x: 0, y: 0, settings: { mode: 'add', tag_id: { ref: 'tag', name: 'F6 none' }, next_node_key: 'who' } }, { key: 'who', type: 'handoff', x: 0, y: 0, settings: { note: 'N', assign_to: { left_out: 'member' } } }] }] };

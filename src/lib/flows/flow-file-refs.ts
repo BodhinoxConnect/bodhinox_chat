@@ -33,8 +33,8 @@ export type Spec =
   /** API step: the address without sign-in, query and anything that looks like a key; the name of a header or parameter. */
   | { k: 'apiUrl' } | { k: 'apiName' }
   /** `opt`: without a match the field (or list entry) is left away instead of ''; the loaded flow is marked either way. `prefix`: only a value with it is a ref.
-   *  `within`: the field beside it that holds the thing's parent (a stage's pipeline). */
-  | { k: 'ref'; kind: RefKind; opt?: true; prefix?: string; within?: string }
+   *  `within`: the field beside it that holds the thing's parent (a stage's pipeline). `type`: only a custom field of this type will do. */
+  | { k: 'ref'; kind: RefKind; opt?: true; prefix?: string; within?: string; type?: string }
   /** Never in a file; the loaded flow says that it must be filled in. */
   | { k: 'omit'; kind: LeftOutKind; empty?: string }
   /** Never in a file and nothing to fill in: worked out again by the app. */
@@ -57,7 +57,7 @@ const one = (...of: string[]): Spec => ({ k: 'one', of });
 const list = (of: Spec): Spec => ({ k: 'list', of });
 const map = (of: Spec): Spec => ({ k: 'map', of });
 const obj = <C>(of: Fields<C>): Spec => ({ k: 'obj', of });
-const ref = (kind: RefKind, more: { opt?: true; prefix?: string; within?: string } = {}): Spec => ({ k: 'ref', kind, ...more });
+const ref = (kind: RefKind, more: { opt?: true; prefix?: string; within?: string; type?: string } = {}): Spec => ({ k: 'ref', kind, ...more });
 const omit = (kind: LeftOutKind, empty?: string): Spec => ({ k: 'omit', kind, ...(empty === undefined ? {} : { empty }) });
 const pick = (by: Extract<Spec, { k: 'pick' }>['by']): Spec => ({ k: 'pick', by });
 /** `{ channel, ... }` of a backup: other fields for each channel. One of a channel nobody listed is marked as still to fill in. */
@@ -253,7 +253,7 @@ export const TRIGGER_FIELDS: { [T in FlowTriggerType]: Fields<Extract<FlowTrigge
   tag_removed: { tag_id: ref('tag') },
   field_changed: { field: ref('field', { prefix: 'custom:' }) },
   conversation_assigned: { agent_id: omit('member') },
-  contact_date: { field_id: ref('field'), yearly: bool, hour: num, days_before: num },
+  contact_date: { field_id: ref('field', { type: 'date' }), yearly: bool, hour: num, days_before: num },
   message_received: {},
   button_reply: { reply_ids: list(token) },
   schedule: {

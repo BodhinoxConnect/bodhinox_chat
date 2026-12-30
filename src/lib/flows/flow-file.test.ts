@@ -67,6 +67,13 @@ describe('[SEC-01] the list of fields', () => {
       expect(out.nodes.map((n) => Object.keys(withToFill(n.config, {})).sort()), t.name).toEqual(source.nodes.map((n) => Object.keys(clean(n.config) as object).sort()));
     }
   });
+
+  it('keeps the values of an SMS whose template names its variables in an Indian language', () => {
+    const values = { 'नाम': { type: 'static', value: '{{contact.name}}' }, 'ക്ഷ\u200dേമം_1': { type: 'static', value: 'x' }, 'பெயர் 2': { type: 'stop_link' } };
+    expect(through('send_sms', { sms_template_id: id('sms_template'), values })).toMatchObject({ config: { values }, missing: [] });
+    const backup = { fallback_rule: { steps: [{ channel: 'sms', template_id: id('sms_template'), values }] } };
+    expect(through('send_template', { template_name: id('template'), ...backup }).config).toMatchObject({ fallback_rule: { steps: [{ values }] } });
+  });
 });
 
 describe('[SEC-02] what is never in a file', () => {
@@ -230,6 +237,19 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(asked({ media_url: '{{vars.logo}}' }, 'send_media')).toEqual({ config: { media_url: '{{vars.logo}}' }, missing: [] });
     expect(asked({ url: 'https://{{workspace.host}}/v1' }, 'api_request')).toEqual({ config: { url: 'https://{{workspace.host}}/v1', body: '' }, missing: [none('url', 'host')] });
     expect(asked({ text: { left_out: 'id', kept: 'Call {{workspace.phone}}' } }, 'send_message')).toEqual({ config: { text: 'Call {{workspace.phone}}' }, missing: ['text id null', none('text', 'phone')] });
+  });
+
+  it('an entry of a list that is left away does not move the marks of the ones after it', () => {
+    expect(taken({ headers: ['junk', { key: 'X', value: 'typed' }] }, 'api_request')).toEqual({ config: { headers: [{ key: 'X', value: '' }], body: '' }, missing: ['headers.0.value value left_out'] });
+    // Nothing is left of a choice in a list, so the list is what to look at.
+    expect(taken({ date_quick: ['someday', 'today'] }, 'collect_input')).toEqual({ config: { date_quick: ['today'] }, missing: ['date_quick value left_out'] });
+  });
+
+  it('a field of another type where only a date field starts the flow', () => {
+    const of = (type: string): Parameters<typeof readFlowFile>[1] => (_, __, parent) => (parent === undefined || parent === type ? { id: SECRET } : { reason: 'no_match' });
+    const f = { ...file({}, 'end') }, date = { ...f, flows: [{ ...f.flows[0], triggers: [{ type: 'contact_date', settings: { field_id: { ref: 'field', name: 'Birthday' } } }] }] };
+    expect(readFlowFile(date, of('date'))[0]).toMatchObject({ triggers: [{ config: { field_id: SECRET } }], missing: [] });
+    expect(readFlowFile(date, of('text'))[0]).toMatchObject({ triggers: [{ config: { field_id: '', to_fill: { field_id: true } } }], missing: [{ field: 'field_id', kind: 'field', reason: 'no_match' }] });
   });
 
   it('a backup of a kind this version does not know, without losing it in silence', () => {
