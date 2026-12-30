@@ -3,18 +3,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  aiAutoAllowed, aiFieldAllowed, cleanAiField, currentAiField, fitValue, parseAiWriteInput, restorableValue, sameCrmValue, type CrmAiWriteField,
+  aiAutoRefusal, aiFieldAllowed, cleanAiField, currentAiField, fitValue, parseAiWriteInput, restorableValue, sameCrmValue, type CrmAiWriteField,
 } from '@/lib/integrations/crm/ai-write-fields';
 import { acceptProposals, crmProposalsSchema, fieldsBlock, messagesBlock } from './crm-proposals';
 import { aiCrmWriteEnabled } from './crm-reply-flags';
 
 const none = new Set<string>();
-const text = (name: string, label = name) => ({ name, label, type: 'text' as const });
+const text = (name: string, label = name) => ({ name, label, type: 'text' as const, objects: ['contact'] });
 const FIELDS: CrmAiWriteField[] = [
-  { name: 'team', label: 'Team', type: 'text', when: 'the customer names their team', auto: false },
-  { name: 'people', label: 'People', type: 'number', when: '', auto: false },
-  { name: 'plan', label: 'Plan', type: 'choice', options: [{ value: 'p_a', label: 'Basic' }, { value: 'p_b', label: 'Pro' }], when: '', auto: false },
-  { name: 'renews', label: 'Renews', type: 'date', when: '', auto: false },
+  { name: 'team', label: 'Team', type: 'text', objects: ['contact'], when: 'the customer names their team', auto: false },
+  { name: 'people', label: 'People', type: 'number', objects: ['contact'], when: '', auto: false },
+  { name: 'plan', label: 'Plan', type: 'choice', objects: ['contact'], options: [{ value: 'p_a', label: 'Basic' }, { value: 'p_b', label: 'Pro' }], when: '', auto: false },
+  { name: 'renews', label: 'Renews', type: 'date', objects: ['contact'], when: '', auto: false },
 ];
 const MESSAGES = [{ id: 'one', text: 'We are 40 people' }, { id: 'two', text: 'now 45' }];
 const read = (proposals: unknown) => {
@@ -34,23 +34,30 @@ describe('which fields', () => {
     for (const field of [text('hubspot_owner_id'), text('x', 'Record owner'), text('mobilephone'), text('Other_Phone'), text('x', 'E-mail 2'), text('hs_whatsapp_number'), text('HasOptedOut'), text('x', 'Do not call')])
       expect(aiFieldAllowed('hubspot', field, none), field.name + field.label).toBe(false);
     expect(aiFieldAllowed('salesforce', text('OwnerId', 'Assigned'), none)).toBe(false);
+    // No confirmed way to send LeadSquared a day.
+    expect(aiFieldAllowed('leadsquared', { ...text('mx_Renews'), type: 'date' }, none)).toBe(false);
     expect(aiFieldAllowed('hubspot', text('city'), new Set(['city']))).toBe(false);
     expect(aiFieldAllowed('hubspot', text('team_size', 'Team size'), none)).toBe(true);
   });
   it('never lets a number, stage, status, score or money field be written without asking', () => {
     for (const field of [{ ...text('people'), type: 'number' as const }, text('lifecyclestage', 'Phase'), text('hs_lead_status', 'Lead'), text('x', 'Customer status'), text('x', 'Annual revenue'), text('discount_percent')])
-      expect(aiAutoAllowed('hubspot', field), field.name + field.label).toBe(false);
-    expect(aiAutoAllowed('salesforce', text('Status'))).toBe(false);
-    expect(aiAutoAllowed('hubspot', text('favourite_colour'))).toBe(true);
+      expect(aiAutoRefusal('hubspot', field), field.name + field.label).not.toBeNull();
+    expect(aiAutoRefusal('salesforce', text('Status'))).toBe('stage');
+    // What the CRM itself says is money, under any name.
+    expect(aiAutoRefusal('zoho', { ...text('umsatz'), staffOnly: 'money' })).toBe('money');
+    expect(aiAutoRefusal('hubspot', text('favourite_colour'))).toBeNull();
   });
   it('checks the saved list again: off the list, mapped by now, or not to be written without asking', () => {
-    const row = { ai_write_fields: [{ ...FIELDS[0], auto: true }, { ...FIELDS[1], auto: true }], field_map: [], chat_link_field: null };
+    const row = { ai_write_fields: [{ ...FIELDS[0], auto: true }, { ...FIELDS[1], auto: true }], field_map: [], chat_link_field: null, external_object: 'contact' };
     expect(currentAiField('hubspot', {}, 'team', row)).toMatchObject({ auto: true });
     expect(currentAiField('hubspot', {}, 'people', row)).toMatchObject({ auto: false });
     expect(currentAiField('hubspot', {}, 'plan', row)).toBeNull();
     expect(currentAiField('hubspot', {}, 'team', { ...row, field_map: [{ target: 'team' }] })).toBeNull();
     expect(currentAiField('hubspot', {}, 'team', { ...row, chat_link_field: 'team' })).toBeNull();
     expect(currentAiField('hubspot', { city: 'team' }, 'team', row)).toBeNull();
+    for (const external_object of ['lead', null]) expect(currentAiField('salesforce', {}, 'team', { ...row, external_object })).toBeNull();
+    // Marked as a stage by the CRM since: still proposed, never without asking.
+    expect(currentAiField('hubspot', {}, 'team', { ...row, ai_write_fields: [{ ...FIELDS[0], auto: true, staffOnly: 'stage' }] })).toMatchObject({ auto: false });
   });
   it('takes only names, when and auto from the browser', () => {
     expect(parseAiWriteInput([{ name: 'team' }])).toEqual([{ name: 'team', when: '', auto: false }]);
@@ -58,9 +65,10 @@ describe('which fields', () => {
       expect(parseAiWriteInput(bad)).toBeNull();
   });
   it('keeps a choice only with usable options', () => {
-    expect(cleanAiField({ name: 'a', label: 'A', type: 'choice', options: [{ value: 'x', label: 'X' }, { value: '' }] })).toEqual({ name: 'a', label: 'A', type: 'choice', options: [{ value: 'x', label: 'X' }] });
-    expect(cleanAiField({ name: 'a', label: 'A', type: 'choice' })).toBeNull();
-    expect(cleanAiField({ name: 'a', label: 'A', type: 'phone' })).toBeNull();
+    expect(cleanAiField({ name: 'a', label: 'A', type: 'choice', objects: ['lead'], options: [{ value: 'x', label: 'X' }, { value: '' }] })).toEqual({ name: 'a', label: 'A', type: 'choice', objects: ['lead'], options: [{ value: 'x', label: 'X' }] });
+    expect(cleanAiField({ name: 'a', label: 'A', type: 'choice', objects: ['lead'] })).toBeNull();
+    expect(cleanAiField({ name: 'a', label: 'A', type: 'phone', objects: ['lead'] })).toBeNull();
+    expect(cleanAiField({ name: 'a', label: 'A', type: 'text' })).toBeNull();
   });
 });
 

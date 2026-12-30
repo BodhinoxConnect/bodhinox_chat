@@ -101,7 +101,7 @@ describe('runAiRetentionSweep', () => {
     expect(sql[4]).toMatch(/^DELETE FROM ai_usage_log/)
     expect(sql[5]).toMatch(/^DELETE FROM ai_reply_events/)
     expect(sql[6]).toMatch(/^UPDATE ai_crm_proposals SET status='expired', new_value=NULL, old_value=NULL, reason=NULL/)
-    expect(sql[7]).toMatch(/^DELETE FROM ai_crm_proposals WHERE .*status NOT IN \('waiting', 'queued', 'unknown'\)/)
+    expect(sql[7]).toMatch(/^DELETE FROM ai_crm_proposals WHERE [\s\S]*status NOT IN \('waiting', 'queued', 'unknown'\)/)
     for (const call of h.executeRaw.mock.calls) {
       expect(call[1]).toBe(A)
       expect(sqlOf(call)).toContain('account_id=?::uuid')

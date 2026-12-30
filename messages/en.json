@@ -34019,7 +34019,8 @@
       "no_phone": "This contact has no phone number, so it cannot be added.",
       "needs_review": "An earlier try may have arrived. An admin must check it under Needs review first.",
       "generic": "Something went wrong. Try again.",
-      "backfill_running": "A run is already going. Wait for it to finish or stop it first."
+      "backfill_running": "A run is already going. Wait for it to finish or stop it first.",
+      "ai_list_too_long": "This list is too long. Take off a field with many choices, such as a country list."
     },
     "leadsquared": {
       "where": "In LeadSquared, open My Account > Settings > API and Webhooks. Use an admin user's keys: they stop working when that user is deactivated.",

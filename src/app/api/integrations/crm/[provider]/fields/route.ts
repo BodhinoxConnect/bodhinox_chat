@@ -1,6 +1,6 @@
 // GET /api/integrations/crm/<provider>/fields (v2.1-d): the CRM fields an admin may fill, by name and label. Asks the CRM.
 // ?for=display (v2.1-h): every field that may be shown beside the chat instead.
-// ?for=ai (v3.4-e): the fields the AI may propose a value for, with auto_allowed; 503 not_enabled while AI_CRM_WRITE_ENABLED is off.
+// ?for=ai (v3.4-e): the fields the AI may propose a value for, with auto_allowed and auto_refused (why not); 503 not_enabled while AI_CRM_WRITE_ENABLED is off.
 import { listCrmAiFields, listCrmFields } from '@/lib/integrations/crm/connection';
 import { crmAdminRead, crmErrorResponse, crmJson, crmNotFound, crmProviderOf } from '@/lib/integrations/crm/routes';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';

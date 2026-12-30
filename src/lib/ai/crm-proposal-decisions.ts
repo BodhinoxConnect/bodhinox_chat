@@ -11,7 +11,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { conversationVisible, messageNotHidden } from '@/lib/inbox/visibility-sql';
-import { currentAiField, parseAiWriteFields, type CrmAiFieldType } from '@/lib/integrations/crm/ai-write-fields';
+import { currentAiField, fitValue, parseAiWriteFields, type CrmAiFieldType } from '@/lib/integrations/crm/ai-write-fields';
 import { crmWorkerTx } from '@/lib/integrations/crm/connection';
 import { queueProposalTx, UNDO_DAYS, type ProposalStatus } from '@/lib/integrations/crm/proposal-store';
 import type { CrmConnectionStatus, CrmProvider } from '@/lib/integrations/crm/providers';
@@ -41,8 +41,8 @@ export interface CrmProposalDto {
   record_proven: boolean;
   is_undo: boolean;
   can_decide: boolean;
-  /** available: "Put back the old value". empty: the field was empty before, which we cannot restore: link to the record instead. */
-  undo: 'available' | 'empty' | null;
+  /** available: "Put back the old value". manual: the field was empty (`current` null) or held a choice the CRM no longer lists: link to the record instead. */
+  undo: 'available' | 'manual' | null;
   decided_by: string | null;
   created_at: string;
   applied_at: string | null;
@@ -52,7 +52,7 @@ interface Row {
   id: string; connection_id: string; contact_id: string; conversation_id: string; provider: CrmProvider; connection: CrmConnectionStatus; external_id: string; field: string;
   field_type: CrmAiFieldType; new_value: string | null; old_value: string | null; reason: string | null; message_id: string | null; status: ProposalStatus;
   code: string | null; auto: boolean; record_proven: boolean; undo_of: string | null; decided_by: string | null; created_at: Date; applied_at: Date | null;
-  undone: boolean; undoable: boolean; lost: boolean; ai_write_fields: unknown; field_map: unknown; chat_link_field: string | null;
+  undone: boolean; undoable: boolean; lost: boolean; ai_write_fields: unknown; field_map: unknown; chat_link_field: string | null; external_object: string | null;
 }
 const LIST_LIMIT = 30;
 
@@ -62,10 +62,11 @@ const rowsTx = (tx: TenantTransaction, accountId: string, by: { conversationId?:
     m.id::text AS message_id, a.status, a.code, a.auto, a.record_proven, a.undo_of::text AS undo_of, a.decided_by::text AS decided_by, a.created_at, a.applied_at,
     EXISTS (SELECT 1 FROM ai_crm_proposals u WHERE u.account_id=a.account_id AND u.undo_of=a.id AND u.status IN ('waiting','queued','unknown','applied')) AS undone,
     COALESCE(a.applied_at > now() - make_interval(days => ${UNDO_DAYS}::int), false) AS undoable,
-    a.status='queued' AND a.updated_at < now() - interval '1 hour' AS lost, c.ai_write_fields, c.field_map, c.chat_link_field
+    a.status='queued' AND a.updated_at < now() - interval '1 hour' AS lost, c.ai_write_fields, c.field_map, c.chat_link_field, l.external_object
   FROM ai_crm_proposals a
   JOIN conversations v ON v.account_id=a.account_id AND v.id=a.conversation_id
   JOIN crm_connections c ON c.account_id=a.account_id AND c.id=a.connection_id
+  LEFT JOIN crm_record_links l ON l.account_id=a.account_id AND l.connection_id=a.connection_id AND l.contact_id=a.contact_id
   LEFT JOIN messages m ON m.account_id=a.account_id AND m.id=a.message_id${messageNotHidden('m')}
   WHERE a.account_id=${accountId}::uuid AND (${by.conversationId ?? null}::uuid IS NULL OR a.conversation_id=${by.conversationId ?? null}::uuid)
     AND (${by.id ?? null}::uuid IS NULL OR a.id=${by.id ?? null}::uuid) AND ${conversationVisible('v')}
@@ -74,8 +75,11 @@ const rowsTx = (tx: TenantTransaction, accountId: string, by: { conversationId?:
 
 /** The last hour's queued one has a job; an older one lost it and may be accepted again (its send record still stops a second write). */
 const decidable = (row: Row) => row.status === 'waiting' || row.lost;
-const undoOf = (row: Row): CrmProposalDto['undo'] => row.status !== 'applied' || row.undo_of || row.undone || !row.undoable || row.old_value === row.new_value ? null
-  : row.old_value === null ? 'empty' : 'available';
+const undoOf = (row: Row): CrmProposalDto['undo'] => {
+  if (row.status !== 'applied' || row.undo_of || row.undone || !row.undoable || row.old_value === row.new_value) return null;
+  const field = parseAiWriteFields(row.ai_write_fields).find((entry) => entry.name === row.field);
+  return row.old_value === null || (field?.type === 'choice' && fitValue(field, row.old_value) !== row.old_value) ? 'manual' : 'available';
+};
 
 /** The proposals of a chat, open ones first; null when the chat does not exist or is not this member's. */
 export async function listCrmProposals(member: CrmProposalMember, conversationId: string): Promise<CrmProposalDto[] | null> {

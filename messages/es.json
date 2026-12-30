@@ -34019,7 +34019,8 @@
       "no_phone": "Este contacto no tiene número de teléfono, así que no se puede añadir.",
       "needs_review": "Puede que un intento anterior haya llegado. Un administrador debe revisarlo primero en Por revisar.",
       "generic": "Algo salió mal. Inténtalo de nuevo.",
-      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero."
+      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero.",
+      "ai_list_too_long": "Esta lista es demasiado larga. Quita un campo con muchas opciones, como una lista de países."
     },
     "leadsquared": {
       "where": "En LeadSquared, abre My Account > Settings > API and Webhooks. Usa las claves de un usuario administrador: dejan de funcionar cuando se desactiva ese usuario.",

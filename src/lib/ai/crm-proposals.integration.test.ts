@@ -34,7 +34,10 @@ const reply = (status: number, body: unknown): Reply => ({ ok: true, status, bod
 const PROPS = [
   { name: 'team', label: 'Team', type: 'string' }, { name: 'people', label: 'People', type: 'number' }, { name: 'city', label: 'City', type: 'string' },
   { name: 'mobilephone', label: 'Mobile', type: 'string' }, { name: 'deal_status', label: 'Deal status', type: 'string' }, { name: 'nick', label: 'Nick', type: 'string' },
-];
+  { name: 'plan', label: 'Plan', type: 'enumeration', fieldType: 'select', options: [{ value: 'p_a', label: 'Basic' }, { value: 'p_b', label: 'Pro' }] },
+  { name: 'country', label: 'Country', type: 'enumeration', fieldType: 'select', options: Array.from({ length: 250 }, (_, i) => ({ value: `country_${i}`, label: `Country ${i}` })) },
+  { name: 'renews', label: 'Renews', type: 'date', fieldType: 'date' },
+].map((p) => ({ fieldType: p.type === 'number' ? 'number' : 'text', ...p }));
 /** The stand-in for HubSpot. */
 const hub = { fields: {} as Record<string, string>, phones: [] as { id: string; phone: string }[], writes: [] as Record<string, string>[], onWrite: null as null | (() => Reply) };
 async function answer(url: string, init: { body?: string; method?: string }): Promise<Reply> {
@@ -52,7 +55,7 @@ async function answer(url: string, init: { body?: string; method?: string }): Pr
 }
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const ctx = <T extends Record<string, string>>(params: T) => ({ params: Promise.resolve(params) });
-const LISTED = [{ name: 'team', label: 'Team', type: 'text', when: 'names their team', auto: false }, { name: 'people', label: 'People', type: 'number', when: '', auto: false }];
+const LISTED = [{ name: 'team', label: 'Team', type: 'text', objects: ['contact'], when: 'names their team', auto: false }, { name: 'people', label: 'People', type: 'number', objects: ['contact'], when: '', auto: false }];
 const AUTO = [{ ...LISTED[0], auto: true }];
 
 describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real database)', { timeout: 120_000 }, () => {
@@ -121,12 +124,16 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
     it('offers no owner, phone or core field and says which may be written without asking', async () => {
       await connect(pair.a, []);
       const res = await FIELDS(await signedRequest(pair.a.users.admin, 'GET', '/api/integrations/crm/hubspot/fields?for=ai'), ctx({ provider: 'hubspot' }));
-      const { fields } = await res.json() as { fields: { name: string; auto_allowed: boolean }[] };
-      expect(Object.fromEntries(fields.map((f) => [f.name, f.auto_allowed]))).toEqual({ team: true, people: false, deal_status: false, nick: true });
+      const { fields } = await res.json() as { fields: { name: string; auto_allowed: boolean; auto_refused: string | null }[] };
+      expect(Object.fromEntries(fields.map((f) => [f.name, f.auto_refused]))).toEqual({ team: null, people: 'number', deal_status: 'stage', nick: null, plan: null, country: null, renews: null });
+      expect(fields.every((f) => f.auto_allowed === !f.auto_refused)).toBe(true);
+      // Its options alone pass the 8,000 bytes of the column.
+      expect(await patch('owner', { ai_write_fields: [{ name: 'country' }] })).toMatchObject([400, { code: 'ai_list_too_long' }]);
+      expect((await patch('owner', { ai_write_fields: [{ name: 'plan', auto: true }, { name: 'renews' }] }))[0]).toBe(200);
     });
     it('takes names from an admin and everything else from the CRM; only the owner lets a field be written without asking', async () => {
       await connect(pair.a, []);
-      expect(await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it' }] })).toMatchObject([200, { settings: { ai_write_fields: [{ name: 'team', label: 'Team', type: 'text', when: 'names it', auto: false }] } }]);
+      expect(await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it' }] })).toMatchObject([200, { settings: { ai_write_fields: [{ name: 'team', label: 'Team', type: 'text', objects: ['contact'], when: 'names it', auto: false }] } }]);
       expect(await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it', auto: true }] })).toMatchObject([403, { code: 'forbidden' }]);
       expect((await patch('owner', { ai_write_fields: [{ name: 'team', when: 'names it', auto: true }] }))[0]).toBe(200);
       // An admin may keep it as it is, not widen it.
@@ -188,6 +195,26 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       await make(chat);
       expect(await listed(chat)).toEqual([]);
     });
+    it('takes a choice by its label, writes the value of the CRM, and leaves out a field that the kind of record does not have', async () => {
+      const plan = { name: 'plan', label: 'Plan', type: 'choice', objects: ['contact'], options: [{ value: 'p_a', label: 'Basic' }, { value: 'p_b', label: 'Pro' }], when: '', auto: false };
+      const chat = await open([plan, { ...LISTED[0], objects: ['lead'] }]);
+      hub.fields = { plan: 'p_old' };
+      model({ field: 'f1', value: 'Pro' }, { field: 'f2', value: 'Sales' });
+      await make(chat);
+      const [shown] = await listed(chat);
+      expect((await rows(chat)).map((r) => [r.field, r.new_value])).toEqual([['plan', 'p_b']]);
+      expect(shown).toMatchObject({ value: 'Pro', current: 'p_old' });
+      await decide(chat, shown.id, 'accept'); await push(pair.a);
+      expect(hub.writes).toEqual([{ plan: 'p_b' }]);
+      // The CRM lists the old choice no more: a person has to do it there.
+      expect((await listed(chat))[0].undo).toBe('manual');
+      expect(await decide(chat, shown.id, 'undo')).toMatchObject([409, { code: 'not_undoable' }]);
+      await q("UPDATE crm_record_links SET external_object='lead' WHERE contact_id=$1", [chat.contact]);
+      await say(chat, 'Basic then');
+      model({ field: 'f1', value: 'Basic', message: 'm2' });
+      await make(chat);
+      expect(await rows(chat)).toHaveLength(1);
+    });
     it('reads no deleted message, no health topic and nothing of a paused or switched-off workspace', async () => {
       const chat = await open();
       await q('UPDATE messages SET deleted_by_customer_at=now() WHERE id=$1', [chat.message]);
@@ -226,7 +253,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
     it('an empty old value cannot be put back', async () => {
       const chat = await open(); const id = await waiting(chat);
       await decide(chat, id, 'accept'); await push(pair.a);
-      expect((await listed(chat))[0]).toMatchObject({ undo: 'empty', current: null });
+      expect((await listed(chat))[0]).toMatchObject({ undo: 'manual', current: null });
       expect(await decide(chat, id, 'undo')).toMatchObject([409, { code: 'not_undoable' }]);
     });
     it('writes nothing when the value changed in the CRM meanwhile', async () => {

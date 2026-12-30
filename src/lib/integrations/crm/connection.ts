@@ -12,7 +12,7 @@ import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { auditTx } from '@/lib/payments/ledger';
 import {
-  aiAutoAllowed, aiFieldAllowed, cleanAiField, CRM_AI_WRITE_FIELDS_BYTES, parseAiWriteFields, parseAiWriteInput, takenFields, type CrmAiField, type CrmAiWriteField,
+  aiAutoRefusal, aiFieldAllowed, cleanAiField, CRM_AI_WRITE_FIELDS_BYTES, parseAiWriteFields, parseAiWriteInput, takenFields, type CrmAiAutoRefusal, type CrmAiField, type CrmAiWriteField,
 } from './ai-write-fields';
 import { validateFieldMap } from './field-map';
 import { crmBackfillEnabled, crmChatLogEnabled } from './config';
@@ -237,17 +237,12 @@ async function requireConnectionId(actor: CrmActor, provider: CrmProvider): Prom
   return row.id;
 }
 
-/** 'map': the CRM fields an admin may fill from a custom field; the ones we fill already are left out. 'display': the ones that may be shown. */
-export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purpose: 'map' | 'display' | 'ai' = 'map'): Promise<CrmField[]> {
-  const adapter = availableAdapter(provider);
+/** Asks the CRM for fields of the active connection; its refusals as the routes answer them. */
+async function readCrmFields<T>(actor: CrmActor, provider: CrmProvider, read: (adapter: CrmAdapter, session: CrmSession) => Promise<T>): Promise<T> {
+  availableAdapter(provider);
   const connectionId = await requireConnectionId(actor, provider);
   try {
-    const fields = await withCrmSession(actor.accountId, connectionId, (a, session) =>
-      // v3.4-e: the purpose 'ai' adds choice and date fields (listCrmAiFields checks each). ponytail: the cast goes when types.ts has it.
-      a.listFields(session, purpose as 'map' | 'display'));
-    if (purpose !== 'map') return fields;
-    const core = new Set(Object.values(adapter.coreFields));
-    return fields.filter((field) => !core.has(field.name));
+    return await withCrmSession(actor.accountId, connectionId, read);
   } catch (error) {
     if (!(error instanceof CrmError)) throw error;
     throw new CrmRequestError(shownCode(error)
@@ -255,16 +250,26 @@ export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purp
   }
 }
 
-/** v3.4-e: the CRM's fields the AI may propose a value for, and whether the owner may mark each "apply without asking". */
-export async function listCrmAiFields(actor: CrmActor, provider: CrmProvider): Promise<(CrmAiField & { auto_allowed: boolean })[]> {
+/** 'map': the CRM fields an admin may fill from a custom field; the ones we fill already are left out. 'display': the ones that may be shown. */
+export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purpose: 'map' | 'display' = 'map'): Promise<CrmField[]> {
+  const fields = await readCrmFields(actor, provider, (adapter, session) => adapter.listFields(session, purpose));
+  if (purpose === 'display') return fields;
+  const core = new Set(Object.values(crmAdapter(provider).coreFields));
+  return fields.filter((field) => !core.has(field.name));
+}
+
+/** v3.4-e: the CRM's fields the AI may propose a value for, and whether the owner may mark each "apply without asking" or why not. */
+export async function listCrmAiFields(actor: CrmActor, provider: CrmProvider): Promise<(CrmAiField & { auto_allowed: boolean; auto_refused: CrmAiAutoRefusal | null })[]> {
   if (!aiCrmWriteEnabled()) throw new CrmRequestError('not_enabled');
   const { coreFields } = availableAdapter(provider);
   const row = await withTenant(tenantOf(actor), (tx) => crmConnectionRow(tx, actor.accountId, provider));
   if (!row) throw new CrmRequestError('not_connected');
   const taken = takenFields(coreFields, row);
-  return (await listCrmFields(actor, provider, 'ai')).flatMap((listed) => {
+  return (await readCrmFields(actor, provider, (adapter, session) => adapter.listFields(session, 'ai'))).flatMap((listed) => {
     const field = cleanAiField(listed);
-    return field && aiFieldAllowed(provider, field, taken) ? [{ ...field, auto_allowed: aiAutoAllowed(provider, field) }] : [];
+    if (!field || !aiFieldAllowed(provider, field, taken)) return [];
+    const refused = aiAutoRefusal(provider, field);
+    return [{ ...field, auto_allowed: !refused, auto_refused: refused }];
   });
 }
 
@@ -273,14 +278,14 @@ async function aiWriteFields(actor: CrmActor, provider: CrmProvider, input: unkn
   const entries = parseAiWriteInput(input);
   if (!entries) throw new CrmRequestError('invalid_request');
   if (!entries.length) return [];
-  const offered = new Map((await listCrmAiFields(actor, provider)).map(({ auto_allowed, ...field }) => [field.name, { field, auto_allowed }]));
+  const offered = new Map((await listCrmAiFields(actor, provider)).map((field) => [field.name, field]));
   const fields = entries.map(({ name, when, auto }): CrmAiWriteField => {
-    const found = offered.get(name);
-    if (!found || (auto && !found.auto_allowed)) throw new CrmRequestError('invalid_request');
-    return { ...found.field, when, auto };
+    const found = offered.get(name), field = found && cleanAiField(found);
+    if (!field || (auto && found.auto_refused)) throw new CrmRequestError('invalid_request');
+    return { ...field, when, auto };
   });
   // PostgreSQL writes jsonb with a space after each colon and comma: at most a fifth more than this.
-  if (Buffer.byteLength(JSON.stringify(fields)) > CRM_AI_WRITE_FIELDS_BYTES * 0.8) throw new CrmRequestError('too_many_fields');
+  if (Buffer.byteLength(JSON.stringify(fields)) > CRM_AI_WRITE_FIELDS_BYTES * 0.8) throw new CrmRequestError('ai_list_too_long');
   return fields;
 }
 

@@ -5,7 +5,7 @@
 //           push_contact_changes?: boolean (left-b; 503 not_enabled while CRM_BACKFILL_ENABLED is off, 400 missing_scopes without change access)
 //           ai_read_fields?: names[] among the shown fields (v3.4-d; 503 not_enabled while AI_CRM_READ_ENABLED is off, 400 for one that is not shown)
 //           ai_write_fields?: { name, when?, auto? }[], at most 10 (v3.4-e; 503 not_enabled while AI_CRM_WRITE_ENABLED is off, 400 for a field the
-//           server does not offer or may not be auto, 400 missing_scopes without change access, 403 forbidden when anyone but the owner sets auto)
+//           server does not offer or may not be auto, 400 ai_list_too_long over 8,000 bytes, 400 missing_scopes without change access, 403 forbidden when anyone but the owner sets auto)
 //   DELETE  removes the connection with its credentials, links and log. Works while the switch is off.
 import { NextResponse } from 'next/server';
 import { disconnectCrm, updateCrmSettings } from '@/lib/integrations/crm/connection';

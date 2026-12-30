@@ -10,7 +10,7 @@
 import { aiCrmWriteEnabled } from '@/lib/ai/crm-reply-flags';
 import { suspensionReason } from '@/lib/billing/suspension';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { currentAiField, restorableValue, sameCrmValue, type CrmAiFieldType } from './ai-write-fields';
+import { currentAiField, fitValue, restorableValue, sameCrmValue, type CrmAiFieldType } from './ai-write-fields';
 import { crmWorkerTx, withCrmSession } from './connection';
 import { closeCrmLog, writeCrmLog, type LogRef } from './log';
 import { ownNumberChat, provingDigits, type ProposalCode, type ProposalStatus } from './proposal-store';
@@ -101,7 +101,8 @@ export async function pushProposal(input: { accountId: string; connectionId: str
   // Unlinked, or linked to another record (two contacts merged): the value the member saw is not this record's.
   if (!row.link_id || !row.external_object || row.linked_id !== row.external_id) return stop('failed', 'not_linked');
   const field = currentAiField(provider, crmAdapter(provider).coreFields, row.field, row);
-  if (!field || field.type !== row.field_type) return stop('failed', 'not_listed');
+  // A choice only while it is still one of the CRM's options, also for an undo.
+  if (!field || field.type !== row.field_type || fitValue(field, row.new_value) !== row.new_value) return stop('failed', 'not_listed');
   if (row.auto && (!field.auto || !row.own_number)) return stop('waiting', 'not_proven');
 
   const object = row.external_object;

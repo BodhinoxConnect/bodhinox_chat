@@ -49,6 +49,8 @@ export const CRM_ERROR_CODES = [
   'invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer', 'no_permission',
   // left-b.
   'backfill_running',
+  // v3.4-e.
+  'ai_list_too_long',
 ] as const;
 export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
 

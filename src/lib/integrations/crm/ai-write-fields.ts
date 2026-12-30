@@ -3,12 +3,11 @@
 // No server imports: the settings screen may use the types and limits.
 import { cleanValue } from './panel-fields';
 import type { CrmProvider } from './providers';
+import type { CrmAiField } from './types';
 
-export const CRM_AI_FIELD_TYPES = ['text', 'number', 'choice', 'date'] as const;
-export type CrmAiFieldType = (typeof CRM_AI_FIELD_TYPES)[number];
-export interface CrmAiFieldOption { value: string; label: string }
-/** A field as the CRM lists it (listFields with the purpose 'ai'). */
-export interface CrmAiField { name: string; label: string; type: CrmAiFieldType; options?: CrmAiFieldOption[] }
+export type { CrmAiField } from './types';
+export type CrmAiFieldType = CrmAiField['type'];
+const TYPES: readonly CrmAiFieldType[] = ['text', 'number', 'choice', 'date'];
 /** crm_connections.ai_write_fields. */
 export interface CrmAiWriteField extends CrmAiField { when: string; auto: boolean }
 export const CRM_AI_WRITE_FIELDS_MAX = 10;
@@ -16,7 +15,6 @@ export const CRM_AI_WHEN_MAX = 160;
 /** The column's own limit. */
 export const CRM_AI_WRITE_FIELDS_BYTES = 8000;
 export const CRM_AI_VALUE_MAX = 500;
-const OPTIONS_MAX = 100;
 
 /** Never offered, per CRM: owners hold ids. Lower case. */
 const OWNER: Record<CrmProvider, readonly string[]> = {
@@ -31,32 +29,43 @@ const NEVER = /owner|phone|mobile|e-?mail|whats_?\s?app|\bfax\b|opt[\s_-]?(?:in|
 const STAGE: Record<CrmProvider, readonly string[]> = {
   hubspot: ['lifecyclestage', 'hs_lead_status'], zoho: ['lead_status', 'stage'], salesforce: ['status', 'stagename'], leadsquared: ['prospectstage'],
 };
-/** Never without asking, by name or label: stages, statuses, scores and money. Custom names in other languages pass, so nothing is auto by itself. */
-const ASK = /stage|status|pipeline|life_?\s?cycle|score|rating|grade|amount|price|cost|value|revenue|turnover|budget|currency|discount|salary|income|payment|paid|credit|balance|invoice|money|\bfees?\b|\btax\b/i;
+/** Never without asking, by name or label, besides what the adapter marks (staffOnly). Names in other languages pass, so nothing is auto by itself. */
+const STAGE_WORDS = /stage|status|pipeline|life_?\s?cycle|score|rating|grade/i;
+const MONEY_WORDS = /amount|price|cost|value|revenue|turnover|budget|currency|discount|salary|income|payment|paid|credit|balance|invoice|money|\bfees?\b|\btax\b/i;
 
 /** `taken`: fields another writer fills (the core details, the field map, the chat link). Two writers would undo each other. */
-export function aiFieldAllowed(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label'>, taken: ReadonlySet<string>): boolean {
+export function aiFieldAllowed(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type'>, taken: ReadonlySet<string>): boolean {
+  // LeadSquared's documents do not say how it takes a day without a time.
+  if (provider === 'leadsquared' && field.type === 'date') return false;
   return !taken.has(field.name) && !OWNER[provider].includes(field.name.toLowerCase()) && !NEVER.test(field.name) && !NEVER.test(field.label);
 }
 
-/** Whether the owner may mark it "apply without asking". Numbers never: a CRM does not always say that one is money. */
-export function aiAutoAllowed(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type'>): boolean {
-  return field.type !== 'number' && !STAGE[provider].includes(field.name.toLowerCase()) && !ASK.test(field.name) && !ASK.test(field.label);
+/** Why it may never be written without asking. Numbers never: a CRM does not always say that one is money. */
+export type CrmAiAutoRefusal = 'number' | 'stage' | 'money';
+/** Null: the owner may mark it "apply without asking". Only a text, choice or date field that nothing here speaks against. */
+export function aiAutoRefusal(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type' | 'staffOnly'>): CrmAiAutoRefusal | null {
+  const named = (words: RegExp) => words.test(field.name) || words.test(field.label);
+  if (field.staffOnly) return field.staffOnly;
+  if (STAGE[provider].includes(field.name.toLowerCase()) || named(STAGE_WORDS)) return 'stage';
+  if (named(MONEY_WORDS)) return 'money';
+  return field.type === 'text' || field.type === 'choice' || field.type === 'date' ? null : 'number';
 }
 
-/** One field of the CRM's list as we keep it, or null for one we cannot use (an unknown type, a choice without usable options). */
-export function cleanAiField(field: { name?: unknown; label?: unknown; type?: unknown; options?: unknown }): CrmAiField | null {
+/** One field of the CRM's list as we keep it, or null for one we cannot use (an unknown type, no kind of record, a choice without usable options). */
+export function cleanAiField(field: { [K in keyof CrmAiField]?: unknown }): CrmAiField | null {
   const { name } = field;
-  const type = CRM_AI_FIELD_TYPES.find((known) => known === field.type);
-  if (typeof name !== 'string' || !name || name.length > 100 || !type) return null;
-  const label = cleanValue(field.label, 80) ?? name;
-  if (type !== 'choice') return { name, label, type };
+  const type = TYPES.find((known) => known === field.type);
+  const objects = (Array.isArray(field.objects) ? field.objects : []).filter((o): o is string => typeof o === 'string' && !!o && o.length <= 100);
+  if (typeof name !== 'string' || !name || name.length > 100 || !type || !objects.length) return null;
+  const staffOnly = field.staffOnly === 'stage' || field.staffOnly === 'money' ? { staffOnly: field.staffOnly } : {};
+  const kept = { name, label: cleanValue(field.label, 80) ?? name, type, objects, ...staffOnly } as const;
+  if (type !== 'choice') return kept;
   const options = (Array.isArray(field.options) ? field.options : []).flatMap((option: { value?: unknown; label?: unknown } | null) => {
     const value = option?.value;
-    // Kept exactly: the CRM takes no other spelling.
-    return typeof value === 'string' && value && value.length <= 200 && cleanValue(value) === value ? [{ value, label: cleanValue(option?.label, 80) ?? value }] : [];
+    // Kept exactly: the CRM takes no other spelling (Zoho would add it as a new option).
+    return typeof value === 'string' && value && value.length <= 255 && cleanValue(value, 255) === value ? [{ value, label: cleanValue(option?.label, 80) ?? value }] : [];
   });
-  return options.length && options.length <= OPTIONS_MAX ? { name, label, type, options } : null;
+  return options.length ? { ...kept, options } : null;
 }
 
 /** The stored list; anything we did not write is left out. */
@@ -88,12 +97,15 @@ export function takenFields(coreFields: Record<string, string>, row: { field_map
     ...(row.chat_link_field ? [row.chat_link_field] : [])]);
 }
 
-/** The saved entry of `name` while it may still be proposed and written; `auto` only while it may still be written without asking. */
+/**
+ * The saved entry of `name` while it may still be proposed and written; `auto` only while it may still be written without asking.
+ * external_object: the kind of the linked record. A lead's field is not there on a contact.
+ */
 export function currentAiField(provider: CrmProvider, coreFields: Record<string, string>, name: string,
-  row: { ai_write_fields: unknown; field_map: unknown; chat_link_field: string | null }): CrmAiWriteField | null {
+  row: { ai_write_fields: unknown; field_map: unknown; chat_link_field: string | null; external_object: string | null }): CrmAiWriteField | null {
   const field = parseAiWriteFields(row.ai_write_fields).find((entry) => entry.name === name);
-  if (!field || !aiFieldAllowed(provider, field, takenFields(coreFields, row))) return null;
-  return { ...field, auto: field.auto && aiAutoAllowed(provider, field) };
+  if (!field || !row.external_object || !field.objects.includes(row.external_object) || !aiFieldAllowed(provider, field, takenFields(coreFields, row))) return null;
+  return { ...field, auto: field.auto && !aiAutoRefusal(provider, field) };
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
