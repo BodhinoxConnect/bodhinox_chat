@@ -98,6 +98,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       await withLeaseScope(() => undefined, () => handleCrmSyncJob(t.accountId, job.payload, { attempts, maxAttempts: 5 }), job.id);
     }
   };
+  /** Runs `during` while the workspace may send nothing by itself. */
+  const paused = async (during: () => Promise<void>) => {
+    await q('UPDATE accounts SET is_demo=true WHERE id=$1', [pair.a.accountId]);
+    try { await during(); } finally { await q('UPDATE accounts SET is_demo=false WHERE id=$1', [pair.a.accountId]); }
+  };
   const patch = async (role: FixtureRole, body: unknown) => {
     const res = await PATCH(await signedRequest(pair.a.users[role], 'PATCH', '/api/integrations/crm/hubspot', body), ctx({ provider: 'hubspot' }));
     return [res.status, await res.json()] as const;
@@ -220,10 +225,21 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       await q('UPDATE messages SET deleted_by_customer_at=now() WHERE id=$1', [chat.message]);
       await make(chat);
       expect(h.runAiTask).not.toHaveBeenCalled();
+      await say(chat, 'I have diabetes and need my insulin dose');
+      await make(chat);
+      expect(h.runAiTask).not.toHaveBeenCalled();
       await say(chat, 'We are 40');
+      await paused(async () => { await make(chat); });
       vi.stubEnv('AI_CRM_WRITE_ENABLED', 'false');
       await make(chat);
       expect(h.runAiTask).not.toHaveBeenCalled();
+      // The same chat is read once nothing stops it, still without the health message.
+      vi.stubEnv('AI_CRM_WRITE_ENABLED', 'true');
+      model(); await make(chat);
+      expect(h.runAiTask).toHaveBeenCalledTimes(1);
+      const asked = JSON.stringify(h.runAiTask.mock.calls);
+      expect(asked).toContain('We are 40');
+      expect(asked).not.toContain('insulin');
     });
   });
 
@@ -300,6 +316,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       vi.stubEnv('AI_CRM_WRITE_ENABLED', 'true');
       // Accepted again: a new job.
       expect((await decide(chat, id, 'accept'))[0]).toBe(200);
+      await paused(() => push(pair.a));
+      expect((await rows(chat))[0]).toMatchObject({ status: 'waiting', code: 'workspace_paused', decided_by: null });
+      expect((await decide(chat, id, 'accept'))[0]).toBe(200);
       await q("UPDATE crm_connections SET ai_write_fields='[]' WHERE id=$1", [chat.connection]);
       await push(pair.a);
       expect((await rows(chat))[0]).toMatchObject({ status: 'failed', code: 'not_listed' });
@@ -370,7 +389,20 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       hub.phones = [{ id: '901', phone: named.phone }];
       await q("UPDATE contacts SET wa_username='asha' WHERE id=$1", [named.contact]);
       await make(named);
-      expect([(await rows(chat))[0], (await rows(named))[0]].map((r) => [r.status, r.auto, r.record_proven])).toEqual([['waiting', false, false], ['waiting', false, false]]);
+      // The same person with the same proven number, writing on Instagram and on the website.
+      const elsewhere: Chat[] = [];
+      for (const channel of ['instagram', 'webchat'] as const) {
+        const other = await person(pair.a, chat.connection);
+        const [sender] = channel === 'instagram'
+          ? await q<{ id: string }>("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id) VALUES($1,$2,'shop',$3,$4,$5) RETURNING id::text AS id",
+            [pair.a.accountId, `8${Date.now()}`, encrypt('test-only-ig-token'), ['instagram_business_basic'], pair.a.users.owner.userId])
+          : await q<{ id: string }>("INSERT INTO web_widgets(account_id,name,public_key,allowed_domains) VALUES($1,'Site',$2,ARRAY['shop.example.com']) RETURNING id::text AS id", [pair.a.accountId, `wk_${randomUUID().replaceAll('-', '').slice(0, 24)}`]);
+        await q(`UPDATE conversations SET channel=$2, whatsapp_config_id=NULL, ${channel === 'instagram' ? 'instagram_account_id' : 'web_widget_id'}=$3 WHERE id=$1`, [other.conversation, channel, sender.id]);
+        hub.phones = [{ id: '901', phone: other.phone }];
+        await make(other);
+        elsewhere.push(other);
+      }
+      for (const one of [chat, named, ...elsewhere]) expect(await rows(one)).toMatchObject([{ status: 'waiting', auto: false, record_proven: false }]);
       expect(await pushJobs(pair.a)).toEqual([]);
     });
     it('stops at twenty in 24 hours, and after staff put a value back', async () => {
