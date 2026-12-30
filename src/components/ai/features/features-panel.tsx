@@ -2,7 +2,7 @@
 
 // Settings › AI behaviour (admins with 'ai.settings'): the feature
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
-// translation with the team language, Polish with its brand tone and saved
+// translation with the team language and automatic translation (v3.4-c), Polish with its brand tone and saved
 // prompts while the deployment offers it, voice note transcripts likewise, route to
 // staff, the scoring rules of leads under lead scoring (v3.4-a), contact details from call transcripts with the fields to look for, AI orders for goods that ship while the deployment offers them, business insights),
 // the monthly token budget group (used of limit, state, reset date, limit
@@ -33,8 +33,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { InstagramGoalsEditor } from '@/components/settings/ai-assistant-settings';
 import type { TileTone } from '@/components/settings/settings-sections';
 import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
+import type { AutoTranslateOverview } from '@/lib/ai/auto-translate';
 import type { AiGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
+import { AutoTranslateSettings } from './auto-translate-settings';
 import { CallDetailFields } from './call-detail-fields';
 import { LeadRules } from './lead-rules';
 import { RewriteSettings, SUB_ROW } from './rewrite-settings';
@@ -44,6 +46,7 @@ interface SettingsView {
   settings: Record<SettingKey, boolean> & {
     monthly_token_cap: number | null; pause_at_cap: boolean; translation_language: string; instagram_goals?: AiGoal[];
     holding_message?: string | null; rewrite_brand_tone?: string | null; call_detail_fields?: string[];
+    auto_translate_enabled?: boolean; auto_translate_daily_limit?: number;
   };
   deployment_enabled: boolean;
   configured: boolean;
@@ -57,6 +60,8 @@ interface SettingsView {
   goods_orders_available?: boolean;
   /** AI_CONTACT_DETAILS_V2_ENABLED is on for this deployment (v3.4-b). */
   call_details_available?: boolean;
+  /** Only while AI_AUTO_TRANSLATE_ENABLED is on for this deployment (v3.4-c). */
+  auto_translate?: AutoTranslateOverview;
 }
 
 interface BudgetView {
@@ -205,6 +210,10 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
                       </SelectContent>
                     </Select>
                   </div>
+                )}
+                {key === 'translate' && view.auto_translate && (
+                  <AutoTranslateSettings overview={view.auto_translate} translationOn={s.translation_enabled} on={s.auto_translate_enabled === true}
+                    dailyLimit={s.auto_translate_daily_limit ?? 500} busy={busy} onSave={save} />
                 )}
                 {key === 'rewrite' && s.rewrite_enabled && (
                   <RewriteSettings brandTone={s.rewrite_brand_tone ?? null} busy={busy}

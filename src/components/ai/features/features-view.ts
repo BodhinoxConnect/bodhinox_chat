@@ -48,5 +48,12 @@ export function parseLimit(raw: string): { ok: true; value: number } | { ok: fal
   return { ok: true, value: n }
 }
 
+/** The typed number of automatic translations a day (v3.4-c): a whole number from 1 to 10,000, or null. */
+export function parseDailyLimit(raw: string): number | null {
+  const text = raw.trim().replace(/[,\s]/g, '')
+  const n = /^\d{1,5}$/.test(text) ? Number(text) : 0
+  return n >= 1 && n <= 10_000 ? n : null
+}
+
 /** Percent of the limit used (0 without a limit); can exceed 100. */
 export const usedPct = (used: number, limit: number | null): number => (limit && limit > 0 ? Math.round((used / limit) * 100) : 0)
