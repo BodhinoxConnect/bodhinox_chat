@@ -2,11 +2,12 @@
 
 // Instagram > Posts (v3.3-d): the posts, reels and stories made here, newest first, with their state and what went wrong. Members
 // read; admins make and change them. GET /api/instagram/posts says whether posting is on (IG_PUBLISHING_ENABLED): off, the list
-// stays and waiting posts can still be cancelled. While a post is on its way the list looks again by itself.
+// stays and waiting posts can still be cancelled. While a post is on its way the list looks again by itself. The calendar (v3.3-e)
+// is the same list for the days of one month.
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ExternalLink, Images, Plus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { Images, Plus } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { accountOptionLabel, effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
@@ -18,49 +19,23 @@ import { InlineError } from '@/components/ui/inline-error';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { isMoving, isWaiting, postFileUrl, postsUrl, readPosts, REFRESH_MS, type PostList, type PostView } from './post-api';
+import { weekStart } from '@/lib/format/region';
+import { dayInZone } from '@/lib/time/workspace-time';
+import { isMoving, isWaiting, postsUrl, readAllPosts, readPosts, REFRESH_MS, type PostList, type PostView } from './post-api';
+import { PostCalendar } from './post-calendar';
+import { daysRange, monthDays } from './post-days';
 import { PostDetails } from './post-details';
-import { FileThumb } from './post-files';
+import { PostRow } from './post-row';
 import { PostSheet, type PostStart } from './post-sheet';
-import { PostReason, PostStateBadge } from './post-state';
 
 /** The filter's choices; "Scheduled" includes the server's own preparing step. */
 const FILTERS = { all: '', draft: 'draft', scheduled: 'scheduled,preparing', publishing: 'publishing', published: 'published', failed: 'failed', needs_look: 'needs_look', cancelled: 'cancelled' } as const;
 type Filter = keyof typeof FILTERS;
-
-export function PostRow({ post, accountLabel, onOpen }: { post: PostView; accountLabel: string; onOpen: () => void }) {
-  const t = useTranslations('InstagramPosts');
-  const { formatDate } = useWorkspaceTime();
-  const line = post.caption?.split('\n').find((text) => text.trim()) ?? t('noCaption', { kind: t(`sheet.kinds.${post.kind}`) });
-  const time = post.publishedAt ?? post.scheduledAt;
-  return (
-    <div data-post={post.id} className="flex items-center not-first:border-t not-first:border-separator">
-      <button type="button" onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-start transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50">
-        <FileThumb src={post.files[0] ? postFileUrl(post.files[0].id) : null} mediaKind={post.files[0]?.mediaKind ?? (post.kind === 'reel' ? 'video' : 'picture')} className="size-14" />
-        <span className="min-w-0 flex-1 space-y-1">
-          <span dir="auto" className="block truncate text-sm font-medium">{line}</span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <PostStateBadge post={post} />
-            <span className="max-w-full truncate">{accountLabel}</span>
-            <span>{time ? formatDate(time) : t('noTime')}</span>
-          </span>
-          <PostReason post={post} className="block text-xs text-muted-foreground" />
-        </span>
-      </button>
-      {post.permalink && (
-        <a href={post.permalink} target="_blank" rel="noopener noreferrer" aria-label={t('openOnInstagram', { post: line })}
-          className="me-2 flex size-11 shrink-0 items-center justify-center rounded-full text-primary outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
-          <ExternalLink className="size-4" aria-hidden />
-        </a>
-      )}
-    </div>
-  );
-}
 
 /** The page. Another workspace starts it afresh. */
 export function InstagramPostsView() {
@@ -83,7 +58,14 @@ export function PostsList() {
   const [list, setList] = useState<PostList | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<{ post: PostView | null; start: PostStart } | null>(null);
-  const url = postsUrl({ account, status: FILTERS[filter], page });
+  const [view, setView] = useState<'list' | 'calendar'>('list');
+  const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
+  // Null: the month of today.
+  const [chosenMonth, setMonth] = useState<string | null>(null);
+  const month = chosenMonth ?? dayInZone(new Date(), timeZone).slice(0, 7);
+  const days = monthDays(month, weekStart(locale));
+  const url = postsUrl({ account, status: FILTERS[filter], ...(view === 'calendar' ? { page: 0, range: daysRange(days, timeZone) } : { page }) });
   /** `quiet`: the list looks again by itself, so a failure keeps what is on screen. */
   const [turn, setTurn] = useState({ quiet: false });
   const load = () => setTurn({ quiet: false });
@@ -91,7 +73,7 @@ export function PostsList() {
 
   useEffect(() => {
     let live = true; // an answer to an older question than the one on screen is dropped
-    void readPosts(url).then((answer) => {
+    void (url.includes('from=') ? readAllPosts(url) : readPosts(url)).then((answer) => {
       if (!live) return;
       if (!answer.ok) return void (turn.quiet || setFailed(true));
       setFailed(false);
@@ -104,6 +86,7 @@ export function PostsList() {
   // Another filter or page: the old rows do not stay under it.
   const show = (change: () => void) => { change(); load(); setList((old) => (old ? { ...old, posts: [], total: -1 } : old)); };
   const loading = !list || list.total < 0;
+  const retry = () => { setFailed(false); setList(null); load(); };
 
   // Also for a post whose time comes while the page is open.
   const waiting = list?.publishingEnabled ? list.posts : null;
@@ -130,6 +113,8 @@ export function PostsList() {
         <InstagramAccountFilter accounts={accounts.accounts} value={account} onChange={(next) => show(() => { setChosenAccount(next); setPage(0); })} />
         <OptionSelect fit aria-label={t('filter')} className="min-h-11 sm:min-h-9" value={filter} onValueChange={(next) => show(() => { setFilter(next as Filter); setPage(0); })}
           options={(Object.keys(FILTERS) as Filter[]).map((value) => ({ value, label: value === 'all' ? t('allStates') : t(`status.${value}`) }))} />
+        <SegmentedControl aria-label={t('calendar.view')} value={view} onValueChange={(next) => show(() => { setView(next); setPage(0); })}
+          options={[{ value: 'list', label: t('calendar.list') }, { value: 'calendar', label: t('calendar.calendar') }]} />
       </PageHeader>
       <div className="space-y-4">
         {list && !list.publishingEnabled && (
@@ -139,7 +124,11 @@ export function PostsList() {
           </div>
         )}
         {list && list.publishingEnabled && !canEdit && <p className="px-1 text-xs text-muted-foreground">{t('readOnly')}</p>}
-        {failed ? <InlineError message={t('loadFailed')} onRetry={() => { setFailed(false); setList(null); load(); }} />
+        {view === 'calendar' ? (
+          <PostCalendar month={month} days={days} posts={list?.posts ?? []} loading={loading} failed={failed} canEdit={canCreate} accountLabel={labelOf}
+            onMonth={(next) => show(() => setMonth(next))} onRetry={retry} onOpen={open} onMoved={lookAgain}
+            onPost={(post) => setList((old) => (old ? { ...old, posts: old.posts.map((one) => (one.id === post.id ? post : one)) } : old))} />
+        ) : failed ? <InlineError message={t('loadFailed')} onRetry={retry} />
           : loading ? <PageLoading rows={4} />
           : list.posts.length === 0
             ? <EmptyState icon={Images} title={t(filtered ? 'emptyFiltered' : 'empty')} body={!filtered && canCreate ? t('emptyBody') : undefined} />
@@ -148,7 +137,7 @@ export function PostsList() {
                 {list.posts.map((post) => <PostRow key={post.id} post={post} accountLabel={labelOf(post)} onOpen={() => open(post.id)} />)}
               </GroupedList>
             )}
-        {!failed && !loading && pages > 1 && (
+        {view === 'list' && !failed && !loading && pages > 1 && (
           <TablePagination page={list.page} totalPages={pages} onPageChange={(next) => show(() => setPage(next))}
             summary={t('range', { from: list.page * list.pageSize + 1, to: list.page * list.pageSize + list.posts.length, total: list.total })}
             labels={{ nav: t('pages.nav'), previous: t('pages.previous'), next: t('pages.next'), page: (n) => t('pages.page', { page: n }) }} />
@@ -157,7 +146,7 @@ export function PostsList() {
       {openId && (
         <PostDetails key={openId} id={openId} canEdit={canEdit} publishingEnabled={list?.publishingEnabled === true} onClose={closeDetails} onChanged={load}
           onEdit={(post) => { closeDetails(); setEditing({ post, start: {} }); }}
-          onReuse={({ instagramAccountId, kind, caption, shareToFeed }) => { closeDetails(); setEditing({ post: null, start: { instagramAccountId, kind, caption, shareToFeed } }); }} />
+          onReuse={({ instagramAccountId, kind, caption, shareToFeed, autoDm, firstComment }) => { closeDetails(); setEditing({ post: null, start: { instagramAccountId, kind, caption, shareToFeed, autoDm: autoDm?.flowId ? autoDm : null, firstComment } }); }} />
       )}
       {editing && (
         <PostSheet post={editing.post} start={editing.start} accounts={accounts} onClose={() => setEditing(null)} onUnclear={load}

@@ -26,14 +26,21 @@ export interface PostView {
   updatedAt: string;
   /** In order; empty once the files of a finished post were deleted. */
   files: { id: string; mediaKind: FileKind; contentType: string; byteSize: number; width: number | null; height: number | null; altText: string | null }[];
+  autoDm: AutoDm | null;
+  /** Its status stays 'none' until the post is published. */
+  firstComment: { text: string; status: 'none' | 'waiting' | 'posted' | 'failed' | 'unknown'; reasonCode: string | null } | null;
 }
+/** The comment automation of a post (v3.3-e). `flowId` null: it was deleted. `live`: turned on with this code. `linked`: it listens to this post. */
+export interface AutoDm { flowId: string | null; flowName: string | null; code: string; live: boolean; linked: boolean }
+/** An automation that waits for a post; `postId`: the post that has it already. */
+export interface WaitingAutomation { flowId: string; name: string; code: string; live: boolean; postId: string | null }
 export interface PostList { posts: PostView[]; total: number; page: number; pageSize: number; publishingEnabled: boolean }
 export interface UploadedFile { id: string; mediaKind: FileKind; width: number | null; height: number | null }
 
 // ---------------------------------------------------------------- limits (the server checks them again)
 
 export const POST_LIMITS = {
-  caption: 2200, hashtags: 30, mentions: 20, altText: 1000, carouselMin: 2, carouselMax: 10, daysAhead: 90,
+  caption: 2200, firstComment: 2200, hashtags: 30, mentions: 20, altText: 1000, carouselMin: 2, carouselMax: 10, daysAhead: 90,
   pictureBytes: 16 * 1024 * 1024, videoBytes: 100_000_000,
 } as const;
 export const POST_ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov';
@@ -71,20 +78,24 @@ export const captionCounts = (caption: string) => ({
   mentions: caption.match(MENTION)?.length ?? 0,
 });
 
+/** As the server counts a first comment. */
+export const commentLength = (text: string): number => [...text.trim()].length;
+
 export type PostFileState = Pick<UploadedFile, 'mediaKind' | 'width' | 'height'> & { altText: string };
-export interface PostContent { kind: PostKind; caption: string; files: readonly PostFileState[] }
+export interface PostContent { kind: PostKind; caption: string; files: readonly PostFileState[]; firstComment?: string }
 
 /** Whether a picture has a shape the feed takes (4:5 to 1.91:1, with one pixel of rounding). */
 const feedShapeFits = (width: number, height: number) => (width + 1) / height >= 4 / 5 && (width - 1) / height <= 1.91;
 
 /** Why this cannot be saved as a draft, or (not a draft) published. The time is checked by timeProblem. */
-export function contentProblem({ kind, caption, files }: PostContent, draft: boolean): string | null {
+export function contentProblem({ kind, caption, files, firstComment = '' }: PostContent, draft: boolean): string | null {
   const counts = captionCounts(caption);
   if (kind !== 'story' && caption.trim()) {
     if (counts.characters > POST_LIMITS.caption) return 'caption_too_long';
     if (counts.hashtags > POST_LIMITS.hashtags) return 'too_many_hashtags';
     if (counts.mentions > POST_LIMITS.mentions) return 'too_many_mentions';
   }
+  if (kind !== 'story' && commentLength(firstComment) > POST_LIMITS.firstComment) return 'first_comment_too_long';
   if (kind !== 'story' && files.some((file) => file.mediaKind === 'picture' && file.altText.trim().length > POST_LIMITS.altText)) return 'alt_text_too_long';
   if (draft) return null;
   if (kind === 'carousel' ? files.length < POST_LIMITS.carouselMin || files.length > POST_LIMITS.carouselMax : files.length !== 1) return 'file_count';
@@ -126,10 +137,12 @@ export const maybePublished = (post: Pick<PostView, 'status' | 'reasonCode'>): b
 const POSTS = '/api/instagram/posts';
 export const postFileUrl = (fileId: string): string => `${POSTS}/media/${encodeURIComponent(fileId)}`;
 
-export function postsUrl({ account, status, page }: { account: string | null; status: string; page: number }): string {
+/** `range`: the calendar's days, `to` not included (62 days at most). */
+export function postsUrl({ account, status, page, range }: { account: string | null; status: string; page: number; range?: { from: string; to: string } }): string {
   const query = new URLSearchParams();
   if (account) query.set('instagram_account_id', account);
   if (status) query.set('status', status);
+  if (range) { query.set('from', range.from); query.set('to', range.to); }
   if (page) query.set('page', String(page));
   return query.size ? `${POSTS}?${query}` : POSTS;
 }
@@ -165,15 +178,33 @@ export interface PostBody {
   mode: 'now' | 'schedule' | 'draft';
   /** Null takes the time off a draft. */
   scheduled_at?: string | null;
+  /** Both: null takes it off, left out keeps it. An automation is checked again whenever it is sent. */
+  auto_dm?: { flow_id: string; code: string } | null;
+  first_comment?: string | null;
 }
 type OnePost = { post: PostView };
 const onePost = (id: string) => `${POSTS}/${encodeURIComponent(id)}`;
 
 export const readPosts = (url: string) => call<PostList>(url);
+/** Every page of a range. A post that changed its place between two pages is there once. */
+export async function readAllPosts(url: string): Promise<Answer<PostList>> {
+  const found = new Map<string, PostView>();
+  for (let page = 0; ; page++) {
+    const answer = await readPosts(page ? `${url}&page=${page}` : url);
+    if (!answer.ok) return answer;
+    const { posts, total, pageSize } = answer.data;
+    for (const post of posts) found.set(post.id, post);
+    if (!posts.length || (page + 1) * pageSize >= total) return { ok: true, data: { ...answer.data, page: 0, total: found.size, posts: [...found.values()] } };
+  }
+}
+export const readAutomations = (account: string) =>
+  call<{ automations: WaitingAutomation[] }>(`${POSTS}/automations?instagram_account_id=${encodeURIComponent(account)}`);
 export const readPost = (id: string) => call<OnePost>(onePost(id));
 export const createPost = (body: PostBody) => call<OnePost>(POSTS, 'POST', body);
 export const changePost = (post: Pick<PostView, 'id' | 'version'>, body: PostBody) => call<OnePost>(onePost(post.id), 'PATCH', { version: post.version, ...body });
 export const cancelPost = (post: Pick<PostView, 'id' | 'version'>) => call<OnePost>(onePost(post.id), 'PATCH', { version: post.version, status: 'cancelled' });
+/** Only the time; everything else of the post stays. */
+export const movePost = (post: Pick<PostView, 'id' | 'version'>, scheduledAt: string) => call<OnePost>(onePost(post.id), 'PATCH', { version: post.version, scheduled_at: scheduledAt });
 export type Outcome = 'published' | 'try_again' | 'drop';
 /** `scheduledAt`: only with try_again; without it the post goes out now. */
 export const resolvePost = (id: string, outcome: Outcome, scheduledAt?: string) =>
