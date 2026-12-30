@@ -25,7 +25,7 @@ import { asWorker, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import {
   createCarouselItem, createContainer, findPublishedPost, getContainerState, getPublishedPost, getPublishingLimit, InstagramGraphInputError,
-  isMetaThrottle, isMetaTokenInvalid, onConnection, publishContainer, type ContainerState, type PublishFile,
+  isMetaThrottle, isMetaTokenInvalid, onConnection, publishContainer, type ContainerState, type PublishContainer, type PublishFile,
 } from './graph';
 import { INSTAGRAM_POST_STEP_JOB, INSTAGRAM_POSTS_DUE_JOB } from './jobs';
 import { postMediaUrl } from './post-media';
@@ -96,10 +96,10 @@ async function loadPost(tx: TenantTransaction, accountId: string, id: string): P
   return { ...post, accountId, files, token: readToken({ access_token_enc }) };
 }
 
-const onAccount = <T>(post: Post, run: (token: string) => Promise<T>): Promise<T> => {
-  const { token } = post;
-  if (!token) throw new MetaApiError('No token', { httpStatus: 401 });
-  return onConnection(post.connectionKind, () => run(token));
+/** The token of the post's own account. Read inside the async call it is for, so a missing one is that call's error. */
+const tokenOf = (post: Post): string => {
+  if (!post.token) throw new MetaApiError('No token', { httpStatus: 401 });
+  return post.token;
 };
 const age = (post: Post, since: Date | null) => (since ? post.now.getTime() - since.getTime() : 0);
 const isDue = (post: Post) => post.scheduled_at <= post.now;
@@ -217,7 +217,7 @@ async function prepare(post: Post): Promise<void> {
     post.container_created_at = post.now;
   }
   const container = post.container_id;
-  const { state } = await onAccount(post, (token) => getContainerState(container, token));
+  const { state } = await onConnection(post.connectionKind, async () => getContainerState(container, tokenOf(post)));
   switch (state) {
     case 'FINISHED': return isDue(post) ? publish(post) : undefined;
     case 'ERROR': return end(post, 'failed', 'container_error');
@@ -239,9 +239,9 @@ async function makeContainer(post: Post): Promise<string | null> {
   const { igUserId, caption } = post;
   if (post.kind !== 'carousel') {
     const file = await fileOf(post.files[0]);
-    return onAccount(post, (token) => createContainer(igUserId, token,
-      post.kind === 'story' ? { kind: 'story', file }
-        : file.type === 'video' ? { kind: 'reel', file, caption, shareToFeed: post.share_to_feed } : { kind: 'picture', file, caption }));
+    const content: PublishContainer = post.kind === 'story' ? { kind: 'story', file }
+      : file.type === 'video' ? { kind: 'reel', file, caption, shareToFeed: post.share_to_feed } : { kind: 'picture', file, caption };
+    return onConnection(post.connectionKind, async () => createContainer(igUserId, tokenOf(post), content));
   }
   const children: string[] = [];
   let ready = true;
@@ -249,7 +249,7 @@ async function makeContainer(post: Post): Promise<string | null> {
     let id = age(post, file.container_created_at) > CONTAINER_LIFE_MS ? null : file.container_id;
     if (!id) {
       const link = await fileOf(file);
-      const made = await onAccount(post, (token) => createCarouselItem(igUserId, token, link));
+      const made = await onConnection(post.connectionKind, async () => createCarouselItem(igUserId, tokenOf(post), link));
       const stored = await whilePreparing(post, async (tx) => {
         await tx.$executeRaw`UPDATE instagram_scheduled_post_media SET container_id=${made}, container_created_at=now()
           WHERE account_id=${post.accountId}::uuid AND id=${file.id}::uuid AND post_id=${post.id}::uuid`;
@@ -262,7 +262,7 @@ async function makeContainer(post: Post): Promise<string | null> {
     // Only a video takes time.
     if (file.media_kind === 'picture') continue;
     const item = id;
-    const { state } = await onAccount(post, (token) => getContainerState(item, token));
+    const { state } = await onConnection(post.connectionKind, async () => getContainerState(item, tokenOf(post)));
     if (state === 'FINISHED') continue;
     if (state !== 'IN_PROGRESS' || age(post, file.container_created_at) > CONTAINER_WAIT_MS) {
       await end(post, 'failed', state === 'IN_PROGRESS' ? 'container_timeout' : 'container_error');
@@ -270,14 +270,14 @@ async function makeContainer(post: Post): Promise<string | null> {
     }
     ready = false;
   }
-  return ready ? onAccount(post, (token) => createContainer(igUserId, token, { kind: 'carousel', children, caption })) : null;
+  return ready ? onConnection(post.connectionKind, async () => createContainer(igUserId, tokenOf(post), { kind: 'carousel', children, caption })) : null;
 }
 
 // ---------------------------------------------------------------- publishing
 
 async function publish(post: Post): Promise<void> {
   // Meta does not always tell; then its own refusal decides.
-  const limit = await onAccount(post, (token) => getPublishingLimit(post.igUserId, token)).catch(() => null);
+  const limit = await onConnection(post.connectionKind, async () => getPublishingLimit(post.igUserId, tokenOf(post))).catch(() => null);
   if (limit && limit.used >= limit.total) return void (await wait(post, 'limit_reached'));
   const outcome = await asWorker(post.accountId, async (tx): Promise<{ started: Date } | { block: PublishBlock | 'missed_time' } | null> => {
     // The lock a change or a cancel takes too: either it came first (another version or status), or it is refused from here on.
@@ -310,7 +310,7 @@ async function send(post: Post): Promise<void> {
   try {
     const { mediaId } = await dispatchOnce(post.accountId, postSendKey(post.id, post.publish_attempt), async () => {
       if (Date.now() - asked > SEND_START_MS) throw new NotDispatchedError('Too late to publish');
-      return onAccount(post, (token) => publishContainer(post.igUserId, token, container));
+      return onConnection(post.connectionKind, async () => publishContainer(post.igUserId, tokenOf(post), container));
     });
     await finish(post, mediaId ?? null);
   } catch (error) {
@@ -361,14 +361,15 @@ async function settle(post: Post, { mayStart = false, error }: { mayStart?: bool
 async function containerState(post: Post): Promise<ContainerState | null> {
   const id = post.container_id;
   if (!id) return null;
-  return onAccount(post, (token) => getContainerState(id, token)).then((r) => r.state, () => null);
+  return onConnection(post.connectionKind, async () => getContainerState(id, tokenOf(post))).then((r) => r.state, () => null);
 }
 
 /** Stores a published post with its link and time; its id may stay unknown. False when somebody settled it another way meanwhile. */
 async function finish(post: Post, mediaId: string | null): Promise<boolean> {
   const since = post.publish_started_at ?? post.scheduled_at;
-  const found = await onAccount(post, async (token) => (mediaId ? { mediaId, ...(await getPublishedPost(mediaId, token)) }
-    : findPublishedPost(post.igUserId, token, { kind: post.kind, caption: post.caption, since }))).catch(() => null);
+  const found = await (mediaId
+    ? onConnection(post.connectionKind, async () => ({ mediaId, ...(await getPublishedPost(mediaId, tokenOf(post))) }))
+    : onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), { kind: post.kind, caption: post.caption, since }))).catch(() => null);
   const media = mediaId ?? found?.mediaId ?? null;
   const at = found?.publishedAt ? new Date(found.publishedAt) : mediaId ? new Date() : since;
   const stored = await asWorker(post.accountId, async (tx) => {
@@ -447,12 +448,12 @@ async function isPublished(post: Post): Promise<boolean> {
   const id = post.container_id;
   if (!id) return false;
   try {
-    return (await onAccount(post, (token) => getContainerState(id, token))).state === 'PUBLISHED';
+    return (await onConnection(post.connectionKind, async () => getContainerState(id, tokenOf(post)))).state === 'PUBLISHED';
   } catch (error) {
     // Meta forgets a container after a day; then the newest posts and the person who looked decide.
     const gone = verdict(error).is === 'refused' || (error instanceof MetaApiError && error.code === CONTAINER_GONE);
     if (!gone || age(post, post.container_created_at) < CONTAINER_LIFE_MS) throw new PostError('check_failed');
-    return !!(await onAccount(post, (token) => findPublishedPost(post.igUserId, token,
-      { kind: post.kind, caption: post.caption, since: post.publish_started_at ?? post.scheduled_at })).catch(() => { throw new PostError('check_failed'); }));
+    const like = { kind: post.kind, caption: post.caption, since: post.publish_started_at ?? post.scheduled_at };
+    return !!(await onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), like)).catch(() => { throw new PostError('check_failed'); }));
   }
 }
