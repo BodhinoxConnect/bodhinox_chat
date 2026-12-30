@@ -8635,7 +8635,13 @@
         "token_invalidTitle": "{name}: Instagram access expired",
         "token_invalidBody": "Reconnect the account in Settings → Instagram to keep replying to messages.",
         "permission_missingTitle": "{name}: Instagram permission missing",
-        "permission_missingBody": "Reconnect the account in Settings → Instagram and grant the messaging permission."
+        "permission_missingBody": "Reconnect the account in Settings → Instagram and grant the messaging permission.",
+        "postFailedTitle": "{name}: a post was not published",
+        "postFailedBody": "Instagram did not accept it. Open the post to see why.",
+        "postNotPublishedTitle": "{name}: a post needs a look",
+        "postNotPublishedBody": "It was not published at its time. Open the post to see why and try again.",
+        "postUnclearTitle": "{name}: check a post on Instagram",
+        "postUnclearBody": "Instagram did not confirm it. Look on Instagram first, then open the post and tell us what you see."
       },
       "chooser": {
         "title": "Connect Instagram",
@@ -9321,6 +9327,7 @@
       "low_stock": "Low stock",
       "payment_exception": "Payment needs review",
       "instagram_account_health": "Instagram account",
+      "instagram_post_failed": "Instagram post",
       "automation_notice": "Automation notice",
       "webhook_disabled": "Webhook switched off",
       "appointment_no_show": "No-show",
@@ -31310,6 +31317,7 @@
       "campaign": "Campaign message",
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
+      "instagram_post": "Instagram post",
       "crm": "Contact sent to your CRM",
       "sms": "SMS",
       "other": "Message",

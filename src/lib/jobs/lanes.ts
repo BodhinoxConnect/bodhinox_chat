@@ -24,6 +24,8 @@ export const BULK_JOB_TYPES = [
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
   'meta.ad_objects_sync', 'meta.audience_sync', 'instagram.profile_fetch', 'instagram.token_sweep', 'instagram.insights_sync',
   'instagram.resubscribe', 'instagram.caption_code_poll',
+  // v3.3-d: one step of one Instagram post (up to 11 calls of up to 30 s each, or one publish call of up to 60 s).
+  'instagram.post_step',
   // v2.3-f: the name of one new Messenger contact.
   'messenger.profile_fetch',
   'messenger.echo_pause',
@@ -106,6 +108,8 @@ export const TIMER_JOB_TYPES = [
   // A04 237: the holding reply to a customer who waits, due after the workspace's minutes.
   'inbox.wait_reply',
   'inbox.notification_digest', 'inbox.notification_push', 'inbox.assignment_alert', 'instagram.ai_comments',
+  // v3.3-d: Instagram posts due soon, to publish or to settle.
+  'instagram.posts_due',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',

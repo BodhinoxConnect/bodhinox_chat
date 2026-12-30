@@ -505,6 +505,7 @@ export const NOTIFICATION_TYPES = [
   'conversation_assigned',
   'whatsapp_number_health',
   'instagram_account_health',
+  'instagram_post_failed',
   'payment_received',
   'assigned_message',
   'mention',
@@ -544,7 +545,7 @@ export interface Notification {
   actor_user_id?: string;
   /** The WhatsApp number a whatsapp_number_health alert is about; null once that number is removed. */
   whatsapp_config_id?: string | null;
-  /** The Instagram account an instagram_account_health alert is about. */
+  /** The Instagram account an instagram_account_health or instagram_post_failed alert is about. */
   instagram_account_id?: string | null;
   /** Server-side idempotency key for an alert (one per recipient per observed change). */
   dedupe_key?: string | null;
