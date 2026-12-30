@@ -202,3 +202,41 @@ describe('HubSpot chat-link field (v2.1-k)', () => {
     expect(h.safeFetch.mock.calls.length).toBe(calls);
   });
 });
+
+describe('HubSpot fields for the AI (v3.4-e)', () => {
+  const row = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', fieldType: 'text', modificationMetadata: { readOnlyValue: false }, ...over });
+  const pick = (name: string, over = {}) => row(name, { type: 'enumeration', fieldType: 'select', options: [{ label: 'Gold', value: 'gold_1', hidden: false }], ...over });
+  it('offers writable text, number, one-option and date fields, and marks stage and money', async () => {
+    answer(200, { results: [
+      row('a'), row('b', { type: 'number', fieldType: 'number' }), row('c', { type: 'date', fieldType: 'date' }),
+      pick('d', { options: [{ label: 'Gold', value: 'gold_1', hidden: false }, { label: 'Old', value: 'old', hidden: true }, { label: '', value: 'plain' }, { label: 'Two', value: 'x;y' }, { label: 'Empty', value: '' }] }),
+      pick('e', { fieldType: 'radio' }), pick('hs_lead_status'),
+      row('f', { type: 'number', showCurrencySymbol: true }), row('g', { type: 'number', numberDisplayHint: 'currency' }), row('h', { type: 'number', currencyPropertyName: 'x' }),
+    ] });
+    const GOLD = [{ value: 'gold_1', label: 'Gold' }], objects = ['contact'];
+    expect(await hub.listFields(SESSION, 'ai')).toEqual([
+      { name: 'a', label: 'A', type: 'text', objects }, { name: 'b', label: 'B', type: 'number', objects }, { name: 'c', label: 'C', type: 'date', objects },
+      { name: 'd', label: 'D', type: 'choice', objects, options: [...GOLD, { value: 'plain', label: 'plain' }] },
+      { name: 'e', label: 'E', type: 'choice', objects, options: GOLD },
+      { name: 'f', label: 'F', type: 'number', objects, staffOnly: 'money' }, { name: 'g', label: 'G', type: 'number', objects, staffOnly: 'money' },
+      { name: 'h', label: 'H', type: 'number', objects, staffOnly: 'money' },
+      { name: 'hs_lead_status', label: 'HS_LEAD_STATUS', type: 'choice', objects, options: GOLD, staffOnly: 'stage' },
+    ]);
+  });
+  it.each([
+    ['hidden', row('x', { hidden: true })], ['archived', row('x', { archived: true })], ['calculated', row('x', { calculated: true })],
+    ['a formula', row('x', { fieldType: 'calculation_equation' })], ['read-only', row('x', { modificationMetadata: { readOnlyValue: true } })],
+    ['sensitive', row('x', { dataSensitivity: 'sensitive' })], ['multi-select', pick('x', { fieldType: 'checkbox' })], ['yes or no', pick('x', { fieldType: 'booleancheckbox' })],
+    ['an owner', pick('hubspot_owner_id', { externalOptions: true, referencedObjectType: 'OWNER', options: [] })], ['a user', row('x', { referencedObjectType: 'OWNER' })],
+    ['a date with a time', row('x', { type: 'datetime', fieldType: 'date' })], ['a choice without options', pick('x', { options: [{ label: 'Old', value: 'old', hidden: true }] })],
+    ['a core detail', row('phone')], ['the lifecycle stage, which cannot go back', pick('lifecyclestage')], ['a bad name', row('bad-name')],
+  ])('refuses %s', async (_, property) => {
+    answer(200, { results: [property] });
+    expect(await hub.listFields(SESSION, 'ai')).toEqual([]);
+  });
+  it('sends a choice as its internal value and a date as YYYY-MM-DD', async () => {
+    answer(200, { id: '501' });
+    await hub.updateRecord(SESSION, 'contact', '501', { plan: 'gold_1', renewal: '2027-04-22' });
+    expect(call().json()).toEqual({ properties: { plan: 'gold_1', renewal: '2027-04-22' } });
+  });
+});
