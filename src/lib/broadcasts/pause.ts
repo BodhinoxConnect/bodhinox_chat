@@ -14,6 +14,7 @@
 // ============================================================
 
 import { AuthError } from '@/lib/auth/errors';
+import { dataError } from '@/lib/data/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -133,8 +134,25 @@ export interface CancelRemainingResult {
  * reconciliation; nothing clears an intent here. Returns null when the
  * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
+ *
+ * It takes the campaign and then its people; saving a refused send takes the person and then, for the counts, the campaign. When
+ * PostgreSQL ends the cancel to resolve that deadlock, nothing of it is stored, so it is simply done again. More sends can be
+ * saved meanwhile (several under way, backlog 81), hence more than one more try.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await cancelOnce(scope, broadcastId);
+    } catch (error) {
+      if (attempt >= CANCEL_ATTEMPTS || !isDeadlock(error)) throw error;
+    }
+  }
+}
+
+const CANCEL_ATTEMPTS = 5;
+const isDeadlock = (error: unknown) => dataError(error).code === '40P01';
+
+async function cancelOnce(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
