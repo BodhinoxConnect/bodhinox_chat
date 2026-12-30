@@ -323,6 +323,13 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
       expect(sql(part).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
   });
 
+  it("the keys of what the AI heard in calls (v3.4-b) lock their parent alone and first, never together with accounts", () => {
+    const sql = (part: string) => statements(read(names.find((name) => name.startsWith("20270418") && name.endsWith(part))!));
+    expect(sql("_ai_contact_suggestions").filter((s) => /\bREFERENCES\s+(contacts|whatsapp_call_recordings)\b/i.test(s))).toEqual([]);
+    for (const [part, parent] of [["_contact_fkey", "contacts"], ["_recording_fkey", "whatsapp_call_recordings"]])
+      expect(sql(`_ai_contact_suggestions${part}`).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
+  });
+
   it("splits statements without breaking $$ bodies or strings", () => {
     expect(statements("SELECT ';'; CREATE FUNCTION f() AS $$ SELECT 1; SELECT 2; $$; -- x;\n/* y; */SELECT 3;")).toHaveLength(3);
     expect(statements("-- only a comment;\n")).toEqual([]);

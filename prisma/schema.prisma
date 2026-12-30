@@ -88,6 +88,9 @@ model tags {
   created_at DateTime? @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   archived_at DateTime? @db.Timestamptz(6)
+  /// 20270418200000_tags_ai_may_remove (v3.4-b): the AI may take this tag off a contact, and when (1-160 chars; the SQL owns the checks).
+  ai_may_remove Boolean @default(false)
+  ai_remove_when String?
   @@unique([account_id, id])
 }
 
@@ -3875,6 +3878,9 @@ model ai_workspace_settings {
   transcripts_enabled Boolean @default(false)
   /// 20270311400000_ai_goods_orders_setting (left-d): the AI may take orders for goods that ship (AI_ORDER_TAKING_ENABLED).
   goods_orders_enabled Boolean @default(false)
+  /// 20270418200100_ai_call_details_settings (v3.4-b): read contact details from call transcripts, and which fields (at most 10).
+  call_details_enabled Boolean @default(false)
+  call_detail_fields Json @db.JsonB @default(dbgenerated("'[\"name\",\"email\",\"company\"]'::jsonb"))
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -7695,4 +7701,26 @@ model messenger_pages {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, page_id])
+}
+
+/// v3.4-b (20270418200300_ai_contact_suggestions): a detail the AI heard in a recorded call that differs from what the contact has. Members
+/// read, agents and above decide a waiting one, only the worker inserts. Checks, forced RLS and the composite FKs (contacts,
+/// whatsapp_call_recordings, both cascade) are owned by the SQL. Never a unique key on contact_id: a merge moves the rows with one UPDATE.
+model ai_contact_suggestions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  call_id String @db.Uuid
+  recording_id String @db.Uuid
+  /// name, email, company or custom:<custom field id>
+  field String
+  value String
+  /// waiting, used, dismissed
+  status String @default("waiting")
+  decided_by String? @db.Uuid
+  decided_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, recording_id, field], map: "ai_contact_suggestions_one_per_field")
+  @@index([account_id, contact_id], map: "ai_contact_suggestions_contact_idx")
 }

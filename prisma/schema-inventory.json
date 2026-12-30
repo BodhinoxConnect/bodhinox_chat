@@ -510,6 +510,22 @@
         "default": null,
         "reference": null,
         "definition": "archived_at TIMESTAMPTZ"
+      },
+      {
+        "name": "ai_may_remove",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "ai_may_remove boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "ai_remove_when",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ai_remove_when text"
       }
     ],
     "contact_tags": [
@@ -17056,6 +17072,22 @@
         "default": "false",
         "reference": null,
         "definition": "goods_orders_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "call_details_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "call_details_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "call_detail_fields",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[\"name\",\"email\",\"company\"]'::jsonb",
+        "reference": null,
+        "definition": "call_detail_fields jsonb NOT NULL DEFAULT '[\"name\",\"email\",\"company\"]'::jsonb"
       }
     ],
     "ai_suggestions": [
