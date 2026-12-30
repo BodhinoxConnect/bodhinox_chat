@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import {
-  BACKUP_REPLY_VAR, adScopeMatch, backupReplyText, commentMatchesTrigger, isNextPost, keywordListMatches, pickPublicReply, postScopeMatch, rankCommentFlows,
+  BACKUP_REPLY_VAR, adScopeMatch, backupReplies, commentMatchesTrigger, fillUsername, isNextPost, keywordListMatches,
+  pickPublicReply, postScopeMatch, rankCommentFlows, triggerPostMatch, usablePublicReplies, usesCommentMatchV2,
 } from './comment-matching';
 
 const IG = '11111111-1111-4111-8111-111111111111';
@@ -145,16 +146,122 @@ describe('backup public reply (igp-c)', () => {
     { trigger_type: 'ig_comment' },
   ];
   const text = (index: unknown, vars: Record<string, unknown> = { ig_comment_id: '1800' }) =>
-    backupReplyText(triggers, { ...vars, [BACKUP_REPLY_VAR]: index }, valid);
+    backupReplies(triggers, { ...vars, [BACKUP_REPLY_VAR]: index }, valid, false);
 
-  it('is the named comment trigger’s own text, the same one for the same comment', () => {
-    expect(['One', 'Two']).toContain(text(1));
-    expect(text(1)).toBe(text(1));
+  it('is the named comment trigger’s own wordings', () => {
+    expect(text(1)).toEqual(['One', 'Two']);
   });
   it('is nothing for another trigger, another mode, no usable reply, no comment or a variable that names no trigger', () => {
-    for (const index of [0, 2, 3, 4, 5, 6, -1, 1.5, NaN, '1', 'Customer text', ['One'], null, undefined]) expect(text(index), String(index)).toBeNull();
-    for (const id of [undefined, '', 18]) expect(text(1, { ig_comment_id: id })).toBeNull();
-    for (const vars of [null, undefined, { ig_comment_id: '1800' }]) expect(backupReplyText(triggers, vars, valid)).toBeNull();
+    for (const index of [0, 2, 3, 4, 5, 6, -1, 1.5, NaN, '1', 'Customer text', ['One'], null, undefined]) expect(text(index), String(index)).toEqual([]);
+    for (const id of [undefined, '', 18]) expect(text(1, { ig_comment_id: id })).toEqual([]);
+    for (const vars of [null, undefined, { ig_comment_id: '1800' }]) expect(backupReplies(triggers, vars, valid, true)).toEqual([]);
+  });
+});
+
+describe('comment matching v2 (v3.3-a)', () => {
+  const said = (text: string, over: Partial<IgCommentTriggerConfig>, on = true) =>
+    commentMatchesTrigger(cfg(over), { ...comment(text), matchV2Enabled: on });
+
+  it('whole word: anywhere in the comment, but not inside a longer word', () => {
+    const word = { include_keywords: ['price'], include_mode: 'word' as const };
+    for (const text of ['price', 'What is the PRICE?', 'price,please', '(price)']) expect(said(text, word), text).toBe('yes');
+    for (const text of ['prices', 'overprice', 'pricey thing']) expect(said(text, word), text).toBe('no');
+    expect(said('send best price now', { include_keywords: ['best price'], include_mode: 'word' })).toBe('yes');
+    expect(said('这个价格多少', { include_keywords: ['价格'], include_mode: 'word' })).toBe('yes');
+  });
+  it('whole word: an Indian vowel sign belongs to the word', () => {
+    const word = { include_keywords: ['दाम'], include_mode: 'word' as const };
+    expect(said('दाम बताओ', word)).toBe('yes');
+    expect(said('दामी है', word)).toBe('no');
+  });
+  it('starts with: the start of the comment only', () => {
+    const starts = { include_keywords: ['price'], include_mode: 'starts_with' as const };
+    expect(said('  Price of the blue one?', starts)).toBe('yes');
+    expect(said('what price', starts)).toBe('no');
+  });
+  it('excluded words use the new modes too, and win', () => {
+    const over = { include_keywords: ['price'], exclude_keywords: ['ass'], exclude_mode: 'word' as const };
+    expect(said('price of the class', over)).toBe('yes');
+    expect(said('price, ass', over)).toBe('no');
+    expect(said('no price', { include_keywords: ['price'], exclude_keywords: ['no'], exclude_mode: 'starts_with' })).toBe('no');
+    expect(said('price, no hurry', { include_keywords: ['price'], exclude_keywords: ['no'], exclude_mode: 'starts_with' })).toBe('yes');
+  });
+  it.each(['contains', 'word'] as const)('forgives one mistake in a word of 5 letters or more (%s)', (include_mode) => {
+    const typo = { include_keywords: ['price'], include_mode, include_typos: true };
+    for (const text of ['prce pls', 'pprice', 'prixe?', 'pirce', 'pric', 'pricr', 'Price']) expect(said(text, typo), text).toBe('yes');
+    // The first letter must be right, and two mistakes are too many.
+    for (const text of ['rice', 'brice', 'rpice', 'prxxe', 'pr', 'hello']) expect(said(text, typo), text).toBe('no');
+    expect(said('prce', { include_keywords: ['price'], include_mode })).toBe('no');
+  });
+  it('never forgives short words, phrases, numbers, excluded words, "whole comment" or "starts with"', () => {
+    expect(said('lnk', { include_keywords: ['link'], include_typos: true })).toBe('no');
+    expect(said('best prce', { include_keywords: ['best price'], include_typos: true })).toBe('no');
+    expect(said('12346', { include_keywords: ['12345'], include_typos: true })).toBe('no');
+    expect(said('prce', { exclude_keywords: ['price'], include_typos: true })).toBe('yes');
+    expect(said('prce', { include_keywords: ['price'], include_mode: 'exact', include_typos: true })).toBe('no');
+    expect(said('prce please', { include_keywords: ['price'], include_mode: 'starts_with', include_typos: true })).toBe('no');
+  });
+  it('counts letters as people see them: a Hindi vowel sign is not one', () => {
+    expect(said('किमत', { include_keywords: ['कीमत'], include_typos: true })).toBe('no');
+    expect(said('डिसकउंट', { include_keywords: ['डिसकाउंट'], include_typos: true })).toBe('yes');
+  });
+  it('needs one word of each list', () => {
+    const both = { include_keywords: ['price', 'cost'], include_keywords_2: ['blue', 'red'] };
+    expect(said('price of the blue one', both)).toBe('yes');
+    expect(said('RED cost', both)).toBe('yes');
+    expect(said('price of the green one', both)).toBe('no');
+    expect(said('blue', both)).toBe('no');
+    // "Starts with" is about the first list; the second may be anywhere, as a whole word.
+    expect(said('price of the blue one', { ...both, include_mode: 'starts_with' })).toBe('yes');
+    expect(said('price of blueberries', { ...both, include_mode: 'starts_with' })).toBe('no');
+    expect(said('price of the blue one', { ...both, exclude_keywords: ['blue'] })).toBe('no');
+    expect(said('anything red', { include_keywords_2: ['red'] })).toBe('yes');
+    expect(said('anything', { include_keywords_2: ['red'] })).toBe('no');
+  });
+  it('switch off: a trigger that uses any of it starts nothing, and an old one is as before', () => {
+    const uses: Partial<IgCommentTriggerConfig>[] = [
+      { include_keywords: ['price'], include_mode: 'word' }, { include_keywords: ['price'], include_mode: 'starts_with' },
+      { exclude_keywords: ['x'], exclude_mode: 'word' }, { include_keywords: ['price'], include_typos: true },
+      { include_keywords: ['price'], include_keywords_2: ['price'] },
+    ];
+    for (const over of uses) {
+      expect(usesCommentMatchV2(cfg(over))).toBe(true);
+      expect(said('price', over)).toBe('yes');
+      expect(said('price', over, false)).toBe('no');
+      expect(commentMatchesTrigger(cfg(over), comment('price'))).toBe('no');
+      expect(triggerPostMatch(cfg(over), comment('price'))).toBe('no');
+    }
+    for (const over of [{}, { include_keywords: ['price'] }, { include_keywords: ['price'], include_mode: 'exact' as const, include_typos: false, include_keywords_2: [' '] }]) {
+      expect(usesCommentMatchV2(cfg(over))).toBe(false);
+      expect(said('price', over, false)).toBe('yes');
+      expect(said('price', over)).toBe('yes');
+    }
+  });
+});
+
+describe('public reply wordings (v3.3-a)', () => {
+  const valid = (t: string) => t.trim().length > 0 && t.length <= 60;
+  it('switch off: a wording with the username is left out; switch on: at most 5, each still a reply without it', () => {
+    const replies = ['Thanks @{{username}}!', 'Sent', ' ', '@{{username}}', 'C', 'D', 'E', 'F'];
+    expect(usablePublicReplies(replies, valid, false)).toEqual(['Sent', 'C', 'D', 'E', 'F']);
+    expect(usablePublicReplies(replies, valid, true)).toEqual(['Thanks @{{username}}!', 'Sent', 'C', 'D', 'E']);
+    expect(usablePublicReplies('Sent', valid, true)).toEqual([]);
+  });
+  it('fills in a username Instagram allows, and only that token', () => {
+    expect(fillUsername('Thanks @{{username}}! {{vars.x}}', 'asha.k_9', valid)).toBe('Thanks @asha.k_9! {{vars.x}}');
+    expect(fillUsername('{{ username }}, sent to @{{username}}', 'asha', valid)).toBe('asha, sent to @asha');
+  });
+  it('knows the token in any capitals, so its braces are never posted', () => {
+    expect(fillUsername('Thanks @{{Username}}!', 'asha', valid)).toBe('Thanks @asha!');
+    expect(fillUsername('Thanks @{{USERNAME}}!', null, valid)).toBe('Thanks!');
+    expect(usablePublicReplies(['Thanks @{{Username}}!', 'Sent'], valid, false)).toEqual(['Sent']);
+  });
+  it('without a usable username the token and its @ go, and so when the filled text is too long', () => {
+    for (const name of [null, '', 'a b', 'x'.repeat(31), 'evil\nname', '{{username}}', 'a/b', 'आशा'])
+      expect(fillUsername('Thanks @{{username}}! Check your DM', name, valid), String(name)).toBe('Thanks! Check your DM');
+    expect(fillUsername('@{{username}}, check your DM', null, valid)).toBe('check your DM');
+    expect(fillUsername('Hi @{{username}} there', null, valid)).toBe('Hi there');
+    expect(fillUsername(`@{{username}} ${'y'.repeat(45)}`, 'x'.repeat(30), valid)).toBe('y'.repeat(45));
   });
 });
 

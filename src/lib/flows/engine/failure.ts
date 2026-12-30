@@ -27,7 +27,7 @@ import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
-import type { Channel } from '@/lib/channels/capabilities';
+import type { ConversationChannel } from '@/lib/channels/capabilities';
 import { webchatSessionOpen } from '@/lib/ai/webchat-send';
 import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
@@ -53,12 +53,12 @@ interface ChatRun { accountId: string; runId: string; userId: string; conversati
 /** Send the holding message at most once for this run; never throws. */
 export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   const { accountId, runId, conversationId } = run;
-  let state: { channel: Channel; last: Date | null; ad: Date | null; webOpen: boolean | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
+  let state: { channel: ConversationChannel; last: Date | null; ad: Date | null; webOpen: boolean | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
         SELECT channel, bot_paused, bot_paused_until${spamProtectionEnabled() ? Prisma.sql`, spam_at` : Prisma.empty} FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
-      if (!conversation || conversation.channel === 'messenger') return null;
+      if (!conversation) return null;
       const [messages] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>`
         SELECT max(m.created_at) AS last_customer_at,
           max(m.created_at) FILTER (WHERE upper(m.interactive_payload #>> '{ig,referral,source}')='ADS') AS ad_referral_at
@@ -69,7 +69,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND status IN ('unknown','dispatching')
           AND (${Prisma.join(like, ' OR ')}) LIMIT 1`;
       return {
-        channel: (conversation.channel === 'instagram' ? 'instagram' : 'whatsapp') as Channel,
+        channel: (conversation.channel ?? 'whatsapp') as ConversationChannel,
         last: messages?.last_customer_at ? new Date(messages.last_customer_at) : null,
         ad: messages?.ad_referral_at ? new Date(messages.ad_referral_at) : null,
         // left-e: a website chat is open while its visit lasts, not for 24 hours (null: not a website chat).
@@ -86,7 +86,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
     return 'send_uncertain';
   }
   if (!state) return 'no_conversation';
-  // WhatsApp's 24-hour window (the WhatsApp sender does not check it); Instagram's sender checks again.
+  // WhatsApp's 24-hour window (the WhatsApp sender does not check it); the senders of Instagram and Messenger check again.
   if (!(state.webOpen ?? windowOpenUntil(state.channel, state.last, state.ad, new Date()))) return 'window_closed';
   if (state.uncertain) return 'send_uncertain';
   if (state.suspended) return 'workspace_suspended';

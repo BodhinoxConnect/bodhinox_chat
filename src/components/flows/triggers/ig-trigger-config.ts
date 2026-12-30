@@ -11,6 +11,7 @@ import {
   IG_TRIGGER_LIMITS,
   startsFromComment,
   type FlowTriggerType,
+  type IgCommentKeywordMode,
   type IgKeywordMode,
   type IgPostScope,
   type TriggerFrequency,
@@ -237,9 +238,26 @@ export function setTriggerAccount(config: Config, accountId: string | null, now:
   return next;
 }
 
-/** Public replies posted under the comment: at most 3, each within the comment cap; blanks are kept while typing. */
+/** Every way a comment trigger's words match, in the order the chips show. The last two need IG_COMMENT_MATCH_V2_ENABLED (v3.3-a). */
+const COMMENT_MODES: readonly IgCommentKeywordMode[] = ["exact", "contains", "word", "starts_with"];
+
+/** A comment trigger's stored mode. The v3.3-a ones are kept as they are: read as "contains", a save would answer more comments. */
+export const commentMode = (value: unknown): IgCommentKeywordMode => COMMENT_MODES.find((mode) => mode === value) ?? "contains";
+
+/** The modes offered: the two older ones, and with the switch on the new ones. A saved one stays in the list. */
+export const commentModes = (matchV2: boolean | null, saved: IgCommentKeywordMode): IgCommentKeywordMode[] =>
+  COMMENT_MODES.filter((mode) => mode === "exact" || mode === "contains" || matchV2 === true || mode === saved);
+
+/** Stores or removes a setting that is absent when it is not used (v3.3-a: one typing mistake, the second list). */
+export function setOptional(config: Config, key: "include_typos" | "include_keywords_2" | "skip_story_replies", value: true | string[] | null): Config {
+  const { [key]: _old, ...rest } = config;
+  void _old;
+  return value === null || (Array.isArray(value) && !value.length) ? rest : { ...rest, [key]: value };
+}
+
+/** Public replies posted under the comment, each within the comment cap; blanks are kept while typing. How many may be added is maxReplyVariants. */
 export function setPublicReplies(replies: readonly string[]): string[] {
-  return replies.slice(0, IG_TRIGGER_LIMITS.publicReplies).map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
+  return replies.map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
 }
 
 /**

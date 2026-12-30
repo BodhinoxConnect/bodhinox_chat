@@ -96,6 +96,8 @@ process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
 process.env.AI_TRANSCRIBE_PROVIDER = 'openai';
 process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
+// v3.4-b contact details from calls and the tag tick are off by default; e2e/ai-contact-suggestions.spec.ts needs them on. No worker runs here.
+process.env.AI_CONTACT_DETAILS_V2_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
@@ -153,6 +155,8 @@ process.env.MESSENGER_ENABLED = 'true';
 process.env.META_APP_ID = '100000000000002';
 process.env.MESSENGER_LOGIN_CONFIG_ID = '100000000000003';
 process.env.META_PAGE_WEBHOOK_VERIFY_TOKEN = 'e2e-only-page-verify';
+// v2.3-g flows and the AI on Messenger are off by default; e2e/messenger-flows.spec.ts needs them on. A workspace without a Messenger flow or agent is as before.
+process.env.MESSENGER_AUTOMATION_ENABLED = 'true';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';

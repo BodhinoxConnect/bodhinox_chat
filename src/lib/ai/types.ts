@@ -43,6 +43,8 @@ export interface AiConfig {
   instagramAutoReplyEnabled?: boolean
   /** v1.5-i: the website chat AI switch (absent or false = off; also needs WEBCHAT_AI_ENABLED and the widget's ai_replies). */
   webchatAutoReplyEnabled?: boolean
+  /** v2.3-g: the Messenger AI switch (absent or false = off; also needs MESSENGER_AUTOMATION_ENABLED and an agent chosen for the Page). */
+  messengerAutoReplyEnabled?: boolean
   autoReplyMaxPerConversation: number
   /** Where auto-reply hands a conversation off when the model bails: an
    *  agent's `auth.users.id`, or null to leave it unassigned (drop into

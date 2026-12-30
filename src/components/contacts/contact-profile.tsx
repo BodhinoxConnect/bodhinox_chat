@@ -793,7 +793,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
               </div>
             )}
             <div className="border-t border-separator px-4 pb-1.5 empty:hidden">
-              <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at, contact.sms_opted_out_at, contact.sms_opted_in_at].join(':')} contactId={contact.id} />
+              <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at, contact.messenger_opted_out_at, contact.messenger_opted_in_at, contact.sms_opted_out_at, contact.sms_opted_in_at].join(':')} contactId={contact.id} />
             </div>
             <div className="space-y-3 px-4 pb-3 empty:hidden">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />

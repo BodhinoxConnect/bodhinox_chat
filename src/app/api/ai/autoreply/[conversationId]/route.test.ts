@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ requireRole: vi.fn(), payload: null as Record<string, unknown> | null, filters: [] as unknown[], conversation: { id: 'conv-1' } as { id: string; channel?: string } | null }))
 vi.mock('@/lib/auth/account', () => ({ requireRole: h.requireRole, toErrorResponse: () => new Response(null, { status: 500 }) }))
@@ -37,6 +37,15 @@ it.each([{ paused: false }, { paused: true, assign_to_me: true }])('refuses a Me
   const res = await toggle(body)
   expect([res.status, (await res.json()).code]).toEqual([409, 'channel_not_supported'])
   expect(h.payload).toBeNull()
+})
+
+afterEach(() => vi.unstubAllEnvs())
+it('takes over and resumes a Messenger chat once the server runs automation there (v2.3-g)', async () => {
+  vi.stubEnv('MESSENGER_ENABLED', 'true')
+  vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true')
+  h.conversation = { id: 'conv-1', channel: 'messenger' }
+  expect((await toggle({ paused: true })).status).toBe(200)
+  expect(h.payload).toEqual({ ai_autoreply_disabled: true, bot_paused: true })
 })
 
 it('does not update an inaccessible conversation', async () => {

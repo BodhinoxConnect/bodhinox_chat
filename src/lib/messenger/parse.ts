@@ -26,7 +26,8 @@ export interface MessengerItem {
 }
 
 export type MessengerEvent =
-  | { kind: 'message' | 'echo'; psid: string; createdAt: Date; replyToMid: string | null; items: MessengerItem[] }
+  | { kind: 'message' | 'echo'; psid: string; createdAt: Date; replyToMid: string | null; items: MessengerItem[];
+      /** An echo: the app that sent it, never ours. Null: Meta did not say. */ appId?: string | null }
   | { kind: 'ignored' };
 export type StoredMessengerEvent = Exclude<MessengerEvent, { kind: 'ignored' }>;
 
@@ -115,7 +116,7 @@ export function parseMessengerEvent(pageId: string, raw: unknown, appId: string 
     if (!id || message.is_deleted === true || (echo ? sender : recipient) !== pageId) return IGNORED;
     if (echo && appId && metaId(message.app_id) === appId) return IGNORED;
     return { kind: echo ? 'echo' : 'message', psid: echo ? recipient : sender, createdAt,
-      replyToMid: mid(obj(message.reply_to)?.mid), items: itemsOf(message, id) };
+      replyToMid: mid(obj(message.reply_to)?.mid), items: itemsOf(message, id), ...(echo ? { appId: metaId(message.app_id) } : {}) };
   }
   const postback = obj(event.postback);
   if (!postback || recipient !== pageId) return IGNORED;

@@ -72,6 +72,13 @@ describe('the body the setup form sends', () => {
     });
   });
 
+  it('sends the follow choices only while the follow is asked, and an emptied number of tries too, so it is refused (v3.3-b)', () => {
+    const picked = { ...choices, followRemember: true, followMaxTries: 0 };
+    expect(wizardBody('comment_links', values, picked, false)).not.toHaveProperty('follow_max_tries');
+    expect(wizardBody('comment_links', values, { ...picked, askFollow: true }, false)).toMatchObject({ follow_remember: true, follow_max_tries: 0 });
+    expect(wizardBody('grow_followers', values, picked, false)).toMatchObject({ follow_remember: true, follow_max_tries: 0 });
+  });
+
   it('sends the follow-up and its wait only while its switch is on', () => {
     const off = wizardBody('comment_links', { ...values, follow_up_text: 'Still keen?' }, choices, false);
     expect(off).toMatchObject({ ask_follow_up: false });
@@ -123,6 +130,7 @@ describe('reading a guided setup flow back into the form', () => {
   it.each([
     ['no follow-up', base],
     ['a follow-up after 6 hours', { ...base, followUp: true, followUpHours: 6 }],
+    ['a follow gate that remembers and lets people pass (v3.3-b)', { ...base, askFollow: true, followRemember: true, followMaxTries: 2 }],
     ['a follow-up with every other step on', { ...base, askEmail: true, askFollow: true, followUp: true, followUpHours: 1,
       moreLinks: [{ label: 'Pricing', url: 'https://x.example/p' }] }],
   ])('gives back the answers it was built from: %s', (_name, choices) => {

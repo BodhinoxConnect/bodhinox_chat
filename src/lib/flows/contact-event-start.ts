@@ -30,12 +30,10 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { isValidTimeZone } from '@/lib/automations/time-of-day';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
 import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
-import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 
 /** The Rules-into-Flows switch (docs/release/feature-flags.md). Default off. */
 export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -197,14 +195,14 @@ export async function handleFlowContactEvent(accountId: string, payload: Record<
   const row = (Array.isArray(conversation.data) ? conversation.data[0] : conversation.data) as
     { id: string; channel?: string | null; whatsapp_config_id?: string | null } | null | undefined;
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
-  if (!row || !person || person.blocked_at || person.opted_out_at) return 0;
-  // Website chat starts no flows (v1.2-w2).
-  if (runsNoAutomation(row.channel)) return 0;
-  const channel: Channel = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  // v2.3-g: opted_out_at is not Messenger's STOP; startChannel asks for that one, the switch and the plan.
+  if (!row || !person || person.blocked_at || (person.opted_out_at && row.channel !== 'messenger')) return 0;
+  // Loaded on use: the engine imports the tag writer, which imports this module.
+  const { flowListensOnConversation, startChannel, startEventRun } = await import('./engine');
+  const channel = await startChannel(accountId, contactId, row.channel);
+  if (!channel) return 0;
   if (channel === 'instagram' && !(await instagramAutomationAllowed(accountId, contactId))) return 0;
 
-  // Loaded on use: the engine imports the tag writer, which imports this module.
-  const { flowListensOnConversation, startEventRun } = await import('./engine');
   const target = { channel, whatsappConfigId: row.whatsapp_config_id ?? null };
   const matches = (await liveFlows(accountId)).filter((flow) => flow.trigger_type === kind
     && flowListensOnConversation(flow, target) && contactEventMatches(kind, flow.trigger_config as Record<string, unknown>, subject));

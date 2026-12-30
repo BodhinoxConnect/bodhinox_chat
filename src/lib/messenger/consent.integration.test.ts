@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   applyConsentAllChannels, applyInstagramConsent, applyMessengerStop, channelConsent, instagramAutomationAllowed, messengerAutomationAllowed, setChannelConsent,
 } from '@/lib/contacts/channel-consent';
-import { listContactConsentEvents } from '@/lib/contacts/consent-events';
+import { listContactConsentEvents, withConsentSource, type ConsentSource } from '@/lib/contacts/consent-events';
 import { linkIdentity, unlinkIdentity } from '@/lib/contacts/identity-link';
 import { noteStop, recordMessengerConsent, recordStart, stopOvertaken } from '@/lib/contacts/consent-order';
 import { mergeContacts } from '@/lib/contacts/merge';
@@ -264,6 +264,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
     };
     const admin = () => ({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const });
     const link = (from: Awaited<ReturnType<typeof person>>, to: string) => linkIdentity(admin(), { contactId: from.contact, identityId: from.identity, targetContactId: to });
+    const undo = (from: Awaited<ReturnType<typeof person>>, on: string) => unlinkIdentity(admin(), { contactId: on, identityId: from.identity });
+    const startedBy = (contact: string, source: ConsentSource) => asWorker((tx) => withConsentSource(tx, source, () => tx.$executeRaw`UPDATE contacts SET messenger_opted_in_at=${ago(30)} WHERE id=${contact}::uuid`));
 
     it('linked, and undone after a STOP under the other contact; only Messenger, with the first source', async () => {
       const [from, to] = [await person(), await newContact()];
@@ -300,9 +302,71 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
       expect(await q('SELECT messenger_opted_out_at AS o FROM contacts WHERE id=$1', [stopped])).toEqual([{ o: new Date('2027-01-01T00:00:00Z') }]);
       const [again, started] = [await person(), await newContact()];
       await q('UPDATE contacts SET messenger_opted_out_at=$2 WHERE id=$1', [again.contact, ago(60)]);
-      await q('UPDATE contacts SET messenger_opted_in_at=$2 WHERE id=$1', [started, ago(30)]);
+      await startedBy(started, 'keyword');
       await link(again, started);
       expect(await out(started)).toEqual([false, false, false]);
+    });
+
+    it("a member's switch on the target is not a START: the STOP comes along and ends its Messenger flow runs", async () => {
+      const [from, to] = [await person(), await newContact()];
+      await q('UPDATE contacts SET messenger_opted_out_at=$2 WHERE id=$1', [from.contact, ago(60)]);
+      await startedBy(to, 'agent');
+      const flow = await one("INSERT INTO flows(account_id,user_id,name,trigger_type,channel_scope) VALUES($1,$2,'F','keyword','messenger')", [a.accountId, a.users.admin.userId]);
+      const run = await one("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status) VALUES($1,$2,$3,$4,$5,'active')",
+        [a.accountId, flow, a.users.admin.userId, to, await newChat(to, page2)]);
+      await link(from, to);
+      expect([await out(to), await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run])]).toEqual([[false, false, true], [{ status: 'cancelled', end_reason: 'contact_opted_out' }]]);
+    });
+
+    it('a wrong link that is undone opts out nobody else, whichever side had sent STOP; a STOP sent meanwhile stays with its sender', async () => {
+      const [from, to] = [await person(), await newContact()];
+      await say(from.contact, await write(from.chat, 'STOP'), 'opt_out');
+      await link(from, to);
+      await undo(from, to);
+      expect([(await out(from.contact))[2], (await out(to))[2]]).toEqual([true, false]);
+
+      for (const words of ['hello', 'STOP']) {
+        const [late, stopped] = [await person(), await newContact()];
+        await say(stopped, await write(await newChat(stopped, page2), 'STOP'), 'opt_out');
+        await link(late, stopped);
+        const message = await write(late.chat, words, ago(0));
+        if (words === 'STOP') {
+          await say(stopped, message, 'opt_out');
+          // Unsent since: the STOP still counts.
+          await q("UPDATE messages SET content_text='' WHERE id=$1", [message]);
+        }
+        await undo(late, stopped);
+        expect([(await out(late.contact))[2], (await out(stopped))[2]], words).toEqual([words === 'STOP', true]);
+      }
+    });
+
+    it('a START of one of them never lifts the STOP of the other once the link is undone', async () => {
+      const [from, to] = [await person(), await newContact()], chat = await newChat(to, page2);
+      await say(from.contact, await write(from.chat, 'STOP'), 'opt_out');
+      await link(from, to);
+      expect(await say(to, await write(chat, 'START', new Date()), 'opt_in')).toBe(true);
+      await undo(from, to);
+      expect([(await out(from.contact))[2], (await out(to))[2]]).toEqual([true, false]);
+
+      const [late, stopped] = [await person(), await newContact()], theirs = await newChat(stopped, page2);
+      await say(stopped, await write(theirs, 'STOP'), 'opt_out');
+      await link(late, stopped);
+      expect(await say(stopped, await write(late.chat, 'START', new Date()), 'opt_in')).toBe(true);
+      await undo(late, stopped);
+      expect([(await out(late.contact))[2], (await out(stopped))[2]]).toEqual([false, true]);
+    });
+
+    it('STOP on every channel: undoing the link gives all three back', async () => {
+      await everyChannel(true);
+      try {
+        const [late, stopped] = [await person(), await newContact()];
+        await say(stopped, await write(await newChat(stopped, page2), 'STOP'), 'opt_out');
+        await link(late, stopped);
+        expect(await say(stopped, await write(late.chat, 'START', new Date()), 'opt_in')).toBe(true);
+        expect(await out(stopped)).toEqual([false, false, false]);
+        await undo(late, stopped);
+        expect([await out(late.contact), await out(stopped)]).toEqual([[false, false, false], [true, true, true]]);
+      } finally { await everyChannel(false); }
     });
   });
 

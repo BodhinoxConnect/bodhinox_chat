@@ -17,6 +17,7 @@ import { JobHeldError } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { messengerEnabled } from './config';
+import { pauseForEcho } from './echo-pause';
 import { MESSENGER_PROFILE_FETCH_JOB } from './jobs';
 import { parseMessengerEvent, type StoredMessengerEvent } from './parse';
 import { MESSENGER_WEBHOOK_PROVIDER, messengerAppId, type MessengerReceipt } from './webhook';
@@ -168,7 +169,7 @@ async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<boo
     // holds the row and then writes the same mid, so the other order can deadlock.
     await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${chat.id}::uuid FOR NO KEY UPDATE`;
     const replyTo = await quoted(tx, accountId, chat.id, event.replyToMid);
-    let preview: string | null = null;
+    let preview: string | null = null, stored = false;
     for (const [index, item] of event.items.entries()) {
       const added = await tx.$executeRaw`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,
           message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
@@ -176,7 +177,10 @@ async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<boo
           ${index ? null : replyTo}::uuid,${item.interactiveReplyId},${JSON.stringify({ messenger: { ...item.extra, external_echo: true } })}::jsonb)
         ON CONFLICT(conversation_id,message_id) DO NOTHING`;
       if (added) preview ??= item.text || `[${item.contentType}]`;
+      if (added && !index) stored = true;
     }
+    // v2.3-g: our own app's echo is not here, unless we do not know our app id: then a named app proves nothing either.
+    if (stored) await pauseForEcho(tx, accountId, chat.id, { messageId: event.items[0].messageId, createdAt: event.createdAt, named: Boolean(event.appId && messengerAppId()) });
     if (preview) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview},last_message_at=now(),updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${chat.id}::uuid`;
     return true;

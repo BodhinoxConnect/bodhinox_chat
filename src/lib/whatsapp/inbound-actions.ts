@@ -17,7 +17,8 @@ import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
 import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
-import { noteStop, recordStart, stopOvertaken } from "@/lib/contacts/consent-order";
+import { noteStop, recordMessengerConsent, recordStart, stopOvertaken } from "@/lib/contacts/consent-order";
+import { messengerAutomationRefusal } from "@/lib/messenger/automation";
 import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -115,6 +116,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // fall back to the WhatsApp path (webhooks, automations) for a phone-less web contact. Ids-only log.
     // The same for a Messenger message (v2.3-f), which its job names.
     if(stored.missing&&(input.channel==="messenger"||input.metaMessageId.startsWith("wc_"))) {
+      // v2.3-g: a STOP counts all the same, as on Instagram.
+      if(input.channel==="messenger"&&inboundConsentKeyword(input,input.contentText??"")==="opt_out") await recordMessengerConsent(input,"opt_out");
       console.info(`[inbound-actions] ${input.channel??"webchat"}_conversation_missing`,{accountId:input.accountId,
         conversationId:input.conversationId,messageId:input.messageId});
       return;
@@ -433,21 +436,53 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
 }
 
 /**
- * Messenger inbound (v2.3-f): the conversation.created webhook, lifecycle, routing and alerts unless the contact is blocked, and
- * the message.received webhook, each webhook behind its own stage checkpoint and sent only to endpoints that opted into
- * 'messenger'. Nothing answers by itself: no flow, automation, AI, away message or stop word; STOP is just text here.
+ * Messenger inbound (v2.3-f, v2.3-g): a typed STOP or START first, then the conversation.created webhook, the flows, lifecycle, routing
+ * and alerts unless the contact is blocked, and the message.received webhook; each external step behind its own stage checkpoint, the
+ * webhooks sent only to endpoints that opted into 'messenger'. A STOP or START is recorded whatever the switch and the plan say, only
+ * records consent (built-in words, no confirmation) and is still routed, so a person sees it. No flow answers it, nor a blocked contact, one who
+ * sent STOP, or while MESSENGER_AUTOMATION_ENABLED is off or the plan has no Messenger: then a waiting run ends without a send.
+ * No automation rule, label or old-style step runs here.
  */
 async function processMessengerActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
   const about={conversation_id:input.conversationId,contact_id:input.contactId,channel:"messenger"};
   const options=webhookSourceOptions(null,{channel:"messenger"});
+  // Before every stage: an unclear one ends the job for good, and must not take a STOP or START with it.
+  const keyword=inboundConsentKeyword(input,input.contentText??"");
+  if(keyword) await recordMessengerConsent(input,keyword);
   if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",about,...options));
   const {data:contact,error}=await db.from("contacts").select("blocked_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
   if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
-    await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
-      messageId:input.messageId,text:input.contentText??""});
+    const refusal=await messengerAutomationRefusal(input.accountId,input.contactId);
+    if(refusal==="channel_off") await endMessengerRuns(db,input);
+    let aiDeferred=false;
+    if(!keyword&&!refusal) {
+      // Read before the stage claims its checkpoint: a failed read is then retried with nothing decided.
+      const message=await flowMessage(db,input,input.contentText??"");
+      const flow=await stage("flow",()=>dispatchInboundToFlows({
+        accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
+        message,isFirstInboundMessage:input.isFirstInboundMessage,isNewContact:input.wasContactCreated===true,
+      })) as Awaited<ReturnType<typeof dispatchInboundToFlows>>|null|undefined;
+      // The AI only when no flow took the message, or a menu handed it over ('ai_fallback'). A stage without a stored decision counts as
+      // taken: never a second responder on a replay. Typed words only: a tap belongs to a flow. The AI waits for the rest of a burst; its
+      // own job then answers once, and sends the away message when it did not.
+      const aiFallback=flow?.outcome==="ai_fallback";
+      if((aiFallback||flow?.consumed===false)&&!input.interactiveReplyId) {
+        const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+          configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
+        if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
+          ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
+        })))==="deferred";
+        else if(UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
+      }
+    }
+    const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+      messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
+    // Out of hours and nobody automatic answered: the away message, once per closed period. After the alert, which an unclear send must not hold back.
+    if(!keyword&&!refusal&&!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     ...about,messenger_message_id:input.metaMessageId,content_type:input.contentType,content_text:input.contentText,
@@ -694,6 +729,13 @@ async function endRunsOnOptOut(db:Db,input:Pick<MessageInput,"accountId"|"contac
   const {error}=await db.from("flow_runs").update({status:"cancelled",ended_at:new Date().toISOString(),end_reason:"contact_opted_out",wait_until:null})
     .eq("account_id",input.accountId).eq("contact_id",input.contactId).eq("status","active");
   if(error) throw new Error("Flow run opt-out update failed");
+}
+
+/** v2.3-g: ends this Messenger chat's waiting flow run while nothing may answer there, so it does not go on when that is allowed again. */
+async function endMessengerRuns(db:Db,input:Pick<MessageInput,"accountId"|"conversationId">): Promise<void> {
+  const {error}=await db.from("flow_runs").update({status:"cancelled",ended_at:new Date().toISOString(),end_reason:"channel_off",wait_until:null})
+    .eq("account_id",input.accountId).eq("conversation_id",input.conversationId).eq("status","active");
+  if(error) throw new Error("Flow run update failed");
 }
 
 /** A04 249: a message the customer edited into a stop word (inbox/message-edit.ts). What a STOP records, without its answer. Repeats safely. */

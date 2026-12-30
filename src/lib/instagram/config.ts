@@ -100,6 +100,16 @@ export type InstagramStatus =
     captionCodeEnabled?: true;
     /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
     sharedPostTriggerEnabled?: true;
+    /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
+    multiConnectEnabled?: true;
+    /** v3.3-a: the new comment keyword matching (whole word, starts with, one typing mistake, a second list, suggestions); absent while the switch is off. */
+    commentMatchV2Enabled?: true;
+    /** v3.3-a: public reply wordings in turn, up to 5, with the commenter's @username, and the account minimum; absent while the switch is off. */
+    publicReplyV2Enabled?: true;
+    /** v3.3-b: a default reply every N days and one that skips story replies; absent while the switch is off. */
+    defaultReplyV2Enabled?: true;
+    /** v3.3-b: "Ask to follow" remembers followers and lets people pass after N tries; absent while the switch is off. */
+    followGateV2Enabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -274,6 +284,53 @@ export function instagramProfilePhotosEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_PROFILE_PHOTOS_ENABLED?.trim() === 'true';
 }
 
+/**
+ * v3.3-c: after a Unified Login that shared several accounts, the admin ticks the ones to connect and connects them in one
+ * request. Off by default (web only, no worker part): the picker connects one account, as before, and a body with
+ * instagramUserIds is refused, until IG_MULTI_CONNECT_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igMultiConnectEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-a: comment keywords can match a whole word or the start of the comment, forgive one typing mistake and need a word
+ * from a second list; admins get keyword suggestions. Off by default (web and worker): a trigger that uses any of these
+ * starts nothing (never a wider match) and cannot be published, and the suggestions route answers 503, until
+ * IG_COMMENT_MATCH_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igCommentMatchV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_MATCH_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-a: an automation's public reply wordings (up to 5) take turns per Instagram account and may hold {{username}}; an
+ * admin may set the fewest wordings per account. Off by default (web and worker): one of up to 3 wordings is picked by the
+ * comment id, as before, a wording with {{username}} is skipped and the minimum is not checked, until
+ * IG_PUBLIC_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). One public reply per comment either way.
+ */
+export function igPublicReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLIC_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-b: a default reply can answer a person once every 1 to 90 days, and stay quiet when they reply to a story. Off by
+ * default (web and worker): a stored number of days acts as once per 24 hours and story replies are answered, as before,
+ * until IG_DEFAULT_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). The number of days also works on WhatsApp and Messenger.
+ */
+export function igDefaultReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_DEFAULT_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-b: "Ask to follow" can remember for 30 days that a person follows, and send the link anyway after 1 to 5 tries. Off by
+ * default (web and worker): Instagram is asked every time and nobody passes without following, as before, until
+ * IG_FOLLOW_GATE_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igFollowGateV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_FOLLOW_GATE_V2_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
@@ -398,6 +455,11 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
+    ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
+    ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),
+    ...(igPublicReplyV2Enabled(env) ? { publicReplyV2Enabled: true as const } : {}),
+    ...(igDefaultReplyV2Enabled(env) ? { defaultReplyV2Enabled: true as const } : {}),
+    ...(igFollowGateV2Enabled(env) ? { followGateV2Enabled: true as const } : {}),
   };
 }
 

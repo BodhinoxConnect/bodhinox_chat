@@ -263,13 +263,14 @@ export async function storedInstagramFacts(db: AdminClient, accountId: string, c
 
 /**
  * Whether a once-limited trigger may start this flow for the contact again:
- * `once_per_24h` allows one run per contact in any 24 hours. A failed lookup
- * says no, so a database hiccup never repeats a message.
+ * `once_per_24h` allows one run per contact in any 24 hours, or in `days` times
+ * 24 hours (a default reply's every_days, v3.3-b). A failed lookup says no, so a
+ * database hiccup never repeats a message.
  */
 export async function frequencyAllows(db: AdminClient, accountId: string, flowId: string, contactId: string,
-  frequency: TriggerFrequency | undefined): Promise<boolean> {
+  frequency: TriggerFrequency | undefined, days = 1): Promise<boolean> {
   if (frequency !== "once_per_24h") return true;
-  const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  const since = new Date(Date.now() - days * 24 * 3_600_000).toISOString();
   const { count, error } = await db.from("flow_runs").select("id", { count: "exact", head: true })
     .eq("account_id", accountId).eq("flow_id", flowId).eq("contact_id", contactId).gte("started_at", since);
   return !error && (count ?? 0) === 0;
@@ -283,6 +284,12 @@ export async function frequencyAllows(db: AdminClient, accountId: string, flowId
 export function flowEntryLimit(flow: EffectiveFlow): FlowEntryLimit | undefined {
   if (!flow.version_id || !flowEntryLimitEnabled()) return undefined;
   return resolveFallbackPolicy(flow.fallback_policy).entry_limit;
+}
+
+/** The limit that keeps to both: "once ever" before any number of hours, else the longer time. */
+export function stricterLimit(a: FlowEntryLimit | undefined, b: FlowEntryLimit | undefined): FlowEntryLimit | undefined {
+  if (a === undefined || b === undefined) return a ?? b;
+  return a === "once_ever" || b === "once_ever" ? "once_ever" : Math.max(a, b);
 }
 
 /** Whether the contact started this flow within `limit`. Test runs of a draft (no version) do not count; `exceptRunId` is the run being started. */
