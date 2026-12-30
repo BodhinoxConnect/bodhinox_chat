@@ -12,6 +12,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { customKeywords, endInstagramRunsTx, readConsentSettings } from './channel-consent';
 import { consentKeyword, type ConsentKeyword } from './consent';
 import { withConsentSource, type ConsentSource } from './consent-events';
+import { readWhatsAppConsentSettings } from './consent-settings';
 
 export type IdentityLinkErrorCode = 'identity_conflict' | 'identity_busy' | 'not_found' | 'forbidden' | 'invalid_request';
 
@@ -146,13 +147,21 @@ async function lastSource(tx: TenantTransaction, accountId: string, contactId: s
 /**
  * The last STOP or START the customer wrote in the contact's Instagram chats, or only in the one on `instagramAccountId`. A contact
  * can have several, and the consent on it does not say whose word it was; a STOP while it was opted out already leaves no other trace.
+ * `'any'`: in all its chats, for a workspace whose STOP and START count on every channel.
  */
-async function lastWord(tx: TenantTransaction, accountId: string, contactId: string, instagramAccountId?: string): Promise<{ word: ConsentKeyword; at: Date } | null> {
+async function lastWord(tx: TenantTransaction, accountId: string, contactId: string, instagramAccountId?: string | 'any'): Promise<{ word: ConsentKeyword; at: Date } | null> {
   const own = customKeywords(await readConsentSettings(tx, accountId));
+  const any = instagramAccountId === 'any';
+  const chats = any ? Prisma.empty : instagramAccountId
+    ? Prisma.sql`AND c.channel='instagram' AND c.instagram_account_id=${instagramAccountId}::uuid` : Prisma.sql`AND c.channel='instagram'`;
+  if (any) {
+    const whatsapp = await readWhatsAppConsentSettings(tx, accountId);
+    own.optOut = [...own.optOut, ...whatsapp.opt_out_keywords];
+    own.optIn = [...own.optIn, ...whatsapp.opt_in_keywords];
+  }
   const rows = await tx.$queryRaw<{ text: string; at: Date }[]>(Prisma.sql`
     SELECT m.content_text AS text, m.created_at AS at FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
-    WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND c.channel='instagram'
-      ${instagramAccountId ? Prisma.sql`AND c.instagram_account_id=${instagramAccountId}::uuid` : Prisma.empty}
+    WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid ${chats}
       AND m.sender_type='customer' AND m.content_type='text' AND m.interactive_reply_id IS NULL AND char_length(m.content_text) <= 200
     ORDER BY m.created_at DESC, m.arrival_sequence DESC`);
   for (const row of rows) {
@@ -186,7 +195,8 @@ async function optOutIsTheirs(tx: TenantTransaction, accountId: string, linkId: 
 
 /**
  * After an undone link: the opt-out this very link put on the contact (its history row is of the link's transaction) goes again.
- * It stays when anything says the contact is opted out itself: a WhatsApp opt-out, or a STOP as the last word in its own chats.
+ * It stays when anything says the contact is opted out itself: a WhatsApp opt-out, a STOP as the last word in its own chats, or
+ * another chat linked to it that came from a contact which is opted out, or is gone (merged).
  */
 async function liftCarriedOptOut(tx: TenantTransaction, accountId: string, linkId: string, contactId: string): Promise<void> {
   if ((await lastWord(tx, accountId, contactId))?.word === 'opt_out') return;
@@ -195,7 +205,41 @@ async function liftCarriedOptOut(tx: TenantTransaction, accountId: string, linkI
     WHERE t.account_id=${accountId}::uuid AND t.id=${contactId}::uuid AND l.account_id=t.account_id AND l.id=${linkId}::uuid
       AND t.opted_out_at IS NULL AND t.instagram_opted_out_at < l.created_at
       AND EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=t.account_id AND e.contact_id=t.id
-        AND e.channel='instagram' AND e.state='opted_out' AND e.created_at=l.created_at)`));
+        AND e.channel='instagram' AND e.state='opted_out' AND e.created_at=l.created_at)
+      AND NOT EXISTS (SELECT 1 FROM contact_channel_identities i
+        JOIN LATERAL (SELECT h.kind, h.from_contact_id FROM contact_identity_links h WHERE h.account_id=i.account_id AND h.identity_id=i.id
+          ORDER BY h.created_at DESC, h.id DESC LIMIT 1) h ON h.kind='link'
+        LEFT JOIN contacts f ON f.account_id=i.account_id AND f.id=h.from_contact_id
+        WHERE i.account_id=t.account_id AND i.contact_id=t.id AND (f.id IS NULL OR f.instagram_opted_out_at IS NOT NULL))`));
+}
+
+/**
+ * After an undone link: the opt-out the contact had when linked, lifted since only by a START of the person who leaves (`startedAt`),
+ * is theirs again. Not when a START in their own chats came after the link, or the last change is not a customer's word.
+ */
+async function restoreOptOut(tx: TenantTransaction, accountId: string, linkId: string, contactId: string, linkedAt: Date, startedAt: Date): Promise<void> {
+  if (startedAt <= linkedAt) return;
+  const { all_channels: all } = await readWhatsAppConsentSettings(tx, accountId);
+  const own = await lastWord(tx, accountId, contactId, all ? 'any' : undefined);
+  if (own?.word === 'opt_in' && own.at > linkedAt) return;
+  // The first change since the link opted in, so the contact was opted out until then.
+  const lifted = (channel: 'instagram' | 'whatsapp') => Prisma.sql`EXISTS (SELECT 1 FROM (
+      SELECT DISTINCT first_value(e.state || e.source) OVER (ORDER BY e.created_at, e.id) AS first,
+        first_value(e.state || e.source) OVER (ORDER BY e.created_at DESC, e.id DESC) AS last
+      FROM contact_consent_events e WHERE e.account_id=t.account_id AND e.contact_id=t.id AND e.channel=${channel} AND e.kind='marketing'
+        AND e.created_at >= l.created_at) h WHERE h.first='opted_inkeyword' AND h.last='opted_inkeyword')`;
+  const stoppedAt = (channel: 'instagram' | 'whatsapp') => Prisma.sql`COALESCE((SELECT max(e.created_at) FROM contact_consent_events e
+      WHERE e.account_id=t.account_id AND e.contact_id=t.id AND e.channel=${channel} AND e.kind='marketing' AND e.state='opted_out'
+        AND e.created_at < l.created_at), l.created_at)`;
+  const restored = await withConsentSource(tx, 'keyword', () => tx.$executeRaw(Prisma.sql`
+    UPDATE contacts t SET instagram_opted_out_at=${stoppedAt('instagram')}, updated_at=now() FROM contact_identity_links l
+    WHERE t.account_id=${accountId}::uuid AND t.id=${contactId}::uuid AND l.account_id=t.account_id AND l.id=${linkId}::uuid
+      AND t.instagram_opted_out_at IS NULL AND ${lifted('instagram')}`));
+  if (restored) await endInstagramRunsTx(tx, accountId, contactId);
+  if (all) await withConsentSource(tx, 'keyword', () => tx.$executeRaw(Prisma.sql`
+    UPDATE contacts t SET opted_out_at=${stoppedAt('whatsapp')}, opt_out_source='keyword', updated_at=now() FROM contact_identity_links l
+    WHERE t.account_id=${accountId}::uuid AND t.id=${contactId}::uuid AND l.account_id=t.account_id AND l.id=${linkId}::uuid
+      AND t.opted_out_at IS NULL AND ${lifted('whatsapp')}`));
 }
 
 /**
@@ -309,8 +353,8 @@ export async function unlinkIdentity(actor: IdentityLinkActor,
     const found = await lockContacts(tx, actor.accountId, [contactId]);
     if (!found.has(contactId)) throw new IdentityLinkError('not_found');
     const identity = await lockIdentity(tx, actor.accountId, input.identityId, contactId);
-    const [last] = await tx.$queryRaw<{ id: string; kind: string; from_contact_id: string; to_contact_id: string }[]>(Prisma.sql`
-      SELECT id::text AS id, kind, from_contact_id::text AS from_contact_id, to_contact_id::text AS to_contact_id FROM contact_identity_links
+    const [last] = await tx.$queryRaw<{ id: string; kind: string; from_contact_id: string; to_contact_id: string; created_at: Date }[]>(Prisma.sql`
+      SELECT id::text AS id, kind, from_contact_id::text AS from_contact_id, to_contact_id::text AS to_contact_id, created_at FROM contact_identity_links
       WHERE account_id=${actor.accountId}::uuid AND identity_id=${identity.id}::uuid ORDER BY created_at DESC, id DESC LIMIT 1`);
     // Only an identity a staff member linked here can be unlinked; a first-seen identity has nowhere to go back to.
     if (!last || last.kind !== 'link' || last.to_contact_id !== contactId) throw new IdentityLinkError('invalid_request');
@@ -330,6 +374,7 @@ export async function unlinkIdentity(actor: IdentityLinkActor,
     const theirs = word?.word !== 'opt_out' && await optOutIsTheirs(tx, actor.accountId, last.id, contactId, last.from_contact_id);
     await moveIdentity(tx, actor, identity, contactId, targetId, theirs);
     await liftCarriedOptOut(tx, actor.accountId, last.id, contactId);
+    if (word?.word === 'opt_in') await restoreOptOut(tx, actor.accountId, last.id, contactId, last.created_at, word.at);
     const linkId = await recordDecision(tx, actor, 'unlink', identity.id, contactId, targetId, note);
     return { linkId, contactId: targetId };
   });

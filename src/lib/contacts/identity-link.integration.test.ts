@@ -16,7 +16,7 @@ import { pickContactConversationId } from '@/lib/whatsapp/contact-conversation';
 import { sendStorefrontText } from '@/lib/commerce/storefront';
 import { sendPaymentLinkMessage } from '@/lib/payments/links';
 import { compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
-import { applyInstagramConsent, instagramAutomationAllowed } from './channel-consent';
+import { applyConsentAllChannels, applyInstagramConsent, instagramAutomationAllowed } from './channel-consent';
 import { linkIdentity, listContactIdentities, unlinkIdentity, type IdentityLinkActor } from './identity-link';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { resumePendingExecution } from '@/lib/automations/engine';
@@ -386,6 +386,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
         await say(theirs.conversation, 'STOP');
         await unlinkIdentity(asOwner, { contactId: theirs.contact, identityId: a.identity });
         expect(await instagramAutomationAllowed(accountA, theirs.contact)).toBe(false);
+      });
+
+      it('a START of the wrongly linked person does not lift the STOP of the contact they leave', async () => {
+        for (const own of [false, true]) {
+          const theirs = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Stopped before');
+          await applyInstagramConsent(accountA, theirs.contact, 'opted_out');
+          const b = await person();
+          await link(b, theirs.contact);
+          await say(b.conversation, 'START');
+          await applyInstagramConsent(accountA, theirs.contact, 'opted_in');
+          // Their own START counts, also when nothing was left to lift.
+          if (own) await say(theirs.conversation, 'START');
+          await unlinkIdentity(asOwner, { contactId: theirs.contact, identityId: b.identity });
+          expect(await instagramAutomationAllowed(accountA, theirs.contact)).toBe(own);
+          expect(await instagramAutomationAllowed(accountA, b.contact)).toBe(true);
+        }
+      });
+
+      it('the same for WhatsApp, where STOP and START count on every channel', async () => {
+        await owner.query('INSERT INTO consent_settings(account_id,all_channels) VALUES($1,true) ON CONFLICT(account_id) DO UPDATE SET all_channels=true', [accountA]);
+        try {
+          const [b, stopped] = [await person(), await other()];
+          await applyConsentAllChannels(accountA, stopped, 'opted_out', 'whatsapp');
+          await link(b, stopped);
+          await say(b.conversation, 'START');
+          await applyConsentAllChannels(accountA, stopped, 'opted_in', 'instagram');
+          await unlinkIdentity(asOwner, { contactId: stopped, identityId: b.identity });
+          const now = await out(stopped);
+          expect([now.at !== null, now.whatsapp !== null]).toEqual([true, true]);
+          expect(await out(b.contact)).toEqual({ at: null, whatsapp: null });
+        } finally {
+          await owner.query('DELETE FROM consent_settings WHERE account_id=$1', [accountA]);
+        }
+      });
+
+      it('the opt-out of the link stays while somebody else opted out is still linked to the contact', async () => {
+        const [a, to] = [await person(), await other()];
+        const second = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Switched off by a member');
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await consent(second.contact, T(60));
+        await link(a, to);
+        await link(second, to);
+        await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(false);
       });
 
       it('only the customer\'s own START on the target beats the STOP, not a member\'s switch', async () => {
