@@ -304,7 +304,7 @@ export async function openAiGoodsOrder(accountId: string, order: AiGoodsOrder, d
     await store.assertStoreOpenTx(tx, accountId, 'shop')
     await store.issueSessionTx(tx, accountId, {
       sessionId: order.sessionId, contactId: order.contactId, conversationId: order.conversationId, whatsappConfigId: order.whatsappConfigId,
-      purpose: 'shop', orderId: null, ttlHours: store.STOREFRONT_TTL.defaultHours, createdBy: null, keepOtherLinks: true,
+      purpose: 'shop', source: 'ai', orderId: null, ttlHours: store.STOREFRONT_TTL.defaultHours, createdBy: null, keepOtherLinks: true,
     })
     const session = await store.loadSession(tx, accountId, order.sessionId)
     if (!session) throw new StoreError('not_found')

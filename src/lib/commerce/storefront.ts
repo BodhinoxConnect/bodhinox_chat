@@ -23,6 +23,7 @@ import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { requirePermission } from '@/lib/auth/permissions';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
+import { clickDetailsEnabled } from '@/lib/broadcasts/click-places';
 import { checkInstagramText, loadInstagramTarget, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { botPausedSql } from '@/lib/inbox/spam/config';
@@ -44,6 +45,7 @@ import { loadBuyerPricingTx } from './price-rules-store';
 import { parseDiscountDetails, type DiscountDetailKind } from './auto-discounts';
 import { findCouponTx, normaliseCouponCode, toPricingCoupon, type CouponRow } from './coupons';
 import { queueAbandonedCartTx } from './cart-followups';
+import type { CheckoutLinkSource } from './checkout-links';
 import { loadDeliveryOptionsTx, pricingDelivery } from './delivery-options';
 import { digitalDownloadUrl, orderDigitalItemsTx } from './digital-delivery';
 import { minorFromDb } from './money';
@@ -128,6 +130,8 @@ export interface IssueInput {
   conversationId: string | null;
   whatsappConfigId: string | null;
   purpose: StorefrontPurpose;
+  /** Who made the link; stored only while CLICK_DETAILS_ENABLED is on (backlog 313 c). A replay keeps the first. */
+  source: CheckoutLinkSource;
   orderId: string | null;
   ttlHours: number;
   createdBy: string | null;
@@ -146,10 +150,11 @@ export async function issueSessionTx(tx: TenantTransaction, accountId: string, i
   const token = deriveStorefrontToken(input.sessionId, 1);
   const inserted = await tx.$queryRaw<{ id: string; expires_at: Date }[]>`
     INSERT INTO storefront_sessions(id,account_id,token_hash,token_epoch,contact_id,conversation_id,whatsapp_config_id,purpose,
-      expires_at,order_id,created_by)
+      expires_at,order_id,created_by,source)
     VALUES(${input.sessionId}::uuid,${accountId}::uuid,${storefrontTokenHash(token)},1,${input.contactId}::uuid,
       ${input.conversationId}::uuid,${input.whatsappConfigId}::uuid,${input.purpose},
-      now() + make_interval(hours => ${input.ttlHours}),${input.orderId}::uuid,${input.createdBy}::uuid)
+      now() + make_interval(hours => ${input.ttlHours}),${input.orderId}::uuid,${input.createdBy}::uuid,
+      ${clickDetailsEnabled() ? input.source : null})
     ON CONFLICT (id) DO NOTHING RETURNING id::text AS id, expires_at`;
   if (!inserted[0]) {
     const existing = await loadSession(tx, accountId, input.sessionId);
@@ -243,7 +248,7 @@ export async function sendStaffStorefrontLink(ctx: TenantContext & { userId: str
     if (input.purpose === 'status' && !orderId) throw new StoreError('no_order');
     const issued = await issueSessionTx(tx, ctx.accountId, {
       sessionId, contactId: conversation.contact_id, conversationId: input.conversationId,
-      whatsappConfigId: conversation.whatsapp_config_id, purpose: input.purpose, orderId, ttlHours: input.ttlHours, createdBy: ctx.userId,
+      whatsappConfigId: conversation.whatsapp_config_id, purpose: input.purpose, source: 'team', orderId, ttlHours: input.ttlHours, createdBy: ctx.userId,
     });
     if (issued.created)
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
