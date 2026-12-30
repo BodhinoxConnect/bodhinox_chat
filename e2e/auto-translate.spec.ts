@@ -117,7 +117,8 @@ test('while the switch is off the chat asks once and shows only the original, an
   await page.route('**/api/ai/translations?**', (route) => { asked += 1; return route.fulfill({ status: 404, json: { error: 'not_found' } }); });
   await page.route('**/api/ai/settings', async (route) => {
     const response = await route.fetch();
-    const { auto_translate: _gone, ...json } = await response.json() as Record<string, unknown>;
+    const json = await response.json() as Record<string, unknown>;
+    delete json.auto_translate;
     return route.fulfill({ response, json });
   });
   await login(page, fixtures().users.admin);
