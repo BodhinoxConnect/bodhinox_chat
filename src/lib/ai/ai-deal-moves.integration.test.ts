@@ -71,8 +71,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
   const connect = (over: { ticked?: string[]; status?: string } = {}) => one(`INSERT INTO crm_connections(account_id,provider,credentials_enc,token_expires_at,external_account_id,external_label,display_fields,push_new_contacts,ai_read_fields,status)
       VALUES($1,'hubspot',$2,now() + interval '1 hour','4242','Shop portal',$3,false,$4,$5)`,
   [t.a.accountId, encrypt('{}'), JSON.stringify(FIELDS), JSON.stringify(over.ticked ?? ['plan']), over.status ?? 'active'])
-  const link = (connectionId: string, contactId: string, extra: Record<string, string>, age = '3 hours') => one(`INSERT INTO crm_record_links(account_id,connection_id,contact_id,external_object,external_id,origin,cached_fields,fields_synced_at)
-      VALUES($1,$2,$3,'contact',$4,'found',$5,now()-$6::interval)`, [t.a.accountId, connectionId, contactId, String(Math.random()).slice(2, 9), JSON.stringify({ v: 1, core: {}, extra, error: null, tried_at: null }), age])
+  const link = async (connectionId: string, contactId: string, extra: Record<string, string>, age = '3 hours') => one(`INSERT INTO crm_record_links(account_id,connection_id,contact_id,external_object,external_id,origin,cached_fields,fields_synced_at)
+      VALUES($1,$2,$3,'contact',$4,'found',$5,now()-$6::interval)`, [t.a.accountId, connectionId, contactId, String(Math.random()).slice(2, 9), JSON.stringify({ v: 1, core: {}, extra, error: null, tried_at: null, phone: (await sql<{ d: string }>('SELECT phone_normalized AS d FROM contacts WHERE id=$1', [contactId]))[0].d }), age])
   const refreshes = () => sql<{ dedupe_key: string }>("SELECT dedupe_key FROM jobs WHERE tenant_id=$1 AND type='crm.sync'", [t.a.accountId])
 
   beforeAll(async () => {
@@ -265,6 +265,41 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect((await stageOf(d)).stage_id).toBe(p.stages[0])
     })
 
+    it('different messages at once: still three', async () => {
+      const p = await pipeline(['A', 'B'])
+      await allow(p, [[0, 1], [1, 0]])
+      const c = await chat()
+      const d = await deal(p, c.contactId)
+      const [there] = (await loadDealMoves(t.a.accountId, c.contactId))!.offers
+      const offers = [there, { ...there, fromStageId: there.toStageId, toStageId: there.fromStageId }]
+      const jobs = []
+      for (let i = 0; i < 8; i++) jobs.push(await inbound(c))
+      // Each message in turn could be the one that fits the stage: every one tries both steps.
+      const results = (await Promise.all(jobs.map(async (job) => {
+        const first = await applyDealMove({ accountId: t.a.accountId, ...job, offer: offers[0] })
+        return first === 'moved' ? first : applyDealMove({ accountId: t.a.accountId, ...job, offer: offers[1] })
+      })))
+      const moved = results.filter((r) => r === 'moved').length
+      expect(moved).toBeGreaterThan(1)
+      expect(moved).toBeLessThanOrEqual(3)
+      expect(await activity(c.contactId)).toHaveLength(moved)
+      expect((await stageOf(d)).stage_id).toBe(p.stages[moved % 2])
+    })
+
+    it('the timeline row and the move are one: without the row the deal stays', async () => {
+      const p = await pipeline(['New', 'Qualified'])
+      await allow(p, [[0, 1]])
+      const c = await chat()
+      const d = await deal(p, c.contactId)
+      const job = await inbound(c)
+      const [offer] = (await loadDealMoves(t.a.accountId, c.contactId))!.offers
+      await sql(`ALTER TABLE contact_activity ADD CONSTRAINT v34d_refuse CHECK (contact_id <> '${c.contactId}') NOT VALID`)
+      try { await expect(applyDealMove({ accountId: t.a.accountId, ...job, offer })).rejects.toThrow() }
+      finally { await sql('ALTER TABLE contact_activity DROP CONSTRAINT v34d_refuse') }
+      expect((await stageOf(d)).stage_id).toBe(p.stages[0])
+      expect(await sql("SELECT 1 FROM domain_events WHERE account_id=$1 AND type='deal.stage_changed' AND data::text LIKE $2", [t.a.accountId, `%${d}%`])).toHaveLength(0)
+    })
+
     it('two open deals with a step: none is offered; with one of them only, that one is moved', async () => {
       const p = await pipeline(['New', 'Qualified']), other = await pipeline(['Start', 'End'])
       await allow(p, [[0, 1]])
@@ -332,9 +367,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
   })
 
   describe('what the AI reads', () => {
-    it.each(['whatsapp', 'instagram'] as const)('%s: the ticked field with its age and the stage; no other field, no deal value, and one refresh per 15 minutes', async (channel) => {
+    it('the ticked field with its age and the stage; no other field, no deal value, and one refresh per 15 minutes', async () => {
       const p = await pipeline(['Hot list'])
-      const c = await chat(channel)
+      const c = await chat()
       await deal(p, c.contactId)
       await link(await connect(), c.contactId, { plan: 'Gold, call +91 98765 43210 or a.b@shop.example', notes: 'owes money' })
       await say(c)
@@ -347,6 +382,46 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       await queueRecordRefresh({ ...t.a.users.agent.context, userId: t.a.users.agent.userId, sessionId: '' } as Parameters<typeof queueRecordRefresh>[0], c.contactId, 'hubspot', true)
       expect(await refreshes()).toHaveLength(1)
       expect(sends).toHaveLength(2)
+    })
+
+    it('nothing of the record for a customer whose number is not proven: Instagram, a username, a changed number, a link by email', async () => {
+      const p = await pipeline(['Hot list'])
+      const connection = await connect()
+      const ask = async (c: Chat) => { prompts = []; await say(c); expect(prompts).toHaveLength(1); return prompts[0].includes('Gold') }
+      const insta = await chat('instagram')
+      await deal(p, insta.contactId)
+      await link(connection, insta.contactId, { plan: 'Gold' })
+      expect(await ask(insta)).toBe(false)
+      // The stage is not told, so the AI still knows it there.
+      expect(prompts[0]).toContain('Stage: Hot list')
+      expect(await refreshes()).toHaveLength(0)
+      const c = await chat()
+      const id = await link(connection, c.contactId, { plan: 'Gold', notes: 'x' }, '1 minute')
+      expect(await ask(c)).toBe(true)
+      await sql("UPDATE contacts SET wa_username='asha' WHERE id=$1", [c.contactId])
+      expect(await ask(c)).toBe(false)
+      await sql("UPDATE contacts SET wa_username=NULL, phone=phone || '1' WHERE id=$1", [c.contactId])
+      expect(await ask(c)).toBe(false)
+      await sql("UPDATE crm_record_links SET cached_fields=cached_fields || '{\"phone\":null}' WHERE id=$1", [id])
+      expect(await ask(c)).toBe(false)
+      expect(await refreshes()).toHaveLength(0)
+      // A copy from before the question was asked: asked once, for the next message.
+      await sql("UPDATE crm_record_links SET cached_fields=cached_fields - 'phone' WHERE id=$1", [id])
+      expect([await ask(c), await ask(c)]).toEqual([false, false])
+      expect(await refreshes()).toHaveLength(1)
+    })
+
+    it('an answer that tells the stage is withheld, a person takes over, and no step is taken', async () => {
+      const p = await pipeline(['Hot list', 'Offer sent'])
+      await allow(p, [[0, 1]])
+      const c = await chat()
+      const d = await deal(p, c.contactId)
+      answer = `You are in the "Hot list" stage. ${block('D1')}`
+      await say(c, 'Which stage is my deal in?')
+      expect(sends).toHaveLength(0)
+      expect((await stageOf(d)).stage_id).toBe(p.stages[0])
+      expect(await sql('SELECT ai_autoreply_disabled AS off FROM conversations WHERE id=$1', [c.conversationId])).toEqual([{ off: true }])
+      expect(await sql('SELECT outcome, reason FROM ai_reply_events WHERE conversation_id=$1', [c.conversationId])).toEqual([{ outcome: 'handed_off', reason: 'guard_blocked' }])
     })
 
     it('older than 24 hours, a paused connection, the CRM switched off, no tick, another contact or an erased one: nothing', async () => {

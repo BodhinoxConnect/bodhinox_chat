@@ -700,7 +700,7 @@ export async function dispatchInboundToAiReply(
     // v3.4-d: ticked fields of the outside CRM with the deal's stage, and the deal steps this reply may take. Loaded only while their switch
     // is on, best-effort, and never for a website visitor. A step needs the inbound's id: it is taken once per customer message.
     const crmRecords = !webchat && aiCrmReadEnabled()
-      ? await (await import('./crm-reply-context')).loadCrmForReply(accountId, contactId) : null
+      ? await (await import('./crm-reply-context')).loadCrmForReply(accountId, contactId, conversationId) : null
     const dealSteps = !webchat && inboundMessageId && aiDealStagesEnabled()
       ? await (await import('./deal-moves')).loadDealMoves(accountId, contactId) : null
 
@@ -726,7 +726,7 @@ export async function dispatchInboundToAiReply(
       channel,
       ...(rich ? { richReplies: richPromptSection(rich) } : {}),
       ...(dealSteps ? { dealSteps: dealSteps.rule } : {}),
-      ...(crmRecords ? { crmRecords } : {}),
+      ...(crmRecords ? { crmRecords: crmRecords.section } : {}),
     })
 
     // Personal data in customer messages is masked before it leaves for the provider.
@@ -803,6 +803,14 @@ export async function dispatchInboundToAiReply(
       }
       text = guarded.text
       event.guardFlags = guarded.flags
+      // v3.4-d: the stage of the deal is for the AI only. An answer that tells it is withheld, like the ones above.
+      const stages = [...(crmRecords?.stage ? [crmRecords.stage] : []), ...(dealSteps?.stages ?? [])]
+      if (stages.length && (await import('./crm-reply-context')).tellsStage(`${text}\n${action ? JSON.stringify(action) : ''}`, stages)) {
+        logAiEvent({ feature: 'auto_reply', reason: 'deal_stage_told', accountId })
+        await handOff('guard_blocked')
+        await record('handed_off', 'guard_blocked')
+        return
+      }
       if (!text.trim()) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
       if (rich && action) {
         plan = await planReply({ accountId, role: 'owner' }, {
