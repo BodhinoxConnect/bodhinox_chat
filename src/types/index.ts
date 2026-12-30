@@ -147,6 +147,9 @@ export interface Tag {
   color: string;
   /** Optional grouping label (Settings → Fields & tags). */
   category?: string | null;
+  /** v3.4-b: the AI may take it off a contact, and when. Written together; refused while AI_CONTACT_DETAILS_V2_ENABLED is off. */
+  ai_may_remove?: boolean;
+  ai_remove_when?: string | null;
   created_at: string;
 }
 

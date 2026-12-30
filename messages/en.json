@@ -2773,7 +2773,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "AI filled in {field}",
+        "aiUsed": "AI suggestion used for {field}",
+        "aiTagRemoved": "AI removed the tag \"{name}\"",
+        "aiTagRemovedDeleted": "AI removed a tag"
       },
       "segmentsTab": {
         "hint": "Segments update on their own as contacts change.",
@@ -3043,6 +3047,27 @@
       "aboutDays": "{days, plural, =0 {Less than a day} one {About # day} other {About # days}}",
       "topCategories": "Top categories",
       "capped": "Figures cover the newest {count, number} paid orders."
+    },
+    "aiSuggestions": {
+      "title": "Suggested by AI from a call",
+      "now": "Now",
+      "empty": "Empty",
+      "heard": "Heard",
+      "from": "Heard in a call on {date}",
+      "use": "Use",
+      "useLabel": "Use the suggestion for {field}",
+      "dismiss": "Dismiss",
+      "dismissLabel": "Dismiss the suggestion for {field}",
+      "waiting": "{count, plural, one {# suggestion by AI from a call} other {# suggestions by AI from a call}}",
+      "used": "Saved to the contact.",
+      "dismissed": "Suggestion dismissed.",
+      "errors": {
+        "changed": "This detail was changed in the meantime. Check the value it has now.",
+        "decided": "A teammate already decided on this suggestion.",
+        "notWritable": "This field does not accept this value any more. You can dismiss the suggestion.",
+        "gone": "This suggestion is no longer available.",
+        "failed": "Could not save. Try again."
+      }
     }
   },
   "Pipelines": {
@@ -6566,7 +6591,12 @@
       "failedToUpdateTag": "Could not update the tag",
       "tagNameLabel": "Tag name",
       "noTagsTitle": "No tags yet",
-      "actionsFor": "Actions for {name}"
+      "actionsFor": "Actions for {name}",
+      "aiMayRemove": "AI may remove this tag",
+      "aiMayRemoveHelp": "The AI removes it when a customer’s message clearly gives the reason below. It can be wrong. Removing a tag can start automations.",
+      "aiWhen": "When should the AI remove it?",
+      "aiWhenPlaceholder": "e.g. The customer says they no longer want this",
+      "aiWhenRequired": "Say when the AI should remove this tag."
     },
     "templates": {
       "title": "Message templates",
@@ -29913,6 +29943,10 @@
         "insights": {
           "name": "Business insights",
           "desc": "Writes a short summary of your analytics numbers when someone asks."
+        },
+        "callDetails": {
+          "name": "Read contact details from call transcripts",
+          "desc": "When a recorded call has been written out, the AI looks for the details you choose. It fills empty fields. For a field that already has a value, your team gets a suggestion to use or dismiss."
         }
       }
     },
@@ -29985,7 +30019,8 @@
         "translate": "Translation",
         "rewrite": "Polish my message",
         "transcribe": "Voice notes as text",
-        "other": "Tests and other"
+        "other": "Tests and other",
+        "call_details": "Contact details from calls"
       }
     },
     "quality": {
@@ -30297,6 +30332,15 @@
       "thanksAgent": "Thank you. An admin can now add it to what I know.",
       "next": "Next",
       "count": "{n} of {total}"
+    },
+    "callDetails": {
+      "needs": "Call recording and “Write out recorded calls” must be on, in Settings > WhatsApp. Uses one AI action per call. The AI does not know who is speaking and can be wrong.",
+      "fields": "Details to look for",
+      "count": "{n} of {max} chosen",
+      "none": "Nothing chosen, so calls are not read.",
+      "loadFailed": "Could not load your custom fields.",
+      "save": "Save",
+      "saved": "Details to look for saved"
     }
   },
   "SettingsRedesign": {

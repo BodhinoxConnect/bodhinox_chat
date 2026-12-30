@@ -139,7 +139,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.lists.new-list": { crumbs: ["Lists", "New list"], files: ["src/components/contacts/new-list-dialog.tsx", "src/components/contacts/lists-tab.tsx"] },
   "contacts.segments": { crumbs: ["Segments"], files: ["src/components/contacts/segments-tab.tsx", "src/app/(dashboard)/contacts/segments/page.tsx"] },
   "contacts.segments.builder": { crumbs: ["Segments", "Segment builder"], files: ["src/components/contacts/segment-builder-dialog.tsx", "src/components/contacts/filter-segment.ts", "src/components/contacts/segments-tab.tsx"] },
-  "contacts.tags": { crumbs: ["Tags"], files: ["src/app/(dashboard)/contacts/tags/page.tsx", "src/components/settings/tag-manager.tsx"] },
+  "contacts.tags": { crumbs: ["Tags"], files: ["src/components/contacts/tags-page.tsx", "src/components/settings/tag-manager.tsx"] },
   "contacts.fields": { crumbs: ["Custom fields"], files: ["src/app/(dashboard)/contacts/fields/page.tsx", "src/components/contacts/custom-fields-tab.tsx"] },
   "contacts.fields.table": { crumbs: ["Custom fields", "Fields table"], files: ["src/components/contacts/custom-fields-tab.tsx", "src/app/(dashboard)/contacts/fields/page.tsx"] },
   "contacts.fields.editor": { crumbs: ["Custom fields", "Field editor"], files: ["src/components/contacts/custom-fields-tab.tsx"] },
