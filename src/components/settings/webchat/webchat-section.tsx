@@ -25,7 +25,7 @@ import { parseAllowedDomain, WIDGET_NAME_MAX } from '@/lib/webchat/config';
 import type { WebWidgetDetail, WebWidgetSummary } from '@/lib/webchat/widgets';
 import { SettingsPanelHead } from '../settings-panel-head';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
-import { WebchatFlowsCard } from './flows-card';
+import { ChannelFlowsCard } from '../flows-card';
 import { createBody, createWidgetRequest, loadWidgetRequest } from './webchat-actions';
 import { WidgetTabs } from './widget-tabs';
 
@@ -178,7 +178,7 @@ export function WebchatAdmin({ available, initial = null, flows = false }: { ava
             chevron />
         ))}
       </SettingsGroup>
-      {flows && <WebchatFlowsCard canCreate={available} />}
+      {flows && <ChannelFlowsCard channel="webchat" canCreate={available} />}
       </div>
     </div>
   );

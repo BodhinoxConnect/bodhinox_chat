@@ -1,7 +1,7 @@
 // GET /api/ai/agents/:id/accounts — where this agent answers (any member): the same view as
 //   GET /api/ai/channels; the editor reads this agent's rows from it. 200 { view }; 404 unknown agent.
 // PUT /api/ai/agents/:id/accounts — { channel, account_id, on } (admin, rate limited, audited
-//   'ai.agent_accounts_updated'): this agent answers on that number or Instagram account, or not.
+//   'ai.agent_accounts_updated'): this agent answers on that number, Instagram account or (channel 'messenger', v2.3-g) Facebook Page, or not.
 //   200 { view }; 400; 404 another workspace's agent or account; 409 not set up or disconnected.
 // Session and CSRF for mutations are enforced by the proxy.
 

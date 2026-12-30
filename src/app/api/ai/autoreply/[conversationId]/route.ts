@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { messengerAutomationEnabled } from '@/lib/messenger/config'
 import { WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 
 const t = getT('Api')
@@ -66,8 +67,8 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
     }
 
-    // Messenger (v2.3-f): no AI answers there, so there is nothing to hand back to and the assignee stays.
-    if ((conv as { channel?: string | null }).channel === 'messenger') {
+    // Messenger while nothing answers there by itself (v2.3-g): there is nothing to hand back to and the assignee stays.
+    if ((conv as { channel?: string | null }).channel === 'messenger' && !messengerAutomationEnabled()) {
       return NextResponse.json({ error: WEBCHAT_UNSUPPORTED, code: WEBCHAT_UNSUPPORTED }, { status: 409 })
     }
 

@@ -17,7 +17,7 @@ import styles from './agent-card.module.css';
 
 /** The light in its window. */
 const LIGHT: Record<AgentRole, string> = { sales: '#FF9A2E', support: '#45AEFF', bookings: '#A98CFF', orders: '#35D8A4', general: '#FFC65C' };
-const DOT = { whatsapp: 'bg-emerald-500', instagram: 'bg-pink-500' } as const;
+const DOT = { whatsapp: 'bg-emerald-500', instagram: 'bg-pink-500', messenger: 'bg-blue-500' } as const;
 const NUMBER = 'block text-[28px] leading-none font-semibold tracking-tight text-foreground tabular-nums mb-1';
 const CHIP = 'inline-flex min-w-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-foreground/80';
 
@@ -86,10 +86,11 @@ export function AgentCard({ agent, order, view, mood, testing, hours, switchDisa
       )}
 
       <div className="mt-4 mb-4 flex flex-wrap gap-1.5">
-        {BINDING_CHANNELS.map((c) => {
+        {[...BINDING_CHANNELS, 'messenger' as const].map((c) => {
           // Counts once the numbers and accounts are known; a channel with none on is left out.
           const count = view ? agentCounts(view, agent.id)[c] : null;
-          if (count ? count.on === 0 : !agent.channels.includes(c)) return null;
+          // Messenger only with its count: an agent keeps the channel while Messenger is off.
+          if (count ? count.on === 0 : c === 'messenger' || !agent.channels.includes(c)) return null;
           return (
             <span key={c} className={CHIP} data-testid={`agent-count-${c}`}>
               <span aria-hidden className={cn('size-1.5 rounded-full', DOT[c])} />

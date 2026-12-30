@@ -489,7 +489,7 @@ function WizardFields({
           <ChoiceRow name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
             onChoose={() => onChoices({ words: 'any' })} />
         </ChoiceList>
-        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp')} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
+        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp', { max: maxReplies })} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
           <div className="space-y-2" data-field="public_reply">
             {replies.map((reply, i) => (
               <div key={i} className="flex items-center gap-2">

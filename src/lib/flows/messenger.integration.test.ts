@@ -120,10 +120,11 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     expect(await q("SELECT content_type, media_url FROM messages WHERE conversation_id=$1 AND sender_type='bot' ORDER BY arrival_sequence", [c.chat]))
       .toEqual([{ content_type: 'image', media_url: url }, { content_type: 'text', media_url: null }]);
     const before = (await intents(a.accountId)).length;
-    for (const bad of [await file('image/png', 25 * 1024 * 1024 + 1), await file('image/webp', 1000), 'https://elsewhere.example.test/a.png']) {
+    for (const bad of [await file('image/png', 25 * 1024 * 1024 + 1), await file('image/webp', 1000)]) {
       await flow(bad);
       expect((await runs(c.chat))[0].status).toBe('failed');
     }
+    await expect(flow('https://elsewhere.example.test/a.png')).rejects.toThrow();
     // Only the holding message of a failed run went out.
     expect(sent.slice(2).every((m) => typeof m.text === 'string' && m.text !== 'Look')).toBe(true);
     expect((await intents(a.accountId)).length - before).toBe(sent.length - 2);
@@ -178,6 +179,23 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     expect(await inJob(a.accountId, () => startFlowById({ accountId: a.accountId, userId: a.users.owner.userId, contactId: c.contact, conversationId: c.chat, flowId: flow, entryLimit: false,
       message: { kind: 'text', text: '', meta_message_id: randomUUID() } }))).toEqual({ outcome: 'unavailable' });
     expect([await runs(c.chat), sent.length]).toEqual([[], count]);
+  });
+
+  it('a run that failed is not replayed after the person was linked to another contact and sent STOP there', async () => {
+    await liveFlow(a, hi, { one: say('One', 'end'), end });
+    meta.answer = () => new Response(JSON.stringify({ error: { code: 100 } }), { status: 400 });
+    await customerSays(a, c, 'hi');
+    const [run] = await runs(c.chat);
+    expect(run.status).toBe('failed');
+    const other = await newCustomer(a, page);
+    await q('DELETE FROM conversations WHERE id=$1', [other.chat]);
+    await q('UPDATE conversations SET contact_id=$2, bot_paused=false WHERE id=$1', [c.chat, other.contact]);
+    await q('UPDATE contacts SET messenger_opted_out_at=now() WHERE id=$1', [other.contact]);
+    await q("UPDATE flow_runs SET status='active', ended_at=NULL, end_reason=NULL, transition_seq=transition_seq+1 WHERE id=$1", [run.id]);
+    const count = sent.length;
+    expect(await inJob(a.accountId, () => replayRun({ accountId: a.accountId, runId: run.id, nodeKey: 'one' }))).toBe('replayed');
+    expect(await runs(c.chat)).toMatchObject([{ status: 'cancelled', end_reason: 'contact_opted_out' }]);
+    expect(sent).toHaveLength(count);
   });
 
   it('a step to a flow of another channel ends the run as failed', async () => {

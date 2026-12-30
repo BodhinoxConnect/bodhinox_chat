@@ -170,13 +170,14 @@ function SkipKnownField({ node, onUpdateConfig }: { node: BuilderNode; onUpdateC
 // Questions: collect_input (Ask question), ask_media, ask_location, ask_address
 // ============================================================
 
-export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false, messenger = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   t: T;
-  /** Instagram flows (Stage 5): "Save answer to" and actions on a valid answer. */
+  /** Instagram flows (Stage 5) and Messenger flows: "Save answer to" and actions on a valid answer. */
   instagram?: boolean;
+  messenger?: boolean;
 }) {
   const cfg = node.config as Record<string, unknown>;
   const key = node.node_key;
@@ -246,7 +247,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           )}
         </div>
       )}
-      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} />}
+      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} messenger={messenger} />}
       {node.node_type === "ask_media" && (
         <fieldset>
           <legend className={label}>{t("acceptedMedia")}</legend>
@@ -267,11 +268,11 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "ask_location" && <p className="text-xs text-muted-foreground">{t("locationHelp", { name: varName })}</p>}
       {node.node_type === "ask_address" && <p className="text-xs text-muted-foreground">{t("addressHelp", { name: varName })}</p>}
       <VarKeyField id={`var-${key}`} value={typeof cfg.var_key === "string" ? cfg.var_key : ""} onChange={(var_key) => onUpdateConfig({ var_key })} t={t} />
-      {node.node_type === "collect_input" && (instagram || showKnown || saveTo) && (
+      {node.node_type === "collect_input" && (instagram || messenger || showKnown || saveTo) && (
         <SaveToField id={`save-to-${key}`} value={saveTo} onChange={(save_to) => onUpdateConfig({ save_to })} />
       )}
       {showKnown && <SkipKnownField node={node} onUpdateConfig={onUpdateConfig} />}
-      {instagram && node.node_type === "collect_input" && (
+      {(instagram || messenger) && node.node_type === "collect_input" && (
         <div className="space-y-2">
           <p className="text-xs font-medium text-foreground">{tActions("onSuccess")}</p>
           <ActionsEditor idBase={`on-success-${key}`} actions={readActions(cfg.on_success_actions)} allNodes={allNodes} currentKey={key}

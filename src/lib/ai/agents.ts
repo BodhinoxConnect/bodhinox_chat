@@ -34,6 +34,7 @@ import { aiFallbackMessageEnabled } from './fallback-flag'
 import { voiceRepliesEnabled } from './voice-flag'
 import { aiOrderTakingEnabled, aiRichRepliesEnabled, aiSellingEnabled } from './rich-replies-flag'
 import { withoutFallbackKeys } from './handoff-options'
+import { messengerAutomationEnabled } from '@/lib/messenger/config'
 import { webchatAiEnabled } from '@/lib/webchat/config'
 import { pageAgentIdTx } from '@/lib/webchat/agent-rules-store'
 import {
@@ -43,12 +44,12 @@ import {
 
 export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
-export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat'] as const
+export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat', 'messenger'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
 
-/** v1.5-i: the channels an agent may be given now: website chat only while WEBCHAT_AI_ENABLED is on. */
+/** The channels an agent may be given now: website chat only while WEBCHAT_AI_ENABLED is on (v1.5-i), Messenger only while MESSENGER_AUTOMATION_ENABLED is (v2.3-g). */
 export function availableAgentChannels(): AgentChannel[] {
-  return AGENT_CHANNELS.filter((c) => c !== 'webchat' || webchatAiEnabled())
+  return AGENT_CHANNELS.filter((c) => c === 'webchat' ? webchatAiEnabled() : c === 'messenger' ? messengerAutomationEnabled() : true)
 }
 export const HOURS_MODES = ['always', 'during', 'outside'] as const
 export type HoursMode = (typeof HOURS_MODES)[number]
@@ -188,7 +189,7 @@ export const agentInputSchema = z.object({
   instructions: z.union([z.string(), z.null()]).transform((v) => (v ?? '').trim() || null)
     .pipe(z.string().max(AGENT_INSTRUCTIONS_MAX).nullable()),
   tone: z.enum(AGENT_TONES).nullable(),
-  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(3).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
+  channels: z.array(z.enum(AGENT_CHANNELS)).min(1).max(AGENT_CHANNELS.length).transform((list) => AGENT_CHANNELS.filter((c) => list.includes(c))),
   // v1.5-i: an existing agent gains or loses website chat (update only; WEBCHAT_AI_ENABLED on).
   webchat: z.boolean(),
   hours: hoursSchema,
@@ -218,7 +219,8 @@ export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   // v1.5-i: website chat is given through `channels` on create and `webchat` on update, only while its switch is on.
   if (creating || !webchatAiEnabled()) delete input.webchat
   if (input.channels) {
-    const channels = input.channels.filter((c) => c !== 'webchat' || (creating && webchatAiEnabled()))
+    // v2.3-g: Messenger too: an existing agent gains it when it is chosen for a Page (agent-accounts.ts).
+    const channels = input.channels.filter((c) => (c !== 'webchat' && c !== 'messenger') || (creating && availableAgentChannels().includes(c)))
     if (!channels.length) throw new AgentError('invalid_input')
     input.channels = channels
   }
@@ -522,12 +524,13 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
       }
       const own = !current.is_default
       const hours = input.hours
-      // v1.5-i: `channels` sets WhatsApp and Instagram; website chat stays as it is unless `webchat` changes it. At least one remains.
+      // v1.5-i: `channels` sets WhatsApp and Instagram; website chat stays as it is unless `webchat` changes it, and Messenger
+      // (v2.3-g) always stays. At least one remains.
       let channels: AgentChannel[] | null = null
       if (input.channels || input.webchat !== undefined) {
         const base = input.channels ?? current.channels
         const webchat = input.webchat ?? (current.channels ?? []).includes('webchat')
-        channels = AGENT_CHANNELS.filter((c) => (c === 'webchat' ? webchat : base.includes(c)))
+        channels = AGENT_CHANNELS.filter((c) => (c === 'webchat' ? webchat : (c === 'messenger' ? current.channels ?? [] : base).includes(c)))
         if (!channels.length) throw new AgentError('invalid_input')
       }
       const stored = parseHandoffRules(current.handoff_rules)
@@ -656,18 +659,20 @@ export type AgentPick =
   | { kind: 'none'; accountOff?: true }
 
 /**
- * The conversation's own number or Instagram account: its row id, or null when
+ * The conversation's own number, Instagram account or Facebook Page: its row id, or null when
  * it has none. An old WhatsApp conversation with no number is the workspace's
  * default number (else its only connected number), as sending resolves it.
  */
 export async function conversationAccountTx(tx: TenantTransaction, accountId: string, conversationId: string):
   Promise<{ channel: AgentChannel; id: string } | null> {
-  const [conv] = await tx.$queryRaw<{ channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null }[]>`
-    SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id
+  const [conv] = await tx.$queryRaw<{ channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null; messenger_page_id: string | null }[]>`
+    SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id,
+      messenger_page_id::text AS messenger_page_id
     FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
   if (!conv) return null
   // v1.5-i: a website chat has no number or Instagram account (never the default WhatsApp number's choices).
-  if (conv.channel === 'webchat' || conv.channel === 'messenger') return null
+  if (conv.channel === 'webchat') return null
+  if (conv.channel === 'messenger') return conv.messenger_page_id ? { channel: 'messenger', id: conv.messenger_page_id } : null
   if (conv.channel === 'instagram') return conv.instagram_account_id ? { channel: 'instagram', id: conv.instagram_account_id } : null
   if (conv.whatsapp_config_id) return { channel: 'whatsapp', id: conv.whatsapp_config_id }
   const numbers = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`
@@ -677,11 +682,14 @@ export async function conversationAccountTx(tx: TenantTransaction, accountId: st
   return numbers[0] && (numbers[0].is_default || numbers.length === 1) ? { channel: 'whatsapp', id: numbers[0].id } : null
 }
 
-/** The stored per-account choices for one number or Instagram account: agent id -> on/off. */
+/** The stored per-account choices for one number, Instagram account or Facebook Page: agent id -> on/off. */
 export async function accountBindingsTx(tx: TenantTransaction, accountId: string, account: { channel: AgentChannel; id: string } | null):
   Promise<Map<string, boolean>> {
-  if (!account) return new Map()
-  const rows = account.channel === 'whatsapp'
+  if (!account || account.channel === 'webchat') return new Map()
+  const rows = account.channel === 'messenger'
+    ? await tx.$queryRaw<{ agent_id: string; enabled: boolean }[]>`SELECT agent_id::text AS agent_id, enabled FROM ai_agent_account_bindings
+        WHERE account_id=${accountId}::uuid AND messenger_page_id=${account.id}::uuid`
+    : account.channel === 'whatsapp'
     ? await tx.$queryRaw<{ agent_id: string; enabled: boolean }[]>`SELECT agent_id::text AS agent_id, enabled FROM ai_agent_account_bindings
         WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${account.id}::uuid`
     : await tx.$queryRaw<{ agent_id: string; enabled: boolean }[]>`SELECT agent_id::text AS agent_id, enabled FROM ai_agent_account_bindings
@@ -694,18 +702,20 @@ export async function accountBindingsTx(tx: TenantTransaction, accountId: string
  * 'legacy': the workspace has no agents (the single legacy agent answers);
  * 'none': agents exist but none is on for this channel, this hour and this
  * conversation's number or Instagram account.
+ * v2.3-g: on Messenger only an agent an admin chose for the chat's Page answers: no choice means off, never the default.
  */
 export async function pickAgentTx(tx: TenantTransaction, accountId: string, channel: AgentChannel, conversationId: string, now: Date = new Date()): Promise<AgentPick> {
   const rows = await selectAgents(tx, accountId)
-  if (!rows.length) return { kind: 'legacy' }
+  if (!rows.length && channel !== 'messenger') return { kind: 'legacy' }
   const bindings = await accountBindingsTx(tx, accountId, await conversationAccountTx(tx, accountId, conversationId))
+  if (channel === 'messenger' && ![...bindings.values()].includes(true)) return { kind: 'none', accountOff: true }
   const timeZone = await workspaceTimezone(tx, accountId)
   const [previous] = await tx.$queryRaw<{ agent_id: string | null }[]>`
     SELECT agent_id::text AS agent_id FROM ai_reply_events
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND agent_id IS NOT NULL AND outcome='replied'
     ORDER BY created_at DESC LIMIT 1`
   const profile = await loadAgentProfileTx(tx, accountId)
-  const agents = rows.map((r) => toAgent(r, profile))
+  const agents = rows.map((r) => toAgent(r, profile)).filter((a) => channel !== 'messenger' || bindings.get(a.id) === true)
   const minutes = localMinutes(now, timeZone)
   const pageAgentId = channel === 'webchat' ? await pageAgentIdTx(tx, accountId, conversationId) : null
   const paged = pageAgentId ? agents.find((a) => a.id === pageAgentId && a.enabled && a.channels.includes('webchat') && withinHours(a.hours, minutes)) : undefined

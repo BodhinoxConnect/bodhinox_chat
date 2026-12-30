@@ -14,7 +14,7 @@ import { usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { igPublicReplyV2Enabled, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
-import { messengerAutomatedWindowOpen, messengerAutomationRefusal } from "@/lib/messenger/automation";
+import { messengerAutomatedWindowOpen, messengerAutomationRefusal, messengerRunRefusal } from "@/lib/messenger/automation";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
 import { addTag, removeTag } from "@/lib/actions/tags";
@@ -121,7 +121,7 @@ export async function advanceFromNodeKey(
       return { outcome: "completed" };
     }
     // v2.3-g: the same on Messenger, also when the plan lost it or the person sent STOP there. Asked at every step.
-    const refusal = channel === "messenger" ? run.contact_id ? await messengerAutomationRefusal(run.account_id, run.contact_id) : "channel_off" : null;
+    const refusal = channel === "messenger" ? await messengerRunRefusal(run) : null;
     if (refusal) {
       await logEvent(db, run.id, "error", node.node_key, { reason: refusal, node_type: node.node_type });
       await endRun(db, run.id, "cancelled", refusal);

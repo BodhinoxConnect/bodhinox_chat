@@ -376,9 +376,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   const noTypos = includeMode === "exact" || includeMode === "starts_with";
   const lastPost = scope === "specific" ? mediaIds.at(-1) ?? null : null;
   return (
-    <div className="space-y-4 md:col-span-2">
+    // Two columns by the form's own width: the canvas shows it in a narrow panel on a wide screen.
+    <div className="@container space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <div>
           <label htmlFor="trigger-post-scope" className={label}>{t("postScope")}</label>
@@ -444,8 +445,6 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         </div>
       )}
 
-      {/* By its own width: the canvas shows this form in a narrow panel on a wide screen. */}
-      <div className="@container">
       <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
         <div className="space-y-3">
           <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={[t("includeHelp"), modeHelp(includeMode)].filter(Boolean).join(" ")}
@@ -475,7 +474,6 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")} help={modeHelp(excludeMode)}
           keywords={readStrings(config.exclude_keywords)} mode={excludeMode} modes={commentModes(matchV2, excludeMode)}
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
-      </div>
       </div>
       {matchV2 === false && usesCommentMatchV2(config) && <p className="text-xs text-amber-700 dark:text-amber-400" role="status">{t("matchInactive")}</p>}
 

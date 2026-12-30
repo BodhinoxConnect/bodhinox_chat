@@ -274,7 +274,7 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
-  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(nodes));
+  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
   issues.push(...eventFlowIssues(flow, nodes));
 
@@ -1098,7 +1098,7 @@ function validateNode(
               message: t("rowNeedsTitle", { n: ri + 1 }),
             });
           } else if (
-            row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
+            scope !== "messenger" && row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
           ) {
             issues.push({
               severity: "error",

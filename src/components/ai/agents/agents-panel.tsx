@@ -53,6 +53,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenC
   // v1.5-g: "Payment links up to" and the follow-up, with the store currency; null while the deployment does not offer them.
   const [orderTaking, setOrderTaking] = useState<{ currency: string | null } | null>(null);
   const [webchatAvailable, setWebchatAvailable] = useState(false);
+  const [messengerAvailable, setMessengerAvailable] = useState(false);
   const [filter, setFilter] = useState<AgentFilter>('all');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ agent: AgentView | null; key: string } | null>(null);
@@ -77,6 +78,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenC
       setRichReplies(data.rich_replies_available === true);
       setSelling(data.selling_available === true);
       setWebchatAvailable(data.webchat_available === true);
+      setMessengerAvailable(data.messenger_available === true);
       setOrderTaking(data.order_taking_available === true ? { currency: typeof data.store_currency === 'string' ? data.store_currency : null } : null);
     } catch {
       setFailed(true);
@@ -258,6 +260,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenC
 
       {editing && (
         <AgentDialog key={editing.key} open agent={editing.agent} takenNames={agents.map((a) => a.name)} fallbackAvailable={fallbackAvailable} voiceNotes={voiceNotes} richRepliesAvailable={richReplies} sellingAvailable={selling} orderTaking={orderTaking} webchatAvailable={webchatAvailable}
+          messengerAvailable={messengerAvailable} onInstructions={(instructions) => setAgents((all) => (all ?? []).map((a) => (a.id === editing.key ? { ...a, instructions } : a)))}
           onChannelsChange={channels.update} onOpenSetup={onOpenSetup}
           onOpenChange={(open) => { if (!open) setEditing(null); }}
           onSaved={(agent, created) => {
