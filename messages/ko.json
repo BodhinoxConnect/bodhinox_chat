@@ -28942,6 +28942,15 @@
         }
       }
     },
+    "buttonClicks": {
+      "title": "버튼별 클릭",
+      "linkButton": "링크 버튼",
+      "opened": "{people, plural, other {#명이 열었습니다}}",
+      "opens": "{count, plural, other {열기 #회}}",
+      "tapped": "{people, plural, other {#명이 눌렀습니다}}",
+      "note": "한 사람이 여러 버튼을 누를 수 있으므로 각 행을 더해도 전체 인원과 맞지 않습니다.",
+      "placesNote": "각 사람의 첫 클릭만 셉니다. 5명 미만은 기타에 포함됩니다. 국가는 거주지가 아니라 접속 위치입니다."
+    },
     "costCap": {
       "spentSoFar": "지금까지의 예상 지출",
       "cannotEstimate": "예상할 수 없음: 이 국가들의 메시지 가격이 없습니다",

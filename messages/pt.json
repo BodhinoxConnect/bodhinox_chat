@@ -28942,6 +28942,15 @@
         }
       }
     },
+    "buttonClicks": {
+      "title": "Cliques por botão",
+      "linkButton": "Botão de link",
+      "opened": "{people, plural, one {# pessoa abriu} other {# pessoas abriram}}",
+      "opens": "{count, plural, one {# abertura} other {# aberturas}}",
+      "tapped": "{people, plural, one {# pessoa tocou} other {# pessoas tocaram}}",
+      "note": "Uma pessoa pode tocar em vários botões, por isso as linhas não se somam.",
+      "placesNote": "Contado no primeiro clique de cada pessoa. Grupos com menos de 5 pessoas vão para Outros. O país é o da conexão, não o de residência."
+    },
     "costCap": {
       "spentSoFar": "Gasto estimado até agora",
       "cannotEstimate": "Não é possível estimar: não há preço de mensagem para estes países",
