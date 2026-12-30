@@ -148,13 +148,23 @@ async function readPosts(tx: TenantTransaction, accountId: string, where: Prisma
     LIMIT ${POSTS_PAGE_SIZE} OFFSET ${page * POSTS_PAGE_SIZE}`);
   return {
     total: rows[0]?.total ?? 0,
-    posts: rows.map(({ makerId, makerName, total: _total, ...row }) => ({
-      ...row,
+    posts: rows.map((row) => ({
+      id: row.id,
+      instagramAccountId: row.instagramAccountId,
+      accountUsername: row.accountUsername,
+      kind: row.kind,
+      caption: row.caption,
+      shareToFeed: row.shareToFeed,
+      status: row.status,
+      version: row.version,
+      permalink: row.permalink,
+      reasonCode: row.reasonCode,
+      files: row.files,
       scheduledAt: row.scheduledAt?.toISOString() ?? null,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      createdBy: makerId ? { id: makerId, name: makerName } : null,
+      createdBy: row.makerId ? { id: row.makerId, name: row.makerName } : null,
     })),
   };
 }
