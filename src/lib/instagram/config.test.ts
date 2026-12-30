@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igPublishingEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -244,6 +244,14 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(igMultiConnectEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, multiConnectEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('multiConnectEnabled');
+  });
+  it('publishing posts needs IG_PUBLISHING_ENABLED and INSTAGRAM_ENABLED (v3.3-d)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_PUBLISHING_ENABLED: 'true' }, { ...on, IG_PUBLISHING_ENABLED: '1' }])
+      expect(igPublishingEnabled(env)).toBe(false);
+    expect(igPublishingEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, publishingEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('publishingEnabled');
   });
 });
 

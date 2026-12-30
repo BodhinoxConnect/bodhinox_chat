@@ -37,6 +37,7 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   conversation_assigned: UserPlus,
   whatsapp_number_health: Smartphone,
   instagram_account_health: AtSign,
+  instagram_post_failed: CircleAlert,
   payment_received: CreditCard,
   assigned_message: MessageSquare,
   mention: AtSign,
@@ -71,6 +72,7 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   mention: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
   whatsapp_number_health: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
   instagram_account_health: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+  instagram_post_failed: "bg-red-500/10 text-red-600 dark:text-red-400",
   template_rejected: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
   webhook_disabled: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
   payment_received: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
@@ -136,6 +138,7 @@ export function notificationHref(n: Notification): string | null {
   // Number health alerts open the WhatsApp numbers settings.
   if (n.type === "whatsapp_number_health") return "/settings?tab=whatsapp";
   if (n.type === "instagram_account_health") return "/settings?tab=instagram";
+  if (n.type === "instagram_post_failed") return "/instagram/posts";
   // Booking alerts carry /appointments?id=<id>; without it, open the schedule.
   if (n.type.startsWith("appointment_")) return "/appointments";
   return null;

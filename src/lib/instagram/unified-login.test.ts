@@ -155,6 +155,9 @@ describe('Graph calls', () => {
     ]);
     expect(scopesFromUnifiedPermissions(['instagram_basic', 'instagram_manage_comments'])).toEqual([]);
     expect(scopesFromUnifiedPermissions([])).toEqual([]);
+    // v3.3-d
+    expect(scopesFromUnifiedPermissions([...ALL, 'instagram_content_publish'])).toEqual([...scopesFromUnifiedPermissions(ALL), 'instagram_business_content_publish']);
+    expect(scopesFromUnifiedPermissions(['instagram_basic', 'instagram_content_publish'])).toEqual([]);
   });
 });
 

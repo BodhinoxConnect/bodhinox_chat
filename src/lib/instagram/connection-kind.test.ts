@@ -97,6 +97,17 @@ describe('view', () => {
     // A Page id on an Instagram Login row is never shown.
     expect(toView({ ...base, connection_kind: 'instagram_login', facebook_page_id: '501' }).facebookPageId).toBeNull();
   });
+
+  it('says whether posts may be published only while IG_PUBLISHING_ENABLED is on (v3.3-d)', () => {
+    const may = { ...base, scopes: ['instagram_business_basic', 'instagram_business_content_publish'] };
+    expect(toView(may)).not.toHaveProperty('publishAllowed');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    expect(toView(may).publishAllowed).toBe(true);
+    expect(toView(base).publishAllowed).toBe(false);
+    expect(toView({ ...may, status: 'disconnected' }).publishAllowed).toBe(false);
+    vi.unstubAllEnvs();
+  });
 });
 
 describe('health', () => {

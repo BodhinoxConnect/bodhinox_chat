@@ -10,7 +10,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectionKindOf, deleteComment, getAccountInsights, getComment, getFollowersCount, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listMedia, listMediaComments,
+  connectionKindOf, createCarouselItem, createContainer, deleteComment, findPublishedPost, getContainerState, getPublishedPost, getPublishingLimit, publishContainer,
+  getAccountInsights, getComment, getFollowersCount, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listMedia, listMediaComments,
   listMediaPage, onConnection, replyToComment, setCommentHidden, setMediaCommentsEnabled,
   sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText, sendTypingOn,
   setIceBreakers, setPersistentMenu, subscribe, unsubscribe,
@@ -49,13 +50,20 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setMediaCommentsEnabled: () => setMediaCommentsEnabled('1800001', TOKEN, false),
   getAccountInsights: () => getAccountInsights(IG, TOKEN, { metrics: ['reach'], period: 'day' }),
   getFollowersCount: () => getFollowersCount(IG, TOKEN),
+  createCarouselItem: () => createCarouselItem(IG, TOKEN, { type: 'picture', url: 'https://cdn.example.test/a.jpg' }),
+  createContainer: () => createContainer(IG, TOKEN, { kind: 'picture', file: { type: 'picture', url: 'https://cdn.example.test/a.jpg' } }),
+  getContainerState: () => getContainerState('1900001', TOKEN),
+  publishContainer: () => publishContainer(IG, TOKEN, '1900001'),
+  getPublishingLimit: () => getPublishingLimit(IG, TOKEN),
+  getPublishedPost: () => getPublishedPost('1800001', TOKEN),
+  findPublishedPost: () => findPublishedPost(IG, TOKEN, { kind: 'reel', caption: null, since: new Date(0) }),
 };
 
 beforeEach(() => {
   fetchMock.mockReset();
   // One answer that satisfies every call above.
   fetchMock.mockImplementation(async () => new Response(JSON.stringify({
-    message_id: 'mid.2', recipient_id: IGSID, id: '1700002', user_id: IG, success: true, result: 'success', data: [],
+    message_id: 'mid.2', recipient_id: IGSID, id: '1700002', user_id: IG, success: true, result: 'success', data: [], status_code: 'FINISHED',
   }), { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
 });

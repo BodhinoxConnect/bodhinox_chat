@@ -70,6 +70,11 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('looks for due Instagram posts on the timers lane and makes them on the bulk lane (v3.3-d)', () => {
+    expect(jobLane('instagram.posts_due')).toBe('timers');
+    expect(jobLane('instagram.post_step')).toBe('bulk');
+  });
+
   it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
     expect(jobLane('appointments.calendar_sync')).toBe('bulk');
   });
