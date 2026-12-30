@@ -27,6 +27,8 @@ export const FEATURE_BUDGETS: Record<AiAssistFeature, Omit<FeatureBudget, 'timeo
   // Polish rewrites one staff draft (at most 2,000 characters); no conversation text is sent.
   // The output cap leaves room for a full-length draft in an Indic script (about one token or more per character).
   rewrite: { maxInputChars: 4_500, maxOutputTokens: 3_000, contextMessages: 0 },
+  // Reads one call transcript (call-details.ts sends its start) and returns at most ten short values.
+  call_details: { maxInputChars: 24_000, maxOutputTokens: 600, contextMessages: 0 },
 };
 
 export const FEATURE_TIMEOUT_CAP_MS = 20_000;

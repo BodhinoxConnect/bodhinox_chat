@@ -50,8 +50,10 @@ describe('GET /api/ai/settings', () => {
     const settings: Partial<typeof DEFAULT_AI_SETTINGS> = { ...DEFAULT_AI_SETTINGS }
     delete settings.transcripts_enabled
     delete settings.goods_orders_enabled
+    delete settings.call_details_enabled
+    delete settings.call_detail_fields
     expect(await response.json()).toEqual({ settings, deployment_enabled: true, configured: false,
-      holding_message_default: 'Standard holding text', rewrite_available: false, goods_orders_available: false })
+      holding_message_default: 'Standard holding text', rewrite_available: false, goods_orders_available: false, call_details_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
   })
 
@@ -89,6 +91,26 @@ describe('GET /api/ai/settings', () => {
     expect(await (await put({ goods_orders_enabled: true })).json()).toMatchObject({ goods_orders_available: true, settings: { goods_orders_enabled: true } })
     expect((await (await GET()).json()).settings.goods_orders_enabled).toBe(false)
     expect((await put({ goods_orders_enabled: 'yes' })).status).toBe(400)
+  })
+
+  it('offers contact details from calls only while AI_CONTACT_DETAILS_V2_ENABLED is exactly true (v3.4-b)', async () => {
+    const custom = 'custom:77777777-7777-4777-8777-777777777777'
+    for (const off of [await (await GET()).json(), await (await put({ summaries_enabled: true, call_details_enabled: true, call_detail_fields: ['name'] })).json()]) {
+      expect(off.call_details_available).toBe(false)
+      expect(off.settings).not.toHaveProperty('call_details_enabled')
+      expect(off.settings).not.toHaveProperty('call_detail_fields')
+    }
+    expect(h.writeAiSettings.mock.calls.at(-1)?.[2]).toEqual({ summaries_enabled: true })
+    expect(parseSettingsPatch({ call_details_enabled: true, call_detail_fields: ['name'] })).toBeNull()
+    vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true')
+    expect((await (await GET()).json())).toMatchObject({ call_details_available: true,
+      settings: { call_details_enabled: false, call_detail_fields: ['name', 'email', 'company'] } })
+    expect(await (await put({ call_details_enabled: true, call_detail_fields: ['email', custom] })).json())
+      .toMatchObject({ settings: { call_details_enabled: true, call_detail_fields: ['email', custom] } })
+    expect(parseSettingsPatch({ call_detail_fields: [] })).toEqual({ call_detail_fields: [] })
+    for (const call_detail_fields of [['phone'], ['opted_in_at'], ['name', 'name'], ['custom:x'], 'name', [1],
+      Array.from({ length: 11 }, (_, i) => `custom:77777777-7777-4777-8777-7777777777${10 + i}`)])
+      expect((await put({ call_detail_fields })).status, JSON.stringify(call_detail_fields)).toBe(400)
   })
 
   it('refuses a member below admin and a restricted admin', async () => {

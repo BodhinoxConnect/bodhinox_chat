@@ -694,6 +694,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v2.0-e2: writes out one call recording; stores only whatsapp_call_transcripts, never sends.
       await (await import('@/lib/calls/transcripts')).handleCallTranscribeJob(accountId,
         { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'ai.call_details')
+      // v3.4-b: fills empty contact fields from that text and stores suggestions; safe to run again, sends nothing.
+      await (await import('@/lib/ai/call-details')).handleCallDetailsJob(accountId,
+        { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'whatsapp.revoked_media_delete')
       // v1.1-r: the stored file of a message the customer deleted.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);

@@ -5,6 +5,8 @@
 //   on, so the Polish switch is worth showing) and, only while VOICE_TRANSCRIPTS_ENABLED is on,
 //   settings.transcripts_enabled and transcripts_available (a speech-to-text provider is set up too).
 //   goods_orders_available (left-d): AI_ORDER_TAKING_ENABLED is on; only then settings.goods_orders_enabled is in the answer.
+//   call_details_available (v3.4-b): AI_CONTACT_DETAILS_V2_ENABLED is on; only then settings.call_details_enabled and
+//   settings.call_detail_fields are in the answer.
 //   A workspace that never saved has every feature off.
 // PUT /api/ai/settings (admins and owners, 'ai.settings') — any of
 //   { summaries_enabled, suggestions_enabled, assessment_enabled,
@@ -12,7 +14,9 @@
 //     holding_message: string (1-300 characters, no placeholders) | null,
 //     rewrite_enabled: boolean, rewrite_brand_tone: string (1-300 characters) | null }
 //   (the two rewrite keys are ignored while AI_REWRITE_ENABLED is off), transcripts_enabled: boolean
-//   (ignored while VOICE_TRANSCRIPTS_ENABLED is off), goods_orders_enabled: boolean (ignored while AI_ORDER_TAKING_ENABLED is off).
+//   (ignored while VOICE_TRANSCRIPTS_ENABLED is off), goods_orders_enabled: boolean (ignored while AI_ORDER_TAKING_ENABLED is off),
+//   call_details_enabled: boolean and call_detail_fields: at most 10 different of 'name', 'email', 'company', 'custom:<custom field id>'
+//   (both ignored while AI_CONTACT_DETAILS_V2_ENABLED is off).
 //   Audited as 'ai.settings_updated'. Turning a feature on calls no provider:
 //   it still needs the deployment switch and a configured key. 200 (same shape
 //   as GET); 400 invalid. Session and CSRF are enforced by the proxy.
@@ -28,6 +32,7 @@ import { aiConfigured, parseSettingsPatch, readAiSettings, writeAiSettings, type
 import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { aiOrderTakingEnabled } from '@/lib/ai/rich-replies-flag';
+import { aiContactDetailsEnabled } from '@/lib/ai/contact-details-flag';
 import { transcribeConfigured } from '@/lib/ai/transcribe/runtime';
 import { holdingMessageDefaultFor } from '@/lib/ai/holding-message';
 import { getT } from '@/lib/i18n/translate';
@@ -35,9 +40,10 @@ import { getT } from '@/lib/i18n/translate';
 const t = getT('Api');
 const noStore = { 'Cache-Control': 'private, no-store' };
 
-/** While VOICE_TRANSCRIPTS_ENABLED is off the answer has no trace of transcripts (v1.5-a); the goods order switch goes only with AI_ORDER_TAKING_ENABLED (left-d). */
-function settingsView({ transcripts_enabled, goods_orders_enabled, ...rest }: AiWorkspaceSettings) {
-  const settings = aiOrderTakingEnabled() ? { ...rest, goods_orders_enabled } : rest;
+/** While VOICE_TRANSCRIPTS_ENABLED is off the answer has no trace of transcripts (v1.5-a); the goods order switch goes only with AI_ORDER_TAKING_ENABLED (left-d), the call details only with AI_CONTACT_DETAILS_V2_ENABLED (v3.4-b). */
+function settingsView({ transcripts_enabled, goods_orders_enabled, call_details_enabled, call_detail_fields, ...rest }: AiWorkspaceSettings) {
+  const settings = { ...rest, ...(aiOrderTakingEnabled() ? { goods_orders_enabled } : {}),
+    ...(aiContactDetailsEnabled() ? { call_details_enabled, call_detail_fields } : {}) };
   return voiceTranscriptsEnabled()
     ? { settings: { ...settings, transcripts_enabled }, transcripts_available: transcribeConfigured() }
     : { settings };
@@ -54,6 +60,7 @@ export async function GET() {
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
       rewrite_available: aiRewriteEnabled(),
       goods_orders_available: aiOrderTakingEnabled(),
+      call_details_available: aiContactDetailsEnabled(),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {
@@ -76,6 +83,7 @@ export async function PUT(request: Request) {
       holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
       rewrite_available: aiRewriteEnabled(),
       goods_orders_available: aiOrderTakingEnabled(),
+      call_details_available: aiContactDetailsEnabled(),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {

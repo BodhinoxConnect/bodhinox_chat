@@ -22,6 +22,8 @@ import { aiRewriteEnabled } from './assist/rewrite-flag';
 import { parseBrandTone } from './assist/rewrite-rules';
 import { voiceTranscriptsEnabled } from './transcribe/flag';
 import { aiOrderTakingEnabled } from './rich-replies-flag';
+import { aiContactDetailsEnabled } from './contact-details-flag';
+import { WRITABLE_CONTACT_FIELDS } from '@/lib/contacts/writable-fields';
 
 export interface AiWorkspaceSettings {
   summaries_enabled: boolean;
@@ -52,13 +54,24 @@ export interface AiWorkspaceSettings {
   transcripts_enabled: boolean;
   /** The AI may take orders for goods that ship (left-d); does nothing while AI_ORDER_TAKING_ENABLED is off. */
   goods_orders_enabled: boolean;
+  /** Read contact details from call transcripts (v3.4-b); does nothing while AI_CONTACT_DETAILS_V2_ENABLED is off. */
+  call_details_enabled: boolean;
+  /** What it looks for: name, email, company or custom:<custom field id>, at most MAX_CALL_DETAIL_FIELDS. */
+  call_detail_fields: string[];
   updated_at: string | null;
 }
 
+/** Most fields call transcripts are read for. */
+export const MAX_CALL_DETAIL_FIELDS = 10;
+const CUSTOM_FIELD = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A field the AI may fill from a call: never the phone number or consent. */
+export const isCallDetailField = (field: unknown): field is string =>
+  typeof field === 'string' && ((WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field) || CUSTOM_FIELD.test(field));
+
 export type AiToggleKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
-  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled' | 'goods_orders_enabled';
+  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled' | 'goods_orders_enabled' | 'call_details_enabled';
 export const AI_TOGGLE_KEYS: readonly AiToggleKey[] = ['summaries_enabled', 'suggestions_enabled', 'assessment_enabled', 'insights_enabled',
-  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled', 'goods_orders_enabled'];
+  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled', 'goods_orders_enabled', 'call_details_enabled'];
 
 /** Team languages for translation (DB CHECK ai_workspace_settings_translation_language_check). */
 export const TRANSLATION_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const;
@@ -86,6 +99,8 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   rewrite_brand_tone: null,
   transcripts_enabled: false,
   goods_orders_enabled: false,
+  call_details_enabled: false,
+  call_detail_fields: [...WRITABLE_CONTACT_FIELDS],
   updated_at: null,
 };
 
@@ -98,6 +113,7 @@ export const FEATURE_TOGGLE: Record<AiAssistFeature, AiToggleKey> = {
   label: 'labelling_enabled',
   translate: 'translation_enabled',
   rewrite: 'rewrite_enabled',
+  call_details: 'call_details_enabled',
 };
 
 /** The permission each feature needs (role ceiling plus workspace restrictions). */
@@ -109,6 +125,7 @@ export const FEATURE_PERMISSION: Record<AiAssistFeature, FeaturePermission> = {
   label: 'ai.assist',
   translate: 'ai.assist',
   rewrite: 'ai.assist',
+  call_details: 'ai.assist',
 };
 
 /** Largest workspace token cap accepted (fits bigint and a JS safe integer). */
@@ -131,6 +148,8 @@ interface SettingsRow {
   rewrite_brand_tone: string | null;
   transcripts_enabled: boolean;
   goods_orders_enabled: boolean;
+  call_details_enabled: boolean;
+  call_detail_fields: unknown;
   updated_at: Date | null;
 }
 
@@ -153,19 +172,22 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
     rewrite_brand_tone: row.rewrite_brand_tone ?? null,
     transcripts_enabled: row.transcripts_enabled === true,
     goods_orders_enabled: row.goods_orders_enabled === true,
+    call_details_enabled: row.call_details_enabled === true,
+    call_detail_fields: (Array.isArray(row.call_detail_fields) ? row.call_detail_fields : []).filter(isCallDetailField).slice(0, MAX_CALL_DETAIL_FIELDS),
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   }
-  : { ...DEFAULT_AI_SETTINGS, instagram_goals: [] };
+  : { ...DEFAULT_AI_SETTINGS, instagram_goals: [], call_detail_fields: [...DEFAULT_AI_SETTINGS.call_detail_fields] };
 
 /** The workspace's switches (all off when there is no row). Inside the caller's tenant transaction. */
 export async function readAiSettings(tx: TenantTransaction, accountId: string): Promise<AiWorkspaceSettings> {
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT summaries_enabled, suggestions_enabled, assessment_enabled, insights_enabled,
     monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language, route_to_staff_enabled,
-    pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
+    pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled,
+    call_details_enabled, call_detail_fields, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
 
-export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message' | 'rewrite_brand_tone'>>;
+export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message' | 'rewrite_brand_tone' | 'call_detail_fields'>>;
 
 /**
  * Upserts the given switches as `ctx.userId` and audits 'ai.settings_updated'
@@ -182,11 +204,13 @@ export async function writeAiSettings(
   const cap = next.monthly_token_cap === null ? null : BigInt(next.monthly_token_cap);
   await tx.$executeRaw`INSERT INTO ai_workspace_settings(account_id, summaries_enabled, suggestions_enabled, assessment_enabled,
       insights_enabled, monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language,
-      route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled, updated_by)
+      route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled,
+      call_details_enabled, call_detail_fields, updated_by)
     VALUES(${ctx.accountId}::uuid, ${next.summaries_enabled}, ${next.suggestions_enabled}, ${next.assessment_enabled},
       ${next.insights_enabled}, ${cap}::bigint, ${JSON.stringify(next.instagram_goals)}::jsonb, ${next.labelling_enabled},
       ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap},
-      ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${next.transcripts_enabled}, ${next.goods_orders_enabled}, ${ctx.userId}::uuid)
+      ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${next.transcripts_enabled}, ${next.goods_orders_enabled},
+      ${next.call_details_enabled}, ${JSON.stringify(next.call_detail_fields)}::jsonb, ${ctx.userId}::uuid)
     ON CONFLICT (account_id) DO UPDATE SET summaries_enabled=EXCLUDED.summaries_enabled,
       suggestions_enabled=EXCLUDED.suggestions_enabled, assessment_enabled=EXCLUDED.assessment_enabled,
       insights_enabled=EXCLUDED.insights_enabled, monthly_token_cap=EXCLUDED.monthly_token_cap,
@@ -195,7 +219,8 @@ export async function writeAiSettings(
       route_to_staff_enabled=EXCLUDED.route_to_staff_enabled, pause_at_cap=EXCLUDED.pause_at_cap,
       holding_message=EXCLUDED.holding_message, rewrite_enabled=EXCLUDED.rewrite_enabled,
       rewrite_brand_tone=EXCLUDED.rewrite_brand_tone, transcripts_enabled=EXCLUDED.transcripts_enabled,
-      goods_orders_enabled=EXCLUDED.goods_orders_enabled, updated_by=EXCLUDED.updated_by`;
+      goods_orders_enabled=EXCLUDED.goods_orders_enabled, call_details_enabled=EXCLUDED.call_details_enabled,
+      call_detail_fields=EXCLUDED.call_detail_fields, updated_by=EXCLUDED.updated_by`;
   // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log),
   // the holding message and the brand tone as 'set' or 'cleared' (never their text).
   const changed = Object.fromEntries(Object.entries(patch)
@@ -211,7 +236,8 @@ export async function writeAiSettings(
 /**
  * The patch in `body`, or null when anything in it is invalid or nothing is set. While AI_REWRITE_ENABLED is
  * off the Polish keys are ignored like any unknown key, so a workspace cannot be set up before the switch is on;
- * transcripts_enabled likewise while VOICE_TRANSCRIPTS_ENABLED is off, and goods_orders_enabled while AI_ORDER_TAKING_ENABLED is.
+ * transcripts_enabled likewise while VOICE_TRANSCRIPTS_ENABLED is off, goods_orders_enabled while AI_ORDER_TAKING_ENABLED is, and the two
+ * call detail keys while AI_CONTACT_DETAILS_V2_ENABLED is.
  */
 export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -220,9 +246,10 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   const polish = aiRewriteEnabled();
   const transcripts = voiceTranscriptsEnabled();
   const goodsOrders = aiOrderTakingEnabled();
+  const callDetails = aiContactDetailsEnabled();
   for (const key of AI_TOGGLE_KEYS) {
     if (!(key in input) || (key === 'rewrite_enabled' && !polish) || (key === 'transcripts_enabled' && !transcripts)
-      || (key === 'goods_orders_enabled' && !goodsOrders)) continue;
+      || (key === 'goods_orders_enabled' && !goodsOrders) || (key === 'call_details_enabled' && !callDetails)) continue;
     if (typeof input[key] !== 'boolean') return null;
     patch[key] = input[key] as boolean;
   }
@@ -245,6 +272,12 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
     const parsed = parseBrandTone(input.rewrite_brand_tone);
     if (!parsed.ok) return null;
     patch.rewrite_brand_tone = parsed.value;
+  }
+  if (callDetails && 'call_detail_fields' in input) {
+    const fields = input.call_detail_fields;
+    if (!Array.isArray(fields) || fields.length > MAX_CALL_DETAIL_FIELDS || !fields.every(isCallDetailField) || new Set(fields).size !== fields.length)
+      return null;
+    patch.call_detail_fields = [...fields];
   }
   if ('instagram_goals' in input) {
     if (autoReplyGoalsProblem(input.instagram_goals) !== null) return null;
@@ -297,6 +330,7 @@ export async function isAiFeatureAvailable(
 ): Promise<AiAvailability> {
   if (!aiDeploymentEnabled()) return { ok: false, reason: 'deployment_off' };
   if (feature === 'rewrite' && !aiRewriteEnabled()) return { ok: false, reason: 'deployment_off' };
+  if (feature === 'call_details' && !aiContactDetailsEnabled()) return { ok: false, reason: 'deployment_off' };
   if (!ctx.role || !(await can(tx, { accountId: ctx.accountId, role: ctx.role }, FEATURE_PERMISSION[feature])))
     return { ok: false, reason: 'no_permission' };
   const settings = await readAiSettings(tx, ctx.accountId);

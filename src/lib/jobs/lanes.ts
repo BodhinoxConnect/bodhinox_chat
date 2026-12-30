@@ -42,6 +42,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.call_recording_finalize',
   // v2.0-e2: one call recording written out: up to 16 MiB read and a provider call of up to 3 minutes.
   'whatsapp.call_transcribe',
+  // v3.4-b: contact details read from that text: one model call nobody waits for.
+  'ai.call_details',
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',

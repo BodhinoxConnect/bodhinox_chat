@@ -2,7 +2,7 @@
 
 import { Prisma } from '@prisma/client'
 import type { DataClient } from '@/lib/data/types'
-import { withTenant } from '@/lib/db/tenant'
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { queueContactEvent } from './tag-write'
 import { fieldType, normalizeFieldValue, type TypedField } from './custom-field-types'
@@ -16,16 +16,19 @@ const present = (value: string | null | undefined): boolean => typeof value === 
 export interface ContactFieldWriteOptions {
   /** The originating contact event an automation run passes on (loop guard); omitted, the write is a new event. */
   eventId?: string
+  /** Runs in the write's own transaction, after the contact is locked and only when a value is written; a throw undoes the write. */
+  onWrite?: (tx: TenantTransaction) => Promise<void>
 }
 
 /** 'same' and 'different' only with onlyIfEmpty: the contact already has a value, and nothing was written. */
 export type ContactFieldFill = 'written' | 'same' | 'different' | 'refused'
 
 /** How a value the contact already has compares with a new one (letter case and repeated spaces do not count for name, email and company). */
-const compared = (field: string, old: string, value: string): ContactFieldFill => {
+export const sameContactValue = (field: string, old: string, value: string): boolean => {
   const norm = (text: string) => (field.startsWith('custom:') ? text.trim() : text.trim().replace(/\s+/g, ' ').toLowerCase())
-  return norm(old) === norm(value) ? 'same' : 'different'
+  return norm(old) === norm(value)
 }
+const compared = (field: string, old: string, value: string): ContactFieldFill => (sameContactValue(field, old, value) ? 'same' : 'different')
 
 /**
  * Writes `name` / `email` / `company`, or a custom field given as
@@ -48,8 +51,8 @@ export async function writeContactField(db: DataClient, accountId: string, conta
  * empty field only. A field that has a value is left alone, with no event, and the answer says whether it was the same.
  */
 export async function fillEmptyContactField(db: DataClient, accountId: string, contactId: string, field: string,
-  rawValue: string): Promise<ContactFieldFill> {
-  return writeField(db, accountId, contactId, field, rawValue, { onlyIfEmpty: true })
+  rawValue: string, options: Pick<ContactFieldWriteOptions, 'onWrite'> = {}): Promise<ContactFieldFill> {
+  return writeField(db, accountId, contactId, field, rawValue, { ...options, onlyIfEmpty: true })
 }
 
 async function writeField(db: DataClient, accountId: string, contactId: string, field: string, rawValue: string,
@@ -81,6 +84,7 @@ async function writeField(db: DataClient, accountId: string, contactId: string, 
       const [old] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
         WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid`
       if (options.onlyIfEmpty && old?.value && present(old.value)) return compared(field, old.value, value)
+      await options.onWrite?.(tx)
       // UNIQUE(contact_id, custom_field_id): repeated runs overwrite rather than duplicate.
       await tx.$executeRaw`INSERT INTO contact_custom_values(account_id, contact_id, custom_field_id, value)
         VALUES(${accountId}::uuid, ${contactId}::uuid, ${customFieldId}::uuid, ${value})
@@ -98,6 +102,7 @@ async function writeField(db: DataClient, accountId: string, contactId: string, 
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`)
     if (!old) return 'refused'
     if (options.onlyIfEmpty && old.value && present(old.value)) return compared(field, old.value, value)
+    await options.onWrite?.(tx)
     await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${column}=${value}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`)
     if (old.value !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,
