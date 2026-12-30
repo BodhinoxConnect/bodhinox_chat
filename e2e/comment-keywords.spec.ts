@@ -56,6 +56,12 @@ const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways').toBe(true);
 
 test.beforeAll(async () => { shop = await seedWorkspace('comment-words'); });
+// next dev's own badge sits in the bottom left corner, on top of the phone sheet's first button. It is not in the product.
+test.beforeEach(({ page }) => page.addInitScript(() => {
+  const style = document.createElement('style');
+  style.textContent = 'nextjs-portal { display: none; }';
+  document.addEventListener('DOMContentLoaded', () => document.head.append(style));
+}));
 test.afterAll(async () => { if (shop) await removeWorkspaces([shop.accountId], [shop.owner.id]); });
 
 test('an owner sets the new matching, takes a suggested word and adds @username with the keyboard', async ({ page }) => {
