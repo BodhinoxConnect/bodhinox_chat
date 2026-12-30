@@ -26,7 +26,7 @@ import type { InstagramAccountView } from '@/lib/instagram/connection';
 export type InstagramStatus =
   | { enabled: false; reason: 'flag_off' | 'not_configured'; accounts: [] }
   | { enabled: true; accounts: InstagramAccountView[]; commentModerationEnabled?: boolean; threadReplySettingsEnabled?: boolean; ownerLimitsEnabled?: boolean;
-    commentAutoHideEnabled?: boolean };
+    commentAutoHideEnabled?: boolean; publicReplyV2Enabled?: boolean };
 
 const linkClass = 'text-primary font-medium underline-offset-2 hover:underline';
 
@@ -68,7 +68,7 @@ export function InstagramCommentAccounts({ status, failed, canEdit, canEditChann
         return (
           <section key={account.id} data-instagram-account={account.id} className="space-y-2" aria-label={accountHandle(account)}>
             <h3 className="text-foreground px-1 text-sm font-semibold">{accountHandle(account)}</h3>
-            {status?.enabled && (status.threadReplySettingsEnabled === true || status.ownerLimitsEnabled === true || status.commentAutoHideEnabled === true) && commentsReady && <AutomationSettingsCard accountId={account.id} canEdit={canEditChannel} />}
+            {status?.enabled && (status.threadReplySettingsEnabled === true || status.ownerLimitsEnabled === true || status.commentAutoHideEnabled === true || status.publicReplyV2Enabled === true) && commentsReady && <AutomationSettingsCard accountId={account.id} canEdit={canEditChannel} />}
             {!commentsReady ? (
               <p className="text-muted-foreground px-1 text-sm">
                 {t('commentsNotEnabled')}

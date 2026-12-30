@@ -38,7 +38,6 @@ import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled, instagramRefExtrasEnabled } from './extra-steps-flag';
 import { effectiveTriggers } from './flow-triggers';
-import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import type { CommentPublishContext } from './instagram-validation';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
@@ -507,19 +506,21 @@ async function loadDryRun(ctx: TenantContext, flowId: string, request: DryRunReq
         fields: new Map(fields.filter((f) => f.value).map((f) => [f.custom_field_id, f.value as string])),
       };
     }
-    return { graph, workspace, contact, comments: await commentPublishContext(tx, ctx.accountId) };
+    return { graph, workspace, contact };
   });
 }
 
 /**
  * Runs a dry run for a member. Everything runs inside withDryRun, so even a
  * mistake in a module this one calls cannot write, queue, send or fetch.
+ * `comments` (v3.3-a): the publish checks of comment automations, read by the
+ * route because this module imports nothing of Instagram.
  */
-export async function runDryRun(ctx: TenantContext, flowId: string, request: DryRunRequest): Promise<DryRunResult> {
+export async function runDryRun(ctx: TenantContext, flowId: string, request: DryRunRequest, comments?: CommentPublishContext): Promise<DryRunResult> {
   if (!isUuid(flowId)) throw new DryRunError('not_found');
   return withDryRun(async () => {
     const loaded = await loadDryRun(ctx, flowId, request);
     const caps = await loadWorkspaceCapabilities(ctx);
-    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps, comments: loaded.comments });
+    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps, comments });
   });
 }

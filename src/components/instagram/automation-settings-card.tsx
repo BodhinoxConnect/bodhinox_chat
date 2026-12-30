@@ -4,6 +4,7 @@
 //   - Ignore replies under comments (igp-a): one switch, shown while INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED is on.
 //   - Sending limits (igp-b): four optional numbers and a Save button, shown while INSTAGRAM_OWNER_LIMITS_ENABLED is on.
 //   - Hide comments automatically (igp-e): auto-hide-settings.tsx, shown while INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED is on.
+//   - Fewest public reply wordings (v3.3-a): one choice from 1 to 5, shown while IG_PUBLIC_REPLY_V2_ENABLED is on.
 // The route sends only the parts that are on. Members see them read-only.
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -18,7 +19,9 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageLoading } from '@/components/ui/page-loading';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { IG_TRIGGER_LIMITS } from '@/lib/flows/types';
 import { OWNER_LIMIT_KEYS, OWNER_LIMIT_RANGES, type OwnerLimitKey, type OwnerLimits } from '@/lib/instagram/owner-limits';
 
 export interface AutomationSettings {
@@ -26,6 +29,7 @@ export interface AutomationSettings {
   ownerLimits?: OwnerLimits;
   usage?: { dmsLastHour: number; publicRepliesLastHour: number };
   autoHide?: AutoHideView;
+  publicReplyMinWordings?: number;
 }
 
 /** What the limit fields hold: text as typed, empty for no limit. */
@@ -198,6 +202,40 @@ function SendingLimits({ accountId, limits, usage, canEdit, onSaved }: {
   );
 }
 
+/** v3.3-a: how many different public replies an automation of this account needs to be set live. Saved at once, like the switch above. */
+export function MinWordings({ accountId, value, canEdit, onSaved }: {
+  accountId: string; value: number; canEdit: boolean; onSaved: (settings: AutomationSettings) => void;
+}) {
+  const t = useTranslations('Instagram.automationSettings');
+  const [pending, setPending] = useState<number | null>(null);
+  const id = `min-wordings-${accountId}`;
+  const save = async (next: number) => {
+    if (pending !== null || next === value) return;
+    setPending(next);
+    const saved = await saveLimits(accountId, { public_reply_min_wordings: next });
+    setPending(null);
+    if (saved?.publicReplyMinWordings === undefined) { toast.error(t('saveFailed')); return; }
+    onSaved(saved);
+    toast.success(t('saved'));
+  };
+  return (
+    <GroupedList header={t('wordingsTitle')}>
+      <div className="space-y-1 px-4 py-2 text-sm">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <Label htmlFor={id} className="font-normal">{t('minWordings')}</Label>
+          <Select value={String(pending ?? value)} disabled={!canEdit} onValueChange={(next) => { if (next) void save(Number(next)); }}>
+            <SelectTrigger id={id} aria-describedby={`${id}-help`} aria-busy={pending !== null} className="w-20 shrink-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: IG_TRIGGER_LIMITS.publicRepliesV2 }, (_, i) => <SelectItem key={i} value={String(i + 1)}>{i + 1}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <p id={`${id}-help`} className="text-muted-foreground text-xs">{t('minWordingsHelp')}</p>
+      </div>
+    </GroupedList>
+  );
+}
+
 export function AutomationSettingsCard({ accountId, canEdit }: { accountId: string; canEdit: boolean }) {
   const t = useTranslations('Instagram.automationSettings');
   const [settings, setSettings] = useState<AutomationSettings | null>(null);
@@ -231,6 +269,8 @@ export function AutomationSettingsCard({ accountId, canEdit }: { accountId: stri
               {settings.ignoreThreadReplies !== undefined
                 && <AutomationSettingsList accountId={accountId} settings={settings} disabled={!canEdit || saving} onToggle={(next) => void toggle(next)} />}
               {settings.ownerLimits && <SendingLimits accountId={accountId} limits={settings.ownerLimits} usage={settings.usage} canEdit={canEdit}
+                onSaved={(saved) => setSettings((current) => ({ ...current, ...saved }))} />}
+              {settings.publicReplyMinWordings !== undefined && <MinWordings accountId={accountId} value={settings.publicReplyMinWordings} canEdit={canEdit}
                 onSaved={(saved) => setSettings((current) => ({ ...current, ...saved }))} />}
               {settings.autoHide && <AutoHideSettings accountId={accountId} autoHide={settings.autoHide} canEdit={canEdit}
                 onSaved={(saved) => setSettings((current) => ({ ...current, ...saved }))} />}

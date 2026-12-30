@@ -70,6 +70,7 @@ import { flowListPath } from "@/lib/channels/routes";
 import type { FlowChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
+import { useCommentMatchV2Enabled, usePublicReplyV2Enabled } from "./triggers/ig-post-picker";
 import { useFlowList } from "./forms/use-pickers";
 import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
@@ -751,6 +752,8 @@ export function FlowEditorProvider({
   const consentV2 = useConsentV2();
   // As the server decides when the flow goes live (smsNeedsStopLink).
   const admin = useCan("edit-settings");
+  // v3.3-a: while the switches are not known nothing is called wrong; the server checks again when the flow goes live.
+  const matchV2 = useCommentMatchV2Enabled() !== false, replyV2 = usePublicReplyV2Enabled() !== false;
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -765,9 +768,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
+        { consentV2, sendFailurePath, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2 } },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, stepOptions, admin],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, stepOptions, admin, matchV2, replyV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

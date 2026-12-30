@@ -139,17 +139,22 @@ export function clipBytes(text: string, max: number = INSTAGRAM_LIMITS.textBytes
 
 // ------------------------------------------------------------ comment reply variants
 
-export const MAX_REPLY_VARIANTS = IG_TRIGGER_LIMITS.publicReplies;
+/** How many reply variants may be added: 5 with IG_PUBLIC_REPLY_V2_ENABLED (v3.3-a), else 3 (also while it is not known). */
+export const maxReplyVariants = (replyV2: boolean | null): number =>
+  replyV2 === true ? IG_TRIGGER_LIMITS.publicRepliesV2 : IG_TRIGGER_LIMITS.publicReplies;
 
-/** The reply variants as stored: strings only, at most 3, each within the comment cap. */
+/**
+ * The reply variants as stored: strings only, each within the comment cap. Never fewer than are stored: with the
+ * switch off again a saved 4th or 5th one stays until the author removes it.
+ */
 export function replyVariants(value: unknown): string[] {
   return (Array.isArray(value) ? value : []).filter((r): r is string => typeof r === "string")
-    .slice(0, MAX_REPLY_VARIANTS).map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
+    .map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
 }
 
 /** One more empty variant, unless the list is full. */
-export const addVariant = (variants: string[]): string[] =>
-  variants.length >= MAX_REPLY_VARIANTS ? variants : [...variants, ""];
+export const addVariant = (variants: string[], max: number = IG_TRIGGER_LIMITS.publicReplies): string[] =>
+  variants.length >= max ? variants : [...variants, ""];
 
 export const setVariant = (variants: string[], index: number, text: string): string[] =>
   variants.map((v, i) => (i === index ? clipChars(text, INSTAGRAM_LIMITS.commentReplyChars) : v));
@@ -157,6 +162,20 @@ export const setVariant = (variants: string[], index: number, text: string): str
 /** Removes a variant; a comment-reply step keeps at least one (`keepOne`). */
 export const removeVariant = (variants: string[], index: number, keepOne = false): string[] =>
   keepOne && variants.length <= 1 ? variants : variants.filter((_, i) => i !== index);
+
+/** v3.3-a: what "Add @username" puts into a public reply. The worker fills in the commenter's username. */
+export const USERNAME_TEXT = "@{{username}}";
+
+/**
+ * Puts @{{username}} over the selection, with a space on each side where a word would touch it. `caret` is the place
+ * after it; null when the reply would be too long.
+ */
+export function insertUsername(text: string, start: number, end: number): { text: string; caret: number } | null {
+  const before = text.slice(0, start), after = text.slice(end);
+  const lead = before + (before && !/\s$/.test(before) ? " " : "") + USERNAME_TEXT;
+  const next = lead + (after && !/^[\s,.!?]/.test(after) ? " " : "") + after;
+  return charLength(next) > INSTAGRAM_LIMITS.commentReplyChars ? null : { text: next, caret: lead.length };
+}
 
 // ------------------------------------------------------------ cards and buttons
 

@@ -5,6 +5,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { DryRunError, parseDryRunRequest, runDryRun } from '@/lib/flows/dry-run';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { FLOW_ID, flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 
 const t = getT('Api');
@@ -32,7 +33,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = parseDryRunRequest(await request.json().catch(() => null));
     if (!body) return NextResponse.json({ error: t('common.invalidRequestBody') }, { status: 400 });
 
-    const result = await runDryRun(tenantOf(caller), id, body);
+    const comments = await withTenant(tenantOf(caller), (tx) => commentPublishContext(tx, caller.accountId));
+    const result = await runDryRun(tenantOf(caller), id, body, comments);
 
     // After the dry run, in a normal transaction: who ran it, on what, how far. Never content.
     const source = typeof body.source === 'string' ? body.source : 'version';

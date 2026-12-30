@@ -3,8 +3,8 @@
 /**
  * Settings for the Stage 2 triggers, mounted by the trigger panel:
  * - a comment on a post (`ig_comment`): account, which posts (any, chosen,
- *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, and 0–3
- *   public replies;
+ *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, (v3.3-a) one
+ *   forgiven typing mistake, a second list and suggested keywords, and 0–3 (5) public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
  *   (`default_reply`): how often per person; on Instagram the default reply
@@ -25,12 +25,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
 import { CaptionCodeStatus } from "./caption-code-status";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { Button } from "@/components/ui/button";
 import { IgReplyVariants } from "./ig-reply-variants";
-import { addIds, addRefKeys, readStrings, replyDelayParts, setAnyAd, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
+import { KeywordSuggestions } from "./keyword-suggestions";
+import { useCan } from "@/hooks/use-can";
+import { usesCommentMatchV2 } from "@/lib/instagram/comment-matching";
+import { maxReplyVariants } from "../nodes/ig-node-config";
+import { addIds, addKeywords, addRefKeys, commentMode, commentModes, readStrings, replyDelayParts, setAnyAd, setOptional, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FLOW_TRIGGER_LIMITS, IG_REF_DATA_EXAMPLE } from "@/lib/flows/types";
@@ -304,6 +308,16 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   // v2.4-c: "any of my ads" shows while the switch is on, or when the trigger already has it (marked inactive).
   const adsOn = useAdCommentsEnabled();
   const anyAd = config.any_ad === true;
+  const replyV2 = usePublicReplyV2Enabled();
+  // v3.3-a: with the switch off the new settings show only where they are saved, so they can be seen and taken out.
+  const matchV2 = useCommentMatchV2Enabled();
+  const admin = useCan("edit-settings");
+  const include = readStrings(config.include_keywords), include2 = readStrings(config.include_keywords_2);
+  const includeMode = commentMode(config.include_mode), excludeMode = commentMode(config.exclude_mode);
+  const typos = config.include_typos === true;
+  const modeHelp = (value: string) => (value === "word" ? t("wordHelp") : value === "starts_with" ? t("startsWithHelp") : undefined);
+  const noTypos = includeMode === "exact" || includeMode === "starts_with";
+  const lastPost = scope === "specific" ? mediaIds.at(-1) ?? null : null;
   return (
     <div className="space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -373,14 +387,40 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={t("includeHelp")}
-          keywords={readStrings(config.include_keywords)} mode={mode(config.include_mode)}
-          onChange={({ keywords, mode: include_mode }) => onChange({ ...config, include_keywords: keywords, include_mode })} />
-        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")}
-          keywords={readStrings(config.exclude_keywords)} mode={mode(config.exclude_mode)}
+      {/* By its own width: the canvas shows this form in a narrow panel on a wide screen. */}
+      <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+        <div className="space-y-3">
+          <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={[t("includeHelp"), modeHelp(includeMode)].filter(Boolean).join(" ")}
+            keywords={include} mode={includeMode} modes={commentModes(matchV2, includeMode)}
+            onChange={({ keywords, mode: include_mode }) => onChange({ ...config, include_keywords: keywords, include_mode })} />
+          {matchV2 === true && admin && !anyAd && (
+            <KeywordSuggestions key={`${postsAccount}:${lastPost}`} accountId={postsAccount} mediaId={lastPost} several={mediaIds.length > 1} keywords={include}
+              onAdd={(word) => onChange({ ...config, include_keywords: addKeywords(include, word) })} />
+          )}
+          {(matchV2 === true || typos) && (
+            <div>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox checked={typos} disabled={noTypos && !typos} aria-describedby="trigger-typos-help"
+                  onCheckedChange={(on) => onChange(setOptional(config, "include_typos", on === true ? true : null))} />
+                {t("typos")}
+              </label>
+              <p id="trigger-typos-help" className={help}>{t(noTypos ? "typosNotUsed" : "typosHelp")}</p>
+            </div>
+          )}
+          {(include2.length > 0 || (matchV2 === true && include.length > 0 && includeMode !== "exact")) && (
+            <IgKeywordEditor id="trigger-include-2" label={t("secondList")} help={t("secondListHelp")}
+              error={includeMode === "exact" && include.length > 0 ? t("secondListExact") : undefined}
+              keywords={include2} mode={includeMode} modes={[]}
+              onChange={({ keywords }) => onChange(setOptional(config, "include_keywords_2", keywords))} />
+          )}
+        </div>
+        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")} help={modeHelp(excludeMode)}
+          keywords={readStrings(config.exclude_keywords)} mode={excludeMode} modes={commentModes(matchV2, excludeMode)}
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
       </div>
+      </div>
+      {matchV2 === false && usesCommentMatchV2(config) && <p className="text-xs text-amber-700 dark:text-amber-400" role="status">{t("matchInactive")}</p>}
 
       {showWhen && (
         <div>
@@ -390,10 +430,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
       )}
       <div>
         <span className={label}>{t(backup ? "backupReplies" : "publicReplies")}</span>
-        <IgReplyVariants id="trigger-public-reply" variants={replies} placeholder={t("publicReplyPlaceholder")}
+        <IgReplyVariants id="trigger-public-reply" variants={replies} replyV2={replyV2} placeholder={t("publicReplyPlaceholder")}
           onChange={(next) => onChange({ ...config, public_replies: setPublicReplies(next) })}
           labels={{ add: t("addPublicReply"), remove: (n) => t("removeReply", { n }), variant: (n) => t("replyN", { n }) }} />
-        <p className={help}>{t(backup ? "backupRepliesHelp" : "publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
+        <p className={help}>{t(backup ? "backupRepliesHelp" : replyV2 ? "publicRepliesTurnsHelp" : "publicRepliesHelp", { max: maxReplyVariants(replyV2) })}</p>
       </div>
       <CommentFrequencyField id="trigger-comment-frequency" config={config} onChange={onChange} />
       <ReplyDelayField id="trigger-reply-delay" config={config} onChange={onChange} />

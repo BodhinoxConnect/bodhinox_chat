@@ -337,7 +337,7 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>, co
       else if (replies.some((r) => !validCommentReply(r))) at("replies", tNodes("igCommentReply.tooLong", { max: INSTAGRAM_LIMITS.commentReplyChars }));
       else {
         const triggers = flow ? effectiveTriggers({ ...flow, trigger_config: flow.trigger_config ?? {} }).filter((t) => t.trigger_type === "ig_comment") : [];
-        const problem = publicReplyProblem(replies, comments, triggers.map((t) => t.config));
+        const problem = publicReplyProblem(replies, comments, triggers.map((t) => t.config as unknown as Record<string, unknown>));
         if (problem) at("replies", problem);
       }
       issues.push(...nextIssues(node, knownKeys, "next_node_key", false));

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Reply to comment" (`ig_comment_reply`): 1–3 public replies, one posted
+ * "Reply to comment" (`ig_comment_reply`): 1–3 public replies (5 with v3.3-a's switch), one posted
  * under the comment that started the run (sent once per comment). Runs only
  * in a comment flow; elsewhere the form says so.
  */
@@ -11,8 +11,9 @@ import { useTranslations } from "next-intl";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { NextNodeRow } from "../forms/fields";
 import type { BuilderNode } from "../shared";
+import { usePublicReplyV2Enabled } from "../triggers/ig-post-picker";
 import { IgReplyVariants } from "../triggers/ig-reply-variants";
-import { MAX_REPLY_VARIANTS, replyVariants } from "./ig-node-config";
+import { maxReplyVariants, replyVariants } from "./ig-node-config";
 
 type Patch = (patch: Record<string, unknown>) => void;
 
@@ -25,6 +26,7 @@ export function IgCommentReplyForm({ node, allNodes, onUpdateConfig, notice, t }
   t: ReturnType<typeof useTranslations>;
 }) {
   const tn = useTranslations("Flows.nodes.igCommentReply");
+  const replyV2 = usePublicReplyV2Enabled();
   const stored = replyVariants(node.config.replies);
   const variants = stored.length ? stored : [""];
   return (
@@ -33,11 +35,11 @@ export function IgCommentReplyForm({ node, allNodes, onUpdateConfig, notice, t }
       {notice && <p role="note" className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
       <div>
         <span className="text-muted-foreground mb-1 block text-xs">{tn("replies")}</span>
-        <IgReplyVariants id={`comment-reply-${node.node_key}`} variants={variants} keepOne
+        <IgReplyVariants id={`comment-reply-${node.node_key}`} variants={variants} keepOne replyV2={replyV2}
           onChange={(replies) => onUpdateConfig({ replies })}
           labels={{ add: tn("addReply"), remove: (n) => tn("removeReply", { n }), variant: (n) => tn("replyN", { n }) }} />
         <p className="text-muted-foreground mt-1 text-[10px]">
-          {tn("maxReplies", { max: MAX_REPLY_VARIANTS })} {tn("tooLong", { max: INSTAGRAM_LIMITS.commentReplyChars })}
+          {tn("maxReplies", { max: maxReplyVariants(replyV2) })} {tn("tooLong", { max: INSTAGRAM_LIMITS.commentReplyChars })}
         </p>
       </div>
       <NextNodeRow
