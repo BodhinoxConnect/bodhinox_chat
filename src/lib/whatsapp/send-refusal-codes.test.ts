@@ -3,6 +3,8 @@ import {
   ALREADY_PAID_SKIP_CODE,
   finalRecipientMessage,
   FINAL_RECIPIENT_CODES,
+  HELD_BUSINESS_DROPPED_CODE,
+  HELD_TEMPLATE_DROPPED_CODE,
   MEDIA_LINK_SKIP_CODE,
   MISSING_VALUE_SKIP_CODE,
   RETRYABLE_RECIPIENT_FILTER,
@@ -44,6 +46,13 @@ describe('Meta send refusals', () => {
       expect(RETRYABLE_RECIPIENT_FILTER).toContain(`error_code.neq.${code}`);
       expect(finalRecipientMessage(code)).toBeNull();
     }
+  });
+
+  it('keeps a dropped message of the whole business out of Retry failed, not one dropped for its template (backlog 70 b)', () => {
+    expect([HELD_TEMPLATE_DROPPED_CODE, HELD_BUSINESS_DROPPED_CODE]).toEqual([-132015, -135000]);
+    expect([-132015, -135000, 135000].map((code) => FINAL_RECIPIENT_CODES.has(code))).toEqual([false, true, false]);
+    // Without a hold 135000 is a general error and never stops a campaign.
+    expect(haltReasonForCode(135000)).toBeNull();
   });
 
   it("keeps the answers about a maximum price apart from Meta's own codes (backlog 95)", () => {

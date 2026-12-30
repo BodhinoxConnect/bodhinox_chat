@@ -62,6 +62,7 @@ import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { SendsUnderWay } from '@/lib/broadcasts/parallel-sends';
+import { campaignSendResult } from '@/lib/broadcasts/held-messages';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedLast, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
@@ -848,6 +849,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
     templateName, templateLanguage, templateRow, tracked, carousel, flowButtons, extras, params, header }: OneSend): Promise<PassEnd | undefined> {
     let sentMessageId: string | null = null;
     let sendRoute: MetaSendResult['route'];
+    // Meta accepted the message but holds it (backlog 70 b): sent, as far as we are concerned.
+    let heldAt: string | null = null;
     let lastError: string | null = null;
     let uncertain = false;
     let throttled = false;
@@ -882,7 +885,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
             intentKey: `broadcast:${plan.broadcastId}:${recipient.recipientRowId}:form-sessions` });
           flowTokensReady = true;
         }
-        const send = async () => sendTemplate({
+        const send = async () => campaignSendResult(await sendTemplate({
           phoneNumberId: sender.phoneNumberId,
           accessToken: sender.accessToken,
           to: variant,
@@ -902,7 +905,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
                 ...(options && tracked >= 0 && recipient.clickToken ? { buttonParams: { [tracked]: recipient.clickToken } } : {}),
               } }
             : {}),
-        }, templateRow?.category);
+        }, templateRow?.category));
         started = true;
         const result = options
           ? await dispatchOnce(options.accountId, intentKey(variant), send, { retryRejected: options.retryRejected })
@@ -910,6 +913,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
         // An intent staff reconciled as sent carries no provider result.
         sentMessageId = result?.messageId ?? null;
         sendRoute = result?.route;
+        heldAt = result?.heldAt ?? null;
         lastError = sentMessageId ? null : 'Unknown error';
         uncertain = false;
         notSent = false;
@@ -1015,6 +1019,7 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
           error_message: null,
           error_code: null,
           outcome_uncertain_at: null,
+          ...(heldAt ? { held_at: heldAt } : {}),
         })
         .eq('id', recipient.recipientRowId);
       if (persisted.error) throw new Error('Broadcast recipient persistence failed');

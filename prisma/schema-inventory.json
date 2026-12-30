@@ -2940,6 +2940,14 @@
         "default": null,
         "reference": null,
         "definition": "coupon_code text CHECK (coupon_code IS NULL OR coupon_code ~ '^[A-Z0-9_-]{3,32}$')"
+      },
+      {
+        "name": "held_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "held_at timestamptz"
       }
     ],
     "automations": [

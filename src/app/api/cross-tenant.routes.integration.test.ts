@@ -85,6 +85,7 @@ const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const DAILY_LIMIT_ON = { CAMPAIGN_DAILY_LIMIT_ENABLED: 'true' };
 const MULTI_NUMBER_ON = { CAMPAIGN_MULTI_NUMBER_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const HELD_ON = { CAMPAIGN_HELD_ENABLED: 'true' };
 const CLICK_DETAILS_ON = { CLICK_DETAILS_ENABLED: 'true' };
 const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
@@ -355,6 +356,8 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
   // Automatic-retry summary (Batch D): another workspace's campaign is not found.
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
+  // Backlog 70 b: messages Meta holds of another workspace's campaign.
+  { route: 'broadcasts/[id]/held', method: 'GET', params: id('broadcastId'), env: HELD_ON },
   { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
   // Backlog 313 b: clicks per button of another workspace's campaign.
   { route: 'broadcasts/[id]/button-clicks', method: 'GET', params: id('broadcastId'), env: CLICK_DETAILS_ON },
