@@ -6,14 +6,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ fetch: vi.fn(), error: vi.fn(), success: vi.fn(), answer: null as unknown, reloads: 0 }));
 vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRunner(await original()));
 vi.mock('next-intl', async (original) => {
-  const { createTranslator } = await original<typeof import('next-intl')>();
-  const messages = (await import('../../../messages/en.json')).default;
+  // Loosely typed: this test does not need a type for every text in en.json.
+  const createTranslator = (await original<typeof import('next-intl')>()).createTranslator as unknown as (o: Record<string, unknown>) => unknown;
+  const messages: unknown = (await import('../../../messages/en.json')).default;
   const made = new Map<string, unknown>();
   return {
     ...(await original<typeof import('next-intl')>()),
     // One translator per namespace: the picker loads again when its texts change.
     useTranslations: (namespace: string) => {
-      if (!made.has(namespace)) made.set(namespace, createTranslator({ locale: 'en', messages, namespace: namespace as never }));
+      if (!made.has(namespace)) made.set(namespace, createTranslator({ locale: 'en', messages, namespace }));
       return made.get(namespace);
     },
   };
