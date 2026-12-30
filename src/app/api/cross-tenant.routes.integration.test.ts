@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -97,6 +97,8 @@ const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 
 const CALL_HOURS_ON = { ...CALLING_ON, WHATSAPP_CALL_HOURS_ENABLED: 'true' };
 // Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
 const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
+// What the AI heard in a call (v3.4-b): the decision answers 404 while the switch is off, before any lookup.
+const AI_DETAILS_ON = { AI_CONTACT_DETAILS_V2_ENABLED: 'true' };
 // Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
 const BRIDGE_ON = {
   ...CALLING_ON, WHATSAPP_CALL_BRIDGE_ENABLED: 'true',
@@ -446,6 +448,9 @@ export const CASES: Case[] = [
   { route: 'workspace-attributes/[key]', method: 'DELETE', params: (b) => ({ key: b.extra.attribute }) },
   { route: 'teams/[id]', method: 'PUT', params: extra('team'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'teams/[id]', method: 'DELETE', params: extra('team') },
+  // v3.4-b: another workspace's suggestion is not found. The list of its contact is 200 and empty: its own test below.
+  ...(['use', 'dismiss'] as const).map((action): Case => ({ route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST',
+    params: (b) => ({ id: b.contactId, suggestionId: b.extra.aiSuggestion }), body: () => ({ action }), env: AI_DETAILS_ON, as: 'agent' })),
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
@@ -604,6 +609,7 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
 export const EXEMPT: Record<string, string> = {
   'auth/[action]': 'pre-session auth endpoints',
   'chat-exports/[id]/download': 'needs a finished export, which needs object storage; another member\'s and another workspace\'s export is not_found: src/lib/inbox/chat-export.integration.test.ts',
+  'contacts/[id]/ai-suggestions': 'answers 200 with an empty list for another workspace\'s contact, like the call list: its own test below',
   'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'hooks/in/[token]': 'public webhook link: the secret token picks the workspace, no session (incoming-hooks.integration.test.ts)',
@@ -792,7 +798,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
   }, 120000);
 });
 
-const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
+const TABLES = ['contacts', 'ai_contact_suggestions', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
@@ -962,6 +968,12 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       await pool.query("INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,'ready','audio/webm')", [a, id, t.users.agent.userId]);
       return id;
     })(),
+    // A company the AI heard in a recorded call of the contact, which has none.
+    aiSuggestion: await one(`WITH c AS (INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,answered_by,started_at,accepted_at,ended_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','completed',$4,$5,now(),now(),now(),now()) RETURNING id),
+      r AS (INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) SELECT $1,id,$5,'ready','audio/webm' FROM c RETURNING id, call_id)
+      INSERT INTO ai_contact_suggestions(account_id,contact_id,call_id,recording_id,field,value) SELECT $1,$4,call_id,id,'company',$6 FROM r`,
+    [a, t.whatsappConfigId, `wacid.p15.heard.${tag}.${randomUUID()}`, t.contactId, t.users.agent.userId, `p15 heard ${tag}`]),
     // A call the owner placed that Meta has not answered yet.
     outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
       VALUES($1,$2,$3,'outbound','dialing',$4,now(),now())`, [a, t.whatsappConfigId, `wacid.p15.out.${tag}.${randomUUID()}`, u]),
@@ -1248,6 +1260,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
   }, 60000);
 
+  it("GET contacts/[id]/ai-suggestions (v3.4-b): tenant B's contact gives tenant A nothing, A's own contact gives A's own", async () => {
+    const list = async (t: Ids) => {
+      const response = await invoke({ route: 'contacts/[id]/ai-suggestions', method: 'GET', params: id('contactId'), env: AI_DETAILS_ON }, a, t);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { suggestions: { id: string }[] }).suggestions.map((s) => s.id);
+    };
+    expect(await list(b)).toEqual([]);
+    expect(await list(a)).toEqual([a.extra.aiSuggestion]);
+  }, 30000);
+
   // Role matrix on A's own rows: a role below the route's requirement gets 403 and nothing changes.
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
     { route: 'account/webhooks/[id]', method: 'DELETE', as: 'agent', params: id('webhookEndpointId'), target: id('webhookEndpointId') },
@@ -1269,6 +1291,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
+    { route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST', as: 'viewer', params: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }), body: () => ({ action: 'use' }),
+      env: AI_DETAILS_ON, target: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }) },
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
