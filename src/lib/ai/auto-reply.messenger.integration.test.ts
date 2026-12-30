@@ -5,8 +5,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { linkIdentity } from '@/lib/contacts/identity-link';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { publishFlow } from '@/lib/flows/versions';
 import { resumeFromInbox } from '@/lib/inbox/automation-pause';
 import { sendAwayMessage } from '@/lib/inbox/away-message';
+import { sendMessengerFromComposer } from '@/lib/messenger/composer-send';
 import { customerSays, liveFlow, messengerOn, newCustomer, newPage, one, q, runs, setPlan, stubMeta, type Customer } from '@/test/messenger-chats';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { getAiChannels, setAccountAgent, setAgentAccount, setMessengerAi } from './agent-accounts';
@@ -279,6 +281,43 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] the AI on Messenger', { timeou
     await customerSays(a, d, 'ask ai');
     expect([sent.length, chats().length, await aiRows(d.chat)]).toEqual([1, 2, []]);
     expect(await q("SELECT status FROM outbound_intents WHERE account_id=$1 AND status IN ('unknown','dispatching') AND created_at>now()-interval '10 seconds' AND idempotency_key LIKE '%:flow-ai%'", [a.accountId])).toEqual([]);
+  });
+
+  it('a menu set to "answer with AI" gets its answer and stays open; without the Messenger AI a person gets the chat', async () => {
+    const menu = await liveFlow(a, ['keyword', { keywords: ['shop'], match_type: 'exact' }], { menu: ['send_buttons', { text: 'What do you need?', buttons: [{ reply_id: 'help', title: 'Help', next_node_key: 'help' }] }],
+      help: ['send_message', { text: 'Help here', next_node_key: 'end' }], ...END });
+    await q(`UPDATE flows SET fallback_policy=COALESCE(fallback_policy,'{}'::jsonb)||'{"on_unknown_reply":"ai"}'::jsonb WHERE id=$1`, [menu]);
+    await withTenant(a.context, (tx) => publishFlow(tx, { accountId: a.accountId, flowId: menu, userId: a.users.owner.userId, role: 'owner', caps: { ai: true } }));
+    await customerSays(a, c, 'shop');
+    const asked = await says(c, 'Do you ship?');
+    expect([sent.length, asked.job?.requireHandoffOnUnavailable]).toEqual([1, true]);
+    await asked.run();
+    expect([sent.length, await events(c.chat)]).toEqual([2, ['replied:answered']]);
+    expect(await runs(c.chat)).toMatchObject([{ status: 'active', current_node_key: 'menu' }]);
+    await setMessengerAi(a.context, false);
+    expect((await says(c, 'And abroad?')).job).toBeUndefined();
+    expect(sent).toHaveLength(2);
+    expect((await q('SELECT ai_autoreply_disabled AS off, bot_paused AS paused FROM conversations WHERE id=$1', [c.chat]))[0]).toEqual({ off: true, paused: true });
+  });
+
+  it("a member's reply ends an AI step with goals, also while the model writes, and the customer's next words are the member's", async () => {
+    await liveFlow(a, ['keyword', { keywords: ['goal'], match_type: 'exact' }], { ai: ['ai_reply', { use_knowledge: false, next_node_key: 'end', finish_next: 'end', handoff_next: 'end',
+      goals: [{ type: 'capture_lead', fields: ['email', 'phone'], on_refusal: 'continue' }] }], ...END }, 'messenger', { ai: true });
+    const member = { accountId: a.accountId, userId: a.users.agent.userId, role: 'agent' as const };
+    const reply = () => sendMessengerFromComposer({ member, conversationId: c.chat, messageType: 'text', contentText: 'Asha here' });
+    const ended = [{ status: 'paused_by_agent', end_reason: 'agent_replied' }];
+    await customerSays(a, c, 'goal');
+    expect([sent.length, await aiRows(c.chat)]).toEqual([1, [expect.anything()]]);
+    expect(await runs(c.chat)).toMatchObject([{ status: 'active', current_node_key: 'ai' }]);
+    await reply();
+    expect(await runs(c.chat)).toMatchObject(ended);
+    expect((await says(c, 'asha@example.test')).job).toBeUndefined();
+    expect(sent).toHaveLength(2);
+    c = await newCustomer(a, page);
+    duringModel(reply);
+    await customerSays(a, c, 'goal');
+    expect(sent.slice(2).map((s) => s.text)).toEqual(['Asha here']);
+    expect([await aiRows(c.chat), await runs(c.chat)]).toMatchObject([[], ended]);
   });
 
   describe('the away message', () => {
