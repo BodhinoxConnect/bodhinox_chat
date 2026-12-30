@@ -20,6 +20,8 @@ export interface AssessmentQualification extends QualificationFlags {
   route_to_staff: boolean;
   /** Guard flags from the model call (pii_redacted, claim_replaced, evidence_dropped, ...). */
   flags: string[];
+  /** The workspace's scoring rules that counted (v3.4-a), as they read then; absent when none did. */
+  rules?: { text: string; points: number }[];
 }
 
 export interface NewAssessment {
@@ -102,6 +104,15 @@ export async function replaceAssessment(tx: TenantTransaction, row: NewAssessmen
       ${row.rationale.slice(0, 400)}, ${row.sourceMessageIds.slice(-40)}::uuid[], ${row.source}, ${row.model}, ${row.promptVersion})
     RETURNING id::text AS id`;
   return inserted[0].id;
+}
+
+/** The newest score of the contact, or of one chat of it, among all its assessments; null when it never had one. Rows without a score do not count. */
+export async function readLastLeadScore(tx: TenantTransaction, accountId: string, contactId: string, conversationId?: string): Promise<number | null> {
+  const chat = conversationId ? Prisma.sql`AND conversation_id=${conversationId}::uuid` : Prisma.empty;
+  const [row] = await tx.$queryRaw<{ score: number }[]>`SELECT lead_score::int AS score FROM ai_assessments
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid ${chat} AND lead_score IS NOT NULL
+    ORDER BY created_at DESC LIMIT 1`;
+  return row?.score ?? null;
 }
 
 /** True for a Postgres unique violation surfaced by Prisma raw queries. */

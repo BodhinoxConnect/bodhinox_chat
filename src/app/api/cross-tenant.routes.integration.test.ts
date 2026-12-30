@@ -99,6 +99,8 @@ const CALL_HOURS_ON = { ...CALLING_ON, WHATSAPP_CALL_HOURS_ENABLED: 'true' };
 const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
 // What the AI heard in a call (v3.4-b): the decision answers 404 while the switch is off, before any lookup.
 const AI_DETAILS_ON = { AI_CONTACT_DETAILS_V2_ENABLED: 'true' };
+// Scoring rules for leads (v3.4-a): a save answers 404 while the switch is off.
+const HOT_LEADS_ON = { AI_HOT_LEADS_ENABLED: 'true' };
 // Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
 const BRIDGE_ON = {
   ...CALLING_ON, WHATSAPP_CALL_BRIDGE_ENABLED: 'true',
@@ -798,7 +800,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
   }, 120000);
 });
 
-const TABLES = ['contacts', 'ai_contact_suggestions', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
+const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_lead_rules', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
@@ -1260,6 +1262,18 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
   }, 60000);
 
+  it("ai/lead-rules (v3.4-a): each workspace reads its own rules, and tenant A's save leaves tenant B's as they are", async () => {
+    const pool = fixtureOwnerPool();
+    const own = async (t: Ids) => (await pool.query<{ text: string }>('SELECT text FROM ai_lead_rules WHERE account_id=$1 ORDER BY position', [t.accountId])).rows.map((r) => r.text);
+    for (const t of [a, b]) await pool.query('INSERT INTO ai_lead_rules(account_id,position,text,points) VALUES($1,0,$2,5) ON CONFLICT DO NOTHING', [t.accountId, `rule of ${t.accountId}`]);
+    const read = await invoke({ route: 'ai/lead-rules', method: 'GET', params: () => ({}), env: HOT_LEADS_ON }, a, b);
+    expect(((await read.json()) as { rules: { text: string }[] }).rules.map((r) => r.text)).toEqual([`rule of ${a.accountId}`]);
+    const saved = await invoke({ route: 'ai/lead-rules', method: 'PUT', params: () => ({}), body: () => ({ rules: [{ text: 'only mine', points: 5, enabled: true }] }), env: HOT_LEADS_ON }, a, b);
+    expect(saved.status).toBe(200);
+    expect(await own(a)).toEqual(['only mine']);
+    expect(await own(b)).toEqual([`rule of ${b.accountId}`]);
+  }, 30000);
+
   it("GET contacts/[id]/ai-suggestions (v3.4-b): tenant B's contact gives tenant A nothing, A's own contact gives A's own", async () => {
     const list = async (t: Ids) => {
       const response = await invoke({ route: 'contacts/[id]/ai-suggestions', method: 'GET', params: id('contactId'), env: AI_DETAILS_ON }, a, t);
@@ -1277,6 +1291,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'appointments/external-connections/[id]', method: 'DELETE', as: 'agent', params: extra('externalBooking'), env: EXTERNAL_BOOKINGS_ON, target: extra('externalBooking') },
     { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', as: 'agent', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON,
       target: (a) => ({ provider: 'hubspot', id: a.extra.crmLog }) },
+    { route: 'ai/lead-rules', method: 'GET', as: 'agent', params: () => ({}), env: HOT_LEADS_ON, target: () => ({}) },
+    { route: 'ai/lead-rules', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ rules: [] }), env: HOT_LEADS_ON, target: () => ({}) },
     { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },
     { route: 'account/api-keys/[id]', method: 'DELETE', as: 'agent', params: id('apiKeyId'), target: id('apiKeyId') },
     { route: 'account/api-keys/[id]/renew', method: 'POST', as: 'agent', params: id('apiKeyId'), body: () => ({ expiresInDays: null }), env: { API_KEY_EXPIRY_ENABLED: 'true' }, target: id('apiKeyId') },

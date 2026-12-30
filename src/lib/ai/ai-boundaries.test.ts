@@ -49,6 +49,8 @@ const WRITABLE_TABLES = new Set([
   'message_transcripts',
   // What the automation health check found (v1.5-k): written by its own scan, and Explain's words.
   'automation_health_runs',
+  // The workspace's scoring rules (v3.4-a): an admin writes them in the settings, never the model.
+  'ai_lead_rules',
 ]);
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);
