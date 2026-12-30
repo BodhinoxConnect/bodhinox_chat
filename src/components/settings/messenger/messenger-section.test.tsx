@@ -8,12 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../messages/en.json';
 import type { MessengerPageView, PageChoice } from '@/lib/messenger/connection';
 
-const h = vi.hoisted(() => ({ canEdit: true, available: true, params: '' }));
+const h = vi.hoisted(() => ({ canEdit: true, available: true, automation: undefined as boolean | undefined, params: '' }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.canEdit }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'w1', accountRole: 'admin' }) }));
 vi.mock('@/hooks/use-workspace-channels', () => ({
   ChannelsSaveError: class extends Error {},
-  useWorkspaceChannels: () => ({ data: { messenger: { available: h.available, unavailableReason: null, inUse: true } }, refresh: vi.fn() }),
+  useWorkspaceChannels: () => ({ data: { messenger: { available: h.available, automation: h.automation, unavailableReason: null, inUse: true } }, refresh: vi.fn() }),
 }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
@@ -39,7 +39,7 @@ const picker = (props: Partial<React.ComponentProps<typeof PickerView>> = {}) =>
     onTick={vi.fn()} onConnect={vi.fn()} onLogin={vi.fn()} {...props} />);
 const count = (html: string, part: string) => html.split(part).length - 1;
 
-beforeEach(() => { h.canEdit = true; h.available = true; h.params = ''; });
+beforeEach(() => { h.canEdit = true; h.available = true; h.automation = undefined; h.params = ''; });
 
 describe('the login coming back', () => {
   it('reads select and error once and takes both out of the address, nothing else', () => {
@@ -65,6 +65,12 @@ describe('the login coming back', () => {
     h.canEdit = false;
     expect(render(<MessengerSection />)).not.toContain('messenger-picker');
   });
+});
+
+it('shows the Flows card only while Messenger automation is on (v2.3-g)', () => {
+  expect(render(<MessengerSection />)).not.toContain(en.Flows.messenger.footer);
+  h.automation = true;
+  expect(render(<MessengerSection />)).toContain(en.Flows.messenger.footer);
 });
 
 describe('error codes', () => {

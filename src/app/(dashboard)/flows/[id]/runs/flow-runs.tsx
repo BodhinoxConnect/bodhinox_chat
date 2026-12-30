@@ -45,7 +45,7 @@ export function FlowRuns({ failedOnly = false }: { failedOnly?: boolean }) {
   const params = useParams<{ id: string }>();
   const t = useTranslations("Flows.logs");
   const tEdit = useTranslations("Flows.edit");
-  const stepName = useRunStepNames(params.id);
+  const { stepName, messenger } = useRunStepNames(params.id);
 
   const [flow, setFlow] = useState<{ id: string; name: string } | null>(null);
   const [runs, setRuns] = useState<RunRow[]>([]);
@@ -210,6 +210,7 @@ export function FlowRuns({ failedOnly = false }: { failedOnly?: boolean }) {
               detailHref={`/flows/${flow.id}/runs/${run.id}`}
               t={t}
               stepName={stepName}
+              messenger={messenger}
             />
           ))}
           </GroupedList>
@@ -238,8 +239,10 @@ function RunCard({
   detailHref,
   t,
   stepName,
+  messenger,
 }: {
   stepName: (key: string) => string;
+  messenger: boolean;
   run: RunRow;
   events: EventRow[];
   expanded: boolean;
@@ -314,7 +317,7 @@ function RunCard({
                 {t("noEvents")}
               </p>
             ) : (
-              events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} />)
+              events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} messenger={messenger} />)
             )}
           </div>
         </div>

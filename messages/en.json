@@ -4969,7 +4969,8 @@
         "tomorrow": "Tomorrow",
         "calendarLabel": "Choose a day",
         "phoneSubtitleWebchat": "Website chat",
-        "sms": "By SMS"
+        "sms": "By SMS",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "The canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -5436,7 +5437,8 @@
       "templateUnavailable": "This template doesn't work on {channel}.",
       "previewSubtitleInstagram": "What a customer sees in Instagram Direct. Nothing is sent.",
       "moveTo": "Move this draft to",
-      "chipWebchat": "Website chat flow"
+      "chipWebchat": "Website chat flow",
+      "chipMessenger": "Messenger flow"
     },
     "triggers": {
       "frequency": {
@@ -5930,7 +5932,8 @@
         "orders": "Orders and payments",
         "leads": "Forms and leads",
         "appointments": "Appointments",
-        "webchat": "Website chat"
+        "webchat": "Website chat",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "Choose first step",
       "chooseFirstStepHint": "A message, a question, an AI step or an action.",
@@ -6227,7 +6230,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "Both channels",
-        "webchat": "Website chat"
+        "webchat": "Website chat",
+        "messenger": "Messenger"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Triggers",
@@ -6262,7 +6266,9 @@
     "goLive": {
       "progress": "Issue {index} of {total}. Press Set live again for the next one.",
       "connectsToWhatsapp": "Goes to “{name}”, a WhatsApp automation. Contacts from Instagram may have no WhatsApp number, so it stops there.",
-      "connectsToWebchat": "Goes to “{name}”, a website chat automation. It cannot run for contacts from Instagram, so it stops there."
+      "connectsToWebchat": "Goes to “{name}”, a website chat automation. It cannot run for contacts from Instagram, so it stops there.",
+      "connectsToMessenger": "Goes to “{name}”, a Messenger automation. It runs only for people who write on Messenger, so it does not start there.",
+      "messengerConnectsElsewhere": "Goes to “{name}”, an automation of another channel. It cannot run in a Messenger chat, so it does not start there."
     },
     "testMode": {
       "menu": "Test mode",
@@ -6349,7 +6355,29 @@
       "issueList": "Messenger shows a list as quick replies: at most {max} options, each with a title of up to {chars} characters.",
       "issueButtonText": "On Messenger the text above the buttons, with its header and footer, can have at most {max} characters. Shorten it.",
       "issueBuyButton": "Buy buttons don't work on Messenger. Remove this button.",
-      "issueAction": "The action \"{action}\" doesn't work on Messenger. Remove it."
+      "issueAction": "The action \"{action}\" doesn't work on Messenger. Remove it.",
+      "footer": "Flows answer Messenger chats before the AI does, and only within 24 hours of the person's last message. When someone in your team replies, the flow stands down.",
+      "empty": "No flows yet. Create one to welcome people or answer common questions on Messenger.",
+      "namePlaceholder": "Welcome on Messenger",
+      "linkButtonsHelp": "A tap on a link doesn't continue the flow.",
+      "listHint": "The options show as buttons under the message (up to {max}). Each option leads to its own next step.",
+      "calendarHelp": "Messenger has no calendar: \"Other date\" asks them to type it.",
+      "failurePathHint": "If Messenger refuses this message when it is sent, or the 24-hour window is closed, the flow carries on from the Failed port instead of stopping. It is not used when it is unclear whether the message went out.",
+      "reasons": {
+        "channel_off": "Messenger flows are turned off or not in your plan",
+        "contact_opted_out": "The person wrote STOP on Messenger",
+        "refused": "Facebook refused the message (error {code})"
+      },
+      "notice": {
+        "title": "Say that this is an automated assistant",
+        "body": "Meta advises this for every automated chat, and in some countries the law requires it. Change the text if you like.",
+        "policy": "Read Meta's policy",
+        "label": "Text for the customer",
+        "text": "Hi! You are chatting with our automated assistant. If you would like to talk to a person, just say so.",
+        "addFirst": "Add as first message",
+        "liveWithout": "Set live without it",
+        "added": "Added as the first message. Check it, then press Set live again."
+      }
     },
     "contactTimezone": {
       "label": "Use the contact's own time zone",
@@ -29536,7 +29564,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "Website chat"
+        "webchat": "Website chat",
+        "messenger": "Messenger"
       },
       "hoursAlways": "Always on",
       "hoursDuring": "{from} to {to}",
@@ -30194,13 +30223,27 @@
         "agentOn": "This agent answers here",
         "agentOnButOff": "Chosen, but this agent is switched off",
         "agentOff": "This agent does not answer here",
-        "agentOffElse": "{agent} answers here"
+        "agentOffElse": "{agent} answers here",
+        "messengerPlan": "Messenger is not in your plan",
+        "messengerOff": "The AI is off on Messenger. Turn it on above.",
+        "messengerOffAgent": "Chosen, but the AI is off on Messenger in Settings › AI channels"
       },
       "webchat": {
         "title": "Website chat",
         "description": "The AI answers visitors on your website. Each widget also has its own AI replies switch.",
         "switch": "AI replies in website chat",
         "settingsLink": "Website chat settings"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "AI replies on Messenger",
+        "description": "The AI answers on the Pages below that have an agent.",
+        "none": "No Facebook Page connected.",
+        "note": "A Page you connect later stays off until you turn it on here. On Messenger the AI reads and sends plain text only.",
+        "instruction": "On Messenger, start your first answer in a chat with this text: {text}",
+        "noticeAdd": "Add and turn on",
+        "noticeSkip": "Turn on without it",
+        "noticeHint": "Added to the instructions of {agents}, for Messenger only. You can change it there later."
       }
     },
     "master": {

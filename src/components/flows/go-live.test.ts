@@ -41,6 +41,25 @@ describe("connectChannelIssues", () => {
   });
 });
 
+describe("steps into and out of Messenger", () => {
+  const all = [...targets, { id: "ms", name: "Page follow-up", channel_scope: "messenger" as const }];
+  const action = (field: string, flowId: string): BuilderNode => ({ node_key: "act", node_type: field === "actions" ? "actions" : "collect_input",
+    config: { [field]: [{ type: "add_tag", tag_id: "t" }, { type: "start_flow", flow_id: flowId }] } });
+
+  it("warns for a step and an action, whichever side is Messenger", () => {
+    for (const scope of ["whatsapp", "instagram", "any", null] as const)
+      expect(connectChannelIssues([connect("next", "ms"), action("actions", "ms")], scope, all, message).map((i) => i.field), String(scope)).toEqual(["flow_id", "actions.1"]);
+    for (const id of ["wa", "ig", "both", "web"]) expect(connectChannelIssues([connect("next", id)], "messenger", all, message), id).toHaveLength(1);
+    expect(connectChannelIssues([action("on_success_actions", "wa")], "messenger", all, message).map((i) => i.field)).toEqual(["on_success_actions.1"]);
+  });
+
+  it("says nothing between Messenger flows, and nothing new without Messenger", () => {
+    expect(connectChannelIssues([connect("next", "ms"), action("actions", "ms"), connect("old", "unknown")], "messenger", all, message)).toEqual([]);
+    expect(connectChannelIssues([action("actions", "wa")], "instagram", all, message)).toEqual([]);
+    expect(connectChannelIssues([connect("next", "web")], "whatsapp", all, message)).toEqual([]);
+  });
+});
+
 describe("nextIssueToReveal", () => {
   const issues: ValidationIssue[] = [
     { severity: "error", scope: "flow", field: "name", message: "Name it" },
