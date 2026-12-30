@@ -25,7 +25,7 @@ import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { commentMatchesTrigger, postScopeMatch } from './comment-matching';
-import { igCaptionCodeEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, instagramConfig, missingScopes } from './config';
+import { igCommentCatchupEnabled, igCommentMatchV2Enabled, igPostBindingsEnabled, instagramConfig, missingScopes } from './config';
 import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './connection';
 import { InstagramError, type InstagramErrorCode } from './errors';
 import { getMediaOwner, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaComments, onConnection } from './graph';
@@ -149,7 +149,7 @@ export interface CaptionCodeBound { code: string; instagram_account_id: string; 
 /**
  * v2.4-d: a caption-code trigger catches up on the post the worker bound it to, as a 'specific' trigger on that post's
  * Instagram account (its keywords and other settings kept). One still waiting for its post, or any while
- * IG_CAPTION_CODE_ENABLED is off, is left out, as the webhook would never match it either.
+ * igPostBindingsEnabled is false, is left out, as the webhook would never match it either.
  */
 export function withCaptionCodeBindings(triggers: readonly IgCommentTriggerConfig[], bindings: readonly CaptionCodeBound[],
   enabled: boolean): IgCommentTriggerConfig[] {
@@ -182,10 +182,11 @@ async function loadFlowTriggers(actor: InstagramActor, flowId: string): Promise<
       || !['instagram', 'any'].includes(flow.channel_scope ?? '')) throw new InstagramError('flow_not_eligible');
     let triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers });
     if (triggers.some((t) => t.post_scope === 'caption_code')) {
-      const bindings = igCaptionCodeEnabled() ? await tx.$queryRaw<CaptionCodeBound[]>`
+      const enabled = igPostBindingsEnabled(actor.accountId);
+      const bindings = enabled ? await tx.$queryRaw<CaptionCodeBound[]>`
         SELECT code, instagram_account_id::text AS instagram_account_id, media_id FROM instagram_caption_code_bindings
         WHERE account_id=${actor.accountId}::uuid AND flow_id=${flowId}::uuid` : [];
-      triggers = withCaptionCodeBindings(triggers, bindings, igCaptionCodeEnabled());
+      triggers = withCaptionCodeBindings(triggers, bindings, enabled);
     }
     if (!triggers.length) throw new InstagramError('flow_not_eligible');
     return { versionId: flow.published_version_id, triggers };

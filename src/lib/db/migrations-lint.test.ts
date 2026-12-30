@@ -199,6 +199,8 @@ const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270413224700_conversation_reminders_message_fkey": ["messages", "conversation_reminders"],
   // v2.3-g: a deleted workspace reaches the older bindings first and then the Pages.
   "20270416100400_ai_bindings_messenger": ["ai_agent_account_bindings", "messenger_pages"],
+  // v3.3-e: a deleted automation, and a deleted workspace, reach flows first and then the posts.
+  "20270420100050_instagram_post_automation_flow_fkey": ["flows", "instagram_scheduled_posts"],
 };
 
 export function checksum(sql: string): string {

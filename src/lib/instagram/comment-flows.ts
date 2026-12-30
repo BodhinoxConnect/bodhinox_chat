@@ -6,7 +6,7 @@ import { flowOrderOf, placeIn } from '@/lib/flows/settings';
 import type { FlowRow, IgCommentTriggerConfig } from '@/lib/flows/types';
 import { captionCodeBinding } from './caption-codes';
 import { isNextPost, triggerPostMatch, type MediaTime } from './comment-matching';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, igCommentMatchV2Enabled } from './config';
+import { igAdCommentsEnabled, igCommentMatchV2Enabled, igPostBindingsEnabled } from './config';
 
 /** The workspace and its Instagram account. */
 interface Owner { accountId: string; instagramAccountId: string }
@@ -74,8 +74,8 @@ export async function boundPost(tx: TenantTransaction, owner: Owner, flowId: str
       ORDER BY started_at, id LIMIT 1`;
     return first?.media_id ?? null;
   }
-  // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
-  if (config.post_scope === 'caption_code' && igCaptionCodeEnabled() && typeof config.caption_code === 'string') {
+  // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switches are off).
+  if (config.post_scope === 'caption_code' && igPostBindingsEnabled(owner.accountId) && typeof config.caption_code === 'string') {
     return captionCodeBinding(tx, owner.accountId, flowId, config.caption_code, owner.instagramAccountId);
   }
   return null;

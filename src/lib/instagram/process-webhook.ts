@@ -57,7 +57,7 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCommentMatchV2Enabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, igCommentMatchV2Enabled, igPublishingEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
@@ -498,8 +498,8 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
       unsupported++;
       continue;
     }
-    // The account's own comments (replies made in the Instagram app) never trigger a private reply.
-    if (isOwnComment(comment, accountIgId, state.username, threadReplySwitch)) continue;
+    // The account's own comments (replies made in the Instagram app, and the first comment under a post, v3.3-e) never trigger a private reply.
+    if (isOwnComment(comment, accountIgId, state.username, threadReplySwitch || igPublishingEnabled(owner.accountId))) continue;
     // With igp-a off an own comment named by another id gets this far: it is never hidden (our own replies may carry links).
     const own = isOwnComment(comment, accountIgId, state.username, true);
     const autoHide = own ? null : state.autoHide;

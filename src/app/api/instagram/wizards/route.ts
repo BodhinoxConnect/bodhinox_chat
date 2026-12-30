@@ -1,6 +1,7 @@
 // POST /api/instagram/wizards — Instagram › Quick automations (Stage 2).
 // Turns a guided setup's answers into a new draft Instagram flow and returns
-// it: 201 { flow: { id, name, status: 'draft', channel_scope: 'instagram' } }.
+// it: 201 { flow: { id, name, status: 'draft', channel_scope: 'instagram' } }, with `caption_code` when it was made for a post
+// (post_scope 'caption_code', only while the workspace may post, v3.3-e): flow id and code are what the post is saved with.
 // Nothing is published or sent to Instagram; the draft is checked again when
 // it is published.
 //
@@ -17,7 +18,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { getWorkspaceChannels } from '@/lib/channels/workspace';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
-import { instagramConfig } from '@/lib/instagram/config';
+import { igPublishingEnabled, instagramConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import { notEnabledResponse } from '@/lib/instagram/http';
 import { buildWizardFlow, createWizardFlow, parseWizardInput, WizardInputError } from '@/lib/instagram/wizards';
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     let draft;
     try {
-      draft = buildWizardFlow(parseWizardInput(body));
+      draft = buildWizardFlow(parseWizardInput(body, { ownPost: igPublishingEnabled(session.accountId) }));
     } catch (error) {
       if (!(error instanceof WizardInputError)) throw error;
       const message = error.problem === 'invalid' ? t('invalid') : t(error.problem);
@@ -67,7 +68,8 @@ export async function POST(request: Request) {
       }
       return createWizardFlow(tx, { accountId: session.accountId, userId: session.userId }, draft);
     });
-    return NextResponse.json({ flow }, { status: 201, headers: NO_STORE });
+    const code = (draft.trigger_config as { caption_code?: string }).caption_code;
+    return NextResponse.json({ flow: { ...flow, ...(code ? { caption_code: code } : {}) } }, { status: 201, headers: NO_STORE });
   } catch (error) {
     if (error instanceof InstagramSectionClosed) {
       if (error.code === 'platform_off') return notEnabledResponse();

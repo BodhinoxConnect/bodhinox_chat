@@ -26,6 +26,8 @@ export const BULK_JOB_TYPES = [
   'instagram.resubscribe', 'instagram.caption_code_poll',
   // v3.3-d: one step of one Instagram post (up to 11 calls of up to 30 s each, or one publish call of up to 60 s).
   'instagram.post_step',
+  // v3.3-e: the first comment under a published post (one call).
+  'instagram.first_comment',
   // v2.3-f: the name of one new Messenger contact.
   'messenger.profile_fetch',
   // v2.4-e2: the link page's Instagram grid (one Graph media page per workspace).
