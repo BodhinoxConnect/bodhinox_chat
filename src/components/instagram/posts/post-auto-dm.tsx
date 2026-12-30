@@ -75,11 +75,12 @@ export function AutoDmField({ accountId, postId, value, disabled, onChange }: {
   return (
     <div data-testid="auto-dm" className="space-y-1.5">
       <FormRows>
-        <FormRow label={t('title')} help={<span id={`${id}-help`}>{t('help')}</span>} htmlFor={`${id}-flow`}>
+        <FormRow label={t('title')} htmlFor={`${id}-flow`}>
           <OptionSelect fit id={`${id}-flow`} className="min-h-11 sm:min-h-8 sm:max-w-64" aria-describedby={`${id}-help`} placeholder={t('choose')} value={chosen} onValueChange={choose}
             disabled={disabled} options={options} />
         </FormRow>
       </FormRows>
+      <p id={`${id}-help`} className="px-1 text-xs text-muted-foreground">{t('help')}</p>
       <div role="status" className="space-y-1 px-1 text-xs text-muted-foreground">
         {value && !value.flowId && <p>{t('deleted')}</p>}
         {value?.flowId && (
