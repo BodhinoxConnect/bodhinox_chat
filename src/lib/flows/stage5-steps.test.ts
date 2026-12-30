@@ -258,6 +258,15 @@ describe('Actions step', () => {
     expect(h.conversion).toHaveBeenCalledWith(ACCOUNT, expect.objectContaining({ eventTypeId: EVENT_TYPE, nodeKey: 'act', runId: r.id }));
   });
 
+  it('runs no action on Messenger that publishing refuses there: no conversion and no discount code', async () => {
+    const r = run();
+    const result = await runActions({ ...ctx(r), channel: 'messenger' }, [
+      { type: 'log_conversion', event_type_id: EVENT_TYPE }, { type: 'create_discount_code', percent: 10, hours: 24, var_key: 'gift' }]);
+    expect(result.skipped.map((s) => s.reason)).toEqual(['unavailable_on_channel', 'unavailable_on_channel']);
+    expect(h.conversion).not.toHaveBeenCalled();
+    expect(r.vars.gift).toBeUndefined();
+  });
+
   it('skips with a reason code an action that cannot apply, and never starts or stops its own flow', async () => {
     const r = run();
     const result = await runActions(ctx(r), [

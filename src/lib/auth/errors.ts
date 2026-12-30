@@ -8,6 +8,8 @@ export class AuthError extends Error {
     this.name = 'AuthError';
   }
 }
+/** A campaign route was asked to use a WhatsApp number outside the member's channel access (broadcasts/number-access). */
+export const NUMBER_NOT_ALLOWED = 'number_not_allowed';
 export class UnauthorizedError extends AuthError {
   constructor(message = 'Authentication required') {
     super(message, 401, 'unauthorized');

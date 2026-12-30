@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn(), getProfile: vi.fn(), photos: true }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: h.queryRaw }) }));
@@ -7,10 +7,13 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
 vi.mock('./config', () => ({ instagramConfig: () => ({}), instagramProfilePhotosEnabled: () => h.photos }));
-vi.mock('./graph', () => ({ getProfile: h.getProfile, onConnection: (_kind: unknown, run: () => unknown) => run(), }));
+vi.mock('./graph', async (original) => ({ ...(await original<typeof import('./graph')>()),
+  getProfile: h.getProfile, onConnection: (_kind: unknown, run: () => unknown) => run() }));
 
 import type { Prisma } from '@prisma/client';
-import { INSTAGRAM_PHOTO_PATTERN, PHOTO_ACTIVE_DAYS, PHOTO_REFRESH_BATCH, scheduleInstagramPhotoRefresh } from './profile-photo';
+import { withLeaseScope } from '@/lib/jobs/lease';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { INSTAGRAM_PHOTO_PATTERN, PHOTO_ACTIVE_DAYS, PHOTO_PAUSE_MS, PHOTO_REFRESH_BATCH, scheduleInstagramPhotoRefresh } from './profile-photo';
 import { handleProfileFetchJob, PROFILE_RECHECK_BATCH, PROFILE_STALE_MS, queueStaleProfileRechecks, refreshProfileFacts } from './profile';
 
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
@@ -135,6 +138,123 @@ describe('the Instagram profile photo', () => {
     expect(re.test('https://scontent.xx.fbcdn.net/p.jpg')).toBe(true);
     expect(re.test('https://example.com/me.jpg')).toBe(false);
     expect(re.test('https://cdninstagram.com.evil.example/p.jpg')).toBe(false);
+  });
+});
+
+describe('which photo jobs use up the customer\'s week', () => {
+  const JOB = '77777777-7777-4777-8777-777777777777';
+  // Its own Instagram account per test: a pause outlives the test.
+  let igAccount = '', n = 0;
+  const known = () => ({ external_id: '9001', contact_id: CONTACT, ig_account_id: igAccount, access_token_enc: 'enc', status: 'active',
+    username: 'janedoe', display_name: 'Jane Doe' });
+  const refusal = (httpStatus: number, code: number, subcode: number | null = null) => new MetaApiError('refused', { httpStatus, code, subcode });
+  const run = (payload: Record<string, unknown> = { photo: true }) =>
+    withLeaseScope(() => {}, () => handleProfileFetchJob(ACCOUNT, { identityId: IDENTITY, ...payload }), JOB);
+  const answered = () => h.executeRaw.mock.calls.filter((c) => sqlOf(c).includes('UPDATE jobs'));
+
+  beforeEach(() => {
+    igAccount = `88888888-8888-4888-8888-${String(++n).padStart(12, '0')}`;
+    h.getProfile.mockReset();
+    h.queryRaw.mockImplementation(async () => [known()]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); h.queryRaw.mockReset(); });
+
+  it.each([['a photo', { photoUrl: PHOTO }], ['no photo', {}]])('%s does, for this job of this account only', async (_name, photo) => {
+    h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', ...photo });
+    await run();
+    expect(answered()).toHaveLength(1);
+    expect(answered()[0].slice(1)).toEqual([JOB, ACCOUNT]);
+  });
+
+  it.each([['an unknown user', refusal(400, 100, 33)], ['no consent', refusal(403, 230)]])('%s does, and does not pause the account', async (_name, error) => {
+    h.getProfile.mockRejectedValue(error);
+    await run();
+    expect(answered()).toHaveLength(1);
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, MetaApiError]>([
+    ...[4, 17, 32, 341, 368, 613, 80001, 80002, 80004, 80006].map((code) => [`throttle or block code ${code}`, refusal(400, code)] as [string, MetaApiError]),
+    ['HTTP 429', refusal(429, 0)], ['an expired token (190)', refusal(400, 190, 463)], ['an expired session (102)', refusal(400, 102)], ['HTTP 401', refusal(401, 0)],
+  ])('%s does not, and stops the account\'s photo reads for a while, not another account\'s', async (_name, error) => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 26, 10) });
+    h.getProfile.mockRejectedValueOnce(error).mockResolvedValue({ name: null, username: null });
+    await expect(run()).resolves.toBeUndefined();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(1);
+    expect(answered()).toHaveLength(0);
+    const throttled = igAccount;
+    igAccount = `99999999-9999-4999-8999-${String(n).padStart(12, '0')}`;
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(2);
+    igAccount = throttled;
+    vi.advanceTimersByTime(PHOTO_PAUSE_MS);
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(3);
+  });
+
+  it('a throttle sent as a 5xx still fails the job as before, and pauses the account', async () => {
+    h.getProfile.mockRejectedValue(refusal(500, 4));
+    await expect(run()).rejects.toThrow();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(1);
+    expect(answered()).toHaveLength(0);
+  });
+
+  it.each([['a network failure', new TypeError('fetch failed')], ['HTTP 500', refusal(500, 2)]])('%s does not: the job fails and is retried', async (_name, error) => {
+    h.getProfile.mockRejectedValue(error);
+    await expect(run()).rejects.toBe(error);
+    await expect(run()).rejects.toBe(error);
+    expect(h.getProfile).toHaveBeenCalledTimes(2);
+    expect(answered()).toHaveLength(0);
+  });
+
+  it.each([1, 2, 3, 10, 100, 200, 299, 999])('code %i (a passing fault, a missing permission, a bad request or an unknown one) does not, and does not pause the account', async (code) => {
+    h.getProfile.mockRejectedValue(refusal(400, code));
+    await expect(run()).resolves.toBeUndefined();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(2);
+    expect(answered()).toHaveLength(0);
+  });
+
+  it('a profile read without the photo, because Meta refused the field, does not, and pauses the account with a log line', async () => {
+    h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', photoRefused: true });
+    await run();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(1);
+    expect(answered()).toHaveLength(0);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([['[instagram] profile photo field refused', { kind: undefined }]]);
+  });
+
+  it('a photo that could not be saved does not', async () => {
+    h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', photoUrl: PHOTO });
+    h.executeRaw.mockRejectedValueOnce(new Error('lock timeout'));
+    await expect(run()).resolves.toBeUndefined();
+    expect(photoUpdates()).toHaveLength(1);
+    expect(answered()).toHaveLength(0);
+  });
+
+  it('a job that ends without asking Meta does not: switch off, or an account no longer usable', async () => {
+    h.photos = false;
+    await run();
+    h.photos = true;
+    h.queryRaw.mockResolvedValue([{ ...known(), status: 'token_invalid' }]);
+    await run();
+    expect(h.getProfile).not.toHaveBeenCalled();
+    expect(answered()).toHaveLength(0);
+  });
+
+  it('a plain or facts read neither marks a job nor pauses or obeys the photo reads', async () => {
+    h.queryRaw.mockImplementation(async () => [{ ...known(), username: null, display_name: null }]);
+    h.getProfile.mockRejectedValue(refusal(400, 4));
+    await run({});
+    await run({});
+    await run({ photo: true });
+    await run({});
+    expect(h.getProfile).toHaveBeenCalledTimes(4);
+    expect(answered()).toHaveLength(0);
   });
 });
 

@@ -3,12 +3,13 @@
 //   <slot>_template_name + <slot>_template_language (both, or name null to clear) and must be approved
 //   UTILITY templates that pass appointmentTemplateRefusal: 400 { field, detail: <refusal code> | 'not_found' |
 //   'not_approved' }. completed_deal_stage_id: a pipeline stage of this workspace, or null (404 not_found
-//   for another workspace's stage). Admins with appointments.settings. 200 { settings }.
+//   for another workspace's stage); it needs the area Deals (403). Admins with appointments.settings. 200 { settings }.
 export const runtime = 'nodejs';
 
 import { getSettings, saveSettings } from '@/lib/appointments/config';
 import { getCompletedDealStage, setCompletedDealStage } from '@/lib/appointments/deals';
 import { AppointmentError } from '@/lib/appointments/types';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { appointmentErrorResponse, inTenant, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../_lib/http';
 
 export async function GET(request: Request) {
@@ -33,6 +34,7 @@ export async function PATCH(request: Request) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppointmentError('invalid');
     const { completed_deal_stage_id: stage, ...rest } = body as Record<string, unknown>;
     const hasStage = 'completed_deal_stage_id' in body;
+    if (hasStage) requireAreaRole(caller, 'deals', 'viewer');
     if (hasStage && stage !== null && !isId(stage)) throw new AppointmentError('invalid');
     const settings = await inTenant(caller, async (tx) => {
       const saved = Object.keys(rest).length || !hasStage

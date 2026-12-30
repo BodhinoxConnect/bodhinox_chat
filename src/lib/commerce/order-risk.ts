@@ -94,7 +94,9 @@ export async function loadOrderRisks(tx: TenantTransaction, accountId: string, r
   const history = contactIds.length ? await tx.$queryRaw<{ id: string; contact_id: string; created_at: Date; payment_method: string;
     status: string; cod_confirmation: string | null }[]>`
     SELECT id::text AS id, contact_id::text AS contact_id, created_at, payment_method, status, cod_confirmation FROM orders
-    WHERE account_id=${accountId}::uuid AND contact_id = ANY(${contactIds}::uuid[]) ORDER BY created_at DESC LIMIT 5000` : [];
+    WHERE account_id=${accountId}::uuid AND contact_id = ANY(${contactIds}::uuid[])
+      AND NOT (finished_at IS NOT NULL AND paid_at IS NULL) -- 340: such a cart is the same purchase as its store order
+    ORDER BY created_at DESC LIMIT 5000` : [];
   const codIds = history.filter((h) => h.payment_method === 'cod').map((h) => h.id);
   const refused = new Set(codIds.length ? (await tx.$queryRaw<{ order_id: string }[]>`
     SELECT order_id::text AS order_id FROM order_shipments WHERE account_id=${accountId}::uuid AND order_id = ANY(${codIds}::uuid[])

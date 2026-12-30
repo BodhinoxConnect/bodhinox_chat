@@ -1718,7 +1718,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[11px] font-semibold text-muted-foreground">{index === 0 ? tm('primary') : tm('when')}</h3>
-          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
+          <p className="mt-0.5 text-sm font-medium break-words text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
       </div>
@@ -1727,7 +1727,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
           <div>
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
-              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
+              <SelectTrigger id="canvas-trigger-type" className="max-w-full bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
               <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
                 <TriggerTypeOptions offered={triggerTypes} scope={channelScope} value={trigger.trigger_type} />
               </SelectContent>

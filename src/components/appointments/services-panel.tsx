@@ -24,6 +24,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import type { MeetingLinkKind } from '@/lib/appointments/types';
 import { WEEKDAYS } from '@/lib/inbox/working-hours';
 import {
   apiRequest, fromMinor, toMinor, useFailureText,
@@ -34,11 +35,15 @@ export interface ServiceDraft {
   name: string; mode: 'offline' | 'online'; duration: string; buffer: string; step: string; capacity: string;
   price: string; currency: string; weekdays: number[] | null; meetingUrl: string; feedbackDelay: string; rebookAfter: string;
   paymentRequired: boolean;
+  /** Sent only while the daily limit is on. */
+  dailyLimit: string;
+  /** Sent only while Google Meet links are on. */
+  linkKind: MeetingLinkKind;
 }
 
 export const EMPTY_SERVICE: ServiceDraft = {
   name: '', mode: 'offline', duration: '30', buffer: '0', step: '', capacity: '1', price: '', currency: '', weekdays: null,
-  meetingUrl: '', feedbackDelay: '', rebookAfter: '', paymentRequired: false,
+  meetingUrl: '', feedbackDelay: '', rebookAfter: '', paymentRequired: false, dailyLimit: '', linkKind: 'auto',
 };
 
 const toDraft = (s: ServiceDto): ServiceDraft => ({
@@ -47,7 +52,8 @@ const toDraft = (s: ServiceDto): ServiceDraft => ({
   price: fromMinor(s.price_minor, s.currency), currency: s.currency ?? '', weekdays: s.allowed_weekdays,
   meetingUrl: s.meeting_url ?? '', feedbackDelay: s.feedback_delay_minutes == null ? '' : String(s.feedback_delay_minutes),
   rebookAfter: s.rebook_after_days == null ? '' : String(s.rebook_after_days),
-  paymentRequired: s.payment_required,
+  paymentRequired: s.payment_required, dailyLimit: s.daily_limit == null ? '' : String(s.daily_limit),
+  linkKind: s.meeting_link_kind ?? 'auto',
 });
 
 const optNum = (v: string) => (v.trim() === '' ? null : Number(v));
@@ -96,9 +102,13 @@ export function ServicesPanel({ config, canEdit, onChanged, head }: {
     const parsed = serviceBody(draft);
     if ('invalid' in parsed) return void toast.error(t(parsed.invalid === 'payment_required' ? 'fieldErrors.price_required' : 'fieldErrors.invalid'));
     setBusy(true);
+    const body = {
+      ...parsed.body, ...(config.dailyLimit && { daily_limit: optNum(draft.dailyLimit) }),
+      ...(config.googleMeet && { meeting_link_kind: draft.mode === 'online' ? draft.linkKind : 'auto' }),
+    };
     const r = editing === 'new'
-      ? await apiRequest('/api/appointments/services', { method: 'POST', body: parsed.body })
-      : await apiRequest(`/api/appointments/services/${(editing as ServiceDto).id}`, { method: 'PATCH', body: parsed.body });
+      ? await apiRequest('/api/appointments/services', { method: 'POST', body })
+      : await apiRequest(`/api/appointments/services/${(editing as ServiceDto).id}`, { method: 'PATCH', body });
     setBusy(false);
     if (!r.ok) return void toast.error(failureText(r));
     toast.success(t('sheet.saved'));
@@ -164,6 +174,13 @@ export function ServicesPanel({ config, canEdit, onChanged, head }: {
                 <SegmentedControl<ServiceDraft['mode']> aria-label={t('services.mode')} value={draft.mode} onValueChange={set('mode')}
                   options={[{ value: 'offline', label: t('services.modes.offline') }, { value: 'online', label: t('services.modes.online') }]} />
               </FormRow>
+              {draft.mode === 'online' && config.googleMeet && (
+                <FormRow label={t('services.linkKind')} htmlFor="svc-link-kind" help={draft.linkKind === 'google_meet' ? t('services.linkKindMeetHelp') : undefined}>
+                  <OptionSelect id="svc-link-kind" className="w-56 max-w-full" value={draft.linkKind} disabled={!canEdit}
+                    onValueChange={(v) => set('linkKind')(v as MeetingLinkKind)}
+                    options={[{ value: 'auto', label: t('services.linkKinds.auto') }, { value: 'google_meet', label: t('services.linkKinds.google_meet') }]} />
+                </FormRow>
+              )}
               {draft.mode === 'online' && (
                 <FormRow label={t('services.meetingUrl')} htmlFor="svc-meeting" help={t('services.meetingUrlHelp')}>
                   <Input id="svc-meeting" type="url" placeholder="https://" maxLength={2048} className="w-56 max-w-full" value={draft.meetingUrl} onChange={(e) => set('meetingUrl')(e.target.value)} />
@@ -183,6 +200,11 @@ export function ServicesPanel({ config, canEdit, onChanged, head }: {
               <FormRow label={t('services.capacity')} htmlFor="svc-capacity">
                 <Input id="svc-capacity" type="number" min={1} max={200} className="w-28 text-right tabular-nums" value={draft.capacity} onChange={(e) => set('capacity')(e.target.value)} />
               </FormRow>
+              {config.dailyLimit && (
+                <FormRow label={t('services.dailyLimit')} htmlFor="svc-daily-limit" help={t('services.dailyLimitHelp')}>
+                  <Input id="svc-daily-limit" type="number" min={1} max={500} className="w-28 text-right tabular-nums" value={draft.dailyLimit} onChange={(e) => set('dailyLimit')(e.target.value)} />
+                </FormRow>
+              )}
             </FormRows>
             <FormRows>
               <FormRow label={t('services.price')} htmlFor="svc-price">
