@@ -298,6 +298,11 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM details beside the chat (real datab
       expect(await refresh()).toBeNull();
       hub.people.shift();
       expect(await refresh()).toBe(digits);
+      // "Send later changes" wrote to a record the CRM had before: the number there may be our own.
+      await q('UPDATE crm_record_links SET push_seq=1 WHERE id=$1', [linkId]);
+      expect(await refresh()).toBeNull();
+      await q("UPDATE crm_record_links SET origin='created' WHERE id=$1", [linkId]);
+      expect(await refresh()).toBe(digits);
       h.safeFetch.mockImplementation(async (url: string, init: { body?: string }) => (url.endsWith('/contacts/search') ? reply(429, {}) : answer(url, init)));
       expect(await refresh()).toBeNull();
     });

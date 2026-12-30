@@ -48,7 +48,9 @@ export async function refreshRecord(input: { accountId: string; connectionId: st
     const [link] = await tx.$queryRaw<{ external_object: string; external_id: string; cached_fields: unknown; fields_synced_at: Date | null;
       status: CrmConnectionStatus; display_fields: CrmDisplayField[]; now: Date; ai_reads: boolean; digits: string | null }[]>`
       SELECT l.external_object, l.external_id, l.cached_fields, l.fields_synced_at, c.status, c.display_fields, now() AS now,
-        c.ai_read_fields <> '[]'::jsonb AS ai_reads, p.phone_normalized AS digits
+        c.ai_read_fields <> '[]'::jsonb AS ai_reads,
+        -- A record that was in the CRM before and that "Send later changes" wrote to may hold the number only because we put it there.
+        CASE WHEN l.origin='found' AND l.push_seq > 0 THEN '' ELSE p.phone_normalized END AS digits
       FROM crm_record_links l JOIN crm_connections c ON c.account_id=l.account_id AND c.id=l.connection_id
         JOIN contacts p ON p.account_id=l.account_id AND p.id=l.contact_id
       WHERE l.account_id=${accountId}::uuid AND l.connection_id=${connectionId}::uuid AND l.id=${linkId}::uuid`;
