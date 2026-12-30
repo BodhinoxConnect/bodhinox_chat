@@ -1,9 +1,10 @@
 // GET /api/contacts/[id]/timeline?cursor= (any member) — the contact's events from the event feed,
 // newest first, 30 at a time (src/lib/events/timeline.ts). 200 { events, next_cursor }; a viewer
-// gets no order or payment events. 400 invalid_cursor; another workspace's contact is 404.
+// gets no order or payment events, a member without the area Deals no deal events. 400 invalid_cursor; another workspace's contact is 404.
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { contactTimeline, TimelineCursorError } from '@/lib/events/timeline';
@@ -16,7 +17,7 @@ export async function GET(request: Request, { params }: Params) {
     const { id } = await params;
     if (!UUID_RE.test(id)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
     const cursor = new URL(request.url).searchParams.get('cursor');
-    const page = await contactTimeline(tenantOf(ctx), id, cursor);
+    const page = await contactTimeline(tenantOf(ctx), id, cursor, areaRole(ctx, 'deals') !== null);
     if (!page) return NextResponse.json({ error: 'not_found' }, { status: 404 });
     return NextResponse.json(page, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {

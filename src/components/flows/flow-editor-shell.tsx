@@ -65,6 +65,7 @@ interface Props {
   section?: FlowChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
+  oneTimeCodes?: boolean;
   /** A05: the server's FLOW_EXTRA_STEPS_ENABLED and FLOW_ENTRY_LIMIT_ENABLED. */
   extraSteps?: boolean;
   entryLimit?: boolean;
@@ -78,7 +79,7 @@ interface Props {
   backupSms?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, extraSteps, entryLimit, stepOptions, refExtras, phoneCanvas = false, backupSms }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, extraSteps, entryLimit, stepOptions, refExtras, phoneCanvas = false, backupSms }: Props) {
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -122,7 +123,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   };
 
   return (
-    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} backupSms={backupSms}>
+    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes} extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} backupSms={backupSms}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
             switch ("Simple builder"), Dry run and Settings (a side panel). Without the

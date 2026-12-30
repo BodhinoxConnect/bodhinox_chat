@@ -275,6 +275,13 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
       await configure({ wait_reply_later_in_chat: true });
       expect(await run(later)).toBe('sent');
     });
+    it('a campaign message that kept the chat down (backlog 71) is no answer, any other campaign message is', async () => {
+      const campaign = (c: Chat, payload: object) => says(c.id, 'bot', '1 minute', { content_type: 'template', interactive_payload: { broadcast_id: randomUUID(), ...payload } });
+      const [kept, moved] = [await waiting(), await waiting()];
+      await campaign(kept, { quiet: true });
+      await campaign(moved, {});
+      expect([await run(kept), await run(moved)]).toEqual(['sent', 'answered']);
+    });
     it('a message of another workspace is not found', async () => {
       const c = await waiting();
       expect(await runWaitReply(pair.b.accountId, { conversationId: c.id, messageId: c.message })).toBe('gone');

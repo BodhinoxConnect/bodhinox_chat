@@ -14,8 +14,9 @@ import { clash, findMeasures, MeasurePicker } from './measure-picker';
 import { withWords } from './note-editor';
 
 let role = 'owner';
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: role, defaultCurrency: 'INR' }) }));
-beforeEach(() => { role = 'owner'; });
+let access: object | null = null;
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: role, access, defaultCurrency: 'INR' }) }));
+beforeEach(() => { role = 'owner'; access = null; });
 
 const t = en.Analytics.builder.editor;
 const render = (node: React.ReactNode) => renderToStaticMarkup(
@@ -128,6 +129,16 @@ describe('figures', () => {
     const html = picker(['chats.new']);
     expect(html).toContain('your role cannot see these');
     expect(count(html, 'aria-disabled="true"')).toBe(MEASURE_IDS.filter((m) => /^(sales|ads|ai)\./.test(m)).length);
+  });
+
+  it('offers the figures of deals to a custom role with the area Deals', () => {
+    const off = () => count(picker(['chats.new']), 'aria-disabled="true"');
+    role = 'admin';
+    const all = off();
+    access = { name: 'Reports', role: 'agent', levels: { reports: 'admin', deals: 'viewer' } };
+    expect(off()).toBe(all);
+    access = { name: 'Reports', role: 'agent', levels: { reports: 'admin', deals: null } };
+    expect(off()).toBe(all + MEASURE_IDS.filter((m) => m.startsWith('deals.')).length);
   });
 
   it('shows the list when asked for, or when nothing is chosen', () => {

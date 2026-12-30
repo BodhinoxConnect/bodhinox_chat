@@ -3,8 +3,9 @@
 //   another workspace is 404 not_found, and so is everything while TASKS_ON_LEADS_ENABLED is off.
 export const runtime = 'nodejs';
 
+import { areaRole } from '@/lib/auth/custom-roles';
 import { AppointmentError } from '@/lib/appointments/types';
-import { updateLeadTask } from '@/lib/tasks/core';
+import { updateLeadTask, withoutDealTitle } from '@/lib/tasks/core';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../../appointments/_lib/http';
 
@@ -19,7 +20,9 @@ export async function PATCH(request: Request, context: Context) {
     if (limited) return limited;
     if (!isId(id)) throw new AppointmentError('not_found');
     const body = await readJson(request);
-    return json({ item: await inTenantOpen(caller, (tx) => updateLeadTask(tx, caller.accountId, id, body)) });
+    const seesDeals = areaRole(caller, 'deals') !== null;
+    const item = await inTenantOpen(caller, (tx) => updateLeadTask(tx, caller.accountId, id, body, seesDeals));
+    return json({ item: seesDeals ? item : withoutDealTitle(item) });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

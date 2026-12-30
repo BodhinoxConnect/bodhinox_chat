@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { INSTAGRAM_PHOTO_PATTERN } from '@/lib/instagram/profile-photo';
 import { CONSENT_COLUMNS, customKeywords, endChannelRunsTx, readConsentSettings } from './channel-consent';
 import { consentKeyword, type ConsentKeyword } from './consent';
 import { withConsentSource, type ConsentSource } from './consent-events';
@@ -289,7 +290,10 @@ async function carryOptOut(tx: TenantTransaction, accountId: string, channel: Id
 /**
  * Moves the identity and its conversation from `fromContactId` to
  * `toContactId`, after the conflict and busy checks. The conversation keeps
- * every message and an opt-out on its channel goes along (not with `keepOptOut`); nothing is sent and no WhatsApp row is touched.
+ * every message and an opt-out on its channel goes along (not with `keepOptOut`); nothing is sent and no WhatsApp row is touched. The contact it
+ * leaves loses its Instagram photo (never one set another way), which may show
+ * this person; one that keeps another Instagram identity gets its own again
+ * from the photo refresh (lib/instagram/profile-photo.ts).
  */
 async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, identity: LockedIdentity,
   fromContactId: string, toContactId: string, keepOptOut = false): Promise<void> {
@@ -330,6 +334,8 @@ async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, ide
     await tx.$executeRaw(Prisma.sql`UPDATE conversations SET contact_id=${toContactId}::uuid, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (${Prisma.join(conversationIds.map((id) => Prisma.sql`${id}::uuid`))})
         AND ${chat}`);
+  if (!messenger) await tx.$executeRaw(Prisma.sql`UPDATE contacts SET avatar_url=NULL
+    WHERE account_id=${accountId}::uuid AND id=${fromContactId}::uuid AND avatar_url ~ ${INSTAGRAM_PHOTO_PATTERN}`);
 }
 
 async function recordDecision(tx: TenantTransaction, actor: IdentityLinkActor, kind: 'link' | 'unlink', identityId: string,
