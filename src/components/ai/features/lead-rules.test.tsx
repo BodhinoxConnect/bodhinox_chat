@@ -27,7 +27,7 @@ async function open({ answer = {}, rules = [] as LeadRule[], status = 200, put =
   await page.settle();
   const drawn = () => elements(page.result());
   const act = (run: () => void) => { run(); page.rerender(); };
-  const inputs = () => drawn().filter((e) => e.name === 'Input').map((e) => e.props);
+  const inputs = () => drawn().filter((e) => e.name === 'Textarea').map((e) => e.props);
   const points = () => drawn().filter((e) => e.name === 'OptionSelect').map((e) => e.props as unknown as { value: string; disabled: boolean; options: { value: string }[]; onValueChange: (v: string) => void });
   return {
     page, props, drawn, inputs, points,

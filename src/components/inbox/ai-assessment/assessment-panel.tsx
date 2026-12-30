@@ -207,7 +207,7 @@ export function AssessmentBody({ assessment, action }: { assessment: AssessmentP
               <span className="text-muted-foreground font-normal"> · {intentLabel(assessment.intent)}</span>
             </p>
             <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px] tabular-nums">
-              <span className="truncate">{scored ? `${assessment.lead_score}/100` : t('noScore')} · {t('confidence', { value: assessment.intent_confidence })}</span>
+              <span className="min-w-0">{scored ? `${assessment.lead_score}/100` : t('noScore')} · {t('confidence', { value: assessment.intent_confidence })}</span>
               <span title={`${meta}. ${t('advisory')}`} className="shrink-0 cursor-help"><Info className="size-3" aria-hidden /></span>
               <span className="sr-only">{meta}. {t('advisory')}</span>
             </p>

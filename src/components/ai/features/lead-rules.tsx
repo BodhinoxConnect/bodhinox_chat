@@ -10,9 +10,9 @@ import { toast } from 'sonner';
 import { useSettingsDraft } from '@/components/settings/settings-draft';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
-import { Input } from '@/components/ui/input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import {
   MAX_LEAD_RULE_POINTS, MAX_LEAD_RULE_TEXT, MAX_LEAD_RULES, MAX_LEAD_RULES_EFFECT, MIN_LEAD_RULE_TEXT, type LeadRule,
 } from '@/lib/ai/assess/lead-rules-contract';
@@ -90,7 +90,12 @@ export function LeadRules({ assessmentOn }: { /** The workspace's lead scoring s
 
   const save = async () => {
     setChecked(true);
-    if (rules.some((rule) => problemOf(rule.text))) return;
+    const wrong = rules.findIndex((rule) => problemOf(rule.text));
+    if (wrong !== -1) {
+      // The Save bar is far from the sentence that is wrong.
+      listRef.current?.querySelector<HTMLTextAreaElement>(`#lead-rule-${rows[wrong].key}`)?.focus();
+      return;
+    }
     setSaving(true);
     try {
       const res = await authFetch(ENDPOINT, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules }) });
@@ -155,14 +160,16 @@ export function LeadRules({ assessmentOn }: { /** The workspace's lead scoring s
               const id = `lead-rule-${row.key}`;
               return (
                 <li key={row.key}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input id={id} dir="auto" className="min-w-52 flex-1 bg-muted" aria-label={t('ruleLabel', { n: i + 1 })} placeholder={t('placeholder')}
+                  <div className="flex flex-wrap items-start gap-2">
+                    {/* Grows with the sentence, so a long one can be read on a phone. */}
+                    <Textarea id={id} dir="auto" rows={1} className="min-h-8 min-w-52 flex-1 resize-none bg-muted py-1 pointer-coarse:min-h-11 pointer-coarse:py-2" aria-label={t('ruleLabel', { n: i + 1 })} placeholder={t('placeholder')}
                       value={row.text} disabled={off} autoFocus={row.added && !row.text} aria-invalid={error ? true : undefined}
                       aria-describedby={error ? `${id}-error` : undefined}
-                      // One line only: a pasted tab or line break becomes a space.
+                      // One line only: Enter adds nothing, a pasted tab or line break becomes a space.
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault(); }}
                       onChange={(e) => patch(row.key, { text: e.target.value.replace(/[\p{Cc}\p{Cs}\u2028\u2029]/gu, ' ') })} />
                     <div className="ms-auto flex items-center gap-2">
-                      <OptionSelect fit aria-label={t('pointsLabel', { n: i + 1 })} value={String(row.points)} disabled={off}
+                      <OptionSelect className="w-20" aria-label={t('pointsLabel', { n: i + 1 })} value={String(row.points)} disabled={off}
                         onValueChange={(value) => patch(row.key, { points: Number(value) })}
                         options={POINTS.map((n) => ({ value: String(n), label: points(n) }))} />
                       <Switch checked={row.enabled} disabled={off} aria-label={t('enabledLabel', { n: i + 1 })}
