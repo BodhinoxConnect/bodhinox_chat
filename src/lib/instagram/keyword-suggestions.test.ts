@@ -3,8 +3,8 @@
 import { expect, it } from 'vitest';
 import { suggestKeywords } from './keyword-suggestions';
 
-const said = (texts: (string | null)[], by: (i: number) => { fromId?: string | null; username?: string | null } = (i) => ({ fromId: String(i + 1) })) =>
-  texts.map((text, i) => ({ text, fromId: null, username: null, ...by(i) }));
+const said = (texts: (string | null)[], by: (i: number) => { fromId?: string | null; username?: string | null; hidden?: boolean } = (i) => ({ fromId: String(i + 1) })) =>
+  texts.map((text, i) => ({ text, fromId: null, username: null, hidden: null, ...by(i) }));
 const words = (comments: ReturnType<typeof said>) => suggestKeywords(comments, '900', 'myshop');
 
 it('returns words at least 3 different people used, most used first', () => {
@@ -19,6 +19,10 @@ it('counts people, not comments, and never the account itself or somebody unknow
   expect(words(said(['price', 'price', 'price'], (i) => (i < 2 ? { fromId: String(i + 1) } : { username: 'MyShop' })))).toEqual([]);
   expect(words(said(['price', 'price', 'price'], (i) => (i < 2 ? { fromId: String(i + 1) } : {})))).toEqual([]);
   expect(words(said([null, null, null]))).toEqual([]);
+});
+
+it('leaves out hidden comments, so spam is never suggested', () => {
+  expect(words(said(['crypto', 'crypto', 'crypto'], (i) => ({ fromId: String(i + 1), hidden: true })))).toEqual([]);
 });
 
 it('drops links, @names, emails, numbers and common words; keeps Hindi words whole', () => {

@@ -39,13 +39,13 @@ function wordsOf(text: string): Set<string> {
   return new Set((plain.match(WORDS) ?? []).filter((word) => [...word].length >= 2 && /\p{L}/u.test(word) && !COMMON.has(word)));
 }
 
-/** Pure: the words most people used, most first. Comments by the account itself or by nobody known do not count. */
-export function suggestKeywords(comments: readonly Pick<ModerationComment, 'text' | 'fromId' | 'username'>[], accountIgId: string,
+/** Pure: the words most people used, most first. Hidden comments (often spam) and those by the account itself or by nobody known do not count. */
+export function suggestKeywords(comments: readonly Pick<ModerationComment, 'text' | 'fromId' | 'username' | 'hidden'>[], accountIgId: string,
   accountUsername: string | null): string[] {
   const people = new Map<string, Set<string>>();
   for (const comment of comments) {
     const person = comment.fromId ?? comment.username?.toLowerCase();
-    if (!person || !comment.text
+    if (!person || !comment.text || comment.hidden
       || isOwnComment({ fromIgsid: comment.fromId, fromUsername: comment.username ?? undefined }, accountIgId, accountUsername, true)) continue;
     for (const word of wordsOf(comment.text)) people.set(word, (people.get(word) ?? new Set()).add(person));
   }
