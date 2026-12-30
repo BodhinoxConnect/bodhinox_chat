@@ -181,6 +181,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post files on Pos
       await nothingLeft();
     });
 
+    it('leaves the rest of a refused body to the route, unlocked and not cancelled', async () => {
+      const chunks = [Buffer.alloc(1000, 1), Buffer.alloc(1000, 1), Buffer.alloc(1000, 1)];
+      let cancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) { const next = chunks.shift(); if (next) controller.enqueue(next); else controller.close(); },
+        cancel() { cancelled = true; },
+      });
+      expect(await code(storePostMedia(A, { contentType: 'video/mp4', declaredBytes: 3000, body }))).toBe('type_mismatch');
+      expect([body.locked, cancelled]).toEqual([false, false]);
+      expect((await body.getReader().read()).value?.byteLength).toBe(1000);
+      await nothingLeft();
+    });
+
     it('gives the room back when the storage fails, and keeps it for the cleaning when even the delete fails', async () => {
       for (const step of ['PutObjectCommand', 'UploadPartCommand', 'CompleteMultipartUploadCommand']) {
         s3.fail = step;

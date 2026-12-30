@@ -97,6 +97,24 @@ describe('POST /api/instagram/posts/media', () => {
     expect(await broken.text()).not.toContain('secret');
   });
 
+  it('reads the rest of a body refused half way, so the browser gets the reason and not a lost connection', async () => {
+    let sent = 0, cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) { if (sent++ < 5) controller.enqueue(new Uint8Array(10)); else controller.close(); },
+      cancel() { cancelled = true; },
+    });
+    h.store.mockImplementation(async (_actor: unknown, input: { body: ReadableStream<Uint8Array> }) => {
+      const reader = input.body.getReader();
+      await reader.read();
+      reader.releaseLock();
+      throw new PostMediaError('type_mismatch');
+    });
+    const response = await POST(new Request(`https://crm.test${PATH}`, { method: 'POST', headers: { 'Content-Type': 'video/mp4', 'Content-Length': '50' }, body, duplex: 'half' } as RequestInit));
+    expect([response.status, await response.json()]).toEqual([415, { error: 'type_mismatch' }]);
+    await vi.waitFor(() => expect(sent).toBe(6));
+    expect(cancelled).toBe(false);
+  });
+
   it('is limited per member', async () => {
     const answers = [];
     for (let i = 0; i < 31; i++) answers.push((await POST(file())).status);
