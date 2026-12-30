@@ -305,6 +305,18 @@ describe('callback', () => {
     expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
   });
 
+  it('keeps the subscription when the account was connected meanwhile, or when that cannot be told, and this attempt fails at the Page', async () => {
+    for (const later of [() => Promise.resolve(ACCOUNT), () => Promise.resolve(OTHER), () => Promise.reject(new Error('no connection'))]) {
+      conn.ownerOf.mockReset().mockResolvedValueOnce(null).mockImplementationOnce(later);
+      meta({
+        pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }],
+        pageSubscribe: json({ error: { message: 'x', code: 2 } }, 500),
+      });
+      expect(await codeOf(callback(goodState()))).toBe('meta_error');
+      expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
+    }
+  });
+
   it('seals the token and the shared accounts for a choice when several were shared', async () => {
     meta({ accounts: [{ id: IG_A, username: 'shop' }, { id: IG_B, username: 'shop2' }] });
     const outcome = await callback(goodState());

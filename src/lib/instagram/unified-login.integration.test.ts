@@ -226,10 +226,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram API with Unified 
     });
 
     it('two requests at the same time never pass the limit', async () => {
-      const both = await Promise.all([outcomes(many(ids.slice(0, 2))), outcomes(many(ids.slice(2, 5)))]);
-      expect(both.flat().filter((o) => o === 'ok')).toHaveLength(2);
-      expect(both.flat().filter((o) => o === 'limit_reached')).toHaveLength(3);
-      expect(await live()).toHaveLength(2);
+      expect(await outcomes(many([ids[0]]))).toEqual(['ok']);
+      fetchMock.mockClear();
+      // Room for 1 more. Neither subscribe is answered before both arrived, so both requests saw the room: only the check under the lock is left.
+      const answer = fetchMock.getMockImplementation()!;
+      let arrived = 0, open!: () => void;
+      const bothArrived = new Promise<void>((resolve) => { open = resolve; });
+      fetchMock.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST' && String(url).includes('/subscribed_apps')) { if (++arrived === 2) open(); await bothArrived; }
+        return answer(url, init);
+      });
+      const both = await Promise.all([outcomes(many(ids.slice(1, 3))), outcomes(many(ids.slice(3, 5)))]);
+      expect(both.flat().sort()).toEqual(['limit_reached', 'limit_reached', 'limit_reached', 'ok']);
+      const now = await live();
+      expect(now).toHaveLength(2);
+      // The one refused under the lock gives its own subscription up, and no other.
+      const released = subscriptionCalls().filter(([, init]) => (init as RequestInit).method === 'DELETE').map(([url]) => String(url));
+      expect(released).toHaveLength(1);
+      expect(now.some((id) => released[0].includes(id))).toBe(false);
     });
 
     it('an account that is live in another workspace is refused, and the others connect', async () => {
