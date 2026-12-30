@@ -498,6 +498,11 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps the suggestions AI heard in a call off the generic API: a member sees them only with the call (v3.4-b)', () => {
+    expect(() => getResource('ai_contact_suggestions', true)).toThrow();
+    expect(() => getResource('ai_contact_suggestions')).toThrow();
+    expect(() => resourceBySlug('ai-contact-suggestions')).toThrow();
+  });
   it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
     expect(() => getResource('message_transcripts', true)).toThrow();
     expect(() => getResource('message_transcripts')).toThrow();
@@ -561,6 +566,22 @@ describe('fixed CRM resource authorization', () => {
       expect(() =>
         validateQuery(table, { operation: 'insert', values: { id: '33333333-3333-4333-8333-333333333333' } }, tenant, true)
       ).toThrow();
+    }
+  });
+  it('takes "AI may remove this tag" from an admin only with one line that says when, and only while its switch is on (v3.4-b)', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    const save = (row: Record<string, unknown>, context: Parameters<typeof validateWrite>[2] = admin) => () => validateWrite('tags', row, context, true, 'update');
+    const good = { ai_may_remove: true, ai_remove_when: 'the customer no longer wants offers' };
+    expect(save(good)).toThrow(/server-managed/);
+    expect(save({ ai_remove_when: 'x' })).toThrow(/server-managed/);
+    vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true');
+    try {
+      for (const row of [good, { ai_may_remove: false, ai_remove_when: null }, { ai_may_remove: false }, { ai_remove_when: 'x'.repeat(160) }]) expect(save(row)).not.toThrow();
+      for (const row of [{ ai_may_remove: true }, { ai_may_remove: true, ai_remove_when: null }, { ...good, ai_remove_when: '' }, { ...good, ai_remove_when: ' x' },
+        { ...good, ai_remove_when: 'two\nlines' }, { ...good, ai_remove_when: 'x'.repeat(161) }, { ai_may_remove: 'yes' }]) expect(save(row), JSON.stringify(row)).toThrow();
+      expect(save(good, tenant)).toThrow(/permission/);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
   it('lets a browser leave archived tags out but never archive one itself', () => {

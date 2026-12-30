@@ -1,4 +1,5 @@
 import inventory from '../../../prisma/schema-inventory.json';
+import { aiContactDetailsEnabled } from '@/lib/ai/contact-details-flag';
 import { findToolsEnabled } from '@/lib/inbox/find-tools';
 import type { Filter, QuerySpec, Row, TenantContext } from './types';
 
@@ -659,6 +660,15 @@ export function validateWrite(
     // Tags too: readable so pickers can leave archived ones out.
     if (browser && (name === 'conversations' || name === 'tags') && field === 'archived_at')
       throw new ContractError(`Field ${field} is server-managed`);
+    // v3.4-b: "AI may remove this tag" and when. Saved together, so the reason is checked here and not by a database error.
+    if (browser && name === 'tags' && ['ai_may_remove', 'ai_remove_when'].includes(field)) {
+      if (!aiContactDetailsEnabled())
+        throw new ContractError(`Field ${field} is server-managed`);
+      const when = row.ai_remove_when;
+      if (field === 'ai_may_remove' ? value === true && typeof when !== 'string'
+        : value !== null && (typeof value !== 'string' || value !== value.trim() || !value || value.length > 160 || /[\r\n]/.test(value)))
+        throw new ContractError('A tag the AI may remove needs one line of 1 to 160 characters that says when');
+    }
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')

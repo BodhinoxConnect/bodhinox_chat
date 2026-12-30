@@ -85,6 +85,47 @@ describe.skipIf(!databases)('AI goals (real database)', () => {
     expect((await pool.query('SELECT email FROM contacts WHERE id=$1', [b.contactId])).rows[0].email).not.toBe(email);
   }, 60000);
 
+  it('the AI step takes off a marked tag only, once, with a "by AI" row and the event for automations (v3.4-b)', async () => {
+    const { a, b } = pair;
+    const pool = fixtureOwnerPool();
+    const tag = async (t: typeof a, name: string, when: string | null) => {
+      const id = (await pool.query('INSERT INTO tags(account_id,user_id,name,ai_may_remove,ai_remove_when) VALUES($1,$2,$3,$4,$5) RETURNING id',
+        [t.accountId, t.users.owner.userId, `${name} ${randomUUID().slice(0, 6)}`, when !== null, when])).rows[0].id as string;
+      await pool.query('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [t.accountId, t.contactId, id]);
+      return id;
+    };
+    const marked = await tag(a, 'Offers', 'the customer no longer wants offers'), plain = await tag(a, 'VIP', null);
+    const theirs = await tag(b, 'Offers', 'the customer no longer wants offers');
+    const automation = (await pool.query(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active)
+      VALUES($1,$2,'Tag gone','tag_removed',$3,true) RETURNING id`, [a.accountId, a.users.owner.userId, { tag_id: marked }])).rows[0].id as string;
+    const has = async (id: string) => (await pool.query('SELECT 1 FROM contact_tags WHERE tag_id=$1', [id])).rowCount;
+    const run = { id: randomUUID(), account_id: a.accountId, user_id: a.users.owner.userId, contact_id: a.contactId,
+      conversation_id: a.conversationId, transition_seq: 1, vars: {} } as unknown as FlowRunRow;
+    // No detail to ask for: only the marked tag starts the reading.
+    const node = { node_key: 'ai', node_type: 'ai_reply', config: { next_node_key: 'n', handoff_next: 'h', finish_next: 'f', goals: [{ type: 'capture_lead', fields: ['name'], on_refusal: 'continue' }] } } as unknown as FlowNodeRow;
+    const message = { kind: 'text', text: 'please send me no more offers', meta_message_id: `wamid.${randomUUID()}` } as ParsedInbound;
+    mocks.generateReply.mockReset().mockResolvedValue({ usage: { inputTokens: 1, outputTokens: 1 },
+      text: JSON.stringify({ values: {}, remove_tags: ['t1', 't2', plain, theirs], confidence: { t1: 0.95, t2: 1, [plain]: 1, [theirs]: 1 } }) });
+    try {
+      await runGoalTurn(run, node, message);
+      expect(await has(marked)).toBe(1); // the switch is off
+      vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true');
+      const next = { ...message, meta_message_id: `wamid.${randomUUID()}` } as ParsedInbound;
+      for (let i = 0; i < 2; i++) await runGoalTurn(run, node, next);
+      expect([await has(marked), await has(plain), await has(theirs)]).toEqual([0, 1, 1]);
+      // Asked once: the repeated turn has the answer in its send record.
+      expect(mocks.generateReply.mock.calls.filter(([args]) => (args as { systemPrompt: string }).systemPrompt.includes('remove_tags'))).toHaveLength(1);
+      expect((await pool.query("SELECT detail, actor_id FROM contact_activity WHERE contact_id=$1 AND kind='tag_removed'", [a.contactId])).rows)
+        .toEqual([{ detail: { tag_id: marked, by: 'ai' }, actor_id: null }]);
+      expect((await pool.query("SELECT 1 FROM jobs WHERE type='automation.trigger' AND payload->>'automationId'=$1", [automation])).rowCount).toBe(1);
+      const records = (await pool.query('SELECT result FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2', [a.accountId, `%:ai-goal-extract:${run.id}:%`])).rows;
+      expect(records.map((r) => r.result.tags).filter(Boolean)).toEqual([[marked]]);
+    } finally {
+      vi.unstubAllEnvs();
+      await pool.query("DELETE FROM jobs WHERE type='automation.trigger' AND payload->>'automationId'=$1", [automation]);
+    }
+  }, 60000);
+
   it('the Instagram auto-reply moves past a link this conversation already sent, never counting another workspace', async () => {
     const { a, b } = pair;
     const url = `https://shop.example/${randomUUID().slice(0, 8)}`;
