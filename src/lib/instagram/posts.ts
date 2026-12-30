@@ -230,7 +230,8 @@ export function postRange(from: string | null, to: string | null): { from: Date;
   if (!Time.safeParse(from).success || !Time.safeParse(to).success) return 'invalid';
   const range = { from: new Date(from!), to: new Date(to!) };
   const length = range.to.getTime() - range.from.getTime();
-  return length > 0 && length <= POSTS_RANGE_MAX_DAYS * DAY_MS ? range : 'invalid';
+  // PostgreSQL has no year 0.
+  return range.from.getTime() >= 0 && length > 0 && length <= POSTS_RANGE_MAX_DAYS * DAY_MS ? range : 'invalid';
 }
 
 /** The posts of a day in the calendar are those published on it, or planned for it when they are not published. */
