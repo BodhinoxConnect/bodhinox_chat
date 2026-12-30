@@ -4338,7 +4338,10 @@
         "reason": "Motivo: {reason}",
         "next": "Próximo: {step}",
         "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado.",
-        "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar."
+        "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar.",
+        "followRemembered": "Visto seguindo nos últimos 30 dias, não foi perguntado de novo",
+        "followSentAnyway": "As tentativas acabaram, continuou sem seguir",
+        "followTryNotCounted": "Não foi possível contar a tentativa, então a pessoa é perguntada de novo"
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -4484,6 +4487,10 @@
         "validationBoolean": "Sim / Não",
         "validationNumberHelp": "Salva o número. Deixe o mínimo ou o máximo vazio para não limitar.",
         "validationDateHelp": "Aceita 2026-11-02 ou 02/11/2026 (dia primeiro) e salva AAAA-MM-DD.",
+        "validationTime": "Hora do dia",
+        "validationTimeHelp": "Aceita 17:30, 5:30 pm ou 5pm e salva 17:30. Peça am ou pm na sua pergunta: 5:30 sem am ou pm conta como manhã.",
+        "validationUrl": "Link da web",
+        "validationUrlHelp": "Aceita um link como https://example.com. O link é salvo, não aberto.",
         "validationBooleanHelp": "Aceita sim/não (também s/n, true/false) e salva true ou false.",
         "minLabel": "Mínimo",
         "maxLabel": "Máximo",
@@ -4936,6 +4943,7 @@
           "conversion_event": "Uma conversão é enviada à Meta (simulado; nada é enviado)",
           "book_appointment": "Oferece horários livres e agenda o que o cliente escolher (simulado; nada é agendado)",
           "condition_true": "A condição é verdadeira para este contato",
+          "follow_gate_sent_anyway": "As tentativas acabaram; o fluxo continua sem que a pessoa siga",
           "condition_false": "A condição é falsa para este contato",
           "api_port": "O resultado de API que você escolheu: {port}",
           "send_failed": "Falha no envio (simulada)",
@@ -5450,7 +5458,17 @@
       "defaultReply": {
         "help": "É executado quando uma mensagem não inicia nenhum outro fluxo e nenhum fluxo está aguardando resposta.",
         "oneOnly": "Só pode haver uma resposta padrão ativa por canal.",
-        "accountHelp": "Uma resposta de uma conta é usada nessa conta no lugar da resposta de todas as contas."
+        "accountHelp": "Uma resposta de uma conta é usada nessa conta no lugar da resposta de todas as contas.",
+        "everyDays": "Uma vez por pessoa a cada alguns dias",
+        "days": "Dias",
+        "daysHelp": "De 1 a {max}. Uma pessoa recebe esta resposta no máximo uma vez nesse período.",
+        "skipStory": "Não responder a respostas aos stories",
+        "skipStoryHelp": "Respostas e reações aos seus stories não recebem a resposta padrão.",
+        "badEveryDays": "Digite um número inteiro de dias de 1 a {max}.",
+        "everyDaysOff": "Responder uma vez a cada alguns dias ainda não está ativado neste espaço de trabalho. Até lá, cada pessoa recebe esta resposta no máximo uma vez a cada 24 horas.",
+        "badSkipStory": "Escolha se as respostas aos stories são respondidas.",
+        "skipStoryOff": "Deixar de fora as respostas aos stories ainda não está ativado neste espaço de trabalho. Até lá, esta resposta também responde a elas.",
+        "skipStoryOnlyInstagram": "Só o Instagram tem respostas aos stories. Desative esta opção."
       },
       "igComment": {
         "help": "Começa quando alguém comenta sua publicação.",
@@ -5798,7 +5816,16 @@
       },
       "igProfile": {
         "onlyInstagram": "As verificações do perfil do Instagram só funcionam em fluxos do Instagram.",
-        "badFact": "Escolha um dado do perfil do Instagram para verificar."
+        "badFact": "Escolha um dado do perfil do Instagram para verificar.",
+        "remember": "Não perguntar de novo aos seguidores por 30 dias",
+        "rememberHelp": "Quem deixar de seguir ainda pode passar por até 30 dias.",
+        "sendAnyway": "Enviar mesmo assim após algumas tentativas",
+        "tries": "Tentativas",
+        "triesHelp": "De 1 a {max}. Depois dessas tentativas, a pessoa continua sem seguir. A primeira vez que o pedido é feito não conta.",
+        "followOptionsOnly": "Esta opção só funciona quando a etapa verifica uma única coisa: se a pessoa segue você.",
+        "followOptionsOff": "Esta opção ainda não está ativada neste espaço de trabalho. Até lá, as pessoas recebem o pedido para seguir todas as vezes.",
+        "badFollowRemember": "Escolha se os seguidores são lembrados por 30 dias.",
+        "badFollowTries": "Digite um número inteiro de tentativas de 1 a {max}."
       },
       "actions": {
         "title": "Executar estas ações",
