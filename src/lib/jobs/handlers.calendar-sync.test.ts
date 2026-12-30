@@ -23,6 +23,7 @@ describe('appointments.calendar_sync job', () => {
     [{}, { unchecked: false, sweep: false, late: 0 }],
     [{ unchecked: true }, { unchecked: true, sweep: false, late: 0 }],
     [{ sweep: true, late: 2 }, { unchecked: false, sweep: true, late: 2 }],
+    [{ reassigned: true }, { unchecked: false, sweep: false, late: 0, reassigned: true }],
   ])('passes %j on', async (payload, marks) => {
     await run(payload);
     expect(h.sync).toHaveBeenCalledExactlyOnceWith(ACCOUNT, { appointmentId: APPOINTMENT, version: 2, ...marks }, { attempts: 1, maxAttempts: 5 });

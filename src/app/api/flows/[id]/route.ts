@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
-import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
+import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, makesDiscountCodes, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
 import { getT } from '@/lib/i18n/translate';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { apiNodeUsesSecrets, canonicalJson } from '@/lib/flows/api-request';
@@ -83,6 +87,7 @@ function parseTestNumbers(raw: unknown): string[] | null {
 const builderSwitches = () => ({
   ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
+  ...(oneTimeCodesEnabled() ? { one_time_codes: true } : {}),
 });
 
 /**
@@ -262,15 +267,22 @@ export async function PUT(
   // Secret workspace values are admin-only. A non-admin may keep an admin's
   // API step that uses one, but not add or change one: that step could send
   // the secret anywhere.
-  if (body.nodes !== undefined && !hasMinRole(role, 'admin')) {
-    const secrets = await secretAttributeKeys(accountId);
-    if (secrets.size) {
+  // Backlog 341: the same rule for a step that makes discount codes, because only admins create coupons (with a custom role: of the shop).
+  const shopRole = areaRole(ctx, 'shop');
+  const isAdmin = hasMinRole(role, 'admin');
+  const shopAdmin = !!shopRole && hasMinRole(shopRole, 'admin');
+  if (body.nodes !== undefined && !(isAdmin && shopAdmin)) {
+    const secrets = isAdmin ? null : await secretAttributeKeys(accountId);
+    const discounts = !shopAdmin && body.nodes.some((n) => makesDiscountCodes(n.config));
+    if (secrets?.size || discounts) {
       const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,config').eq('flow_id', id);
       if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
       const kept = new Set((before ?? []).map((n: { node_key: string; config: unknown }) => `${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
-      const changed = body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
+      const changed = !!secrets && body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
         !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
       if (changed) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
+      if (discounts && body.nodes.some((n) => makesDiscountCodes(n.config) && !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`)))
+        return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
     }
   }
   const { data: current, error: readError } = await admin.from('flows').select('*').eq('id', id).maybeSingle();
@@ -333,7 +345,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

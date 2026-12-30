@@ -100,6 +100,9 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_SHA: BUILD_SHA },
+  // tsconfig.json without the test files: with them the type check inside `next build` ran out of
+  // its 6 GB heap. `npm run typecheck` still checks everything.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   turbopack: {
     resolveAlias: {
       // Browser code gets the catalogue the root layout already sent (src/i18n/browser-messages.ts)

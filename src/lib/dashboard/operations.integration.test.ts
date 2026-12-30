@@ -85,6 +85,6 @@ describe.skipIf(!ownerUrl || !appUrl)('dashboard operations on PostgreSQL', { ti
     expect(week.pipelines).toEqual([expect.objectContaining({ id: pipeline, won: 1, lost: 1 })]);
     const quarter = await loadDashboardOperations({ accountId: A, userId: ownerA, role: 'owner' }, 90);
     expect(quarter.pipelines).toEqual([expect.objectContaining({ id: pipeline, won: 2, lost: 1 })]);
-    expect(Number(quarter.pipelines[0].avgDaysToWin)).toBeGreaterThan(4); // (0 + 10 days) / 2
+    expect(Number(quarter.pipelines![0].avgDaysToWin)).toBeGreaterThan(4); // (0 + 10 days) / 2
   });
 });

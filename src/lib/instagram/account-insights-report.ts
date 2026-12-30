@@ -1,7 +1,9 @@
 // v2.4-h: Instagram › Insights › Account report (GET /api/analytics/instagram-account). Counts only, from
 // instagram_insights_daily (written by the daily job in account-insights.ts) for one Instagram account of the
-// workspace: the chosen one, else the oldest connected one. analyticsReport adds the range. Every query names the workspace's account_id and runs
+// workspace: the chosen one, else the oldest connected one the member may use. analyticsReport adds the range. Every query names the workspace's account_id and runs
 // under RLS, so another workspace's Instagram account id matches nothing and gives status 'none', never an error.
+import { Prisma } from '@prisma/client';
+import { channelUsableSql } from '@/lib/analytics/usable-channels';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from '@/lib/analytics/range';
 import type { AudienceBreakdown } from './account-insights';
@@ -17,7 +19,8 @@ export interface AudienceEntry { key: string; value: number; share: number }
 
 export interface AccountInsightsReport {
   account: { id: string; username: string | null } | null;
-  status: 'ok' | 'no_permission' | 'none';
+  /** 'no_access': the workspace has connected accounts, none of them for this member. */
+  status: 'ok' | 'no_permission' | 'none' | 'no_access';
   followersNow: number | null;
   followersChange: number | null;
   series: AccountInsightsPoint[];
@@ -51,9 +54,15 @@ export async function accountInsightsReport(tx: TenantTransaction, accountId: st
         WHERE account_id=${accountId}::uuid AND id=${instagramAccountId}::uuid LIMIT 1`
     : await tx.$queryRaw<{ id: string; username: string | null }[]>`
         SELECT id::text AS id, username FROM instagram_accounts
-        WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY created_at, id LIMIT 1`;
+        WHERE account_id=${accountId}::uuid AND status<>'disconnected'
+          AND ${channelUsableSql(accountId, 'instagram', Prisma.sql`instagram_accounts.id`)} ORDER BY created_at, id LIMIT 1`;
   const account = accounts[0];
-  if (!account) return empty;
+  if (!account) {
+    if (instagramAccountId) return empty;
+    const [others] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS (SELECT 1 FROM instagram_accounts
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected') AS found`;
+    return others?.found ? { ...empty, status: 'no_access' } : empty;
+  }
   const rows = await tx.$queryRaw<DailyRow[]>`
     SELECT to_char(day, 'YYYY-MM-DD') AS day, status, followers_total, new_followers, reach FROM instagram_insights_daily
     WHERE account_id=${accountId}::uuid AND instagram_account_id=${account.id}::uuid

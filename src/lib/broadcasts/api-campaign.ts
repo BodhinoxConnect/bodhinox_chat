@@ -16,6 +16,7 @@ import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { BroadcastError, broadcastNumberError, resolveApiRecipients, type BroadcastRecipientInput } from '@/lib/whatsapp/broadcast-core';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
@@ -26,6 +27,7 @@ import {
   pickDefaultNumber,
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
+import { assertCampaignNumbers } from './number-access';
 import { trackedButtonIndex } from './tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -43,18 +45,19 @@ const createSchema = z.object({
  * The number a new campaign sends from, inside its tenant transaction: the one
  * asked for (it must be this workspace's), else the default. Null when the
  * workspace has no number yet, which creation has always allowed. Refuses a
- * template synced from another WABA than the number's.
+ * template synced from another WABA than the number's, and a number (also the
+ * default) the member may not send from.
  */
 export async function campaignNumberId(
   tx: TenantTransaction,
-  accountId: string,
+  scope: TenantContext,
   requested: string | null | undefined,
   template: { waba_id?: string | null },
 ): Promise<string | null> {
   // `removed` is computed in SQL, so the token itself is never read.
   const numbers = await tx.$queryRaw<{ id: string; waba_id: string | null; is_default: boolean; created_at: Date | null; removed: boolean }[]>`
     SELECT id::text AS id,waba_id,is_default,created_at,(status='disconnected' AND access_token='') AS removed
-    FROM whatsapp_config WHERE account_id=${accountId}::uuid`;
+    FROM whatsapp_config WHERE account_id=${scope.accountId}::uuid`;
   let config: { id: string; waba_id: string | null; removed?: boolean } | null;
   try {
     if (requested) {
@@ -63,10 +66,14 @@ export async function campaignNumberId(
       if (config.removed) throw new NoNumberError('disconnected');
     } else {
       // No connected number yet (none, or all disconnected): creation has always allowed this.
-      if (!numbers.some((row) => !row.removed)) return null;
+      if (!numbers.some((row) => !row.removed)) {
+        await assertCampaignNumbers(tx, scope, [null]);
+        return null;
+      }
       config = pickDefaultNumber(numbers);
       if (!config) throw new NoNumberError('no_default');
     }
+    await assertCampaignNumbers(tx, scope, [config.id]);
     assertTemplateOnNumber(template, config);
   } catch (error) {
     if (error instanceof NoNumberError && error.reason === 'disconnected')
@@ -95,7 +102,7 @@ export async function createApiCampaign(scope: TenantContext, raw: unknown): Pro
     assertFeature(plan, 'api_campaigns');
     await requireSendingAllowed(tx, scope.accountId);
     if (trackedButtonIndex(template) >= 0) throw new AuthError('Click-tracked templates cannot be used for API campaigns', 400, 'campaign_input');
-    const numberId = await campaignNumberId(tx, scope.accountId, parsed.data.whatsappConfigId, template as { waba_id?: string | null });
+    const numberId = await campaignNumberId(tx, scope, parsed.data.whatsappConfigId, template as { waba_id?: string | null });
     // The API supplies body values only: a header or link button that needs its own value could never send.
     const bodyCount = extractVariableIndices(template.body_text).length;
     try {
@@ -149,6 +156,9 @@ export async function addApiCampaignRecipients(
   } catch (error) {
     throw broadcastNumberError(error);
   }
+  // Refused, not accepted: the template got a product kind after the campaign was made (backlog 75), and an API campaign has no products.
+  if (isProductTemplateKind(template.row?.template_kind))
+    throw new BroadcastError('template_kind_not_allowed', templateSendRefusal(template.row, 'campaign')!, 422);
   const needed = extractVariableIndices(template.row?.body_text ?? '').length;
   const resolved = await resolveApiRecipients(db, accountId, auditUserId, recipients);
   const complete = resolved.deduped.filter((r) => r.params.length >= needed && r.params.slice(0, needed).every((p) => p.trim() !== ''));
@@ -158,7 +168,9 @@ export async function addApiCampaignRecipients(
   try {
     inserted = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       // Batches of one campaign run one at a time, so the existence check below cannot race.
-      const [locked] = await tx.$queryRaw<{ total: number | null }[]>`SELECT total_recipients AS total FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<{ total: number | null; status: string }[]>`SELECT total_recipients AS total, status FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
+      // Cancelled since the check above: its people would wait for ever.
+      if (locked?.status === 'cancelled') throw new BroadcastError('conflict', 'This campaign was cancelled', 409);
       // A downgraded workspace keeps its campaign but cannot add to it beyond the plan.
       // One plan read for every check in this transaction.
       const plan = await getEntitlements(tx, accountId);
@@ -184,6 +196,7 @@ export async function addApiCampaignRecipients(
     }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) throw new BroadcastError('plan_limit', error.message, 402);
+    if (error instanceof BroadcastError) throw error;
     console.error('[api-campaign] batch persistence failed');
     throw new BroadcastError('internal', 'Failed to add recipients', 500);
   }

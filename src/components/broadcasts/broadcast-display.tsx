@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
+import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -27,7 +28,10 @@ export function sentPercent(b: Pick<Broadcast, 'sent_count' | 'failed_count' | '
 const whenIn = (timeZone: string) => (iso: string | null | undefined) =>
   (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }) : '');
 
-type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at' | 'pause_reason'>>;
+/** With a time per person (backlog 92) a schedule is only a day. */
+const dayIn = (timeZone: string) => (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone }) : '');
+
+type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at' | 'pause_reason' | 'send_time_mode'>>;
 
 /**
  * "Sends 14 Nov, 9:00", "Started ...", "Paused", "Not sent yet", "Sent ...", "Failed ...". `t` is the Campaigns
@@ -39,7 +43,7 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
   const started = b.started_at ?? b.scheduled_at ?? b.created_at;
   switch (b.status) {
     case 'draft': return t('when.draft');
-    case 'scheduled': return t('when.scheduled', { when: when(b.scheduled_at) });
+    case 'scheduled': return t('when.scheduled', { when: (b.send_time_mode ? dayIn(timeZone) : when)(b.scheduled_at) });
     case 'sending': return t('when.sending', { when: when(started) });
     case 'paused': return t(b.pause_reason === 'awaiting_template' ? 'when.awaitingTemplate' : 'when.paused');
     case 'cancelled': return t('when.cancelled');
@@ -48,9 +52,13 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
   }
 }
 
-/** The pauseReason text: with the approval switch off a waiting campaign does not start by itself. */
-export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit }: Pick<Broadcast, 'pause_reason' | 'cost_cap_hit'>) =>
+/**
+ * The pauseReason text: with the approval switch off a waiting campaign does not start by itself, and a campaign without products
+ * (backlog 75) cannot be helped by showing one again.
+ */
+export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit, template_variables: stored }: Pick<Broadcast, 'pause_reason' | 'cost_cap_hit' | 'template_variables'>) =>
   reason === 'cost_cap' ? `cost_cap_${hit ?? 'campaign'}` as const
+    : reason === 'products_unavailable' && !storedCampaignSendExtras(stored?.[CAMPAIGN_SEND_EXTRAS_KEY]).products ? 'products_missing'
     : reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
 export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';

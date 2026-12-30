@@ -36,6 +36,7 @@ import {
   abilitiesFor, parseView, resolveTab, useAppointmentConfig,
   type AppointmentScreenTab, type ScheduleViewName,
 } from '@/components/appointments/shared';
+import { AreaScope } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { planAllows, usePlan } from '@/lib/billing/client';
 
@@ -186,9 +187,11 @@ function AppointmentsContent() {
                 <SettingsPanel canEdit={abilities.settings} config={config.config} />
                 <ReminderTemplateCard canEdit={abilities.settings} />
               </Section>
-              <Section id="deals" title={t('screen.settingsDeals')}>
-                <DealStageCard canEdit={abilities.settings} />
-              </Section>
+              <AreaScope area="deals">
+                <Section id="deals" title={t('screen.settingsDeals')}>
+                  <DealStageCard canEdit={abilities.settings} />
+                </Section>
+              </AreaScope>
             </div>}
           </div>
 

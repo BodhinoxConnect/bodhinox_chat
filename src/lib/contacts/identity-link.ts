@@ -13,6 +13,7 @@ import { customKeywords, endInstagramRunsTx, readConsentSettings } from './chann
 import { consentKeyword, type ConsentKeyword } from './consent';
 import { withConsentSource, type ConsentSource } from './consent-events';
 import { readWhatsAppConsentSettings } from './consent-settings';
+import { INSTAGRAM_PHOTO_PATTERN } from '@/lib/instagram/profile-photo';
 
 export type IdentityLinkErrorCode = 'identity_conflict' | 'identity_busy' | 'not_found' | 'forbidden' | 'invalid_request';
 
@@ -265,7 +266,10 @@ async function carryOptOut(tx: TenantTransaction, accountId: string, fromContact
 /**
  * Moves the identity and its Instagram conversation from `fromContactId` to
  * `toContactId`, after the conflict and busy checks. The conversation keeps
- * every message and an opt-out on Instagram goes along (not with `keepOptOut`); nothing is sent and no WhatsApp row is touched.
+ * every message and an opt-out on Instagram goes along (not with `keepOptOut`); nothing is sent and no WhatsApp row is touched. The contact it
+ * leaves loses its Instagram photo (never one set another way), which may show
+ * this person; one that keeps another Instagram identity gets its own again
+ * from the photo refresh (lib/instagram/profile-photo.ts).
  */
 async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, identity: LockedIdentity,
   fromContactId: string, toContactId: string, keepOptOut = false): Promise<void> {
@@ -302,6 +306,8 @@ async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, ide
     await tx.$executeRaw(Prisma.sql`UPDATE conversations SET contact_id=${toContactId}::uuid, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (${Prisma.join(conversationIds.map((id) => Prisma.sql`${id}::uuid`))})
         AND channel='instagram'`);
+  await tx.$executeRaw(Prisma.sql`UPDATE contacts SET avatar_url=NULL
+    WHERE account_id=${accountId}::uuid AND id=${fromContactId}::uuid AND avatar_url ~ ${INSTAGRAM_PHOTO_PATTERN}`);
 }
 
 async function recordDecision(tx: TenantTransaction, actor: IdentityLinkActor, kind: 'link' | 'unlink', identityId: string,

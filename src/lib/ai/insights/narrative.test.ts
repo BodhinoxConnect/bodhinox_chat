@@ -45,7 +45,8 @@ describe('insight registry', () => {
     expect(workload.rows.map((r) => r.label)).toEqual(['Agent 1', 'Agent 2'])
     const funnel = campaignFunnelMetrics({ totals: { recipients: 100, sent: 100, delivered: 90, read: 45, replied: 9, clicked: 3, failed: 10 }, broadcasts: [] })
     expect(funnel.metrics).toMatchObject({ delivery_rate_pct: 90, read_rate_pct: 50, reply_rate_pct: 10 })
-    expect(flowOutcomeMetrics({ started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0, dropOff: [] }).metrics.completion_rate_pct).toBeNull()
+    expect(flowOutcomeMetrics({ started: 4, completed: 1, handedOff: 0, timedOut: 0, pausedByAgent: 3, failed: 0, cancelled: 0, active: 0, dropOff: [] }).metrics).toMatchObject({ stopped_by_reply: 3, completion_rate_pct: 25 })
+    expect(flowOutcomeMetrics({ started: 0, completed: 0, handedOff: 0, timedOut: 0, pausedByAgent: 0, failed: 0, cancelled: 0, active: 0, dropOff: [] }).metrics.completion_rate_pct).toBeNull()
     expect(templateDeliveryMetrics([
       { day: '2026-10-01', templateName: 'a', sent: 10, delivered: 9, read: 5, replied: 1, clicked: 0, failed: 1 },
       { day: '2026-10-02', templateName: 'b', sent: 10, delivered: 9, read: 4, replied: 0, clicked: 0, failed: 1 },

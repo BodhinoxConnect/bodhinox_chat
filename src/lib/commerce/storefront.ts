@@ -177,10 +177,11 @@ export async function revokeOtherShopLinksTx(tx: TenantTransaction, accountId: s
       AND (NOT ${olderOnly}::boolean OR created_at < (SELECT created_at FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid))`;
 }
 
-/** The contact's most recent order in this shop (for a status link), or null. A connected store's order is followed in that store. */
+/** The contact's most recent order in this shop (for a status link), or null. A connected store's order, or a cart finished there, is followed in that store. */
 export async function latestOrderId(tx: TenantTransaction, accountId: string, contactId: string): Promise<string | null> {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM orders
     WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND source NOT IN ('shopify','woocommerce')
+      AND NOT (finished_at IS NOT NULL AND paid_at IS NULL)
     ORDER BY created_at DESC LIMIT 1`;
   return rows[0]?.id ?? null;
 }

@@ -61,7 +61,7 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
@@ -71,20 +71,48 @@ export async function unpauseBroadcast(scope: TenantContext, broadcastId: string
   }, getWorkerPrisma());
 }
 
+/** The header file a campaign was made with. One older than broadcasts.header_media_url: only a job it had knows it. Null without one. */
+export async function campaignHeaderMedia(scope: TenantContext, broadcastId: string): Promise<string | null> {
+  const [row] = await withTenant(scope, (tx) => tx.$queryRaw<{ url: string | null }[]>`
+    SELECT COALESCE(b.header_media_url, (SELECT j.payload->>'headerMediaUrl' FROM jobs j
+      WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'headerMediaUrl' IS NOT NULL
+      ORDER BY j.created_at DESC LIMIT 1)) AS url
+    FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`, getWorkerPrisma());
+  return row?.url ?? null;
+}
+
 /**
  * Read by the dispatcher before each recipient: true once a member paused or
  * cancelled the campaign, or its send window (quiet hours) has closed. The
- * dispatcher then requeues the rest for when the window opens (lib/broadcasts/send-window).
+ * dispatcher then requeues the rest for when the window opens (lib/broadcasts/send-window). `oneNumber`: the pass was planned with one
+ * number, so it also ends once people were moved to another (backlog 74), or a pass that lost its lock would go on from the old one.
  */
-export async function broadcastHalted(accountId: string, broadcastId: string, now = new Date()): Promise<boolean> {
+export async function broadcastHalted(accountId: string, broadcastId: string, now = new Date(), oneNumber = false): Promise<boolean> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
-    status: string; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
+    status: string; several: boolean; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
   }[]>`
-    SELECT status, send_window_start, send_window_end, send_window_time_zone
+    SELECT status, number_mode IS NOT NULL AS several, send_window_start, send_window_end, send_window_time_zone
     FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  if (!rows[0] || rows[0].status === 'paused' || rows[0].status === 'cancelled') return true;
+  if (!rows[0] || rows[0].status === 'paused' || rows[0].status === 'cancelled' || (oneNumber && rows[0].several)) return true;
   const window = windowFromRow(rows[0]);
   return window !== null && !insideWindow(now, window);
+}
+
+/**
+ * The people of a campaign with a send that is open, unclear or accepted under any of their keys (one per way of writing the phone
+ * number, and per retry): Meta may have the message. A clearly refused one ('failed') is not among them.
+ * Intent keys are `${account}:broadcast:${broadcast}:${recipientRow}:${variant}` (broadcastIntentKey);
+ * the constant prefix uses outbound_intents_key_prefix_idx. A form-session key is not a send.
+ */
+export async function openSendIds(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<string[]> {
+  const prefix = `${accountId}:broadcast:${broadcastId}:`;
+  const open = await tx.$queryRaw<{ recipient_id: string }[]>`
+    SELECT DISTINCT split_part(substr(idempotency_key, ${prefix.length + 1}::int), ':', 1) AS recipient_id
+    FROM outbound_intents
+    WHERE account_id=${accountId}::uuid AND idempotency_key LIKE ${likePrefix(prefix)}
+      AND idempotency_key NOT LIKE '%:form-sessions'
+      AND status IN ('pending','dispatching','unknown','accepted')`;
+  return open.map((row) => row.recipient_id).filter((id) => UUID.test(id));
 }
 
 /** Unsent recipients become 'cancelled'; rows whose send intent is open stay for reconciliation. */
@@ -95,36 +123,28 @@ export interface CancelRemainingResult {
 }
 
 /**
- * "Cancel remaining": stop a sending or paused dashboard campaign for good.
+ * "Cancel remaining": stop a sending or paused dashboard campaign for good, or an API campaign that waits for the next day
+ * (backlog 79); a batch added to that one afterwards is refused (api-campaign.ts).
  * One transaction: the campaign row is locked and moved to 'cancelled' (the
  * dispatcher reads that before every recipient and broadcastDispatchable
  * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
  * reconciliation; nothing clears an intent here. Returns null when the
- * campaign is not sending or paused (or is an API campaign); a 404 AuthError
+ * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
-      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND kind<>'api'
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
       RETURNING id`;
     if (!rows.length) {
       await assertInWorkspace(tx, scope.accountId, broadcastId);
       return null;
     }
-    // Intent keys are `${account}:broadcast:${broadcast}:${recipientRow}:${variant}` (broadcastIntentKey);
-    // the constant prefix uses outbound_intents_key_prefix_idx. A form-session key is not a send.
-    const prefix = `${scope.accountId}:broadcast:${broadcastId}:`;
-    const open = await tx.$queryRaw<{ recipient_id: string }[]>`
-      SELECT DISTINCT split_part(substr(idempotency_key, ${prefix.length + 1}::int), ':', 1) AS recipient_id
-      FROM outbound_intents
-      WHERE account_id=${scope.accountId}::uuid AND idempotency_key LIKE ${likePrefix(prefix)}
-        AND idempotency_key NOT LIKE '%:form-sessions'
-        AND status IN ('pending','dispatching','unknown','accepted')`;
-    const held = JSON.stringify(open.map((row) => row.recipient_id).filter((id) => UUID.test(id)));
+    const held = JSON.stringify(await openSendIds(tx, scope.accountId, broadcastId));
     const cancelled = await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='cancelled', error_message=NULL
       WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')

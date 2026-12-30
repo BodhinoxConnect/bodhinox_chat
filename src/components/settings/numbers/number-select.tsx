@@ -25,6 +25,19 @@ export function pickableNumbers<T extends Pick<WhatsAppNumberDto, 'id' | 'remove
   return numbers.filter((n) => !n.removed || n.id === currentId);
 }
 
+/**
+ * "Send from" of a campaign for this member (pure): the numbers they may use, and `from`, what the campaign goes out from now.
+ * With nothing chosen that is null, the workspace default, or their first connected number when the default is not theirs
+ * (`noDefault`: do not offer it). A chosen number they may not use stays: the server refuses it, nothing replaces it.
+ */
+export function campaignSendFrom(all: WhatsAppNumberDto[], onTemplate: WhatsAppNumberDto[], chosen: string | null):
+  { numbers: WhatsAppNumberDto[]; from: string | null; noDefault: boolean } {
+  const numbers = onTemplate.filter((n) => n.accessible !== false || n.id === chosen);
+  const hidden = all.some((n) => n.is_default && n.accessible === false);
+  const own = hidden ? numbers.find((n) => !n.removed && n.status === 'connected' && n.accessible !== false)?.id ?? null : null;
+  return { numbers, from: chosen ?? own, noDefault: own !== null };
+}
+
 /** numberLabel, marked "(disconnected)" for a number an admin disconnected. */
 export function numberOptionLabel(
   n: Pick<WhatsAppNumberDto, 'display_name' | 'phone_number_id' | 'removed'>,
@@ -42,18 +55,18 @@ type NumberT = (key: 'unnamedNumber' | 'picker.disconnectedSuffix' | 'picker.dis
 /**
  * The picker's choices in order (pure): the empty choice, the pickable numbers,
  * and a stored id the list does not have at all (another WABA, or gone), so it
- * still shows.
+ * still shows. No empty choice when `emptyLabel` is null.
  */
 export function numberSelectOptions(
   numbers: WhatsAppNumberDto[],
   value: string | null,
-  emptyLabel: string,
+  emptyLabel: string | null,
   t: NumberT,
 ): { value: string; label: string }[] {
   const options = pickableNumbers(numbers, value);
   const known = value === null || options.some((n) => n.id === value);
   return [
-    { value: NO_NUMBER, label: emptyLabel },
+    ...(emptyLabel === null ? [] : [{ value: NO_NUMBER, label: emptyLabel }]),
     ...options.map((n) => ({
       value: n.id,
       label: `${numberOptionLabel(n, (key, values) => t(key, values))}${n.is_default ? ` · ${t('defaultBadge')}` : ''}`,
@@ -67,7 +80,7 @@ interface NumberSelectProps {
   numbers: WhatsAppNumberDto[];
   value: string | null;
   onChange: (value: string | null) => void;
-  emptyLabel: string;
+  emptyLabel: string | null;
   disabled?: boolean;
   className?: string;
 }

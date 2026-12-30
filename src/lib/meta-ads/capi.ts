@@ -448,6 +448,10 @@ const toDto = (r: EventRow): ConversionEventDto => ({
   resolution: r.resolution, resolvedAt: iso(r.resolved_at),
 });
 
+/** An event as a member without the area Deals sees it: no amount when it comes from a deal. */
+export const withoutDealAmount = (event: ConversionEventDto): ConversionEventDto =>
+  (event.source === 'deal' ? { ...event, value: null, currency: null } : event);
+
 export const CONVERSIONS_PAGE_SIZE = 100;
 
 export function parseListFilter(value: string | null): CapiListFilter | null | undefined {

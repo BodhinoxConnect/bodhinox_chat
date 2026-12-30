@@ -113,7 +113,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
           ))}
         </Section>
       )}
-      <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('emptyDeals')} seeAll={`${profile}#ct-deals`}>
+      {summary.deals && <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('emptyDeals')} seeAll={`${profile}#ct-deals`}>
         {summary.deals.items.map((d) => (
           <PanelRow
             key={d.id}
@@ -127,7 +127,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
             }
           />
         ))}
-      </Section>
+      </Section>}
     </>
   );
 }

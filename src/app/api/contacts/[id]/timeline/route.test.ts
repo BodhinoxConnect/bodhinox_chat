@@ -30,7 +30,7 @@ describe('GET /api/contacts/[id]/timeline', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
     expect(mocks.timeline).toHaveBeenCalledWith(
-      { accountId: ctx('viewer').accountId, userId: ctx('viewer').userId, role: 'viewer' }, ID, 'abc');
+      { accountId: ctx('viewer').accountId, userId: ctx('viewer').userId, role: 'viewer' }, ID, 'abc', true);
   });
 
   it("is 404 for another workspace's contact and a malformed id, 400 for a bad cursor", async () => {
