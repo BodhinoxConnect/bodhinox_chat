@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Notification } from '@/types';
-import { dayOf, FILTERS, matchesFilter, notificationHref } from './notification-meta';
+import { dayOf, FILTERS, matchesFilter, notificationHref, TYPE_ICON, TYPE_TONE } from './notification-meta';
 
 const note = (over: Partial<Notification>): Notification =>
   ({ id: 'n1', type: 'mention', title: 'x', read_at: null, link: null, conversation_id: null, created_at: new Date().toISOString(), ...over }) as Notification;
@@ -12,6 +12,7 @@ describe('notification filters', () => {
     expect(kind('assigned_message')).toEqual(['chats']);
     expect(kind('new_message_any')).toEqual(['chats']);
     expect(kind('new_lead')).toEqual(['chats']);
+    expect(kind('hot_lead')).toEqual(['chats']);
     expect(kind('mention')).toEqual(['chats']);
     expect(kind('sla_breach')).toEqual(['chats']);
     expect(kind('appointment_booked')).toEqual(['bookings']);
@@ -50,6 +51,8 @@ describe('notificationHref', () => {
 
   it('falls back to the conversation, the channel settings or the schedule', () => {
     expect(notificationHref(note({ conversation_id: 'c1' }))).toBe('/inbox?c=c1');
+    expect(notificationHref(note({ type: 'hot_lead', conversation_id: 'c1' }))).toBe('/inbox?c=c1');
+    expect(TYPE_ICON.hot_lead && TYPE_TONE.hot_lead).toBeTruthy();
     expect(notificationHref(note({ type: 'whatsapp_number_health' }))).toBe('/settings?tab=whatsapp');
     expect(notificationHref(note({ type: 'instagram_account_health' }))).toBe('/settings?tab=instagram');
     expect(notificationHref(note({ type: 'appointment_cancelled' }))).toBe('/appointments');

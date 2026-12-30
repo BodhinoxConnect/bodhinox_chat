@@ -31,8 +31,8 @@ const ENDPOINT = '/api/notifications/preferences';
 type GroupKey = 'chats' | 'campaigns' | 'bookings' | 'workspace';
 /** One card per topic. An event not named here lands in the last card, so a new one is never hidden. */
 const CHANNELS: AlertChannel[] = ['in_app', 'email', 'push'];
-const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
-  { key: 'chats', events: ['assigned_message', 'conversation_assigned', 'mention', 'sla_breach'] },
+export const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
+  { key: 'chats', events: ['assigned_message', 'conversation_assigned', 'mention', 'sla_breach', 'hot_lead'] },
   { key: 'campaigns', events: ['campaign_finished', 'template_rejected', 'number_quality'] },
   { key: 'bookings', events: ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_no_show'] },
   { key: 'workspace', events: [] },
