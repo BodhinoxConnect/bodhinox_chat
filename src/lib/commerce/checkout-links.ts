@@ -12,14 +12,15 @@ export type CheckoutLinkSource = (typeof CHECKOUT_LINK_SOURCES)[number];
 /**
  * Writes the first load of a checkout link's page, once. In its own transaction as the worker role, and it never throws: the page is
  * already loaded. Its version stays, so a change the buyer makes meanwhile is not refused. A held row is left for the next load.
- * A link that only shows an order's status is no checkout link: nothing is kept about it.
+ * Kept only where the report shows it: not for a link without a source (from before the switch), nor for one that only shows an
+ * order's status.
  */
 export async function markLinkOpened(accountId: string, sessionId: string): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, async (tx) => {
       await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
       await tx.$executeRaw`UPDATE storefront_sessions SET opened_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND opened_at IS NULL AND purpose<>'status'`;
+        WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND opened_at IS NULL AND source IS NOT NULL AND purpose<>'status'`;
     }, getWorkerPrisma(), { timeoutMs: 5_000 });
   } catch (error) {
     console.error('[storefront] first open not stored', { category: error instanceof Error ? error.name : 'Error', code: errorCode(error) });
@@ -30,7 +31,7 @@ export interface CheckoutLinkRow {
   /** Null: made before the switch was on, so not known. */
   source: CheckoutLinkSource | null;
   made: number;
-  /** Null without a source: opening was not measured for (all of) them. */
+  /** Null without a source: opening is not measured for them. */
   opened: number | null;
   /** Null for the pay link of an order: the order was there first. */
   ordered: number | null;

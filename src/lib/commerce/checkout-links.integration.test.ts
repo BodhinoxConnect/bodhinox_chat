@@ -154,8 +154,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('checkout links (backlog 313
     await link('order', { contactId: buyer, purpose: 'order', orderId: await order(A, buyer, true) });
     vi.stubEnv('CLICK_DETAILS_ENABLED', '');
     const old = await link('quote');
-    // From before the switch, opened after it: still not known how many of them were opened.
+    // From before the switch, opened after it: no report could show it, so nothing is kept.
     await markLinkOpened(A, old.id);
+    expect(await row(old.id)).toEqual({ source: null, opened_at: null, version: 1 });
     const early = await link('shop');
     await q("UPDATE storefront_sessions SET created_at=now() - interval '30 days' WHERE id=$1", [early.id]);
     expect(await report(A)).toEqual([
