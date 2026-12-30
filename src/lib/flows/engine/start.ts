@@ -17,7 +17,7 @@ import { scopeIncludes, type Channel } from "@/lib/channels/capabilities";
 import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type TagAddedTriggerConfig, type IgCommentTriggerConfig, type IgLiveCommentTriggerConfig, startsFromComment, isEventRunTrigger, FLOW_TRIGGER_LIMITS } from "../types";
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
-import { endRun, scheduleDelay } from "./control";
+import { endRun, scheduleDelay, stoppedOnInstagram } from "./control";
 import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
 import { isWebchat } from "@/lib/webchat/channel-guard";
@@ -65,6 +65,11 @@ export async function replayRun(args: {
   if (!run.conversation_id || !contact || (contact as { blocked_at?: string | null }).blocked_at ||
       (await botRepliesPaused(run.account_id, run.conversation_id))) {
     await endRun(db, run.id, "cancelled", "bot_paused_during_wait");
+    return "replayed";
+  }
+  // STOP on Instagram ends it too.
+  if (await stoppedOnInstagram(db, run)) {
+    await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "replayed";
   }
   await advanceFromNodeKey(db, run, startKey, nodes);
