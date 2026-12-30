@@ -1096,6 +1096,14 @@
         "default": null,
         "reference": null,
         "definition": "close_reason_id uuid"
+      },
+      {
+        "name": "auto_translate",
+        "type": "boolean",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "auto_translate boolean"
       }
     ],
     "messages": [
@@ -17112,6 +17120,22 @@
         "default": "'[\"name\",\"email\",\"company\"]'::jsonb",
         "reference": null,
         "definition": "call_detail_fields jsonb NOT NULL DEFAULT '[\"name\",\"email\",\"company\"]'::jsonb"
+      },
+      {
+        "name": "auto_translate_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "auto_translate_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "auto_translate_daily_limit",
+        "type": "integer",
+        "nullable": false,
+        "default": "500",
+        "reference": null,
+        "definition": "auto_translate_daily_limit integer NOT NULL DEFAULT 500"
       }
     ],
     "ai_suggestions": [

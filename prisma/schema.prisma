@@ -194,6 +194,8 @@ model conversations {
   archived_at DateTime? @db.Timestamptz(6)
   /// A04 (20270413210100): the reason a member closed the chat with; cleared on reopen (set_conversation_resolved_by). Composite FK to conversation_close_reasons owned by the SQL. Server-managed.
   close_reason_id String? @db.Uuid
+  /// v3.4-c (20270421200210): translate this chat's incoming messages; NULL follows the workspace. Written by PUT /api/conversations/[id]/auto-translate only.
+  auto_translate Boolean?
   @@unique([account_id, id])
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
@@ -3887,6 +3889,9 @@ model ai_workspace_settings {
   /// 20270418200100_ai_call_details_settings (v3.4-b): read contact details from call transcripts, and which fields (at most 10).
   call_details_enabled Boolean @default(false)
   call_detail_fields Json @db.JsonB @default(dbgenerated("'[\"name\",\"email\",\"company\"]'::jsonb"))
+  /// 20270421200200_auto_translate_settings (v3.4-c): translate every incoming message, and at most how many a day (1 to 10,000).
+  auto_translate_enabled Boolean @default(false)
+  auto_translate_daily_limit Int @default(500)
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -7760,4 +7765,21 @@ model ai_lead_rules {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, position], map: "ai_lead_rules_position_key")
+}
+
+/// v3.4-c (20270421200000_message_translations): a customer message in the team language, at most one row per message, deleted with it.
+/// Forced RLS: the app role reads, the worker writes. No outbox trigger and no realtime copy.
+model message_translations {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  message_id String @db.Uuid
+  /// The team language when the message came.
+  language String
+  /// 'pending' | 'ready' | 'same' | 'failed'
+  status String @default("pending")
+  text String?
+  error_code String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, message_id])
+  @@index([account_id, updated_at], map: "message_translations_finished_idx")
 }
