@@ -1,4 +1,4 @@
--- v3.4-a: validates the four checks of 20270420200200 (every stored row passes: events were only added). VALIDATE CONSTRAINT holds SHARE
+-- v3.4-a: validates the four checks of 20270420200200 to 200230 (every stored row passes: events were only added). VALIDATE CONSTRAINT holds SHARE
 -- UPDATE EXCLUSIVE, so reads and writes go on.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270420200300_hot_lead_alert_event_validate.
 BEGIN;

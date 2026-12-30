@@ -36,6 +36,10 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
     return { contactId: id, conversationId, messageId };
   };
   type Chat = Awaited<ReturnType<typeof chat>>;
+  /** Another chat of the same contact, on another number. */
+  const secondChat = async (contactId: string) => chat(contactId, { whatsapp_config_id: (await q<{ id: string }>(
+    "INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status) VALUES($1,$2,$3,'unused','connected') RETURNING id::text AS id",
+    [account(), owner, `7${Date.now()}${++serial}`]))[0].id });
   const row = (c: Chat, leadScore: number | null): NewAssessment => ({
     accountId: account(), contactId: c.contactId, conversationId: c.conversationId, intent: 'purchase', intentConfidence: 80, leadScore,
     rationale: 'wants to buy', sourceMessageIds: [], source: 'model', model: 'test', promptVersion: 'assess.v1',
@@ -113,7 +117,7 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
 
     it('two jobs at once give one alert; two chats of one contact give one alert', async () => {
       const c = await chat();
-      const second = await chat(c.contactId);
+      const second = await secondChat(c.contactId);
       await Promise.all([score(c, 80), score(c, 82), score(second, 90)].map((p) => p.catch((e) => { if (!/ai_assessments_current_key/.test(String(e))) throw e; })));
       await score(second, 90);
       expect(await alerts(c)).toHaveLength(3);
@@ -150,7 +154,10 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
     it('the memory moves with a merged contact and goes with an erased one; another workspace gets nothing', async () => {
       const keep = await chat(), gone = await chat();
       await score(gone, 80);
-      await withTenant(pair.a.users.admin.context, (tx) => tx.$queryRaw`SELECT crm_merge_contacts(${keep.contactId}::uuid, ${gone.contactId}::uuid, true)`, getPrisma());
+      // Two different numbers are never merged.
+      await q("UPDATE contacts SET phone='' WHERE id=$1", [gone.contactId]);
+      const [{ result }] = await withTenant(pair.a.users.admin.context, (tx) => tx.$queryRaw<{ result: object }[]>`SELECT crm_merge_contacts(${keep.contactId}::uuid, ${gone.contactId}::uuid, true) AS result`, getPrisma());
+      expect(result).not.toHaveProperty('error');
       expect((await q('SELECT count(*)::int AS n FROM ai_assessments WHERE contact_id=$1 AND hot_alerted_at IS NOT NULL', [keep.contactId]))[0].n).toBe(1);
       const [left] = await q<{ id: string }>('SELECT id::text AS id FROM conversations WHERE contact_id=$1 LIMIT 1', [keep.contactId]);
       const merged = { ...keep, conversationId: left.id };
@@ -188,11 +195,11 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       const jobs = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='inbox.reassign' AND payload->>'conversationId'=$2", [account(), c.conversationId]);
       expect(jobs).toHaveLength(1);
       expect(jobs[0].payload).toMatchObject({ ruleId: hot.id, assignee: agent });
-      expect(JSON.stringify(jobs)).not.toMatch(/Asha|mugs|78/);
+      expect(JSON.stringify(jobs)).not.toMatch(/Asha|mugs|score/);
     });
 
     it('works for a Messenger chat', async () => {
-      const [{ id: page }] = await q<{ id: string }>(`INSERT INTO messenger_pages(account_id,page_id,page_name) VALUES($1,$2,'Page') RETURNING id::text AS id`,
+      const [{ id: page }] = await q<{ id: string }>(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc) VALUES($1,$2,'Page','test-only') RETURNING id::text AS id`,
         [account(), String(Date.now())]);
       await rule({ lead_temperature: 'hot', channel: 'messenger' }, to(agent));
       const c = await chat(undefined, { channel: 'messenger', messenger_page_id: page });
@@ -241,9 +248,9 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       const first = await chat();
       await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [first.conversationId, admin]);
       await score(first, 20);
-      expect(await inbound(await chat(first.contactId))).toBe(owner);
+      expect(await inbound(await secondChat(first.contactId))).toBe(owner);
       await score(first, 90);
-      const off = await chat(first.contactId);
+      const off = await secondChat(first.contactId);
       vi.stubEnv('AI_HOT_LEADS_ENABLED', '1');
       expect(await inbound(off)).toBeNull();
       vi.stubEnv('AI_HOT_LEADS_ENABLED', 'true');
@@ -253,7 +260,7 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       expect(await inbound(off)).toBe(agent);
       // The badge shows no score after a newer result without one.
       await score(first, null);
-      expect(await inbound(await chat(first.contactId))).toBeNull();
+      expect(await inbound(await secondChat(first.contactId))).toBeNull();
     });
 
     it('a stored rule survives an edit while the switch is off; a new or changed condition is refused', async () => {
@@ -276,7 +283,9 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
 
     it('crosses with the workspace\'s own points; the longest rules fit the row; off, nothing of it runs', async () => {
       vi.stubEnv('GEMINI_API_KEY', 'test-only-gemini-key');
-      await q("INSERT INTO ai_configs(account_id,provider,model,is_active,created_by) VALUES($1,'gemini','gemini-test',true,$2)", [account(), owner]);
+      vi.stubEnv('AI_ENABLED', '');
+      // The fixture's own configuration is an inactive one.
+      await q("UPDATE ai_configs SET provider='gemini',model='gemini-test',api_key=NULL,is_active=true WHERE account_id=$1", [account()]);
       await q('INSERT INTO ai_workspace_settings(account_id,assessment_enabled) VALUES($1,true) ON CONFLICT (account_id) DO UPDATE SET assessment_enabled=true', [account()]);
       await q("INSERT INTO ai_lead_rules(account_id,position,text,points) SELECT $1,n,$2||n::text,CASE WHEN n=0 THEN 15 ELSE 1 END FROM generate_series(0,4) n", [account(), 'க'.repeat(119)]);
       await rule({ lead_temperature: 'hot' }, to(agent));
@@ -285,6 +294,7 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       const run = () => handleAssessConversationJob(account(), { conversationId: c.conversationId });
       vi.stubEnv('AI_HOT_LEADS_ENABLED', '');
       await run();
+      expect((await stored(c)).qualification.flags).toEqual([]);
       // 10 + 25 purchase + 15 price + 10 written today.
       expect(await stored(c)).toMatchObject({ lead_score: 60, prompt_version: 'assess.v1', hot_alerted_at: null });
       vi.stubEnv('AI_HOT_LEADS_ENABLED', 'true');
