@@ -60,9 +60,9 @@ jobs:
       - run: node scripts/ci-environment.cjs
       - run: npm run typecheck
         env:
-          # tsc needs ~2.4 GB, above Node's default heap. Kept off the test jobs: a global
+          # tsc with all the test files needs about 6 GB, above Node's default heap. Kept off the test jobs: a global
           # heap flag overrides the file-extract worker's resourceLimits cap that a test checks.
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
       - run: npm run lint
       - run: npm run build
         env:
