@@ -18,6 +18,8 @@ export interface MfaState {
   enabled: boolean;
   /** The user has a password of their own (false for a Google-only account). */
   passwordSet: boolean;
+  /** v2.3-c: that code comes by SMS. */
+  bySms?: true;
 }
 
 /** The caller's MFA and password state; null while loading or when it could not be read. */
@@ -26,9 +28,9 @@ export function useMfaState(): MfaState | null {
   useEffect(() => {
     let live = true;
     authFetch('/api/auth/mfa', { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ enabled?: unknown; passwordSet?: unknown }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ enabled?: unknown; passwordSet?: unknown; method?: unknown }>) : null))
       .then((body) => {
-        if (live && body) setState({ enabled: body.enabled === true, passwordSet: body.passwordSet !== false });
+        if (live && body) setState({ enabled: body.enabled === true, passwordSet: body.passwordSet !== false, ...(body.method === 'sms' && { bySms: true as const }) });
       })
       .catch(() => undefined);
     return () => {
@@ -46,6 +48,8 @@ export interface ActionResult<T> {
   message: string | null;
   /** mfa_required for a code that is sent to the person: none went out because a send limit is reached. */
   limited?: boolean;
+  /** mfa_required, and the code comes by SMS. */
+  bySms?: true;
 }
 
 /** A same-origin JSON request with CSRF headers; never throws. */
@@ -59,10 +63,11 @@ export async function sendJson<T = Record<string, unknown>>(url: string, method:
     const data = (await response.json().catch(() => null)) as (T & { error?: unknown; code?: unknown }) | null;
     if (response.ok) return { ok: true, status: response.status, data, code: null, message: null };
     const error = data?.error as unknown;
-    const nested = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown; limited?: unknown }) : null;
+    const nested = error && typeof error === 'object' ? (error as { code?: unknown; message?: unknown; limited?: unknown; method?: unknown }) : null;
     const code = typeof data?.code === 'string' ? data.code : typeof nested?.code === 'string' ? nested.code : null;
     const message = typeof error === 'string' ? error : typeof nested?.message === 'string' ? nested.message : null;
-    return { ok: false, status: response.status, data: null, code, message, ...(nested?.limited === true ? { limited: true } : {}) };
+    return { ok: false, status: response.status, data: null, code, message, ...(nested?.limited === true ? { limited: true } : {}),
+      ...(nested?.method === 'sms' ? { bySms: true as const } : {}) };
   } catch {
     return { ok: false, status: 0, data: null, code: 'network', message: null };
   }
@@ -76,8 +81,9 @@ export function GroupError({ error }: { error: string | null }) {
 /** The translated text for a failed action (falls back to the server's message, then a generic one). */
 export function useActionError() {
   const t = useTranslations('Settings.privacy.errors');
-  return (result: Pick<ActionResult<unknown>, 'code' | 'message' | 'limited'>): string => {
+  return (result: Pick<ActionResult<unknown>, 'code' | 'message' | 'limited' | 'bySms'>): string => {
     if (result.limited) return t('code_limit');
+    if (result.code === 'mfa_required' && result.bySms) return t('mfa_required_sms');
     if (result.code && t.has(result.code)) return t(result.code);
     return result.message ?? t('generic');
   };
@@ -107,6 +113,7 @@ export function StepUpFields({
   onCode: (value: string) => void;
 }) {
   const t = useTranslations('Settings.privacy.stepUp');
+  const tSms = useTranslations('MfaPage.sms');
   const showPassword = identity && (mfa?.passwordSet ?? true);
   return (
     <>
@@ -121,7 +128,7 @@ export function StepUpFields({
         </SettingsRow>
       ) : null}
       {mfa?.enabled ? (
-        <SettingsRow label={t('code')} htmlFor={`${idPrefix}-code`}>
+        <SettingsRow label={mfa.bySms ? tSms('codeOrRecovery') : t('code')} htmlFor={`${idPrefix}-code`}>
           <Input
             id={`${idPrefix}-code`}
             inputMode="text"

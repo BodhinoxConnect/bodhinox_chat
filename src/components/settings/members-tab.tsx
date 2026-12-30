@@ -79,6 +79,7 @@ import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
 import type { RoleView } from './roles/role-model';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
+import { smsCodesUiEnabled } from '@/lib/auth/mfa-sms-config';
 import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
@@ -162,7 +163,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
   const instagramAccounts = useInstagramAccounts();
   const hasChannelChoice = numbers.length + instagramAccounts.length >= 2;
   const [channelsMember, setChannelsMember] = useState<Member | null>(null);
-  // v1.4-r: the number for sign-in codes on WhatsApp.
+  // v1.4-r, v2.3-c: the number for sign-in codes on WhatsApp or by SMS.
   const tLoginPhone = useTranslations('Settings.members.loginPhone');
   const [phoneMember, setPhoneMember] = useState<Member | null>(null);
   // v3.2-b: the workspace's own roles this person may give (one based on admin is the owner's to give).
@@ -630,7 +631,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
                             icon: Phone,
                             disabled: isBusy,
                             // An owner sets anyone's and their own; an admin only an agent's or a viewer's.
-                            hidden: ownerOnly || !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
+                            hidden: ownerOnly || !(whatsappCodesUiEnabled() || smsCodesUiEnabled()) || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setPhoneMember(member),
                           },
                           ...([

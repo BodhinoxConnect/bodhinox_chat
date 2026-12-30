@@ -1,4 +1,4 @@
-import { NotDispatchedError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError } from '@/lib/jobs/not-dispatched';
 import type { SmsErrorCode, SmsReasonCode, SmsRenderCode } from './types';
 
 /** Refused for certain (by the provider, or by our own checks for a flow step), so nothing was sent: dispatchOnce records the intent as 'failed', not 'unknown'. */

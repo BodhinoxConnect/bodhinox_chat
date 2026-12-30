@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { RedirectsSheet, useRedirects } from "./redirects-card";
 import { ShopAccessDialog, useShopAccess } from "./shop-access-card";
 import { CurrentThemeCard, type ShopStatus } from "./store-current-theme";
-import { AddressDialog, OrderingDialog } from "./store-dialogs";
+import { AddressDialog, OrderingDialog, smsCodesStopped } from "./store-dialogs";
 import { ThemeGallery } from "./theme-gallery";
 
 type Detail = "address" | "ordering" | "access" | "redirects";
@@ -100,12 +100,13 @@ export function StoreSitePanel() {
       body: JSON.stringify({
         expectedVersion: next.version, handle: next.handle, published: next.published,
         whatsappConfigId: next.whatsappConfigId, whatsappPhone: next.whatsappPhone, otpTemplateId: next.otpTemplateId,
+        ...(next.otpSmsTemplateId === undefined ? {} : { otpSmsTemplateId: next.otpSmsTemplateId }),
       }),
     }).catch(() => null);
     const data = (await res?.json().catch(() => ({}))) as (ShopSiteView & { code?: string; field?: string }) | undefined;
     if (!res?.ok || !data) {
       const code = data?.code && te.has(data.code as never) ? data.code : "invalid";
-      toast.error(data?.field ? `${te(code as never)} (${data.field})` : te(code as never));
+      toast.error(data?.field === "otpSmsTemplateId" ? t("smsInvalid") : data?.field ? `${te(code as never)} (${data.field})` : te(code as never));
       return false;
     }
     setView(data);
@@ -136,7 +137,9 @@ export function StoreSitePanel() {
   const left = view.checklist.filter((item) => !item.done);
   const number = view.numbers.find((n) => n.id === site.whatsappConfigId);
   const way = site.otpTemplateId && site.whatsappPhone ? t("withCode") : site.otpTemplateId ? t("codeOnly") : site.whatsappPhone ? t("chatOnly") : null;
-  const ordering = number && way ? `${way} · ${number.name ?? site.whatsappPhone ?? ""}${number.connected ? "" : ` (${t("disconnected")})`}` : t("orderingOff");
+  const chat = number && site.whatsappPhone;
+  const ordering = site.otpSmsTemplateId ? t(smsCodesStopped(view) ? "smsStopped" : chat ? "smsAndChat" : "smsOnly")
+    : number && way ? `${way} · ${number.name ?? site.whatsappPhone ?? ""}${number.connected ? "" : ` (${t("disconnected")})`}` : t("orderingOff");
   const themeReady = theme && theme !== "error" && theme.ready ? theme : null;
   const detailButton = (detail: Detail, ready: boolean) => (
     <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0 sm:min-h-8" disabled={!ready} aria-haspopup="dialog"
@@ -173,7 +176,7 @@ export function StoreSitePanel() {
         </section>
       ) : themeReady ? <CurrentThemeCard view={themeReady} status={status} /> : <Skeleton className="aspect-[2/1] w-full rounded-xl" />}
 
-      {left.length > 0 && <SetupCard left={left} total={view.checklist.length} onOpen={setOpen} />}
+      {left.length > 0 && <SetupCard left={left} total={view.checklist.length} smsCodes={!!view.otpSmsTemplates} onOpen={setOpen} />}
 
       {themeReady && (
         <section aria-labelledby="store-themes" className="space-y-4">
@@ -222,7 +225,7 @@ export function StoreSitePanel() {
 }
 
 /** Only the steps that are left, with how far the setup is. */
-function SetupCard({ left, total, onOpen }: { left: ChecklistItem[]; total: number; onOpen: (detail: Detail) => void }) {
+function SetupCard({ left, total, smsCodes, onOpen }: { left: ChecklistItem[]; total: number; smsCodes: boolean; onOpen: (detail: Detail) => void }) {
   const t = useTranslations("Commerce.storeSite");
   const done = total - left.length;
   const row = "flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-muted/60 sm:px-6";
@@ -240,7 +243,7 @@ function SetupCard({ left, total, onOpen }: { left: ChecklistItem[]; total: numb
           // The look is chosen once the shop has an address, so both of those steps start there.
           const detail = item.key === "template" ? "address" : ANCHORS[item.href];
           const content = (
-            <><Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 flex-1">{t(`checklist.${item.key}`)}</span>
+            <><Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 flex-1">{t(smsCodes && item.key === "ordering" ? "checklist.orderingSms" : `checklist.${item.key}`)}</span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /></>
           );
           return (

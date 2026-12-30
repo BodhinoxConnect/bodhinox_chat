@@ -20,11 +20,13 @@ export interface MemberPhone {
   status: 'none' | 'pending' | 'confirmed';
   /** This member signs in with codes on WhatsApp confirmed through this workspace: removing the number stops them. */
   usesWhatsApp: boolean;
+  /** v2.3-c: the same, by SMS. Left out for everyone else. */
+  usesSms?: true;
 }
 type Acting = Pick<AuthContext, 'userId' | 'accountId'>;
 /**
- * How long one confirmed second step covers setting the numbers of several members, so that an owner whose codes come on
- * WhatsApp does not use up the few that can be sent. Counted from the code, never extended, on the same session only
+ * How long one confirmed second step covers setting the numbers of several members, so that an owner whose codes come to
+ * their phone does not use up the few that can be sent. Counted from the code, never extended, on the same session only
  * (auth_sessions.login_phones_confirmed_at). Nothing else accepts it: a removal and the caller's own number need their own code.
  */
 const CONFIRMED_MINUTES = 5;
@@ -45,15 +47,16 @@ async function assertManages(db: Pick<AuthTransaction, '$queryRaw'>, context: Ac
   if (!target || !(rolesBelow(actor).includes(target) || (actor === 'owner' && userId === context.userId))) throw notMember();
 }
 async function read(db: Pick<AuthTransaction, '$queryRaw'>, context: Acting, userId: string): Promise<MemberPhone> {
-  const [row] = await db.$queryRaw<{ phone: string | null; confirmed: boolean; uses: boolean }[]>`
+  const [row] = await db.$queryRaw<{ phone: string | null; confirmed: boolean; uses: 'whatsapp' | 'sms' | null }[]>`
     SELECT p.phone,p.verified_at IS NOT NULL AND f.whatsapp_phone IS NOT DISTINCT FROM p.phone AS confirmed,
-      f.whatsapp_phone IS NOT NULL AND f.whatsapp_account_id=${context.accountId}::uuid AS uses
+      CASE WHEN f.whatsapp_phone IS NOT NULL AND f.whatsapp_account_id=${context.accountId}::uuid THEN f.kind END AS uses
     FROM (SELECT 1) one LEFT JOIN auth_member_phones p ON p.account_id=${context.accountId}::uuid AND p.user_id=${userId}::uuid
-      LEFT JOIN auth_mfa_factors f ON f.user_id=${userId}::uuid AND f.kind='whatsapp' AND f.verified_at IS NOT NULL`;
+      LEFT JOIN auth_mfa_factors f ON f.user_id=${userId}::uuid AND f.kind IN ('whatsapp','sms') AND f.verified_at IS NOT NULL`;
   return {
     phone: row.phone && `+${row.phone}`,
     status: !row.phone ? 'none' : row.confirmed ? 'confirmed' : 'pending',
-    usesWhatsApp: row.uses,
+    usesWhatsApp: row.uses === 'whatsapp',
+    ...(row.uses === 'sms' ? { usesSms: true } : {}),
   };
 }
 export async function getMemberPhone(context: Acting, userId: string): Promise<MemberPhone> {
@@ -98,9 +101,9 @@ export async function saveMemberPhone(
       } else {
         changed = await tx.$executeRaw`DELETE FROM auth_member_phones WHERE account_id=${context.accountId}::uuid AND user_id=${userId}::uuid`;
         const stopped = await tx.$executeRaw`UPDATE auth_mfa_factors SET whatsapp_phone=NULL
-          WHERE user_id=${userId}::uuid AND kind='whatsapp' AND whatsapp_account_id=${context.accountId}::uuid AND whatsapp_phone IS NOT NULL`;
+          WHERE user_id=${userId}::uuid AND kind IN ('whatsapp','sms') AND whatsapp_account_id=${context.accountId}::uuid AND whatsapp_phone IS NOT NULL`;
         if (stopped)
-          await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE user_id=${userId}::uuid AND channel='whatsapp' AND consumed_at IS NULL`;
+          await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE user_id=${userId}::uuid AND channel IN ('whatsapp','sms') AND consumed_at IS NULL`;
         changed += stopped;
       }
       if (changed) {
