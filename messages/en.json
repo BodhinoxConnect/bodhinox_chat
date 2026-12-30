@@ -27880,7 +27880,7 @@
       "wordsAny": "Any word",
       "wordsAnyHelp": "Every comment gets the DM.",
       "replyUnder": "Reply publicly under their comment",
-      "replyUnderHelp": "Add up to 3 replies; they take turns so they look less automatic.",
+      "replyUnderHelp": "Add up to {max} replies; they take turns so they look less automatic.",
       "replyN": "Reply {n}",
       "removeReply": "Remove reply {n}",
       "addReply": "Add another reply",

@@ -27870,7 +27870,7 @@
       "wordsAny": "Qualquer palavra",
       "wordsAnyHelp": "Todo comentário recebe a DM.",
       "replyUnder": "Responder publicamente ao comentário",
-      "replyUnderHelp": "Adicione até 3 respostas; elas se revezam para parecer menos automáticas.",
+      "replyUnderHelp": "Adicione até {max} respostas; elas se revezam para parecer menos automáticas.",
       "replyN": "Resposta {n}",
       "removeReply": "Remover resposta {n}",
       "addReply": "Adicionar outra resposta",

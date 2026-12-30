@@ -27870,7 +27870,7 @@
       "wordsAny": "아무 단어",
       "wordsAnyHelp": "모든 댓글에 DM을 보내요.",
       "replyUnder": "댓글에 공개 답글 달기",
-      "replyUnderHelp": "답글을 최대 3개까지 넣으면 번갈아 사용해 덜 자동처럼 보여요.",
+      "replyUnderHelp": "답글을 최대 {max}개까지 넣으면 번갈아 사용해 덜 자동처럼 보여요.",
       "replyN": "답글 {n}",
       "removeReply": "답글 {n} 삭제",
       "addReply": "답글 추가",
