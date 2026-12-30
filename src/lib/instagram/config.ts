@@ -104,6 +104,10 @@ export type InstagramStatus =
     multiConnectEnabled?: true;
     /** v3.3-d: posts can be created and scheduled (each account then says publishAllowed); absent while the switch is off. */
     publishingEnabled?: true;
+    /** v3.3-a: the new comment keyword matching (whole word, starts with, one typing mistake, a second list, suggestions); absent while the switch is off. */
+    commentMatchV2Enabled?: true;
+    /** v3.3-a: public reply wordings in turn, up to 5, with the commenter's @username, and the account minimum; absent while the switch is off. */
+    publicReplyV2Enabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -302,6 +306,26 @@ export function igPublishingEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_PUBLISHING_ENABLED?.trim() === 'true';
 }
 
+/**
+ * v3.3-a: comment keywords can match a whole word or the start of the comment, forgive one typing mistake and need a word
+ * from a second list; admins get keyword suggestions. Off by default (web and worker): a trigger that uses any of these
+ * starts nothing (never a wider match) and cannot be published, and the suggestions route answers 503, until
+ * IG_COMMENT_MATCH_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igCommentMatchV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_MATCH_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-a: an automation's public reply wordings (up to 5) take turns per Instagram account and may hold {{username}}; an
+ * admin may set the fewest wordings per account. Off by default (web and worker): one of up to 3 wordings is picked by the
+ * comment id, as before, a wording with {{username}} is skipped and the minimum is not checked, until
+ * IG_PUBLIC_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). One public reply per comment either way.
+ */
+export function igPublicReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLIC_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
@@ -428,6 +452,8 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
     ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
     ...(igPublishingEnabled(env) ? { publishingEnabled: true as const } : {}),
+    ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),
+    ...(igPublicReplyV2Enabled(env) ? { publicReplyV2Enabled: true as const } : {}),
   };
 }
 

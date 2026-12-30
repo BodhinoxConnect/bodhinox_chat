@@ -4,8 +4,8 @@ import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestUsername } from "../triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply } from "@/lib/instagram/private-reply";
-import { instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
-import { BACKUP_REPLY_VAR, pickPublicReply } from "@/lib/instagram/comment-matching";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
+import { BACKUP_REPLY_VAR, usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
@@ -380,16 +380,16 @@ export async function startCommentFlow(args: {
     return "taken";
   }
   committedRuns.add(run);
-  // The trigger's public reply (0-3 variants, one picked per comment); a failure never stops the DM.
-  const reply = comment && !backupOnly ? pickPublicReply(comment.public_replies, event.comment_id, validCommentReply) : null;
+  // The trigger's public reply (0-5 variants, one chosen per comment in postCommentPublicReply); a failure never stops the DM.
+  const replies = comment && !backupOnly ? usablePublicReplies(comment.public_replies, validCommentReply, igPublicReplyV2Enabled()) : [];
   const input: DispatchInboundInput = {
     accountId, userId: flow.user_id, contactId: thread.contactId, conversationId: thread.conversationId,
     message: { kind: "text", text: "", meta_message_id: `igc:${event.comment_id}` },
   };
   try {
     await guardCommitted(run, async () => {
-      if (reply) {
-        const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
+      if (replies.length) {
+        const posted = await postCommentPublicReply(accountId, eventId, replies).catch(() => "failed");
         // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
         // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
         if (posted === "capped_catchup") { /* nothing to log */ }

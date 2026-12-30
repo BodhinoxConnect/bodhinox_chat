@@ -3,6 +3,7 @@
 // POST /api/instagram/wizards belongs to. Client-safe (no server imports).
 
 import { withEndStep } from '@/lib/flows/end-steps';
+import { IG_TRIGGER_LIMITS } from '@/lib/flows/types';
 
 export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
 
@@ -255,7 +256,7 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
   const trig = flow.trigger_config;
   if (!onlyKeys(trig, ['post_scope', 'media_ids', 'next_after', 'resolved_media_id', 'include_keywords', 'include_mode', 'public_replies'])) return null;
   const keywords = formKeywords(trig.include_keywords);
-  const replies = strList(trig.public_replies, 3);
+  const replies = strList(trig.public_replies, IG_TRIGGER_LIMITS.publicRepliesV2);
   if (!keywords || !replies || (keywords.length > 0 && trig.include_mode !== 'contains')) return null;
   let postScope: PostScope;
   let mediaIds: string[] = [];
