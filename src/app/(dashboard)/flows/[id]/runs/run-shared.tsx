@@ -173,12 +173,21 @@ export function EventLine({ ev, stepName = readKey }: { ev: EventRow; stepName?:
   );
 }
 
-function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string): string {
+/** What "Ask to follow" (v3.3-b) says about itself, engine/follow-gate.ts. */
+const FOLLOW_REASONS: Record<string, "followRemembered" | "followSentAnyway" | "followTryNotCounted" | undefined> = {
+  follow_remembered: "followRemembered",
+  follow_gate_sent_anyway: "followSentAnyway",
+  follow_try_not_counted: "followTryNotCounted",
+};
+
+export function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string): string {
   // The one detail that explains the event; every value is in the run's details.
   const text = (k: string) => (typeof payload[k] === "string" || typeof payload[k] === "number" ? String(payload[k]).slice(0, 80) : "");
   if (text("reply_id")) return t("tapped", { reply: readKey(text("reply_id")) });
   if (text("captured_key")) return t("savedAs", { key: text("captured_key") });
   if (payload.reason === BACKUP_SMS_REASON) return t(sendFallbackEmailUiEnabled() ? "backup" : "backupSms");
+  const follow = FOLLOW_REASONS[text("reason")];
+  if (follow) return t(follow);
   if (text("reason")) {
     // An error's detail (e.g. Meta's reason for refusing a send) is what explains it.
     const extra = typeof payload.detail === "string" && payload.detail ? ` — ${payload.detail.slice(0, 300)}` : "";

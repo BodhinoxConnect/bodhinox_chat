@@ -22,6 +22,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { addDays, dateBounds, offersDateTaps, readDateAnswer, todayIn } from '@/lib/flows/date-answer';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
+import { useFollowGateV2Enabled } from './triggers/ig-post-picker';
 import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
 
 /** 2026-12-24 as a customer types it, 24/12/2026 (the date check reads both). */
@@ -48,22 +49,24 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   const { account } = useAuth();
   const { state, channelScope } = useFlowEditor();
   const instagram = channelScope === 'instagram';
+  const followTries = useFollowGateV2Enabled() === true;
+  const options = { ...PREVIEW_OPTIONS, followTries };
 
   // Restart whenever the flow's content changes — but not on canvas
   // drags, which only move positions.
   const signature = useMemo(
-    () => JSON.stringify([state.entry_node_id, state.nodes.map((n) => [n.node_key, n.node_type, n.config])]),
-    [state.entry_node_id, state.nodes]
+    () => JSON.stringify([followTries, state.entry_node_id, state.nodes.map((n) => [n.node_key, n.node_type, n.config])]),
+    [followTries, state.entry_node_id, state.nodes]
   );
   // Opened from a card's eye: start at that step while it exists; Restart goes back to it.
   const from = startAt && state.nodes.some((n) => n.node_key === startAt) ? startAt : state.entry_node_id;
-  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from, PREVIEW_OPTIONS));
+  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from, options));
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
-    setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
+    setRun(startPreview(state.nodes, from, options));
   }
-  const restart = () => setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
+  const restart = () => setRun(startPreview(state.nodes, from, options));
 
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);

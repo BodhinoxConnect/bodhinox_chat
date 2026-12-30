@@ -249,7 +249,7 @@ export const commentModes = (matchV2: boolean | null, saved: IgCommentKeywordMod
   COMMENT_MODES.filter((mode) => mode === "exact" || mode === "contains" || matchV2 === true || mode === saved);
 
 /** Stores or removes a setting that is absent when it is not used (v3.3-a: one typing mistake, the second list). */
-export function setOptional(config: Config, key: "include_typos" | "include_keywords_2", value: true | string[] | null): Config {
+export function setOptional(config: Config, key: "include_typos" | "include_keywords_2" | "skip_story_replies", value: true | string[] | null): Config {
   const { [key]: _old, ...rest } = config;
   void _old;
   return value === null || (Array.isArray(value) && !value.length) ? rest : { ...rest, [key]: value };

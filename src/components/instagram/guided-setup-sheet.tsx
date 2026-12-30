@@ -26,7 +26,8 @@ import {
 } from 'lucide-react';
 
 import { maxReplyVariants } from '@/components/flows/nodes/ig-node-config';
-import { IgPostPicker, useInstagramAccounts, usePublicReplyV2Enabled } from '@/components/flows/triggers/ig-post-picker';
+import { FollowGateOptions } from '@/components/flows/forms/follow-gate-options';
+import { IgPostPicker, useFollowGateV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled } from '@/components/flows/triggers/ig-post-picker';
 import { AndroidPhone } from '@/components/instagram/android-phone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -349,6 +350,7 @@ function WizardFields({
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
+  const remembers = useFollowGateV2Enabled() === true && choices.followRemember === true;
   const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const accounts = useInstagramAccounts();
   const hoursLabelId = useId();
@@ -402,6 +404,12 @@ function WizardFields({
     );
   }
 
+  const followOptions = (
+    <div data-field="follow_options" className="empty:hidden">
+      <FollowGateOptions remember={choices.followRemember === true} tries={choices.followMaxTries} error={errorFor('follow_max_tries') ?? errorFor('follow_remember')}
+        onRemember={(followRemember) => onChoices({ followRemember })} onTries={(followMaxTries) => onChoices({ followMaxTries })} />
+    </div>
+  );
   const examples = keywordList(t('wordExamples'));
   const addExample = (word: string) => {
     const current = keywordList(values.keywords ?? '');
@@ -521,6 +529,7 @@ function WizardFields({
               onChange={(askFollow) => onChoices({ askFollow })}>
               {field('follow_prompt', t('followPrompt'), { long: true })}
               {field('followed_label', t('followedButtonLabel'))}
+              {followOptions}
             </SwitchRow>
           </Section>
           <Section icon={Link2} title={t('theLink')} summary={values.link_url?.trim() || undefined}>
@@ -585,7 +594,8 @@ function WizardFields({
           <Card>
             {field('follow_prompt', t('followPrompt'), { long: true })}
             {field('followed_label', t('followedButtonLabel'))}
-            <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
+            {!remembers && <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>}
+            {followOptions}
           </Card>
           <Card>
             {field('reward_title', t('rewardTitle'))}

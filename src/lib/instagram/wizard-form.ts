@@ -15,8 +15,8 @@ export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
  */
 export const WIZARD_FORM_FIELDS: Record<WizardId, readonly string[]> = {
   comment_links: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'email_prompt', 'email_error', 'follow_prompt',
-    'followed_label', 'card_title', 'link_label', 'link_url', 'more_links', 'follow_up_text', 'follow_up_hours'],
-  grow_followers: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'follow_prompt', 'followed_label', 'reward_title',
+    'followed_label', 'follow_remember', 'follow_max_tries', 'card_title', 'link_label', 'link_url', 'more_links', 'follow_up_text', 'follow_up_hours'],
+  grow_followers: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'follow_prompt', 'followed_label', 'follow_remember', 'follow_max_tries', 'reward_title',
     'reward_label', 'reward_url'],
   story_leads: ['keywords', 'email_prompt', 'email_error', 'thanks'],
 };
@@ -77,7 +77,7 @@ export function wizardBody(wizard: WizardId, values: Record<string, string>, cho
   if (wizard === 'story_leads') {
     return { wizard, keywords: keywordList(v('keywords')), reactions, email_prompt: v('email_prompt'), email_error: v('email_error'), thanks: v('thanks') };
   }
-  const followOptions = { ...(choices.followRemember ? { follow_remember: true } : {}), ...(choices.followMaxTries ? { follow_max_tries: choices.followMaxTries } : {}) };
+  const followOptions = { ...(choices.followRemember ? { follow_remember: true } : {}), ...(choices.followMaxTries !== undefined ? { follow_max_tries: choices.followMaxTries } : {}) };
   const common = {
     wizard,
     post_scope: choices.postScope,

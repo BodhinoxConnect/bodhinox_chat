@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { listTimeZones } from "@/lib/automations/time-of-day";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { conditionRules } from "@/lib/flows/conditions";
+import { conditionRules, isFollowGate } from "@/lib/flows/conditions";
 import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelScope, FlowSaveTo } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { useOptionalFlowEditor } from "../flow-editor-state";
@@ -33,6 +33,7 @@ import { ContactTimeZoneField, FieldError, NextNodeRow, TextRow, useFieldIssue }
 import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { FollowGateOptions } from "./follow-gate-options";
 import { DateAnswerSettings } from "./date-answer-settings";
 import { DATE_ANSWER_DEFAULTS } from "@/lib/flows/date-answer";
 import { ANSWER_EXPIRY_MAX_HOURS } from "@/lib/flows/answer-expiry";
@@ -197,6 +198,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
     number: "validationNumberHelp",
     date: "validationDateHelp",
     boolean: "validationBooleanHelp",
+    time: "validationTimeHelp",
+    url: "validationUrlHelp",
   };
   return (
     <>
@@ -217,9 +220,11 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
               <SelectItem value="any">{t("validationAny")}</SelectItem>
               <SelectItem value="number">{t("validationNumber")}</SelectItem>
               <SelectItem value="date">{t("validationDate")}</SelectItem>
+              <SelectItem value="time">{t("validationTime")}</SelectItem>
               <SelectItem value="boolean">{t("validationBoolean")}</SelectItem>
               <SelectItem value="email">{t("validationEmail")}</SelectItem>
               <SelectItem value="phone">{t("validationPhone")}</SelectItem>
+              <SelectItem value="url">{t("validationUrl")}</SelectItem>
               <SelectItem value="regex">{t("validationRegex")}</SelectItem>
             </SelectContent>
           </Select>
@@ -452,6 +457,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
       value2: undefined,
       // A new clock test reads the workspace time zone (saved on the node, so it can be changed).
       ...(clock && !cfg.timezone ? { timezone: workspaceZone } : {}),
+      // v3.3-b: only "follows you" on its own may remember people or count tries; a step that asks more is refused with them.
+      ...(isFollowGate({ ...cfg, rules: next }) ? {} : { follow_remember: undefined, follow_max_tries: undefined }),
       ...extra,
     });
   };
@@ -630,6 +637,10 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           <Plus className="size-3.5" /> {t("addRule")}
         </Button>
       ))}
+      {isFollowGate(cfg) && (
+        <FollowGateOptions remember={cfg.follow_remember === true} tries={cfg.follow_max_tries}
+          onRemember={(follow_remember) => onUpdateConfig({ follow_remember })} onTries={(follow_max_tries) => onUpdateConfig({ follow_max_tries })} />
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <NextNodeRow

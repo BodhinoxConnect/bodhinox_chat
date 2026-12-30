@@ -82,8 +82,18 @@ export function usePublicReplyV2Enabled(): boolean | null {
   return useInstagramSwitch("publicReplyV2Enabled");
 }
 
+/** v3.3-b: whether a default reply may wait a number of days and leave story replies out (IG_DEFAULT_REPLY_V2_ENABLED). Null while loading and on failure. */
+export function useDefaultReplyV2Enabled(): boolean | null {
+  return useInstagramSwitch("defaultReplyV2Enabled");
+}
+
+/** v3.3-b: whether "Ask to follow" may remember followers and let people pass after some tries (IG_FOLLOW_GATE_V2_ENABLED). Null while loading and on failure. */
+export function useFollowGateV2Enabled(): boolean | null {
+  return useInstagramSwitch("followGateV2Enabled");
+}
+
 function useInstagramSwitch(
-  name: "commentMatchV2Enabled" | "publicReplyV2Enabled" | "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
+  name: "defaultReplyV2Enabled" | "followGateV2Enabled" | "commentMatchV2Enabled" | "publicReplyV2Enabled" | "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
 ): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {

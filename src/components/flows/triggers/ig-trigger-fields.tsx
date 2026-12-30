@@ -8,7 +8,7 @@
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
  *   (`default_reply`): how often per person; on Instagram the default reply
- *   can be one account's own (2+ accounts);
+ *   can be one account's own (2+ accounts); (v3.3-b) it may wait 1 to 90 days and leave story replies out;
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
  * - (v2.4-b) a post or reel shared into the DM (`ig_shared_post`): account,
@@ -22,10 +22,10 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
+import { DEFAULT_REPLY_DAYS_MAX, defaultReplyDays, IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useDefaultReplyV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
 import { CaptionCodeStatus } from "./caption-code-status";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,7 @@ import { maxReplyVariants } from "../nodes/ig-node-config";
 import { addIds, addKeywords, addRefKeys, commentMode, commentModes, readStrings, replyDelayParts, setAnyAd, setOptional, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "../forms/fields";
 import { FLOW_TRIGGER_LIMITS, IG_REF_DATA_EXAMPLE } from "@/lib/flows/types";
 import { RefQrButtons } from "@/components/instagram/ref-link-extras";
 
@@ -95,20 +96,79 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
 
 const MessageAccessNote = () => <p className={help}>{useTranslations("Flows.triggers")("needsMessageAccess")}</p>;
 
+const inactive = "text-xs text-amber-700 dark:text-amber-400";
+
+/**
+ * How often a default reply answers one person: the two shared choices and (v3.3-b) every 1 to 90 days, which is stored
+ * beside "once per 24 hours", its meaning while IG_DEFAULT_REPLY_V2_ENABLED is off. An emptied box is stored as 0, which
+ * cannot be set live, so the choice does not change by itself.
+ */
+function DefaultReplyFrequencyField({ config, onChange, enabled }: Props & { enabled: boolean | null }) {
+  const t = useTranslations("Flows.triggers.frequency");
+  const tr = useTranslations("Flows.triggers.defaultReply");
+  const everyDays = config.every_days !== undefined;
+  const value = everyDays ? "every_days" : config.frequency === "once_per_24h" ? "once_per_24h" : "every_time";
+  const setDays = (every_days: number) => onChange({ ...config, frequency: "once_per_24h" satisfies TriggerFrequency, every_days });
+  const wrong = everyDays && defaultReplyDays(config) === null;
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor="trigger-frequency" className={label}>{t("label")}</label>
+        <Select value={value} onValueChange={(next) => { if (next === "every_days") setDays(7); else onChange({ ...withoutKey(config, "every_days"), frequency: next }); }}>
+          <SelectTrigger id="trigger-frequency" className="bg-muted"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="every_time">{t("everyTime")}</SelectItem>
+            <SelectItem value="once_per_24h">{t("oncePer24h")}</SelectItem>
+            {(enabled === true || everyDays) && <SelectItem value="every_days">{tr("everyDays")}</SelectItem>}
+          </SelectContent>
+        </Select>
+      </div>
+      {everyDays && (
+        <div>
+          <label htmlFor="trigger-every-days" className={label}>{tr("days")}</label>
+          <Input id="trigger-every-days" type="number" inputMode="numeric" min={1} max={DEFAULT_REPLY_DAYS_MAX} className="bg-muted w-24"
+            value={typeof config.every_days === "number" && config.every_days !== 0 ? config.every_days : ""} aria-invalid={wrong ? true : undefined}
+            aria-describedby={`${wrong ? "trigger-every-days-error " : ""}trigger-every-days-help`} onChange={(e) => setDays(Number(e.target.value))} />
+          <FieldError id="trigger-every-days-error" message={wrong ? tr("badEveryDays", { max: DEFAULT_REPLY_DAYS_MAX }) : undefined} />
+          <p id="trigger-every-days-help" className={help}>{tr("daysHelp", { max: DEFAULT_REPLY_DAYS_MAX })}</p>
+          {enabled === false && <p role="status" className={inactive}>{tr("everyDaysOff")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props & { instagram: boolean }) {
   const t = useTranslations("Flows.triggers.defaultReply");
   const accounts = useInstagramAccounts();
   const showAccount = instagram && (accounts.length > 1 || typeof config.instagram_account_id === "string");
+  const scope = useOptionalFlowEditor()?.channelScope ?? (instagram ? "instagram" : "whatsapp");
+  const v2 = useDefaultReplyV2Enabled();
+  // Only an Instagram chat has story replies; a website chat has neither choice. A saved one always shows, so it can be taken off.
+  const hasStories = scope === "instagram" || scope === "any";
+  const skipStory = config.skip_story_replies === true;
+  const frequency = <DefaultReplyFrequencyField config={config} onChange={onChange} enabled={scope === "webchat" ? null : v2} />;
   return (
     <div className="space-y-3 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
       {showAccount ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
-          <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+          {frequency}
         </div>
       ) : (
-        <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+        <div className="max-w-xs">{frequency}</div>
+      )}
+      {((hasStories && v2 === true) || skipStory) && (
+        <div>
+          <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs pointer-coarse:min-h-11">
+            <Checkbox checked={skipStory} aria-invalid={skipStory && !hasStories ? true : undefined} aria-describedby="trigger-skip-story-help"
+              onCheckedChange={(on) => onChange(setOptional(config, "skip_story_replies", on === true ? true : null))} />
+            {t("skipStory")}
+          </label>
+          <p id="trigger-skip-story-help" className={hasStories ? help : "text-destructive mt-1 text-xs"}>{t(hasStories ? "skipStoryHelp" : "skipStoryOnlyInstagram")}</p>
+          {skipStory && hasStories && v2 === false && <p role="status" className={inactive}>{t("skipStoryOff")}</p>}
+        </div>
       )}
       <p className={help}>{t("oneOnly")}</p>
       {showAccount && <p className={help}>{t("accountHelp")}</p>}
