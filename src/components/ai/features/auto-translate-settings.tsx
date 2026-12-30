@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { groupedControl } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -55,13 +54,13 @@ export function AutoTranslateSettings({ overview, translationOn, on, dailyLimit,
               : t('autoTranslate.estimate', { messages: format.number(messages), credits: format.number(credits) })}
           </p>
           <form noValidate className="space-y-1" onSubmit={(e) => { e.preventDefault(); saveLimit(); }}>
-            <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <Label htmlFor="auto-translate-limit" className="text-body font-normal">{t('autoTranslate.limit')}</Label>
-              <div className="flex items-center gap-2">
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <Label htmlFor="auto-translate-limit" className="min-w-0 flex-1 text-body font-normal">{t('autoTranslate.limit')}</Label>
+              <div className="flex shrink-0 items-center gap-2">
                 {text.trim() !== String(dailyLimit) && <Button type="submit" size="sm" disabled={busy}>{t('autoTranslate.save')}</Button>}
                 <Input id="auto-translate-limit" inputMode="numeric" autoComplete="off" value={text} aria-invalid={invalid || undefined}
                   aria-describedby={invalid ? 'auto-translate-limit-error' : undefined}
-                  className={cn(groupedControl, 'w-24 text-end tabular-nums md:text-[15px]')}
+                  className="w-20 text-end tabular-nums"
                   onChange={(e) => { setText(e.target.value); setInvalid(false); }} />
               </div>
             </div>

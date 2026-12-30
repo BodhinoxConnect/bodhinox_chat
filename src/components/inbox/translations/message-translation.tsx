@@ -23,7 +23,7 @@ export function MessageTranslation({ messageId }: { messageId: string }) {
         <p lang={row.language} dir={row.language === 'ar' ? 'rtl' : 'ltr'} className="text-sm break-words whitespace-pre-wrap">{row.text}</p>
       </div>
       <button type="button" aria-expanded={!hidden} aria-controls={textId} onClick={() => setHidden((v) => !v)}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 min-h-11 rounded-sm text-xs font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 sm:min-h-6">
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mb-2 min-h-11 rounded-sm text-xs font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 sm:mb-0 sm:min-h-6">
         {t(hidden ? 'show' : 'hide')}
       </button>
     </div>
