@@ -6,8 +6,9 @@ import { withTenant } from '@/lib/db/tenant';
 import { errorCode } from './failed-tags';
 
 /**
- * CLICK_DETAILS_ENABLED, read on the web service (/r/<token> runs there): exactly "true". Off: clicks are counted as before,
- * robots and link checks included, and neither device nor country is stored.
+ * CLICK_DETAILS_ENABLED: exactly "true". Read on the web service (/r/<token> runs there), and on both for the source of a checkout
+ * link (commerce/checkout-links.ts). Off: clicks are counted as before, robots and link checks included, and neither device,
+ * country, source nor first load is stored.
  */
 export function clickDetailsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CLICK_DETAILS_ENABLED === 'true';

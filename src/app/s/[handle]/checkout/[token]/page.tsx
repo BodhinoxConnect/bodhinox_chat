@@ -1,7 +1,7 @@
 // /s/<handle>/checkout/<token>: the public shop's own checkout, inside the shop's frame and theme. The token is in
 // the path, so no-referrer and never indexed. A token that is not a live session of the workspace that owns this
-// handle (another shop's link, an unknown or ended one) is the plain 404. The page has no side effects: the client
-// loads the session through /api/public/shop/<token>.
+// handle (another shop's link, an unknown or ended one) is the plain 404. The page itself has no side effects: the client
+// loads the session through /api/public/shop/<token>, which also notes the first load (backlog 313 c).
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';

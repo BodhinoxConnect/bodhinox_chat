@@ -18578,6 +18578,25 @@
           "row": "{ratio}, {spend} gasto",
           "unnamed": "Campanha sem nome"
         }
+      },
+      "checkoutLinks": {
+        "title": "Links de checkout",
+        "description": "Links para o checkout da sua loja criados neste período, por origem, e o que aconteceu com eles.",
+        "source": "Origem",
+        "made": "Criados",
+        "opened": "Abertos",
+        "ordered": "Com pedido",
+        "paid": "Pagos",
+        "notMeasured": "Não medido",
+        "sources": {
+          "flow": "Fluxo",
+          "ai": "IA",
+          "team": "Equipe",
+          "order": "Pedido",
+          "quote": "Orçamento",
+          "shop": "Loja"
+        },
+        "note": "Aberto significa que a página foi carregada na sua loja pelo menos uma vez. Um pedido feito pela IA no chat pode existir sem que a página seja aberta. “Pedido” é o link de pagamento de um pedido feito no chat. Links criados antes de isto ser ativado não têm origem conhecida. Links de status do pedido não são contados. Um link some quando os dados do cliente são apagados."
       }
     },
     "counter": {
