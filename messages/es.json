@@ -3203,6 +3203,35 @@
       "lostThisMonth": "Perdidos este mes",
       "lostThisMonthTooltip": "Desde el día 1 de este mes.",
       "title": "Datos del embudo"
+    },
+    "aiMoves": {
+      "title": "La IA puede mover leads",
+      "help": "Después de responder, la IA puede mover el lead abierto del cliente por estos pasos. Nunca puede marcar un lead como ganado o perdido.",
+      "starts": "Un movimiento puede iniciar automatizaciones y flujos que envían mensajes.",
+      "limits": "Como máximo 3 movimientos por lead en 24 horas. Si hay más de un lead abierto con un paso, la IA no mueve ninguno.",
+      "step": "Paso {n}",
+      "from": "De la etapa",
+      "to": "A la etapa",
+      "when": "Cuándo",
+      "placeholder": "Por ejemplo: pide un precio o un presupuesto",
+      "add": "Añadir un paso",
+      "remove": "Quitar paso",
+      "count": "{count} de {max} pasos",
+      "fromLimit": "Como máximo {max} pasos desde una etapa",
+      "duplicate": "Este paso ya está en la lista",
+      "same": "Elige dos etapas distintas",
+      "whenMissing": "Escribe cuándo debe hacerlo la IA",
+      "empty": "Todavía no hay pasos. La IA no mueve leads en este pipeline.",
+      "readOnly": "Solo los administradores que pueden cambiar los ajustes de IA pueden cambiar estos pasos.",
+      "loadFailed": "No se pudieron cargar los pasos para la IA.",
+      "retry": "Reintentar",
+      "saveFailed": "No se pudieron guardar los pasos para la IA. Inténtalo de nuevo.",
+      "refused": "Los pasos para la IA no se aceptaron. Puede que se haya eliminado una etapa. Cierra esta ventana y ábrela de nuevo.",
+      "gone": "La IA ya no puede mover leads en este pipeline.",
+      "rateLimited": "Demasiados cambios a la vez. Espera un minuto e inténtalo de nuevo.",
+      "moved": "La IA lo movió de {from} a {to}",
+      "movedUnknown": "La IA lo movió a otra etapa",
+      "history": "Movido por la IA"
     }
   },
   "Broadcasts": {
@@ -34124,7 +34153,12 @@
       "missing": "El campo ya no está disponible",
       "save": "Guardar",
       "saved": "Campos guardados.",
-      "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
+      "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí.",
+      "aiUse": "La IA puede usar esto al responder a los clientes",
+      "aiHelp": "La IA puede decirle al cliente lo que pone en un campo marcado. No ve direcciones de correo ni números de teléfono. Al principio no hay nada marcado.",
+      "aiWhere": "Solo en chats de WhatsApp y solo cuando el CRM tiene exactamente un registro con el número de teléfono del cliente.",
+      "aiProvider": "Lo que pone en un campo marcado se envía al proveedor de IA. También lo usan los resúmenes y las respuestas sugeridas para tu equipo.",
+      "aiCount": "Usados por la IA: {count}"
     },
     "backfill": {
       "title": "Enviar contactos existentes a {provider}",
