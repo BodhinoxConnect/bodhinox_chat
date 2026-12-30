@@ -8257,7 +8257,8 @@
         "tags": "Tienen una etiqueta de contacto",
         "channel": "Vienen de un canal",
         "number": "Llegan a un número",
-        "hours": "Llegan a cierta hora"
+        "hours": "Llegan a cierta hora",
+        "lead": "Tienen una temperatura de cliente"
       },
       "whoTitle": "¿Quién los recibe?",
       "modeHint": {
@@ -8274,6 +8275,16 @@
       "sumNumber": "a {number}",
       "sumWithin": "en horario laboral",
       "sumOutside": "fuera del horario laboral",
+      "sumLead": {
+        "hot": "cliente caliente",
+        "warm": "cliente tibio",
+        "cold": "cliente frío"
+      },
+      "leadNeeds": "Requiere Puntuación de clientes potenciales (Comportamiento de la IA).",
+      "leadHelp": "La puntuación llega hasta diez minutos después del mensaje. Un chat sin asignar que pasa a ser caliente vuelve a pasar una vez por estas reglas. Un chat asignado nunca cambia de responsable.",
+      "leadScoringOff": "Ahora mismo ningún chat recibe una nueva puntuación, porque la puntuación de clientes potenciales está desactivada o no puede funcionar.",
+      "leadScoringOpen": "Abrir la puntuación de clientes potenciales",
+      "leadUnavailable": "Las condiciones sobre la temperatura del cliente están desactivadas ahora. Esta regla no coincide con ningún chat hasta que vuelvan. Puedes cambiar el resto de la regla o desactivarla.",
       "unnamedNumber": "Número {phoneNumberId}"
     },
     "teams": {
@@ -9452,7 +9463,8 @@
       "ai_key_failing": "La clave de IA falla",
       "automation_summary": "Resumen de automatizaciones fallidas",
       "template_approved": "Plantilla aprobada",
-      "task_due": "Recordatorio de tarea"
+      "task_due": "Recordatorio de tarea",
+      "hot_lead": "Cliente caliente"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -20415,6 +20427,10 @@
       "label": "Recordatorios de tareas",
       "description": "Llegó la hora de un recordatorio que tú o un compañero pusieron en una tarea."
     },
+    "hot_lead": {
+      "label": "Clientes calientes",
+      "description": "La puntuación de la IA de un contacto llega al nivel caliente, como máximo una vez por contacto en 7 días."
+    },
     "conversation_assigned": {
       "label": "Chats asignados a mí",
       "description": "Otra persona, una regla o una automatización te asigna un chat.",
@@ -25458,7 +25474,9 @@
       "budget_mentioned": "Presupuesto",
       "decision_maker": "Decide la compra",
       "complaint": "Queja"
-    }
+    },
+    "rules": "Tus reglas",
+    "rulesLimited": "Se cuenta como {points}, el máximo que las reglas pueden cambiar en total."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "Visible para",
@@ -30453,6 +30471,48 @@
       "loadFailed": "No se pudieron cargar tus campos personalizados.",
       "save": "Guardar",
       "saved": "Datos que se buscan guardados"
+    },
+    "leadRules": {
+      "title": "Reglas de puntuación",
+      "help": "Hasta {max} frases. La IA indica cuáles son ciertas para el chat. Sus puntos se suman a la puntuación, como máximo {effect} hacia arriba o hacia abajo en total.",
+      "hotFrom": "Caliente empieza en {score}.",
+      "off": {
+        "feature_off": "La puntuación de clientes potenciales está desactivada, así que estas reglas no tienen efecto.",
+        "quota": "El límite de IA se ha agotado, así que por ahora los chats no reciben una nueva puntuación.",
+        "no_permission": "Tu función no puede usar la puntuación de clientes potenciales."
+      },
+      "readOnly": "Tu función ya no puede cambiar estas reglas.",
+      "ruleLabel": "Regla {n}",
+      "placeholder": "p. ej. menciona un presupuesto",
+      "pointsLabel": "Puntos de la regla {n}",
+      "enabledLabel": "Usar la regla {n}",
+      "remove": "Quitar la regla {n}",
+      "add": "Añadir regla",
+      "full": "Tienes {max} reglas, el máximo posible. Quita una para añadir otra.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "menciona un presupuesto",
+        "date": "indica una fecha",
+        "quantity": "pide una cantidad",
+        "onlyPrice": "pregunta solo por el precio"
+      },
+      "tooShort": "Escribe al menos {min} caracteres.",
+      "tooLong": "{n} caracteres. Usa como máximo {max}.",
+      "loadFailed": "No se pudieron cargar tus reglas de puntuación.",
+      "saved": "Reglas de puntuación guardadas",
+      "saveFailed": "No se pudieron guardar las reglas de puntuación. Inténtalo de nuevo.",
+      "refused": "No se aceptaron las reglas de puntuación. Revisa cada frase.",
+      "gone": "Las reglas de puntuación están desactivadas ahora. No se guardó nada.",
+      "rateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un minuto.",
+      "builtInTitle": "Puntos incluidos",
+      "builtIn": {
+        "start": "Cada chat empieza con",
+        "openDeal": "Tiene una oportunidad abierta",
+        "wroteDay": "Escribió en el último día",
+        "wroteWeek": "Escribió en los últimos 7 días",
+        "messages15": "Envió 15 mensajes o más",
+        "messages5": "Envió de 5 a 14 mensajes"
+      }
     }
   },
   "SettingsRedesign": {

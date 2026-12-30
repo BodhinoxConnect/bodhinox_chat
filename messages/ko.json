@@ -8257,7 +8257,8 @@
         "tags": "연락처 태그가 있음",
         "channel": "특정 채널에서 옴",
         "number": "특정 번호로 옴",
-        "hours": "특정 시간에 도착"
+        "hours": "특정 시간에 도착",
+        "lead": "리드 온도가 있음"
       },
       "whoTitle": "누가 받나요?",
       "modeHint": {
@@ -8274,6 +8275,16 @@
       "sumNumber": "{number}(으)로",
       "sumWithin": "근무 시간 중",
       "sumOutside": "근무 시간 외",
+      "sumLead": {
+        "hot": "뜨거운 리드",
+        "warm": "따뜻한 리드",
+        "cold": "차가운 리드"
+      },
+      "leadNeeds": "리드 점수(AI 동작 방식)가 필요합니다.",
+      "leadHelp": "점수는 메시지가 온 뒤 최대 10분 안에 나옵니다. 배정되지 않은 채팅이 뜨거움이 되면 이 규칙들을 한 번 더 거칩니다. 배정된 채팅은 담당자가 바뀌지 않습니다.",
+      "leadScoringOff": "리드 점수가 꺼져 있거나 실행할 수 없어서 지금은 어떤 채팅에도 새 리드 점수가 매겨지지 않습니다.",
+      "leadScoringOpen": "리드 점수 열기",
+      "leadUnavailable": "리드 온도 조건이 현재 꺼져 있습니다. 다시 켜질 때까지 이 규칙은 어떤 채팅에도 적용되지 않습니다. 규칙의 나머지 부분은 변경하거나 규칙을 끌 수 있습니다.",
       "unnamedNumber": "번호 {phoneNumberId}"
     },
     "teams": {
@@ -9452,7 +9463,8 @@
       "ai_key_failing": "AI 키 오류",
       "automation_summary": "실패한 자동화 요약",
       "template_approved": "템플릿 승인됨",
-      "task_due": "할 일 알림"
+      "task_due": "할 일 알림",
+      "hot_lead": "뜨거운 리드"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -20415,6 +20427,10 @@
       "label": "할 일 알림",
       "description": "나 또는 팀원이 할 일에 설정한 알림 시간이 되었습니다."
     },
+    "hot_lead": {
+      "label": "뜨거운 리드",
+      "description": "연락처의 AI 리드 점수가 뜨거움 기준에 도달하면 알립니다. 연락처당 7일에 최대 한 번입니다."
+    },
     "conversation_assigned": {
       "label": "나에게 배정된 채팅",
       "description": "다른 사람, 규칙 또는 자동화가 채팅을 나에게 배정합니다.",
@@ -25458,7 +25474,9 @@
       "budget_mentioned": "예산",
       "decision_maker": "구매 결정권자",
       "complaint": "불만"
-    }
+    },
+    "rules": "내 규칙",
+    "rulesLimited": "{points}점으로 계산되었습니다. 규칙 전체로 바꿀 수 있는 최대치입니다."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "공개 대상",
@@ -30453,6 +30471,48 @@
       "loadFailed": "커스텀 필드를 불러오지 못했습니다.",
       "save": "저장",
       "saved": "찾을 정보가 저장됨"
+    },
+    "leadRules": {
+      "title": "점수 규칙",
+      "help": "문장을 최대 {max}개까지 쓸 수 있습니다. AI가 채팅에 해당하는 문장을 알려 줍니다. 해당 점수는 리드 점수에 더해지며, 모두 합쳐 올리거나 내리는 폭은 최대 {effect}점입니다.",
+      "hotFrom": "뜨거움은 {score}점부터입니다.",
+      "off": {
+        "feature_off": "리드 점수가 꺼져 있어 이 규칙은 적용되지 않습니다.",
+        "quota": "AI 한도를 모두 사용해서 지금은 채팅에 새 점수가 매겨지지 않습니다.",
+        "no_permission": "내 역할로는 리드 점수를 사용할 수 없습니다."
+      },
+      "readOnly": "내 역할로는 더 이상 이 규칙을 변경할 수 없습니다.",
+      "ruleLabel": "규칙 {n}",
+      "placeholder": "예: 예산을 언급함",
+      "pointsLabel": "규칙 {n}의 점수",
+      "enabledLabel": "규칙 {n} 사용",
+      "remove": "규칙 {n} 삭제",
+      "add": "규칙 추가",
+      "full": "규칙이 {max}개로 최대입니다. 새로 추가하려면 하나를 삭제하세요.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "예산을 언급함",
+        "date": "날짜를 말함",
+        "quantity": "수량을 요청함",
+        "onlyPrice": "가격만 물어봄"
+      },
+      "tooShort": "{min}자 이상 입력하세요.",
+      "tooLong": "{n}자입니다. 최대 {max}자까지 쓸 수 있습니다.",
+      "loadFailed": "점수 규칙을 불러오지 못했습니다.",
+      "saved": "점수 규칙을 저장했습니다",
+      "saveFailed": "점수 규칙을 저장하지 못했습니다. 다시 시도하세요.",
+      "refused": "점수 규칙이 승인되지 않았습니다. 각 문장을 확인하세요.",
+      "gone": "점수 규칙이 현재 꺼져 있습니다. 저장된 내용이 없습니다.",
+      "rateLimited": "요청이 너무 많습니다. 1분 후에 다시 시도하세요.",
+      "builtInTitle": "기본 점수 항목",
+      "builtIn": {
+        "start": "모든 채팅의 시작 점수",
+        "openDeal": "진행 중인 거래가 있음",
+        "wroteDay": "하루 이내에 메시지를 보냄",
+        "wroteWeek": "7일 이내에 메시지를 보냄",
+        "messages15": "메시지를 15개 이상 보냄",
+        "messages5": "메시지를 5~14개 보냄"
+      }
     }
   },
   "SettingsRedesign": {

@@ -8257,7 +8257,8 @@
         "tags": "Têm uma tag de contato",
         "channel": "Vêm de um canal",
         "number": "Chegam a um número",
-        "hours": "Chegam em certo horário"
+        "hours": "Chegam em certo horário",
+        "lead": "Têm uma temperatura de lead"
       },
       "whoTitle": "Quem recebe?",
       "modeHint": {
@@ -8274,6 +8275,16 @@
       "sumNumber": "para {number}",
       "sumWithin": "no horário de atendimento",
       "sumOutside": "fora do horário de atendimento",
+      "sumLead": {
+        "hot": "lead quente",
+        "warm": "lead morno",
+        "cold": "lead frio"
+      },
+      "leadNeeds": "Precisa de Pontuação de leads (Comportamento da IA).",
+      "leadHelp": "A pontuação chega até dez minutos depois da mensagem. Um chat sem responsável que fica quente passa mais uma vez por estas regras. Um chat atribuído nunca muda de responsável.",
+      "leadScoringOff": "Nenhum chat recebe uma nova pontuação de lead agora, porque a pontuação de leads está desativada ou não pode funcionar.",
+      "leadScoringOpen": "Abrir a pontuação de leads",
+      "leadUnavailable": "As condições sobre a temperatura do lead estão desativadas no momento. Esta regra não corresponde a nenhum chat até que voltem. Você ainda pode alterar o restante da regra ou desativá-la.",
       "unnamedNumber": "Número {phoneNumberId}"
     },
     "teams": {
@@ -9452,7 +9463,8 @@
       "ai_key_failing": "Chave de IA falhando",
       "automation_summary": "Resumo de automações com falha",
       "template_approved": "Modelo aprovado",
-      "task_due": "Lembrete de tarefa"
+      "task_due": "Lembrete de tarefa",
+      "hot_lead": "Lead quente"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -20415,6 +20427,10 @@
       "label": "Lembretes de tarefas",
       "description": "Chegou a hora de um lembrete que você ou um colega definiu em uma tarefa."
     },
+    "hot_lead": {
+      "label": "Leads quentes",
+      "description": "A pontuação de lead da IA de um contato chega à linha de quente, no máximo uma vez por contato em 7 dias."
+    },
     "conversation_assigned": {
       "label": "Chats atribuídos a mim",
       "description": "Outra pessoa, uma regra ou uma automação atribui um chat a você.",
@@ -25458,7 +25474,9 @@
       "budget_mentioned": "Orçamento",
       "decision_maker": "Decide a compra",
       "complaint": "Reclamação"
-    }
+    },
+    "rules": "Suas regras",
+    "rulesLimited": "Contado como {points}, o máximo que as regras podem mudar juntas."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "Visível para",
@@ -30453,6 +30471,48 @@
       "loadFailed": "Não foi possível carregar seus campos personalizados.",
       "save": "Salvar",
       "saved": "Dados a procurar salvos"
+    },
+    "leadRules": {
+      "title": "Regras de pontuação",
+      "help": "Até {max} frases. A IA diz quais são verdadeiras para o chat. Os pontos delas são somados à pontuação, no máximo {effect} para mais ou para menos no total.",
+      "hotFrom": "Quente começa em {score}.",
+      "off": {
+        "feature_off": "A pontuação de leads está desativada, então estas regras não têm efeito.",
+        "quota": "O limite de IA acabou, então os chats não recebem nova pontuação por enquanto.",
+        "no_permission": "Sua função não pode usar a pontuação de leads."
+      },
+      "readOnly": "Sua função não pode mais alterar estas regras.",
+      "ruleLabel": "Regra {n}",
+      "placeholder": "ex.: menciona um orçamento",
+      "pointsLabel": "Pontos da regra {n}",
+      "enabledLabel": "Usar a regra {n}",
+      "remove": "Remover a regra {n}",
+      "add": "Adicionar regra",
+      "full": "Você tem {max} regras, o máximo possível. Remova uma para adicionar outra.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "menciona um orçamento",
+        "date": "informa uma data",
+        "quantity": "pede uma quantidade",
+        "onlyPrice": "pergunta só o preço"
+      },
+      "tooShort": "Escreva pelo menos {min} caracteres.",
+      "tooLong": "{n} caracteres. Use no máximo {max}.",
+      "loadFailed": "Não foi possível carregar suas regras de pontuação.",
+      "saved": "Regras de pontuação salvas",
+      "saveFailed": "Não foi possível salvar as regras de pontuação. Tente novamente.",
+      "refused": "As regras de pontuação não foram aceitas. Verifique cada frase.",
+      "gone": "As regras de pontuação estão desativadas no momento. Nada foi salvo.",
+      "rateLimited": "Muitas solicitações. Tente novamente em um minuto.",
+      "builtInTitle": "Pontos já incluídos",
+      "builtIn": {
+        "start": "Todo chat começa com",
+        "openDeal": "Tem um negócio em aberto",
+        "wroteDay": "Escreveu no último dia",
+        "wroteWeek": "Escreveu nos últimos 7 dias",
+        "messages15": "Enviou 15 mensagens ou mais",
+        "messages5": "Enviou de 5 a 14 mensagens"
+      }
     }
   },
   "SettingsRedesign": {
