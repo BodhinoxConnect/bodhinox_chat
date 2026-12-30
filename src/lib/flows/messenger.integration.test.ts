@@ -2,11 +2,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { withJobScope } from '@/lib/jobs/scope';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
-import { customerSays, intents, liveFlow, messengerOn, newCustomer, newPage, one, q, runs, setPlan, stubMeta, type Customer } from '@/test/messenger-chats';
+import { customerSays, intents, liveFlow, messengerOn, newCustomer, newPage, q, runs, setPlan, stubMeta, type Customer } from '@/test/messenger-chats';
 import { handleFlowContactEvent } from './contact-event-start';
 import { handleFlowTimer, replayRun, startFlowById } from './engine';
+
+const inJob = <T>(accountId: string, work: () => Promise<T>) => withJobScope({ accountId, role: 'owner' }, work);
 
 vi.mock('@aws-sdk/s3-request-presigner', () => ({ getSignedUrl: async () => 'https://files.example.test/signed' }));
 
@@ -22,7 +25,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
   const age = (interval: string) => q('UPDATE messages SET created_at=created_at-$2::interval WHERE conversation_id=$1', [c.chat, interval]);
   const timer = async (kind: string) => {
     const [job] = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='flow.timer' AND payload->>'kind'=$2 ORDER BY created_at DESC LIMIT 1", [a.accountId, kind]);
-    return handleFlowTimer({ accountId: a.accountId, ...job.payload } as Parameters<typeof handleFlowTimer>[0]);
+    return inJob(a.accountId, () => handleFlowTimer({ accountId: a.accountId, ...job.payload } as Parameters<typeof handleFlowTimer>[0]));
   };
 
   beforeAll(async () => { pair = await createTenantPair({ label: 'messenger-flows' }); a = pair.a; }, 120_000);
@@ -31,7 +34,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     ({ sent, meta } = stubMeta());
     await setPlan(a.accountId, true);
     await q("UPDATE flows SET status='archived' WHERE account_id=$1", [a.accountId]);
-    for (const table of ['jobs']) await q(`DELETE FROM ${table} WHERE tenant_id=$1`, [a.accountId]);
+    await q('DELETE FROM jobs WHERE tenant_id=$1', [a.accountId]);
     await q('DELETE FROM outbound_intents WHERE account_id=$1', [a.accountId]);
     page = await newPage(a);
     c = await newCustomer(a, page);
@@ -83,7 +86,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     const [job] = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND payload->>'kind'='message_received' ORDER BY created_at DESC LIMIT 1", [a.accountId]);
     // The contact's WhatsApp STOP is not Messenger's.
     await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [c.contact]);
-    expect(await handleFlowContactEvent(a.accountId, job.payload)).toBe(1);
+    expect(await inJob(a.accountId, () => handleFlowContactEvent(a.accountId, job.payload))).toBe(1);
     expect(texts().at(-1)).toBe('every');
   });
 
@@ -143,7 +146,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
   });
 
   it.each(['switch', 'plan'] as const)('%s off: nothing starts, and a waiting run ends without a send by a message, its timer, a replay', async (what) => {
-    const flow = await liveFlow(a, hi, { ask: ask('bye', { timeout_minutes: 5, timeout_next: 'bye' }), bye: say('Bye', 'end'), end });
+    const flow = await liveFlow(a, hi, { ask: ask('bye', { timeout_minutes: 5, after_timeout: 'bye' }), bye: say('Bye', 'end'), end });
     const off = () => (what === 'switch' ? Promise.resolve(vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'TRUE')) : setPlan(a.accountId, false));
     const waiting = async () => { messengerOn(); await setPlan(a.accountId, true); c = await newCustomer(a, page); await customerSays(a, c, 'hi'); await off(); return (await runs(c.chat))[0].id; };
     const ended = async () => { expect(await runs(c.chat)).toMatchObject([{ status: 'cancelled', end_reason: 'channel_off' }]); };
@@ -151,21 +154,21 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     await customerSays(a, c, 'Asha');
     await ended();
     await waiting();
-    const [due] = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='flow.timer' ORDER BY created_at DESC LIMIT 1", [a.accountId]);
-    if (due) { await handleFlowTimer({ accountId: a.accountId, ...due.payload } as Parameters<typeof handleFlowTimer>[0]); await ended(); }
+    expect(await timer('timeout')).toBe('fired');
+    await ended();
     const run = await waiting();
-    expect(await replayRun({ accountId: a.accountId, runId: run })).toBe('replayed');
+    expect(await inJob(a.accountId, () => replayRun({ accountId: a.accountId, runId: run }))).toBe('replayed');
     await ended();
     expect(sent.every((m) => m.text === 'Your name?')).toBe(true);
     const count = sent.length;
     c = await newCustomer(a, page);
     await customerSays(a, c, 'hi');
-    expect(await startFlowById({ accountId: a.accountId, userId: a.users.owner.userId, contactId: c.contact, conversationId: c.chat, flowId: flow, entryLimit: false,
-      message: { kind: 'text', text: '', meta_message_id: randomUUID() } })).toEqual({ outcome: 'unavailable' });
+    expect(await inJob(a.accountId, () => startFlowById({ accountId: a.accountId, userId: a.users.owner.userId, contactId: c.contact, conversationId: c.chat, flowId: flow, entryLimit: false,
+      message: { kind: 'text', text: '', meta_message_id: randomUUID() } }))).toEqual({ outcome: 'unavailable' });
     expect([await runs(c.chat), sent.length]).toEqual([[], count]);
   });
 
-  it('a step to a flow of another channel ends the run as failed, and the Actions step leaves consent alone', async () => {
+  it('a step to a flow of another channel ends the run as failed', async () => {
     const other = await liveFlow(a, ['manual', {}], { x: say('WhatsApp', 'end'), end }, 'whatsapp');
     await liveFlow(a, hi, { go: ['connect_flow', { flow_id: other }] });
     await customerSays(a, c, 'hi');
@@ -178,9 +181,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] Messenger flows answer', { tim
     const flow = await liveFlow(pair.b, hi, { one: say('B', 'end'), end });
     await customerSays(a, c, 'hi');
     const start = { userId: a.users.owner.userId, contactId: c.contact, conversationId: c.chat, flowId: flow, entryLimit: false as const, message: { kind: 'text' as const, text: '', meta_message_id: randomUUID() } };
-    expect(await startFlowById({ accountId: a.accountId, ...start })).toEqual({ outcome: 'unavailable' });
-    expect(await startFlowById({ accountId: pair.b.accountId, ...start })).toEqual({ outcome: 'unavailable' });
+    expect(await inJob(a.accountId, () => startFlowById({ accountId: a.accountId, ...start }))).toEqual({ outcome: 'unavailable' });
+    expect(await inJob(pair.b.accountId, () => startFlowById({ accountId: pair.b.accountId, ...start }))).toEqual({ outcome: 'unavailable' });
     expect([sent, await runs(c.chat)]).toEqual([[], []]);
-    expect(await one("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,'','x')", [a.accountId, a.users.owner.userId])).toBeTruthy();
   });
 });

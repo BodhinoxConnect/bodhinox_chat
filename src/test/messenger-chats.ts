@@ -15,7 +15,7 @@ export const one = async (sql: string, args: unknown[]) => (await q<{ id: string
 /** Both switches on, and nothing the worker does not need (no login configuration). */
 export function messengerOn(more: Record<string, string> = {}): void {
   for (const [key, value] of Object.entries({ MESSENGER_ENABLED: 'true', MESSENGER_AUTOMATION_ENABLED: 'true', MESSENGER_HUMAN_AGENT_ENABLED: 'true', META_APP_ID: APP_ID,
-    MESSENGER_LOGIN_CONFIG_ID: '', RULES_INTO_FLOWS_ENABLED: 'true', ...more })) vi.stubEnv(key, value);
+    MESSENGER_LOGIN_CONFIG_ID: '', AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true', ...more })) vi.stubEnv(key, value);
 }
 
 export interface Sent { text?: string; quick_replies?: { title: string; payload: string }[]; attachment?: { type: string; payload: Record<string, unknown> } }
