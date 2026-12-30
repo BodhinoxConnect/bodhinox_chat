@@ -119,6 +119,7 @@ export const SCHEDULE_JOB_TYPES = [
   'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
   'automations.failure_summary',
   'automations.health_scan',
+  'instagram.posts_due',
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',

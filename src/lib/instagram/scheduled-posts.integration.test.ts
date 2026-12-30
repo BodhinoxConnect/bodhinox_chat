@@ -16,6 +16,13 @@ vi.mock('@/lib/storage/server', async (original) => ({
   privateObjectUrl: async (key: string) => `https://files.example.test/${key}?signature=secret`,
 }));
 
+// The moment between taking the send key and the call.
+const hooks = vi.hoisted(() => ({ beforeSend: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/jobs/dispatch', async (original) => {
+  const real = await original<typeof import('@/lib/jobs/dispatch')>();
+  return { ...real, dispatchOnce: (accountId: string, key: string, send: () => Promise<unknown>) => real.dispatchOnce(accountId, key, async () => { await hooks.beforeSend?.(); return send(); }) };
+});
+
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
@@ -58,6 +65,11 @@ const meta = {
   blind: false,
   onPublish: null as null | (() => Promise<void>),
   onCreate: null as null | (() => Promise<void>),
+  /** Before the state of a container is answered. */
+  onRead: null as null | (() => Promise<void>),
+  refusedWith: [400, 100] as [number, number],
+  /** Meta no longer knows any container. */
+  forgotten: null as null | number,
 };
 const nextId = () => `17${seed}${String(++meta.n).padStart(5, '0')}`;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -81,7 +93,7 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const container = String(body.creation_id);
     meta.publishes.push({ ig: path[0], container, token });
     await meta.onPublish?.();
-    if (meta.publish === 'refused') return refusal(400, 100);
+    if (meta.publish === 'refused') return refusal(...meta.refusedWith);
     if (meta.publish === 'token') return refusal(400, 190);
     if (meta.publish === 'server_error') return refusal(500, 2);
     if (meta.publish === 'timeout') throw new DOMException('timed out', 'TimeoutError');
@@ -95,6 +107,8 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   if (path[1] === 'content_publishing_limit') return json(200, { data: [{ quota_usage: meta.limit.used, config: { quota_total: meta.limit.total } }] });
   if (path[1] === 'media' || path[1] === 'stories')
     return json(200, { data: meta.live.filter((m) => m.ig === path[0]).map((m) => ({ id: m.id, caption: m.caption ?? undefined, media_type: m.type, permalink: `https://www.instagram.com/p/${m.id}/`, timestamp: new Date().toISOString() })) });
+  if (meta.containers.has(path[0])) await meta.onRead?.();
+  if (meta.forgotten && meta.containers.has(path[0])) return refusal(400, meta.forgotten);
   if (meta.containers.has(path[0])) return meta.blind ? refusal(500, 2) : json(200, { id: path[0], status_code: meta.containers.get(path[0]), status: 'x' });
   if (meta.live.some((m) => m.id === path[0])) return json(200, { id: path[0], permalink: `https://www.instagram.com/p/${path[0]}/`, timestamp: new Date().toISOString() });
   return refusal(400, 100);
@@ -148,7 +162,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
   beforeEach(async () => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
     vi.stubGlobal('fetch', fetchMock);
-    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, onPublish: null, onCreate: null });
+    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, onPublish: null, onCreate: null, onRead: null, refusedWith: [400, 100], forgotten: null });
+    hooks.beforeSend = null;
     bodies.clear();
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
     await db.query("UPDATE instagram_accounts SET status='active', scopes=$2 WHERE account_id=ANY($1::uuid[])", [[A, B], SCOPES]);
@@ -293,6 +308,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       const refused = await picture();
       meta.publish = 'refused';
       await step(refused.id);
+      expect(await row(refused.id)).toMatchObject({ status: 'publishing', reason_code: 'meta_rejected' });
+      expect(await alerts(refused.id)).toEqual([]);
+      await step(refused.id);
       expect(await row(refused.id)).toMatchObject({ status: 'failed', reason_code: 'meta_rejected' });
       expect(await alerts(refused.id)).toHaveLength(2);
       const fine = await picture();
@@ -309,6 +327,53 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       await step(blind.id);
       expect(await row(blind.id)).toMatchObject({ status: 'needs_look', reason_code: 'outcome_unknown' });
       expect(meta.publishes).toHaveLength(3);
+    });
+
+    it.each([[400, -1], [400, -2], [400, 4], [400, 24], [400, 9007], [403, 10], [400, 100]])('that Meta answered with an error (%i, code %i) but published is found, not called failed', async (status, metaCode) => {
+      const post = await picture();
+      meta.publish = 'refused';
+      meta.refusedWith = [status, metaCode];
+      await step(post.id);
+      expect((await row(post.id)).status).toBe('publishing');
+      meta.containers.set(meta.publishes[0].container, 'PUBLISHED');
+      await step(post.id);
+      expect((await row(post.id)).status).toBe('published');
+      expect(await alerts(post.id)).toEqual([]);
+      expect(meta.publishes).toHaveLength(1);
+    });
+
+    it('stays unclear for 5 minutes after an error of Meta itself, and when the worker died before it kept the answer', async () => {
+      const post = await picture(), died = await picture();
+      meta.publish = 'refused';
+      await step(died.id);
+      await db.query('UPDATE instagram_scheduled_posts SET reason_code=NULL WHERE id=$1', [died.id]);
+      meta.refusedWith = [400, -1];
+      await step(post.id);
+      for (const { id } of [post, died]) {
+        await step(id);
+        expect((await row(id)).status).toBe('publishing');
+        await age(id, 'publish_started_at', 6 * MINUTE);
+        await step(id);
+        expect(await row(id)).toMatchObject({ status: 'needs_look', reason_code: 'outcome_unknown' });
+      }
+      expect(meta.publishes).toHaveLength(2);
+    });
+
+    it('keeps the post for another try when it was refused for the account, not for the post', async () => {
+      const post = await picture();
+      meta.publish = 'refused';
+      meta.refusedWith = [400, 9];
+      await step(post.id);
+      await step(post.id);
+      expect(await row(post.id)).toMatchObject({ status: 'needs_look', reason_code: 'limit_reached' });
+    });
+
+    it('does not make a call that was held up for more than a minute after its key was taken', async () => {
+      const post = await picture();
+      hooks.beforeSend = async () => { const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now + 2 * MINUTE); };
+      await step(post.id);
+      expect(meta.publishes).toEqual([]);
+      expect(await row(post.id)).toMatchObject({ status: 'needs_look', reason_code: 'meta_unreachable' });
     });
 
     it('is still settled after the switch is turned off half way, while nothing new is published', async () => {
@@ -372,6 +437,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
     it('tries again when Meta cannot be reached, and stops when it refuses the file', async () => {
       const post = await picture(), refused = await picture();
       meta.createFails = { status: 500, code: 2 };
+      await step(post.id);
+      expect(await row(post.id)).toMatchObject({ status: 'preparing', reason_code: 'meta_unreachable' });
+      // Meta's own trouble also comes as a 400.
+      meta.createFails = { status: 400, code: -1 };
       await step(post.id);
       expect(await row(post.id)).toMatchObject({ status: 'preparing', reason_code: 'meta_unreachable' });
       meta.createFails = { status: 400, code: 9004 };
@@ -486,6 +555,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       expect(await resolvePost(asOwner, post.id, 'try_again').catch((e) => e)).toMatchObject({ code: 'already_published', post: { status: 'published' } });
       await step(post.id);
       expect(meta.publishes).toHaveLength(1);
+    });
+
+    it('"try again" gives way to "it was sent" given in the review list at the same moment', async () => {
+      const post = await unclear();
+      const intent = (await intents(post.id))[0].id as string;
+      meta.onRead = async () => { meta.onRead = null; await resolveNeedsReview(asAdmin, intent, 'was_sent'); };
+      expect(await code(resolvePost(asOwner, post.id, 'try_again'))).toBe('not_open');
+      expect((await row(post.id)).status).toBe('needs_look');
+      expect(await code(resolvePost(asOwner, post.id, 'try_again'))).toBe('already_published');
+      await step(post.id);
+      expect(meta.publishes).toHaveLength(1);
+    });
+
+    it.each([100, 24])('"try again" works after a day, when Meta has forgotten the container (code %i)', async (forgotten) => {
+      const post = await unclear();
+      meta.forgotten = forgotten;
+      expect(await code(resolvePost(asOwner, post.id, 'try_again'))).toBe('check_failed');
+      await age(post.id, 'container_created_at', 24 * 60 * MINUTE);
+      expect(await resolvePost(asOwner, post.id, 'try_again')).toMatchObject({ status: 'scheduled' });
     });
 
     it('"it is on Instagram" and "do not publish" settle it for good; members and others cannot', async () => {

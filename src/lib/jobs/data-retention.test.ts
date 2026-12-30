@@ -93,6 +93,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
+    expect(SCHEDULE_JOB_TYPES).toContain('instagram.posts_due');
   });
 
   it('queues one tenantless sweep per hour', async () => {
