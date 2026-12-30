@@ -109,13 +109,15 @@ export function AiSuggestionsCard({ contactId, refreshToken, compact, className,
   const root = useRef<HTMLDivElement>(null);
   const focusAt = useRef<number | null>(null);
 
-  const reload = useCallback(async () => {
+  /** The newest read wins. */
+  const load = useCallback((show: (next: Suggestions) => void) => {
     const mine = ++request.current;
-    const next = await loadSuggestions(contactId);
-    if (next && mine === request.current) setList(next);
-    return next;
+    return loadSuggestions(contactId).then((next) => {
+      if (next && mine === request.current) show(next);
+      return next;
+    });
   }, [contactId]);
-  useEffect(() => { void reload(); }, [reload, refreshToken]);
+  useEffect(() => { void load(setList); }, [load, refreshToken]);
 
   // The decided row took the focus with it: on to the one now in its place, or to where the card was.
   useEffect(() => {
@@ -133,7 +135,7 @@ export function AiSuggestionsCard({ contactId, refreshToken, compact, className,
     setNote(null);
     const hadFocus = root.current?.contains(document.activeElement);
     const problem = await sendDecision(contactId, item, action);
-    const next = await reload();
+    const next = await load(setList);
     const left = next?.items ?? (problem ? list.items : list.items.filter((x) => x.id !== item.id));
     if (!next) setList((prev) => ({ ...prev, items: left }));
     // Without a card there is no place for the text.
