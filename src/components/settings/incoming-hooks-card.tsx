@@ -33,6 +33,7 @@ import { templateVariableCount } from './commerce-rules-editor';
 import { NumberSelect } from './numbers/number-select';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from './settings-row';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 
 const API = '/api/account/incoming-hooks';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -390,12 +391,12 @@ function HookForm({ initial, busy, onSave, onTest }: {
     let live = true;
     const db = createClient();
     void Promise.all([
-      db.from('message_templates').select('name,language,category,body_text').eq('status', 'APPROVED').order('name'),
+      db.from('message_templates').select('name,language,category,body_text,template_kind').eq('status', 'APPROVED').order('name'),
       db.from('custom_fields').select('id,field_name').order('field_name'),
       authFetch('/api/flows?channel=whatsapp', { cache: 'no-store' }).then((res) => (res.ok ? res.json() : { flows: [] })),
     ]).then(([templateRows, fieldRows, flowBody]) => {
       if (!live) return;
-      setTemplates((templateRows.data as TemplateOption[] | null) ?? []);
+      setTemplates(((templateRows.data as (TemplateOption & { template_kind?: string | null })[] | null) ?? []).filter((x) => !isProductTemplateKind(x.template_kind)));
       setFields(((fieldRows.data as { id: string; field_name: string }[] | null) ?? []).map((f) => ({ id: f.id, name: f.field_name })));
       setFlows(((flowBody as { flows?: (NamedOption & { status: string })[] }).flows ?? []).filter((f) => f.status === 'active'));
     }).catch(() => { if (live) toast.error(t('loadFailed')); });

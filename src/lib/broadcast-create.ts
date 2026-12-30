@@ -1,6 +1,9 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { SendTime } from '@/lib/broadcasts/local-time-flag';
+import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { SavedFallback } from '@/lib/fallback/flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
@@ -43,10 +46,17 @@ export interface BroadcastCreationInput {
   clientRequestId?: string;
   /** Quiet hours: minutes after midnight in the workspace time zone; omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
+  /** Several numbers of the sending number's WhatsApp account (backlog 74). */
+  numbers?: NumberChoice | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** Pause the campaign before its estimated cost passes this many paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
@@ -70,6 +80,7 @@ export async function requestBroadcastCreation(input: BroadcastCreationInput, se
     }),
   });
   const result = await response.json().catch(() => ({}));
+  // The reason code, when there is one, lets the wizard show a translated message.
   // `field`: only a refused backup SMS names one (v2.3-d); the wizard shows it there.
   if (!response.ok) throw Object.assign(new Error(result.error || 'Could not create broadcast'), { code: result.code, field: result.field });
   if (typeof result.id !== 'string') throw new Error('Campaign creation returned no identifier');

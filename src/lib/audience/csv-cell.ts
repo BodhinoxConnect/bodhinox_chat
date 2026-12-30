@@ -15,3 +15,8 @@ export function csvCell(value: unknown): string {
   const text = neutraliseFormula(value === null || value === undefined ? '' : value instanceof Date ? value.toISOString() : String(value));
   return `"${text.replace(/"/g, '""')}"`;
 }
+
+/** Rows as CSV text, every cell through csvCell. */
+export function csvText(rows: readonly (readonly unknown[])[]): string {
+  return rows.map((row) => row.map(csvCell).join(',')).join('\n');
+}

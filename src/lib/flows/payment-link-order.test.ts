@@ -37,7 +37,7 @@ vi.mock("@/lib/db/tenant", () => ({
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join("?");
       if (!sql.includes("FROM orders")) return [];
-      const [accountId, id, contactId] = values;
+      const [accountId, id, contactId] = values.filter((v) => typeof v === "string"); // without the SQL piece of cart-to-store.ts
       return h.orders.filter((o) => o.account_id === accountId && o.id === id
         && (!sql.includes("contact_id=") || o.contact_id === contactId));
     },

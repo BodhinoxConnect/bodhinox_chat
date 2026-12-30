@@ -14,7 +14,10 @@ vi.mock('@/components/ui/select', () => ({
   SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <span data-item={value}>{children}</span>,
 }));
 
-const state = vi.hoisted(() => ({ channels: null as { tickets: boolean } | null }));
+const state = vi.hoisted(() => ({ channels: null as { tickets: boolean } | null, access: null as object | null }));
+vi.mock('@/hooks/use-auth', async (original) => ({
+  ...(await original<typeof import('@/hooks/use-auth')>()), useAuth: () => ({ accountRole: 'admin', access: state.access }),
+}));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: state.channels }) }));
 
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
@@ -28,7 +31,7 @@ const render = (node: React.ReactNode) =>
     </NextIntlClientProvider>,
   );
 
-afterEach(() => { vi.unstubAllEnvs(); state.channels = null; });
+afterEach(() => { vi.unstubAllEnvs(); state.channels = null; state.access = null; });
 
 describe('report kind menus', () => {
   it.each([undefined, '', 'TRUE', '1'])('omit call_summary while the public calling switch is %s', (value) => {
@@ -46,6 +49,15 @@ describe('report kind menus', () => {
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
     for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)])
       expect(html).toContain('data-item="call_summary"');
+  });
+
+  it.each([['admin', true], ['agent', false], [null, false]])('offer a custom role call_summary with Manage in Chats only (%s)', (chats, offered) => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    state.access = { name: 'Reports', role: 'agent', levels: { reports: 'admin', chats } };
+    for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)]) {
+      expect(html).toContain('data-item="campaign_summary"');
+      expect(html.includes('data-item="call_summary"')).toBe(offered);
+    }
   });
 
   it('offer ticket_summary only while the workspace has customer tickets (v2.2-e)', () => {

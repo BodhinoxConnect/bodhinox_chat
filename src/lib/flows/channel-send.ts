@@ -385,7 +385,8 @@ async function tapWindowRefused(accountId: string, conversationId: string, runId
   }, getWorkerPrisma()).catch(() => false);
 }
 
-async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
+/** Exported for the payment link reminders (payments/link-reminders.ts), which know the chat is on Instagram and are not a flow run. */
+export async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
   const { accountId, conversationId } = send.args;
   await assertBotRepliesEnabled(accountId, conversationId);
   const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
@@ -395,6 +396,7 @@ async function instagramFlowSend(key: string, send: FlowSend, runId?: string): P
   const prepared = await prepare(target, send, ctx);
 
   const result = await dispatchOnce(accountId, key, async (): Promise<FlowSendResult> => {
+    if (send.kind === 'payment_link') await send.args.beforeSend?.();
     const sent = await prepared.deliver(ctx);
     await persist(accountId, conversationId, sent, prepared.row, prepared.preview);
     return { whatsapp_message_id: sent.messageId, provider_message_id: sent.messageId };

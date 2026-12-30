@@ -36,6 +36,7 @@ import type {
   TemplateButton,
 } from '@/types';
 import { extractVariableIndices, templateKindOf } from './template-validators';
+import { isProductTemplateKind, productsFitKind, type ProductTemplateKind, type SendProducts } from './product-templates';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Validation.templates');
@@ -82,6 +83,8 @@ export interface SendTimeParams {
    * (Meta's default), so its submission cannot be tied to a session.
    */
   flowTokens?: Record<number, string>;
+  /** Product templates: set by the campaign sender only (parseSendTimeParams never lets a caller pass it). */
+  products?: SendProducts;
 }
 
 export interface LocationSendParams {
@@ -120,6 +123,7 @@ export type MetaSendComponent =
   | { type: 'header'; parameters: MetaSendParameter[] }
   | { type: 'body'; parameters: MetaSendParameter[] }
   | MetaSendButtonComponent
+  | { type: 'button'; sub_type: 'mpm' | 'CATALOG'; index: number; parameters: MetaSendParameter[] }
   | {
       type: 'limited_time_offer';
       parameters: {
@@ -143,7 +147,15 @@ type MetaSendParameter =
     }
   | { type: 'coupon_code'; coupon_code: string }
   | { type: 'payload'; payload: string }
-  | { type: 'action'; action: { flow_token: string } };
+  | { type: 'action'; action: { flow_token: string } }
+  | { type: 'product'; product: { product_retailer_id: string; catalog_id: string } }
+  | {
+      type: 'action';
+      action: {
+        thumbnail_product_retailer_id: string;
+        sections?: { title: string; product_items: { product_retailer_id: string }[] }[];
+      };
+    };
 
 function mediaParameter(
   kind: 'image' | 'video' | 'document',
@@ -426,6 +438,28 @@ function buildCarouselComponents(
   return out;
 }
 
+/** Backlog 75. Without its products it is refused here, so no other sender can send one half filled in. */
+function buildProductComponents(template: MessageTemplate, params: SendTimeParams, kind: ProductTemplateKind): MetaSendComponent[] {
+  const products = params.products;
+  if (!products?.catalogId || !productsFitKind(kind, products)) throw new Error(t('productsRequired'));
+  const first = products.sections[0].productRetailerIds[0];
+  const body = buildBodyComponent(template, params);
+  if (kind === 'product') {
+    return [
+      { type: 'header', parameters: [{ type: 'product', product: { product_retailer_id: first, catalog_id: products.catalogId } }] },
+      ...(body ? [body] : []),
+    ];
+  }
+  const header = kind === 'product_list' ? buildHeaderComponent(template, params) : null;
+  const button: MetaSendComponent = kind === 'catalog'
+    ? { type: 'button', sub_type: 'CATALOG', index: 0, parameters: [{ type: 'action', action: { thumbnail_product_retailer_id: first } }] }
+    : { type: 'button', sub_type: 'mpm', index: 0, parameters: [{ type: 'action', action: {
+        thumbnail_product_retailer_id: first,
+        sections: products.sections.map((s) => ({ title: s.title, product_items: s.productRetailerIds.map((id) => ({ product_retailer_id: id })) })),
+      } }] };
+  return [...(header ? [header] : []), ...(body ? [body] : []), button];
+}
+
 /**
  * Build the full `components` array for the send-message payload.
  * Returns an empty array when the template is fully static (no
@@ -438,6 +472,7 @@ export function buildSendComponents(
   const kind = templateKindOf(template);
   if (kind === 'authentication') return buildAuthenticationComponents(params);
   if (kind === 'carousel') return buildCarouselComponents(template, params);
+  if (isProductTemplateKind(kind)) return buildProductComponents(template, params, kind);
 
   const out: MetaSendComponent[] = [];
   const header = buildHeaderComponent(template, params);

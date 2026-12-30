@@ -16,6 +16,7 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { bookAppointment, cancelAppointment, rescheduleAppointment, type BookInput } from './booking';
 import { setHours, setOfferings } from './config';
 import { handleEventDispatchJob } from '@/lib/events/dispatch';
+import { formatAppointmentTime } from './customer-send';
 import { handleAppointmentEventJob } from './events';
 import { handleBookingCode } from './inbound';
 import { handleAppointmentJob } from './job-handlers';
@@ -148,6 +149,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment messaging on Po
     const feed = await dispatchFeed(appointmentKeys.event(appointment.id, 2, 'rescheduled'));
     expect(await intent(`${feed}:webhook`)).toEqual({ status: 'accepted' });
     expect(await intent(`${appointmentKeys.event(appointment.id, 2, 'rescheduled')}:webhook`)).toBeUndefined();
+  });
+
+  it('writes the time in the zone the customer booked in, with its name, and only for an online service (backlog 330 b)', async () => {
+    const startAt = at('2026-12-08T07:30:00Z');
+    const { appointment } = await staffBook(contacts[7], startAt);
+    await db.query("UPDATE appointments SET customer_timezone='America/New_York' WHERE id=$1", [appointment.id]);
+    await customerWrote(contacts[7]);
+    const sent = async (kind: 'confirmation' | 'rescheduled') => {
+      sends.text.mockClear();
+      await handleAppointmentNoticeJob(account, { appointmentId: appointment.id, version: 1, kind });
+      return sends.text.mock.calls[0][0].text as string;
+    };
+    process.env.BOOKING_VISITOR_TIMEZONE_ENABLED = 'true';
+    try {
+      expect(await sent('confirmation')).toContain('13:00 GMT+5:30');
+      await db.query("UPDATE appointment_services SET mode='online' WHERE id=$1", [ids.service]);
+      expect(await sent('rescheduled')).toContain(formatAppointmentTime(startAt, 'America/New_York'));
+      expect(sends.text.mock.calls[0][0].text).toMatch(/0[23]:30 E[SD]T/);
+    } finally {
+      delete process.env.BOOKING_VISITOR_TIMEZONE_ENABLED;
+      await db.query("UPDATE appointment_services SET mode='offline' WHERE id=$1", [ids.service]);
+    }
   });
 
   it('a cancelled appointment skips its reminders; the cancelled notice goes out once inside the window', async () => {

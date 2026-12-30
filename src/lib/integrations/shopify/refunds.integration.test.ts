@@ -108,7 +108,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
     expect(await refundOf(id)).toEqual({ amount: 0, state: 'none', status: 'paid' });
     const f = total('120.5');
     expect(await sync(id, f)).toBe('updated');
-    expect(f.calls[0]).toMatchObject({ url: `https://${shopA}/admin/api/2025-10/graphql.json`, headers: { 'x-shopify-access-token': 'test-only-a' } });
+    expect(f.calls[0]).toMatchObject({ url: `https://${shopA}/admin/api/2026-10/graphql.json`, headers: { 'x-shopify-access-token': 'test-only-a' } });
     expect(await refundOf(id)).toEqual({ amount: 12050, state: 'partial', status: 'paid' });
   });
 
@@ -254,7 +254,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
     const listed = async () => (await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`
       SELECT account_id::text AS account_id FROM crm_shopify_stores_for_resubscribe(2)`).map((r) => r.account_id);
     const resubJobs = () => count("FROM jobs WHERE type='shopify.resubscribe' AND tenant_id = ANY($1::uuid[])", [[accountA, accountB]]);
-    const ok = () => fixtureFetch([loadProviderFixture('shopify', 'admin-webhook-taken')]);
+    const ok = () => fixtureFetch(['admin-webhook-list-empty', 'admin-webhook-create'].map((name) => loadProviderFixture('shopify', name)));
     const run = (accountId: string, storeId: string, f: unknown) => runShopifyResubscribe(accountId, { storeId }, { fetchImpl: f as typeof fetch });
 
     it('start at version 1, and only the worker can list them or read the version', async () => {
@@ -293,7 +293,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
       expect(await run(accountA, b.id, f)).toBe('skipped');
       expect(f.calls).toEqual([]);
       expect(await run(accountA, a.id, f)).toBe('subscribed');
-      expect(f.calls.map((c) => (c.body as { webhook: { topic: string } }).webhook.topic)).toEqual(['refunds/create']);
+      expect(f.calls.map((c) => (c.body as { variables: { topic?: string } }).variables.topic)).toEqual([undefined, 'REFUNDS_CREATE']);
       expect([(await storeOf(accountA)).version, (await storeOf(accountB)).version]).toEqual([2, 1]);
       expect(await listed()).not.toContain(accountA);
       expect(await listed()).toContain(accountB);
@@ -321,7 +321,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
         expect(await count("FROM jobs WHERE type='shopify.resubscribe' AND tenant_id=$1", [accountA])).toBe(before + 1);
         const f = ok();
         await work(newest, [accountA], f);
-        expect(f.calls).toHaveLength(1);
+        expect(f.calls).toHaveLength(2);
         expect(await version()).toBe(2);
         expect(await listed()).not.toContain(accountA);
       }

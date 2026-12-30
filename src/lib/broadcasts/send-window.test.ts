@@ -103,7 +103,7 @@ describe('requeueForSendWindow', () => {
     h.row = { send_window_start: 540, send_window_end: 1260, send_window_time_zone: 'UTC' };
     expect(await requeueForSendWindow('a-1', 'b-1', payload, 'job-1', new Date('2026-11-21T22:00:00Z'))).toBe(true);
     expect(h.enqueued).toEqual([['broadcast.dispatch', payload, {
-      tenantId: 'a-1', runAt: new Date('2026-11-22T09:00:00Z'), dedupeKey: 'broadcast:b-1:window:job-1',
+      tenantId: 'a-1', runAt: new Date('2026-11-22T09:00:00Z'), requeueCompleted: true, dedupeKey: 'broadcast:b-1:window:job-1',
     }]]);
   });
 });
