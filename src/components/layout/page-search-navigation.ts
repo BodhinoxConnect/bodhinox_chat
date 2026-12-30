@@ -4,7 +4,7 @@
 import { channelPath } from '@/lib/channels/routes';
 import type { WorkspaceChannels } from '@/lib/channels/workspace';
 import type { Channel } from '@/types';
-import { buildSections, navChannels, OUTSIDE_PAGES } from './sections';
+import { buildSections, navChannels, OUTSIDE_PAGES, type NavOptions } from './sections';
 
 export { navChannels };
 
@@ -23,7 +23,7 @@ export interface NavPage {
 }
 
 /** A channel's own pages: its automations and tools. */
-function channelPages(channel: Channel): NavPage[] {
+function channelPages(channel: Channel, opts?: NavOptions): NavPage[] {
   const common: NavPage[] = [
     { href: channelPath(channel, 'automations'), labelKey: 'automations', group: channel },
   ];
@@ -44,6 +44,7 @@ function channelPages(channel: Channel): NavPage[] {
     { href: channelPath('instagram', 'refLinks'), labelKey: 'refLinks', group: channel },
     { href: channelPath('instagram', 'menu'), labelKey: 'menu', group: channel },
     { href: channelPath('instagram', 'insights'), labelKey: 'insights', group: channel },
+    ...(opts?.posts ? [{ href: channelPath('instagram', 'posts'), labelKey: 'posts', group: channel }] : []),
   ];
 }
 
@@ -52,9 +53,9 @@ function channelPages(channel: Channel): NavPage[] {
  * then each channel's pages not already listed, each channel's inbox when both are on (the sidebar
  * has one Inbox), then the pages outside every section.
  */
-export function navigationPages(enabled: readonly Channel[] | null | undefined, opts?: { allView?: boolean; tasks?: boolean; tickets?: boolean }): NavPage[] {
+export function navigationPages(enabled: readonly Channel[] | null | undefined, opts?: NavOptions): NavPage[] {
   const channels = navChannels(enabled);
-  const own = channels.flatMap(channelPages);
+  const own = channels.flatMap((channel) => channelPages(channel, opts));
   // A tab that is a channel's page (Broadcasts, Instagram tools) keeps the channel's name in search.
   const groupOf = (href: string): NavGroupId => own.find((page) => page.href === href)?.group ?? 'workspace';
   const pages: NavPage[] = buildSections(enabled, opts).flatMap((section): NavPage[] =>
@@ -83,7 +84,7 @@ export function filterPages(
   label: (key: string) => string,
   enabled: readonly Channel[] | null | undefined,
   groupLabel: (group: NavGroupId) => string = () => '',
-  opts?: { allView?: boolean; tasks?: boolean; tickets?: boolean },
+  opts?: NavOptions,
 ): NavPage[] {
   const search = query.trim().toLocaleLowerCase();
   return navigationPages(enabled, opts).filter((page) =>

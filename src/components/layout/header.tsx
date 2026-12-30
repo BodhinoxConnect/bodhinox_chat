@@ -14,6 +14,7 @@ import { SectionTabs } from '@/components/layout/section-tabs';
 import { breadcrumbFor, buildSections, openSections } from '@/components/layout/sections';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useInstagramPostsVisible } from '@/components/instagram/use-instagram-accounts';
 import { allViewInUse } from '@/lib/inbox/inbox-scope';
 import { cn } from '@/lib/utils';
 
@@ -35,9 +36,10 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const settingsPane = pathname === '/settings' && !!settingsTab;
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
+  const postsVisible = useInstagramPostsVisible();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const { isOpen } = useAreaAccess();
-  const sections = buildSections(channels?.enabled, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true });
+  const sections = buildSections(channels?.enabled, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, posts: postsVisible });
   // A page without access keeps its name here; on an open page no crumb leads to a closed one.
   const crumbs = breadcrumbFor(pathname, isOpen(pathname) ? openSections(sections, isOpen) : sections);
   // The tabs (in this bar on desktop, right under it on phones) already name the open tab, so the breadcrumb stops at the section.

@@ -228,6 +228,9 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.default-reply": { crumbs: ["Default reply"], files: ["src/app/(dashboard)/instagram/default-reply/page.tsx"] },
   "instagram.ref-links": { crumbs: ["Ref links"], files: ["src/app/(dashboard)/instagram/ref-links/page.tsx", "src/components/instagram/ref-link-extras.tsx"] },
   "instagram.insights": { crumbs: ["Insights"], files: ["src/app/(dashboard)/instagram/insights/page.tsx"] },
+  "instagram.posts": { crumbs: ["Posts"], files: ["src/components/instagram/posts/posts-page.tsx", "src/app/(dashboard)/instagram/posts/page.tsx"] },
+  "instagram.posts.edit": { crumbs: ["Posts", "New post"], files: ["src/components/instagram/posts/post-sheet.tsx", "src/components/instagram/posts/post-files.tsx", "src/components/instagram/posts/post-api.ts"] },
+  "instagram.posts.details": { crumbs: ["Posts", "One post"], files: ["src/components/instagram/posts/post-details.tsx", "src/components/instagram/posts/post-api.ts"] },
   "instagram.subscription": { crumbs: ["Subscription"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
   "instagram.subscription.keywords": { crumbs: ["Subscription", "Opt-in and opt-out keywords"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
 
