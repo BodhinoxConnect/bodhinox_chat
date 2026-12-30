@@ -41,9 +41,11 @@ export interface AiAccountStatus {
    * (WEBCHAT_AI_ENABLED off): a web chat thread then shows what it showed before. The widget's own switch is not shown.
    */
   webchatAutoReplyOn: boolean | null;
+  /** v2.3-g: the workspace's Messenger switch; false when the server did not send it (Messenger automation off). Which Pages have an agent is not shown. */
+  messengerAutoReplyOn: boolean;
 }
 const statusCache = new Map<string, AiAccountStatus>();
-const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null };
+const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null, messengerAutoReplyOn: false };
 
 /**
  * AI auto-reply is "live" on a channel only when the assistant is configured,
@@ -53,12 +55,13 @@ export function aiAccountStatus(config: unknown): AiAccountStatus {
   const j = (config ?? {}) as Record<string, unknown>;
   const live = j.configured === true && j.is_active === true;
   return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true,
+    messengerAutoReplyOn: live && j.messenger_auto_reply_enabled === true,
     webchatAutoReplyOn: 'webchat_auto_reply_enabled' in j ? live && j.webchat_auto_reply_enabled === true : null };
 }
 
 /** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
 export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
-  if (channel === "messenger") return false; // v2.3-f: AI never answers there.
+  if (channel === "messenger") return status.messengerAutoReplyOn;
   if (channel === "instagram") return status.instagramAutoReplyOn;
   return channel === "webchat" && status.webchatAutoReplyOn !== null ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
