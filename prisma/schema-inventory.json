@@ -16218,6 +16218,14 @@
         "default": null,
         "reference": null,
         "definition": "messenger_page_id uuid"
+      },
+      {
+        "name": "last_seen_following_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_seen_following_at timestamptz"
       }
     ],
     "contact_identity_links": [

@@ -106,6 +106,10 @@ export type InstagramStatus =
     commentMatchV2Enabled?: true;
     /** v3.3-a: public reply wordings in turn, up to 5, with the commenter's @username, and the account minimum; absent while the switch is off. */
     publicReplyV2Enabled?: true;
+    /** v3.3-b: a default reply every N days and one that skips story replies; absent while the switch is off. */
+    defaultReplyV2Enabled?: true;
+    /** v3.3-b: "Ask to follow" remembers followers and lets people pass after N tries; absent while the switch is off. */
+    followGateV2Enabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -309,6 +313,24 @@ export function igPublicReplyV2Enabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_PUBLIC_REPLY_V2_ENABLED?.trim() === 'true';
 }
 
+/**
+ * v3.3-b: a default reply can answer a person once every 1 to 90 days, and stay quiet when they reply to a story. Off by
+ * default (web and worker): a stored number of days acts as once per 24 hours and story replies are answered, as before,
+ * until IG_DEFAULT_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). The number of days also works on WhatsApp and Messenger.
+ */
+export function igDefaultReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_DEFAULT_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-b: "Ask to follow" can remember for 30 days that a person follows, and send the link anyway after 1 to 5 tries. Off by
+ * default (web and worker): Instagram is asked every time and nobody passes without following, as before, until
+ * IG_FOLLOW_GATE_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igFollowGateV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_FOLLOW_GATE_V2_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
@@ -436,6 +458,8 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
     ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),
     ...(igPublicReplyV2Enabled(env) ? { publicReplyV2Enabled: true as const } : {}),
+    ...(igDefaultReplyV2Enabled(env) ? { defaultReplyV2Enabled: true as const } : {}),
+    ...(igFollowGateV2Enabled(env) ? { followGateV2Enabled: true as const } : {}),
   };
 }
 
