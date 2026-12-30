@@ -186,7 +186,8 @@ async function spamRuleFor(tx: TenantTransaction, input: IngestInboundInput,
 
 export interface ProviderStatus {
   id: string; status: string; timestamp: string;
-  errors?: Array<{ code: number; title: string; error_data?: { details?: string } }>;
+  /** Meta's reference shows the code as text too ("132015"). */
+  errors?: Array<{ code: number | string; title: string; error_data?: { details?: string } }>;
   /** Meta's pricing object (per-message pricing): `{ billable, pricing_model, type, category }`. */
   pricing?: MetaStatusPricing;
   /** Meta sets type 'payment' on WhatsApp Pay status entries (captured, pending, failed). */
@@ -222,6 +223,8 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
   // A future timestamp (clock skew) counts as fresh.
   const stale = now.getTime() - when.getTime() > STATUS_PERSISTENCE_GRACE_MS;
   const failure = event.status === "failed" ? event.errors?.[0] : undefined;
+  const parsed = failure?.code == null || failure.code === "" ? NaN : Number(failure.code);
+  const code = Number.isSafeInteger(parsed) ? parsed : undefined;
   await withTenant({ accountId, role: "owner" }, async tx => {
     const presence=await tx.$queryRaw<{exists:boolean;held:boolean}[]>`SELECT (
       EXISTS(SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND message_id=${event.id}) OR
@@ -250,7 +253,7 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND pricing_category IS NULL`;
     }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${event.status},
-      error_code=CASE WHEN ${event.status}='failed' THEN ${failure?.code ?? null} ELSE error_code END,
+      error_code=CASE WHEN ${event.status}='failed' THEN ${code ?? null}::int ELSE error_code END,
       error_title=CASE WHEN ${event.status}='failed' THEN ${failure?.title ?? null} ELSE error_title END,
       error_details=CASE WHEN ${event.status}='failed' THEN ${failure?.error_data?.details ?? null} ELSE error_details END
       WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND
@@ -259,11 +262,12 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
           > array_position(ARRAY['sending','sent','delivered','read'],status)))
       RETURNING id,conversation_id`;
     // Backlog 95: Meta's answer about a maximum price, for this person or for everyone; null with its switch off.
-    const price = event.status === "failed" ? await latePriceRefusal(tx, accountId, event.id, failure?.code) : null;
-    // Backlog 70 b: only a message that is still held counts as dropped (read from the row itself, below); 135000 also has a
-    // general meaning. A held person who wrote to us meanwhile reads "replied", but never got the message either.
-    const drop = event.status === "failed" && presence[0].held ? heldDrop(failure?.code) : null;
-    const stored = price ? price.code : Number.isSafeInteger(failure?.code) ? failure!.code : null;
+    const price = event.status === "failed" ? await latePriceRefusal(tx, accountId, event.id, code) : null;
+    // Backlog 70 b: only a message that is still held counts as dropped; 135000 also has a general meaning. The UPDATE reads
+    // that from the locked row: the sender can save the mark after the question above. A held person who wrote
+    // to us meanwhile reads "replied", but never got the message either.
+    const drop = event.status === "failed" ? heldDrop(code) : null;
+    const stored = price ? price.code : code ?? null;
     const reason = price ? price.message : failure ? `[${failure.code}] ${failure.title}${failure.error_data?.details ? `: ${failure.error_data.details}` : ""}` : null;
     const recipients = await tx.$queryRaw<{ id: string; error_code: number | null }[]>`UPDATE broadcast_recipients SET status=${event.status},
       sent_at=CASE WHEN ${event.status}='sent' THEN ${when} ELSE sent_at END,
@@ -286,7 +290,7 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
     // The price answer only when it changed the person now: a repeated status never pauses a resumed campaign again.
     // So does the drop of a held message for the whole business.
     const dropped = event.status === "failed" && recipients.some((r) => r.error_code === HELD_BUSINESS_DROPPED_CODE);
-    const halt = event.status !== "failed" ? null : dropped ? "held_dropped" : price?.pause && recipients.length ? "max_price" : haltReasonForCode(failure?.code);
+    const halt = event.status !== "failed" ? null : dropped ? "held_dropped" : price?.pause && recipients.length ? "max_price" : haltReasonForCode(code);
     if (halt) {
       const owners = await tx.$queryRaw<{ broadcast_id: string; number: string | null }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id, whatsapp_config_id::text AS number
         FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id}`;

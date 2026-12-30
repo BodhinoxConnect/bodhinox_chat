@@ -65,7 +65,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
   const campaign = async (id: string) => { const [r] = await q('SELECT status, pause_reason FROM broadcasts WHERE id=$1', [id]); return [r.status, r.pause_reason]; };
   const people = (id: string) => q('SELECT id::text, status, error_code, error_message, held_at, whatsapp_message_id AS mid FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY created_at, id', [id]);
   const states = async (id: string) => (await people(id)).map((r) => `${r.status}${r.error_code === null ? '' : ` ${r.error_code}`}${r.held_at ? ', held' : ''}`);
-  const report = (mid: string, status: string, code?: number, at = new Date()) => applyProviderStatus(pair.a.accountId,
+  const report = (mid: string, status: string, code?: number | string, at = new Date()) => applyProviderStatus(pair.a.accountId,
     { id: mid, status, timestamp: String(Math.floor(at.getTime() / 1000)), ...(code ? { errors: [{ code, title: 'no' }] } : {}) });
   const press = async (id: string, scope: 'pending' | 'failed') => {
     const { POST } = await import('@/app/api/whatsapp/broadcast/[id]/resume/route');
@@ -269,6 +269,42 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ title: 'Meta dropped held messages', link: `/broadcasts/${id}` });
     expect(told[0].body).not.toMatch(/paused/);
+  });
+
+  it('a mark saved while the report is being read still counts', async () => {
+    const { id } = await create(1);
+    await pass(id);
+    const [{ id: row, mid }] = await people(id);
+    await q('UPDATE broadcast_recipients SET held_at=NULL WHERE id=$1', [row]);
+    const other = await fixtureOwnerPool().connect();
+    try {
+      // The report has asked for the row and waits at the chat message; the sender saves its mark meanwhile.
+      await other.query('BEGIN');
+      expect((await other.query('SELECT 1 FROM messages WHERE account_id=$1 AND message_id=$2 FOR UPDATE', [pair.a.accountId, mid])).rowCount).toBe(1);
+      const { rows: [{ pid }] } = await other.query('SELECT pg_backend_pid() AS pid');
+      const done = report(mid, 'failed', 135000);
+      await expect.poll(async () => (await q('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid]))[0].n, { timeout: 10_000 }).toBe(1);
+      await q('UPDATE broadcast_recipients SET held_at=now() WHERE id=$1', [row]);
+      await other.query('COMMIT');
+      await done;
+    } finally {
+      await other.query('ROLLBACK').catch(() => {});
+      other.release();
+    }
+    expect(await states(id)).toEqual(['failed -135000']);
+    expect(await notices()).toHaveLength(1);
+  });
+
+  it("reads Meta's code as text too, as its reference shows it", async () => {
+    const { id } = await create(3);
+    await pass(id);
+    const rows = await people(id);
+    await report(rows[0].mid, 'failed', '132015');
+    await report(rows[1].mid, 'failed', '135000');
+    await report(rows[2].mid, 'failed', 'soon');
+    expect(await states(id)).toEqual(['failed -132015', 'failed -135000', 'failed']);
+    expect((await q('SELECT error_code FROM messages WHERE account_id=$1 AND message_id=ANY($2) ORDER BY array_position($2::text[], message_id)', [pair.a.accountId, rows.map((r) => r.mid)]))
+      .map((r) => r.error_code)).toEqual([132015, 135000, null]);
   });
 
   it('135000 without a hold stays the general error of one person', async () => {
