@@ -57,8 +57,8 @@ export function cleanAiField(field: { [K in keyof CrmAiField]?: unknown }): CrmA
   const type = TYPES.find((known) => known === field.type);
   const objects = (Array.isArray(field.objects) ? field.objects : []).filter((o): o is string => typeof o === 'string' && !!o && o.length <= 100);
   if (typeof name !== 'string' || !name || name.length > 100 || !type || !objects.length) return null;
-  const staffOnly = field.staffOnly === 'stage' || field.staffOnly === 'money' ? { staffOnly: field.staffOnly } : {};
-  const kept = { name, label: cleanValue(field.label, 80) ?? name, type, objects, ...staffOnly } as const;
+  const staffOnly: Pick<CrmAiField, 'staffOnly'> = field.staffOnly === 'stage' || field.staffOnly === 'money' ? { staffOnly: field.staffOnly } : {};
+  const kept: CrmAiField = { name, label: cleanValue(field.label, 80) ?? name, type, objects, ...staffOnly };
   if (type !== 'choice') return kept;
   const options = (Array.isArray(field.options) ? field.options : []).flatMap((option: { value?: unknown; label?: unknown } | null) => {
     const value = option?.value;
