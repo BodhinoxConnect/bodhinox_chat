@@ -287,7 +287,8 @@ export async function applyStock(accountId: string, userId: string, targets: rea
       if (failed) errors.push({ row: t.row, field: 'stock', code: failed.code });
     }
   }, getWorkerPrisma());
-  return errors;
+  // The counts were written in the order of the variants; people read the rows of their file.
+  return errors.sort((a, b) => a.row - b.row);
 }
 
 // ------------------------------------------------------------ inline import
