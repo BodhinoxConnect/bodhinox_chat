@@ -924,5 +924,8 @@
   "20270416100600_contacts_messenger_consent": "f440a4970af39b06c2ecadbc4521dc492367e78beaba0a8ce23fa1f4745e4c36",
   "20270416100700_consent_events_messenger": "28d41c3857cd4f30ea22456ed6a8bbb9d7177c9b8506284a65b9867c76250604",
   "20270416100800_consent_trigger_messenger": "481abc7bc4833d3213b221434e1e0a48dd5ddd509f98ddacfe785b8fee965928",
-  "20270416100900_messenger_automation_validate": "a34fadd1d65d6242b2666fd5db51b0b05a6558a2a83af5d336b5db09ce1d6c0a"
+  "20270416100900_messenger_automation_validate": "a34fadd1d65d6242b2666fd5db51b0b05a6558a2a83af5d336b5db09ce1d6c0a",
+  "20270419100000_instagram_scheduled_posts": "ffe4377b6ec21ec62c707328ee1bdacd65dea7d490e854d8e72a438a6ee8f064",
+  "20270419100100_notifications_instagram_post": "e3e60dd85bbbd17e08ff8d5d7e59154f79e81d3dd8ed9c50bdc97b8ed8cd5839",
+  "20270419100200_notifications_instagram_post_validate": "d4d164a22df28dd81ecd5242a23bad69bab422e783b169b9bd203809780980ed"
 }
