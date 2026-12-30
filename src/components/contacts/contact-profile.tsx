@@ -59,6 +59,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
 import CrmSection from '@/components/inbox/crm-section';
+import { AiSuggestionsCard } from './ai-suggestions-card';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
@@ -147,6 +148,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** Goes up when the contact changes here, for the AI suggestions: they show the value it has now. */
+  const [changes, setChanges] = useState(0);
   const messageAsked = useRef(false);
 
   const phoneMasked = !!contact?.phone?.includes(MASK_CHAR);
@@ -211,6 +214,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   }, [loadContact, loadOverview, loadTags, loadNotes, loadValues, loadDeals]);
 
   const refreshAfterChange = useCallback(() => {
+    setChanges((n) => n + 1);
     void loadOverview();
     onChanged?.();
   }, [loadOverview, onChanged]);
@@ -617,6 +621,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 
       <div className={cn('grid grid-cols-1 items-start gap-x-5 gap-y-7', !embedded && '@4xl:grid-cols-[minmax(0,1fr)_360px]')}>
         <div className="flex min-w-0 flex-col gap-7">
+          <AiSuggestionsCard key={contactId} contactId={contactId} refreshToken={changes}
+            onUsed={() => { void loadContact(); void loadValues(); void loadOverview(); onChanged?.(); }} />
           <ProfileSection id="ct-details" title={t('profile.details')} area="contacts.profile.details">
             {DETAIL_KEYS.map((key) => (
               <FieldRow key={key} htmlFor={`ct-${key}`} label={t(`fields.${key}`)} error={fieldErrors[key]} errorId={`ct-${key}-error`}>
@@ -922,6 +928,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     const d = event.detail as Record<string, unknown>;
     const who = memberName(members, event.actor_id);
     const by = (text: string) => (who ? t('timeline.by', { text, name: who }) : text);
+    // v3.4-b: the AI filled it, or a member took over what the AI heard.
+    const byAi = (field: string) => (d.by !== 'ai' ? null : event.actor_id ? by(t('timeline.aiUsed', { field })) : t('timeline.aiFilled', { field }));
     switch (event.kind) {
       case 'created':
         return t('timeline.created');
@@ -932,14 +940,17 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
       case 'tag_added':
         return t('timeline.tagAdded', { name: String(d.tag_name ?? '') });
       case 'tag_removed':
+        if (d.by === 'ai') return d.tag_name ? t('timeline.aiTagRemoved', { name: String(d.tag_name) }) : t('timeline.aiTagRemovedDeleted');
         return by(d.tag_name ? t('timeline.tagRemoved', { name: String(d.tag_name) }) : t('timeline.tagRemovedDeleted'));
       case 'note_added':
         return by(t('timeline.note'));
-      case 'field_changed':
-        return by(t('timeline.fieldChanged', { field: DETAIL_KEYS.includes(d.field as DetailKey) ? t(`fields.${d.field as DetailKey}`) : String(d.field ?? '') }));
+      case 'field_changed': {
+        const field = DETAIL_KEYS.includes(d.field as DetailKey) ? t(`fields.${d.field as DetailKey}`) : String(d.field ?? '');
+        return byAi(field) ?? by(t('timeline.fieldChanged', { field }));
+      }
       case 'custom_field_changed': {
         const name = customFields.find((f) => f.id === d.field_id)?.field_name ?? t('timeline.deletedField');
-        return by(d.cleared ? t('timeline.customCleared', { field: name }) : t('timeline.customSet', { field: name }));
+        return byAi(name) ?? by(d.cleared ? t('timeline.customCleared', { field: name }) : t('timeline.customSet', { field: name }));
       }
       case 'owner_changed': {
         const owner = memberName(members, typeof d.owner_id === 'string' ? d.owner_id : null);

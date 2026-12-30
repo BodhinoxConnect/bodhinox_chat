@@ -50,6 +50,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { HandlingHistory } from '@/components/inbox/handling-history';
 import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
+import { AiSuggestionsCard } from '@/components/contacts/ai-suggestions-card';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
@@ -455,6 +456,9 @@ export function ContactSidebar({
           )}
           {data && (
             <>
+              <AiSuggestionsCard key={`ai-${contact.id}`} contactId={contact.id} compact className="px-4 pb-3"
+                refreshToken={`${panelToken}-${change?.seq ?? 0}`}
+                onUsed={() => void reload().then((next) => { if (next) onUpdated?.({ ...next.contact, tags: next.tags }); })} />
               {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
                   its since/until line and its action. An Instagram chat shows its own
                   subscription under Instagram facts; Messenger has neither opt-in nor automation. */}
