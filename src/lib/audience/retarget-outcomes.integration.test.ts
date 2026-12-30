@@ -2,7 +2,7 @@
 // who chose which answer of which form, and nobody from another workspace.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disconnectDatabases } from '@/lib/db/prisma';
+import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { assertFilterReferences, AudienceNotFoundError, compileAudienceFilter, parseAudienceFilter, type AudienceFilter } from './filter';
