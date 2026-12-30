@@ -1,4 +1,4 @@
--- v3.3-e: validates what 20270420100000 added NOT VALID. VALIDATE CONSTRAINT holds SHARE UPDATE EXCLUSIVE, so reads and writes continue.
+-- v3.3-e: validates what 20270420100000 and 20270420100050 added NOT VALID. VALIDATE CONSTRAINT holds SHARE UPDATE EXCLUSIVE, so reads and writes continue.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270420100100_instagram_post_automation_validate.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
