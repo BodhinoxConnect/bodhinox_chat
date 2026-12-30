@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { flowRunDuration } from '@/lib/flows/run-duration';
+import { isInternalRunVar } from '@/lib/flows/types';
 
 import { useTranslations } from "next-intl";
 
@@ -253,6 +254,7 @@ function RunCard({
   const contactLabel =
     run.contact?.name?.trim() || run.contact?.phone || t("unknownContact");
   const duration = flowRunDuration(run.started_at, run.ended_at);
+  const vars = Object.fromEntries(Object.entries(run.vars).filter(([key]) => !isInternalRunVar(key)));
   return (
     <div className="border-t border-separator first:border-t-0">
       <button
@@ -298,13 +300,13 @@ function RunCard({
             <ExternalLink className="h-3 w-3" />
             {t("openDetails")}
           </Link>
-          {Object.keys(run.vars).length > 0 && (
+          {Object.keys(vars).length > 0 && (
             <details className="mb-3">
               <summary className="cursor-pointer text-xs text-muted-foreground">
-                {t("capturedVars", { count: Object.keys(run.vars).length })}
+                {t("capturedVars", { count: Object.keys(vars).length })}
               </summary>
               <pre className="mt-2 overflow-x-auto rounded-md bg-background p-2 text-[11px] text-muted-foreground">
-                {JSON.stringify(run.vars, null, 2)}
+                {JSON.stringify(vars, null, 2)}
               </pre>
             </details>
           )}

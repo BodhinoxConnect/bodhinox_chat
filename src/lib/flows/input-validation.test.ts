@@ -32,7 +32,7 @@ describe('flow input validation', () => {
   it.each([
     'javascript:alert(1)', 'JavaScript://example.com/%0aalert(1)', 'data:text/html,x', 'ftp://example.com/x', 'mailto:a@example.com', 'tel:12345', 'file:///etc/passwd',
     'https://user:pass@example.com', 'https://user@example.com', 'https://example.com@evil.example', 'a@example.com',
-    'localhost', 'http://localhost:3000', 'https://app.localhost', 'https://%6cocalhost', 'https://intranet/x', 'https://printer.local', 'https://db.internal', 'https://db.internal./x',
+    'localhost', 'http://localhost:3000', 'https://app.localhost', 'localhost.localdomain', 'https://127\u30020\u30020\u30021', 'https://example.com\uff20evil.example', 'https://%6cocalhost', 'https://intranet/x', 'https://printer.local', 'https://db.internal', 'https://db.internal./x',
     'https://127.0.0.1/x', '127.1', '10.0.0.5', 'https://2130706433', 'https://0x7f.1', 'https://[::1]/', 'https://169.254.169.254/latest',
     'https:///example.com', '//example.com', '\\\\example.com', 'https:example.com', 'https://', 'https://a..com', 'example', 'hello there', 'https://example.com/a b',
     'https://exam\nple.com', 'https://example.com/\u202egnp.exe', `https://example.com/${'x'.repeat(2048)}`,

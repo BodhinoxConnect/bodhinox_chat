@@ -1226,7 +1226,7 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
-    // v3.3-b: "once every N days" is asked again when the run is written, so two messages at once (also in two chats) give one reply.
+    // v3.3-b: "once per 24 hours" or "every N days" is asked again when the run is written, so two messages at once (also in two chats) give one reply.
     const limit = stricterLimit(flowEntryLimit(entry.flow), entry.everyDays ? entry.everyDays * 24 : undefined);
     // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
     if (entry.delaySeconds) {

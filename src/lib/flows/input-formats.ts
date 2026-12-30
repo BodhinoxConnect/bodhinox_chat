@@ -38,7 +38,7 @@ export function parseTimeInput(value: string): string | null {
 export const URL_INPUT_MAX = 2048
 
 /** Hosts only this computer or a private network knows. */
-const INTERNAL_HOST = /(?:^|\.)(?:localhost|local|internal)$/
+const INTERNAL_HOST = /(?:^|\.)(?:localhost|localdomain|local|internal)$/
 /** A public name: at least two parts, the last one letters (or an encoded one, such as a Hindi domain's). So never an IP address. */
 const PUBLIC_HOST = /^(?:[^.]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
 
