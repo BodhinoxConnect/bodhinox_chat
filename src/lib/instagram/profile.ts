@@ -12,21 +12,32 @@
 // queueStaleProfileRechecks queues one { identityId, facts: true } job per identity
 // whose facts are older than PROFILE_STALE_MS (or never read), and the job re-reads them.
 // While INSTAGRAM_PROFILE_PHOTOS_ENABLED is on every read also asks for profile_pic, saved last
-// (profile-photo.ts, which also queues the { identityId, photo: true } refresh jobs).
+// (profile-photo.ts, which also queues the { identityId, photo: true } refresh jobs and explains when one counts as answered).
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { instagramConfig, instagramProfilePhotosEnabled } from './config';
-import { getProfile, onConnection, type InstagramProfile } from './graph';
-import { storeProfilePhoto } from './profile-photo';
+import { getProfile, isMetaThrottle, isMetaTokenInvalid, onConnection, type InstagramProfile } from './graph';
+import { pausePhotoReads, photoReadAnswered, photoReadsPaused, storeProfilePhoto } from './profile-photo';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface Target { igsid: string; contactId: string; tokenEnc: string; kind: string | null; named: boolean }
+interface Target { igsid: string; contactId: string; igAccountId: string; tokenEnc: string; kind: string | null; named: boolean }
 
 /** profile_pic is asked for only while the photo switch is on. */
 const photoOption = () => (instagramProfilePhotosEnabled() ? { photo: true } : {});
+
+/** Meta's codes that are about the account, not the customer: application limit (341), temporarily blocked (368), the Page, Instagram
+ * and Messenger rate limits (80001, 80002, 80006) and an expired session (102). */
+const ACCOUNT_CODES = [102, 341, 368, 80001, 80002, 80006];
+/** The account cannot read now, whoever the customer is: throttled, blocked or its token refused. Permission codes (3, 10, 200-299) are
+ * left out: some are about one person, who must not stop everyone's photos. */
+const accountRefused = (error: unknown): boolean =>
+  isMetaThrottle(error) || isMetaTokenInvalid(error) || (error instanceof MetaApiError && ACCOUNT_CODES.includes(error.code ?? -1));
+/** The refusals that are an answer about the customer: unknown user (100, subcode 33), no profile consent (230, needs live capture).
+ * Any other one costs the photo job its day only. */
+const customerRefused = (error: MetaApiError): boolean => (error.code === 100 && error.subcode === 33) || error.code === 230;
 
 /** The instagram.profile_fetch job: { identityId }, with facts: true (the facts re-check) or photo: true (the photo refresh). */
 export async function handleProfileFetchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -38,30 +49,37 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
   if (photoJob && !instagramProfilePhotosEnabled()) return;
   const run = <T,>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
   const target = await run(async (tx): Promise<Target | null> => {
-    const [row] = await tx.$queryRaw<{ external_id: string; contact_id: string; access_token_enc: string | null; status: string;
+    const [row] = await tx.$queryRaw<{ external_id: string; contact_id: string; ig_account_id: string; access_token_enc: string | null; status: string;
       username: string | null; display_name: string | null; connection_kind: string | null }[]>`
-      SELECT i.external_id, i.contact_id::text AS contact_id, a.access_token_enc, a.status, i.username, i.display_name, a.connection_kind
+      SELECT i.external_id, i.contact_id::text AS contact_id, a.id::text AS ig_account_id, a.access_token_enc, a.status, i.username, i.display_name, a.connection_kind
       FROM contact_channel_identities i
       JOIN instagram_accounts a ON a.account_id=i.account_id AND a.id=i.instagram_account_id
       WHERE i.account_id=${accountId}::uuid AND i.id=${identityId}::uuid`;
     if (!row || row.status !== 'active' || !row.access_token_enc) return null;
     const named = !!(row.username || row.display_name);
     if (named && !photoJob) return null;
-    return { igsid: row.external_id, contactId: row.contact_id, tokenEnc: row.access_token_enc, kind: row.connection_kind, named };
+    return { igsid: row.external_id, contactId: row.contact_id, igAccountId: row.ig_account_id, tokenEnc: row.access_token_enc, kind: row.connection_kind, named };
   });
-  if (!target) return;
+  if (!target || (photoJob && photoReadsPaused(target.igAccountId))) return;
   let profile: InstagramProfile;
   try {
     const token = decrypt(target.tokenEnc);
     profile = await onConnection(target.kind, () => getProfile(target.igsid, token, photoOption()));
   } catch (error) {
+    if (photoJob && accountRefused(error)) pausePhotoReads(target.igAccountId);
     // No consent, unknown user, throttled: keep the placeholder; the next message asks again (at most daily).
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       // Meta's codes only (no ids or names), so a refused profile read can be explained later.
       console.warn('[instagram] profile read refused', { status: error.httpStatus, code: error.code, subcode: error.subcode, kind: target.kind });
+      if (photoJob && !accountRefused(error) && customerRefused(error)) await photoReadAnswered(accountId);
       return;
     }
     throw error;
+  }
+  if (photoJob && profile.photoRefused) {
+    // The field is refused to the app or the account, not for one customer: asking for the next ones is no use now.
+    pausePhotoReads(target.igAccountId);
+    console.warn('[instagram] profile photo field refused', { kind: target.kind });
   }
   const username = profile.username && /^[A-Za-z0-9._]{1,64}$/.test(profile.username) ? profile.username : null;
   const displayName = profile.name ? profile.name.slice(0, 500) : null;
@@ -72,7 +90,8 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
     if (displayName) await tx.$executeRaw`UPDATE contacts SET name=${displayName}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${target.contactId}::uuid AND (name IS NULL OR btrim(name)='')`;
   });
-  await storeProfilePhoto(accountId, target.contactId, profile.photoUrl);
+  const saved = await storeProfilePhoto(accountId, target.contactId, identityId, profile.photoUrl);
+  if (photoJob && saved && !profile.photoRefused) await photoReadAnswered(accountId);
 }
 
 /** A conversation's Instagram profile facts (null: unknown). */
@@ -159,7 +178,7 @@ async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTr
   await run((tx) => tx.$executeRaw`UPDATE contact_channel_identities SET follows_business=${f.followsBusiness},
     business_follows=${f.businessFollows}, is_verified=${f.isVerified}, ig_follower_count=${f.followerCount}, profile_checked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${row.identity_id}::uuid`);
-  await storeProfilePhoto(accountId, row.contact_id, profile.photoUrl);
+  await storeProfilePhoto(accountId, row.contact_id, row.identity_id, profile.photoUrl);
   return { followsBusiness: f.followsBusiness, businessFollows: f.businessFollows, isVerified: f.isVerified, followerCount: f.followerCount };
 }
 
