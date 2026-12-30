@@ -7,7 +7,9 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { appOrigin } from '@/lib/auth/csrf';
+import { requireCustomFeature } from '@/lib/auth/custom-roles';
 import { isOwnOAuthAnswer } from '@/lib/auth/oauth-answer';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { googleCalendarConfig } from '@/lib/integrations/google-calendar/config';
@@ -38,6 +40,12 @@ export async function GET(request: Request) {
     return back('signed_out');
   }
   if (!hasMinRole(session.role, 'agent')) return back('forbidden');
+  try {
+    await requireCustomFeature(session, 'appointments.manage');
+  } catch (error) {
+    if (error instanceof ForbiddenError) return back('forbidden');
+    throw error;
+  }
   const params = new URL(request.url).searchParams;
   const cookie = (await cookies()).get(CALENDAR_OAUTH_COOKIE)?.value ?? null;
   const own = isOwnOAuthAnswer(session, params.get('state'), readCalendarState(config.clientSecret, cookie));

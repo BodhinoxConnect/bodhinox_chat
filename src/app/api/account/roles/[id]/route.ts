@@ -1,6 +1,7 @@
 // One custom role (v3.2-a), behind CUSTOM_ROLES_ENABLED (404 when off, before the session is read). Owners and full admins.
-// PUT { name, access?, restricted? }: 200 { role } (as in ../route.ts). Everything is replaced; the base role is fixed, so a
-//   body with base_role is invalid. The members who have the role follow on their next request.
+// PUT { name, access?, restricted?, expected_updated_at? }: 200 { role } (as in ../route.ts). Everything is replaced; the base
+//   role is fixed, so a body with base_role is invalid. The members who have the role follow on their next request. With
+//   expected_updated_at (the role's updated_at when it was opened) a role changed since then is 409 role_changed.
 // DELETE: 200 { deleted: true }.
 //   Errors { error: { message, code } }: the ones of POST ../, 404 role_not_found (another workspace's role included), 409
 //   role_in_use (DELETE, while a member has it). One audit row.

@@ -50,6 +50,11 @@ describe('settings sections per channel', () => {
     expect(resolveSection('appearance')).toBe('profile');
   });
 
+  it('opens the permissions table where it is: a tab of Team members, or Roles with custom roles on', () => {
+    expect(resolveSection('permissions')).toBe('members');
+    expect(resolveSection('permissions', true)).toBe('roles');
+  });
+
   it('opens Plan & billing for the link in billing notices', () => {
     expect(resolveSection('billing')).toBe('plan');
   });
@@ -140,6 +145,13 @@ describe('redesign sections', () => {
 
   it('sends a hidden audit log link to General, not to Channels', () => {
     expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
+  });
+
+  it('lists Roles under Team, and opens General for its link while custom roles are off', () => {
+    expect(render()).toContain('Settings.sections.roles<');
+    expect(render(new Set(['roles']))).not.toContain('Settings.sections.roles<');
+    expect(visibleSection(resolveSection('roles'), new Set(['roles']))).toBe('workspace');
+    expect(visibleSection(resolveSection('roles'), new Set())).toBe('roles');
   });
 
   it('sends a hidden AI behaviour or AI usage link to General', () => {

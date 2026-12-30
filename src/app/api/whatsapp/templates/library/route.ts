@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
+import { toErrorResponse } from '@/lib/auth/account';
 import { getT } from '@/lib/i18n/translate';
 import { LIBRARY_WORDINGS, libraryIndustryLabel, listLibraryTemplates } from '@/lib/whatsapp/template-library';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
@@ -22,7 +23,8 @@ const t = getT('Api');
  * Available to any signed-in user.
  */
 export async function GET(request: Request) {
-  const db = await createClient();
+  const db = await createClient().catch(toErrorResponse);
+  if (db instanceof Response) return db;
   const {
     data: { user },
   } = await db.auth.getUser();

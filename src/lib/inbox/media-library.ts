@@ -13,7 +13,10 @@
 
 import { Prisma } from '@prisma/client';
 
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -71,6 +74,21 @@ export interface MediaListQuery {
 export interface Viewer {
   userId?: string;
   role?: AccountRole;
+}
+
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat. */
+const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
+
+/**
+ * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
+ * adds files with Use in one, and is an admin over other members' files only with Manage in chats. 403 without any.
+ */
+export function forLibrary<T extends RoleHolder>(member: T): T {
+  if (!member.customRole) return member;
+  if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
+  const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
+  return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }
 
 export class MediaLibraryError extends Error {

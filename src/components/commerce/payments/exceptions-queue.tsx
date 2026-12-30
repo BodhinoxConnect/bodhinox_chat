@@ -13,6 +13,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
+import { AreaLink } from "@/components/auth/area-link";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -97,7 +98,7 @@ export function ExceptionsQueue() {
                   <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{row.amount_minor !== null && row.currency ? formatMoney(row.amount_minor, row.currency, { locale }) : "—"}</TableCell>
                   <TableCell className="text-xs">
                     {row.order_id ? <Link href={`/commerce/orders/${row.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("order")}</Link>
-                      : row.appointment_id ? <Link href={`/appointments?id=${row.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</Link> : "—"}
+                      : row.appointment_id ? <AreaLink href={`/appointments?id=${row.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</AreaLink> : "—"}
                   </TableCell>
                   <TableCell className="text-right">
                     {row.status === "open" ? (

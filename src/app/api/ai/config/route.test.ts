@@ -32,7 +32,7 @@ vi.mock('@/lib/ai/runtime', () => ({ managedAiSummary: async () => mocks.managed
 vi.mock('@/lib/db/tenant', () => ({ withTenant: mocks.withTenant }))
 vi.mock('@/lib/ai/workspace-key-alert', () => ({ clearWorkspaceKeyFailures: mocks.clearKeyFailures, readWorkspaceKeyAlert: mocks.readKeyAlert }))
 
-import { GET, POST } from './route'
+import { DELETE, GET, POST } from './route'
 import { encrypt } from '@/lib/whatsapp/encryption'
 
 beforeEach(() => {
@@ -113,6 +113,34 @@ describe('Gemini settings', () => {
     expect(body.api_key).toBeUndefined()
     expect(JSON.stringify(body)).not.toContain('server-only-test-key')
   })
+})
+
+it('asks a custom role, and no plain admin, for the AI settings feature before either write', async () => {
+  const post = () => POST(new Request('https://crm.test/api/ai/config', { method: 'POST', body: JSON.stringify({ key_mode: 'managed' }) }))
+  const remove = vi.fn(async () => ({ error: null }))
+  const { db } = await mocks.requireRole()
+  const as = (extra: object) => mocks.requireRole.mockResolvedValue({
+    db: { from: () => ({ ...db.from(), delete: () => ({ eq: remove }) }) }, accountId: 'account-1', userId: 'admin-1', role: 'admin', ...extra,
+  })
+  // The feature is taken away: a plain admin is not asked, as before; a custom role is refused and nothing is written.
+  const blocked = vi.fn(async () => [{ n: 1 }])
+  mocks.withTenant.mockImplementation(async (_ctx: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: blocked }))
+  as({ customRole: { id: 'r', name: 'Desk', baseRole: 'admin', access: { ai: 'admin' }, restricted: ['ai.settings'] } })
+  for (const response of [await post(), await DELETE()]) expect(await response.text()).toBe('This feature is turned off for your role')
+  expect(blocked).toHaveBeenCalledTimes(2)
+  expect(mocks.stored).toBeNull()
+  expect(remove).not.toHaveBeenCalled()
+
+  blocked.mockResolvedValue([{ n: 0 }])
+  expect((await post()).status).toBe(200)
+  expect((await DELETE()).status).toBe(200)
+
+  blocked.mockClear().mockResolvedValue([{ n: 1 }])
+  as({})
+  expect((await DELETE()).status).toBe(200)
+  expect(blocked).not.toHaveBeenCalled()
+  expect((await post()).status).toBe(200)
+  expect(remove).toHaveBeenCalledTimes(2)
 })
 
 it('requires a fresh key when changing a compatible provider endpoint', async () => {

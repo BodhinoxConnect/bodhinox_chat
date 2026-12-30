@@ -29,6 +29,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Switch } from '@/components/ui/switch';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 
@@ -37,6 +38,7 @@ export default function InstagramDefaultReplyPage() {
   const tSettings = useTranslations('Settings.instagram');
   const router = useRouter();
   const canEdit = useCan('edit-settings');
+  const canPublish = useFeature('flows.publish');
   const { flows, failed, reload } = useInstagramFlows();
   const [busy, setBusy] = useState<string | null>(null);
   const accounts = useInstagramAccounts();
@@ -122,7 +124,7 @@ export default function InstagramDefaultReplyPage() {
                   <label className="flex min-h-11 items-center gap-2">
                     {busy === flow.id && <Loader2 className="size-3.5 animate-spin" />}
                     <span className="text-muted-foreground text-xs">{on ? t('active') : t('inactive')}</span>
-                    <Switch checked={on} disabled={busy !== null} aria-label={on ? t('active') : t('inactive')}
+                    <Switch checked={on} disabled={busy !== null || (!on && !canPublish)} aria-label={on ? t('active') : t('inactive')}
                       onCheckedChange={(value: boolean) => void toggle(flow, value)} />
                   </label>
                 ) : (

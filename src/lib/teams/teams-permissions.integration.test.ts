@@ -65,6 +65,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('teams and feature permissio
     expect(renamed.name).toBe('Support desk');
   });
 
+  it('keeps leads among the agents of the team, and only the app routes of an admin set them', async () => {
+    const team = await createTeam(asAdmin, { name: 'Leads', member_ids: [agentA, agent2A, viewerA], lead_ids: [agentA] });
+    expect(team.lead_ids).toEqual([agentA]);
+    expect((await updateTeam(asAdmin, team.id, { name: 'Leads 2' })).lead_ids).toEqual([agentA]);
+    expect((await updateTeam(asAdmin, team.id, { member_ids: [agentA, viewerA] })).lead_ids).toEqual([agentA]);
+    for (const lead of [agent2A, viewerA, adminA, ownerB, randomUUID()])
+      await expect(updateTeam(asAdmin, team.id, { lead_ids: [lead] }), lead).rejects.toMatchObject({ code: 'invalid_leads', status: 400 });
+    expect(await fails(updateTeam(asB, team.id, { lead_ids: [] }))).toBe(true);
+    // RLS: an agent cannot make themselves a lead past the route.
+    await withTenant(asAgent, (tx) => tx.$executeRaw`UPDATE team_members SET is_lead=true WHERE team_id=${team.id}::uuid`).catch(() => 0);
+    expect((await owner.query('SELECT user_id FROM team_members WHERE team_id=$1 AND is_lead', [team.id])).rows).toEqual([{ user_id: agentA }]);
+    // A lead who leaves the team, or is no longer an agent, leads nobody.
+    await owner.query("UPDATE account_memberships SET role='viewer' WHERE account_id=$1 AND user_id=$2", [accountA, agentA]);
+    expect((await listTeams(asAdmin)).find((t) => t.id === team.id)?.lead_ids).toEqual([]);
+    await owner.query("UPDATE account_memberships SET role='agent' WHERE account_id=$1 AND user_id=$2", [accountA, agentA]);
+    await updateTeam(asAdmin, team.id, { member_ids: [viewerA] });
+    expect((await updateTeam(asAdmin, team.id, { member_ids: [agentA, viewerA] })).lead_ids).toEqual([]);
+    expect((await updateTeam(asAdmin, team.id, { lead_ids: [agentA] })).lead_ids).toEqual([agentA]);
+    expect((await updateTeam(asAdmin, team.id, { lead_ids: [] })).lead_ids).toEqual([]);
+    await deleteTeam(asAdmin, team.id);
+  });
+
   it('round-robins a team routing rule over eligible members only, and leaving the workspace leaves the team', async () => {
     const [team] = await listTeams(asAdmin);
     await expect(createRoutingRule(asAdmin, {
@@ -116,7 +138,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('teams and feature permissio
     const page = await listAuditLog(asAdmin, { limit: 100 });
     const actions = page.entries.map((e) => e.action);
     expect(actions).toEqual(expect.arrayContaining(['team.created', 'team.updated', 'team.deleted', 'permissions.updated']));
-    expect(page.entries.find((e) => e.action === 'team.created')?.metadata).toEqual({ members: 3 });
+    expect(page.entries.filter((e) => e.action === 'team.created').map((e) => e.metadata)).toEqual([{ members: 3, leads: 1 }, { members: 3 }]);
     const prefixed = await listAuditLog(asAdmin, { action: 'team.', limit: 2 });
     expect(prefixed.entries.every((e) => e.action.startsWith('team.'))).toBe(true);
     expect(prefixed.next_cursor).not.toBeNull();

@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 import {
   ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays,
@@ -105,8 +106,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   // v3.2-a: parts of this page that belong to other areas.
   const { isOpen } = useAreaAccess();
   const canShop = useCan('send-messages', 'shop');
+  const canMessage = useCan('send-messages', 'chats');
   const plan = usePlan();
-  const canExport = canEditSettings && planAllows(plan, 'contact_export');
+  const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
   const members = useContactMembers();
   const { fields: customFields } = useCustomFields();
   const { data: channels } = useWorkspaceChannels();
@@ -383,8 +385,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   useEffect(() => {
     if (messageAsked.current || !contact || !overview || searchParams.get('message') !== '1') return;
     messageAsked.current = true;
-    if (canEdit) message(overview);
-  }, [contact, overview, searchParams, canEdit, message]);
+    if (canMessage) message(overview);
+  }, [contact, overview, searchParams, canMessage, message]);
 
   async function sendTemplate(template: MessageTemplate, sendValues: TemplateSendValues) {
     if (!contact) return;
@@ -556,7 +558,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </div>
         </div>
         <div className="flex items-center justify-center gap-2">
-          {canEdit && (
+          {canMessage && (
             <Button onClick={() => message()} disabled={sending}>
               {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
               {t('profile.message.button')}
@@ -783,7 +785,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                 }
               />
             )) : (
-              <EmptyLine action={canEdit ? (
+              <EmptyLine action={canMessage ? (
                 <Button variant="outline" size="sm" onClick={() => message()}>
                   <MessageSquare className="size-3.5" />
                   {t('profile.startConversation')}

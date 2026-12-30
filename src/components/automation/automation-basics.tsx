@@ -42,7 +42,10 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { PanelIcon, type PanelTone } from '@/components/inbox/panel-icon';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
+import { ClosedPart } from '@/components/auth/no-access';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { navChannels } from '@/components/layout/sections';
 import { authFetch } from '@/lib/auth/client';
@@ -112,6 +115,7 @@ export function AutomationBasics() {
   const tChannel = useTranslations('Inbox.channel');
   const { data: channelData } = useWorkspaceChannels();
   const enabled = navChannels(channelData?.enabled);
+  const { isClosed } = useAreaAccess();
   const requested = useSearchParams().get('channel');
   const [picked, setPicked] = useState<Channel | null>(null);
   // The picked channel, else the one ?channel= asks for, else the first enabled one.
@@ -142,7 +146,7 @@ export function AutomationBasics() {
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
             {/* Full width, like the chat and automation lists (no centred column with empty sides). */}
             <div className="w-full p-3 sm:p-4">
-              {channel === 'whatsapp' ? <WhatsAppBasics /> : channel === 'instagram' ? <InstagramBasics /> : null}
+              {channel === 'whatsapp' ? <WhatsAppBasics /> : channel === 'instagram' ? isClosed('channels') ? <ClosedPart /> : <InstagramBasics /> : null}
             </div>
           </div>
         </div>
@@ -155,8 +159,12 @@ function WhatsAppBasics() {
   const t = useTranslations('AutomationBasics');
   const tList = useTranslations('AutomationList');
   const router = useRouter();
-  const { accountId, canEditSettings } = useAuth();
+  const { accountId } = useAuth();
   const canCreate = useCan('send-messages');
+  // Ice breakers are kept on the number: a custom role reads and saves them with its channels level.
+  const mayPublish = { flow: useFeature('flows.publish'), rule: useFeature('automations.publish'), sequence: true };
+  const canEditNumber = useCan('edit-settings', 'channels');
+  const numberClosed = useAreaAccess().isClosed('channels');
   const [items, setItems] = useState<AutomationItem[] | null>(null);
   const [iceBreakers, setIceBreakers] = useState<number | null>(null);
   // Ice breakers are edited right here (as ManyChat does), in the same card Settings › WhatsApp uses.
@@ -173,13 +181,13 @@ function WhatsAppBasics() {
         const [flowsRes, rulesRes, iceRes] = await Promise.all([
           authFetch('/api/flows?channel=whatsapp', { cache: 'no-store' }),
           authFetch('/api/automations', { cache: 'no-store' }),
-          authFetch('/api/whatsapp/ice-breakers', { cache: 'no-store' }),
+          numberClosed ? null : authFetch('/api/whatsapp/ice-breakers', { cache: 'no-store' }),
         ]);
         if (!flowsRes.ok || !rulesRes.ok) throw new Error(String(flowsRes.status));
         const flows = ((await flowsRes.json()) as { flows?: FlowRow[] }).flows ?? [];
         const rules = ((await rulesRes.json()) as { automations?: RuleRow[] }).automations ?? [];
         // Ice breakers are a convenience read: without them the row still links to the setting.
-        const ice = iceRes.ok ? ((await iceRes.json()) as { prompts?: string[] }).prompts ?? [] : null;
+        const ice = iceRes?.ok ? ((await iceRes.json()) as { prompts?: string[] }).prompts ?? [] : null;
         if (!live) return;
         setItems(automationItems(flows, rules.filter((rule) => (rule.channel ?? 'whatsapp') === 'whatsapp'), []));
         setIceBreakers(ice ? ice.length : null);
@@ -190,7 +198,7 @@ function WhatsAppBasics() {
     return () => {
       live = false;
     };
-  }, [accountId, attempt]);
+  }, [accountId, attempt, numberClosed]);
 
   const openItem = useCallback((item: AutomationItem) => {
     router.push(item.kind === 'rule' ? channelPath('whatsapp', 'automations', item.id) : channelPath('whatsapp', 'flows', item.id));
@@ -254,6 +262,7 @@ function WhatsAppBasics() {
       return <BasicRow key={key} {...common}><StatePill on label={t('alwaysOn')} /></BasicRow>;
     }
     if (key === 'iceBreakers') {
+      if (numberClosed) return <BasicRow key={key} {...common}><ClosedPart /></BasicRow>;
       const on = (iceBreakers ?? 0) > 0;
       return (
         <BasicRow key={key} {...common}>
@@ -272,7 +281,7 @@ function WhatsAppBasics() {
       <BasicRow key={key} {...common}>
         {item && (busy === key
           ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={tList('working')} />
-          : <Switch checked={on} disabled={!canCreate} onCheckedChange={(next) => void toggle(key, item, !!next)}
+          : <Switch checked={on} disabled={!canCreate || (!on && !mayPublish[item.kind])} onCheckedChange={(next) => void toggle(key, item, !!next)}
               aria-label={tList('liveLabel', { name: title })} />)}
         {item ? (
           <Button size="sm" variant="secondary" className={ACTION} onClick={() => openItem(item)} aria-label={`${t('edit')}: ${title}`}>
@@ -303,7 +312,7 @@ function WhatsAppBasics() {
             <DialogTitle>{t('whatsapp.iceBreakers')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">{t('whatsapp.iceBreakersHint')}</DialogDescription>
           </DialogHeader>
-          {iceOpen && <IceBreakersCard canEdit={canEditSettings} />}
+          {iceOpen && <IceBreakersCard canEdit={canEditNumber} />}
           <Link href={channelSettingsPath('whatsapp')} className="text-[13px] font-medium text-primary hover:underline">
             {t('iceBreakersSettings')}
           </Link>

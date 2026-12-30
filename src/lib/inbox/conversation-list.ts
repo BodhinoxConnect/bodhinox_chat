@@ -367,8 +367,11 @@ function toListRow(raw: RawRow, maskPhones: boolean): ListRow {
   return { ...conversation, id: String(raw.id), contact };
 }
 
+/**
+ * The time limit, and JIT off, for this transaction only. The visibility subplans make the estimate of the counts large
+ * enough for full JIT compilation in a big workspace: 2.3 of 2.4 s for one count of 100,000 chats, against 0.1 to 0.2 s without.
+ */
 async function prepare(tx: TenantTransaction, ctx: TenantContext): Promise<boolean> {
-  // jit off: compiling these queries took ten times as long as running them (50,000 chats: 2 s instead of 0.2 s a page).
   await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true), set_config('jit', 'off', true)`;
   return loadPhoneMask(tx, ctx);
 }

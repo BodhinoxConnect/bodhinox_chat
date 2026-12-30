@@ -9,11 +9,12 @@
  */
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { Download, Loader2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { useFeature } from '@/hooks/use-feature';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -74,6 +75,7 @@ async function fetchPage(query: string, cursor?: string, signal?: AbortSignal): 
 
 export function MessageLogTab() {
   const { query: shared, setShown } = useAnalyticsFilters();
+  const mayExport = useFeature('contacts.export');
   const [filters, setFilters] = useState<LogFilters>(NO_FILTERS);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -115,7 +117,7 @@ export function MessageLogTab() {
       loading={!current && !refreshing} refreshing={refreshing} error={Boolean(current && !data)} tooLong={current?.tooLong ?? false}
       onRetry={() => { setLoaded(null); setAttempt((n) => n + 1); }}
       masked={data?.masked ?? false} filters={filters} onFilters={setFilters}
-      exports={data?.canExport ? <MessageLogExports query={query} /> : null} />
+      exports={data?.canExport && mayExport ? <MessageLogExports query={query} /> : null} />
   );
 }
 
@@ -273,10 +275,10 @@ function LogTable({ rows, timeZone }: { rows: MessageLogItem[]; timeZone?: strin
               <tr key={m.id} role="row" className="border-t border-border transition-colors duration-150 hover:bg-muted/50 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:px-4 max-sm:py-3 max-sm:first:border-t-0">
                 <td role="cell" data-label={t('cols.time')} className={cn(cell, line, 'whitespace-nowrap tabular-nums')}>{format.dateTime(new Date(m.at), { dateStyle: 'medium', timeStyle: 'short', timeZone })}</td>
                 <td role="cell" className={cn(cell, 'max-sm:order-1 max-sm:pb-1')}>
-                  <Link href={`/inbox?c=${m.conversation_id}`} title={t('openChat')}
+                  <AreaLink href={`/inbox?c=${m.conversation_id}`} title={t('openChat')}
                     className="font-semibold text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
                     {m.contact.name ?? m.contact.phone ?? t('openChat')}
-                  </Link>
+                  </AreaLink>
                   {m.contact.name && m.contact.phone && <small dir="ltr" className="block text-start text-xs whitespace-nowrap text-muted-foreground tabular-nums">{m.contact.phone}</small>}
                 </td>
                 <td role="cell" data-label={t('cols.channel')} className={cn(cell, line)}>{tc(channel)}</td>

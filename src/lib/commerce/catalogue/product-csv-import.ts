@@ -12,6 +12,7 @@
  * never logged, and errors carry the row, the column and a code only.
  */
 import { memberAreaRole } from '@/lib/auth/custom-roles';
+import { can } from '@/lib/auth/permissions';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -251,9 +252,11 @@ async function applyStatus(tx: TenantTransaction, accountId: string, userId: str
 }
 
 /**
- * Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone. For the product
- * sync: `ready` runs first in the same transaction and may say that no stock is to be written, and a count below what open orders
- * reserve is raised to that and reported with `held`, instead of being refused.
+ * Set on-hand counts to the file's numbers (worker role: the only writer of stock). A count already right is left alone.
+ * `userId` is the member who asked for the import, or who turned the product sync on: without commerce.inventory now, each count
+ * that differs is refused (not_allowed) and nothing is written. Read here, not from a session, because the jobs have none.
+ * For the product sync: `ready` runs first in the same transaction and may say that no stock is to be written, and a count below what
+ * open orders reserve is raised to that and reported with `held`, instead of being refused.
  */
 export async function applyStock(accountId: string, userId: string, targets: readonly StockTarget[],
   sync?: { ready: (tx: TenantTransaction) => Promise<boolean>; held: (row: number) => void }): Promise<RowError[]> {
@@ -261,6 +264,8 @@ export async function applyStock(accountId: string, userId: string, targets: rea
   if (!targets.length) return errors;
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     if (sync && !(await sync.ready(tx))) return;
+    const role = await memberAreaRole(tx, accountId, userId, 'shop');
+    const mayAdjust = !!role && await can(tx, { accountId, role, memberId: userId }, 'commerce.inventory');
     // By variant id, as orders lock them (stock.ts): the other way round this and a checkout could wait for each other.
     for (const t of [...targets].sort((a, b) => (a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0))) {
       const failed = await attempt(tx, async () => {
@@ -271,6 +276,7 @@ export async function applyStock(accountId: string, userId: string, targets: rea
         if (t.stock < least) sync!.held(t.row);
         const delta = Math.max(t.stock, least) - (level[0]?.on_hand ?? 0);
         if (delta === 0) return;
+        if (!mayAdjust) throw new CatalogueError('not_allowed', 'stock');
         try {
           await adjustTx(tx, accountId, { variantId: t.variantId, delta, kind: 'adjustment', reason: 'csv_import', actorUserId: userId });
         } catch (error) {

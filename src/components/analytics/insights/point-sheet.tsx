@@ -2,9 +2,9 @@
 
 /** The chats behind one point of a chart: a list alone (to sit in another sheet) and the sheet around it. */
 
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { InlineError } from '@/components/ui/inline-error';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
@@ -61,7 +61,7 @@ export function PointChats({ point, expected }: { point: ChartPoint; expected?: 
       <ul className="divide-y divide-separator overflow-hidden rounded-group border border-separator bg-grouped-surface">
         {data.rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/inbox?c=${encodeURIComponent(r.id)}`}
+            <AreaLink href={`/inbox?c=${encodeURIComponent(r.id)}`}
               className="flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm outline-none transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
               <ChannelGlyph channel={r.channel} title={tc(r.channel)} />
               <span className="min-w-0 flex-1">
@@ -71,7 +71,7 @@ export function PointChats({ point, expected }: { point: ChartPoint; expected?: 
                   <time dateTime={r.at} className="tabular-nums">{format.dateTime(new Date(r.at), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time>
                 </span>
               </span>
-            </Link>
+            </AreaLink>
           </li>
         ))}
       </ul>
