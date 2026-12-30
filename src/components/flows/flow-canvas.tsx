@@ -1625,10 +1625,10 @@ function NodeInspector({
         <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-semibold text-foreground">
               <span>{label}</span>
               {isEntry && (
-                <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+                <span className="whitespace-nowrap rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
                   {t('badgeEntry')}
                 </span>
               )}
@@ -1743,7 +1743,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
         {editing ? (
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={(revealed && issues.some((i) => i.severity === 'error')) || undefined}
             className={cn('m-0 grid min-w-0 grid-cols-1 gap-3 border-0 p-0', revealed && issues.some((i) => i.severity === 'error') && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
-            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} webchat={channelScope === 'webchat'} shareToStoryOn={shareToStoryOn}
+            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} webchat={channelScope === 'webchat'} messenger={channelScope === 'messenger'} shareToStoryOn={shareToStoryOn}
               onChange={(config) => setState((s) => setTriggerConfig(s, index, config))} />
           </fieldset>
         ) : (

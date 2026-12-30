@@ -461,8 +461,9 @@ export function ContactSidebar({
                 onUsed={() => void reload().then((next) => { if (next) onUpdated?.({ ...next.contact, tags: next.tags }); })} />
               {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
                   its since/until line and its action. An Instagram chat shows its own
-                  subscription under Instagram facts; Messenger has neither opt-in nor automation. */}
-              {!isMessenger && (channel !== 'instagram' || conversationId) && (
+                  subscription under Instagram facts; Messenger has no opt-in,
+                  and automation only while flows and the AI may answer there (v2.3-g). */}
+              {(!isMessenger || workspaceChannels?.messenger?.automation) && (channel !== 'instagram' || conversationId) && (
                 <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
                   {channel === 'whatsapp' && <ConsentSection

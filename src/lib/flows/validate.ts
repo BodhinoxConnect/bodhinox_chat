@@ -48,7 +48,7 @@ import { buyButtonIssues, consentStepIssues, emailConsentIssues, stage5NodeIssue
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
-import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits, type CommentPublishContext } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
@@ -144,6 +144,9 @@ export interface FlowValidationContext {
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
+  /** v3.3-a: the comment keyword and public reply switches and the accounts' fewest wordings (instagram/comment-publish.ts). Without it, the rules from before v3.3-a.
+   * v3.3-b: also the switches of the default reply and "Ask to follow" options. */
+  comments?: CommentPublishContext;
   /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
   /** A06: FLOW_STEP_OPTIONS_ENABLED, given by the server where a flow goes live and by the builder. False refuses a random split with more than 6 paths. */
@@ -184,8 +187,8 @@ export function validateFlowForActivation(
 
   // ---- trigger ----
   issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured),
-    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
-  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
+    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments, context.comments));
+  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments, context.comments));
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {
@@ -244,7 +247,7 @@ export function validateFlowForActivation(
   // Per-node rules (Meta limits + dead-end + edge resolution).
   const runTimeoutHours = flow.fallback_policy === undefined ? undefined : resolveFallbackPolicy(flow.fallback_policy).on_timeout_hours;
   for (const n of nodes) {
-    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
+    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys, context.comments, flow));
     // Stage 5 steps and settings (stage5-validation.ts).
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
@@ -271,8 +274,8 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
-  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(nodes));
-  issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
+  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
+  issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
   issues.push(...eventFlowIssues(flow, nodes));
 
   // Warn rather than block: explicit starts may supply variables externally.
@@ -628,7 +631,7 @@ export function channelScopeIssues(
  * same checks as a primary one. A flow without extra triggers gets none.
  */
 export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean,
-  adComments?: boolean): ValidationIssue[] {
+  adComments?: boolean, comments?: CommentPublishContext): ValidationIssue[] {
   const raw = flow.extra_triggers;
   if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return [];
   const issues: ValidationIssue[] = [];
@@ -651,7 +654,7 @@ export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra
     }
     const base = `extra_triggers.${i}.config`;
     issues.push(...validateTrigger(type as FlowTriggerType, config, aiConfigured, base));
-    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments).map((issue) => ({
+    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments, comments).map((issue) => ({
       ...issue, field: issue.field?.replace(/^trigger_config/, base),
     })));
   });
@@ -1095,7 +1098,7 @@ function validateNode(
               message: t("rowNeedsTitle", { n: ri + 1 }),
             });
           } else if (
-            row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
+            scope !== "messenger" && row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
           ) {
             issues.push({
               severity: "error",
@@ -1593,7 +1596,7 @@ export function reachableFromEntry(
 const VAR_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean"];
+const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean", "time", "url"];
 const MEDIA_REPLY_TYPES: unknown[] = ["image", "video", "document", "audio"];
 const CONDITION_SUBJECTS: unknown[] = ["var", "tag", "contact_field", "custom_field", "time", "date", "ig_profile", ...STAGE5_CONDITION_SUBJECTS];
 /** Stage 5 subjects that hold or not ("true"/"false"), so only these operators make sense. */

@@ -186,11 +186,16 @@ it('shows only nonempty primitive answers with their literal keys', () => {
       list: ['x'],
       absent: null,
       bad: NaN,
+      // The engine's own notes about a step.
+      '_known:ask': 'x',
+      '_follow_tries:check': 'x:1:0',
+      _mine: 'kept',
     })
   ).toEqual([
     { key: 'City', value: 'Pune' },
     { key: 'consent', value: 'false' },
     { key: 'count', value: '0' },
+    { key: '_mine', value: 'kept' },
   ]);
   expect(flowAnswers(null)).toEqual([]);
   expect(flowAnswers(['x'])).toEqual([]);

@@ -70,6 +70,10 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('looks at an echo on the inbound lane, on Messenger as on Instagram: a campaign must not hold back the pause (v2.3-g)', () => {
+    expect([jobLane('messenger.echo_pause'), jobLane('instagram.echo_pause')]).toEqual(['inbound', 'inbound']);
+  });
+
   it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
     expect(jobLane('appointments.calendar_sync')).toBe('bulk');
   });

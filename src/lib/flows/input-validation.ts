@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import type { CollectInputNodeConfig } from './types'
-import { parseDateInput, parseNumberInput } from './input-formats'
+import { parseDateInput, parseNumberInput, parseTimeInput, parseUrlInput } from './input-formats'
 
 export { parseDateInput, parseNumberInput }
 
@@ -11,7 +11,7 @@ const NO = new Set(['no', 'n', 'false', '0', 'não', 'nao', '아니요', '아니
 
 /**
  * The value to store for a reply, or null when it does not match the
- * node's format. Number, date and boolean replies are normalized.
+ * node's format. Number, date, time, link and boolean replies are normalized.
  */
 export async function normalizeCollectedInput(raw: string, config: InputRules): Promise<string | null> {
   const value = raw.trim()
@@ -32,6 +32,10 @@ export async function normalizeCollectedInput(raw: string, config: InputRules): 
     }
     case 'date':
       return parseDateInput(value)
+    case 'time':
+      return parseTimeInput(value)
+    case 'url':
+      return parseUrlInput(value)
     case 'boolean': {
       const word = value.toLowerCase().replace(/[.!]+$/, '')
       return YES.has(word) ? 'true' : NO.has(word) ? 'false' : null

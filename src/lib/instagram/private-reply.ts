@@ -32,7 +32,8 @@
 // an advisory lock before it is sent, and one over a limit is skipped without an
 // outbound intent. 'refused' (igp-c, INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED) is never
 // stored, the event is 'rejected': it only tells a flow step that Meta refused the DM
-// just now, so the trigger's backup public reply may go. Nothing runs while Instagram is off (instagramConfig() ===
+// just now, so the trigger's backup public reply may go. An automation's public reply wording is chosen inside the
+// transaction that reserves the reply (v3.3-a, public-reply-rotation.ts). Nothing runs while Instagram is off (instagramConfig() ===
 // null). No comment text, reply text, token or Meta message is logged.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -43,14 +44,15 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { timerKey } from '@/lib/flows/timer-key';
-import { instagramBackupPublicReplyEnabled, instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
   isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
   validCommentReply, validInstagramText, type QuickReply,
   onConnection,
 } from './graph';
-import { isNextPost, type MediaTime } from './comment-matching';
+import { isNextPost, pickPublicReply, usablePublicReplies, type MediaTime } from './comment-matching';
+import { takeNextWording, withCommenterUsername } from './public-reply-rotation';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
 import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
 
@@ -547,6 +549,8 @@ interface PublicReplyRow {
   instagram_account_id: string; account_status: string; scopes: string[] | null; access_token_enc: string | null;
   connection_kind: string | null; public_reply_hourly_limit: number | null; public_reply_post_limit: number | null;
   public_reply_every_n: number | null; attempted: boolean;
+  /** v3.3-a: the wording already chosen for this comment (its place in the list); null when none was. */
+  public_reply_variant: number | null;
   /**
    * False only for a comment a catch-up run recorded without the public reply option, or one staff (a Moderate page
    * reply) or the account itself (answered_comment_ids) already answered (v2.4-a).
@@ -582,9 +586,23 @@ async function publicReplyCap(tx: TenantTransaction, accountId: string, row: Pub
 }
 
 /**
+ * Which of the wordings to post. With IG_PUBLIC_REPLY_V2_ENABLED the wording a comment got first is kept, and a comment
+ * without one takes the account's next turn; else (or once Meta may have been asked, when nothing is sent again) it is
+ * picked by the comment id.
+ */
+async function chooseWording(tx: TenantTransaction, accountId: string, eventId: string, row: PublicReplyRow,
+  wordings: readonly string[], v2: boolean): Promise<string | null> {
+  const kept = v2 && row.public_reply_variant !== null ? wordings[row.public_reply_variant] : undefined;
+  if (kept !== undefined) return kept;
+  if (!v2 || row.attempted) return pickPublicReply(wordings, row.comment_id, validCommentReply);
+  return takeNextWording(tx, accountId, row.instagram_account_id, eventId, wordings);
+}
+
+/**
  * A public reply under the comment of `eventId`, at most once per comment
  * (dispatch key ig-comment-reply:<comment_id>); the trigger's rotated reply and
- * the "Reply to comment" step share it. The reply id is kept on the event,
+ * the "Reply to comment" step share it. `reply`: an automation's wordings, of which one is chosen here
+ * (v3.3-a), or one text a person or the AI wrote, which is posted as it is. The reply id is kept on the event,
  * never the text. Never replies to a comment by the account itself (those are
  * not recorded). Failure is the caller's to log: the flow carries on.
  *
@@ -595,17 +613,19 @@ async function publicReplyCap(tx: TenantTransaction, accountId: string, row: Pub
  * comment has a reservation or an intent the limits no longer apply to it:
  * dispatchOnce alone decides, so an unclear outcome stays 'unknown'.
  */
-export async function postCommentPublicReply(accountId: string, eventId: string, text: string,
+export async function postCommentPublicReply(accountId: string, eventId: string, reply: string | readonly string[],
   opts: { sample?: boolean; now?: Date; approved?: boolean } = {}): Promise<PublicReplyOutcome> {
   if (!instagramConfig()) return 'disabled';
   if (!UUID.test(accountId) || !UUID.test(eventId)) throw new Error('Invalid comment reply request');
-  if (!validCommentReply(text)) return 'rejected';
+  const v2 = igPublicReplyV2Enabled();
+  const wordings = typeof reply === 'string' ? null : usablePublicReplies(reply, validCommentReply, v2);
+  if (wordings ? !wordings.length : !validCommentReply(reply)) return 'rejected';
   const now = opts.now ?? new Date();
-  const plan = await worker(accountId, async (tx): Promise<PublicReplyOutcome | { row: PublicReplyRow; tokenEnc: string; token: string }> => {
+  const plan = await worker(accountId, async (tx): Promise<PublicReplyOutcome | { row: PublicReplyRow; tokenEnc: string; token: string; text: string }> => {
     const [row] = await tx.$queryRaw<PublicReplyRow[]>(Prisma.sql`
       SELECT e.comment_id, e.media_id, e.public_reply_id, e.public_reply_at, e.instagram_account_id::text AS instagram_account_id,
         a.status AS account_status, a.scopes, a.access_token_enc, a.connection_kind,
-        a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n,
+        a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n, e.public_reply_variant,
         EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
           AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id) AS attempted,
         NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id AND r.id=e.catchup_run_id
@@ -630,10 +650,14 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
       await tx.$executeRaw`UPDATE instagram_comment_events SET public_reply_at=${now}::timestamptz
         WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`;
     }
-    return { row, tokenEnc: row.access_token_enc, token };
+    const text = wordings ? await chooseWording(tx, accountId, eventId, row, wordings, v2) : reply as string;
+    return text === null ? 'rejected' : { row, tokenEnc: row.access_token_enc, token, text };
   });
   if (typeof plan === 'string') return plan;
   const { row: target, tokenEnc, token } = plan;
+  // Before the intent, so a slow or failed read is never an unclear send. Not needed once Meta may have been asked.
+  const text = wordings && v2 && !target.attempted
+    ? await withCommenterUsername(plan.text, target.comment_id, token, target.connection_kind) : plan.text;
   let replyId: string;
   try {
     ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text))));

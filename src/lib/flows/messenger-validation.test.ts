@@ -3,6 +3,7 @@ import { flowNodesFor, flowTriggersFor, FLOW_TRIGGERS_BY_CHANNEL, MESSENGER_NODE
 import { getT } from '@/lib/i18n/translate';
 import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
 import { MESSENGER_LIMITS, messengerMediaAllowed, messengerQuickRepliesFit } from '@/lib/messenger/limits';
+import { mediaObjectUrl } from '@/lib/storage/client';
 import { NODE_REGISTRY } from './node-registry';
 import { FLOW_ACTION_TYPES, FLOW_TRIGGER_TYPES, type FlowNodeType } from './types';
 import { validateFlowForActivation } from './validate';
@@ -48,6 +49,8 @@ describe('steps on Messenger', () => {
     expect(ok(rows(1, 'x'.repeat(19)))).toBe(false);
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(19)) })).toContain(t('issueList', { max: 13, chars: 20 }));
     // The wording with the unknown-step text is for steps Messenger does not have at all.
+    // One sentence with Messenger's own limit, not WhatsApp's 24 too.
+    expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(30)) }).join()).not.toContain('24 chars');
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
   });
 
@@ -91,13 +94,25 @@ describe('steps on Messenger', () => {
     expect(found({ type: 'log_conversion', event_type_id: ID }, 'instagram')).toEqual([]);
   });
 
+  const own = (name: string) => mediaObjectUrl('flow-media', `account-1/${name}`);
+
+  it('refuses a file from an outside address, in a step and in the message for an unexpected answer: the send takes our own storage only', () => {
+    const outside = 'https://x.test/a.png';
+    expect(errors('send_media', { media_type: 'image', media_url: outside })).toEqual([t('issueMediaType')]);
+    expect(errors('send_media', { media_type: 'image', media_url: own('a.png'), filename: 'a.png' })).toEqual([]);
+    const fallback = (media_url: string, channel_scope = 'messenger') => validate(HI, { channel_scope, fallback_policy: { fallback_message: { text: 'Sorry', media_type: 'image', media_url } } })
+      .filter((i) => i.severity === 'error').map((i) => [i.scope, i.field, i.message]);
+    const issue = [['flow', 'fallback_policy.fallback_message', t('issueMediaType')]];
+    expect([fallback(outside), fallback(own('a.webp')), fallback(own('a.png')), fallback(outside, 'whatsapp')]).toEqual([issue, issue, [], []]);
+  });
+
   it('sends only the file types Messenger takes', () => {
-    const ok = (media_type: string, name: string) => nodeAvailableOn('send_media', 'messenger', { media_type, media_url: `https://x.test/${name}` }).ok;
-    for (const [kind, name] of [['image', 'a.png'], ['image', 'a.JPG?v=1'], ['image', 'a.gif'], ['video', 'a.mp4'], ['audio', 'a.mp3'], ['audio', 'a.m4a'],
+    const ok = (media_type: string, name: string) => nodeAvailableOn('send_media', 'messenger', { media_type, media_url: own(name) }).ok;
+    for (const [kind, name] of [['image', 'a.png'], ['image', 'a.JPG'], ['image', 'a.gif'], ['video', 'a.mp4'], ['audio', 'a.mp3'], ['audio', 'a.m4a'],
       ['audio', 'a.wav'], ['document', 'a.pdf'], ['document', 'a.docx'], ['document', 'a.txt']]) expect(ok(kind, name), name).toBe(true);
     for (const [kind, name] of [['image', 'a.webp'], ['image', 'a'], ['video', 'a.webm'], ['audio', 'a.ogg'], ['document', 'a.zip'], ['document', 'a.png'],
       ['sticker', 'a.png'], ['toString', 'a.png']]) expect(ok(kind, name), name).toBe(false);
-    expect(errors('send_media', { media_type: 'image', media_url: 'https://x.test/a.webp' })).toContain(t('issueMediaType'));
+    expect(errors('send_media', { media_type: 'image', media_url: own('a.webp') })).toContain(t('issueMediaType'));
   });
 
   it('refuses a text over 1999 characters, whichever text of the step it is', () => {

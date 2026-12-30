@@ -10,10 +10,11 @@ import { writeContactField } from "@/lib/contacts/field-write";
 import { isTestContact, isTestUsername, phoneDigits } from "./triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
-import { pickPublicReply } from "@/lib/instagram/comment-matching";
+import { usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
-import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
+import { igPublicReplyV2Enabled, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
+import { messengerAutomatedWindowOpen, messengerAutomationRefusal, messengerRunRefusal } from "@/lib/messenger/automation";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
 import { addTag, removeTag } from "@/lib/actions/tags";
@@ -34,11 +35,11 @@ import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
-import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
+import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername, stricterLimit } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
 import { isFlowSettingsUnread } from "./settings";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
-import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
+import { executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
 import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
@@ -49,6 +50,7 @@ import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 import { skipKnownAnswer } from "./engine/known-answer";
+import { evaluateConditionStep } from "./engine/follow-gate";
 import { locationFromStep } from "./location-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
@@ -64,7 +66,7 @@ export { flowListensOnConversation, flowListensOnNumber, loadRunGraph } from "./
 export { CONNECT_HOPS_VAR, MAX_CONNECT_HOPS, formAnswerVars, igProfileValue } from "./engine/crm";
 export { errorDetail, paymentPortFor, resumePaymentLinkRun } from "./engine/commerce";
 export { handleFlowTimer } from "./engine/control";
-export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
+export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startChannel, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
 export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
 export async function advanceFromNodeKey(
@@ -118,6 +120,13 @@ export async function advanceFromNodeKey(
       await endRun(db, run.id, "cancelled", "channel_off");
       return { outcome: "completed" };
     }
+    // v2.3-g: the same on Messenger, also when the plan lost it or the person sent STOP there. Asked at every step.
+    const refusal = channel === "messenger" ? await messengerRunRefusal(run) : null;
+    if (refusal) {
+      await logEvent(db, run.id, "error", node.node_key, { reason: refusal, node_type: node.node_type });
+      await endRun(db, run.id, "cancelled", refusal);
+      return { outcome: "completed" };
+    }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
     if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
@@ -133,12 +142,12 @@ export async function advanceFromNodeKey(
       currentKey = (node.config as unknown as CollectInputNodeConfig).next_node_key;
       continue;
     }
-    // Instagram's 24-hour window, re-checked before every step that messages the
+    // The 24-hour window of Instagram and Messenger, re-checked before every step that messages the
     // customer: a run that resumes (after a delay, a timeout or a late tap)
     // past the window ends here with window_closed instead of failing a send.
-    if (channel === "instagram" && needsMessagingWindow(node.node_type) && run.conversation_id) {
+    if ((channel === "instagram" || channel === "messenger") && needsMessagingWindow(node.node_type) && run.conversation_id) {
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
-        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+        (tx) => (channel === "messenger" ? messengerAutomatedWindowOpen : instagramAutomatedWindowOpen)(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
       if (!open) {
         const failure = await takeSendFailurePath(db, run, node, "window_closed");
         if (failure) {
@@ -728,10 +737,11 @@ export async function advanceFromNodeKey(
     if (node.node_type === "condition") {
       const cfg = node.config as unknown as ConditionNodeConfig;
       let branch: "true" | "false";
+      let reason: string | undefined;
       try {
-        branch = (await evaluateConditionNode(db, run, cfg))
-          ? "true"
-          : "false";
+        const result = await evaluateConditionStep(db, run, node);
+        branch = result.holds ? "true" : "false";
+        reason = result.reason;
       } catch (err) {
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "condition_evaluation_failed",
@@ -745,6 +755,7 @@ export async function advanceFromNodeKey(
       await logEvent(db, run.id, "node_entered", node.node_key, {
         condition_result: branch,
         advancing_to: currentKey,
+        ...(reason ? { reason } : {}),
       });
       continue;
     }
@@ -848,17 +859,17 @@ export async function advanceFromNodeKey(
     }
     if (node.node_type === "ig_comment_reply") {
       // A public reply under the comment that started the run; never interpolated
-      // (it is public, so no run variable may leak into it). Non-fatal.
+      // (it is public, so no run variable may leak into it; {{username}} is filled where it is posted). Non-fatal.
       const cfg = node.config as unknown as IgCommentReplyNodeConfig;
       const eventId = commentEventOf(run);
       const commentId = typeof run.vars.ig_comment_id === "string" ? run.vars.ig_comment_id : "";
-      const text = eventId && commentId ? pickPublicReply(cfg.replies, commentId, validCommentReply) : null;
+      const replies = eventId && commentId ? usablePublicReplies(cfg.replies, validCommentReply, igPublicReplyV2Enabled()) : [];
       // Stage 5: a run that started from a message (a flow with a keyword next to its
       // comment trigger) has no comment to answer: the step is skipped with an event.
       let outcome = eventId ? "unavailable" : "skipped_not_comment";
-      if (eventId && text) {
+      if (eventId && replies.length) {
         try {
-          outcome = await postCommentPublicReply(run.account_id, eventId, text);
+          outcome = await postCommentPublicReply(run.account_id, eventId, replies);
         } catch {
           outcome = "failed";
         }
@@ -1176,6 +1187,12 @@ export async function dispatchInboundToFlows(
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
         return { consumed: false, outcome: "no_match" };
       }
+      // v2.3-g: the same on Messenger, also when it was switched off or left the plan.
+      const refusal = !closure && scopeIncludes(runFlow?.channel_scope, "messenger") ? await messengerAutomationRefusal(input.accountId, input.contactId) : null;
+      if (refusal) {
+        await endRun(db, activeRun.id, "cancelled", refusal);
+        return { consumed: false, outcome: "no_match" };
+      }
       // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was
       // queued is still unparked at its entry; park it now instead of taking this message as its answer.
       if (!closure && instagramSharedPostTriggerEnabled() && runFlow && activeRun.current_node_key === runFlow.entry_node_id
@@ -1209,12 +1226,13 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = entry.version ? versionNodeMap(entry.version) : await loadAllNodes(db, entry.flow.id);
+    // v3.3-b: "once per 24 hours" or "every N days" is asked again when the run is written, so two messages at once (also in two chats) give one reply.
+    const limit = stricterLimit(flowEntryLimit(entry.flow), entry.everyDays ? entry.everyDays * 24 : undefined);
     // v2.4-b: a shared-post trigger's reply delay parks the new run on its timer, like a comment run's.
     if (entry.delaySeconds) {
-      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true,
-        flowEntryLimit(entry.flow));
+      return await startNewRun(db, entry.flow, input, nodes, { ...entry.vars, [COMMENT_DELAY_VAR]: entry.delaySeconds }, undefined, true, limit);
     }
-    return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, flowEntryLimit(entry.flow));
+    return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, limit);
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     // A06: read before any flow was chosen, so nothing was sent: the job tries again.

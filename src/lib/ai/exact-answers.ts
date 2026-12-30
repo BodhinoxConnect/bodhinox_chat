@@ -13,10 +13,12 @@ import { quotedKnowledge, type ReplyContext } from './agent-profile'
 import { aiExactAnswersEnabled } from './exact-answers-flag'
 import { EXACT_ANSWER_MAX_TEXT, matchExactAnswers, type ExactPair, type ScoredPair } from './exact-match'
 import type { PreparedInstagramAiReply } from './instagram-send'
+import type { PreparedMessengerAiReply } from './messenger-send'
+import { newRequestKey } from '@/lib/billing/usage-ledger'
 import { citationOf, type ScoredKnowledge, type ScoredKnowledgeChunk } from './knowledge'
 import { parseQaDocument, qaDocument } from './knowledge-sources'
 import { logAiEvent } from './log'
-import { sendWhatsAppReply } from './reply-send'
+import { replyIntentKey, sendWhatsAppReply } from './reply-send'
 import { sendWebchatAiReply, WebchatAiRefusal } from './webchat-send'
 
 /** Pairs read per message: as many as a workspace can hold, so none is silently left out. */
@@ -84,7 +86,7 @@ export type ExactDelivery =
   | { kind: 'sent'; text: string }
   | {
     kind: 'skipped'
-    reason: 'claim_failed' | 'slot_lost' | 'stale' | 'number_disconnected'
+    reason: 'claim_failed' | 'slot_lost' | 'stale' | 'number_disconnected' | 'channel_off'
     /** The caller runs its "AI is unavailable" hand-over. */
     unavailable: boolean
     /** The chat stopped being the AI's: the caller works out why. */
@@ -108,6 +110,8 @@ export async function deliverExactAnswer(args: {
   maxReplies: number
   db: ReturnType<typeof databaseAdmin>
   instagramSend: typeof import('./instagram-send') | null
+  /** v2.3-g: the Messenger sender for a Messenger chat, else null. */
+  messengerSend: typeof import('./messenger-send') | null
   reservation: AiReservation
   /** left-e: website chat only: refuse while a flow run is active, as the AI reply does (webchat-send). */
   refuseWhileFlowRuns: boolean
@@ -118,11 +122,12 @@ export async function deliverExactAnswer(args: {
   /** The provider accepted the message (a later failure still means the customer got it). */
   onSent: (text: string) => void
 }): Promise<ExactDelivery> {
-  const { accountId, conversationId, contactId, inboundMessageId, answer, instagramSend } = args
+  const { accountId, conversationId, contactId, inboundMessageId, answer, instagramSend, messengerSend } = args
   const skipped = (reason: Extract<ExactDelivery, { kind: 'skipped' }>['reason'], unavailable: boolean, staleCheck = false): ExactDelivery =>
     ({ kind: 'skipped', reason, unavailable, staleCheck })
 
   let prepared: PreparedInstagramAiReply | null = null
+  let messengerPrepared: PreparedMessengerAiReply | null = null
   if (args.channel === 'webchat') {
     if (cleanChatText(answer) === null) return { kind: 'fallthrough' }
   } else if (instagramSend) {
@@ -136,6 +141,17 @@ export async function deliverExactAnswer(args: {
       if (!code) throw error
       console.info('[ai auto-reply] skipped', { reason: code })
       return skipped(code === 'instagram_window_closed' ? 'stale' : 'number_disconnected', false)
+    }
+  } else if (messengerSend) {
+    try {
+      messengerPrepared = await messengerSend.prepareMessengerAiReply(accountId, conversationId, answer)
+    } catch (error) {
+      const code = messengerSend.messengerRefusalCode(error)
+      if (code && messengerSend.messengerTextRefused(code)) return { kind: 'fallthrough' }
+      await releaseAi(args.reservation)
+      if (!code) throw error
+      console.info('[ai auto-reply] skipped', { reason: code })
+      return skipped(messengerSend.messengerSkipReason(code), false)
     }
   } else if (answer.length > WHATSAPP_MAX_TEXT) return { kind: 'fallthrough' }
 
@@ -168,6 +184,15 @@ export async function deliverExactAnswer(args: {
     args.onSent(answer)
   } else if (instagramSend && prepared) {
     await instagramSend.sendInstagramAiReply(prepared, { beforeSend, onSent: () => args.onSent(answer) })
+  } else if (messengerSend && messengerPrepared) {
+    try {
+      await messengerSend.sendMessengerAiReply(messengerPrepared, { key: replyIntentKey(inboundMessageId ?? newRequestKey()), beforeSend, onSent: () => args.onSent(answer) })
+    } catch (error) {
+      const code = messengerSend.messengerRefusalCode(error)
+      if (!code) throw error
+      console.info('[ai auto-reply] skipped', { reason: code })
+      return skipped(messengerSend.messengerSkipReason(code), false)
+    }
   } else {
     await sendWhatsAppReply({
       accountId, userId: args.userId, conversationId, contactId, inboundMessageId, text: answer, plan: null, beforeSend, onSent: args.onSent,

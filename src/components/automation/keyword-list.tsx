@@ -16,10 +16,10 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowRightToLine, Ban, Check, ChevronRight, Equal, Layers, Loader2, Plus, Search, TextSearch, Type, WholeWord } from 'lucide-react';
+import { AlertTriangle, ArrowRightToLine, Ban, Check, ChevronRight, Equal, Layers, ListPlus, Loader2, Plus, Search, TextSearch, Type, WholeWord } from 'lucide-react';
 
 /** The tile shows how the word matches, so rows differ at a glance. */
-const MATCH_ICON: Record<string, typeof Equal> = { exact: Equal, contains: TextSearch, word: WholeWord, starts_with: ArrowRightToLine, not_contains: Ban, exclude: Ban };
+const MATCH_ICON: Record<string, typeof Equal> = { exact: Equal, contains: TextSearch, word: WholeWord, starts_with: ArrowRightToLine, not_contains: Ban, exclude: Ban, also: ListPlus };
 
 import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';

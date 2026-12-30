@@ -16068,6 +16068,14 @@
         "default": "200",
         "reference": null,
         "definition": "auto_hide_hourly_limit integer NOT NULL DEFAULT 200"
+      },
+      {
+        "name": "public_reply_min_wordings",
+        "type": "smallint",
+        "nullable": false,
+        "default": "1",
+        "reference": null,
+        "definition": "public_reply_min_wordings smallint NOT NULL DEFAULT 1"
       }
     ],
     "contact_channel_identities": [
@@ -16226,6 +16234,14 @@
         "default": null,
         "reference": null,
         "definition": "messenger_page_id uuid"
+      },
+      {
+        "name": "last_seen_following_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_seen_following_at timestamptz"
       }
     ],
     "contact_identity_links": [
@@ -16588,6 +16604,14 @@
         "default": null,
         "reference": null,
         "definition": "private_reply_wait_until timestamptz"
+      },
+      {
+        "name": "public_reply_variant",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_variant smallint"
       }
     ],
     "flow_versions": [
@@ -26138,6 +26162,52 @@
         "default": "now()",
         "reference": null,
         "definition": "bound_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "instagram_public_reply_cursors": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "instagram_account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "instagram_account_id uuid NOT NULL"
+      },
+      {
+        "name": "next_index",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "next_index smallint NOT NULL DEFAULT 0 CHECK (next_index BETWEEN 0 AND 59)"
+      },
+      {
+        "name": "last_text_hash",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_text_hash text CHECK (last_text_hash IS NULL OR last_text_hash ~ '^[0-9a-f]{64}$')"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
     "template_team_limits": [

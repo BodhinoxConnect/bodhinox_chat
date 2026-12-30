@@ -30,7 +30,8 @@ import { logConversion } from '@/lib/analytics/conversion-log';
 import { writeWorkspaceAttribute } from '@/lib/workspace/attribute-write';
 import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
 import { stepsWithReplyId, titlesOfReplyId } from '../stage5-validation';
-import type { Channel } from '@/lib/channels/capabilities';
+import type { Channel, ConversationChannel } from '@/lib/channels/capabilities';
+import { MESSENGER_REFUSED_ACTIONS } from '../stage5-validation';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
@@ -135,7 +136,7 @@ export interface ActionsContext {
   db: DataClient;
   run: FlowRunRow;
   nodeKey: string;
-  channel: Channel;
+  channel: Exclude<ConversationChannel, 'webchat'>;
   /** The flow's name, the fixed text of a team notice. */
   flowName: string;
   /** Fills placeholders in a set_field value (the engine's interpolation, contact placeholders included). */
@@ -323,7 +324,7 @@ async function addToEmailList({ run, nodeKey, nodes, channel }: ActionsContext, 
   const askSteps = typeof consentReplyId === 'string' && consentReplyId.trim() && nodes ? stepsWithReplyId(nodes.values(), consentReplyId) : [];
   return worker(run.account_id, async (tx) => {
     // A code of its own, not in CONSENT_NOT_RECORDED: nothing was promised to the customer, so the run goes on to its next step.
-    if (typeof consentReplyId !== 'string' || askSteps.length !== 1 || !(channel === 'instagram'
+    if (typeof consentReplyId !== 'string' || askSteps.length !== 1 || !(channel !== 'whatsapp' // On Messenger too a tap names no message, so its title counts.
       ? await customerTappedInRunInstagram(tx, run, consentReplyId, askSteps[0], titlesOfReplyId(nodes!.values(), consentReplyId))
       : await customerTappedInRun(tx, run, consentReplyId, askSteps[0])))
       return skip('email_consent_needs_button_tap');
@@ -337,6 +338,8 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
   const { run, db } = ctx;
   const accountId = run.account_id;
   const contactId = run.contact_id;
+  // Publishing refuses them; this is for a version that has them all the same.
+  if (ctx.channel === 'messenger' && MESSENGER_REFUSED_ACTIONS.has(action.type)) return skip('unavailable_on_channel');
   switch (action.type) {
     case 'add_tag':
     case 'remove_tag': {
@@ -370,7 +373,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
     case 'unsubscribe_sequence':
       if (!contactId || !UUID.test(action.sequence_id ?? '')) return skip('sequence_invalid');
       return action.type === 'subscribe_sequence'
-        ? subscribeSequence(accountId, contactId, action.sequence_id, ctx.channel)
+        ? subscribeSequence(accountId, contactId, action.sequence_id, ctx.channel as Channel)
         : unsubscribeSequence(accountId, contactId, action.sequence_id);
     case 'start_flow': {
       if (!UUID.test(action.flow_id ?? '') || action.flow_id === run.flow_id) return skip('flow_invalid');
@@ -404,7 +407,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
     case 'log_conversion':
       if (!UUID.test(action.event_type_id ?? '')) return skip('conversion_invalid');
       await logConversion(accountId, { eventTypeId: action.event_type_id, contactId, flowId: run.flow_id, runId: run.id,
-        nodeKey: ctx.nodeKey, channel: ctx.channel });
+        nodeKey: ctx.nodeKey, channel: ctx.channel as Channel });
       return ok;
     case 'set_conversation_status': {
       if (!run.conversation_id) return skip('no_conversation');

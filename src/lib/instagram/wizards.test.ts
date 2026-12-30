@@ -247,6 +247,19 @@ describe('buildWizardFlow', () => {
   });
 });
 
+describe('the follow gate options (v3.3-b)', () => {
+  const gate = (body: Record<string, unknown>) => buildWizardFlow(parseWizardInput(body), NOW).nodes.find((n) => n.node_key === 'check_follow')!.config;
+  it.each([['comment_links', { ...commentLinks, ask_follow: true }], ['grow_followers', growFollowers]])('%s: stores them on the check, and only when chosen', (_name, body) => {
+    expect(gate(body)).not.toHaveProperty('follow_remember');
+    expect(gate(body)).not.toHaveProperty('follow_max_tries');
+    const chosen = { ...body, follow_remember: true, follow_max_tries: 2 };
+    expect(gate(chosen)).toMatchObject({ follow_remember: true, follow_max_tries: 2 });
+    expect(publishErrors(buildWizardFlow(parseWizardInput(chosen), NOW))).toEqual([]);
+    for (const tries of [0, 6, 1.5, '2', null]) expect(refused({ ...body, follow_max_tries: tries })).toEqual({ field: 'follow_max_tries', problem: 'invalid' });
+    expect(refused({ ...body, follow_remember: 'yes' })).toEqual({ field: 'follow_remember', problem: 'invalid' });
+  });
+});
+
 describe('the link setup follow-up', () => {
   it('leaves the graph exactly as before while it is off', () => {
     const off = buildWizardFlow(parseWizardInput(commentLinksFull), NOW);

@@ -4994,7 +4994,8 @@
         "tomorrow": "Amanhã",
         "calendarLabel": "Escolha um dia",
         "phoneSubtitleWebchat": "Chat do site",
-        "sms": "Por SMS"
+        "sms": "Por SMS",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "O canvas está bloqueado. Desbloqueie-o para editar esta etapa.",
       "triggerOrderReceivedTitle": "Um cliente envia um carrinho pelo catálogo",
@@ -5461,7 +5462,8 @@
       "templateUnavailable": "Este modelo não funciona no {channel}.",
       "previewSubtitleInstagram": "O que um cliente vê no Direct do Instagram. Nada é enviado.",
       "moveTo": "Mover este rascunho para",
-      "chipWebchat": "Fluxo do chat do site"
+      "chipWebchat": "Fluxo do chat do site",
+      "chipMessenger": "Fluxo do Messenger"
     },
     "triggers": {
       "frequency": {
@@ -5537,6 +5539,37 @@
         "backupRepliesHelp": "Publicada abaixo do comentário somente quando o Instagram não entrega a DM, por exemplo, quando a pessoa não aceita mensagens. Todos podem ver. A cada vez, uma é escolhida. Até {max}.",
         "badPublicReplyWhen": "Escolha quando a resposta pública é publicada.",
         "needsBackupReply": "Adicione pelo menos uma resposta reserva.",
+        "badKeywordMatch": "Escolha como as palavras do comentário devem coincidir.",
+        "commentMatchOff": "As novas formas de comparar palavras de comentários estão desligadas neste espaço de trabalho, então esta automação não iniciaria nada. Use “contém” ou “é”, sem as outras opções, para ativá-la.",
+        "secondListExact": "Um comentário que precisa ser exatamente uma palavra não pode exigir também uma palavra da segunda lista. Escolha outra forma de correspondência.",
+        "publicReplyUsernameOff": "Adicionar o @username de quem comentou está desligado neste espaço de trabalho. Remova-o das respostas públicas para ativar.",
+        "publicReplyOnlyUsername": "Escreva algum texto junto do @username de quem comentou em cada resposta pública.",
+        "publicRepliesMinimum": "Escreva pelo menos {min} respostas públicas diferentes. Um administrador definiu isso para esta conta do Instagram.",
+        "wordHelp": "Palavra inteira: preço corresponde a “preço?”, mas não a “preços”.",
+        "startsWithHelp": "Começa com: o comentário precisa começar com a palavra. preço corresponde a “preços”, mas não a “@shop preço”.",
+        "typos": "Perdoar um erro de digitação",
+        "typosHelp": "Só em palavras com 5 letras ou mais. Pode corresponder a outra palavra real, como prato e preto.",
+        "typosNotUsed": "Funciona só com “contém” e “palavra inteira”.",
+        "secondList": "Também precisa de uma destas palavras",
+        "secondListHelp": "O comentário precisa ter uma palavra de cada lista.",
+        "matchInactive": "Ainda não está ativo: as novas formas de comparar palavras estão desligadas neste espaço de trabalho, então este gatilho não inicia nada.",
+        "suggest": "Sugerir palavras-chave",
+        "suggestBusy": "Lendo comentários",
+        "suggestPickPost": "Primeiro escolha uma publicação.",
+        "suggestHelp": "Mostra palavras que várias pessoas usaram nos últimos 200 comentários desta publicação.",
+        "suggestLastPost": "Mostra palavras que várias pessoas usaram nos últimos 200 comentários da publicação que você escolheu por último.",
+        "suggestFound": "{count, plural, one {Mais usadas em # comentário. Escolha as palavras que quiser.} other {Mais usadas em # comentários. Escolha as palavras que quiser.}}",
+        "suggestEmpty": "{count, plural, =0 {Esta publicação não tem comentários para ler.} one {Nenhuma palavra foi usada por 3 ou mais pessoas no último # comentário.} other {Nenhuma palavra foi usada por 3 ou mais pessoas nos últimos # comentários.}}",
+        "suggestAdd": "Adicionar {word}",
+        "suggestAdded": "{word}, adicionada",
+        "suggestFailed": "Não foi possível ler os comentários. Tente novamente.",
+        "suggestWait": "Muitas tentativas. Aguarde um minuto e tente novamente.",
+        "suggestReconnect": "O Instagram não nos deixou ler os comentários. Conecte esta conta novamente e permita os comentários.",
+        "suggestBadPost": "Esta publicação não foi encontrada nesta conta do Instagram. Escolha outra publicação.",
+        "publicRepliesTurnsHelp": "Opcional. As respostas se revezam, então a mesma não é publicada duas vezes seguidas nesta conta. Até {max}.",
+        "addUsername": "Adicionar @username",
+        "usernameHelp": "É substituído pelo nome de usuário de quem comentou. Se não for conhecido, fica de fora.",
+        "usernameSkipped": "Esta resposta é ignorada: adicionar o @username de quem comentou está desligado neste espaço de trabalho.",
         "chooseAccountFirst": "Escolha uma conta do Instagram para selecionar as publicações dela.",
         "loadingPosts": "Carregando publicações…",
         "untitledPost": "Publicação sem legenda",
@@ -5889,6 +5922,7 @@
         "max": "Espere no máximo 365 dias.",
         "instagramWarning": "O Instagram só permite mensagens automáticas até 24 horas após a última mensagem da pessoa. Uma espera maior costuma terminar com a janela fechada, e então a mensagem não é enviada.",
         "whatsappWarning": "O WhatsApp só permite mensagens livres até 24 horas após a última mensagem da pessoa. Depois de uma espera maior, envie primeiro um modelo aprovado: qualquer outra mensagem é recusada e a automação para.",
+        "messengerWarning": "O Messenger só permite mensagens automáticas até 24 horas após a última mensagem da pessoa. Uma espera maior costuma terminar com a janela fechada, e então a mensagem não é enviada.",
         "invalid": "Defina quanto tempo esperar ou até que data."
       },
       "googleSheets": {
@@ -5954,7 +5988,8 @@
         "orders": "Pedidos e pagamentos",
         "leads": "Formulários e leads",
         "appointments": "Agendamentos",
-        "webchat": "Chat do site"
+        "webchat": "Chat do site",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "Escolha a primeira etapa",
       "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação.",
@@ -6251,7 +6286,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "Ambos os canais",
-        "webchat": "Chat do site"
+        "webchat": "Chat do site",
+        "messenger": "Messenger"
       },
       "summaryStatus": "Status",
       "summaryTriggers": "Gatilhos",
@@ -6286,7 +6322,9 @@
     "goLive": {
       "progress": "Problema {index} de {total}. Toque em Ativar de novo para ver o próximo.",
       "connectsToWhatsapp": "Leva a “{name}”, uma automação do WhatsApp. Contatos do Instagram podem não ter número de WhatsApp, então ela para aí.",
-      "connectsToWebchat": "Leva a “{name}”, uma automação do chat do site. Ela não pode ser executada para contatos do Instagram, então para aí."
+      "connectsToWebchat": "Leva a “{name}”, uma automação do chat do site. Ela não pode ser executada para contatos do Instagram, então para aí.",
+      "connectsToMessenger": "Vai para “{name}”, uma automação do Messenger. Ela só funciona para quem escreve pelo Messenger, então não começa lá.",
+      "messengerConnectsElsewhere": "Vai para “{name}”, uma automação de outro canal. Ela não pode funcionar em um chat do Messenger, então não começa lá."
     },
     "testMode": {
       "menu": "Modo de teste",
@@ -6366,6 +6404,38 @@
       "issueSavePhone": "A resposta de um visitante não pode ser salva como telefone do contato. Salve em outro campo ou não salve.",
       "issueOnSuccess": "As ações após uma resposta válida não são executadas no chat do site. Remova-as desta pergunta.",
       "issueAiGoals": "Metas de IA e tarefas que salvam respostas não funcionam no chat do site. Remova-as desta etapa."
+    },
+    "messenger": {
+      "issueTextTooLong": "As mensagens do Messenger têm limite de {max} caracteres. Encurte esta.",
+      "issueMediaType": "O Messenger pode enviar uma imagem (PNG, JPEG ou GIF), um vídeo MP4, um PDF, um arquivo do Office ou um arquivo de texto. Escolha outro arquivo.",
+      "issueList": "O Messenger mostra uma lista como respostas rápidas: no máximo {max} opções, cada uma com um título de até {chars} caracteres.",
+      "issueButtonText": "No Messenger, o texto acima dos botões, com cabeçalho e rodapé, pode ter no máximo {max} caracteres. Encurte-o.",
+      "issueBuyButton": "Botões de compra não funcionam no Messenger. Remova este botão.",
+      "issueAction": "A ação \"{action}\" não funciona no Messenger. Remova-a.",
+      "footer": "Os fluxos respondem aos chats do Messenger antes da IA, e só até 24 horas após a última mensagem da pessoa. Quando alguém da sua equipe responde, o fluxo sai de cena.",
+      "empty": "Ainda não há fluxos. Crie um para dar as boas-vindas ou responder a perguntas comuns no Messenger.",
+      "namePlaceholder": "Boas-vindas no Messenger",
+      "linkButtonsHelp": "Tocar em um link não faz o fluxo continuar.",
+      "imageLabel": "Imagem (PNG, JPEG, GIF)",
+      "videoLabel": "Vídeo (MP4)",
+      "listHint": "As opções aparecem como botões abaixo da mensagem (até {max}). Cada opção leva ao seu próprio próximo passo.",
+      "calendarHelp": "O Messenger não tem calendário: \"Outra data\" pede que a pessoa digite a data.",
+      "failurePathHint": "Se o Messenger recusar esta mensagem no envio, ou a janela de 24 horas estiver fechada, o fluxo continua pela porta Falhou em vez de parar. Ela não é usada quando não está claro se a mensagem saiu.",
+      "reasons": {
+        "channel_off": "Os fluxos do Messenger estão desativados ou não estão no seu plano",
+        "contact_opted_out": "A pessoa escreveu STOP no Messenger",
+        "refused": "O Facebook recusou a mensagem (erro {code})"
+      },
+      "notice": {
+        "title": "Avise que é um assistente automático",
+        "body": "A Meta recomenda isso em todo chat automático, e em alguns países a lei exige. Mude o texto se quiser.",
+        "policy": "Ler a política da Meta",
+        "label": "Texto para o cliente",
+        "text": "Olá! Você está conversando com nosso assistente automático. Se quiser falar com uma pessoa, é só dizer.",
+        "addFirst": "Adicionar como primeira mensagem",
+        "liveWithout": "Ativar sem ele",
+        "added": "Adicionado como primeira mensagem. Confira e pressione Ativar novamente."
+      }
     },
     "contactTimezone": {
       "label": "Usar o fuso horário do contato",
@@ -8680,7 +8750,13 @@
         "noAccounts": "Nenhuma conta do Instagram compartilhada está aguardando. Conecte novamente.",
         "connect": "Conectar esta conta",
         "connected": "Conta do Instagram conectada",
+        "multiTitle": "Conectar contas do Instagram",
+        "multiHelp": "Você compartilhou mais de uma conta do Instagram. Marque as que deseja conectar a este espaço de trabalho.",
+        "multiConnect": "{count, plural, =0 {Conectar contas} one {Conectar # conta} other {Conectar # contas}}",
+        "multiConnecting": "Conectando contas, isso pode levar um minuto",
+        "multiDone": "{connected, number} de {total, number} contas conectadas",
         "errors": {
+          "notTried": "Ainda não tentada",
           "expired": "Este login expirou. Conecte novamente.",
           "alreadyConnected": "Esta conta do Instagram já está conectada a outro espaço de trabalho.",
           "planLimit": "Seu plano não tem espaço para outra conta do Instagram.",
@@ -27435,6 +27511,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "Chat do site"
@@ -27863,7 +27940,7 @@
       "wordsAny": "Qualquer palavra",
       "wordsAnyHelp": "Todo comentário recebe a DM.",
       "replyUnder": "Responder publicamente ao comentário",
-      "replyUnderHelp": "Adicione até 3 respostas; elas se revezam para parecer menos automáticas.",
+      "replyUnderHelp": "Adicione até {max} respostas; elas se revezam para parecer menos automáticas.",
       "replyN": "Resposta {n}",
       "removeReply": "Remover resposta {n}",
       "addReply": "Adicionar outra resposta",
@@ -28453,6 +28530,9 @@
       "saveLimits": "Salvar limites",
       "limitsSaved": "Limites salvos.",
       "invalidLimit": "Digite um número inteiro de {min} a {max} ou deixe vazio para não ter limite.",
+      "wordingsTitle": "Respostas públicas",
+      "minWordings": "Mínimo de textos de resposta pública",
+      "minWordingsHelp": "Uma automação precisa de pelo menos esta quantidade de respostas públicas diferentes para ser ativada. 1 significa sem regra. Automações ativas continuam funcionando.",
       "autoHideTitle": "Ocultar comentários automaticamente",
       "autoHideLinks": "Ocultar comentários com link",
       "autoHideLinksHelp": "Endereços da web como example.com. Menções e hashtags não contam.",
@@ -29556,7 +29636,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "Chat do site"
+        "webchat": "Chat do site",
+        "messenger": "Messenger"
       },
       "hoursAlways": "Sempre ligado",
       "hoursDuring": "Das {from} às {to}",
@@ -30219,13 +30300,27 @@
         "agentOn": "Este agente responde aqui",
         "agentOnButOff": "Escolhido, mas este agente está desativado",
         "agentOff": "Este agente não responde aqui",
-        "agentOffElse": "{agent} responde aqui"
+        "agentOffElse": "{agent} responde aqui",
+        "messengerPlan": "O Messenger não está no seu plano",
+        "messengerOff": "A IA está desativada no Messenger. Ative-a acima.",
+        "messengerOffAgent": "Escolhido, mas a IA está desativada no Messenger em Configurações › Canais da IA"
       },
       "webchat": {
         "title": "Chat do site",
         "description": "A IA responde aos visitantes do seu site. Cada widget também tem sua própria chave de respostas de IA.",
         "switch": "Respostas de IA no chat do site",
         "settingsLink": "Configurações do chat do site"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "A IA responde no Messenger",
+        "description": "A IA responde nas Páginas abaixo que têm um agente.",
+        "none": "Nenhuma Página do Facebook conectada.",
+        "note": "Uma Página conectada depois fica desativada até você ativá-la aqui. No Messenger, a IA lê e envia apenas texto simples.",
+        "instruction": "No Messenger, comece sua primeira resposta de um chat com este texto: {text}",
+        "noticeAdd": "Adicionar e ativar",
+        "noticeSkip": "Ativar sem ele",
+        "noticeHint": "Adicionado às instruções de {agents}, somente para o Messenger. Você pode mudar lá depois."
       }
     },
     "master": {
@@ -31850,7 +31945,8 @@
       "word": "Contém a palavra inteira",
       "starts_with": "Começa com",
       "not_contains": "Não contém",
-      "exclude": "Excluída"
+      "exclude": "Excluída",
+      "also": "Também necessária"
     },
     "place": {
       "dm": "Mensagem",

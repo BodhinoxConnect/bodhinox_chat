@@ -10,7 +10,7 @@
 // whose Post, Comments and DM tabs sit in the sheet's top bar (the tab follows the field being edited),
 // so the phone gets the side's full height; stacked on phones. Message
 // fields count down Instagram's 1,000-byte limit. The comment setups choose which posts, which words and
-// up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link, and
+// up to 3 (5 with v3.3-a's switch) rotating public replies; the link setup can also ask for an email and a follow before the link, and
 // send a follow-up some hours later when the link was not opened.
 //
 // The form reads top to bottom as the conversation runs: each step sits on a timeline with its own icon and a
@@ -25,7 +25,9 @@ import {
   Send, Sparkles, UserPlus, Video, X, type LucideIcon,
 } from 'lucide-react';
 
-import { IgPostPicker, useInstagramAccounts } from '@/components/flows/triggers/ig-post-picker';
+import { maxReplyVariants } from '@/components/flows/nodes/ig-node-config';
+import { FollowGateOptions } from '@/components/flows/forms/follow-gate-options';
+import { IgPostPicker, useFollowGateV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled } from '@/components/flows/triggers/ig-post-picker';
 import { AndroidPhone } from '@/components/instagram/android-phone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,7 +56,6 @@ const WIZARDS: Array<{ id: Wizard; key: 'commentLinks' | 'growFollowers' | 'stor
 ];
 
 type Values = Record<string, string>;
-const MAX_REPLIES = 3;
 const MAX_MORE_LINKS = 2;
 
 /** Instagram's text limit (graph-limits.ts): 1,000 bytes. */
@@ -349,6 +350,9 @@ function WizardFields({
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
+  const followV2 = useFollowGateV2Enabled();
+  const tFollow = useTranslations('Flows.nodes.igProfile');
+  const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const accounts = useInstagramAccounts();
   const hoursLabelId = useId();
   const pickerAccount = postsAccount ?? accounts[0]?.id ?? null;
@@ -401,6 +405,15 @@ function WizardFields({
     );
   }
 
+  const followOptions = (
+    <div data-field="follow_options" className="empty:hidden">
+      <FollowGateOptions remember={choices.followRemember === true} tries={choices.followMaxTries} error={errorFor('follow_max_tries') ?? errorFor('follow_remember')}
+        onRemember={(followRemember) => onChoices({ followRemember })} onTries={(followMaxTries) => onChoices({ followMaxTries })} />
+      {followV2 === false && (choices.followRemember || choices.followMaxTries !== undefined) && (
+        <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-400">{tFollow('followOptionsOff')}</p>
+      )}
+    </div>
+  );
   const examples = keywordList(t('wordExamples'));
   const addExample = (word: string) => {
     const current = keywordList(values.keywords ?? '');
@@ -476,7 +489,7 @@ function WizardFields({
           <ChoiceRow name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
             onChoose={() => onChoices({ words: 'any' })} />
         </ChoiceList>
-        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp')} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
+        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp', { max: maxReplies })} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
           <div className="space-y-2" data-field="public_reply">
             {replies.map((reply, i) => (
               <div key={i} className="flex items-center gap-2">
@@ -490,7 +503,7 @@ function WizardFields({
                 )}
               </div>
             ))}
-            {replies.length < MAX_REPLIES && (
+            {replies.length < maxReplies && (
               <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-7" onClick={() => onChoices({ replies: [...replies, ''] })}>
                 <Plus className="size-3.5" />{t('addReply')}
               </Button>
@@ -520,6 +533,7 @@ function WizardFields({
               onChange={(askFollow) => onChoices({ askFollow })}>
               {field('follow_prompt', t('followPrompt'), { long: true })}
               {field('followed_label', t('followedButtonLabel'))}
+              {followOptions}
             </SwitchRow>
           </Section>
           <Section icon={Link2} title={t('theLink')} summary={values.link_url?.trim() || undefined}>
@@ -584,7 +598,8 @@ function WizardFields({
           <Card>
             {field('follow_prompt', t('followPrompt'), { long: true })}
             {field('followed_label', t('followedButtonLabel'))}
-            <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
+            {!(followV2 && choices.followRemember) && <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>}
+            {followOptions}
           </Card>
           <Card>
             {field('reward_title', t('rewardTitle'))}

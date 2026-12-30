@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/hooks/use-auth";
+import { accountState, type AiChannelsView } from "@/lib/ai/agent-accounts-view";
 import { parseSummary } from "./ai-assist/ai-summary-panel";
 
 // ------------------------------------------------------------
@@ -41,24 +42,31 @@ export interface AiAccountStatus {
    * (WEBCHAT_AI_ENABLED off): a web chat thread then shows what it showed before. The widget's own switch is not shown.
    */
   webchatAutoReplyOn: boolean | null;
+  /** v2.3-g: the workspace's Messenger switch; false when the server did not send it (Messenger automation off). */
+  messengerAutoReplyOn: boolean;
+  /** v2.3-g: the Facebook Pages (messenger_pages.id) an agent answers on: a Page without one has no AI, also while the switch is on. */
+  messengerPageIds: string[];
 }
 const statusCache = new Map<string, AiAccountStatus>();
-const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null };
+const OFF: AiAccountStatus = { autoReplyOn: false, instagramAutoReplyOn: false, webchatAutoReplyOn: null, messengerAutoReplyOn: false, messengerPageIds: [] };
 
 /**
  * AI auto-reply is "live" on a channel only when the assistant is configured,
- * the master switch is on, and that channel's inbox switch is on.
+ * the master switch is on, and that channel's inbox switch is on. `view` (GET
+ * /api/ai/channels) says which Facebook Pages have an agent.
  */
-export function aiAccountStatus(config: unknown): AiAccountStatus {
+export function aiAccountStatus(config: unknown, view?: AiChannelsView | null): AiAccountStatus {
   const j = (config ?? {}) as Record<string, unknown>;
   const live = j.configured === true && j.is_active === true;
   return { autoReplyOn: live && j.auto_reply_enabled === true, instagramAutoReplyOn: live && j.instagram_auto_reply_enabled === true,
+    messengerAutoReplyOn: live && j.messenger_auto_reply_enabled === true,
+    messengerPageIds: view?.accounts.filter((a) => a.channel === "messenger" && accountState(view, a).kind === "on").map((a) => a.id) ?? [],
     webchatAutoReplyOn: 'webchat_auto_reply_enabled' in j ? live && j.webchat_auto_reply_enabled === true : null };
 }
 
-/** The switch that applies to a conversation (legacy rows without a channel are WhatsApp). */
-export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined): boolean {
-  if (channel === "messenger") return false; // v2.3-f: AI never answers there.
+/** The switch that applies to a conversation (legacy rows without a channel are WhatsApp); a Messenger chat's Page also needs an agent. */
+export function autoReplyOnFor(status: AiAccountStatus, channel: string | null | undefined, messengerPageId?: string | null): boolean {
+  if (channel === "messenger") return status.messengerAutoReplyOn && !!messengerPageId && status.messengerPageIds.includes(messengerPageId);
   if (channel === "instagram") return status.instagramAutoReplyOn;
   return channel === "webchat" && status.webchatAutoReplyOn !== null ? status.webchatAutoReplyOn : status.autoReplyOn;
 }
@@ -69,7 +77,14 @@ async function fetchAiAccountStatus(accountId: string): Promise<AiAccountStatus>
   try {
     const res = await authFetch("/api/ai/config", { cache: "no-store" });
     if (!res.ok) return OFF; // don't cache a transient failure
-    const status = aiAccountStatus(await res.json());
+    const config = await res.json();
+    const status = aiAccountStatus(config);
+    if (status.messengerAutoReplyOn) {
+      // Failed: the other channels still show theirs, and the next chat asks again.
+      const pages = await authFetch("/api/ai/channels", { cache: "no-store" }).catch(() => null);
+      if (!pages?.ok) return status;
+      status.messengerPageIds = aiAccountStatus(config, ((await pages.json()) as { view: AiChannelsView }).view).messengerPageIds;
+    }
     statusCache.set(accountId, status);
     return status;
   } catch {
@@ -83,6 +98,8 @@ interface AiThreadBannerProps {
   disabled: boolean;
   /** The conversation's channel: each channel has its own auto-reply switch. */
   channel?: string | null;
+  /** `conversations.messenger_page_id`: on Messenger the AI answers per Page. */
+  messengerPageId?: string | null;
   /** `conversations.ai_handoff_summary` — note the bot left on handoff. */
   handoffSummary?: string | null;
   /** Current assignee; when a human owns the thread the bot won't run,
@@ -125,6 +142,7 @@ export function AiThreadBanner({
   conversationId,
   disabled,
   channel,
+  messengerPageId,
   handoffSummary,
   assignedAgentId,
   currentUserId,
@@ -136,7 +154,7 @@ export function AiThreadBanner({
   const t = useTranslations("Inbox.aiBanner");
   const { accountId } = useAuth();
   const [status, setStatus] = useState<AiAccountStatus | null>(null);
-  const autoReplyOn = status ? autoReplyOnFor(status, channel) : false;
+  const autoReplyOn = status ? autoReplyOnFor(status, channel, messengerPageId) : false;
   const [busy, setBusy] = useState(false);
   // Optimistic local mirror of the pause flag so the banner flips
   // instantly on click; re-seeds whenever the thread (or its server

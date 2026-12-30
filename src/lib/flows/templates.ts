@@ -1323,11 +1323,19 @@ const linkCard = (key: string, card: { title: string; subtitle?: string; button:
     next_node_key: next,
   } as SendCardNodeConfig);
 /** The follow gate: re-reads the profile when the run reaches it (needs live capture of the follow fields). */
-const followCheck = (key: string, follows: string, notYet: string) =>
+const followCheck = (key: string, follows: string, notYet: string, options: FollowGateOptions = {}) =>
   node(key, "condition", {
     subject: "ig_profile", subject_key: "follows_business", operator: "equals", value: "true",
+    ...(options.remember ? { follow_remember: true } : {}),
+    ...(options.maxTries ? { follow_max_tries: options.maxTries } : {}),
     true_next: follows, false_next: notYet,
   } as ConditionNodeConfig);
+
+/** v3.3-b: "Remember for 30 days" and "Send anyway after N tries" of the follow gate (ConditionNodeConfig). */
+export interface FollowGateOptions {
+  remember?: boolean;
+  maxTries?: number;
+}
 
 /** Copy for the comment-to-DM link graph. */
 export interface CommentLinkCopy {
@@ -1341,7 +1349,7 @@ export interface CommentLinkCopy {
   /** Ask for an email before the link; it is saved on the contact. */
   email?: { prompt: string; error: string };
   /** Ask the person to follow before the link; the profile is re-read on each "I followed" tap. */
-  follow?: { prompt: string; followedLabel: string };
+  follow?: { prompt: string; followedLabel: string } & FollowGateOptions;
   /**
    * A reminder `hours` after the link (1–23, inside the 24-hour messaging window), sent only when no
    * button on the card was opened. The card's clicks are tracked for it.
@@ -1365,7 +1373,7 @@ export function commentLinkNodes(copy: CommentLinkCopy): FlowTemplateNode[] {
       setContact("save_email", "email", v("email"), afterEmail),
     ] : []),
     ...(copy.follow ? [
-      followCheck("check_follow", "link", "ask_follow"),
+      followCheck("check_follow", "link", "ask_follow", copy.follow),
       buttons("ask_follow", copy.follow.prompt, [["followed", copy.follow.followedLabel, "check_follow"]]),
     ] : []),
     node("link", "send_card", {
@@ -1390,7 +1398,7 @@ export function commentLinkNodes(copy: CommentLinkCopy): FlowTemplateNode[] {
 }
 
 /** Copy for the follow-gate graph. */
-export interface FollowGateCopy {
+export interface FollowGateCopy extends FollowGateOptions {
   opening: string;
   optInLabel: string;
   followPrompt: string;
@@ -1409,7 +1417,7 @@ export function followGateNodes(copy: FollowGateCopy): FlowTemplateNode[] {
   return [
     startAt("opening"),
     privateReply("opening", copy.opening, copy.optInLabel, "check_follow"),
-    followCheck("check_follow", "reward", "ask_follow"),
+    followCheck("check_follow", "reward", "ask_follow", copy),
     buttons("ask_follow", copy.followPrompt, [["followed", copy.followedLabel, "check_follow"]]),
     linkCard("reward", { title: copy.rewardTitle, button: copy.rewardButton, url: copy.rewardUrl }, "end"),
     END,

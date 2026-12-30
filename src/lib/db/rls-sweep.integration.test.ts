@@ -544,6 +544,24 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       worker_inserts: true, worker_changes: false, app_lists: false, worker_lists: true }]);
   });
 
+  it("[TEN-01] covers the public reply turns (v3.3-a): forced RLS, members read, only the worker writes and it never deletes; the app role reads the minimum", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%')
+          FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AND has_table_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'DELETE,TRUNCATE') AS worker_deletes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_table_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read,
+        has_column_privilege('bodhinox_app', 'instagram_accounts', 'public_reply_min_wordings', 'SELECT') AS app_reads_minimum,
+        has_column_privilege('bodhinox_app', 'instagram_accounts', 'public_reply_min_wordings', 'UPDATE') AS app_writes_minimum
+      FROM pg_class c WHERE c.oid = 'instagram_public_reply_cursors'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_insert", "worker_update"], scoped: true, app_reads: true, app_writes: false,
+      worker_writes: true, worker_deletes: false, others_read: false, app_reads_minimum: true, app_writes_minimum: false }]);
+  });
+
   it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,

@@ -14,8 +14,8 @@ export function topQuestions(questions: UnansweredQuestion[]): UnansweredQuestio
 }
 
 export function khagaNeeds(view: AiChannelsView, questions: UnansweredQuestion[]): KhagaNeed[] {
-  // Only admins can fix an account; Instagram the plan leaves out cannot be fixed by reconnecting.
-  const accounts = view.can_edit ? view.accounts.filter((a) => a.channel !== 'instagram' || view.instagram_available) : [];
+  // Only admins can fix an account; what the plan leaves out cannot be fixed by reconnecting.
+  const accounts = view.can_edit ? view.accounts.filter((a) => (a.channel === 'instagram' ? view.instagram_available : a.channel !== 'messenger' || !!view.messenger?.available)) : [];
   return [
     ...accounts.filter((a) => a.connection === 'attention').map((account) => ({ kind: 'reconnect' as const, id: `reconnect:${account.id}`, account })),
     ...accounts.filter((a) => a.connection !== 'attention' && accountState(view, a).kind === 'no_agent')

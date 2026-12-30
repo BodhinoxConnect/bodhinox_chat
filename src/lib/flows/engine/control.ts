@@ -18,6 +18,7 @@ import { planSmartDelay } from "../nodes/smart-delay";
 import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
+import { messengerRunRefusal } from "@/lib/messenger/automation";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
 import { databaseAdmin } from "../admin-client";
@@ -475,6 +476,12 @@ export async function handleFlowTimer(payload: {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "fired";
   }
+  // v2.3-g: Messenger was switched off, left the plan, or the person sent STOP there while the run waited.
+  const refusal = scopeIncludes(flow?.channel_scope, "messenger") ? await messengerRunRefusal(run) : null;
+  if (refusal) {
+    await endRun(db, run.id, "cancelled", refusal);
+    return "fired";
+  }
   if (payload.kind === "delay") {
     if (due) {
       let claim = db
@@ -556,8 +563,8 @@ export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: Flo
   nodes?: ReadonlyMap<string, FlowNodeRow>): Promise<ActionsResult> {
   const actions = actionList(raw);
   const channel = await runChannel(run);
-  if (channel === "webchat" || channel === "messenger") {
-    // left-e: actions can write contact data, consent and WhatsApp sends: none runs for an anonymous visitor, nor on Messenger.
+  if (channel === "webchat") {
+    // left-e: actions can write contact data, consent and WhatsApp sends: none runs for an anonymous visitor.
     const skipped = actions.map((a, index) => ({ index, type: a.type, reason: "unavailable_on_channel" as const }));
     for (const s of skipped) await logEvent(db, run.id, "error", node.node_key, { reason: `action_${s.reason}`, action: s.type, index: s.index });
     return { ran: [], skipped, paused: false };
