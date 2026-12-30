@@ -18596,7 +18596,7 @@
           "quote": "Quote",
           "shop": "Shop"
         },
-        "note": "Opened means that the page was loaded in your shop at least once. An order the AI places in the chat can be there without the page being opened. “Order” is the payment link of an order that was made in the chat. Links made before this was turned on have no known source. Order status links are not counted. A link goes when its customer is erased."
+        "note": "Opened means that the page was loaded in your shop at least once. An order the AI places in the chat can be there without the page being opened. “Order” is the payment link of an order that was made in the chat. Links made before this was turned on have no known source. Order status links are not counted. A link goes when its customer is erased. A link the AI prepares for an order summary counts as made even if the customer never confirms."
       }
     },
     "counter": {

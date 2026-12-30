@@ -9,6 +9,13 @@ import { errorCode } from '@/lib/broadcasts/failed-tags';
 export const CHECKOUT_LINK_SOURCES = ['flow', 'ai', 'team', 'order', 'quote', 'shop'] as const;
 export type CheckoutLinkSource = (typeof CHECKOUT_LINK_SOURCES)[number];
 
+/** Whether a first load of this link is still to be written. Read with the page, so later loads start no second transaction. */
+export async function awaitsFirstOpenTx(tx: TenantTransaction, accountId: string, sessionId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid
+    AND opened_at IS NULL AND source IS NOT NULL AND purpose<>'status'`;
+  return rows.length > 0;
+}
+
 /**
  * Writes the first load of a checkout link's page, once. In its own transaction as the worker role, and it never throws: the page is
  * already loaded. Its version stays, so a change the buyer makes meanwhile is not refused. A held row is left for the next load.
@@ -33,7 +40,7 @@ export interface CheckoutLinkRow {
   made: number;
   /** Null without a source: opening is not measured for them. */
   opened: number | null;
-  /** Null for the pay link of an order: the order was there first. */
+  /** Never counts the pay link of an order, because the order was there first: null for that source, left out of the not known ones. */
   ordered: number | null;
   paid: number;
 }
@@ -41,7 +48,8 @@ export interface CheckoutLinkRow {
 /** Checkout links made in the period and what became of them until now. Only sources that made one; not known last. Counts only. */
 export async function checkoutLinkReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<CheckoutLinkRow[]> {
   const rows = await tx.$queryRaw<{ source: CheckoutLinkSource | null; made: number; opened: number; ordered: number; paid: number }[]>`
-    SELECT s.source, count(*)::int AS made, count(s.opened_at)::int AS opened, count(s.order_id)::int AS ordered, count(o.paid_at)::int AS paid
+    SELECT s.source, count(*)::int AS made, count(s.opened_at)::int AS opened, 
+      count(s.order_id) FILTER (WHERE s.purpose<>'order')::int AS ordered, count(o.paid_at)::int AS paid
     FROM storefront_sessions s LEFT JOIN orders o ON o.account_id=s.account_id AND o.id=s.order_id
     WHERE s.account_id=${accountId}::uuid AND s.purpose<>'status'
       AND s.created_at >= ${range.from.toISOString()}::timestamptz AND s.created_at < ${range.to.toISOString()}::timestamptz

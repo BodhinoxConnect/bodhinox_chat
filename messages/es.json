@@ -18596,7 +18596,7 @@
           "quote": "Presupuesto",
           "shop": "Tienda"
         },
-        "note": "Abierto significa que la página se cargó en tu tienda al menos una vez. Un pedido que la IA hace en el chat puede existir sin que se abra la página. «Pedido» es el enlace de pago de un pedido hecho en el chat. Los enlaces creados antes de activar esto no tienen un origen conocido. Los enlaces de estado del pedido no se cuentan. Un enlace desaparece cuando se borran los datos de su cliente."
+        "note": "Abierto significa que la página se cargó en tu tienda al menos una vez. Un pedido que la IA hace en el chat puede existir sin que se abra la página. «Pedido» es el enlace de pago de un pedido hecho en el chat. Los enlaces creados antes de activar esto no tienen un origen conocido. Los enlaces de estado del pedido no se cuentan. Un enlace desaparece cuando se borran los datos de su cliente. Un enlace que la IA prepara para el resumen de un pedido cuenta como creado aunque el cliente nunca confirme."
       }
     },
     "counter": {

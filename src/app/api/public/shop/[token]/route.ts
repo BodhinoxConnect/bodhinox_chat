@@ -9,7 +9,7 @@ import { isStorefrontTokenFormat } from '@/lib/commerce/storefront-token';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { clickDetailsEnabled } from '@/lib/broadcasts/click-places';
 import { classifyDevice, isRealClick } from '@/lib/chat-links/ref';
-import { markLinkOpened } from '@/lib/commerce/checkout-links';
+import { awaitsFirstOpenTx, markLinkOpened } from '@/lib/commerce/checkout-links';
 import { loadSession, loadStorefrontView } from '@/lib/commerce/storefront';
 import { burstAllowed, inPublicTenant, json, notFound, publicError, resolveToken, tooMany, type TokenParams } from '../_lib/public';
 
@@ -23,14 +23,17 @@ export async function GET(request: Request, { params }: TokenParams) {
     if (!isStorefrontTokenFormat(token)) return notFound();
     const ref = await resolveToken(token, request);
     if (!ref) return notFound();
+    const person = clickDetailsEnabled() && isRealClick(request, classifyDevice(request.headers.get('user-agent')));
+    let firstOpen = false;
     // A session that already placed its order keeps its order page on a locked plan; browsing needs the plan.
     const view = await inPublicTenant(ref.accountId, async (tx) => {
       if (!(await loadSession(tx, ref.accountId, ref.sessionId))?.order_id) await requireFeature(tx, ref.accountId, 'storefront');
+      if (person) firstOpen = await awaitsFirstOpenTx(tx, ref.accountId, ref.sessionId);
       return loadStorefrontView(tx, ref.accountId, ref.sessionId);
     }, { plan: false });
     if (!view) return notFound();
     // Not waited for, and it never throws: the page opens whether or not this can be stored.
-    if (clickDetailsEnabled() && isRealClick(request, classifyDevice(request.headers.get('user-agent')))) void markLinkOpened(ref.accountId, ref.sessionId);
+    if (firstOpen) void markLinkOpened(ref.accountId, ref.sessionId);
     return json(view);
   } catch (error) {
     return publicError(error, 'view');

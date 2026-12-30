@@ -18596,7 +18596,7 @@
           "quote": "Orçamento",
           "shop": "Loja"
         },
-        "note": "Aberto significa que a página foi carregada na sua loja pelo menos uma vez. Um pedido feito pela IA no chat pode existir sem que a página seja aberta. “Pedido” é o link de pagamento de um pedido feito no chat. Links criados antes de isto ser ativado não têm origem conhecida. Links de status do pedido não são contados. Um link some quando os dados do cliente são apagados."
+        "note": "Aberto significa que a página foi carregada na sua loja pelo menos uma vez. Um pedido feito pela IA no chat pode existir sem que a página seja aberta. “Pedido” é o link de pagamento de um pedido feito no chat. Links criados antes de isto ser ativado não têm origem conhecida. Links de status do pedido não são contados. Um link some quando os dados do cliente são apagados. Um link que a IA prepara para o resumo de um pedido conta como criado mesmo que o cliente nunca confirme."
       }
     },
     "counter": {

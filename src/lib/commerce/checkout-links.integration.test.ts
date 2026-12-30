@@ -83,8 +83,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('checkout links (backlog 313
     // The buyer's page is told nothing about it.
     expect(await response.text()).not.toMatch(/opened_?at|"source"/i);
     const first = await opened(made.id);
+    // A later load starts no second transaction: only the page's own.
+    const transactions = vi.spyOn(getWorkerPrisma(), '$transaction');
     expect((await load(made.token)).status).toBe(200);
     await settle();
+    expect(transactions).toHaveBeenCalledTimes(1);
     expect(await row(made.id)).toEqual({ source: 'flow', opened_at: first, version: 1 });
   });
 
@@ -157,12 +160,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('checkout links (backlog 313
     // From before the switch, opened after it: no report could show it, so nothing is kept.
     await markLinkOpened(A, old.id);
     expect(await row(old.id)).toEqual({ source: null, opened_at: null, version: 1 });
+    // An old pay link: its order was there first, so it is not one that was ordered from.
+    const earlier = await contact(A);
+    await link('order', { contactId: earlier, purpose: 'order', orderId: await order(A, earlier, true) });
     const early = await link('shop');
     await q("UPDATE storefront_sessions SET created_at=now() - interval '30 days' WHERE id=$1", [early.id]);
     expect(await report(A)).toEqual([
       { source: 'flow', made: 3, opened: 2, ordered: 2, paid: 1 },
       { source: 'order', made: 1, opened: 0, ordered: null, paid: 1 },
-      { source: null, made: 1, opened: null, ordered: 0, paid: 0 },
+      { source: null, made: 2, opened: null, ordered: 0, paid: 1 },
     ]);
   });
 
