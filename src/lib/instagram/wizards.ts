@@ -32,6 +32,7 @@ import {
   type IgPostScope,
   type IgStoryReplyTriggerConfig,
 } from '@/lib/flows/types';
+import { igPublicReplyV2Enabled } from './config';
 import { charLength, INSTAGRAM_LIMITS, validCommentReply, validHttpsUrl, validInstagramText } from './graph-limits';
 
 export const INSTAGRAM_WIZARDS = ['comment_links', 'grow_followers', 'story_leads'] as const;
@@ -159,11 +160,11 @@ function keywordList(body: Record<string, unknown>, required: boolean): string[]
   return out;
 }
 
-/** 0–3 public reply variants; blanks are dropped. */
+/** 0–3 public reply variants (0–5 with IG_PUBLIC_REPLY_V2_ENABLED); blanks are dropped. */
 function publicReplies(body: Record<string, unknown>): string[] {
   const raw = body.public_replies;
   if (raw === undefined) return [];
-  if (!Array.isArray(raw) || raw.length > IG_TRIGGER_LIMITS.publicReplies) throw new WizardInputError('public_replies', 'publicReply');
+  if (!Array.isArray(raw) || raw.length > (igPublicReplyV2Enabled() ? IG_TRIGGER_LIMITS.publicRepliesV2 : IG_TRIGGER_LIMITS.publicReplies)) throw new WizardInputError('public_replies', 'publicReply');
   const out: string[] = [];
   for (const item of raw) {
     if (typeof item !== 'string') throw new WizardInputError('public_replies', 'publicReply');

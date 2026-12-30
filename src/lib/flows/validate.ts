@@ -48,7 +48,7 @@ import { buyButtonIssues, consentStepIssues, emailConsentIssues, stage5NodeIssue
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
-import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits, type CommentPublishContext } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
@@ -144,6 +144,8 @@ export interface FlowValidationContext {
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
+  /** v3.3-a: the comment keyword and public reply switches and the accounts' fewest wordings (instagram/comment-publish.ts). Without it, the rules from before v3.3-a. */
+  comments?: CommentPublishContext;
   /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
   /** A06: FLOW_STEP_OPTIONS_ENABLED, given by the server where a flow goes live and by the builder. False refuses a random split with more than 6 paths. */
@@ -184,8 +186,8 @@ export function validateFlowForActivation(
 
   // ---- trigger ----
   issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured),
-    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
-  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
+    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments, context.comments));
+  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments, context.comments));
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {
@@ -244,7 +246,7 @@ export function validateFlowForActivation(
   // Per-node rules (Meta limits + dead-end + edge resolution).
   const runTimeoutHours = flow.fallback_policy === undefined ? undefined : resolveFallbackPolicy(flow.fallback_policy).on_timeout_hours;
   for (const n of nodes) {
-    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
+    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys, context.comments, flow));
     // Stage 5 steps and settings (stage5-validation.ts).
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
@@ -628,7 +630,7 @@ export function channelScopeIssues(
  * same checks as a primary one. A flow without extra triggers gets none.
  */
 export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean,
-  adComments?: boolean): ValidationIssue[] {
+  adComments?: boolean, comments?: CommentPublishContext): ValidationIssue[] {
   const raw = flow.extra_triggers;
   if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return [];
   const issues: ValidationIssue[] = [];
@@ -651,7 +653,7 @@ export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra
     }
     const base = `extra_triggers.${i}.config`;
     issues.push(...validateTrigger(type as FlowTriggerType, config, aiConfigured, base));
-    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments).map((issue) => ({
+    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments, comments).map((issue) => ({
       ...issue, field: issue.field?.replace(/^trigger_config/, base),
     })));
   });
