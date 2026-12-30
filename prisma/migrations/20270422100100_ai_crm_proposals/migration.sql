@@ -134,7 +134,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
     SELECT e.account_id FROM ai_reply_events e WHERE e.created_at < now() - interval '90 days'
     UNION ALL
     SELECT p.account_id FROM ai_crm_proposals p WHERE p.created_at < now() - interval '14 days'
-      AND (p.status = 'waiting' OR (p.created_at < now() - interval '90 days' AND p.status NOT IN ('queued', 'unknown')))
+      AND (p.status = 'waiting' OR (p.status = 'queued' AND p.updated_at < now() - interval '14 days') OR (p.created_at < now() - interval '90 days' AND p.status NOT IN ('queued', 'unknown')))
   ) due
   LIMIT 1000
 $$;

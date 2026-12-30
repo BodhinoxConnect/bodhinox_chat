@@ -3,7 +3,8 @@
  *
  * Who: agents and above who may see the chat (conversationVisible); the database asks for an agent again. The browser names a proposal and
  * nothing else: the record comes from the contact's own link, the field and the value from the stored row. Phone numbers inside a value or the
- * customer's words are masked for a masked member, and the words of a message hidden from the member are left out.
+ * customer's words are masked for a masked member. A proposal read from a message hidden from the member is not found: its value is what the
+ * message says.
  * A decision and its crm.sync job are one transaction. The write itself is in src/lib/integrations/crm/push-proposal.ts.
  */
 import type { AccountRole } from '@/lib/auth/roles';
@@ -30,7 +31,7 @@ export interface CrmProposalDto {
   /** What the CRM held when the proposal was made, or just before it was written. Null: empty. A choice is given by its label. */
   current: string | null;
   value: string | null;
-  /** The customer's own words. Null for an undo, a deleted message or one hidden from the member. */
+  /** The customer's own words. Null for an undo or a deleted message. */
   reason: string | null;
   message_id: string | null;
   status: ProposalStatus;
@@ -58,7 +59,7 @@ const LIST_LIMIT = 30;
 
 const rowsTx = (tx: TenantTransaction, accountId: string, by: { conversationId?: string; id?: string }) => tx.$queryRaw<Row[]>`
   SELECT a.id::text AS id, a.connection_id::text AS connection_id, a.contact_id::text AS contact_id, a.conversation_id::text AS conversation_id, c.provider,
-    c.status AS connection, a.external_id, a.field, a.field_type, a.new_value, a.old_value, CASE WHEN m.id IS NOT NULL THEN a.reason END AS reason,
+    c.status AS connection, a.external_id, a.field, a.field_type, a.new_value, a.old_value, a.reason,
     m.id::text AS message_id, a.status, a.code, a.auto, a.record_proven, a.undo_of::text AS undo_of, a.decided_by::text AS decided_by, a.created_at, a.applied_at,
     EXISTS (SELECT 1 FROM ai_crm_proposals u WHERE u.account_id=a.account_id AND u.undo_of=a.id AND u.status IN ('waiting','queued','unknown','applied')) AS undone,
     COALESCE(a.applied_at > now() - make_interval(days => ${UNDO_DAYS}::int), false) AS undoable,
@@ -70,6 +71,7 @@ const rowsTx = (tx: TenantTransaction, accountId: string, by: { conversationId?:
   LEFT JOIN messages m ON m.account_id=a.account_id AND m.id=a.message_id${messageNotHidden('m')}
   WHERE a.account_id=${accountId}::uuid AND (${by.conversationId ?? null}::uuid IS NULL OR a.conversation_id=${by.conversationId ?? null}::uuid)
     AND (${by.id ?? null}::uuid IS NULL OR a.id=${by.id ?? null}::uuid) AND ${conversationVisible('v')}
+    AND (a.message_id IS NULL OR m.id IS NOT NULL)
     AND (a.status IN ('waiting','queued','unknown') OR a.created_at > now() - make_interval(days => ${UNDO_DAYS}::int) OR a.applied_at > now() - make_interval(days => ${UNDO_DAYS}::int))
   ORDER BY (a.status IN ('waiting','queued','unknown')) DESC, a.created_at DESC, a.id LIMIT ${LIST_LIMIT}`;
 

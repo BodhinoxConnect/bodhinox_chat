@@ -56,7 +56,8 @@ async function answer(url: string, init: { body?: string; method?: string }): Pr
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const ctx = <T extends Record<string, string>>(params: T) => ({ params: Promise.resolve(params) });
 const LISTED = [{ name: 'team', label: 'Team', type: 'text', objects: ['contact'], when: 'names their team', auto: false }, { name: 'people', label: 'People', type: 'number', objects: ['contact'], when: '', auto: false }];
-const AUTO = [{ ...LISTED[0], auto: true }];
+/** Only a choice or a day may be written without asking. */
+const AUTO = [{ ...LISTED[0], type: 'choice', options: ['Sales', 'Old', 'New'].map((value) => ({ value, label: value })), auto: true }];
 
 describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real database)', { timeout: 120_000 }, () => {
   let pair: TenantPair;
@@ -130,7 +131,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       await connect(pair.a, []);
       const res = await FIELDS(await signedRequest(pair.a.users.admin, 'GET', '/api/integrations/crm/hubspot/fields?for=ai'), ctx({ provider: 'hubspot' }));
       const { fields } = await res.json() as { fields: { name: string; auto_allowed: boolean; auto_refused: string | null }[] };
-      expect(Object.fromEntries(fields.map((f) => [f.name, f.auto_refused]))).toEqual({ team: null, people: 'number', deal_status: 'stage', nick: null, plan: null, country: null, renews: null });
+      expect(Object.fromEntries(fields.map((f) => [f.name, f.auto_refused]))).toEqual({ team: 'text', people: 'number', deal_status: 'stage', nick: 'text', plan: null, country: null, renews: null });
       expect(fields.every((f) => f.auto_allowed === !f.auto_refused)).toBe(true);
       // Its options alone pass the 8,000 bytes of the column.
       expect(await patch('owner', { ai_write_fields: [{ name: 'country' }] })).toMatchObject([400, { code: 'ai_list_too_long' }]);
@@ -139,12 +140,12 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
     it('takes names from an admin and everything else from the CRM; only the owner lets a field be written without asking', async () => {
       await connect(pair.a, []);
       expect(await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it' }] })).toMatchObject([200, { settings: { ai_write_fields: [{ name: 'team', label: 'Team', type: 'text', objects: ['contact'], when: 'names it', auto: false }] } }]);
-      expect(await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it', auto: true }] })).toMatchObject([403, { code: 'forbidden' }]);
-      expect((await patch('owner', { ai_write_fields: [{ name: 'team', when: 'names it', auto: true }] }))[0]).toBe(200);
+      expect(await patch('admin', { ai_write_fields: [{ name: 'plan', when: 'names it', auto: true }] })).toMatchObject([403, { code: 'forbidden' }]);
+      expect((await patch('owner', { ai_write_fields: [{ name: 'plan', when: 'names it', auto: true }] }))[0]).toBe(200);
       // An admin may keep it as it is, not widen it.
-      expect((await patch('admin', { ai_write_fields: [{ name: 'team', when: 'names it', auto: true }, { name: 'nick' }] }))[0]).toBe(200);
-      expect((await patch('admin', { ai_write_fields: [{ name: 'team', when: 'always', auto: true }] }))[0]).toBe(403);
-      for (const name of ['people', 'deal_status']) expect((await patch('owner', { ai_write_fields: [{ name, auto: true }] }))[0]).toBe(400);
+      expect((await patch('admin', { ai_write_fields: [{ name: 'plan', when: 'names it', auto: true }, { name: 'nick' }] }))[0]).toBe(200);
+      expect((await patch('admin', { ai_write_fields: [{ name: 'plan', when: 'always', auto: true }] }))[0]).toBe(403);
+      for (const name of ['people', 'deal_status', 'team']) expect((await patch('owner', { ai_write_fields: [{ name, auto: true }] }))[0]).toBe(400);
       for (const name of ['mobilephone', 'city', 'no_such_field']) expect((await patch('owner', { ai_write_fields: [{ name }] }))[0]).toBe(400);
       expect((await patch('agent', { ai_write_fields: [] }))[0]).toBe(403);
     });
@@ -299,6 +300,32 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       expect(hub.writes).toHaveLength(1);
       expect((await rows(chat))[0]).toMatchObject({ status: 'applied', old_value: null, new_value: '40' });
     });
+    it('an unclear write that did arrive can still be put back after an admin tried it again', async () => {
+      const chat = await open(); hub.fields = { people: '12' };
+      const id = await waiting(chat);
+      await decide(chat, id, 'accept');
+      hub.onWrite = () => { hub.fields.people = '40'; return { ok: false, error: 'timeout' }; };
+      await expect(push(pair.a)).rejects.toBeInstanceOf(UncertainDispatchError);
+      const [intent] = await q<{ id: string }>("SELECT id::text AS id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2", [pair.a.accountId, `%:${id}:ai_update`]);
+      expect(await resolveNeedsReview({ accountId: pair.a.accountId, userId: pair.a.users.owner.userId, role: 'owner' }, intent.id, 'send_again')).toMatchObject({ requeued: true });
+      await push(pair.a);
+      expect(hub.writes).toHaveLength(1);
+      expect(await listed(chat)).toMatchObject([{ status: 'applied', current: '12', value: '40', undo: 'available' }]);
+    });
+    it('a value an admin has to try again is written once more only when the CRM does not have it', async () => {
+      const chat = await open(); const id = await waiting(chat);
+      await decide(chat, id, 'accept');
+      hub.onWrite = () => ({ ok: false, error: 'timeout' });
+      await expect(push(pair.a)).rejects.toBeInstanceOf(UncertainDispatchError);
+      hub.onWrite = null;
+      const [intent] = await q<{ id: string }>("SELECT id::text AS id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2", [pair.a.accountId, `%:${id}:ai_update`]);
+      await resolveNeedsReview({ accountId: pair.a.accountId, userId: pair.a.users.owner.userId, role: 'owner' }, intent.id, 'send_again');
+      await push(pair.a);
+      expect(hub.fields.people).toBe('40');
+      expect((await rows(chat))[0]).toMatchObject({ status: 'applied', old_value: null });
+      expect(await push(pair.a)).toBeUndefined();
+      expect(hub.writes).toHaveLength(2);
+    });
     it('a definite no is told and not repeated', async () => {
       const chat = await open(); const id = await waiting(chat);
       await decide(chat, id, 'accept');
@@ -350,6 +377,22 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       expect((await callRoute(DECIDE, bare, { id })).status).toBe(403);
       await q("UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND role='agent'", [pair.a.accountId]);
       expect((await listed(chat))[0].reason).not.toContain('919812345678');
+      await q("UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1", [pair.a.accountId]);
+      // Read from a message an admin hid: the value says what the message says.
+      vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
+      await q('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE id=$1', [chat.message, pair.a.users.admin.userId]);
+      expect(await listed(chat)).toEqual([]);
+      expect((await decide(chat, id, 'accept'))[0]).toBe(404);
+      expect((await (await list(chat, 'admin')).json()).proposals).toHaveLength(1);
+      await q('UPDATE messages SET hidden_at=NULL, hidden_by=NULL WHERE id=$1', [chat.message]);
+      // A workspace where agents see their own chats only.
+      await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned'", [pair.a.accountId]);
+      try {
+        await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [chat.conversation, pair.a.users.owner.userId]);
+        expect([(await list(chat)).status, (await decide(chat, id, 'accept'))[0]]).toEqual([404, 404]);
+        await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [chat.conversation, pair.a.users.agent.userId]);
+        expect(await listed(chat)).toHaveLength(1);
+      } finally { await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [pair.a.accountId]); }
       vi.stubEnv('AI_CRM_WRITE_ENABLED', '');
       expect([(await list(chat)).status, (await decide(chat, id, 'accept'))[0]]).toEqual([404, 404]);
     });
@@ -378,6 +421,32 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       await push(pair.a);
       expect(hub.writes).toEqual([]);
       expect((await rows(chat))[0]).toMatchObject({ status: 'waiting', auto: false, code: 'not_proven' });
+    });
+    it('never a text field, also when the saved list still says so', async () => {
+      const chat = await open([{ ...LISTED[0], auto: true }]);
+      hub.phones = [{ id: '901', phone: chat.phone }];
+      model(team); await make(chat);
+      expect(await rows(chat)).toMatchObject([{ status: 'waiting', auto: false, record_proven: true }]);
+      expect(await pushJobs(pair.a)).toEqual([]);
+    });
+    it('is dropped when the customer deletes the message before the write', async () => {
+      const chat = await open(AUTO);
+      hub.phones = [{ id: '901', phone: chat.phone }];
+      model(team); await make(chat);
+      await q('UPDATE ai_crm_proposals SET message_id=NULL WHERE conversation_id=$1', [chat.conversation]);
+      await push(pair.a);
+      expect(hub.writes).toEqual([]);
+      expect(await rows(chat)).toMatchObject([{ status: 'dismissed', new_value: null, old_value: null }]);
+    });
+    it('does not write a value again from an older message after somebody corrected it in the CRM', async () => {
+      const chat = await open(AUTO);
+      hub.phones = [{ id: '901', phone: chat.phone }];
+      await say(chat, 'Sales, as I said');
+      model(team); await make(chat); await push(pair.a);
+      hub.fields.team = 'New';
+      model({ ...team, message: 'm2' }); await make(chat); await push(pair.a);
+      expect(hub.writes).toEqual([{ team: 'Sales' }]);
+      expect(await rows(chat)).toHaveLength(1);
     });
     it('never for a username contact, another channel, or a record that has the number from us', async () => {
       const chat = await open(AUTO);
@@ -465,6 +534,15 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI proposes CRM values (real databa
       expect(await q("SELECT 1 FROM jobs WHERE type='ai.retention_sweep' AND tenant_id=$1", [pair.a.accountId])).toHaveLength(1);
       expect(await runAiRetentionSweep(pair.a.accountId)).toMatchObject({ crmProposalsExpired: 1, crmProposalsDeleted: 0 });
       expect(await rows(chat)).toMatchObject([{ status: 'expired', new_value: null, reason: null }]);
+      // Its job was lost and nobody accepted it again: it ends too. One queued today stays.
+      await q("UPDATE ai_crm_proposals SET status='queued', new_value='40', updated_at=now() WHERE id=$1", [id]);
+      expect(await runAiRetentionSweep(pair.a.accountId)).toMatchObject({ crmProposalsExpired: 0 });
+      await q("UPDATE ai_crm_proposals SET updated_at=now() - interval '15 days' WHERE id=$1", [id]);
+      await q("DELETE FROM jobs WHERE type='ai.retention_sweep' AND tenant_id=$1", [pair.a.accountId]);
+      await scheduleAiRetention(Date.now(), true);
+      expect(await q("SELECT 1 FROM jobs WHERE type='ai.retention_sweep' AND tenant_id=$1", [pair.a.accountId])).toHaveLength(1);
+      expect(await runAiRetentionSweep(pair.a.accountId)).toMatchObject({ crmProposalsExpired: 1 });
+      expect(await rows(chat)).toMatchObject([{ status: 'expired', new_value: null }]);
       await q("UPDATE ai_crm_proposals SET created_at=now() - interval '91 days', status='unknown', new_value='40' WHERE id=$1", [id]);
       expect(await runAiRetentionSweep(pair.a.accountId)).toMatchObject({ crmProposalsDeleted: 0 });
       await q("UPDATE ai_crm_proposals SET status='failed' WHERE id=$1", [id]);

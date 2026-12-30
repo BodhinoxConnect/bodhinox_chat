@@ -165,7 +165,7 @@ test('with the switch off the chat says nothing about it', async ({ page }) => {
 async function settings(page: Page, user: SeededUser, saved: { name: string; label: string; when: string; auto: boolean }[] | undefined) {
   await login(page, user);
   const field = (name: string, label: string, type = 'text', refused: string | null = null) => ({ name, label, type, objects: ['contact'], auto_allowed: !refused, auto_refused: refused });
-  const offered = [field('notes', 'Favourite drink'), field('size', 'Team size', 'number', 'number'), field('step', 'Next step', 'choice', 'stage')];
+  const offered = [field('notes', 'Favourite drink', 'choice'), field('hint', 'Delivery hint', 'text', 'text'), field('size', 'Team size', 'number', 'number'), field('step', 'Next step', 'choice', 'stage')];
   const state = { saved, saves: [] as unknown[] };
   await page.route(/\/api\/integrations\/crm(\/hubspot(\/fields)?)?(\?.*)?$/, async (route) => {
     const url = route.request().url();
@@ -178,7 +178,7 @@ async function settings(page: Page, user: SeededUser, saved: { name: string; lab
     }
     return route.fulfill({ json: { providers: [{ provider: 'hubspot', available: true, connection: { status: 'active', connected_at: '2027-04-01T00:00:00Z', settings: {
       external_label: '4242', push_new_contacts: true, field_map: [], display_fields: [], chat_link_field: null, chat_link_ready: true, last_error_code: null, last_synced_at: null,
-      ...(state.saved ? { ai_write_fields: state.saved.map((entry) => ({ ...entry, type: 'text', objects: ['contact'] })) } : {}) } } }] } });
+      ...(state.saved ? { ai_write_fields: state.saved.map((entry) => ({ ...entry, type: 'choice', objects: ['contact'] })) } : {}) } } }] } });
   });
   await page.goto('/settings?tab=integrations&app=crm');
   return { state, open: page.getByRole('button', { name: new RegExp(a.title) }), sheet: page.getByRole('dialog', { name: a.title }) };
@@ -195,6 +195,10 @@ test('the owner chooses the fields, on a phone', async ({ page }) => {
   await drink.getByRole('checkbox', { name: `Favourite drink: ${a.auto}` }).click();
   await expect(size.getByRole('checkbox')).toBeDisabled();
   await expect(size).toContainText(a.refused.number);
+  const hint = sheet.getByRole('checkbox', { name: 'Delivery hint', exact: true });
+  await hint.click();
+  await expect(sheet.getByRole('group', { name: 'Delivery hint' })).toContainText(a.refused.text);
+  await hint.click();
   await expect(sheet.getByText('2 of 10 fields')).toBeVisible();
   await settled(page);
   await noSideways(page);

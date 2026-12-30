@@ -34243,6 +34243,7 @@
       "ownerOnly": "Solo el propietario puede cambiar esto.",
       "refused": {
         "number": "No es posible para un número.",
+        "text": "No es posible para un texto. Solo para una opción o una fecha.",
         "stage": "No es posible para una etapa o un estado.",
         "money": "No es posible para dinero."
       },

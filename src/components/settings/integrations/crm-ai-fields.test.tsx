@@ -9,7 +9,7 @@ const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
 const t = messages.Crm.aiFields;
 const field = (name: string, over: Partial<CrmAiChoice> = {}): CrmAiChoice =>
   ({ name, label: `Field ${name}`, type: 'text', objects: ['contact'], auto_allowed: true, auto_refused: null, ...over });
-const FIELDS = [field('a'), field('n', { type: 'number', auto_allowed: false, auto_refused: 'number' }), field('s', { type: 'choice', auto_allowed: false, auto_refused: 'stage' }),
+const FIELDS = [field('a', { type: 'choice' }), field('t', { auto_allowed: false, auto_refused: 'text' }), field('n', { type: 'number', auto_allowed: false, auto_refused: 'number' }), field('s', { type: 'choice', auto_allowed: false, auto_refused: 'stage' }),
   field('m', { auto_allowed: false, auto_refused: 'money' })];
 const entry = (name: string, auto = false): CrmAiEntry => ({ name, when: 'says so', auto });
 const list = (over: Partial<React.ComponentProps<typeof AiFieldsList>> = {}) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages}>
@@ -27,10 +27,10 @@ describe('fields the AI may propose (v3.4-e)', () => {
   });
 
   it('the owner may tick "Apply without asking" where the server allows it; else the reason is there', () => {
-    const html = list({ entries: [entry('a'), entry('n'), entry('s'), entry('m')] });
+    const html = list({ entries: [entry('a'), entry('t'), entry('n'), entry('s'), entry('m')] });
     expect(auto(html, 'a')).toContain('aria-checked="false"');
     expect(auto(html, 'a')).not.toContain('data-disabled');
-    for (const [name, why] of [['n', t.refused.number], ['s', t.refused.stage], ['m', t.refused.money]] as const) {
+    for (const [name, why] of [['t', t.refused.text], ['n', t.refused.number], ['s', t.refused.stage], ['m', t.refused.money]] as const) {
       expect(auto(html, name)).toContain('data-disabled');
       expect(auto(html, name)).toContain(`aria-describedby="crm-ai-${name}-why"`);
       expect(html).toContain(why);

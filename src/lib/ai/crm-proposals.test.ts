@@ -45,11 +45,17 @@ describe('which fields', () => {
     expect(aiAutoRefusal('salesforce', text('Status'))).toBe('stage');
     // What the CRM itself says is money, under any name.
     expect(aiAutoRefusal('zoho', { ...text('umsatz'), staffOnly: 'money' })).toBe('money');
-    expect(aiAutoRefusal('hubspot', text('favourite_colour'))).toBeNull();
+    // Text takes anything, and "Rabatt" or "Etapa" would pass a list of English words.
+    for (const field of [text('favourite_colour'), text('rabatt', 'Rabatt')]) expect(aiAutoRefusal('hubspot', field)).toBe('text');
+    const choice = (...options: string[]) => ({ ...text('x', 'Rabattstufe'), type: 'choice' as const, options: options.map((value) => ({ value, label: value })) });
+    for (const option of ['10 %', '€ 500', '₹500']) expect(aiAutoRefusal('hubspot', choice('0', option))).toBe('money');
+    expect(aiAutoRefusal('hubspot', choice('Blau', 'Rot'))).toBeNull();
+    expect(aiAutoRefusal('hubspot', { ...text('renews'), type: 'date' })).toBeNull();
   });
   it('checks the saved list again: off the list, mapped by now, or not to be written without asking', () => {
-    const row = { ai_write_fields: [{ ...FIELDS[0], auto: true }, { ...FIELDS[1], auto: true }], field_map: [], chat_link_field: null, external_object: 'contact' };
-    expect(currentAiField('hubspot', {}, 'team', row)).toMatchObject({ auto: true });
+    const row = { ai_write_fields: [{ ...FIELDS[0], auto: true }, { ...FIELDS[1], auto: true }, { ...FIELDS[3], auto: true }], field_map: [], chat_link_field: null, external_object: 'contact' };
+    expect(currentAiField('hubspot', {}, 'renews', row)).toMatchObject({ auto: true });
+    expect(currentAiField('hubspot', {}, 'team', row)).toMatchObject({ auto: false });
     expect(currentAiField('hubspot', {}, 'people', row)).toMatchObject({ auto: false });
     expect(currentAiField('hubspot', {}, 'plan', row)).toBeNull();
     expect(currentAiField('hubspot', {}, 'team', { ...row, field_map: [{ target: 'team' }] })).toBeNull();
@@ -57,7 +63,7 @@ describe('which fields', () => {
     expect(currentAiField('hubspot', { city: 'team' }, 'team', row)).toBeNull();
     for (const external_object of ['lead', null]) expect(currentAiField('salesforce', {}, 'team', { ...row, external_object })).toBeNull();
     // Marked as a stage by the CRM since: still proposed, never without asking.
-    expect(currentAiField('hubspot', {}, 'team', { ...row, ai_write_fields: [{ ...FIELDS[0], auto: true, staffOnly: 'stage' }] })).toMatchObject({ auto: false });
+    expect(currentAiField('hubspot', {}, 'team', { ...row, ai_write_fields: [{ ...FIELDS[3], name: 'team', auto: true, staffOnly: 'stage' }] })).toMatchObject({ auto: false });
   });
   it('takes only names, when and auto from the browser', () => {
     expect(parseAiWriteInput([{ name: 'team' }])).toEqual([{ name: 'team', when: '', auto: false }]);
@@ -77,13 +83,13 @@ describe('values', () => {
     const fit = (type: 'text' | 'number' | 'date', value: unknown) => fitValue({ type }, value);
     expect(['40', 40, '-1.5', '1e9', 'NaN', '40 people', 'Infinity', ''].map((v) => fit('number', v))).toEqual(['40', '40', '-1.5', null, null, null, null, null]);
     expect(['2027-02-28', '2027-02-30', '28.02.2027', '2027-2-1'].map((v) => fit('date', v))).toEqual(['2027-02-28', null, null, null]);
-    expect(['Sales', 'two\nlines', 'x'.repeat(501), {}].map((v) => fit('text', v))).toEqual(['Sales', null, null, null]);
+    expect(['Sales', 'two\nlines', 'x'.repeat(256), {}].map((v) => fit('text', v))).toEqual(['Sales', null, null, null]);
     expect(['p_a', 'Pro', 'pro', 'Gold'].map((v) => fitValue(FIELDS[2], v))).toEqual(['p_a', 'p_b', null, null]);
   });
   it('that we could not put back are not touched', () => {
     expect(restorableValue('text', ' ')).toBeNull();
     expect(restorableValue('text', 'a\nb')).toBeUndefined();
-    expect(restorableValue('text', 'x'.repeat(501))).toBeUndefined();
+    expect(restorableValue('text', 'x'.repeat(256))).toBeUndefined();
     expect(restorableValue('date', '1798761600000')).toBe('2027-01-01');
     expect(sameCrmValue('number', '40', '40.0')).toBe(true);
     expect(sameCrmValue('text', null, 'a')).toBe(false);
