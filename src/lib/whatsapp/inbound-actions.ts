@@ -456,20 +456,33 @@ async function processMessengerActions(db:Db,input:MessageInput,stage:Stage): Pr
   if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
     const refusal=await messengerAutomationRefusal(input.accountId,input.contactId);
     if(refusal==="channel_off") await endMessengerRuns(db,input);
+    let aiDeferred=false;
     if(!keyword&&!refusal) {
       // Read before the stage claims its checkpoint: a failed read is then retried with nothing decided.
       const message=await flowMessage(db,input,input.contentText??"");
-      await stage("flow",()=>dispatchInboundToFlows({
+      const flow=await stage("flow",()=>dispatchInboundToFlows({
         accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
         message,isFirstInboundMessage:input.isFirstInboundMessage,isNewContact:input.wasContactCreated===true,
-      }));
-      // v2.3-g piece D: the AI's place (stage "ai_reply"), as in processWebchatActions, only when its result is stored and not consumed, or its
-      // outcome is 'ai_fallback' (a stage without a stored decision counts as taken). Until then such a message waits for a person.
+      })) as Awaited<ReturnType<typeof dispatchInboundToFlows>>|null|undefined;
+      // The AI only when no flow took the message, or a menu handed it over ('ai_fallback'). A stage without a stored decision counts as
+      // taken: never a second responder on a replay. Typed words only: a tap belongs to a flow. The AI waits for the rest of a burst; its
+      // own job then answers once, and sends the away message when it did not.
+      const aiFallback=flow?.outcome==="ai_fallback";
+      if((aiFallback||flow?.consumed===false)&&!input.interactiveReplyId) {
+        const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+          configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
+        if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
+          ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
+        })))==="deferred";
+        else if(UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
+      }
     }
-    await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
-      messageId:input.messageId,text:input.contentText??""});
+    const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+      messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
-    // v2.3-g piece D: the away message's place (stage "away_message"), as in processInstagramActions; never when `keyword` or `refusal`.
+    // Out of hours and nobody automatic answered: the away message, once per closed period. After the alert, which an unclear send must not hold back.
+    if(!keyword&&!refusal&&!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     ...about,messenger_message_id:input.metaMessageId,content_type:input.contentType,content_text:input.contentText,

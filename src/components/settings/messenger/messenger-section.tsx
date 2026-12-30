@@ -26,6 +26,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { MessengerPageView } from '@/lib/messenger/connection';
 import { cn } from '@/lib/utils';
+import { ChannelFlowsCard } from '../flows-card';
 import { SettingsPanelHead } from '../settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { answerErrorKey, errorKey, type MessengerErrorKey } from './messenger-errors';
@@ -162,6 +163,7 @@ export function MessengerSection() {
               onCheck={() => void change(page, 'health')} onDisconnect={() => void change(page, 'disconnect')} />
           ))}
         </SettingsGroup>
+        {channels?.messenger?.automation && <ChannelFlowsCard channel="messenger" canCreate={available} />}
       </div>
     </section>
   );

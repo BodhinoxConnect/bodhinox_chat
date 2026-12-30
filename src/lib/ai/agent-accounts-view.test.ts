@@ -66,3 +66,19 @@ describe('where the AI answers', () => {
     expect(agentCounts(v, 'Assistant')).toEqual({ whatsapp: { on: 1, total: 1 }, instagram: null })
   })
 })
+
+describe('Messenger (v2.3-g): off until a Page has an agent of its own', () => {
+  const page = account('p1', { channel: 'messenger' })
+  const v = (over: Partial<AiChannelsView> = {}) => view({ accounts: [page], messenger: { available: true, on: true }, agents: [agent('Assistant', { is_default: true, channels: ['whatsapp', 'messenger'] })], ...over })
+  const chosen = [{ agent_id: 'Assistant', account_id: 'p1', enabled: true }]
+  it('no row covers nothing; a chosen agent answers', () => {
+    expect(coveringAgents(v(), page)).toEqual([])
+    expect(accountState(v({ bindings: chosen }), page)).toMatchObject({ kind: 'on', others: 0 })
+    expect(agentCounts(v({ bindings: chosen }), 'Assistant')).toMatchObject({ messenger: { on: 1, total: 1 } })
+  })
+  it('says when the plan or the workspace switch stops it', () => {
+    expect(accountState(v({ bindings: chosen, messenger: { available: false, on: false } }), page)).toEqual({ kind: 'messenger_plan' })
+    expect(accountState(v({ bindings: chosen, messenger: { available: true, on: false } }), page)).toEqual({ kind: 'messenger_off' })
+    expect(accountStateText({ kind: 'messenger_off' })).toEqual({ key: 'messengerOff' })
+  })
+})

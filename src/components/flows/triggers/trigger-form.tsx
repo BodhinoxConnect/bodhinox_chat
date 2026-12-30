@@ -136,7 +136,7 @@ function NewWebchatFields({ config, onChange }: { config: Config; onChange: (con
   );
 }
 
-function TriggerFields({ type, config, onChange, instagramOnly, webchat = false, shareToStoryOn }: {
+function TriggerFields({ type, config, onChange, instagramOnly, webchat = false, messenger = false, shareToStoryOn }: {
   type: FlowTriggerType;
   config: Config;
   onChange: (config: Config) => void;
@@ -144,12 +144,14 @@ function TriggerFields({ type, config, onChange, instagramOnly, webchat = false,
   instagramOnly: boolean;
   /** left-e: a website chat flow: no matching by meaning, and "New website chat" has its own option. */
   webchat?: boolean;
+  /** v2.3-g: a Messenger flow. */
+  messenger?: boolean;
   shareToStoryOn: boolean;
 }) {
   const t = useTranslations("Flows.builder");
   switch (type) {
     case "keyword":
-      return <KeywordTriggerFields config={config} t={t} onChange={onChange} webchat={webchat} />;
+      return <KeywordTriggerFields config={config} t={t} onChange={onChange} webchat={webchat} messenger={messenger} />;
     case "template_reply":
       return <TemplateReplyTriggerFields config={config} t={t} onChange={onChange} />;
     case "order_received":

@@ -134,6 +134,16 @@ describe('the thread of a Messenger chat', () => {
     expect(whatsapp).not.toContain('data-composer-read-only');
   });
 
+  it('can be paused and resumed once flows and the AI may answer there (v2.3-g)', () => {
+    const paused = chat(1, { bot_paused: true } as Partial<Conversation>);
+    h.channels = on;
+    expect(thread(paused)).not.toContain('data-automation-banner');
+    h.channels = { ...on, messenger: { ...on.messenger, automation: true } };
+    const html = thread(paused);
+    for (const text of ['data-automation-banner', en.Inbox.messageThread.tileResume]) expect(html, text).toContain(text);
+    expect(html).not.toContain('WhatsApp');
+  });
+
   it('can be answered while the workspace state carries Messenger: text, photo, video, audio, document and quick replies only', () => {
     h.channels = { ...on, composerTools: true };
     const html = thread(chat());

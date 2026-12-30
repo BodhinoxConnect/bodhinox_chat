@@ -135,17 +135,29 @@ export function drainWhatsAppReceipts(receiptIds: string[]) {
  * off and have no worker. Meta is never called (e2e/drain-instagram-ai.ts).
  */
 export function drainInstagramDm(input: { accountId: string; accountIgId: string; customerIgsid: string; text: string }) {
-  const root = process.cwd();
-  const env = {
-    ...process.env,
+  drainMessage([input.accountId, input.accountIgId, input.customerIgsid, input.text], {
     INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'e2e-only-instagram-secret',
     INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'e2e-only-verify',
+  });
+}
+
+/** The same for one Messenger message to the Page `pageId` (v2.3-g). */
+export function drainMessengerMessage(input: { accountId: string; pageId: string; psid: string; text: string }) {
+  drainMessage([input.accountId, input.pageId, input.psid, input.text, 'messenger'], {
+    MESSENGER_ENABLED: 'true', MESSENGER_AUTOMATION_ENABLED: 'true', META_APP_ID: '100000000000002',
+  });
+}
+
+function drainMessage(args: string[], channelEnv: Record<string, string>) {
+  const root = process.cwd();
+  const env = {
+    ...process.env, ...channelEnv,
     // instagramConfig() needs an app address for its redirect; this run's dev server.
     APP_URL: process.env.APP_URL || `http://localhost:${process.env.E2E_PORT || '3100'}`,
     // The model is the dev server's local OpenAI-compatible stub (scripts/e2e-server.cjs).
     AI_PROVIDER_ALLOWED_PRIVATE_HOSTS: '127.0.0.1',
   };
   const result = spawnSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'e2e/drain-instagram-ai.ts'),
-    input.accountId, input.accountIgId, input.customerIgsid, input.text], { cwd: root, env, encoding: 'utf8', timeout: 90_000 });
-  if (result.status !== 0) throw new Error(`Instagram drain failed: ${(result.stderr || result.stdout || '').slice(-2000)}`);
+    ...args], { cwd: root, env, encoding: 'utf8', timeout: 90_000 });
+  if (result.status !== 0) throw new Error(`Message drain failed: ${(result.stderr || result.stdout || '').slice(-2000)}`);
 }

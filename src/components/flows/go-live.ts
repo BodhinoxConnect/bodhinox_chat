@@ -6,7 +6,8 @@
  * - connectChannelIssues: an Instagram flow whose "Start another automation"
  *   step goes to a WhatsApp-only (or website chat) automation. The engine stops such a run
  *   (unavailable_on_channel): the contact came from Instagram and may have no
- *   WhatsApp number. A warning, so it never blocks publishing.
+ *   WhatsApp number. A warning, so it never blocks publishing. The same for a step or action
+ *   between a Messenger flow and any other channel's (v2.3-g).
  * - nextIssueToReveal: "Set live" on a flow with errors jumps to one error at
  *   a time, cycling through them on each press.
  */
@@ -23,22 +24,30 @@ export interface ConnectTarget {
   channel_scope?: FlowChannelScope | null;
 }
 
-/** Warnings for Start-another-automation steps of an Instagram flow that go to a WhatsApp-only or website chat flow. */
+/** Warnings for Start-another-automation steps of an Instagram flow that go to a WhatsApp-only or website chat flow, and for steps and actions into or out of Messenger. */
 export function connectChannelIssues(
   nodes: readonly BuilderNode[],
   scope: FlowChannelScope | null | undefined,
   targets: readonly ConnectTarget[],
   message: (target: string, scope: FlowChannelScope) => string,
 ): ValidationIssue[] {
-  if (scope !== "instagram") return [];
   const byId = new Map(targets.map((f) => [f.id, f]));
   const issues: ValidationIssue[] = [];
-  for (const node of nodes) {
-    if (node.node_type !== "connect_flow") continue;
-    const target = typeof node.config.flow_id === "string" ? byId.get(node.config.flow_id) : undefined;
+  const check = (node: BuilderNode, field: string, flowId: unknown, action = false) => {
+    const target = typeof flowId === "string" ? byId.get(flowId) : undefined;
     // Unknown channel (not loaded yet, or an old row): say nothing rather than guess.
-    if (!target?.channel_scope || scopeIncludes(target.channel_scope, "instagram")) continue;
-    issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field: "flow_id", message: message(target.name, target.channel_scope) });
+    if (!target?.channel_scope) return;
+    const acrossMessenger = (scope === "messenger") !== (target.channel_scope === "messenger");
+    const offInstagram = !action && scope === "instagram" && !scopeIncludes(target.channel_scope, "instagram");
+    if (acrossMessenger || offInstagram)
+      issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field, message: message(target.name, target.channel_scope) });
+  };
+  for (const node of nodes) {
+    if (node.node_type === "connect_flow") check(node, "flow_id", node.config.flow_id);
+    for (const field of ["actions", "on_success_actions"]) {
+      const actions = node.config[field];
+      if (Array.isArray(actions)) actions.forEach((a: { type?: unknown; flow_id?: unknown } | null, i) => { if (a?.type === "start_flow") check(node, `${field}.${i}`, a.flow_id, true); });
+    }
   }
   return issues;
 }

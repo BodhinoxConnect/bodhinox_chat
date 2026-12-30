@@ -10,6 +10,7 @@ import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/
 import { INSTAGRAM_MESSAGE_MAX_BYTES, utf8Bytes, type HandoffFallbackRules } from './handoff-options'
 import { resolveHoldingMessage } from './holding-message'
 import type { PreparedInstagramAiReply } from './instagram-send'
+import type { PreparedMessengerAiReply } from './messenger-send'
 import { logAiEvent } from './log'
 
 export const handoffIntentKey = (inboundMessageId: string): string => `ai-handoff:${inboundMessageId}`
@@ -18,7 +19,7 @@ export const handoffIntentKey = (inboundMessageId: string): string => `ai-handof
 export type HandoffMessageResult = 'sent' | 'uncertain' | 'not_sent'
 
 /**
- * Never throws. `instagramSend` is the Instagram sender for an Instagram chat, else null. `webchat` (v1.5-i): a website
+ * Never throws. `instagramSend` is the Instagram sender for an Instagram chat, else null; `messengerSend` (v2.3-g) the same for Messenger. `webchat` (v1.5-i): a website
  * chat, stored by the website chat sender keyed by handoffIntentKey (no provider call, so no outbound intent).
  */
 export async function sendHandoffMessageOnce(args: {
@@ -30,11 +31,12 @@ export async function sendHandoffMessageOnce(args: {
   inboundMessageId: string | null | undefined
   rules: HandoffFallbackRules
   instagramSend: Pick<typeof import('./instagram-send'), 'prepareInstagramAiReply' | 'sendInstagramAiReply' | 'instagramRefusalCode'> | null
+  messengerSend?: Pick<typeof import('./messenger-send'), 'prepareMessengerAiReply' | 'sendMessengerAiReply' | 'messengerRefusalCode'> | null
   /** Throws when the AI no longer owns the chat, the 24-hour window closed or a newer message came in. */
   stillOwned: () => Promise<void>
   webchat?: boolean
 }): Promise<HandoffMessageResult> {
-  const { accountId, conversationId, rules, instagramSend } = args
+  const { accountId, conversationId, rules, instagramSend, messengerSend } = args
   if (!args.inboundMessageId || !rules.handoff_message_mode) return 'not_sent'
   // False until the sender's last check passed. It is cleared again for a second attempt: the sender only makes one
   // (another spelling of the phone number) after Meta refused the first.
@@ -66,6 +68,17 @@ export async function sendHandoffMessageOnce(args: {
         return 'not_sent'
       }
     }
+    let messengerPrepared: PreparedMessengerAiReply | null = null
+    if (messengerSend) {
+      try {
+        messengerPrepared = await messengerSend.prepareMessengerAiReply(accountId, conversationId, text)
+      } catch (error) {
+        const code = messengerSend.messengerRefusalCode(error)
+        if (!code) throw error
+        logAiEvent({ feature: 'handoff', reason: code, accountId })
+        return 'not_sent'
+      }
+    }
     const beforeSend = async () => {
       reached = false
       await args.stillOwned()
@@ -75,6 +88,8 @@ export async function sendHandoffMessageOnce(args: {
       try {
         return prepared && instagramSend
           ? await instagramSend.sendInstagramAiReply(prepared, { beforeSend })
+          : messengerPrepared && messengerSend
+          ? await messengerSend.sendMessengerAiReply(messengerPrepared, { beforeSend })
           : await engineSendText({ accountId, userId: args.userId, conversationId, contactId: args.contactId, text, aiGenerated: true, beforeSend })
       } catch (error) {
         if (!reached) throw new NotDispatchedError('The hand-over message was refused before sending')
@@ -83,8 +98,8 @@ export async function sendHandoffMessageOnce(args: {
     })
     return 'sent'
   } catch (error) {
-    // After the last check, only Meta's own refusal proves that nothing was sent (also when saving the result failed).
-    const refused = error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500
+    // After the last check, only Meta's own refusal, or the sender's own word, proves that nothing was sent (also when saving the result failed).
+    const refused = error instanceof NotDispatchedError || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
     const uncertain = error instanceof UncertainDispatchError || (reached && !refused)
     logAiEvent({ feature: 'handoff', reason: uncertain ? 'message_uncertain' : 'message_not_sent', accountId, error })
     return uncertain ? 'uncertain' : 'not_sent'

@@ -688,10 +688,12 @@ export function MessageThread({
   const isInstagram = threadChannel === 'instagram';
   // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
   const isWebchat = threadChannel === 'webchat';
-  // Messenger (v2.3-f): Instagram's 24-hour window; no automations, AI, templates, reactions, location or opt-out list.
+  // Messenger (v2.3-f): Instagram's 24-hour window; no templates, reactions, location or opt-out list.
   const isMessenger = threadChannel === 'messenger';
   // Sending there: while the workspace state carries it and the Page works, until the server says that it is switched off after all.
   const messengerState = workspaceChannels?.messenger;
+  /** Something can answer here by itself, so it can be paused: on Messenger only with flows and AI there (v2.3-g). */
+  const hasAutomation = !isMessenger || messengerState?.automation === true;
   const [messengerOff, setMessengerOff] = useState(false);
   const messengerCan = messengerReply({ loading: !workspaceChannels && channelsLoading, on: !!messengerState && !messengerOff,
     pageStatus: messengerPages.find((page) => page.id === conversation?.messenger_page_id)?.status });
@@ -2371,7 +2373,7 @@ export function MessageThread({
                       <span className={TILE_LABEL}>{t('tileRemind')}</span>
                     </DropdownMenuItem>
                   )}
-                  {canSendMessages && !isMessenger && (
+                  {canSendMessages && hasAutomation && (
                     <DropdownMenuItem
                       onClick={() => void setAutomation(!automationPaused)}
                       disabled={busyAction}
@@ -2523,7 +2525,7 @@ export function MessageThread({
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
-        {automationPaused && !isMessenger && (
+        {automationPaused && hasAutomation && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
@@ -2876,10 +2878,11 @@ export function MessageThread({
         aiControl={(tools) => <AiThreadBanner
             variant="chip"
             tools={tools}
-            canSummarize={canSendMessages && (assist?.summary.ok ?? false)}
+            canSummarize={canSendMessages && !isMessenger && (assist?.summary.ok ?? false)}
             conversationId={conversation.id}
             disabled={conversation.ai_autoreply_disabled ?? false}
             channel={conversation.channel}
+            messengerPageId={conversation.messenger_page_id}
             handoffSummary={conversation.ai_handoff_summary}
             assignedAgentId={assignedAgentId}
             currentUserId={user?.id}

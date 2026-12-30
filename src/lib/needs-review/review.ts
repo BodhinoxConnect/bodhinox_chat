@@ -100,8 +100,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const UUID_SQL = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 // An account id is 36 characters; dispatchOnce keys are '<account>:<key>' (37 characters of prefix),
 // so the key starts at character 38 (the SQL below uses these literals).
-/** An AI agent's hand-over message (v1.5-c), or its reply with buttons, a list or an allowed message (v1.5-d), keyed by Meta's id of the customer message. */
-const isAiSend = (key: string) => key.startsWith('ai-handoff:') || key.startsWith('ai-reply:');
+/** An AI agent's hand-over message (v1.5-c), or its reply with buttons, a list or an allowed message (v1.5-d), or its reply or holding message on Messenger (v2.3-g), keyed by Meta's id of the customer message. */
+const isAiSend = (key: string) => /^ai-(?:handoff|reply|hold):/.test(key);
 /** The message after a missed call (left-a), `missed-call:<call id>`: sent only within 30 minutes of the call, so a later run would send nothing. */
 const isMissedCallSend = (key: string) => key.startsWith('missed-call:');
 /** Its key stays taken and nothing is queued: staff write from the chat. */

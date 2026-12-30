@@ -69,7 +69,7 @@ export function triggerPickerOptions(offered: readonly FlowTriggerType[]): Array
 }
 
 /** The trigger picker's sections: the channel's messages and comments, then contacts, orders, forms and appointments. */
-export type TriggerGroup = "instagram" | "whatsapp" | "webchat" | "contact" | "orders" | "leads" | "appointments";
+export type TriggerGroup = "instagram" | "whatsapp" | "webchat" | "messenger" | "contact" | "orders" | "leads" | "appointments";
 
 /**
  * Which section a trigger is listed under. Instagram-only and WhatsApp-only
@@ -88,13 +88,13 @@ export function triggerGroupOf(type: FlowTriggerType, scope: FlowChannelScope | 
   // P3 row 10c: the Rules-into-Flows contact events and the schedule sit with the contact triggers.
   if (type === "tag_removed" || type === "field_changed" || type === "conversation_assigned" || type === "contact_date" || type === "schedule") return "contact";
   if (type === "template_reply" || type === "order_received") return "whatsapp";
-  return scope === "instagram" ? "instagram" : "whatsapp";
+  return scope === "instagram" || scope === "messenger" ? scope : "whatsapp";
 }
 
 /** The picker's entries in sections (the flow's channel first, then contacts, orders, forms and leads, appointments); empty sections are left out. */
 export function triggerPickerGroups(offered: readonly FlowTriggerType[], scope: FlowChannelScope | null | undefined): Array<{ group: TriggerGroup; options: Array<{ type: FlowTriggerType; combinable: boolean }> }> {
   const events: TriggerGroup[] = ["contact", "orders", "leads", "appointments"];
-  const order: TriggerGroup[] = ["webchat", ...(scope === "instagram" ? ["instagram", "whatsapp"] as const : ["whatsapp", "instagram"] as const), ...events];
+  const order: TriggerGroup[] = ["webchat", "messenger", ...(scope === "instagram" ? ["instagram", "whatsapp"] as const : ["whatsapp", "instagram"] as const), ...events];
   const options = triggerPickerOptions(offered);
   return order
     .map((group) => ({ group, options: options.filter((o) => triggerGroupOf(o.type, scope) === group) }))

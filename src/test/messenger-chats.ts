@@ -58,13 +58,14 @@ export async function customerSays(a: TenantFixture, c: Customer, text: string, 
 }
 
 /** A live flow: the steps in order of `nodes` (`start` goes to the first), each `[type, config]` by its key. */
-export async function liveFlow(a: TenantFixture, trigger: [string, Record<string, unknown>], nodes: Record<string, [string, Record<string, unknown>]>, scope = 'messenger') {
+export async function liveFlow(a: TenantFixture, trigger: [string, Record<string, unknown>], nodes: Record<string, [string, Record<string, unknown>]>, scope = 'messenger',
+  caps: Parameters<typeof publishFlow>[1]['caps'] = {}) {
   const flow = await one("INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Flow',$3,$4,'start',$5)",
     [a.accountId, a.users.owner.userId, trigger[0], JSON.stringify(trigger[1]), scope]);
   const all = { start: ['start', { next_node_key: Object.keys(nodes)[0] }], ...nodes } as typeof nodes;
   for (const [key, [type, config]] of Object.entries(all))
     await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, flow, key, type, JSON.stringify(config)]);
-  await withTenant(a.context, (tx) => publishFlow(tx, { accountId: a.accountId, flowId: flow, userId: a.users.owner.userId, role: 'owner', caps: {} }));
+  await withTenant(a.context, (tx) => publishFlow(tx, { accountId: a.accountId, flowId: flow, userId: a.users.owner.userId, role: 'owner', caps }));
   return flow;
 }
 

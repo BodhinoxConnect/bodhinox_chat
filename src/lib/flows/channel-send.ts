@@ -469,15 +469,17 @@ async function messengerContent(send: FlowSend): Promise<MessengerPrepared> {
   }
 }
 
-/** Our row of a message Meta took, inside the intent. Meta's echo may be here first, or come right now: the locks are those of composer-send.ts. */
-async function persistMessenger(accountId: string, conversationId: string, mid: string, { row, preview }: MessengerPrepared): Promise<void> {
+/** Our row of a message Meta took, inside the intent. Meta's echo may be here first, or come right now: the locks are those of composer-send.ts.
+ * `aiGenerated`: an AI reply (lib/ai/messenger-send.ts). */
+export async function persistMessenger(accountId: string, conversationId: string, mid: string, { row, preview }: Pick<MessengerPrepared, 'row' | 'preview'>,
+  aiGenerated = false): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
     await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND message_id=${mid}
       AND sender_type='agent' AND interactive_payload#>>'{messenger,external_echo}'='true'`;
-    await tx.$executeRaw`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,message_id,status,interactive_payload)
+    await tx.$executeRaw`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,message_id,status,interactive_payload,ai_generated)
       VALUES(${accountId}::uuid,${conversationId}::uuid,'bot',${row.content_type},${row.content_text},${row.media_url ?? null},${mid},'sent',
-        ${row.interactive_payload ? JSON.stringify(row.interactive_payload) : null}::jsonb)
+        ${row.interactive_payload ? JSON.stringify(row.interactive_payload) : null}::jsonb,${aiGenerated})
       ON CONFLICT(conversation_id,message_id) DO NOTHING`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview}, last_message_at=now(), updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
@@ -508,8 +510,10 @@ async function messengerFlowSend(key: string, send: FlowSend): Promise<FlowSendR
   const result = await deliver(key, prepared);
   if (prepared.caption) {
     const text = prepared.caption;
+    // Meta can take a minute to fetch the file: a person may have answered meanwhile, or the customer sent STOP.
+    const stopped = await automatedSendStopReason(accountId, conversationId) ?? await messengerAutomationRefusal(accountId, contactId).catch(() => 'recheck_failed');
     // The file already went out, so the step stands; the caption's own intent records what happened.
-    await deliver(`${key}:caption`, { content: { text }, row: { content_type: 'text', content_text: text }, preview: text })
+    if (!stopped) await deliver(`${key}:caption`, { content: { text }, row: { content_type: 'text', content_text: text }, preview: text })
       .catch(() => console.error('[flows] Messenger caption send failed'));
   }
   return result;

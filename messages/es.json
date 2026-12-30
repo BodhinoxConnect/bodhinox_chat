@@ -4969,7 +4969,8 @@
         "tomorrow": "Mañana",
         "calendarLabel": "Elige un día",
         "phoneSubtitleWebchat": "Chat del sitio web",
-        "sms": "Por SMS"
+        "sms": "Por SMS",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -5436,7 +5437,8 @@
       "templateUnavailable": "Esta plantilla no funciona en {channel}.",
       "previewSubtitleInstagram": "Lo que ve un cliente en los mensajes directos de Instagram. No se envía nada.",
       "moveTo": "Mover este borrador a",
-      "chipWebchat": "Flujo del chat del sitio web"
+      "chipWebchat": "Flujo del chat del sitio web",
+      "chipMessenger": "Flujo de Messenger"
     },
     "triggers": {
       "frequency": {
@@ -5895,6 +5897,7 @@
         "max": "Espera como máximo 365 días.",
         "instagramWarning": "Instagram solo permite mensajes automáticos dentro de las 24 horas posteriores al último mensaje de la persona. Una espera más larga suele terminar con la ventana cerrada y entonces el mensaje no se envía.",
         "whatsappWarning": "WhatsApp solo permite mensajes libres dentro de las 24 horas posteriores al último mensaje de la persona. Después de una espera más larga, envía primero una plantilla aprobada: cualquier otro mensaje se rechaza y la automatización se detiene.",
+        "messengerWarning": "Messenger solo permite mensajes automáticos dentro de las 24 horas posteriores al último mensaje de la persona. Una espera más larga suele terminar con la ventana cerrada y entonces el mensaje no se envía.",
         "invalid": "Indica cuánto esperar o hasta qué fecha."
       },
       "googleSheets": {
@@ -5960,7 +5963,8 @@
         "orders": "Pedidos y pagos",
         "leads": "Formularios y clientes potenciales",
         "appointments": "Citas",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "Elige el primer paso",
       "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción.",
@@ -6257,7 +6261,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "Ambos canales",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "summaryStatus": "Estado",
       "summaryTriggers": "Disparadores",
@@ -6292,7 +6297,9 @@
     "goLive": {
       "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",
       "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí.",
-      "connectsToWebchat": "Lleva a «{name}», una automatización del chat del sitio web. No puede ejecutarse para contactos de Instagram, así que se detiene ahí."
+      "connectsToWebchat": "Lleva a «{name}», una automatización del chat del sitio web. No puede ejecutarse para contactos de Instagram, así que se detiene ahí.",
+      "connectsToMessenger": "Va a «{name}», una automatización de Messenger. Solo funciona para quienes escriben por Messenger, así que no se inicia allí.",
+      "messengerConnectsElsewhere": "Va a «{name}», una automatización de otro canal. No puede funcionar en un chat de Messenger, así que no se inicia allí."
     },
     "testMode": {
       "menu": "Modo de prueba",
@@ -6372,6 +6379,38 @@
       "issueSavePhone": "La respuesta de un visitante no se puede guardar como teléfono del contacto. Guárdala en otro campo o no la guardes.",
       "issueOnSuccess": "Las acciones tras una respuesta válida no se ejecutan en el chat del sitio web. Quítalas de esta pregunta.",
       "issueAiGoals": "Los objetivos de IA y las tareas que guardan respuestas no funcionan en el chat del sitio web. Quítalos de este paso."
+    },
+    "messenger": {
+      "issueTextTooLong": "Los mensajes de Messenger tienen un límite de {max} caracteres. Acorta este.",
+      "issueMediaType": "Messenger puede enviar una imagen (PNG, JPEG o GIF), un video MP4, un PDF, un archivo de Office o un archivo de texto. Elige otro archivo.",
+      "issueList": "Messenger muestra una lista como respuestas rápidas: como máximo {max} opciones, cada una con un título de hasta {chars} caracteres.",
+      "issueButtonText": "En Messenger, el texto sobre los botones, con su encabezado y pie, puede tener como máximo {max} caracteres. Acórtalo.",
+      "issueBuyButton": "Los botones de compra no funcionan en Messenger. Quita este botón.",
+      "issueAction": "La acción \"{action}\" no funciona en Messenger. Quítala.",
+      "footer": "Los flujos responden en los chats de Messenger antes que la IA, y solo dentro de las 24 horas posteriores al último mensaje de la persona. Cuando alguien de tu equipo responde, el flujo se retira.",
+      "empty": "Aún no hay flujos. Crea uno para dar la bienvenida o responder preguntas frecuentes en Messenger.",
+      "namePlaceholder": "Bienvenida en Messenger",
+      "linkButtonsHelp": "Tocar un enlace no hace avanzar el flujo.",
+      "imageLabel": "Imagen (PNG, JPEG, GIF)",
+      "videoLabel": "Vídeo (MP4)",
+      "listHint": "Las opciones aparecen como botones debajo del mensaje (hasta {max}). Cada opción lleva a su propio paso siguiente.",
+      "calendarHelp": "Messenger no tiene calendario: \"Otra fecha\" les pide que la escriban.",
+      "failurePathHint": "Si Messenger rechaza este mensaje al enviarlo, o la ventana de 24 horas está cerrada, el flujo continúa por el puerto Fallido en lugar de detenerse. No se usa cuando no está claro si el mensaje salió.",
+      "reasons": {
+        "channel_off": "Los flujos de Messenger están desactivados o no están en tu plan",
+        "contact_opted_out": "La persona escribió STOP en Messenger",
+        "refused": "Facebook rechazó el mensaje (error {code})"
+      },
+      "notice": {
+        "title": "Avisa que es un asistente automático",
+        "body": "Meta lo recomienda para todo chat automático, y en algunos países la ley lo exige. Cambia el texto si quieres.",
+        "policy": "Leer la política de Meta",
+        "label": "Texto para el cliente",
+        "text": "¡Hola! Estás chateando con nuestro asistente automático. Si quieres hablar con una persona, solo dilo.",
+        "addFirst": "Añadir como primer mensaje",
+        "liveWithout": "Activar sin él",
+        "added": "Añadido como primer mensaje. Revísalo y vuelve a pulsar Activar."
+      }
     },
     "contactTimezone": {
       "label": "Usar la zona horaria del contacto",
@@ -27442,6 +27481,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "Chat del sitio web"
@@ -29566,7 +29606,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "hoursAlways": "Siempre activo",
       "hoursDuring": "De {from} a {to}",
@@ -30224,13 +30265,27 @@
         "agentOn": "Este agente responde aquí",
         "agentOnButOff": "Elegido, pero este agente está desactivado",
         "agentOff": "Este agente no responde aquí",
-        "agentOffElse": "Aquí responde {agent}"
+        "agentOffElse": "Aquí responde {agent}",
+        "messengerPlan": "Messenger no está incluido en tu plan",
+        "messengerOff": "La IA está desactivada en Messenger. Actívala arriba.",
+        "messengerOffAgent": "Elegido, pero la IA está desactivada en Messenger en Configuración › Canales de la IA"
       },
       "webchat": {
         "title": "Chat del sitio web",
         "description": "La IA responde a los visitantes de tu sitio web. Cada widget también tiene su propio interruptor de respuestas de IA.",
         "switch": "Respuestas de IA en el chat del sitio web",
         "settingsLink": "Ajustes del chat del sitio web"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "La IA responde en Messenger",
+        "description": "La IA responde en las páginas de abajo que tienen un agente.",
+        "none": "No hay ninguna página de Facebook conectada.",
+        "note": "Una página que conectes más tarde queda desactivada hasta que la actives aquí. En Messenger, la IA solo lee y envía texto sin formato.",
+        "instruction": "En Messenger, empieza tu primera respuesta de un chat con este texto: {text}",
+        "noticeAdd": "Añadir y activar",
+        "noticeSkip": "Activar sin él",
+        "noticeHint": "Se añade a las instrucciones de {agents}, solo para Messenger. Puedes cambiarlo allí después."
       }
     },
     "master": {

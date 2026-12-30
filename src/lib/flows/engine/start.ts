@@ -20,7 +20,7 @@ import { type AdminClient, flowEntryLimit, flowListensOnConversation, insertRun,
 import { endRun, scheduleDelay } from "./control";
 import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
-import { messengerAutomationRefusal } from "@/lib/messenger/automation";
+import { messengerAutomationRefusal, messengerRunRefusal } from "@/lib/messenger/automation";
 import { runsNoAutomation } from "@/lib/webchat/channel-guard";
 import type { ConversationChannel } from "@/lib/channels/capabilities";
 
@@ -68,7 +68,7 @@ export async function replayRun(args: {
   if (contactError) throw new Error("Flow replay contact lookup failed");
   // v2.3-g: Messenger has a STOP of its own (the contact's WhatsApp STOP is not Messenger's), a switch and a place in the plan.
   const messenger = scopeIncludes(flow?.channel_scope, "messenger");
-  const refusal = messenger && run.contact_id ? await messengerAutomationRefusal(run.account_id, run.contact_id) : null;
+  const refusal = messenger ? await messengerRunRefusal(run) : null;
   if (refusal) {
     await endRun(db, run.id, "cancelled", refusal);
     return "replayed";

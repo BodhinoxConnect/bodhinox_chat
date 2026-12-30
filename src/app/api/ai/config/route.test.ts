@@ -213,6 +213,12 @@ describe('the Instagram auto-reply switch (Stage 2)', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
+  it('never writes the Messenger switch: it has its own audited way in (v2.3-g)', async () => {
+    const update = existingDb()
+    expect((await post({ auto_reply_enabled: true, messenger_auto_reply_enabled: true })).status).toBe(200)
+    expect(update.mock.calls[0][0]).not.toHaveProperty('messenger_auto_reply_enabled')
+  })
+
   it('returns the switch to members reading the config, never the key', async () => {
     mocks.existing = { provider: 'openai', model: 'gpt-x', api_key: 'enc', embeddings_api_key: null, is_active: true,
       auto_reply_enabled: false, instagram_auto_reply_enabled: true }

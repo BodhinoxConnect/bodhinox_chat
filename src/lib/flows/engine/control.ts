@@ -18,7 +18,7 @@ import { planSmartDelay } from "../nodes/smart-delay";
 import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
-import { messengerAutomationRefusal } from "@/lib/messenger/automation";
+import { messengerRunRefusal } from "@/lib/messenger/automation";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
 import { databaseAdmin } from "../admin-client";
@@ -477,7 +477,7 @@ export async function handleFlowTimer(payload: {
     return "fired";
   }
   // v2.3-g: Messenger was switched off, left the plan, or the person sent STOP there while the run waited.
-  const refusal = scopeIncludes(flow?.channel_scope, "messenger") && run.contact_id ? await messengerAutomationRefusal(run.account_id, run.contact_id) : null;
+  const refusal = scopeIncludes(flow?.channel_scope, "messenger") ? await messengerRunRefusal(run) : null;
   if (refusal) {
     await endRun(db, run.id, "cancelled", refusal);
     return "fired";
