@@ -17,7 +17,7 @@
 //      bound to the admin, workspace and this flow, for the choice.
 //   3. listUnifiedChoices / connectUnifiedAccount: ids and usernames only; the
 //      chosen id must be in the sealed list Meta returned, never trusted from
-//      the client alone.
+//      the client alone. connectUnifiedAccounts (v3.3-c) does several, one by one.
 // Connecting: cross-workspace check (account_in_use), plan room, webhook
 // subscription on graph.facebook.com, the linked Facebook Page's subscription
 // (when the login shared it; Meta delivers the account's DMs only once the app
@@ -34,7 +34,7 @@ import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, webhookFieldsFor,
   type InstagramActor, type InstagramAccountStatus,
 } from './connection';
-import { InstagramError } from './errors';
+import { InstagramError, type UnifiedConnectCode } from './errors';
 import {
   buildUnifiedLoginUrl, exchangeUnifiedCode, getClientBusinessId, inspectUnifiedToken, listAssignedInstagramAccounts,
   linkedPage, onConnection, scopesFromUnifiedPermissions, subscribe, unsubscribe,
@@ -52,7 +52,9 @@ export const UNIFIED_SETTINGS_PATH = '/settings?tab=instagram';
 /** A system user token that never expires is stored with this far-future expiry, so nothing treats it as expiring. */
 const NEVER_EXPIRES_MS = 10 * 365 * 24 * 60 * 60_000;
 /** At most this many shared accounts are offered (and sealed into the pick cookie). */
-const MAX_CHOICES = 20;
+export const MAX_CHOICES = 20;
+/** connectUnifiedAccounts starts no further account after this long (each one can need several Meta calls). */
+const CONNECT_MANY_MS = 60_000;
 
 function requireConfig(): UnifiedLoginConfig {
   const config = unifiedLoginConfig();
@@ -281,6 +283,46 @@ export async function connectUnifiedAccount(actor: InstagramActor,
   const chosen = pick.accounts.find((acc) => acc.id === input.instagramUserId);
   if (!chosen) throw new InstagramError('not_found');
   return { instagramAccountId: await connectAssigned(actor, pick, chosen) };
+}
+
+export type UnifiedConnectResult =
+  | { instagramUserId: string; ok: true; instagramAccountId: string }
+  | { instagramUserId: string; ok: false; code: UnifiedConnectCode };
+
+/**
+ * Admin (v3.3-c): connect several of the shared accounts, one after another in the order they were listed. An id that
+ * is not in the list Meta returned refuses the whole request before any Meta call; after that one account that fails
+ * never undoes or stops the others. On a full plan connectAssigned refuses each new account before it calls Meta.
+ */
+export async function connectUnifiedAccounts(actor: InstagramActor,
+  input: { pickCookie: string | null; instagramUserIds: string[] }): Promise<UnifiedConnectResult[]> {
+  requireConfig();
+  requireAdmin(actor);
+  const ids = new Set(input.instagramUserIds);
+  if (ids.size === 0 || ids.size > MAX_CHOICES || ids.size !== input.instagramUserIds.length || ![...ids].every((id) => NUMERIC_ID.test(id)))
+    throw new InstagramError('invalid_request');
+  const pick = openUnifiedPick(actor, input.pickCookie);
+  if (!pick) throw new InstagramError('state_mismatch');
+  await requireEntitled(actor.accountId);
+  const chosen = pick.accounts.filter((acc) => ids.has(acc.id));
+  if (chosen.length !== ids.size) throw new InstagramError('not_found');
+
+  const stopAt = Date.now() + CONNECT_MANY_MS;
+  const results: UnifiedConnectResult[] = [];
+  for (const account of chosen) {
+    if (Date.now() >= stopAt) {
+      results.push({ instagramUserId: account.id, ok: false, code: 'not_tried' });
+      continue;
+    }
+    try {
+      results.push({ instagramUserId: account.id, ok: true, instagramAccountId: await connectAssigned(actor, pick, account) });
+    } catch (error) {
+      // connectAssigned logged a Meta failure itself; anything unexpected (a database error) is logged here.
+      if (!(error instanceof InstagramError)) logUnified('connect_failed', { step: 'unexpected', code: 'meta_error' }, error);
+      results.push({ instagramUserId: account.id, ok: false, code: error instanceof InstagramError ? error.code : 'meta_error' });
+    }
+  }
+  return results;
 }
 
 /** Cross-workspace check, plan room, webhook subscription, then saveConnection (kind 'unified'). */

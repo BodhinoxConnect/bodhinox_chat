@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -236,6 +236,14 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramSharedPostTriggerEnabled({ ...on, IG_SHARE_TRIGGER_ENABLED: ' true ' })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, sharedPostTriggerEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('sharedPostTriggerEnabled');
+  });
+  it('connecting several accounts at once needs IG_MULTI_CONNECT_ENABLED and INSTAGRAM_ENABLED (v3.3-c)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_MULTI_CONNECT_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_MULTI_CONNECT_ENABLED: 'true' }, { ...on, IG_MULTI_CONNECT_ENABLED: '1' }])
+      expect(igMultiConnectEnabled(env)).toBe(false);
+    expect(igMultiConnectEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, multiConnectEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('multiConnectEnabled');
   });
 });
 

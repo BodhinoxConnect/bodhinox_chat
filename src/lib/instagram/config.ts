@@ -100,6 +100,8 @@ export type InstagramStatus =
     captionCodeEnabled?: true;
     /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
     sharedPostTriggerEnabled?: true;
+    /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
+    multiConnectEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -274,6 +276,15 @@ export function instagramProfilePhotosEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_PROFILE_PHOTOS_ENABLED?.trim() === 'true';
 }
 
+/**
+ * v3.3-c: after a Unified Login that shared several accounts, the admin ticks the ones to connect and connects them in one
+ * request. Off by default (web only, no worker part): the picker connects one account, as before, and a body with
+ * instagramUserIds is refused, until IG_MULTI_CONNECT_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igMultiConnectEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
@@ -398,6 +409,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
+    ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
   };
 }
 
