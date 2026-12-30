@@ -23,6 +23,7 @@ import { parseBrandTone } from './assist/rewrite-rules';
 import { voiceTranscriptsEnabled } from './transcribe/flag';
 import { aiOrderTakingEnabled } from './rich-replies-flag';
 import { aiContactDetailsEnabled } from './contact-details-flag';
+import { aiCrmWriteEnabled } from './crm-reply-flags';
 import { autoTranslateEnabled } from './auto-translate-flag';
 import { WRITABLE_CONTACT_FIELDS } from '@/lib/contacts/writable-fields';
 
@@ -114,8 +115,8 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   updated_at: null,
 };
 
-/** The switch each feature needs. */
-export const FEATURE_TOGGLE: Record<AiAssistFeature, AiToggleKey> = {
+/** The switch each feature needs. null: none of its own (crm_proposals has the admin's list of fields, crm_connections.ai_write_fields). */
+export const FEATURE_TOGGLE: Record<AiAssistFeature, AiToggleKey | null> = {
   summary: 'summaries_enabled',
   suggest: 'suggestions_enabled',
   assess: 'assessment_enabled',
@@ -124,6 +125,7 @@ export const FEATURE_TOGGLE: Record<AiAssistFeature, AiToggleKey> = {
   translate: 'translation_enabled',
   rewrite: 'rewrite_enabled',
   call_details: 'call_details_enabled',
+  crm_proposals: null,
 };
 
 /** The permission each feature needs (role ceiling plus workspace restrictions). */
@@ -136,6 +138,7 @@ export const FEATURE_PERMISSION: Record<AiAssistFeature, FeaturePermission> = {
   translate: 'ai.assist',
   rewrite: 'ai.assist',
   call_details: 'ai.assist',
+  crm_proposals: 'ai.assist',
 };
 
 /** Largest workspace token cap accepted (fits bigint and a JS safe integer). */
@@ -354,10 +357,12 @@ export async function isAiFeatureAvailable(
   if (!aiDeploymentEnabled()) return { ok: false, reason: 'deployment_off' };
   if (feature === 'rewrite' && !aiRewriteEnabled()) return { ok: false, reason: 'deployment_off' };
   if (feature === 'call_details' && !aiContactDetailsEnabled()) return { ok: false, reason: 'deployment_off' };
+  if (feature === 'crm_proposals' && !aiCrmWriteEnabled()) return { ok: false, reason: 'deployment_off' };
   if (!ctx.role || !(await can(tx, { accountId: ctx.accountId, role: ctx.role }, FEATURE_PERMISSION[feature])))
     return { ok: false, reason: 'no_permission' };
   const settings = await readAiSettings(tx, ctx.accountId);
-  if (!settings[FEATURE_TOGGLE[feature]]) return { ok: false, reason: 'feature_off' };
+  const toggle = FEATURE_TOGGLE[feature];
+  if (toggle && !settings[toggle]) return { ok: false, reason: 'feature_off' };
   if (!(await aiConfigured(tx, ctx.accountId))) return { ok: false, reason: 'not_configured' };
   if (await budgetUsedUp(tx, ctx.accountId, settings)) return { ok: false, reason: 'quota' };
   return { ok: true };

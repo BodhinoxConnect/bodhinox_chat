@@ -237,6 +237,8 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
     // The translation says what the customer replaced (v3.4-c), also one still being made. An edit starts no AI run, so there is no new one.
     await tx.$executeRaw`DELETE FROM message_translations WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
+    // A CRM value read from the old text (v3.4-e): a trigger dismisses one that waits and clears what the customer said.
+    await tx.$executeRaw`UPDATE ai_crm_proposals SET message_id=NULL WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     // The list line, only while it still quotes this message.
     const line = (value: string | null) => value || `[${target.content_type}]`;
     if (!target.hidden) await tx.$executeRaw`UPDATE conversations SET last_message_text=${line(text)}, updated_at=now()

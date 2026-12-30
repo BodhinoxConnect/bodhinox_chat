@@ -224,6 +224,8 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN messages cm ON cm.account_id = ${accountId}::uuid
       AND cm.id = CASE WHEN r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') THEN r.ref2 WHEN r.head = 'wait-reply' THEN r.ref1 END
     LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
+    -- v3.4-e: a value the AI proposed for the CRM: the key holds the proposal's id.
+    LEFT JOIN ai_crm_proposals acp ON r.head = 'crm' AND r.part4 = 'ai_update' AND acp.account_id = ${accountId}::uuid AND acp.id = r.ref2
     LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
     LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
     LEFT JOIN indiamart_leads il ON r.head = 'indiamart-lead' AND il.account_id = ${accountId}::uuid AND il.id = r.ref1
@@ -238,7 +240,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN sms_messages sm ON sm.account_id = ${accountId}::uuid AND ((r.head = 'sms' AND sm.id = r.ref1) OR (r.head = 'fallback' AND sm.intent_key = r.k))
     LEFT JOIN message_fallbacks fbk ON r.kind = 'email' AND fbk.account_id = ${accountId}::uuid AND fbk.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, fbk.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, fbk.contact_id, xv.contact_id, acp.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
       AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
@@ -355,6 +357,10 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
         WHERE account_id = ${accountId}::uuid AND connection_id = ${key.ref1}::uuid AND subject_id = ${key.ref2}::uuid
           AND kind = ${key.subKind} AND status <> 'done'`;
       // left-b: changes made while the update was unclear were held back. This job settles it and queues what still differs.
+      // v3.4-e: this job marks the proposal as written; it sends nothing for an accepted intent, whatever the switch says.
+      if (key.subKind === 'ai_update')
+        await queueCrmSyncTx(tx, { accountId, connectionId: key.ref1, kind: 'ai_update', subjectId: key.ref2,
+          dedupeKey: `crm:${key.ref1}:ai_update:${key.ref2}:reviewed:${intentId}` });
       if (key.subKind === 'contact_update' && crmBackfillEnabled())
         await queueCrmSyncTx(tx, { accountId, connectionId: key.ref1, kind: 'contact_update', subjectId: key.ref2,
           dedupeKey: `crm:${key.ref1}:contact_update:${key.ref2}:reviewed:${intentId}` });

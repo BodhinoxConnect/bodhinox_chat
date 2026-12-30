@@ -130,6 +130,8 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
     if (rows.length !== 1 || (identity ? !samePerson(target, identity) : customer)) return 'not_found';
     if (target.deleted) return 'already';
 
+    // A CRM value read from it (v3.4-e), also where the workspace keeps the text: a trigger dismisses one that waits and clears the words.
+    await tx.$executeRaw`UPDATE ai_crm_proposals SET message_id=NULL WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     if (customer) {
       const [settings] = await tx.$queryRaw<{ keep: boolean }[]>`SELECT keep_customer_deleted_messages AS keep
         FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;

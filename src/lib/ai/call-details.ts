@@ -32,7 +32,7 @@ export const CALL_DETAILS_PROMPT_VERSION = 'call_details.v1';
 export const CALL_DETAILS_MIN_CONFIDENCE = 0.9;
 const VALUE_MAX = 255;
 /** What redactForProvider leaves in the place of an address, a number or a code. */
-const MASKED = /\[(?:email|phone|card|id|code|upi)\]/;
+export const MASKED = /\[(?:email|phone|card|id|code|upi)\]/;
 
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());

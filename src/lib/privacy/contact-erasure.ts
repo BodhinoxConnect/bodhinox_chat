@@ -300,6 +300,9 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
+    // v3.4-e: values the AI proposed for a CRM, with the customer's words; the cascade removes them. What was written stays in the CRM.
+    const [proposals] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ai_crm_proposals WHERE ${where}`;
+    c.crmProposals = proposals?.n ?? 0;
     // v3.4-c: gone with their messages in the cascade below, also one still being made.
     const [translations] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM message_translations t
       JOIN messages m ON m.account_id=t.account_id AND m.id=t.message_id WHERE t.account_id=${accountId}::uuid AND m.conversation_id=ANY(${conversations.map((r) => r.id)}::uuid[])`;

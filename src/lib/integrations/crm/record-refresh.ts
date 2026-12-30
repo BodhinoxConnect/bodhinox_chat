@@ -31,7 +31,7 @@ async function readRecord(adapter: CrmAdapter, session: CrmSession, object: stri
  * v3.4-d: the number when the CRM finds exactly this record under it, else null: a record linked by an email address, a number several people
  * share, or a number that changed. The AI tells a customer nothing without it. A lookup that fails never costs the read.
  */
-async function foundByPhone(adapter: CrmAdapter, session: CrmSession, object: string, id: string, digits: string): Promise<string | null> {
+export async function foundByPhone(adapter: CrmAdapter, session: CrmSession, object: string, id: string, digits: string): Promise<string | null> {
   if (!digits) return null;
   try {
     const found = await adapter.findByPhone(session, `+${digits}`);

@@ -68,6 +68,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_transcribe',
   // v3.4-b: reads contact details from that text (inserted directly with it by lib/calls/transcripts.ts).
   'ai.call_details',
+  // v3.4-e: reads a customer's newest messages for values of chosen CRM fields.
+  'ai.crm_proposals',
   // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.

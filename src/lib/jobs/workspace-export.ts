@@ -59,6 +59,8 @@ export const EXPORT_DOMAINS = [
   { file: 'messages', table: 'messages', key: ['id'] },
   // v3.4-c: customer messages in the team language, by message_id; absent for a workspace that has none.
   { file: 'message_translations', table: 'message_translations', key: ['message_id'], skipWhenEmpty: true },
+  // v3.4-e: values the AI proposed for the outside CRM; absent for a workspace that has none.
+  { file: 'ai_crm_proposals', table: 'ai_crm_proposals', key: ['id'], skipWhenEmpty: true },
   { file: 'pipelines', table: 'pipelines', key: ['id'] },
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
   { file: 'deals', table: 'deals', key: ['id'] },

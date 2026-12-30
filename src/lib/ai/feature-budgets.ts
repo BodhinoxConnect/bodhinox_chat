@@ -29,6 +29,8 @@ export const FEATURE_BUDGETS: Record<AiAssistFeature, Omit<FeatureBudget, 'timeo
   rewrite: { maxInputChars: 4_500, maxOutputTokens: 3_000, contextMessages: 0 },
   // Reads one call transcript (call-details.ts sends its start) and returns at most ten short values.
   call_details: { maxInputChars: 24_000, maxOutputTokens: 600, contextMessages: 0 },
+  // The chosen CRM fields with their choices, and the customer's newest messages; returns a few short values.
+  crm_proposals: { maxInputChars: 24_000, maxOutputTokens: 600, contextMessages: 10 },
 };
 
 export const FEATURE_TIMEOUT_CAP_MS = 20_000;

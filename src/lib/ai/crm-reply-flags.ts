@@ -9,3 +9,8 @@ export function aiCrmReadEnabled(env: Record<string, string | undefined> = proce
 export function aiDealStagesEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.AI_DEAL_STAGES_ENABLED === 'true'
 }
+
+/** AI_CRM_WRITE_ENABLED (v3.4-e): the AI proposes new values for chosen CRM fields. Off: no proposals and no writes; a queued one goes back to waiting. */
+export function aiCrmWriteEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.AI_CRM_WRITE_ENABLED === 'true'
+}

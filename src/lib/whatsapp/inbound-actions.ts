@@ -50,6 +50,8 @@ import { enqueueTranscriptionForInbound, enqueueVoiceFollowUp } from "@/lib/ai/t
 import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
 import { autoTranslateEnabled } from "@/lib/ai/auto-translate-flag";
 import { enqueueAutoTranslateForInbound } from "@/lib/ai/auto-translate";
+import { aiCrmWriteEnabled } from "@/lib/ai/crm-reply-flags";
+import { enqueueCrmProposalsForInbound } from "@/lib/ai/crm-proposals";
 import { voiceRepliesEnabled } from "@/lib/ai/voice-flag";
 import { isAiTap, isOwnAiReplyId } from "@/lib/ai/ai-tap";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
@@ -305,7 +307,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!keyword&&!contact?.blocked_at&&!spam) await transcribeStage(input,stage);
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
-    if(!keyword&&!contact?.blocked_at&&!spam) await translateStage(input,stage);
+    if(!keyword&&!contact?.blocked_at&&!spam) {
+      await translateStage(input,stage);
+      await crmProposalsStage(input,stage);
+    }
   });
 }
 
@@ -351,6 +356,13 @@ async function transcribeStage(input:MessageInput,stage:Stage): Promise<void> {
 async function translateStage(input:MessageInput,stage:Stage): Promise<void> {
   if(autoTranslateEnabled()&&!input.interactiveReplyId&&(input.contentText??"").trim()&&aiDeploymentEnabled())
     await stage("ai_auto_translate",()=>enqueueAutoTranslateForInbound(input.accountId,input.messageId));
+}
+
+/** v3.4-e: queues a customer's typed text to be read for values of chosen CRM fields, on every channel, also in chats staff answer. Never
+ * throws, calls no provider and no CRM, and sends nothing. */
+async function crmProposalsStage(input:MessageInput,stage:Stage): Promise<void> {
+  if(aiCrmWriteEnabled()&&input.contentType==="text"&&!input.interactiveReplyId&&(input.contentText??"").trim()&&aiDeploymentEnabled())
+    await stage("ai_crm_proposals",()=>enqueueCrmProposalsForInbound(input.accountId,input.conversationId));
 }
 
 /** v1.5-b: a voice note nothing answered is written out and gets its bots' turn in its own job, which also routes the chat and
@@ -443,7 +455,10 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
   },...webhookSourceOptions(null,{channel:"webchat"})));
-  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) await translateStage(input,stage);
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    await translateStage(input,stage);
+    await crmProposalsStage(input,stage);
+  }
 }
 
 /**
@@ -498,7 +513,10 @@ async function processMessengerActions(db:Db,input:MessageInput,stage:Stage): Pr
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     ...about,messenger_message_id:input.metaMessageId,content_type:input.contentType,content_text:input.contentText,
   },...options));
-  if(!keyword&&!(contact as {blocked_at?:string|null}|null)?.blocked_at) await translateStage(input,stage);
+  if(!keyword&&!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    await translateStage(input,stage);
+    await crmProposalsStage(input,stage);
+  }
 }
 
 /**
@@ -604,7 +622,10 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
-  if(planned&&!keyword&&!contact?.blocked_at) await translateStage(input,stage);
+  if(planned&&!keyword&&!contact?.blocked_at) {
+    await translateStage(input,stage);
+    await crmProposalsStage(input,stage);
+  }
 }
 
 /** Whether the workspace chose that an Instagram STOP or START counts on every channel (v1.1-h, switch on). */

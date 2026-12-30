@@ -75,6 +75,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   // Parts of other features' addresses.
   ['ai/assist', 'chats'],
   ['ai/translations', 'chats'],
+  ['ai/crm-proposals', 'chats'],
   ['ai/assess', 'chats'],
   ['ai/draft', 'chats'],
   ['ai/autoreply', 'chats'],

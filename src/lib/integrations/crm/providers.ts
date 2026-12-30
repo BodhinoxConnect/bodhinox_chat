@@ -1,4 +1,5 @@
 // CRM connections (v2.1-d): names, statuses and shapes both the server and the browser use. No secrets, no server imports.
+import type { CrmAiWriteField } from './ai-write-fields';
 
 export const CRM_PROVIDERS = ['hubspot', 'zoho', 'salesforce', 'leadsquared'] as const;
 export type CrmProvider = (typeof CRM_PROVIDERS)[number];
@@ -15,8 +16,8 @@ export const CRM_PROVIDER_AUTH: Record<CrmProvider, 'oauth' | 'keys'> = {
 export const isCrmProvider = (value: unknown): value is CrmProvider =>
   typeof value === 'string' && (CRM_PROVIDERS as readonly string[]).includes(value);
 
-/** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i), call_log (v2.1-j) have a job today; the others are for later batches. */
-export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link', 'contact_update'] as const;
+/** contact_push, record_refresh (v2.1-h), chat_log and ai_summary (v2.1-i), call_log (v2.1-j), ai_update (v3.4-e) have a job today; the others are for later batches. */
+export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link', 'contact_update', 'ai_update'] as const;
 export type CrmSyncKind = (typeof CRM_SYNC_KINDS)[number];
 /** left-b: queues the next page of "Send existing contacts". A job only; it never has a log row. */
 export const CRM_BACKFILL_KIND = 'backfill_page';
@@ -89,6 +90,8 @@ export interface CrmConnectionDto {
     backfill?: { push_contact_changes: boolean; changes_ready: boolean };
     /** v3.4-d: names among display_fields that the AI may use when it answers customers. Present only while AI_CRM_READ_ENABLED is on. */
     ai_read_fields?: string[];
+    /** v3.4-e: the fields the AI may propose a new value for. Present only while AI_CRM_WRITE_ENABLED is on. */
+    ai_write_fields?: CrmAiWriteField[];
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }
