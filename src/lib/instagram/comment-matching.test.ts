@@ -251,6 +251,11 @@ describe('public reply wordings (v3.3-a)', () => {
     expect(fillUsername('Thanks @{{username}}! {{vars.x}}', 'asha.k_9', valid)).toBe('Thanks @asha.k_9! {{vars.x}}');
     expect(fillUsername('{{ username }}, sent to @{{username}}', 'asha', valid)).toBe('asha, sent to @asha');
   });
+  it('knows the token in any capitals, so its braces are never posted', () => {
+    expect(fillUsername('Thanks @{{Username}}!', 'asha', valid)).toBe('Thanks @asha!');
+    expect(fillUsername('Thanks @{{USERNAME}}!', null, valid)).toBe('Thanks!');
+    expect(usablePublicReplies(['Thanks @{{Username}}!', 'Sent'], valid, false)).toEqual(['Sent']);
+  });
   it('without a usable username the token and its @ go, and so when the filled text is too long', () => {
     for (const name of [null, '', 'a b', 'x'.repeat(31), 'evil\nname', '{{username}}', 'a/b', 'आशा'])
       expect(fillUsername('Thanks @{{username}}! Check your DM', name, valid), String(name)).toBe('Thanks! Check your DM');

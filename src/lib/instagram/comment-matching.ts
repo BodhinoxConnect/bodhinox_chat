@@ -191,14 +191,14 @@ export function isNextPost(mediaId: string | null, media: readonly MediaTime[], 
 }
 
 /** v3.3-a: the only thing filled into a public reply wording (IG_PUBLIC_REPLY_V2_ENABLED): the commenter's username. */
-const USERNAME_TOKEN = /\{\{\s*username\s*\}\}/g;
+const USERNAME_TOKEN = /\{\{\s*username\s*\}\}/gi;
 /** What Instagram allows in a username. Anything else is not put into a public reply. */
 const USERNAME = /^[A-Za-z0-9._]{1,30}$/;
 
 export const hasUsernameToken = (text: string): boolean => text.search(USERNAME_TOKEN) !== -1;
 
 /** The wording without the username: the token, its @ and the space or comma they leave behind are removed. */
-const withoutUsername = (text: string): string => text.replace(/@?\{\{\s*username\s*\}\}/g, '')
+const withoutUsername = (text: string): string => text.replace(/@?\{\{\s*username\s*\}\}/gi, '')
   .replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([,.!?;:])/g, '$1').replace(/^[\s,.;:!-]+/, '').trim();
 
 /** The wording with the commenter's username, or without it when it is unknown, unusual or makes the reply too long. */

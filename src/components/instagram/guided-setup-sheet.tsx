@@ -349,6 +349,7 @@ function WizardFields({
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
+  const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const accounts = useInstagramAccounts();
   const hoursLabelId = useId();
   const pickerAccount = postsAccount ?? accounts[0]?.id ?? null;
@@ -408,7 +409,6 @@ function WizardFields({
     onChange('keywords', [...current, word].join(', '));
   };
   const replies = choices.replies.length ? choices.replies : [''];
-  const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const setReply = (i: number, text: string) => onChoices({ replies: replies.map((r, j) => (j === i ? text : r)) });
   const setLink = (i: number, patch: Partial<LinkRow>) =>
     onChoices({ moreLinks: choices.moreLinks.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
