@@ -89,6 +89,8 @@ export async function runPostsDue(accountId: string, now: number = Date.now()): 
 
 interface Post {
   id: string; accountId: string; instagram_account_id: string; kind: PostKind; caption: string | null; share_to_feed: boolean; scheduled_at: Date;
+  /** An auto DM or a first comment waits for the id Instagram gives the post. */
+  needs_id: boolean;
   status: PostStatus; version: number; publish_attempt: number; container_id: string | null; container_created_at: Date | null;
   publish_started_at: Date | null; reason_code: string | null; created_by_user_id: string | null; now: Date;
   /** The account the post belongs to. */
@@ -100,7 +102,7 @@ async function loadPost(tx: TenantTransaction, accountId: string, id: string): P
   const [row] = await tx.$queryRaw<(Omit<Post, 'accountId' | 'files' | 'token'> & { access_token_enc: string | null })[]>`
     SELECT p.id::text AS id, p.instagram_account_id::text AS instagram_account_id, p.kind, p.caption, p.share_to_feed, p.scheduled_at, p.status, p.version,
       p.publish_attempt, p.container_id, p.container_created_at, p.publish_started_at, p.reason_code, p.created_by_user_id::text AS created_by_user_id,
-      now() AS now, a.ig_user_id AS "igUserId", a.username, a.connection_kind AS "connectionKind", a.access_token_enc
+      (p.automation_flow_id IS NOT NULL OR p.first_comment IS NOT NULL) AS needs_id, now() AS now, a.ig_user_id AS "igUserId", a.username, a.connection_kind AS "connectionKind", a.access_token_enc
     FROM instagram_scheduled_posts p JOIN instagram_accounts a ON a.account_id=p.account_id AND a.id=p.instagram_account_id
     WHERE p.account_id=${accountId}::uuid AND p.id=${id}::uuid`;
   if (!row) return null;
@@ -354,7 +356,8 @@ async function settle(post: Post, { mayStart = false, error }: { mayStart?: bool
     return taken ? end(post, 'needs_look', 'missed_time') : undefined;
   }
   const state = await containerState(post);
-  if (state === 'PUBLISHED') return void (await finish(post, null));
+  // Its id is asked for again while there is time: a new post can be missing from the list for a moment, or the list cannot be read.
+  if (state === 'PUBLISHED') return void (await finish(post, null, post.needs_id && waited < SETTLE_MS ? 'id' : undefined));
   if (intent.status === 'failed') {
     // Stopped here: Meta was never asked.
     if (refusedBeforeProvider(error)) {
@@ -378,13 +381,21 @@ async function containerState(post: Post): Promise<ContainerState | null> {
   return onConnection(post.connectionKind, async () => getContainerState(id, tokenOf(post))).then((r) => r.state, () => null);
 }
 
-/** Stores a published post with its link and time; its id may stay unknown. False when somebody settled it another way meanwhile. */
-async function finish(post: Post, mediaId: string | null): Promise<boolean> {
+/**
+ * Stores a published post with its link and time; its id may stay unknown. `need`: 'id' stores nothing without the id, 'answer' refuses
+ * when Instagram cannot be asked for it now (check_failed).
+ * False when nothing was stored, also because somebody settled it another way meanwhile.
+ */
+async function finish(post: Post, mediaId: string | null, need?: 'id' | 'answer'): Promise<boolean> {
   const since = post.publish_started_at ?? post.scheduled_at;
   const found = await (mediaId
     ? onConnection(post.connectionKind, async () => ({ mediaId, ...(await getPublishedPost(mediaId, tokenOf(post))) }))
-    : onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), { kind: post.kind, caption: post.caption, since }))).catch(() => null);
+    : onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), { kind: post.kind, caption: post.caption, since }))).catch((error) => {
+    if (need === 'answer' && verdict(error).is === 'unclear') throw new PostError('check_failed');
+    return null;
+  });
   const media = mediaId ?? found?.mediaId ?? null;
+  if (need === 'id' && !media) return false;
   const at = found?.publishedAt ? new Date(found.publishedAt) : mediaId ? new Date() : since;
   const stored = await asWorker(post.accountId, async (tx) => {
     // The automation before the post, the order in which deleting an automation takes them.
@@ -443,7 +454,7 @@ export async function resolvePost(actor: InstagramActor, id: string, outcome: Po
   if (post.status !== 'needs_look') throw new PostError('not_open', await view());
 
   if (outcome === 'published') {
-    if (!(await finish(post, null))) throw new PostError('not_open', await view());
+    if (!(await finish(post, null, post.needs_id ? 'answer' : undefined))) throw new PostError('not_open', await view());
   } else if (outcome === 'try_again') {
     const block = await asWorker(accountId, (tx) => postBlock(tx, post));
     if (block) throw new PostError(block);
