@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { requirePermission } from '@/lib/auth/permissions';
 import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { AudienceFilterError, AudienceNotFoundError, assertFilterReferences, compileAudienceFilter, type AudienceFilter } from '@/lib/audience/filter';
+import { AudienceFilterError, AudienceNotFoundError, assertFilterReferences, assertPaymentGroupsVisible, compileAudienceFilter, type AudienceFilter } from '@/lib/audience/filter';
 import { listFilter, lockListForChange } from '@/lib/audience/lists';
 import { contactSearchSql, loadSegmentFilter } from '@/lib/audience/segments';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
@@ -204,6 +204,7 @@ const leadSql = (accountId: string, lead: LeadTemperature) => Prisma.sql`AND c.i
 /** The WHERE over `contacts c` of a scope: the view, the channel narrowing and the search box. */
 async function scopeWhere(tx: TenantTransaction, ctx: TenantContext, scope: BulkScope, maskPhones: boolean): Promise<Prisma.Sql> {
   const filter = await viewFilter(tx, ctx.accountId, scope);
+  assertPaymentGroupsVisible(ctx.role, filter);
   // The unfiltered page searches with ',' and brackets as wildcards (search-term.ts).
   const plain = !scope.segmentId && !scope.listId && !scope.tagIds;
   const search = scope.search ? (plain ? contactSearchTerm(scope.search) : scope.search) : undefined;

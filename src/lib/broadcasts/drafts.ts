@@ -14,7 +14,7 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, repliesSchema, sendTimeSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { checkDraftFallback, parseCampaignFallback } from './campaign-fallback';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
@@ -22,6 +22,10 @@ import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled } from './cost-cap-flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
+import { campaignReplyRoutingEnabled } from './reply-routing-flag';
+import { campaignLocalTimeEnabled } from './local-time-flag';
+import { numberChoiceSchema } from './number-choice';
+import { campaignMultiNumberEnabled } from './several-numbers-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -47,10 +51,17 @@ export const draftSchema = z.object({
   scheduledAt: z.string().max(64).optional(),
   whatsappConfigId: z.string().uuid().nullish(),
   sendWindow: sendWindowSchema.nullish(),
+  /** A time where each person is; checked when the campaign is created. */
+  sendTime: sendTimeSchema.nullish(),
+  /** Several numbers; checked when the campaign is created. */
+  numbers: numberChoiceSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
   /** The cost cap; checked when the campaign is created. */
   costCap: costCapSchema.nullish(),
+  /** Who gets the replies; checked when the campaign is created. */
+  replies: repliesSchema.nullish(),
+  quietUntilReply: z.boolean().optional(),
   /** Version B of an A/B test, as far as it is filled in; checked when the campaign is created. */
   abTest: abTestSchema.extend({
     templateId: z.string().uuid().nullable(),
@@ -92,8 +103,12 @@ function stateOf(draft: CampaignDraft) {
     scheduledAt: draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
+    ...(draft.sendTime && campaignLocalTimeEnabled() ? { sendTime: draft.sendTime } : {}),
+    ...(draft.numbers && campaignMultiNumberEnabled() ? { numbers: draft.numbers } : {}),
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
+    ...(draft.replies && campaignReplyRoutingEnabled() ? { replies: draft.replies } : {}),
+    ...(draft.quietUntilReply && campaignReplyRoutingEnabled() ? { quietUntilReply: true } : {}),
     ...(draft.abTest && campaignAbTestEnabled() ? { abTest: { ...draft.abTest, variables: keptMappings(draft.abTest.variables) } } : {}),
     ...(draft.missingValues && campaignFallbackValuesEnabled() ? { missingValues: draft.missingValues } : {}),
     ...(draft.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: draft.headerMediaColumn } : {}),
@@ -190,8 +205,12 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       scheduledAt: (state.scheduledAt as string | undefined) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
+      ...(state.sendTime && campaignLocalTimeEnabled() ? { sendTime: state.sendTime as CampaignDraft['sendTime'] } : {}),
+      ...(state.numbers && campaignMultiNumberEnabled() ? { numbers: state.numbers as CampaignDraft['numbers'] } : {}),
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
+      ...(state.replies && campaignReplyRoutingEnabled() ? { replies: state.replies as CampaignDraft['replies'] } : {}),
+      ...(state.quietUntilReply && campaignReplyRoutingEnabled() ? { quietUntilReply: true } : {}),
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       ...(state.missingValues && campaignFallbackValuesEnabled() ? { missingValues: state.missingValues as CampaignDraft['missingValues'] } : {}),
       ...(state.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: state.headerMediaColumn as string } : {}),

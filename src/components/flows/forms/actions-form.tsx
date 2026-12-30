@@ -28,7 +28,9 @@ import {
   type FlowActionGroup,
   type FlowActionType,
 } from "@/lib/flows/types";
+import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
+import { ONE_TIME_CODE_LIMITS } from "@/lib/flows/one-time-code-config";
 import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
@@ -76,6 +78,8 @@ export function defaultAction(type: FlowActionType, whatsapp = false): FlowActio
       return { type, pipeline_id: "", stage_id: "" };
     case "add_to_email_list":
       return { type, consent_reply_id: "" };
+    case "create_discount_code":
+      return { type, percent: 10, hours: 48, var_key: "discount_code" };
   }
 }
 
@@ -114,14 +118,14 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
 /**
  * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
  * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), since left-c in Instagram flows too (the tap is proved
- * there by the button's id and title); one already in the flow is shown either way.
+ * there by the button's id and title); one already in the flow is shown either way. `discountCodes`: backlog 341, for admins only.
  */
-export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled()): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
+export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled(), discountCodes = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
       && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
-      && (type !== "add_to_email_list" || emailTools)),
+      && (type !== "add_to_email_list" || emailTools) && (type !== "create_discount_code" || discountCodes)),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -139,7 +143,9 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
   currentKey: string;
 }) {
   const t = useTranslations("Flows.nodes.actions");
-  const { channelScope } = useFlowEditor();
+  const { channelScope, oneTimeCodes } = useFlowEditor();
+  // Only admins (with a custom role: of the shop) create coupons; the server refuses anyone else.
+  const canCreateCoupons = useCan("edit-settings", "shop");
   const whatsapp = channelScope === "whatsapp";
   const recordConsent = useConsentV2() && whatsapp;
   const typeLabel = (action: { type: FlowActionType; channel?: string }) =>
@@ -177,7 +183,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("pickerTitle")}</DialogTitle></DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {actionPickerGroups(channelScope === "instagram", recordConsent).map(({ group, types }) => (
+            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons).map(({ group, types }) => (
               <section key={group}>
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -207,6 +213,7 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
   const t = useTranslations("Flows.nodes.actions");
   const tf = useTranslations("Flows.builder.form");
   const tPause = useTranslations("Inbox.pause");
+  const tCode = useTranslations("Commerce.settings.marketing.cartSeries");
   const tags = useUserTags();
   const fields = useCustomFields();
   const flows = useFlowList();
@@ -319,6 +326,29 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
           <p className={help}>{t("addToEmailListHelp")}</p>
         </div>
       );
+    case "create_discount_code": {
+      const number = (field: "percent" | "hours", text: string, min: number, max: number) => (
+        <div>
+          <label htmlFor={`${id}-${field}`} className={label}>{text}</label>
+          <Input id={`${id}-${field}`} type="number" inputMode="numeric" min={min} max={max} value={action[field] || ""}
+            onChange={(e) => onChange({ ...action, [field]: Number(e.target.value) || 0 })} className="bg-muted" />
+        </div>
+      );
+      const L = ONE_TIME_CODE_LIMITS;
+      return (
+        <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {number("percent", tCode("percent"), L.percentMin, L.percentMax)}
+            {number("hours", tCode("validHours"), L.hoursMin, L.hoursMax)}
+          </div>
+          <div>
+            <label htmlFor={`${id}-var`} className={label}>{t("discountCodeVar")}</label>
+            <Input id={`${id}-var`} value={action.var_key} maxLength={100} onChange={(e) => onChange({ ...action, var_key: e.target.value.trim() })} className="bg-muted" />
+          </div>
+          <p className={help}>{t("discountCodeHelp", { variable: `{{vars.${action.var_key || "discount_code"}}}`, max: L.percentMax })}</p>
+        </div>
+      );
+    }
     case "log_conversion":
       return picker(action.event_type_id, eventTypes, (event_type_id) => onChange({ ...action, event_type_id }), t("types.log_conversion"));
     case "set_conversation_status":

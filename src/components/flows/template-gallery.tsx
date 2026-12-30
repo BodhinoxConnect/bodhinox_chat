@@ -281,6 +281,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
 }) {
   const t = useTranslations("StarterFlows.instagram5");
   const tPreview = useTranslations("Flows.builder.preview");
+  const tRow = useTranslations("Flows.listRow");
   const tChannel = useTranslations("Inbox.channel");
   const Icon = ICONS[template.icon] ?? FileText;
   const meta = template.meta;
@@ -304,7 +305,7 @@ function TemplateDetail({ template, creating, onBack, onUse }: {
           {meta && (
             <ul className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
               <li className="rounded-full bg-muted px-2 py-0.5"><KindLabel template={template} /> · {t(`levels.${meta.level}`)}</li>
-              <li className="rounded-full bg-muted px-2 py-0.5">{meta.trigger ? t(`triggers.${meta.trigger}`) : t("noTrigger")}</li>
+              <li className="rounded-full bg-muted px-2 py-0.5">{meta.trigger ? t(`triggers.${meta.trigger}`) : tRow.has(`triggerTypes.${template.trigger_type}`) && template.trigger_type !== "manual" ? tRow(`triggerTypes.${template.trigger_type}`) : t("noTrigger")}</li>
               {meta.goals.map((goal) => <li key={goal} className="rounded-full border border-border px-2 py-0.5">{t(`goals.${goal}`)}</li>)}
               {meta.uses_ai && <li className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary"><AiSparkles className="h-3 w-3" aria-hidden />{t("usesAi")}</li>}
               {meta.needs_payments && <li className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5"><CreditCard className="h-3 w-3" aria-hidden />{t("needsPayments")}</li>}

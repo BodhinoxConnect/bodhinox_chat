@@ -30,6 +30,17 @@ export interface CampaignSales {
 }
 
 /**
+ * The last touch: the latest campaign (`broadcast_id`, `variant_id`) this contact received in the window before a time, or
+ * no row. Its alias is `t`, so `contact` and `at` may name any other table of the query around it.
+ */
+export const lastTouch = (accountId: string, contact: Prisma.Sql, at: Prisma.Sql): Prisma.Sql => Prisma.sql`
+  SELECT t.broadcast_id, t.variant_id FROM broadcast_recipients t
+  WHERE t.account_id=${accountId}::uuid AND t.contact_id=${contact}
+    AND COALESCE(t.delivered_at, t.read_at) <= ${at}
+    AND COALESCE(t.delivered_at, t.read_at) > ${at} - make_interval(days => ${ATTRIBUTION_WINDOW_DAYS})
+  ORDER BY COALESCE(t.delivered_at, t.read_at) DESC, t.id DESC LIMIT 1`;
+
+/**
  * `WITH … attributed` : one row per order of these campaigns (broadcast_id, variant_id of the recipient row that won
  * the last touch, currency, net, order_id, created_at). The one place the rule above is written.
  */
@@ -50,13 +61,7 @@ function attributedOrders(accountId: string, ids: readonly string[]): Prisma.Sql
     ), attributed AS (
       SELECT w.broadcast_id, w.variant_id, c.currency, c.net, c.id AS order_id, c.created_at
       FROM candidates c
-      CROSS JOIN LATERAL (
-        SELECT r.broadcast_id, r.variant_id FROM broadcast_recipients r
-        WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.contact_id
-          AND COALESCE(r.delivered_at, r.read_at) <= c.created_at
-          AND COALESCE(r.delivered_at, r.read_at) > c.created_at - make_interval(days => ${ATTRIBUTION_WINDOW_DAYS})
-        ORDER BY COALESCE(r.delivered_at, r.read_at) DESC, r.id DESC LIMIT 1
-      ) w
+      CROSS JOIN LATERAL (${lastTouch(accountId, Prisma.sql`c.contact_id`, Prisma.sql`c.created_at`)}) w
       WHERE w.broadcast_id = ANY(${ids}::uuid[])
     )`;
 }
