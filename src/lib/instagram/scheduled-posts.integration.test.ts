@@ -834,6 +834,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
     const jobsOf = async (id: string) => (await db.query("SELECT dedupe_key AS key FROM jobs WHERE tenant_id=$1 AND type='instagram.first_comment' AND payload->>'postId'=$2 ORDER BY created_at", [A, id])).rows.map((r) => r.key as string);
     const comment = (id: string, account = A) => handleInstagramJob(account, 'instagram.first_comment', { postId: id });
     const sends = async (id: string) => (await db.query('SELECT id::text AS id, status FROM outbound_intents WHERE idempotency_key=$1', [`${A}:ig-first-comment:${id}`])).rows;
+    /** Back to before "published" was stored, past the database's guard. */
+    async function unsettle(id: string): Promise<void> {
+      await db.query('BEGIN');
+      await db.query("SET LOCAL session_replication_role='replica'");
+      await db.query("UPDATE instagram_scheduled_posts SET status='needs_look' WHERE id=$1", [id]);
+      await db.query('COMMIT');
+    }
     /** A comment by a customer (or `from`), and which automations are asked to answer it. */
     async function say(media: string, from: Record<string, unknown> = { id: nextId() }): Promise<string[] | null> {
       const id = nextId();
@@ -887,10 +894,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         const post = await picture({ auto_dm: { flow_id: id, code: value }, first_comment: 'Hi' });
         await Promise.all([runPostStep(A, { postId: post.id }), runPostStep(A, { postId: post.id })]);
         // Settled again by three workers, as after a crash before "published" was stored.
-        await db.query('BEGIN');
-        await db.query("SET LOCAL session_replication_role='replica'");
-        await db.query("UPDATE instagram_scheduled_posts SET status='needs_look' WHERE id=$1", [post.id]);
-        await db.query('COMMIT');
+        await unsettle(post.id);
         await Promise.all([1, 2, 3].map(() => runPostStep(A, { postId: post.id })));
         expect((await row(post.id)).status).toBe('published');
         expect(await links(id)).toHaveLength(1);
@@ -936,6 +940,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         expect(await jobsOf(post.id)).toEqual([]);
         await comment(post.id);
         expect(meta.comments).toEqual([]);
+        // Another worker settles it once only one post fits.
+        meta.live = meta.live.slice(1);
+        await unsettle(post.id);
+        await step(post.id);
+        expect(await links(id)).toMatchObject([{ media_id: meta.live[0].id }]);
+        expect(await row(post.id)).toMatchObject({ status: 'published', first_comment_status: 'waiting', first_comment_reason: null });
+        await comment(post.id);
+        expect(meta.comments).toHaveLength(1);
       });
 
       it('publishes without a link when the automation was deleted, also while the result is stored', async () => {
