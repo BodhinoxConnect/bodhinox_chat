@@ -1,3 +1,5 @@
+import type { LeadTemperature } from '@/lib/ai/assess/temperature';
+
 /**
  * Routing rule shapes and limits shared by the server (src/lib/inbox/routing.ts)
  * and the settings UI. Pure: no I/O, safe to import from client components.
@@ -26,6 +28,8 @@ export interface RoutingConditions {
   within_working_hours?: boolean;
   /** Matches when every one of these holds for the contact (v3.0-d; accepted and matched only while ROUTING_V2_ENABLED is on). */
   contact_fields?: ContactFieldCondition[];
+  /** Matches when the contact's newest lead score has this temperature (v3.4-a; accepted and matched only while ROUTING_V2_ENABLED and AI_HOT_LEADS_ENABLED are on). */
+  lead_temperature?: LeadTemperature;
 }
 
 // v3.0-d: conditions on the contact's own fields and the workspace's custom fields.

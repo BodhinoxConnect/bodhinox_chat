@@ -532,6 +532,7 @@ export const NOTIFICATION_TYPES = [
   'ai_key_failing',
   'automation_summary',
   'task_due',
+  'hot_lead',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

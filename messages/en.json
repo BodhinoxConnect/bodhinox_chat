@@ -9358,7 +9358,8 @@
       "ai_key_failing": "AI key failing",
       "automation_summary": "Failed automations summary",
       "template_approved": "Template approved",
-      "task_due": "Task reminder"
+      "task_due": "Task reminder",
+      "hot_lead": "Hot lead"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -20320,6 +20321,10 @@
     "task_due": {
       "label": "Task reminders",
       "description": "A reminder you or a teammate set on a task is due."
+    },
+    "hot_lead": {
+      "label": "Hot leads",
+      "description": "The AI's lead score of a contact reaches the hot line, at most once per contact in 7 days."
     },
     "conversation_assigned": {
       "label": "Chats assigned to me",

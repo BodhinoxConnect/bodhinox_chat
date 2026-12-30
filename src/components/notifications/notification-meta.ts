@@ -15,6 +15,7 @@ import {
   CreditCard,
   FileCheck,
   FileX,
+  Flame,
   Headset,
   KeyRound,
   LifeBuoy,
@@ -61,6 +62,7 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   ai_key_failing: KeyRound,
   automation_summary: ClipboardList,
   task_due: ListChecks,
+  hot_lead: Flame,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
@@ -93,6 +95,7 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   ai_key_failing: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
   automation_summary: "bg-red-500/10 text-red-600 dark:text-red-400",
   task_due: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  hot_lead: "bg-red-500/10 text-red-600 dark:text-red-400",
 };
 
 /** The filter chips: All, Unread, then one per kind of notification. */
@@ -105,7 +108,7 @@ function kindOf(type: Type): Filter {
   if (type === "conversation_assigned" || type === "assigned_message" || type === "mention" || type === "sla_breach"
     || type === "handoff_unassigned"
     || type === "incoming_call" || type === "missed_call"
-    || type === "new_message_any" || type === "new_lead") return "chats";
+    || type === "new_message_any" || type === "new_lead" || type === "hot_lead") return "chats";
   if (type === "payment_received" || type === "billing" || (type as string) === "payment_exception") return "payments";
   return "alerts";
 }

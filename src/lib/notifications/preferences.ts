@@ -5,6 +5,7 @@
  * An event with no stored row uses defaultPreference(event) (push on only for PUSH_DEFAULT_ON_EVENTS,
  * everything off for ALL_CHATS_NOTIFICATION_EVENTS). In-app is always on for IN_APP_FIXED_EVENTS, whatever is sent or stored.
  */
+import { hotLeadsEnabled } from '@/lib/ai/hot-leads-flag';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import {
   ALL_CHATS_NOTIFICATION_EVENTS,
@@ -43,7 +44,7 @@ export function emailDigestAvailable(): boolean {
   return Boolean(process.env.SMTP_URL && process.env.AUTH_EMAIL_FROM && (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL));
 }
 
-/** The events a member can set: the calling, "all chats", assignment, template approved, failure summary and task ones only while their own switch is on. */
+/** The events a member can set: the calling, "all chats", assignment, template approved, failure summary, task and hot lead ones only while their own switch is on. */
 export function visibleNotificationEvents(env: Record<string, string | undefined> = process.env): readonly NotificationEvent[] {
   const hidden: readonly string[] = [
     ...(callingEnabled(env) ? [] : CALL_NOTIFICATION_EVENTS),
@@ -53,6 +54,7 @@ export function visibleNotificationEvents(env: Record<string, string | undefined
     ...(failureSummaryEnabled(env) ? [] : ['automation_summary']),
     // Customer ticket alerts (v2.2-e) follow the task reminder setting.
     ...(tasksOnLeadsEnabled(env) || customerTicketsEnabled(env) ? [] : ['task_due']),
+    ...(hotLeadsEnabled(env) ? [] : ['hot_lead']),
   ];
   return NOTIFICATION_EVENTS.filter((event) => !hidden.includes(event));
 }

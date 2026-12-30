@@ -1,4 +1,6 @@
 import { Prisma } from '@prisma/client';
+import { hotLeadsEnabled } from '@/lib/ai/hot-leads-flag';
+import { LEAD_TEMPERATURES, leadTemperature } from '@/lib/ai/assess/temperature';
 import { hasAdminCustomRole } from '@/lib/auth/custom-roles';
 import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -39,6 +41,10 @@ import { webchatEnabled } from '@/lib/webchat/config';
  * outside their shift at the time of the pick (shifts exist only while
  * WORKING_HOURS_V2_ENABLED is on too). AGENT_STATUS_V2_ENABLED: Busy members are
  * skipped wherever Away ones are, and in 'basic' mode.
+ *
+ * v3.4-a (ROUTING_V2_ENABLED and AI_HOT_LEADS_ENABLED): conditions.lead_temperature compares the contact's newest lead score, as its
+ * badge shows it. Without a score, or while one switch is off, such a rule matches nothing. The score comes after the message, so a chat
+ * that crosses the hot line gets one more pick from these rules alone (routeHotLead in lifecycle.ts).
  *
  * Admins manage rules through /api/inbox/routing-rules as themselves (RLS
  * admin write). The worker only reads rules and advances the round-robin
@@ -81,6 +87,9 @@ export function normalizeKeywordText(text: string): string {
 
 export const routingV2Enabled = (env: Record<string, string | undefined> = process.env): boolean => env.ROUTING_V2_ENABLED === 'true';
 
+/** Rules on the lead temperature (v3.4-a) may be saved and match. */
+export const leadRoutingEnabled = (env: Record<string, string | undefined> = process.env): boolean => routingV2Enabled(env) && hotLeadsEnabled(env);
+
 /** The text two field values are compared as; a phone number is its digits. */
 const fieldText = (text: string, phone: boolean) => (phone ? normalizeKeywordText(text).replace(/\D/g, '') : normalizeKeywordText(text));
 
@@ -113,12 +122,13 @@ function parseFieldConditions(value: unknown): ContactFieldCondition[] | null {
  * stored rules pass true so a rule saved while it was on keeps its channel after a rollback (otherwise
  * it would list as 'Any channel' and a re-save would turn it into a catch-all). allowFields: the same for
  * contact_fields (v3.0-d), with routingV2Enabled(). allowMessenger (v2.3-f): the same for 'messenger', with
- * messengerEnabled(); inbox rules never pass it, because they skip Messenger chats.
+ * messengerEnabled(); inbox rules never pass it, because they skip Messenger chats. allowLead (v3.4-a): the same for
+ * lead_temperature, with leadRoutingEnabled(); inbox rules never pass it either.
  */
-export function parseConditions(value: unknown, allowWebchat = false, allowFields = false, allowMessenger = false): RoutingConditions | null {
+export function parseConditions(value: unknown, allowWebchat = false, allowFields = false, allowMessenger = false, allowLead = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
-  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours', 'contact_fields']);
+  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours', 'contact_fields', 'lead_temperature']);
   if (Object.keys(value).some((key) => !allowed.has(key))) return null;
   const out: RoutingConditions = {};
   if (value.tags_any !== undefined) {
@@ -160,6 +170,11 @@ export function parseConditions(value: unknown, allowWebchat = false, allowField
     if (!fields || (fields.length && !allowFields)) return null;
     if (fields.length) out.contact_fields = fields;
   }
+  if (value.lead_temperature !== undefined && value.lead_temperature !== null) {
+    const lead = LEAD_TEMPERATURES.find((temperature) => temperature === value.lead_temperature);
+    if (!lead || !allowLead) return null;
+    out.lead_temperature = lead;
+  }
   return out;
 }
 
@@ -179,7 +194,7 @@ export function maskRule<R extends { conditions: RoutingConditions }>(rule: R, m
  */
 export function unmaskedConditions(sent: RoutingConditions, stored: RoutingConditions | null): RoutingConditions {
   if (!asksPhone(sent) && !asksPhone(stored)) return sent;
-  const shown = stored && parseConditions(maskRule({ conditions: stored }, true).conditions, true, true, true);
+  const shown = stored && parseConditions(maskRule({ conditions: stored }, true).conditions, true, true, true, true);
   if (stored && JSON.stringify(shown) === JSON.stringify(sent)) return stored;
   throw new RoutingRuleError('conditions_masked', 403);
 }
@@ -196,14 +211,14 @@ export function parseAssignTo(value: unknown): AssignTo | null {
 }
 
 /**
- * Validate a create/update body. Throws RoutingRuleError with a field code. `update`: contact conditions pass while
- * ROUTING_V2_ENABLED is off too; updateRoutingRule then takes only the ones the rule already has.
+ * Validate a create/update body. Throws RoutingRuleError with a field code. `update`: contact and lead conditions pass while
+ * their switches are off too; updateRoutingRule then takes only the ones the rule already has.
  */
 export function parseRoutingRuleInput(body: unknown, update = false): RoutingRuleInput {
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled(), messengerEnabled());
+  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled(), messengerEnabled(), update || leadRoutingEnabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -216,7 +231,7 @@ export function parseRoutingRuleInput(body: unknown, update = false): RoutingRul
 
 /** Rule rows read from the database: anything malformed matches nothing. */
 export function readRule(row: { conditions: unknown; assign_to: unknown }): { conditions: RoutingConditions; assignTo: AssignTo } | null {
-  const conditions = parseConditions(row.conditions, true, true, true);
+  const conditions = parseConditions(row.conditions, true, true, true, true);
   const assignTo = parseAssignTo(row.assign_to);
   return conditions && assignTo ? { conditions, assignTo } : null;
 }
@@ -247,6 +262,8 @@ export interface RoutingContext {
   /** v3.0-d: whose fields contact_fields conditions compare; pickRoutingRule loads `contact` from it when a rule needs it. */
   contactId?: string;
   contact?: ContactFacts;
+  /** v3.4-a: the contact's newest lead score (null: none); pickRoutingRule loads it when a rule needs it and the caller did not give it. */
+  leadScore?: number | null;
 }
 
 /** The conversation's channel ids for per-channel team access (channel-access.ts). */
@@ -289,6 +306,8 @@ export function ruleMatches(conditions: RoutingConditions, context: RoutingConte
     // No facts (the switch is off, or the contact is gone): never broader than the admin wrote.
     if (!facts || !conditions.contact_fields.every((condition) => fieldConditionHolds(condition, facts))) return false;
   }
+  // No score (the switch is off, or none yet): never broader than the admin wrote.
+  if (conditions.lead_temperature && (typeof context.leadScore !== 'number' || leadTemperature(context.leadScore) !== conditions.lead_temperature)) return false;
   return true;
 }
 
@@ -391,7 +410,7 @@ function toRule(row: RuleRow): RoutingRule {
     name: row.name,
     position: row.position,
     enabled: row.enabled,
-    conditions: parseConditions(row.conditions, true, true, true) ?? {},
+    conditions: parseConditions(row.conditions, true, true, true, true) ?? {},
     assign_to: parseAssignTo(row.assign_to) ?? { mode: 'round_robin', user_ids: [] },
     reassign_after_minutes: row.reassign_after_minutes,
     created_at: row.created_at.toISOString(),
@@ -471,17 +490,20 @@ export async function updateRoutingRule(tenant: TenantContext, id: string, input
       const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
         WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
       if (!stored) throw new RoutingRuleError('not_found', 404);
-      input = { ...input, conditions: unmaskedConditions(input.conditions, parseConditions(stored.conditions, true, true, true)) };
+      input = { ...input, conditions: unmaskedConditions(input.conditions, parseConditions(stored.conditions, true, true, true, true)) };
     }
     // While the switch is off a rule keeps the contact conditions it has, so it can still be renamed or turned off; new
     // or changed ones are refused. A custom field deleted since is no obstacle: the sheet cannot remove the condition.
+    // The condition on the lead temperature (v3.4-a) the same way, with its own switches.
     const fieldsKept = !routingV2Enabled() && !!input.conditions.contact_fields?.length;
-    if (fieldsKept) {
+    const leadKept = !leadRoutingEnabled() && !!input.conditions.lead_temperature;
+    if (fieldsKept || leadKept) {
       const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
         WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
       if (!stored) throw new RoutingRuleError('not_found', 404);
-      const kept = parseConditions(stored.conditions, true, true, true)?.contact_fields;
-      if (JSON.stringify(kept) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
+      const kept = parseConditions(stored.conditions, true, true, true, true);
+      if (fieldsKept && JSON.stringify(kept?.contact_fields) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
+      if (leadKept && kept?.lead_temperature !== input.conditions.lead_temperature) throw new RoutingRuleError('invalid_conditions');
     }
     await assertReferences(tx, tenant.accountId, input, fieldsKept);
     const rows = await tx.$queryRaw<RuleRow[]>`UPDATE routing_rules SET name=${input.name},enabled=${input.enabled},
@@ -686,21 +708,30 @@ export async function withContactFacts(tx: TenantTransaction, accountId: string,
   return { ...context, contact: await loadContactFacts(tx, accountId, context.contactId, [...new Set(rules.flatMap(customFieldIds))]) };
 }
 
+/** The context with the contact's lead score, read only when a rule asks for it: the newest current assessment, as the badge shows it (contacts/bulk.ts). */
+async function withLeadScore(tx: TenantTransaction, accountId: string, context: RoutingContext, rules: readonly RoutingConditions[]): Promise<RoutingContext> {
+  if (context.leadScore !== undefined || !isUuid(context.contactId) || !rules.some((conditions) => conditions.lead_temperature)) return context;
+  const [row] = await tx.$queryRaw<{ score: number | null }[]>`SELECT lead_score::int AS score FROM ai_assessments
+    WHERE account_id=${accountId}::uuid AND contact_id=${context.contactId}::uuid AND superseded_at IS NULL ORDER BY created_at DESC LIMIT 1`;
+  return { ...context, leadScore: row?.score ?? null };
+}
+
 /**
  * Picks an assignee for an unassigned conversation from the enabled rules in
  * position order. `at` is the time of the pick (shifts). Runs in the worker's tenant transaction; the caller writes
  * the assignment. Locks the winning rule row so concurrent inbounds advance a
- * round robin one step each.
+ * round robin one step each. `leadOnly` (v3.4-a): only the rules on the lead temperature, and nobody unless the workspace assigns by rules.
  */
 export async function pickRoutingRule(
   tx: TenantTransaction,
   accountId: string,
   context: RoutingContext,
   at: Date = new Date(),
+  leadOnly = false,
 ): Promise<RouteResult | null> {
   // Stage 5: 'off' assigns nothing; 'basic' spreads over online agents; 'rules' (the default) is below.
   const mode = await readAssignMode(tx, accountId);
-  if (mode === 'off') return null;
+  if (mode === 'off' || (leadOnly && mode !== 'rules')) return null;
   const method = await readAssignMethod(tx, accountId);
   if (method === 'fewest_open') await lockWorkload(tx, accountId);
   if (mode === 'basic') {
@@ -713,7 +744,11 @@ export async function pickRoutingRule(
   const rules = rows.map((rule) => ({ rule, parsed: readRule(rule) }));
   // v3.0-d: rules on contact fields.
   if (routingV2Enabled()) context = await withContactFacts(tx, accountId, context, rules.flatMap(({ parsed }) => (parsed ? [parsed.conditions] : [])));
+  // v3.4-a: rules on the lead temperature. Switched off, a score the caller gave does not count either.
+  context = leadRoutingEnabled()
+    ? await withLeadScore(tx, accountId, context, rules.flatMap(({ parsed }) => (parsed ? [parsed.conditions] : []))) : { ...context, leadScore: null };
   for (const { rule, parsed } of rules) {
+    if (leadOnly && !parsed?.conditions.lead_temperature) continue;
     if (!parsed || !ruleMatches(parsed.conditions, context)) continue;
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
