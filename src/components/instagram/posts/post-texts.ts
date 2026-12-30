@@ -20,7 +20,7 @@ export const REASON_CODES = [
 /** Why a first comment was not posted: the server's code and its text under `firstComment.reasons`. */
 export const COMMENT_REASONS: Record<string, string> = {
   publishing_off: 'off', workspace_blocked: 'blocked', account_not_found: 'notConnected', account_disconnected: 'notConnected', token_invalid: 'reconnect',
-  permission_missing: 'permission', rate_limited: 'limit', limit_reached: 'limit', meta_rejected: 'refused', not_posted: 'checked', post_unknown: 'unknownPost',
+  permission_missing: 'permission', rate_limited: 'limit', limit_reached: 'limit', meta_rejected: 'refused', not_posted: 'checked', post_unknown: 'unknownPost', not_sent: 'notSent',
 };
 /** The refusals that a new connection of the account in Settings solves. */
 export const RECONNECT_CODES: readonly string[] = ['account_disconnected', 'token_invalid', 'permission_missing'];

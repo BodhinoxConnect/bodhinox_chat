@@ -35251,6 +35251,7 @@
         "refused": "o Instagram recusou",
         "checked": "alguém conferiu e ele não está lá",
         "unknownPost": "o Instagram não informou qual é a publicação",
+        "notSent": "não foi possível enviar daqui",
         "generic": "o Instagram não aceitou"
       }
     },

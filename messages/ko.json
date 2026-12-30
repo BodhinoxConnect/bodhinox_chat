@@ -35251,6 +35251,7 @@
         "refused": "Instagram이 거부함",
         "checked": "직접 확인했지만 댓글이 없음",
         "unknownPost": "Instagram이 어떤 게시물인지 알려주지 않음",
+        "notSent": "여기서 보낼 수 없었음",
         "generic": "Instagram이 받아들이지 않음"
       }
     },

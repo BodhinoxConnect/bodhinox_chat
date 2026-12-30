@@ -35278,6 +35278,7 @@
         "refused": "Instagram refused it",
         "checked": "somebody checked, and it is not there",
         "unknownPost": "Instagram did not say which post it is",
+        "notSent": "it could not be sent from here",
         "generic": "Instagram did not accept it"
       }
     },

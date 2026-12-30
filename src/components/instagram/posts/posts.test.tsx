@@ -578,13 +578,22 @@ describe('one post', () => {
     expect(calls()).toHaveLength(1);
   });
 
-  it('stays as it is when Instagram did not answer', async () => {
+  it.each(['tryAgain', 'isPublished'])('stays as it is when Instagram did not answer: %s', async (label) => {
     await details(unclear);
     h.fetch.mockResolvedValue(answer({ error: 'check_failed' }, 502));
-    await press(`${D}tryAgain`);
+    await press(`${D}${label}`);
     expect(texts()).toContain('errors.check_failed');
-    expect(button(`${D}tryAgain`)).toBeDefined();
+    expect(button(`${D}${label}`)!.props.disabled).toBe(false);
+    expect(h.success).not.toHaveBeenCalled();
     expect(props.onChanged).not.toHaveBeenCalled();
+  });
+
+  it('a post that is still publishing is on its way, not in trouble', async () => {
+    await details({ status: 'publishing', reasonCode: 'outcome_unknown', autoDm: { flowId: 'f1', flowName: 'Prices', code: 'bxabcd', live: true, linked: false }, firstComment: { text: 'Hello', status: 'none', reasonCode: null } });
+    expect(texts()).toContain(`${D}onItsWay`);
+    for (const text of ['autoDm.notLinked', 'reasons.outcome_unknown']) expect(texts()).not.toContain(text);
+    expect(byTest('needs-look')).toBeUndefined();
+    expect(find((el) => el.props.role === 'alert')).toBeUndefined();
   });
 
   it('a post that is known not to be published needs no look at Instagram', async () => {
@@ -875,6 +884,8 @@ describe('the auto DM and the first comment on a post', () => {
     expect(find((el) => el.props.href === '/settings?tab=needs-review')).toBeDefined();
     await with_('failed', 'account_disconnected');
     expect(texts()).toContain(`${C}failed:InstagramPosts.firstComment.reasons.notConnected`);
+    await with_('failed', 'not_sent');
+    expect(texts()).toContain(`${C}failed:InstagramPosts.firstComment.reasons.notSent`);
     await with_('failed', 'constructor');
     expect(texts()).toContain('reasons.generic');
   });
