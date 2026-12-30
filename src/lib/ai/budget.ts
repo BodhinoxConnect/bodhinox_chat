@@ -115,7 +115,8 @@ class AiPlanLimitError extends PlanLimitError {
  * or, with `workspaceCap` (assistant features, auto-replies and flow AI
  * replies), AiWorkspaceCapError when the workspace's own token cap would be.
  * Live reservations of other calls count, so concurrent calls cannot overshoot.
- * With `stopsFirst` only the plan's own credits are held, never packs, and a refusal records no notice.
+ * With `stopsFirst` only the plan's own credits are held, never packs, and a refusal records no notice. What it holds
+ * also stays inside TRANSLATION_STOPS_AT of each limit, so a reply asked for during the call still finds its room.
  */
 export async function reserveAi(accountId: string, sourceKey: string,
   input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource; stopsFirst?: boolean },
@@ -135,16 +136,17 @@ export async function reserveAi(accountId: string, sourceKey: string,
       const credits = e.limits.ai_messages;
       const tokenLimit = planTokens === null ? cap : cap === null ? planTokens : Math.min(planTokens, cap);
       const held = { credits: false, tokens: false };
+      const room = (limit: number) => (input.stopsFirst ? Math.floor(limit * TRANSLATION_STOPS_AT) : limit);
       if (credits !== null && quarters > 0) {
         const plan = creditsToQuarters(credits);
-        if (await (input.stopsFirst ? reserveUsage(tx, 'ai_credit_quarters', sourceKey, quarters, plan)
+        if (await (input.stopsFirst ? reserveUsage(tx, 'ai_credit_quarters', sourceKey, quarters, room(plan))
           : reserveAiCredits(tx, sourceKey, quarters, plan)) === 'over_limit') {
           throw new AiPlanLimitError(limitMessage(e.planName, 'ai_messages', credits), 'ai_messages');
         }
         held.credits = true;
       }
       if (tokenLimit !== null) {
-        if (await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, tokenLimit) === 'over_limit') {
+        if (await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, room(tokenLimit)) === 'over_limit') {
           // Throwing rolls back the credit reservation above too.
           throw cap !== null && (planTokens === null || cap <= planTokens)
             ? new AiWorkspaceCapError()

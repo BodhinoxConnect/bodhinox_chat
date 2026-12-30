@@ -209,6 +209,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('Privacy & acces
     expect(leak[0].n).toBe(0);
   });
 
+  it('exports the translations of its own messages with them, and leaves the file out while there are none (v3.4-c)', async () => {
+    const translated = async (accountId: string, userId: string, text: string) => {
+      const [{ id: contact }] = (await q('SELECT id FROM contacts WHERE account_id=$1 ORDER BY id LIMIT 1', [accountId])).rows;
+      const [{ id: chat }] = (await q('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id', [accountId, userId, contact])).rows;
+      const ids: string[] = [];
+      for (let n = 1; n <= 3; n++) {
+        const [{ id }] = (await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','Hola') RETURNING id", [accountId, chat])).rows;
+        await q("INSERT INTO message_translations(account_id,message_id,language,status,text) VALUES($1,$2,'en','ready',$3)", [accountId, id, `${text} ${n}`]);
+        ids.push(id);
+      }
+      return { ids, remove: () => q('DELETE FROM conversations WHERE id=$1', [chat]) };
+    };
+    const before = memorySink();
+    expect(await buildWorkspaceExport(A, randomUUID(), before.sink)).not.toHaveProperty('message_translations');
+    expect((await unzip(Buffer.concat(before.state.chunks))).has('message_translations.jsonl')).toBe(false);
+    const [ours, theirs] = [await translated(A, owner, 'Hello A'), await translated(B, ownerB, 'Hello B')];
+    try {
+      const { sink, state } = memorySink();
+      // Smaller pages than rows.
+      expect((await buildWorkspaceExport(A, randomUUID(), sink, { pageSize: 2 })).message_translations).toBe(3);
+      const file = (await unzip(Buffer.concat(state.chunks))).get('message_translations.jsonl')!;
+      const rows = file.trim().split('\n').map((line) => JSON.parse(line));
+      expect(rows.map((row) => row.message_id).sort()).toEqual([...ours.ids].sort());
+      expect(rows.map((row) => row.text).sort()).toEqual(['Hello A 1', 'Hello A 2', 'Hello A 3']);
+      expect(rows[0]).toMatchObject({ language: 'en', status: 'ready' });
+      expect(file).not.toContain('Hello B');
+    } finally {
+      await ours.remove();
+      await theirs.remove();
+    }
+  });
+
   it('lets the owner request and cancel workspace deletion; sending stops while it is pending', async () => {
     await expect(requestWorkspaceDeletion(await session(admin, A, 'admin'), { password })).rejects.toMatchObject({ code: 'owner_required' });
     const ownerCtx = await session(owner, A, 'owner');

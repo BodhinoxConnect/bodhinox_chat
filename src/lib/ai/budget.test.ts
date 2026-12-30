@@ -318,7 +318,9 @@ describe('automatic translation stops first (v3.4-c)', () => {
     const input = { site: 'assistant_task' as const, tokens: 10, workspaceCap: true, stopsFirst: true };
     const r = await reserveAi(ACCOUNT, 'auto-translate:1', input);
     expect(h.reserveCredits).not.toHaveBeenCalled();
-    expect(h.reserve).toHaveBeenNthCalledWith(1, expect.anything(), 'ai_credit_quarters', 'auto-translate:1', 1, 400);
+    // Both inside 80% of the limit, so what it holds during the call never takes the room of a reply.
+    expect(h.reserve).toHaveBeenNthCalledWith(1, expect.anything(), 'ai_credit_quarters', 'auto-translate:1', 1, 320);
+    expect(h.reserve).toHaveBeenNthCalledWith(2, expect.anything(), 'ai_tokens', 'auto-translate:1', 10, 800);
     await settleAi(r, { tokens: 10, log });
     expect(h.settleCredits).toHaveBeenCalledOnce();
     h.reserve.mockResolvedValue('over_limit');
