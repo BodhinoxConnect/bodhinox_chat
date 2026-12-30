@@ -154,6 +154,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { VoiceTranscriptsProvider } from './transcripts/context';
 import { useThreadTranscripts } from './transcripts/use-thread-transcripts';
+import { TranslateChatItem } from './translations/translate-chat-item';
+import { TranslationsProvider, useThreadTranslations } from './translations/use-thread-translations';
 import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { WhatsAppFormatting } from './chat-tools/formatted-text';
@@ -651,6 +653,8 @@ export function MessageThread({
   const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
   // v1.5-a: the written text of this chat's voice notes; null (nothing shown or asked for) while the switch is off.
   const transcripts = useThreadTranscripts(features?.voice_transcripts ? handlingFor ?? null : null, messages, resyncToken);
+  // v3.4-c: this chat's automatic translations, asked for once its messages are there; null while the switch is off.
+  const translations = useThreadTranslations(!loading && handlingFor && history?.conversationId === handlingFor ? handlingFor : null, messages, resyncToken);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -1092,6 +1096,11 @@ export function MessageThread({
       }
     }
   }, [messages, conversationId]);
+
+  // Translations make the messages taller: a reader at the end stays there.
+  useEffect(() => {
+    if (translations && followBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [translations]);
 
   // The catalogue's title for a refused send, for its toast; null keeps the server's own text when the
   // catalogue has nothing better to say (v1.3-l).
@@ -2446,6 +2455,7 @@ export function MessageThread({
                   )}
                 </>
               )}
+              <TranslateChatItem translations={translations} />
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuView')}</DropdownMenuLabel>
@@ -2649,6 +2659,7 @@ export function MessageThread({
                 </button>
               )}
             <VoiceTranscriptsProvider value={transcripts}>
+            <TranslationsProvider value={translations}>
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
@@ -2833,6 +2844,7 @@ export function MessageThread({
                 </div>
               </div>
             ))}
+            </TranslationsProvider>
             </VoiceTranscriptsProvider>
           </div>
         )}

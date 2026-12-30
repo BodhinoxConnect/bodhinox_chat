@@ -39,6 +39,7 @@ import {
 } from './message-media';
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { VoiceTranscript } from './transcripts/voice-transcript';
+import { MessageTranslation } from './translations/message-translation';
 import { useVoicePlayer, VoiceNotePlayer, voiceNoteOf } from './voice-player';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
@@ -297,8 +298,16 @@ function InstagramMediaBubble({ message, t, tc, channel, onOpen }: {
   }
 }
 
-/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+/** The message with, under a customer's, its automatic translation (v3.4-c). A deleted text takes it along, and an edited one no longer matches it. */
 function MessageContent(props: Parameters<typeof MessageBody>[0]) {
+  const { message } = props;
+  const translated = message.sender_type === 'customer' && !!message.content_text && !message.edited_by_customer_at
+    && (!isDeletedMessage(message) || hasKeptContent(message));
+  return <><MessageOriginal {...props} />{translated && <MessageTranslation messageId={message.id} />}</>;
+}
+
+/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+function MessageOriginal(props: Parameters<typeof MessageBody>[0]) {
   // v3.0-h: the customer used "Message business" on a catalogue product; the card sits above their text.
   const inquiry = props.message.sender_type === 'customer' && !!props.message.referred_product_retailer_id && !isDeletedMessage(props.message);
   if (inquiry) {
