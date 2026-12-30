@@ -1,5 +1,5 @@
 // ============================================================
-// Where the AI answers: per WhatsApp number and per Instagram account, whether
+// Where the AI answers: per WhatsApp number, Instagram account and Facebook Page, whether
 // the AI answers there and which agent does (ai_agent_account_bindings).
 //
 // One shared read (AI → Channels for the workspace, the agent editor for one
@@ -20,6 +20,9 @@
 // off on that channel's other accounts that have no row, so it starts on the
 // one account only.
 //
+// Messenger (v2.3-g) keeps its two choices apart, so the AI never starts there by itself: setMessengerAi alone
+// changes the workspace switch (messenger_auto_reply_enabled), and a Page answers only with an agent chosen for it.
+//
 // Every query runs inside withTenant with an explicit account_id; admins write
 // (checked here first, and by row-level security); members read. The audit row
 // carries ids only: no number, handle or customer content.
@@ -29,16 +32,17 @@ import { hasMinRole } from '@/lib/auth/roles'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements'
 import { instagramEnabled } from '@/lib/instagram/config'
+import { messengerAutomationEnabled } from '@/lib/messenger/config'
 import { webchatAiEnabled } from '@/lib/webchat/config'
 import { keyConfigured } from './runtime'
 import { AgentError, DEFAULT_AGENT_NAME, ensureDefaultAgent, isAgentId, LEGACY_AGENT_ID, selectAgents, type AgentRow } from './agents'
 import {
-  BINDING_CHANNELS, type AiChannelsView, type BindingAgentView, type BindingChannel, type BindingRow, type ChannelAccountView,
+  BINDING_CHANNELS, type AccountChannel, type AiChannelsView, type BindingAgentView, type BindingChannel, type BindingRow, type ChannelAccountView,
 } from './agent-accounts-view'
 
 export interface AccountTarget {
-  channel: BindingChannel
-  /** whatsapp_config.id or instagram_accounts.id */
+  channel: AccountChannel
+  /** whatsapp_config.id, instagram_accounts.id or messenger_pages.id */
   account_id: string
 }
 
@@ -50,6 +54,7 @@ interface ConfigRow {
   auto_reply_enabled: boolean
   instagram_auto_reply_enabled: boolean
   webchat_auto_reply_enabled: boolean
+  messenger_auto_reply_enabled: boolean
   has_key: boolean
   key_mode: string
 }
@@ -57,16 +62,16 @@ interface ConfigRow {
 async function readConfig(tx: TenantTransaction, accountId: string, lock: boolean): Promise<ConfigRow | null> {
   const rows = lock
     ? await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled, webchat_auto_reply_enabled,
-        COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid FOR UPDATE`
+        messenger_auto_reply_enabled, COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid FOR UPDATE`
     : await tx.$queryRaw<ConfigRow[]>`SELECT provider, is_active, auto_reply_enabled, instagram_auto_reply_enabled, webchat_auto_reply_enabled,
-        COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`
+        messenger_auto_reply_enabled, COALESCE(api_key, '') <> '' AS has_key, key_mode FROM ai_configs WHERE account_id=${accountId}::uuid`
   return rows[0] ?? null
 }
 
 // Bodhinox AI counts as set up when the platform chat settings exist (the resolver's rule).
 const configured = (c: ConfigRow | null) => keyConfigured(c)
 
-/** Every number (default first) and Instagram account (live first) of the workspace, token-free. */
+/** Every number (default first), Instagram account and, while Messenger may answer by itself, Facebook Page (live first) of the workspace, token-free. */
 async function readAccounts(tx: TenantTransaction, accountId: string): Promise<ChannelAccountView[]> {
   // The token is only compared, never selected: a disconnected number has it cleared.
   const numbers = await tx.$queryRaw<{ id: string; display_name: string | null; phone_number_id: string; removed: boolean; attention: boolean }[]>`
@@ -80,6 +85,10 @@ async function readAccounts(tx: TenantTransaction, accountId: string): Promise<C
     SELECT id::text AS id, username, name, status, connection_kind, facebook_page_id, last_webhook_at
     FROM instagram_accounts WHERE account_id=${accountId}::uuid
     ORDER BY (status='disconnected'), connected_at DESC, id LIMIT 50`
+  // Token-free columns only, here too (messenger_pages).
+  const pages = messengerAutomationEnabled() ? await tx.$queryRaw<{ id: string; page_name: string | null; page_id: string; status: string }[]>`
+    SELECT id::text AS id, page_name, page_id, status FROM messenger_pages WHERE account_id=${accountId}::uuid
+    ORDER BY (status='disconnected'), connected_at DESC, id LIMIT 50` : []
   return [
     ...numbers.map((n): ChannelAccountView => ({
       id: n.id, channel: 'whatsapp', name: n.display_name?.trim() || n.phone_number_id,
@@ -92,18 +101,24 @@ async function readAccounts(tx: TenantTransaction, accountId: string): Promise<C
       connection: a.status === 'disconnected' ? 'disconnected' : a.status === 'active' ? 'connected' : 'attention',
       needs_page: a.connection_kind === 'unified' && !a.facebook_page_id && !a.last_webhook_at && a.status === 'active',
     })),
+    ...pages.map((p): ChannelAccountView => ({
+      id: p.id, channel: 'messenger', name: p.page_name?.trim() || p.page_id, detail: null,
+      connection: p.status === 'disconnected' ? 'disconnected' : p.status === 'active' ? 'connected' : 'attention', needs_page: false,
+    })),
   ]
 }
 
 async function readBindings(tx: TenantTransaction, accountId: string): Promise<BindingRow[]> {
   return tx.$queryRaw<BindingRow[]>`
-    SELECT agent_id::text AS agent_id, COALESCE(whatsapp_config_id, instagram_account_id)::text AS account_id, enabled
-    FROM ai_agent_account_bindings WHERE account_id=${accountId}::uuid`
+    SELECT agent_id::text AS agent_id, COALESCE(whatsapp_config_id, instagram_account_id, messenger_page_id)::text AS account_id, enabled
+    FROM ai_agent_account_bindings WHERE account_id=${accountId}::uuid AND (channel <> 'messenger' OR ${messengerAutomationEnabled()})`
 }
+
+const accountChannels = (): AccountChannel[] => messengerAutomationEnabled() ? [...BINDING_CHANNELS, 'messenger'] : [...BINDING_CHANNELS]
 
 const agentView = (r: AgentRow): BindingAgentView => ({
   id: r.id, name: r.name, enabled: r.enabled, is_default: r.is_default,
-  channels: BINDING_CHANNELS.filter((c) => (r.channels ?? []).includes(c)),
+  channels: accountChannels().filter((c) => (r.channels ?? []).includes(c)),
 })
 
 /** The legacy single agent before any ai_agents row exists: every channel, on. */
@@ -127,6 +142,7 @@ async function readView(tx: TenantTransaction, ctx: TenantContext): Promise<AiCh
     bindings,
     // Only while WEBCHAT_AI_ENABLED is on: off, the response is exactly as before this batch.
     ...(webchatAiEnabled() ? { webchat: { available: webchatAiAvailable(entitlements), on: config?.webchat_auto_reply_enabled === true } } : {}),
+    ...(messengerAutomationEnabled() ? { messenger: { available: entitlements.features.messenger === true, on: config?.messenger_auto_reply_enabled === true } } : {}),
   }
 }
 
@@ -165,6 +181,12 @@ async function putBinding(tx: TenantTransaction, ctx: TenantContext, agentId: st
     else await tx.$executeRaw`INSERT INTO ai_agent_account_bindings(account_id, agent_id, channel, whatsapp_config_id, enabled, created_by)
       VALUES (${accountId}::uuid, ${agentId}::uuid, 'whatsapp', ${account.id}::uuid, ${enabled}, ${by}::uuid)
       ON CONFLICT (account_id, agent_id, whatsapp_config_id) WHERE whatsapp_config_id IS NOT NULL DO NOTHING`
+  } else if (account.channel === 'messenger') {
+    // No `overwrite`: without a row a Page is off already.
+    await tx.$executeRaw`INSERT INTO ai_agent_account_bindings(account_id, agent_id, channel, messenger_page_id, enabled, created_by)
+      VALUES (${accountId}::uuid, ${agentId}::uuid, 'messenger', ${account.id}::uuid, ${enabled}, ${by}::uuid)
+      ON CONFLICT (account_id, agent_id, messenger_page_id) WHERE messenger_page_id IS NOT NULL
+      DO UPDATE SET enabled=EXCLUDED.enabled WHERE ai_agent_account_bindings.enabled IS DISTINCT FROM EXCLUDED.enabled`
   } else {
     if (overwrite) await tx.$executeRaw`INSERT INTO ai_agent_account_bindings(account_id, agent_id, channel, instagram_account_id, enabled, created_by)
       VALUES (${accountId}::uuid, ${agentId}::uuid, 'instagram', ${account.id}::uuid, ${enabled}, ${by}::uuid)
@@ -176,13 +198,13 @@ async function putBinding(tx: TenantTransaction, ctx: TenantContext, agentId: st
   }
 }
 
-/** Parses a { channel, account_id } body part; throws invalid_input. */
+/** Parses a { channel, account_id } body part; throws invalid_input ('messenger' too while MESSENGER_AUTOMATION_ENABLED is off). */
 export function parseTarget(value: unknown): AccountTarget {
   const v = value as Record<string, unknown> | null
-  if (!v || typeof v !== 'object' || !(BINDING_CHANNELS as readonly string[]).includes(v.channel as string) || !isAgentId(v.account_id)) {
+  if (!v || typeof v !== 'object' || !(accountChannels() as string[]).includes(v.channel as string) || !isAgentId(v.account_id)) {
     throw new AgentError('invalid_input')
   }
-  return { channel: v.channel as BindingChannel, account_id: v.account_id as string }
+  return { channel: v.channel as AccountChannel, account_id: v.account_id as string }
 }
 
 type Change = { agentId: string; on: boolean } | { only: string | null }
@@ -190,7 +212,7 @@ type Change = { agentId: string; on: boolean } | { only: string | null }
 /**
  * One write in one transaction: lock the AI settings row (serialises saves),
  * check the agent and the account belong to this workspace, write the rows,
- * keep the channel switch in step, audit, and return the fresh view.
+ * keep the channel switch in step (not Messenger's: setMessengerAi), audit, and return the fresh view.
  */
 async function write(ctx: TenantContext, target: AccountTarget, change: Change): Promise<AiChannelsView> {
   if (!isAdmin(ctx)) throw new AgentError('forbidden')
@@ -212,10 +234,10 @@ async function write(ctx: TenantContext, target: AccountTarget, change: Change):
     if (turningOn) {
       if (!(await configured(config))) throw new AgentError('not_configured')
       await requireFeature(tx, accountId, 'ai_assistant')
-      if (channel === 'instagram') await requireFeature(tx, accountId, 'instagram')
+      if (channel !== 'whatsapp') await requireFeature(tx, accountId, channel)
       if (account.connection === 'disconnected') throw new AgentError('account_disconnected')
     }
-    const columnWas = config[COLUMN[channel]] === true
+    const columnWas = channel !== 'messenger' && config[COLUMN[channel]] === true
     let columnChanged = false
 
     // Channels tab: nobody else answers this account.
@@ -223,14 +245,14 @@ async function write(ctx: TenantContext, target: AccountTarget, change: Change):
       for (const other of agents) if (other.id !== change.only) await putBinding(tx, ctx, other.id, account, false)
     }
     if (turningOn && agent) {
-      if (!columnWas) {
+      if (channel !== 'messenger' && !columnWas) {
         // The channel was off: only this account starts answering, and only with this agent.
         for (const g of agents) for (const y of accounts) if (g.id !== agent.id || y.id !== account.id) await putBinding(tx, ctx, g.id, y, false)
         await setColumn(tx, accountId, channel, true)
         columnChanged = true
       }
       if (!(agent.channels ?? []).includes(channel)) {
-        for (const y of accounts) if (y.id !== account.id) await putBinding(tx, ctx, agent.id, y, false, false)
+        if (channel !== 'messenger') for (const y of accounts) if (y.id !== account.id) await putBinding(tx, ctx, agent.id, y, false, false)
         await tx.$executeRaw`UPDATE ai_agents SET channels = array_append(channels, ${channel}::text)
           WHERE account_id=${accountId}::uuid AND id=${agent.id}::uuid AND NOT (${channel}::text = ANY(channels))`
       }
@@ -238,7 +260,7 @@ async function write(ctx: TenantContext, target: AccountTarget, change: Change):
     } else {
       if (agent) await putBinding(tx, ctx, agent.id, account, false)
       // The last account that answered on this channel: the channel goes off.
-      if (columnWas) {
+      if (channel !== 'messenger' && columnWas) {
         const rows = await readBindings(tx, accountId)
         const off = new Set(rows.filter((b) => !b.enabled).map((b) => `${b.agent_id}:${b.account_id}`))
         const answers = agents.some((g) => (g.channels ?? []).includes(channel)
@@ -315,6 +337,30 @@ export async function setWebchatAi(ctx: TenantContext, on: boolean): Promise<AiC
         await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
           VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.agent_updated', ${id}, ${JSON.stringify({ fields: ['webchat'], channels })}::jsonb)`
       }
+    }
+    return readView(tx, ctx)
+  })
+}
+
+/**
+ * v2.3-g: the workspace's Messenger AI switch (admin). Turning it on needs MESSENGER_AUTOMATION_ENABLED, the plan's Messenger and AI
+ * replies, and a provider. Audited 'ai.messenger_toggled'. It chooses no agent: each Page answers only with its own.
+ */
+export async function setMessengerAi(ctx: TenantContext, on: boolean): Promise<AiChannelsView> {
+  if (!isAdmin(ctx)) throw new AgentError('forbidden')
+  return withTenant(ctx, async (tx) => {
+    const config = await readConfig(tx, ctx.accountId, true)
+    if (!config) throw new AgentError('not_configured')
+    if (on) {
+      if (!messengerAutomationEnabled()) throw new AgentError('invalid_input')
+      if (!(await configured(config))) throw new AgentError('not_configured')
+      await requireFeature(tx, ctx.accountId, 'ai_assistant')
+      await requireFeature(tx, ctx.accountId, 'messenger')
+    }
+    if (config.messenger_auto_reply_enabled !== on) {
+      await tx.$executeRaw`UPDATE ai_configs SET messenger_auto_reply_enabled=${on} WHERE account_id=${ctx.accountId}::uuid`
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+        VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.messenger_toggled', ${ctx.accountId}, ${JSON.stringify({ on })}::jsonb)`
     }
     return readView(tx, ctx)
   })
