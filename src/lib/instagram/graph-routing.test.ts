@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectionKindOf, createCarouselItem, createContainer, deleteComment, findPublishedPost, getContainerState, getPublishedPost, getPublishingLimit, publishContainer,
+  commentOnMedia, connectionKindOf, createCarouselItem, createContainer, deleteComment, findPublishedPost, getContainerState, getPublishedPost, getPublishingLimit, publishContainer,
   getAccountInsights, getComment, getFollowersCount, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listMedia, listMediaComments,
   listMediaPage, onConnection, replyToComment, setCommentHidden, setMediaCommentsEnabled,
   sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText, sendTypingOn,
@@ -33,6 +33,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   sendButtonTemplate: () => sendButtonTemplate(IG, TOKEN, IGSID, 'text', [{ type: 'postback', title: 'Go', payload: 'go' }]),
   sendPrivateReply: () => sendPrivateReply(IG, TOKEN, '1700001', 'thanks'),
   replyToComment: () => replyToComment('1700001', TOKEN, 'thanks'),
+  commentOnMedia: () => commentOnMedia('1800001', TOKEN, 'More in our bio'),
   getComment: () => getComment('1700001', TOKEN),
   getProfile: () => getProfile(IGSID, TOKEN),
   listMedia: () => listMedia(IG, TOKEN),

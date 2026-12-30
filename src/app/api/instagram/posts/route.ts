@@ -2,13 +2,16 @@
 // while IG_PUBLISHING_ENABLED is off or IG_PUBLISHING_ACCOUNTS leaves the workspace out (the list then says publishingEnabled: false).
 // GET  /api/instagram/posts?instagram_account_id=&status=draft,scheduled&page=0   any member: 25 per page
 //      -> { posts, total, page, pageSize, publishingEnabled }
-// POST { instagram_account_id, kind, caption?, share_to_feed?, files?: [{ id, alt_text? }], mode: 'now' | 'schedule' | 'draft', scheduled_at? }
+//      &from=<ISO>&to=<ISO>, both or neither, at most 62 days apart (the calendar, v3.3-e): the posts published in that time, or planned for
+//      it when they are not published; 100 per page.
+// POST { instagram_account_id, kind, caption?, share_to_feed?, files?: [{ id, alt_text? }], mode: 'now' | 'schedule' | 'draft', scheduled_at?,
+//        auto_dm?: { flow_id, code }, first_comment? }
 //      admin, Origin + CSRF, rate limited -> 201 { post }, answered only after the post is stored. Refusals: PostError in posts.ts.
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth/session';
 import { igPublishingEnabled, igPublishingSwitchOn, instagramConfig } from '@/lib/instagram/config';
 import { instagramErrorResponse, notEnabledResponse } from '@/lib/instagram/http';
-import { createPost, listPosts, POST_STATUSES, PostCreate, type PostStatus } from '@/lib/instagram/posts';
+import { createPost, listPosts, POST_STATUSES, PostCreate, postRange, type PostStatus } from '@/lib/instagram/posts';
 import { postRouteError } from '../_lib/post-error';
 import { actorOf, adminMutation, isUuid, NO_STORE, readJson } from '../_lib/route';
 
@@ -24,9 +27,10 @@ export async function GET(request: Request) {
     const instagramAccountId = query.get('instagram_account_id') || null;
     const statuses = (query.get('status') ?? '').split(',').filter(Boolean);
     const page = query.get('page') ?? '0';
-    if ((instagramAccountId && !isUuid(instagramAccountId)) || !/^\d{1,4}$/.test(page) || statuses.some((s) => !(POST_STATUSES as readonly string[]).includes(s)))
+    const range = postRange(query.get('from'), query.get('to'));
+    if (range === 'invalid' || (instagramAccountId && !isUuid(instagramAccountId)) || !/^\d{1,4}$/.test(page) || statuses.some((s) => !(POST_STATUSES as readonly string[]).includes(s)))
       return instagramErrorResponse('invalid_request');
-    return NextResponse.json(await listPosts(actorOf(session), { instagramAccountId, statuses: statuses as PostStatus[], page: Number(page) }), { headers: NO_STORE });
+    return NextResponse.json(await listPosts(actorOf(session), { instagramAccountId, statuses: statuses as PostStatus[], page: Number(page), range }), { headers: NO_STORE });
   } catch (error) {
     return postRouteError(error);
   }

@@ -27,15 +27,18 @@ import { useAreaAccess } from '@/hooks/use-area';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import { cn } from '@/lib/utils';
 import {
-  captionCounts, changePost, contentProblem, createPost, isChangeable, POST_KINDS, POST_LIMITS, type PostBody, type PostKind, type PostView,
+  captionCounts, changePost, commentLength, contentProblem, createPost, isChangeable, POST_KINDS, POST_LIMITS, type AutoDm, type PostBody, type PostKind, type PostView,
 } from './post-api';
+import { AutoDmField } from './post-auto-dm';
 import { draftFiles, PostFilesField, usePostFiles } from './post-files';
 import { PostPreview } from './post-preview';
 import { RECONNECT_CODES, usePostTexts } from './post-texts';
 import { usePostTime } from './post-time';
 
 export type SaveMode = PostBody['mode'];
-export type PostStart = Partial<Pick<PostView, 'instagramAccountId' | 'kind' | 'caption' | 'shareToFeed'>>;
+export type PostStart = Partial<Pick<PostView, 'instagramAccountId' | 'kind' | 'caption' | 'shareToFeed' | 'autoDm' | 'firstComment'>>;
+
+const sameDm = (a: AutoDm | null | undefined, b: AutoDm | null | undefined) => a?.flowId === b?.flowId && a?.code === b?.code;
 
 export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, onShow }: {
   /** Null for a new post. */
@@ -51,6 +54,7 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
   onShow: (post: PostView) => void;
 }) {
   const t = useTranslations('InstagramPosts.sheet');
+  const tComment = useTranslations('InstagramPosts.firstComment');
   const texts = usePostTexts();
   const confirm = useConfirm();
   const formId = useId();
@@ -62,6 +66,8 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
   const [kind, setKind] = useState<PostKind>(first.kind ?? 'picture');
   const [caption, setCaption] = useState(first.caption ?? '');
   const [shareToFeed, setShareToFeed] = useState(first.shareToFeed ?? true);
+  const [autoDm, setAutoDm] = useState<AutoDm | null>(first.autoDm ?? null);
+  const [comment, setComment] = useState(first.firstComment?.text ?? '');
   const upload = usePostFiles(draftFiles(post?.files ?? []), kind);
   const { files } = upload;
   const [saving, setSaving] = useState<SaveMode | null>(null);
@@ -73,7 +79,7 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
   // Set at once, where the state above only follows with the next drawing: a double click makes one post.
   const running = useRef(false);
 
-  const content = JSON.stringify([chosenAccount, kind, caption, shareToFeed, when, picked, files.map((file) => [file.key, file.altText])]);
+  const content = JSON.stringify([chosenAccount, kind, caption, shareToFeed, when, picked, autoDm?.flowId, autoDm?.code, comment, files.map((file) => [file.key, file.altText])]);
   const [saved, setSaved] = useState(content);
   const dirty = content !== saved;
   useLeaveGuard(dirty);
@@ -100,7 +106,7 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
     setSaving(mode);
     setProblem(null);
     try {
-      const wrong = contentProblem({ kind, caption, files }, mode === 'draft');
+      const wrong = contentProblem({ kind, caption, files, firstComment: comment }, mode === 'draft');
       if (wrong) return setProblem(wrong);
       let scheduledAt: string | undefined;
       // A draft keeps the time it has, also one that has passed.
@@ -115,6 +121,11 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
         caption: kind !== 'story' && caption.trim() ? caption : null,
         share_to_feed: shareToFeed,
         files: files.flatMap((file) => (file.id ? [{ id: file.id, alt_text: file.mediaKind === 'picture' && kind !== 'story' && file.altText.trim() ? file.altText.trim() : null }] : [])),
+        // Both are sent only when they changed: an automation that is sent is checked again. A story has neither.
+        ...(kind === 'story' ? (base ? { auto_dm: null, first_comment: null } : {}) : {
+          ...(sameDm(autoDm, base?.autoDm) ? {} : { auto_dm: autoDm?.flowId ? { flow_id: autoDm.flowId, code: autoDm.code } : null }),
+          ...(comment.trim() === (base?.firstComment?.text ?? '') ? {} : { first_comment: comment.trim() || null }),
+        }),
         // "Now" on a draft takes its old time away.
         mode, ...(scheduledAt ? { scheduled_at: scheduledAt } : mode === 'draft' && when === 'now' && base?.scheduledAt ? { scheduled_at: null } : {}),
       };
@@ -146,10 +157,12 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
     setKind(fresh.kind);
     setCaption(fresh.caption ?? '');
     setShareToFeed(fresh.shareToFeed);
+    setAutoDm(fresh.autoDm);
+    setComment(fresh.firstComment?.text ?? '');
     time.setWhen(next.when);
     time.setPicked(null);
     upload.setFiles(next.files);
-    setSaved(JSON.stringify([fresh.instagramAccountId, fresh.kind, fresh.caption ?? '', fresh.shareToFeed, next.when, null, next.files.map((file) => [file.key, file.altText])]));
+    setSaved(JSON.stringify([fresh.instagramAccountId, fresh.kind, fresh.caption ?? '', fresh.shareToFeed, next.when, null, fresh.autoDm?.flowId, fresh.autoDm?.code, fresh.firstComment?.text ?? '', next.files.map((file) => [file.key, file.altText])]));
     setConflict(null);
     setProblem(null);
   };
@@ -212,6 +225,21 @@ export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, 
                         )}
                         {time.rows}
                       </FormRows>
+                      {kind !== 'story' && (
+                        <>
+                          <AutoDmField key={account.id} accountId={account.id} postId={base?.id ?? null} value={autoDm} disabled={!!saving}
+                            onChange={(next) => { setAutoDm(next); setProblem(null); }} />
+                          <div className="space-y-1.5">
+                            <label htmlFor={`${formId}-comment`} className="block text-[13px] font-medium">{tComment('title')}</label>
+                            <Textarea id={`${formId}-comment`} dir="auto" rows={2} className="max-h-60" value={comment} disabled={!!saving} aria-describedby={`${formId}-comment-help`}
+                              aria-invalid={commentLength(comment) > POST_LIMITS.firstComment || undefined} onChange={(event) => { setComment(event.target.value); setProblem(null); }} />
+                            <p id={`${formId}-comment-help`} className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+                              <span>{tComment('help')}</span>
+                              <span className={cn('tabular-nums', commentLength(comment) > POST_LIMITS.firstComment && 'font-medium text-destructive')}>{t('counters.characters', { count: commentLength(comment), max: POST_LIMITS.firstComment })}</span>
+                            </p>
+                          </div>
+                        </>
+                      )}
                     </div>
                     <PostPreview kind={kind} username={account.username ?? account.label} caption={caption} files={files} />
                   </div>

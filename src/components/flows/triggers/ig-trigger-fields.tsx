@@ -408,21 +408,19 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
 
       {scope === "caption_code" && (
         <div>
-          <span className={label}>{t("captionCode")}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
-            <Button type="button" variant="outline" size="sm" onClick={copyCode}>
-              <Copy className="size-3.5" /> {t("copyCode")}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
-              {t("newCode")}
-            </Button>
-          </div>
-          <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
-          {!captionCodeEnabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("captionCodeOff")}</p>}
-          {captionCodeEnabled && captionCode && (
-            <CaptionCodeStatus flowId={flowId} code={captionCode} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined} />
-          )}
+          <CaptionCodeStatus flowId={flowId} code={captionCode} enabled={captionCodeEnabled} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined}>
+            <span className={label}>{t("captionCode")}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
+              <Button type="button" variant="outline" size="sm" onClick={copyCode}>
+                <Copy className="size-3.5" /> {t("copyCode")}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
+                {t("newCode")}
+              </Button>
+            </div>
+            <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
+          </CaptionCodeStatus>
         </div>
       )}
 

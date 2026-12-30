@@ -17,7 +17,7 @@ const service = vi.hoisted(() => (name: string, answer: unknown) => async (...ar
 vi.mock('@/lib/instagram/posts', async (original) => ({
   ...(await original<typeof import('@/lib/instagram/posts')>()),
   createPost: service('create', { id: 'p' }), changePost: service('change', { id: 'p' }), getPost: service('get', { id: 'p' }),
-  listPosts: service('list', { posts: [] }), getPostFile: service('file', { contentType: 'video/mp4', byteSize: 100 }),
+  listPosts: service('list', { posts: [] }), getPostFile: service('file', { contentType: 'video/mp4', byteSize: 100 }), listWaitingAutomations: service('automations', []),
 }));
 vi.mock('@/lib/instagram/scheduled-posts', () => ({ resolvePost: service('resolve', { id: 'p' }) }));
 vi.mock('@/lib/storage/server', () => ({
@@ -35,6 +35,7 @@ import { GET as list, POST as create } from './posts/route';
 import { GET as one, PATCH as change } from './posts/[id]/route';
 import { POST as resolve } from './posts/[id]/resolve/route';
 import { GET as show } from './posts/media/[id]/route';
+import { GET as automations } from './posts/automations/route';
 
 const req = (query = '', body?: unknown, headers?: Record<string, string>) => new Request(`https://app.example.test/api/instagram/posts${query}`,
   { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body), headers });
@@ -102,6 +103,36 @@ it('hands the filters and the body to the service', async () => {
     ['list', { instagramAccountId: ID, statuses: ['draft', 'needs_look'], page: 2 }], ['create', post],
     ['change', ID, { version: 3, scheduled_at: '2027-05-01T10:00:00+05:30' }], ['change', ID, { version: 4, mode: 'draft', scheduled_at: null }], ['resolve', ID, 'try_again', undefined],
   ]);
+});
+
+it('takes an auto DM and a first comment, and only in their own form (v3.3-e)', async () => {
+  const more = { auto_dm: { flow_id: ID, code: 'bx4k2p' }, first_comment: 'More in our bio' };
+  expect((await create(req('', { ...post, ...more }))).status).toBe(201);
+  expect((await change(req('', { version: 2, auto_dm: null, first_comment: null }), ctx())).status).toBe(200);
+  expect(h.calls).toEqual([['create', { ...post, ...more }], ['change', ID, { version: 2, auto_dm: null, first_comment: null }]]);
+  const bad = [{ auto_dm: ID }, { auto_dm: { flow_id: ID } }, { auto_dm: { flow_id: ID, code: '#bx4k2p' } }, { auto_dm: { ...more.auto_dm, trigger_index: 0 } }, { first_comment: 'a\u0000b' }, { first_comment_status: 'posted' }];
+  expect(await statuses(bad.map((b) => create(req('', { ...post, ...b }))))).toEqual(bad.map(() => 400));
+});
+
+it('lists a range of at most 62 days, with both ends (v3.3-e)', async () => {
+  const range = (from: string, to: string) => `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  expect((await list(req(range('2027-05-01T00:00:00+05:30', '2027-07-02T00:00:00+05:30')))).status).toBe(200);
+  expect(h.calls).toEqual([['list', { instagramAccountId: null, statuses: [], page: 0, range: { from: new Date('2027-04-30T18:30:00Z'), to: new Date('2027-07-01T18:30:00Z') } }]]);
+  const bad = [range('2027-05-01T00:00:00Z', '2027-07-02T00:00:01Z'), range('2027-05-02T00:00:00Z', '2027-05-02T00:00:00Z'), range('2027-05-03T00:00:00Z', '2027-05-02T00:00:00Z'),
+    range('2027-05-01', '2027-05-02'), range('0000-01-01T00:00:00Z', '0000-01-02T00:00:00Z'), '?from=2027-05-01T00:00:00Z', '?to=2027-05-01T00:00:00Z', '?from=&to='];
+  expect(await statuses(bad.map((q) => list(req(q))))).toEqual(bad.map(() => 400));
+});
+
+it('lists the waiting automations for every member while posting is on (v3.3-e)', async () => {
+  const ask = (query: string) => automations(req(`/automations${query}`));
+  h.role = 'viewer';
+  const res = await ask(`?instagram_account_id=${ID}`);
+  expect([res.status, res.headers.get('cache-control'), await res.json()]).toEqual([200, 'private, no-store', { automations: [] }]);
+  expect(await statuses([ask(''), ask('?instagram_account_id=x')])).toEqual([400, 400]);
+  vi.stubEnv('IG_PUBLISHING_ENABLED', '');
+  h.sessions = 0;
+  expect((await ask(`?instagram_account_id=${ID}`)).status).toBe(503);
+  expect(h.sessions).toBe(0);
 });
 
 it('answers a refusal with its code and the post as it is now', async () => {

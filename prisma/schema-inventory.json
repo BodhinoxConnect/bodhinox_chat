@@ -26806,6 +26806,62 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "automation_flow_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "automation_flow_id uuid"
+      },
+      {
+        "name": "automation_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "automation_code text"
+      },
+      {
+        "name": "automation_trigger_index",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "automation_trigger_index smallint"
+      },
+      {
+        "name": "first_comment",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "first_comment text"
+      },
+      {
+        "name": "first_comment_status",
+        "type": "text",
+        "nullable": false,
+        "default": "'none'",
+        "reference": null,
+        "definition": "first_comment_status text NOT NULL DEFAULT 'none'"
+      },
+      {
+        "name": "first_comment_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "first_comment_id text"
+      },
+      {
+        "name": "first_comment_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "first_comment_reason text"
       }
     ],
     "instagram_scheduled_post_media": [

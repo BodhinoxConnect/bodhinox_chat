@@ -1,4 +1,4 @@
-// v3.3-d: the Instagram > Posts screens: making and changing a post (every kind, the limits, refusals, a version conflict, a double
+// v3.3-d, v3.3-e: the Instagram > Posts screens: making and changing a post (every kind, the limits, refusals, a version conflict, a double
 // click), the list, a post that needs a look, and what members see. No DOM in the unit suite: a component is called as a function
 // and its state lives in `h.cells` by call order (as in quick-replies-manager.test.tsx). The server is a mocked fetch.
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ type Cell = { value?: unknown; deps?: unknown[] };
 const h = vi.hoisted(() => ({
   on: false, cells: [] as Cell[], next: 0, dirty: false, effects: [] as (() => unknown)[],
   fetch: vi.fn(), upload: vi.fn(), confirm: vi.fn(), success: vi.fn(), push: vi.fn(), replace: vi.fn(), setTimeZone: vi.fn(),
-  admin: true, postParam: null as string | null, zone: 'Asia/Kolkata', savedZone: 'Asia/Kolkata' as string | null, closed: false,
+  admin: true, postParam: null as string | null, zone: 'Asia/Kolkata', savedZone: 'Asia/Kolkata' as string | null, closed: false, catchup: true,
   accounts: { accounts: [] as unknown[], state: 'ready', retry: () => {} },
 }));
 vi.mock('react', async (importOriginal) => {
@@ -57,6 +57,11 @@ vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isClosed: () => h.c
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.admin }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: h.zone, loaded: true, setTimeZone: h.setTimeZone, formatDate: (at: string) => `at ${at} ${h.zone}` }) }));
 vi.mock('@/lib/broadcasts/campaign-client', () => ({ fetchWorkspaceTimeZone: async () => { if (!h.savedZone) throw new Error('down'); return h.savedZone; } }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: { commentCatchup: h.catchup } }) }));
+vi.mock('@/hooks/use-match-media', () => ({ useMatchMedia: () => true }));
+vi.mock('@/lib/format/use-formatter', () => ({ useFormatter: () => ({ dateTime: (at: Date) => at.toISOString().slice(0, 10) }) }));
+vi.mock('@/components/instagram/guided-setup-sheet', () => ({ GuidedSetupSheet: () => null }));
+vi.mock('@/components/instagram/comment-catchup-dialog', () => ({ CommentCatchupDialog: () => null }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => h.confirm }));
 vi.mock('@/components/analytics/builder/editor-fields', () => ({ useLeaveGuard: () => {} }));
 vi.mock('@/components/inbox/media-library/media-picker', () => ({ MediaPicker: () => null }));
@@ -64,13 +69,19 @@ vi.mock('@/components/instagram/use-instagram-accounts', () => ({ useInstagramAc
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch, authUpload: h.upload }));
 
 import en from '../../../../messages/en.json';
-import { captionCounts, contentProblem, isMoving, maybePublished, shownStatus, timeProblem, uploadProblem, type PostKind, type PostView } from './post-api';
+import { CaptionCodeStatus } from '@/components/flows/triggers/caption-code-status';
+import { CommentCatchupDialog } from '@/components/instagram/comment-catchup-dialog';
+import { GuidedSetupSheet } from '@/components/instagram/guided-setup-sheet';
+import { captionCounts, contentProblem, isMoving, maybePublished, shownStatus, timeProblem, uploadProblem, type AutoDm, type PostKind, type PostView } from './post-api';
+import { AutoDmField, PostExtras } from './post-auto-dm';
+import { PostCalendar } from './post-calendar';
 import { PostDetails } from './post-details';
 import { FileThumb, PostFilesField } from './post-files';
+import { PostRow } from './post-row';
 import { PostSheet } from './post-sheet';
 import { PostReason, PostStateBadge } from './post-state';
-import { ERROR_CODES, REASON_CODES } from './post-texts';
-import { PostRow, PostsList } from './posts-page';
+import { COMMENT_REASONS, ERROR_CODES, REASON_CODES } from './post-texts';
+import { PostsList } from './posts-page';
 
 type Any = Record<string, unknown> & { children?: ReactNode };
 type El = ReactElement<Any>;
@@ -108,7 +119,7 @@ const texts = () => textOf(tree);
 const answer = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const post = (extra: Partial<PostView> = {}): PostView => ({
   id: 'p1', instagramAccountId: 'a1', accountUsername: 'shop', kind: 'picture', caption: 'Hello\nsecond line', shareToFeed: true, status: 'scheduled', version: 3,
-  scheduledAt: '2027-01-05T04:30:00.000Z', publishedAt: null, permalink: null, reasonCode: null, createdBy: { id: 'u1', name: 'Asha' }, createdAt: '', updatedAt: '',
+  scheduledAt: '2027-01-05T04:30:00.000Z', publishedAt: null, permalink: null, reasonCode: null, createdBy: { id: 'u1', name: 'Asha' }, createdAt: '', updatedAt: '', autoDm: null, firstComment: null,
   files: [{ id: 'f1', mediaKind: 'picture', contentType: 'image/jpeg', byteSize: 10, width: 1080, height: 1080, altText: 'A cup' }], ...extra,
 });
 const NOW = new Date('2027-01-01T00:00:00.000Z');
@@ -119,7 +130,7 @@ const D = 'InstagramPosts.details.';
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   vi.clearAllMocks();
-  Object.assign(h, { admin: true, postParam: null, zone: 'Asia/Kolkata', savedZone: 'Asia/Kolkata', closed: false });
+  Object.assign(h, { admin: true, postParam: null, zone: 'Asia/Kolkata', savedZone: 'Asia/Kolkata', closed: false, catchup: true });
   h.accounts = { accounts: [{ id: 'a1', username: 'shop', label: '@shop', status: 'active', publishAllowed: true }], state: 'ready', retry: vi.fn() };
   h.confirm.mockResolvedValue(true);
   h.fetch.mockResolvedValue(answer({ post: post() }, 201));
@@ -180,6 +191,7 @@ describe('limits', () => {
   it('has an English text for every code', () => {
     for (const code of [...ERROR_CODES, 'generic']) expect(en.InstagramPosts.errors, code).toHaveProperty(code);
     for (const code of [...REASON_CODES, 'generic']) expect(en.InstagramPosts.reasons, code).toHaveProperty(code);
+    for (const key of [...Object.values(COMMENT_REASONS), 'generic']) expect(en.InstagramPosts.firstComment.reasons, key).toHaveProperty(key);
   });
 });
 
@@ -321,6 +333,70 @@ describe('the sheet', () => {
     }
     expect(find((el) => el.props.id === 'id-caption')!.props.value).toBe('Hello');
     expect(props.onSaved).not.toHaveBeenCalled();
+  });
+
+  const DM: AutoDm = { flowId: 'fl1', flowName: 'Links', code: 'bxabcd', live: true, linked: false };
+  const comment = async (value: string) => { (find((el) => el.props.id === 'id-comment')!.props.onChange as (e: unknown) => void)({ target: { value } }); await settle(); };
+  const dmField = () => of(AutoDmField)?.props as never as Parameters<typeof AutoDmField>[0];
+
+  it('sends the auto DM and the first comment only when they changed, and null to take them off', async () => {
+    const stored = post({ autoDm: DM, firstComment: { text: 'Link in bio', status: 'none', reasonCode: null } });
+    await sheet(stored);
+    expect(dmField()).toMatchObject({ accountId: 'a1', postId: 'p1', value: DM });
+    await press(`${S}schedule`);
+    expect(calls()[0].body).not.toHaveProperty('auto_dm');
+    expect(calls()[0].body).not.toHaveProperty('first_comment');
+    dmField().onChange({ ...DM, flowId: 'fl2', code: 'bxefgh' });
+    await comment('  Ask us  ');
+    await press(`${S}schedule`);
+    expect(calls()[1].body).toMatchObject({ auto_dm: { flow_id: 'fl2', code: 'bxefgh' }, first_comment: 'Ask us' });
+    dmField().onChange(null);
+    await comment('  ');
+    await press(`${S}schedule`);
+    expect(calls()[2].body).toMatchObject({ auto_dm: null, first_comment: null });
+  });
+
+  it('a deleted automation stays until it is changed, and does not block saving', async () => {
+    await sheet(post({ autoDm: { ...DM, flowId: null, flowName: null } }));
+    await press(`${S}schedule`);
+    expect(calls()[0].body).not.toHaveProperty('auto_dm');
+    dmField().onChange(null);
+    await settle();
+    await press(`${S}schedule`);
+    expect(calls()[1].body.auto_dm).toBeNull();
+  });
+
+  it('a story has neither, and both are taken off when a post becomes one', async () => {
+    await sheet(post({ autoDm: DM, firstComment: { text: 'Hi', status: 'none', reasonCode: null } }));
+    await choose(`${S}kind`, 'story');
+    expect(dmField()).toBeUndefined();
+    expect(find((el) => el.props.id === 'id-comment')).toBeUndefined();
+    await press(`${S}schedule`);
+    expect(calls()[0].body).toMatchObject({ kind: 'story', auto_dm: null, first_comment: null });
+  });
+
+  it('refuses a first comment that is too long, and says why an automation was refused', async () => {
+    await sheet(post());
+    await comment('x'.repeat(2201));
+    await press(`${S}schedule`);
+    expect(problem()).toContain('errors.first_comment_too_long');
+    expect(h.fetch).not.toHaveBeenCalled();
+    await comment('👋'.repeat(2200));
+    for (const [code, status] of [['automation_taken', 409], ['automation_not_waiting', 409], ['automation_other_account', 409], ['automation_not_found', 404]] as const) {
+      h.fetch.mockResolvedValue(answer({ error: code }, status));
+      await press(`${S}schedule`);
+      expect(problem()).toContain(`errors.${code}`);
+    }
+  });
+
+  it('loads the auto DM and the first comment of the other version', async () => {
+    await sheet(post());
+    await comment('Mine');
+    h.fetch.mockResolvedValueOnce(answer({ error: 'version_changed', post: post({ version: 7, autoDm: DM, firstComment: { text: 'Theirs', status: 'none', reasonCode: null } }) }, 409));
+    await press(`${S}schedule`);
+    await press(`${S}conflictLoad`);
+    expect(dmField().value).toEqual(DM);
+    expect(find((el) => el.props.id === 'id-comment')!.props.value).toBe('Theirs');
   });
 
   it('says a new post may be saved when no answer came, and reads the list again', async () => {
@@ -502,13 +578,22 @@ describe('one post', () => {
     expect(calls()).toHaveLength(1);
   });
 
-  it('stays as it is when Instagram did not answer', async () => {
+  it.each(['tryAgain', 'isPublished'])('stays as it is when Instagram did not answer: %s', async (label) => {
     await details(unclear);
     h.fetch.mockResolvedValue(answer({ error: 'check_failed' }, 502));
-    await press(`${D}tryAgain`);
+    await press(`${D}${label}`);
     expect(texts()).toContain('errors.check_failed');
-    expect(button(`${D}tryAgain`)).toBeDefined();
+    expect(button(`${D}${label}`)!.props.disabled).toBe(false);
+    expect(h.success).not.toHaveBeenCalled();
     expect(props.onChanged).not.toHaveBeenCalled();
+  });
+
+  it('a post that is still publishing is on its way, not in trouble', async () => {
+    await details({ status: 'publishing', reasonCode: 'outcome_unknown', autoDm: { flowId: 'f1', flowName: 'Prices', code: 'bxabcd', live: true, linked: false }, firstComment: { text: 'Hello', status: 'none', reasonCode: null } });
+    expect(texts()).toContain(`${D}onItsWay`);
+    for (const text of ['autoDm.notLinked', 'reasons.outcome_unknown']) expect(texts()).not.toContain(text);
+    expect(byTest('needs-look')).toBeUndefined();
+    expect(find((el) => el.props.role === 'alert')).toBeUndefined();
   });
 
   it('a post that is known not to be published needs no look at Instagram', async () => {
@@ -636,7 +721,7 @@ describe('the list', () => {
     h.postParam = null;
     await settle();
     const { post: none, start } = of(PostSheet)!.props as { post: null; start: Record<string, unknown> };
-    expect([none, start]).toEqual([null, { instagramAccountId: 'a1', kind: 'reel', caption: 'Try me', shareToFeed: false }]);
+    expect([none, start]).toEqual([null, { instagramAccountId: 'a1', kind: 'reel', caption: 'Try me', shareToFeed: false, autoDm: null, firstComment: null }]);
   });
 
   it('a failed load can be tried again', async () => {
@@ -707,5 +792,239 @@ describe('the files of a carousel', () => {
     expect(button('InstagramPosts.files.upload')!.props['aria-disabled']).toBe(true);
     await show([file('a')], 'story');
     expect(labelled('altTextFor:a')).toBeUndefined();
+  });
+});
+
+describe('the auto DM of a post in the form', () => {
+  const M = 'InstagramPosts.autoDm.';
+  const onChange = vi.fn();
+  const DM: AutoDm = { flowId: 'fl1', flowName: 'Links', code: 'c1', live: true, linked: false };
+  const field = async (value: AutoDm | null, automations: unknown[] | null) => {
+    h.fetch.mockResolvedValue(automations ? answer({ automations }) : answer({}, 500));
+    await open(() => AutoDmField({ accountId: 'a1', postId: 'p1', value, disabled: false, onChange }));
+  };
+  const select = () => find((el) => Array.isArray(el.props.options))!.props as { value: string; options: { value: string; label: string; disabled?: boolean }[]; onValueChange: (v: string) => void };
+  const row = (extra: Record<string, unknown> = {}) => ({ flowId: 'fl2', name: 'Prices', code: 'c2', live: true, postId: null, ...extra });
+
+  it('offers none, the automations that wait, and a new one; one of another post cannot be chosen', async () => {
+    await field(null, [row(), row({ flowId: 'fl3', postId: 'p9' }), row({ flowId: 'fl4', postId: 'p1' })]);
+    expect(h.fetch.mock.calls[0][0]).toBe('/api/instagram/posts/automations?instagram_account_id=a1');
+    expect(select().options.map((o) => [o.value, !!o.disabled])).toEqual([['', false], ['fl2 c2', false], ['fl3 c2', true], ['fl4 c2', false], ['new:comment_links', false], ['new:grow_followers', false]]);
+    select().onValueChange('fl2 c2');
+    expect(onChange).toHaveBeenLastCalledWith({ flowId: 'fl2', flowName: 'Prices', code: 'c2', live: true, linked: false });
+    select().onValueChange('');
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('makes one with the guided setup and takes it', async () => {
+    await field(null, []);
+    expect(texts()).toContain(`${M}empty`);
+    select().onValueChange('new:grow_followers');
+    await settle();
+    const setup = of(GuidedSetupSheet)!.props as never as Parameters<typeof GuidedSetupSheet>[0];
+    expect(setup.request).toMatchObject({ wizard: 'grow_followers' });
+    expect(onChange).not.toHaveBeenCalled();
+    setup.onCreatedForPost!({ id: 'fl9', name: 'New', code: 'c9' });
+    expect(onChange).toHaveBeenCalledWith({ flowId: 'fl9', flowName: 'New', code: 'c9', live: false, linked: false });
+  });
+
+  it('says when it is off, deleted, or the choices did not load', async () => {
+    await field(DM, [row({ flowId: 'fl1', code: 'c1', live: false })]);
+    expect(texts()).toContain(`${M}off`);
+    await field(DM, []);
+    expect(texts()).not.toContain(`${M}off`);
+    expect(select().options[1]).toMatchObject({ value: 'fl1 c1', label: 'Links' });
+    await field({ ...DM, flowId: null, live: false }, []);
+    expect(texts()).toContain(`${M}deleted`);
+    await field(null, null);
+    expect(texts()).toContain(`${M}loadFailed`);
+    h.fetch.mockResolvedValue(answer({ automations: [row()] }));
+    await press(`${M}retry`);
+    expect(texts()).not.toContain(`${M}loadFailed`);
+  });
+});
+
+describe('the auto DM and the first comment on a post', () => {
+  const M = 'InstagramPosts.autoDm.', C = 'InstagramPosts.firstComment.';
+  const DM: AutoDm = { flowId: 'fl1', flowName: 'Links', code: 'c1', live: true, linked: false };
+  const extras = (of: Partial<PostView>) => open(() => PostExtras({ post: post(of) }));
+
+  it.each([
+    [{ autoDm: DM }, null],
+    [{ autoDm: { ...DM, live: false } }, 'off'],
+    [{ autoDm: { ...DM, flowId: null } }, 'deleted'],
+    [{ status: 'published', autoDm: { ...DM, flowId: null } }, 'deletedAfter'],
+    [{ status: 'published', autoDm: { ...DM, linked: true } }, 'linked'],
+    [{ status: 'published', autoDm: { ...DM, linked: true, live: false } }, 'off'],
+    [{ status: 'published', autoDm: DM }, 'notLinked'],
+    [{ status: 'cancelled', autoDm: { ...DM, live: false } }, null],
+  ] as const)('%j says %s', async (of, key) => {
+    await extras(of as Partial<PostView>);
+    const said = ['off', 'deleted', 'deletedAfter', 'linked', 'notLinked'].filter((k) => all(tree, (el) => el.type === 'p' && el.props.children === `${M}${k}`).length);
+    expect(said).toEqual(key ? [key] : []);
+  });
+
+  it('runs on recent comments only where the automation answers this post and the switch is on', async () => {
+    await extras({ status: 'published', autoDm: { ...DM, linked: true } });
+    await press('Flows.catchup.menu');
+    expect(of(CommentCatchupDialog)!.props).toMatchObject({ flowId: 'fl1', triggers: [{ instagram_account_id: 'a1' }] });
+    h.catchup = false;
+    await extras({ status: 'published', autoDm: { ...DM, linked: true } });
+    expect(button('Flows.catchup.menu')).toBeUndefined();
+  });
+
+  it('says what became of the first comment', async () => {
+    const with_ = (status: 'none' | 'waiting' | 'posted' | 'failed' | 'unknown', reasonCode: string | null = null) => extras({ status: 'published', firstComment: { text: 'Hi', status, reasonCode } });
+    await with_('none');
+    expect(find((el) => el.props.role === 'status')).toBeUndefined();
+    await with_('waiting');
+    expect(texts()).toContain(`${C}waiting`);
+    await with_('unknown');
+    expect(texts()).toContain(`${C}unknown`);
+    expect(find((el) => el.props.href === '/settings?tab=needs-review')).toBeDefined();
+    await with_('failed', 'account_disconnected');
+    expect(texts()).toContain(`${C}failed:InstagramPosts.firstComment.reasons.notConnected`);
+    await with_('failed', 'not_sent');
+    expect(texts()).toContain(`${C}failed:InstagramPosts.firstComment.reasons.notSent`);
+    await with_('failed', 'constructor');
+    expect(texts()).toContain('reasons.generic');
+  });
+
+  it('a waiting first comment is read again', async () => {
+    const tick = vi.spyOn(globalThis, 'setInterval').mockReturnValue(0 as never);
+    try {
+      h.fetch.mockResolvedValue(answer({ post: post({ status: 'published', firstComment: { text: 'Hi', status: 'waiting', reasonCode: null } }) }));
+      await open(() => PostDetails({ id: 'p1', canEdit: true, publishingEnabled: true, onClose: vi.fn(), onEdit: vi.fn(), onReuse: vi.fn(), onChanged: vi.fn() }));
+      (tick.mock.lastCall![0] as () => void)();
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+    } finally { tick.mockRestore(); }
+  });
+});
+
+describe('the calendar', () => {
+  const K = 'InstagramPosts.calendar.';
+  const props = { month: '2027-01', days: ['2027-01-05'], loading: false, failed: false, canEdit: true, accountLabel: () => '@shop', onMonth: vi.fn(), onRetry: vi.fn(), onOpen: vi.fn(), onPost: vi.fn(), onMoved: vi.fn() };
+  const calendar = (posts: PostView[], over: Partial<typeof props> = {}) => open(() => PostCalendar({ ...props, posts, ...over }));
+  const grid = () => find((el) => typeof el.props.onDrop === 'function')!.props as { byDay: Map<string, PostView[]>; movable: (p: PostView) => boolean; onAsk: (p: PostView) => void; onDrop: (p: PostView, day: string) => void };
+  const drop = async (of: PostView, day: string) => { grid().onDrop(of, day); await settle(); };
+
+  it('reads every page of the days of the month, once per post, and the next month', async () => {
+    const page = (n: number, ids: string[]) => answer({ posts: ids.map((id) => post({ id })), total: 101, page: n, pageSize: 100, publishingEnabled: true });
+    h.fetch.mockResolvedValue(page(0, []));
+    await open(PostsList);
+    h.fetch.mockClear();
+    h.fetch.mockResolvedValueOnce(page(0, ['a', 'b'])).mockResolvedValueOnce(page(1, ['b', 'c']));
+    (find((el) => el.props['aria-label'] === `${K}view`)!.props.onValueChange as (v: string) => void)('calendar');
+    await settle();
+    const urls = h.fetch.mock.calls.map(([url]) => new URL(url, 'http://x').searchParams);
+    expect(urls.map((q) => [q.get('from'), q.get('to'), q.get('page')])).toEqual([['2026-12-26T18:30:00.000Z', '2027-02-06T18:30:00.000Z', null], ['2026-12-26T18:30:00.000Z', '2027-02-06T18:30:00.000Z', '1']]);
+    const shown = of(PostCalendar)!.props as never as Parameters<typeof PostCalendar>[0];
+    expect(shown.posts.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+    h.fetch.mockResolvedValue(page(0, []));
+    shown.onMonth('2027-02');
+    draw();
+    expect((of(PostCalendar)!.props as { posts: unknown[]; loading: boolean })).toMatchObject({ posts: [], loading: true });
+  });
+
+  it('moves a post to another day at the same time, with the version it saw', async () => {
+    const moved = post({ version: 4, scheduledAt: '2027-01-09T04:30:00.000Z' });
+    h.fetch.mockResolvedValue(answer({ post: moved }));
+    await calendar([post()]);
+    grid().onDrop(post(), '2027-01-09');
+    draw();
+    expect([...grid().byDay.keys()]).toEqual(['2027-01-09']); // shown there while it is saved
+    grid().onDrop(post(), '2027-01-10'); // one move at a time
+    await settle();
+    expect(calls()).toEqual([{ url: '/api/instagram/posts/p1', method: 'PATCH', body: { version: 3, scheduled_at: '2027-01-09T04:30:00.000Z' } }]);
+    expect(props.onPost).toHaveBeenCalledWith(moved);
+    expect(props.onMoved).toHaveBeenCalledOnce();
+    expect(h.success).toHaveBeenCalledOnce();
+  });
+
+  it('shows the newest version when somebody changed the post, or it is being published', async () => {
+    for (const [code, fresh, text] of [['version_changed', post({ version: 9 }), `${K}changed`], ['not_changeable', post({ status: 'publishing' }), `${K}publishing`], ['not_changeable', post({ status: 'cancelled' }), 'errors.not_changeable']] as const) {
+      h.fetch.mockResolvedValue(answer({ error: code, post: fresh }, 409));
+      await calendar([post()]);
+      await drop(post(), '2027-01-09');
+      expect(props.onPost).toHaveBeenLastCalledWith(fresh);
+      expect(textOf(byTest('move-notice'))).toContain(text);
+      expect([...grid().byDay.keys()]).toEqual(['2027-01-05']);
+    }
+    await press(`${S}showPost`);
+    expect(props.onOpen).toHaveBeenCalledWith('p1');
+    expect(h.success).not.toHaveBeenCalled();
+  });
+
+  it('asks for another time where the old one has passed, or the clocks skip it', async () => {
+    await calendar([post({ scheduledAt: '2027-01-04T18:35:00.000Z' })]); // 0:05 in India; it is 5:30 on 1 January
+    await drop(post({ scheduledAt: '2027-01-04T18:35:00.000Z' }), '2027-01-01');
+    expect(texts()).toContain('errors.time_past');
+    expect(calls()).toEqual([]);
+    const field = () => find((el) => el.props.id === 'move-post-time')!.props as { value: string; onChange: (v: string) => void };
+    expect(field().value).toBe('2027-01-01T00:05');
+    field().onChange('2027-01-01T18:00');
+    await settle();
+    h.fetch.mockResolvedValue(answer({ post: post({ version: 4 }) }));
+    await press(`${K}save`);
+    expect(calls()[0].body).toEqual({ version: 3, scheduled_at: '2027-01-01T12:30:00.000Z' });
+    expect(byTest('move-post')).toBeUndefined();
+    h.zone = h.savedZone = 'America/New_York';
+    const night = post({ scheduledAt: '2027-03-12T07:30:00.000Z' }); // 2:30 in the night
+    await calendar([night]);
+    await drop(night, '2027-03-14');
+    expect(texts()).toContain('errors.time_invalid');
+  });
+
+  it('the menu asks for the day, and keeps the window when the server did not answer', async () => {
+    await calendar([post()]);
+    grid().onAsk(post());
+    await settle();
+    h.fetch.mockRejectedValue(new TypeError('offline'));
+    await press(`${K}save`);
+    expect(byTest('move-post')).toBeDefined();
+    expect(texts()).toContain('errors.network');
+    expect(props.onMoved).toHaveBeenCalledOnce(); // it may have moved
+  });
+
+  it('only waiting posts move, and only admins move them', async () => {
+    await calendar([post()]);
+    const can = grid().movable;
+    expect([post(), post({ status: 'draft' }), post({ status: 'preparing' })].map(can)).toEqual([true, true, true]);
+    expect([post({ status: 'published' }), post({ status: 'needs_look' }), post({ status: 'cancelled' }), post({ status: 'draft', scheduledAt: null }), post({ scheduledAt: '2026-12-31T23:59:00Z' })].map(can)).toEqual([false, false, false, false, false]);
+    await calendar([post()], { canEdit: false });
+    expect(grid().movable(post())).toBe(false);
+  });
+
+  it('goes to another month and back to today', async () => {
+    await calendar([]);
+    const labelled = (label: string) => find((el) => el.props['aria-label'] === `${K}${label}`)!.props.onClick as () => void;
+    labelled('next')(); labelled('previous')();
+    await press(`${K}today`);
+    expect(props.onMonth.mock.calls).toEqual([['2027-02'], ['2026-12'], [null]]);
+  });
+});
+
+describe('the automation editor: a code that waits for a post', () => {
+  const T = 'Flows.triggers.igComment.';
+  const line = async (body: unknown, enabled = false, codeAfter = '2026-12-31T00:00:00Z') => {
+    h.fetch.mockResolvedValue(answer(body));
+    await open(() => CaptionCodeStatus({ flowId: 'fl1', code: 'c1', codeAfter, enabled, children: 'CODE' }));
+    return textOf(tree);
+  };
+  const waiting = (status: string, scheduledAt: string | null) => ({ bindings: [], posts: [{ code: 'c1', postId: 'p1', status, scheduledAt }] });
+  const bound = { triggerIndex: 0, code: 'c1', mediaId: '1', permalink: null, boundAt: '2027-01-01T00:00:00Z' };
+
+  it('names the post instead of the code', async () => {
+    expect(await line(waiting('scheduled', '2027-01-05T04:30:00.000Z'))).toBe(`${T}waitsForScheduled:at 2027-01-05T04:30:00.000Z Asia/Kolkata`);
+    expect(await line(waiting('draft', null), true)).toBe(`${T}waitsForDraft`);
+    expect(await line({ bindings: [bound], ...{ posts: waiting('published', null).posts } })).toMatch(new RegExp(`^${T}captionCodeLinked`));
+    expect(await line({ bindings: [], posts: [] })).toBe(`${T}waitsForPost`);
+  });
+  it('codes in captions work as before', async () => {
+    expect(await line({ bindings: [] }, true)).toBe(`CODE${T}captionCodeWaiting:#c1`);
+    expect(await line({ bindings: [], posts: [] }, true)).toBe(`CODE${T}captionCodeWaiting:#c1`);
+    expect(await line({ bindings: [] }, true, '2026-11-01T00:00:00Z')).toBe(`CODE${T}captionCodeExpired:#c1`);
+    expect(await line({ bindings: [bound] }, true)).toMatch(new RegExp(`^CODE${T}captionCodeLinked`));
+    expect(await line({ bindings: [] })).toBe(`CODE${T}captionCodeOff`);
   });
 });

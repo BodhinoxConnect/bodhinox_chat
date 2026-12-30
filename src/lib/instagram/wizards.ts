@@ -28,6 +28,7 @@ import {
 import {
   FOLLOW_TRIES_MAX,
   IG_TRIGGER_LIMITS,
+  newCaptionCode,
   type FlowTriggerType,
   type IgCommentTriggerConfig,
   type IgPostScope,
@@ -234,10 +235,13 @@ function followUpHours(body: Record<string, unknown>): number {
   return value;
 }
 
-/** Which posts the comment trigger listens on: any, the next one, or 1–50 specific media ids. */
-function postChoice(body: Record<string, unknown>): PostChoice {
+/**
+ * Which posts the comment trigger listens on: any, the next one, 1–50 specific media ids, or (v3.3-e, `ownPost`) the post
+ * made here that the automation is going to be attached to.
+ */
+function postChoice(body: Record<string, unknown>, ownPost: boolean): PostChoice {
   const scope = body.post_scope ?? 'any';
-  if (scope === 'any' || scope === 'next') {
+  if (scope === 'any' || scope === 'next' || (scope === 'caption_code' && ownPost)) {
     if (body.media_ids !== undefined) throw new WizardInputError('media_ids', 'posts');
     return { post_scope: scope };
   }
@@ -251,9 +255,10 @@ function postChoice(body: Record<string, unknown>): PostChoice {
 /**
  * A wizard body → its answers, or WizardInputError naming the first bad
  * field. Optional copy (button labels, card titles, the email error) falls
- * back to the localized defaults; links and the main messages are required.
+ * back to the localized defaults; links and the main messages are required. `ownPost`: the workspace may make posts, so
+ * an automation can be made for one (post_scope 'caption_code').
  */
-export function parseWizardInput(body: unknown): WizardInput {
+export function parseWizardInput(body: unknown, { ownPost = false }: { ownPost?: boolean } = {}): WizardInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new WizardInputError('body', 'invalid');
   const input = body as Record<string, unknown>;
   if (!isWizard(input.wizard)) throw new WizardInputError('wizard', 'invalid');
@@ -265,7 +270,7 @@ export function parseWizardInput(body: unknown): WizardInput {
     const d = (key: string) => tDefaults(`commentLinks.${key}`);
     return {
       wizard,
-      ...postChoice(input),
+      ...postChoice(input, ownPost),
       keywords: keywordList(input, false),
       public_replies: publicReplies(input),
       message: message(input, 'message'),
@@ -289,7 +294,7 @@ export function parseWizardInput(body: unknown): WizardInput {
     const d = (key: string) => tDefaults(`growFollowers.${key}`);
     return {
       wizard,
-      ...postChoice(input),
+      ...postChoice(input, ownPost),
       keywords: keywordList(input, false),
       public_replies: publicReplies(input),
       message: message(input, 'message'),
@@ -320,6 +325,8 @@ function commentTrigger(input: CommentLinksInput | GrowFollowersInput, now: Date
     ...(input.post_scope === 'specific' ? { media_ids: input.media_ids } : {}),
     // The next post is the first one published after this choice (the engine resolves it on its first comment).
     ...(input.post_scope === 'next' ? { next_after: now.toISOString() } : {}),
+    // Waits until the post it is attached to is published; the code is only the key of that link.
+    ...(input.post_scope === 'caption_code' ? { caption_code: newCaptionCode(), code_after: now.toISOString() } : {}),
     ...(input.keywords.length ? { include_keywords: input.keywords, include_mode: 'contains' as const } : {}),
     ...(input.public_replies.length ? { public_replies: input.public_replies } : {}),
   };
@@ -337,7 +344,7 @@ function flowName(input: WizardInput): string {
   return [...name].slice(0, 120).join('');
 }
 
-/** The answers → a draft Instagram flow (pure; `now` fixes the "next post" cut-off). */
+/** The answers → a draft Instagram flow (pure but for a new caption code; `now` fixes the "next post" cut-off). */
 export function buildWizardFlow(input: WizardInput, now: Date = new Date()): WizardFlowDraft {
   const draft = wizardFlowShape(input, now);
   // No End step: the last message ends the run (end-steps.ts); the read-back adds it back to match.
