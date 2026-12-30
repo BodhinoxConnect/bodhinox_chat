@@ -202,12 +202,13 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
                 onCheckedChange={(on) => void setSwitch('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
           </>}
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
-          {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
+          {available && !invalid && <GroupedListRow title={tDisplay('row')} chevron
+            subtitle={<>{tDisplay('rowCount', { count: settings.display_fields.length })}{!!settings.ai_read_fields?.length && <> · {tDisplay('aiCount', { count: settings.ai_read_fields.length })}</>}</>}
             onClick={() => setSheet('display')} />}
           <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
           <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} savedChatLink={settings.chat_link_field} chatLinkReady={settings.chat_link_ready} open={sheet === 'fields'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
-          <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
+          <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} savedAi={settings.ai_read_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
           <CrmSyncLogSheet provider={entry.provider} open={sheet === 'log'} onClose={() => setSheet(null)} />
         </>
