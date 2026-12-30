@@ -1,6 +1,7 @@
 // Stage 2C publish checks for the Instagram triggers and steps
 // (instagram-validation.ts through validateFlowForActivation).
 import { describe, expect, it } from "vitest";
+import { triggersForChannel } from "./copy-to-channel";
 import { validateFlowForActivation } from "./validate";
 import type { CommentPublishContext } from "./instagram-validation";
 import type { FlowChannelScope, FlowTriggerType } from "./types";
@@ -289,6 +290,12 @@ describe("default reply and follow gate options (v3.3-b)", () => {
     for (const scope of ["whatsapp", "messenger"] as const) expect(reply({ skip_story_replies: true }, scope)).toEqual(["error trigger_config.skip_story_replies"]);
     expect(reply({ skip_story_replies: false }, "messenger")).toEqual([]);
     expect(reply({ skip_story_replies: "yes" })).toEqual(["error trigger_config.skip_story_replies"]);
+  });
+
+  it("a copy for WhatsApp keeps the days and drops the story option", () => {
+    const copy = triggersForChannel({ trigger_type: "default_reply", trigger_config: { frequency: "once_per_24h", every_days: 7, skip_story_replies: true, instagram_account_id: "a" }, extra_triggers: [] }, "whatsapp");
+    expect(copy.trigger_config).toEqual({ frequency: "once_per_24h", every_days: 7 });
+    expect(reply(copy.trigger_config, "whatsapp")).toEqual([]);
   });
 
   const follows = { subject: "ig_profile", subject_key: "follows_business", operator: "equals", value: "true" };
