@@ -1110,6 +1110,14 @@ export type IgPostScope = "any" | "specific" | "next" | "caption_code" | "ad";
 
 /** v2.4-d: a caption code is 'bx' plus 4 lowercase letters or digits. */
 export const CAPTION_CODE_PATTERN = /^bx[a-z0-9]{4}$/;
+/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
+const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
+export function newCaptionCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
+}
 /** v2.4-d: a caption code stops being polled this many days after it was chosen. */
 export const CAPTION_CODE_WAIT_DAYS = 30;
 
@@ -1118,7 +1126,8 @@ export const CAPTION_CODE_WAIT_DAYS = 30;
  * - `post_scope`: `any` post; `specific` posts (`media_ids`); or the `next`
  *   post published after `next_after`, resolved on its first comment and kept
  *   in `resolved_media_id`; or (v2.4-d) `caption_code`, the first post published
- *   after `code_after` whose caption has `#caption_code` (bound by the worker);
+ *   after `code_after` whose caption has `#caption_code` (bound by the worker), or (v3.3-e) the post made
+ *   here that the automation is attached to, bound when it is published;
  *   or (v2.4-c) `ad` with `any_ad`, any of the account's ads.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.

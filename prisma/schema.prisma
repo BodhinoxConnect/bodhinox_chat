@@ -7770,10 +7770,20 @@ model instagram_scheduled_posts {
   created_by_user_id String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v3.3-e (20270420100000): the comment automation that waits for this post; emptied when it is deleted.
+  automation_flow_id String? @db.Uuid
+  automation_code String?
+  automation_trigger_index Int? @db.SmallInt
+  /// v3.3-e: posted once under the post by the worker (ig-first-comment:<id>).
+  first_comment String?
+  /// 'none' | 'waiting' | 'posted' | 'failed' | 'unknown'
+  first_comment_status String @default("none")
+  first_comment_id String?
+  first_comment_reason String?
   @@unique([account_id, id])
   @@index([account_id, scheduled_at], map: "instagram_scheduled_posts_list_idx")
-  // The migration also owns the partial indexes instagram_scheduled_posts_due_idx and instagram_scheduled_posts_media_id_key, the
-  // column grants, the status guard trigger and crm_due_instagram_post_accounts().
+  // The migrations also own the partial indexes instagram_scheduled_posts_due_idx, instagram_scheduled_posts_media_id_key and
+  // instagram_scheduled_posts_automation_key, the foreign key to flows, the column grants, the status guard trigger and crm_due_instagram_post_accounts().
 }
 
 // v3.3-d (20270419100000): the files of those posts; post_id is empty from the upload until a post uses the file.

@@ -939,5 +939,7 @@
   "20270418200700_validate_ai_usage_call_details_mode": "6e52579ca22b44f2aecb99186e60b5ff26df9b6bbfb574f174d20ed01f574720",
   "20270419100000_instagram_scheduled_posts": "ffe4377b6ec21ec62c707328ee1bdacd65dea7d490e854d8e72a438a6ee8f064",
   "20270419100100_notifications_instagram_post": "e3e60dd85bbbd17e08ff8d5d7e59154f79e81d3dd8ed9c50bdc97b8ed8cd5839",
-  "20270419100200_notifications_instagram_post_validate": "d4d164a22df28dd81ecd5242a23bad69bab422e783b169b9bd203809780980ed"
+  "20270419100200_notifications_instagram_post_validate": "d4d164a22df28dd81ecd5242a23bad69bab422e783b169b9bd203809780980ed",
+  "20270420100000_instagram_post_automation": "06521d66583f0ecf9902dfcbf4bd7bb706a6e908f2cc34c2586df801e1e20baa",
+  "20270420100100_instagram_post_automation_validate": "82a25bb4d32f6a805276ce051a69cdc663f1876c9b51903ee60e440cbecb389f"
 }
