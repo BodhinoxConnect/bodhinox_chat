@@ -534,6 +534,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 price rules, 
     const { refundId } = await refundToStoreCredit(admin, refund);
     expect(await one('SELECT status, source, store_credit, amount_minor::int AS amount FROM customer_refunds WHERE id=$1', [refundId]))
       .toEqual({ status: 'processed', source: 'external', store_credit: true, amount: 6_750 });
+    // Backlog 348: no money went back, so no "Refund completed" event.
+    expect(await one(`SELECT count(*)::int AS n FROM domain_events WHERE type='refund.completed' AND subject_id=$1`, [refundId])).toEqual({ n: 0 });
     expect(await credit(pointsBuyer)).toBe(6_750);
     expect(await points(pointsBuyer)).toBe(78 - 6);
     expect(Number((await orderRow(orderId) as unknown as { amount_refunded_minor: string }).amount_refunded_minor)).toBe(6_750);

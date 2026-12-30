@@ -37,6 +37,8 @@ export interface TemplateAnalyticsResponse {
   series: TemplateSeriesPoint[];
   /** Per template name, most sent first (empty when one template was asked for). */
   templates: TemplateTotalsRow[];
+  /** Only while TEMPLATE_REPORTS_ENABLED is on, for one template: GET /api/analytics/template-details answers. */
+  details?: true;
 }
 
 /** At most this many templates are listed in the workspace view. */

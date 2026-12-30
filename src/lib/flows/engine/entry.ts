@@ -285,3 +285,11 @@ export async function findEntryFlow(
 // send_list also persist `last_prompt_message_id` so the inbox
 // thread can quote the prompt the customer is replying to.
 // ============================================================
+
+/** Backlog 71: whether this tap starts a flow made for exactly that button (its two triggers come before every other a tap can match). */
+export async function buttonStartsFlow(db: AdminClient, chat: { accountId: string; conversationId: string; contactId: string }, message: ParsedInbound): Promise<boolean> {
+  if (message.kind !== "interactive_reply") return false;
+  const entry = await findEntryFlow(db, chat.accountId, chat.conversationId, chat.contactId, message, false, async () => "");
+  return !!entry && effectiveTriggers(entry.flow).some((t) => t.trigger_type === "template_reply" ? templateReplyMatch(message, t.config) !== null
+    : t.trigger_type === "button_reply" && (t.config.reply_ids ?? []).includes(message.reply_id));
+}

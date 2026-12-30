@@ -144,6 +144,26 @@ describe('CRM events (v1.2-c)', () => {
   });
 });
 
+describe('payment events (backlog 348)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'payment.failed'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('switch off: cannot be added, but an endpoint keeps the ones it has', async () => {
+    vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', '');
+    storedEvents = ['payment.failed'];
+    await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['payment.failed', 'refund.completed'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+    await updateWebhook(db, 'acct', 'w1', { events: body.events });
+    expect(writes).toHaveLength(1);
+  });
+  it('switch on: both writes pass', async () => {
+    vi.stubEnv('PAYMENT_EVENT_TRIGGERS_ENABLED', 'true');
+    await createWebhook(db, 'acct', 'user', body);
+    await updateWebhook(db, 'acct', 'w1', { events: ['refund.completed'] });
+    expect(writes).toHaveLength(2);
+  });
+});
+
 describe('ticket events (v2.2-e)', () => {
   const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'ticket.created'] };
   afterEach(() => vi.unstubAllEnvs());

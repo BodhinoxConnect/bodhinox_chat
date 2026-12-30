@@ -32,6 +32,26 @@ export async function getFeedEvent(tx: TenantTransaction, accountId: string, id:
   return row && (isDomainEventType(row.type) || isCallEventType(row.type)) ? row : null;
 }
 
+/** When this order's order.created was recorded, and whether its dispatch job is still waiting or running; null when there is none. */
+export async function orderCreatedEvent(tx: TenantTransaction, accountId: string, orderId: string): Promise<{ occurred_at: Date; busy: boolean } | null> {
+  const [row] = await tx.$queryRaw<{ occurred_at: Date; busy: boolean }[]>`
+    SELECT e.occurred_at, EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key='domain-event:' || e.id::text AND j.status IN ('pending','running')) AS busy
+    FROM domain_events e WHERE e.account_id=${accountId}::uuid AND e.dedupe_key=${`order:${orderId}:created`}`;
+  return row ?? null;
+}
+
+export interface DealStageMove { deal_id: string; from_stage_id: string | null; to_stage_id: string | null; at: Date }
+
+/** Every recorded stage move of these deals, oldest first per deal (index domain_events_subject_idx); at most `limit` rows. */
+export async function dealStageMoves(tx: TenantTransaction, accountId: string, dealIds: string[], limit: number): Promise<DealStageMove[]> {
+  if (!dealIds.length) return [];
+  return tx.$queryRaw<DealStageMove[]>`
+    SELECT e.subject_id::text AS deal_id, e.data->>'from_stage_id' AS from_stage_id, e.data->>'to_stage_id' AS to_stage_id, e.occurred_at AS at
+    FROM domain_events e
+    WHERE e.account_id=${accountId}::uuid AND e.subject_kind='deal' AND e.subject_id = ANY(${dealIds}::uuid[]) AND e.type='deal.stage_changed'
+    ORDER BY e.subject_id, e.occurred_at, e.id LIMIT ${limit}`;
+}
+
 export function isCallEvent(event: DomainEventRow | CallEventRow): event is CallEventRow {
   return isCallEventType(event.type);
 }

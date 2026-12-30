@@ -23,6 +23,14 @@ describe('campaignSelectable', () => {
       expect(campaignSelectable({ status, template_kind: 'standard' }, { allowPending: true })).toBe(false);
   });
 
+  it('allows approved product templates only while their switch is on, and never one in review', () => {
+    for (const template_kind of ['product', 'product_list', 'catalog'] as const) {
+      expect(campaignSelectable({ status: 'APPROVED', template_kind })).toBe(false);
+      expect(campaignSelectable({ status: 'APPROVED', template_kind }, { products: true })).toBe(true);
+      expect(campaignSelectable({ status: 'PENDING', template_kind }, { products: true, allowPending: true })).toBe(false);
+    }
+  });
+
   it('never allows a template without a status', () => {
     expect(campaignSelectable({ status: undefined, template_kind: 'standard' })).toBe(false);
   });

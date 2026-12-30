@@ -2,6 +2,8 @@
 //   Bookable starts for staff (any member). `from` is a local date in the location's zone (default
 //   today there); `exclude` ignores one appointment's own time when rescheduling it.
 //   200 { timezone, slots: [{ startAt, endAt, localDate, hhmm, staffIds, remaining }] }.
+//   A service with a daily limit (backlog 330 a, off by default) also returns fullDays: [{ date, booked, limit }]: customers
+//   can no longer book them, the team still can.
 //   Slots are a preview: booking re-checks them under the locks.
 export const runtime = 'nodejs';
 
@@ -23,7 +25,7 @@ export async function GET(request: Request) {
       throw new AppointmentError('invalid');
     await refreshCalendarBusy(caller.accountId, { serviceId, locationId, staffId }, 'list');
     const result = await inTenantOpen(caller, (tx) => listSlots(tx, caller.accountId, {
-      serviceId, locationId, fromDay: from, days, staffId, excludeAppointmentId: exclude,
+      serviceId, locationId, fromDay: from, days, staffId, excludeAppointmentId: exclude, keepFullDays: true,
     }));
     return json(result);
   } catch (error) {

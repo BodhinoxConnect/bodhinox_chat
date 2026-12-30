@@ -2,16 +2,17 @@
 //   The Conversions API event log, newest first, 100 per page (keyset paging:
 //   pass the previous page's nextCursor). 'review' is the unknown-outcome queue
 //   that waits for an admin. Stored data only; a fixed projection that never
-//   holds the click id.
+//   holds the click id. The amount of a deal only with the area Deals.
 //   200 { events, nextCursor }; 400 { code: 'invalid' }; 503 { error: 'meta_ads_not_enabled' } while the feature is off.
 
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { getT } from '@/lib/i18n/translate';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
-import { listConversionEvents, parseEventCursor, parseListFilter } from '@/lib/meta-ads/capi';
+import { listConversionEvents, parseEventCursor, parseListFilter, withoutDealAmount } from '@/lib/meta-ads/capi';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
@@ -26,7 +27,9 @@ export async function GET(request: Request) {
     const cursor = rawCursor ? parseEventCursor(rawCursor) : null;
     if (filter === undefined || (rawCursor && !cursor))
       return NextResponse.json({ error: t('invalidRequest'), code: 'invalid' }, { status: 400, headers: NO_STORE });
-    return NextResponse.json(await listConversionEvents(tenantOf(ctx), filter, cursor), { headers: NO_STORE });
+    const page = await listConversionEvents(tenantOf(ctx), filter, cursor);
+    if (!areaRole(ctx, 'deals')) page.events = page.events.map(withoutDealAmount);
+    return NextResponse.json(page, { headers: NO_STORE });
   } catch (error) {
     return toErrorResponse(error);
   }
