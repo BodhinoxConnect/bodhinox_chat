@@ -1,5 +1,5 @@
-// v3.4-d on a real PostgreSQL: what the AI reads of the outside CRM and the deal steps it takes, through the whole reply job (WhatsApp and
-// Instagram). Meta is stubbed and the model is a test transport.
+// v3.4-d on a real PostgreSQL: what the AI reads of the outside CRM and the deal steps it takes, through the whole reply job (WhatsApp,
+// Instagram and Messenger). Meta is stubbed and the model is a test transport.
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma'
@@ -11,7 +11,10 @@ import { withJobScope } from '@/lib/jobs/scope'
 import { readDealMoves, saveDealMoves } from '@/lib/pipelines/ai-moves'
 import { getDeal } from '@/lib/pipelines/board'
 import { encrypt } from '@/lib/whatsapp/encryption'
+import { customerSays, liveFlow, messengerOn, newPage, setPlan } from '@/test/messenger-chats'
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures'
+import { runAiCommentJob } from '@/lib/instagram/ai-comments'
+import { setAccountAgent } from './agent-accounts'
 import { handleAutoReplyBurstJob } from './auto-reply'
 import { loadContext } from './context-providers'
 import { applyDealMove, loadDealMoves } from './deal-moves'
@@ -24,11 +27,11 @@ const FIELDS = [{ name: 'plan', label: 'Plan' }, { name: 'notes', label: 'Notes'
 
 describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v3.4-d) on PostgreSQL', { timeout: 120_000 }, () => {
   let t: TenantPair
-  let ig = '', widget = ''
+  let ig = '', widget = '', page = ''
   let answer = ''
   let prompts: string[] = []
   let sends: Record<string, unknown>[] = []
-  let meta: 'ok' | 'timeout' = 'ok'
+  let meta: 'ok' | 'timeout' | 'refused' = 'ok'
   /** Runs while the model answers. */
   let meanwhile: null | (() => Promise<unknown>) = null
   const sql = async <T = Record<string, unknown>>(text: string, values: unknown[] = []) => (await fixtureOwnerPool().query(text, values)).rows as T[]
@@ -49,12 +52,13 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
   const stageOf = async (id: string) => (await sql<{ stage_id: string; status: string }>('SELECT stage_id::text, status FROM deals WHERE id=$1', [id]))[0]
   const activity = (contactId: string) => sql<{ detail: Record<string, string>; actor_id: string | null }>("SELECT detail, actor_id FROM contact_activity WHERE contact_id=$1 AND kind='deal_stage_moved' ORDER BY created_at", [contactId])
 
-  async function chat(channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp') {
-    const contactId = await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4)',
+  async function chat(channel: 'whatsapp' | 'instagram' | 'messenger' | 'webchat' = 'whatsapp', known?: string) {
+    const contactId = known ?? await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4)',
       [t.a.accountId, t.a.users.owner.userId, `91000${String(Math.random()).slice(2, 9)}`, 'Customer'])
     if (channel === 'instagram') await sql('INSERT INTO contact_channel_identities(account_id,contact_id,instagram_account_id,external_id) VALUES($1,$2,$3,$4)', [t.a.accountId, contactId, ig, String(Math.random()).slice(2, 15)])
-    const conversationId = await one('INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id,last_message_at) VALUES($1,$2,$3,$4,$5,$6,$7,NOW())',
-      [t.a.accountId, t.a.users.owner.userId, contactId, channel, channel === 'whatsapp' ? t.a.whatsappConfigId : null, channel === 'instagram' ? ig : null, channel === 'webchat' ? widget : null])
+    if (channel === 'messenger') await sql("INSERT INTO contact_channel_identities(account_id,contact_id,channel,messenger_page_id,external_id) VALUES($1,$2,'messenger',$3,$4)", [t.a.accountId, contactId, page, String(Math.random()).slice(2, 15)])
+    const conversationId = await one('INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id,messenger_page_id,last_message_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW())',
+      [t.a.accountId, t.a.users.owner.userId, contactId, channel, channel === 'whatsapp' ? t.a.whatsappConfigId : null, channel === 'instagram' ? ig : null, channel === 'webchat' ? widget : null, channel === 'messenger' ? page : null])
     return { contactId, conversationId }
   }
   type Chat = Awaited<ReturnType<typeof chat>>
@@ -80,12 +84,16 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
     await sql(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id)
       SELECT a::uuid, p.id, v.id FROM unnest($1::text[]) a, plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id='pro'
       ON CONFLICT DO NOTHING`, [[t.a.accountId, t.b.accountId]])
-    await sql("UPDATE ai_configs SET provider='gemini', model='gemini-test', api_key=NULL, is_active=true, auto_reply_enabled=true, instagram_auto_reply_enabled=true, auto_reply_max_per_conversation=20 WHERE account_id=$1", [t.a.accountId])
+    await sql("UPDATE ai_configs SET provider='gemini', model='gemini-test', api_key=NULL, is_active=true, auto_reply_enabled=true, instagram_auto_reply_enabled=true, messenger_auto_reply_enabled=true, auto_reply_max_per_conversation=20 WHERE account_id=$1", [t.a.accountId])
     await sql('DELETE FROM ai_agents WHERE account_id=$1', [t.a.accountId])
-    await sql("INSERT INTO ai_agents(account_id,name,role,instructions,channels,enabled,created_by) VALUES($1,'Ana','general','Help.',ARRAY['whatsapp','instagram'],true,$2)", [t.a.accountId, t.a.users.owner.userId])
+    const agent = await one("INSERT INTO ai_agents(account_id,name,role,instructions,channels,enabled,created_by) VALUES($1,'Ana','general','Help.',ARRAY['whatsapp','instagram','messenger'],true,$2)", [t.a.accountId, t.a.users.owner.userId])
     ig = await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
       VALUES($1,$2,'shop',$3,ARRAY['instagram_business_basic','instagram_business_manage_messages'],$4)`, [t.a.accountId, `83${Date.now()}`, encrypt('test-only-ig-token'), t.a.users.owner.userId])
     widget = await one("INSERT INTO web_widgets(account_id,name,public_key,allowed_domains) VALUES($1,'Site',$2,ARRAY['shop.example.com'])", [t.a.accountId, `wk_${randomUUID().replaceAll('-', '').slice(0, 24)}`])
+    await setPlan(t.a.accountId, true)
+    messengerOn({ GEMINI_API_KEY: 'test-only-gemini-key' })
+    page = await newPage(t.a)
+    await setAccountAgent(admin(), { channel: 'messenger', account_id: page }, agent)
   })
   beforeEach(async () => {
     [answer, prompts, sends, meta, meanwhile] = ['It is 500.', [], [], 'ok', null]
@@ -94,6 +102,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
     for (const [k, v] of Object.entries({ AI_CRM_READ_ENABLED: 'true', AI_DEAL_STAGES_ENABLED: 'true', GEMINI_API_KEY: 'test-only-gemini-key',
       INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify', APP_URL: 'https://app.example.test',
       CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'cid', CRM_HUBSPOT_CLIENT_SECRET: 'test-only-secret' })) vi.stubEnv(k, v)
+    messengerOn()
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const href = String(url instanceof Request ? url.url : url)
       if (!/graph\.(facebook|instagram)\.com/.test(href)) throw new Error('network disabled in this test')
@@ -101,6 +110,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       if (!(body.to || body.message) || body.typing_indicator) return json(200, { success: true })
       sends.push(body)
       if (meta === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError')
+      if (meta === 'refused') return json(400, { error: { message: 'no', type: 'OAuthException', code: 100 } })
       return json(200, { messages: [{ id: `wamid.out-${randomUUID()}` }], message_id: `mid.${randomUUID()}`, recipient_id: '1' })
     }))
     setAiTransportForTests({ embed: async (inputs) => inputs.map(() => [0]),
@@ -119,7 +129,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
   })
 
   describe('a deal step', () => {
-    it.each(['whatsapp', 'instagram'] as const)('%s: taken after the reply, by the AI, on the timeline and on the deal; the customer sees neither block nor stage', async (channel) => {
+    it.each(['whatsapp', 'instagram', 'messenger'] as const)('%s: taken after the reply, by the AI, on the timeline and on the deal; the customer sees neither block nor stage', async (channel) => {
       const p = await pipeline(['New', 'Qualified', 'Offer'])
       await allow(p, [[0, 1], [0, 2, 'wants an offer in writing']])
       const c = await chat(channel)
@@ -208,10 +218,10 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect((await stageOf(d)).stage_id).toBe(p.stages[1])
     })
 
-    it('no reply sent, no move: Meta unclear, a hand-over, or a newer message', async () => {
+    it.each(['whatsapp', 'messenger'] as const)('%s: no reply sent, no move: Meta unclear or refused, a hand-over, or a newer message', async (channel) => {
       const p = await pipeline(['New', 'Qualified'])
       await allow(p, [[0, 1]])
-      const c = await chat()
+      const c = await chat(channel)
       const d = await deal(p, c.contactId)
       meanwhile = async () => { meanwhile = null; await sql("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','text','wait',$3)", [t.a.accountId, c.conversationId, `wamid.${randomUUID()}`]) }
       answer = `It is 500. ${block('D1')}`
@@ -220,13 +230,43 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       meta = 'timeout'
       await say(c).catch(() => undefined)
       expect(sends.length).toBeGreaterThan(0)
-      const other = await chat()
+      meta = 'refused'
+      const before = sends.length
+      await say(c).catch(() => undefined)
+      expect(sends.length).toBeGreaterThan(before)
+      const other = await chat(channel)
       const d2 = await deal(p, other.contactId)
       meta = 'ok'
       answer = `[[HANDOFF]] ${block('D1')}`
       await say(other)
       expect([(await stageOf(d)).stage_id, (await stageOf(d2)).stage_id]).toEqual([p.stages[0], p.stages[0]])
       expect([...await activity(c.contactId), ...await activity(other.contactId)]).toEqual([])
+    })
+
+    it('no other AI answer takes a step: an answer to a comment, or the AI step of a flow (also after a private reply to a comment)', async () => {
+      const p = await pipeline(['New', 'Qualified'])
+      await allow(p, [[0, 1]])
+      const c = await chat('instagram'), m = await chat('messenger')
+      const deals = [await deal(p, c.contactId), await deal(p, m.contactId)]
+      const [{ external_id: from }] = await sql<{ external_id: string }>('SELECT external_id FROM contact_channel_identities WHERE contact_id=$1', [c.contactId])
+      const [{ id: event }] = await sql<{ id: string }>("INSERT INTO instagram_comment_events(account_id,instagram_account_id,comment_id,media_id,from_igsid) VALUES($1,$2,$3,'1790000001',$4) RETURNING id::text AS id",
+        [t.a.accountId, ig, `17${Date.now()}`, from])
+      await sql("UPDATE instagram_accounts SET scopes=scopes || 'instagram_business_manage_comments'::text WHERE id=$1", [ig])
+      await sql('UPDATE ai_configs SET instagram_ai_comments_enabled=true WHERE account_id=$1', [t.a.accountId])
+      const network = fetch
+      vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => init?.body ? network(url, init) : json(200, { id: '1', text: 'What does it cost?', username: 'fan' })))
+      answer = `{"sentiment":"neutral","intent":"question","reply":"Please write to us."} ${block('D1')}`
+      expect(await runAiCommentJob(t.a.accountId)).toMatchObject({ drafted: 1 })
+      expect(await sql('SELECT reply_text FROM instagram_ai_comment_queue WHERE comment_event_id=$1', [event])).toEqual([{ reply_text: 'Please write to us.' }])
+      await liveFlow(t.a, ['keyword', { keywords: ['ask ai'], match_type: 'exact' }],
+        { ai: ['ai_reply', { instructions: 'Step words.', use_knowledge: false, max_turns: 1, next_node_key: 'end', handoff_next: 'end' }], end: ['end', {}] }, 'messenger', { ai: true })
+      answer = `It is 500. ${block('D1')}`
+      await customerSays(t.a, { contact: m.contactId, chat: m.conversationId, psid: '' }, 'ask ai')
+      expect(sends).toEqual([expect.objectContaining({ message: expect.objectContaining({ text: 'It is 500.' }) })])
+      expect(prompts).toHaveLength(2)
+      expect(prompts.join()).not.toMatch(/deal_stage|"New"/)
+      for (const d of deals) expect(await stageOf(d)).toEqual({ stage_id: p.stages[0], status: 'open' })
+      expect([...await activity(c.contactId), ...await activity(m.contactId)]).toEqual([])
     })
 
     it('changed while the AI wrote: moved by a person, closed, step removed or stage deleted', async () => {
@@ -384,7 +424,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect(sends).toHaveLength(2)
     })
 
-    it('nothing of the record for a customer whose number is not proven: Instagram, a username, a changed number, a link by email', async () => {
+    it('nothing of the record for a customer whose number is not proven: Instagram, a username, a changed number, a link by email, Messenger', async () => {
       const p = await pipeline(['Hot list'])
       const connection = await connect()
       const ask = async (c: Chat) => { prompts = []; await say(c); expect(prompts).toHaveLength(1); return prompts[0].includes('Gold') }
@@ -396,8 +436,13 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect(prompts[0]).toContain('Stage: Hot list')
       expect(await refreshes()).toHaveLength(0)
       const c = await chat()
+      // The same person on Messenger: the chat decides, not the contact, whose number the CRM does know.
+      const mine = await chat('messenger', c.contactId)
+      await deal(p, c.contactId)
       const id = await link(connection, c.contactId, { plan: 'Gold', notes: 'x' }, '1 minute')
       expect(await ask(c)).toBe(true)
+      expect(await ask(mine)).toBe(false)
+      expect(prompts[0]).toContain('Stage: Hot list')
       await sql("UPDATE contacts SET wa_username='asha' WHERE id=$1", [c.contactId])
       expect(await ask(c)).toBe(false)
       await sql("UPDATE contacts SET wa_username=NULL, phone=phone || '1' WHERE id=$1", [c.contactId])
@@ -411,12 +456,12 @@ describe.skipIf(!fixtureDatabaseUrls())('the AI, the outside CRM and the deal (v
       expect(await refreshes()).toHaveLength(1)
     })
 
-    it('an answer that tells the stage is withheld, a person takes over, and no step is taken', async () => {
+    it.each([['whatsapp', 'You are in the "Hot list" stage.'], ['messenger', 'You are in the **Hot list** stage.']] as const)('%s: an answer that tells the stage is withheld, a person takes over, and no step is taken', async (channel, told) => {
       const p = await pipeline(['Hot list', 'Offer sent'])
       await allow(p, [[0, 1]])
-      const c = await chat()
+      const c = await chat(channel)
       const d = await deal(p, c.contactId)
-      answer = `You are in the "Hot list" stage. ${block('D1')}`
+      answer = `${told} ${block('D1')}`
       await say(c, 'Which stage is my deal in?')
       expect(sends).toHaveLength(0)
       expect((await stageOf(d)).stage_id).toBe(p.stages[0])
