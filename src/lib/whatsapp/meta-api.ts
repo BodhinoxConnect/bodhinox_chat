@@ -16,6 +16,7 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
  * instead of a runtime rejection from Meta.
  */
 
+import { metaContacts, type ContactCard } from './contact-cards'
 import { isBusinessScopedUserId } from './wa-identity'
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
@@ -618,22 +619,47 @@ export async function sendLocationMessage(args: {
   return { messageId: data.messages[0].id }
 }
 
+/** Contact cards (A02). Only inside the 24-hour customer service window. */
+export async function sendContactsMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  contacts: readonly ContactCard[]
+  contextMessageId?: string
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, contacts, contextMessageId } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp', ...recipientFields(to), type: 'contacts', contacts: metaContacts(contacts),
+      ...(contextMessageId ? { context: { message_id: contextMessageId } } : {}),
+    }),
+  })
+  if (!response.ok) await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 export interface SendMediaMessageArgs {
   phoneNumberId: string
   accessToken: string
   to: string
-  kind: MediaKind
+  kind: MediaKind | 'sticker'
   /** Public URL Meta fetches at send time. */
   link: string
   /** Optional caption — Meta caps at 1024 chars. Documents + images + videos accept it; audio does NOT. */
   caption?: string
   /** Document-only. Shown in the recipient's chat as the file name. Ignored for image/video/audio. */
   filename?: string
+  /** Audio only: true sends a voice message (OGG with OPUS), which WhatsApp reports as "played". Otherwise the field is not sent. */
+  voice?: boolean
   contextMessageId?: string
 }
 
 /**
- * Send an image, video, document, or audio (voice note) via a public URL.
+ * Send an image, video, document, audio (voice note) or sticker via a public URL.
  *
  * Used by the Flows engine's `send_media` node and the inbox composer's
  * agent-initiated media sends. Mirrors `sendTextMessage` — single fetch,
@@ -647,15 +673,16 @@ export interface SendMediaMessageArgs {
 export async function sendMediaMessage(
   args: SendMediaMessageArgs,
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, kind, link, caption, filename, voice, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
-  // Audio accepts neither caption nor filename per Meta's spec — adding
-  // either yields a 400. image/video/document accept a caption; only
+  // Audio and stickers accept neither caption nor filename per Meta's spec —
+  // adding either yields a 400. image/video/document accept a caption; only
   // document accepts a filename.
   const media: Record<string, unknown> = { link }
-  if (caption && kind !== 'audio') media.caption = caption
+  if (caption && kind !== 'audio' && kind !== 'sticker') media.caption = caption
+  if (kind === 'audio' && voice === true) media.voice = true
   if (kind === 'document' && filename) media.filename = filename
 
   const body: Record<string, unknown> = {

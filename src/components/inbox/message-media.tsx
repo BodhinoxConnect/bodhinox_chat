@@ -115,9 +115,12 @@ function MediaPlaceholder({ children }: { children: React.ReactNode }) {
 export function MediaImageBubble({
   message,
   onOpen,
+  sticker = false,
   t,
 }: {
   message: Message;
+  /** A02 (244): drawn small, as WhatsApp does. */
+  sticker?: boolean;
   /** Opens the thread's lightbox on this message. Omitted ⇒ not clickable. */
   onOpen?: () => void;
   t: Translator;
@@ -147,8 +150,8 @@ export function MediaImageBubble({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
-      alt={t("imageAlt")}
-      className={cn(MEDIA_BOX, "rounded-lg object-contain")}
+      alt={t(sticker ? "sticker" : "imageAlt")}
+      className={cn(sticker ? "size-32" : cn(MEDIA_BOX, "rounded-lg"), "object-contain")}
       onError={() => setBroken(true)}
     />
   );

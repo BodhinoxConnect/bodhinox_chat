@@ -251,10 +251,15 @@ describe.skipIf(!ownerUrl || !appUrl)('phone masking on PostgreSQL', { timeout: 
       [accountA, broadcast, contact, JSON.stringify(['Asha', phone])]);
     await owner.query(`INSERT INTO notifications(account_id,user_id,type,contact_id,title,body) SELECT $1, u, 'sla_breach', $3, $4, $4 FROM unnest($2::uuid[]) u`,
       [accountA, [masked, plain], contact, `Reply to ${phone}`]);
+    const card = { contacts: [{ name: 'Asha', phones: [{ phone }] }] };
+    const conversation = (await owner.query('SELECT id FROM conversations WHERE account_id=$1 AND contact_id=$2', [accountA, contact])).rows[0].id;
+    const message = (await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_payload,message_id,status)
+      VALUES($1,$2,'customer','interactive','Asha',$3::jsonb,$4,'delivered') RETURNING id`, [accountA, conversation, JSON.stringify(card), `mask-card-${seed}`])).rows[0].id;
     const run = (context: TenantContext, spec: object) => executeQuery({ operation: 'select', projection: 'id', filters: [], ...spec } as never, context, true);
     const recipient = { resource: 'broadcast_recipients', field: 'template_params', op: 'contains', value: [phone], own: { field: 'broadcast_id', op: 'eq', value: broadcast }, parent: 'broadcasts', parentId: broadcast };
+    const cards = { resource: 'messages', field: 'interactive_payload', op: 'contains', value: card, own: { field: 'id', op: 'eq', value: message }, parent: 'conversations', parentId: conversation };
     const notice = { resource: 'notifications', op: 'ilike', value: `%${digits}%`, own: { field: 'type', op: 'eq', value: 'sla_breach' }, parent: 'contacts', parentId: contact };
-    for (const { resource, field, op, value, own, parent, parentId } of [recipient, { ...notice, field: 'title' }, { ...notice, field: 'body' }]) {
+    for (const { resource, field, op, value, own, parent, parentId } of [cards, recipient, { ...notice, field: 'title' }, { ...notice, field: 'body' }]) {
       const match = { field, op, value };
       for (const [context, found] of [[asPlain, 1], [asMasked, 0]] as const) {
         const count = async (spec: object) => {
@@ -284,6 +289,7 @@ describe.skipIf(!ownerUrl || !appUrl)('phone masking on PostgreSQL', { timeout: 
     const nested = [
       { resource: 'contacts', projection: 'id,notifications(title,body)', filters: [{ field: 'id', op: 'eq', value: contact }] },
       { resource: 'notifications', projection: 'title,contacts(broadcast_recipients(template_params))', filters: [notice.own] },
+      { resource: 'notifications', projection: 'title,contacts(conversations(messages(interactive_payload)))', filters: [notice.own] },
     ];
     for (const spec of nested) {
       const mine = await run(asMasked, spec);

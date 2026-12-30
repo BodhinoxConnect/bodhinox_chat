@@ -1342,6 +1342,14 @@
         "default": null,
         "reference": null,
         "definition": "pricing_subtype text"
+      },
+      {
+        "name": "played_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "played_at timestamptz"
       }
     ],
     "whatsapp_config": [

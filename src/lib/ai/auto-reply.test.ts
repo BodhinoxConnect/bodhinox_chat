@@ -99,7 +99,7 @@ vi.mock('./admin-client', () => ({
     from: (table: string) => {
       if (table === 'messages') {
         let types: unknown[] | null = null
-        const chain = { select: () => chain, eq: () => chain, order: (column: string) => { h.state.messageOrders.push(column); return chain }, limit: () => chain,
+        const chain = { select: () => chain, eq: () => chain, is: () => chain, order: (column: string) => { h.state.messageOrders.push(column); return chain }, limit: () => chain,
           in: (column: string, values: unknown[]) => { if (column === 'content_type') { types = values; h.state.messageTypeFilters.push(values) } return chain },
           // The newest customer message; a newer media message counts only when the query does not filter it out.
           maybeSingle: async () => ({ data: { message_id: h.state.newerMediaId && !(types && !types.includes('image')) ? h.state.newerMediaId : h.state.latestMessageId }, error: null }) }

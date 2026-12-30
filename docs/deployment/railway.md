@@ -2698,6 +2698,16 @@ Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default of
 - **Private saved replies:** support and admins cannot see one. A member's private replies are deleted with their membership; ask them to share what the team needs first.
 - **Rollback:** unset it on Bodhinox-Web.
 
+WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_ENABLED` and `INBOX_CUSTOMER_TYPING_ENABLED`, both default off.
+
+- **Migration:** `20270412120000_message_played_at`, one nullable column `messages.played_at` without a default (metadata only, waits at most 5 seconds for its lock), applied by the normal CI `migrate` job before the code. The new code needs it also while the switches are off.
+- **Off (default):** sending and receiving are exactly as before. Contact cards and stickers are refused as unknown types, a received card is an unsupported message, "played" is ignored, the typing route answers 404.
+- **Turning on extras:** `INBOX_WHATSAPP_EXTRAS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker stores cards and "played"; web sends. The inbox screens come with this release, so web must run it first. A phone app without these screens shows a received card as a reply with only its names, and a sent card as an empty message with a "Menu" button: update it before you turn this on for a workspace that uses it.
+- **Turning on typing:** `INBOX_CUSTOMER_TYPING_ENABLED=true` on Bodhinox-Web. On WhatsApp it does something only with `READ_RECEIPTS_ENABLED=true` on web and read receipts turned on in the workspace, because WhatsApp marks the chat as read with the same request.
+- **Check:** on a test number send a saved contact, a sticker and a recording, play the recording on the phone and see "played", share a contact back, and type a reply. Only a real number can prove these.
+- **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
+- **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.

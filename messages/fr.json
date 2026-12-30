@@ -952,6 +952,7 @@
         "sent": "Envoyé",
         "delivered": "Distribué",
         "read": "Lu",
+        "played": "Écouté",
         "failed": "Non distribué",
         "unknown": "Livraison non confirmée",
         "retrySent": "Envoyé après {count, plural, one {# nouvelle tentative automatique} other {# nouvelles tentatives automatiques}}",
@@ -963,7 +964,8 @@
         "sent": "Envoyé",
         "seen": "Vu"
       },
-      "deletedByCustomerKept": "Supprimé par le client"
+      "deletedByCustomerKept": "Supprimé par le client",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -1001,7 +1003,9 @@
       "template": "[Modèle]",
       "message": "[Message]",
       "cancelReply": "Annuler la réponse",
-      "hidden": "Message masqué"
+      "hidden": "Message masqué",
+      "sticker": "[Sticker]",
+      "contactCard": "[Fiche contact]"
     },
     "templatePicker": {
       "allCategories": "Toutes",
@@ -1667,6 +1671,31 @@
       "pointError": "Collez le lien Google Maps complet, ou un point comme 17.4126, 78.4482.",
       "nameNeeded": "Donnez un nom au lieu pour l’enregistrer.",
       "checkOnMap": "Vérifier sur Google Maps"
+    },
+    "extras": {
+      "contactCard": "Fiche contact",
+      "sticker": "Sticker",
+      "title": "Envoyer des fiches contact",
+      "description": "Le client peut les enregistrer ou démarrer une discussion.",
+      "savedContacts": "Contacts enregistrés",
+      "typeCard": "Saisir une fiche",
+      "chosen": "Fiches : {count} sur {max}",
+      "addAnother": "Ajouter et en choisir d’autres",
+      "nameNeeded": "Donnez un nom à la fiche.",
+      "phoneOrEmail": "Ajoutez un numéro de téléphone ou un e-mail.",
+      "phoneError": "Saisissez le numéro avec + et l’indicatif du pays, par exemple +91 98765 43210.",
+      "emailError": "Vérifiez l’adresse e-mail.",
+      "loadFailed": "Impossible de charger vos contacts. Réessayez.",
+      "stickerNeedsWebp": "Ce navigateur ne peut pas transformer une image en sticker. Choisissez un fichier WebP.",
+      "refused": {
+        "contacts_invalid": "Chaque fiche doit avoir un nom et un numéro de téléphone avec l’indicatif du pays, ou un e-mail. Vous pouvez en envoyer jusqu’à 5.",
+        "contact_no_phone": "Ce contact n’a pas de numéro de téléphone à partager.",
+        "contact_not_found": "Ce contact n’est plus disponible.",
+        "phone_masked": "Les numéros de téléphone sont masqués pour votre compte, vous ne pouvez donc pas partager de contacts enregistrés.",
+        "sticker_invalid": "Un sticker doit être un fichier WebP.",
+        "sticker_too_large": "Le sticker est trop lourd : 100 Ko maximum, ou 500 Ko s’il est animé.",
+        "internal": "L’envoi est impossible pour le moment et rien n’est parti. Réessayez dans un instant."
+      }
     },
     "contactPanel": {
       "aiSummary": "Résumé de Khaga",

@@ -9,6 +9,7 @@ import {
   maskIdentityRow,
   maskMarkers,
   maskNotificationRow,
+  maskContactCards,
   maskRealtimePayload,
   maskTemplateParams,
   PHONE_MASK_MARKER,
@@ -103,6 +104,24 @@ describe('notification text', () => {
     const message = { table: 'messages', eventType: 'INSERT', new: { content_text: 'call 9876543210' }, old: {} };
     // Customer message content is not rewritten (documented limit); only contact number fields are.
     expect(maskRealtimePayload(message, true)).toEqual(message);
+  });
+});
+
+describe('contact cards (A02)', () => {
+  const card = { name: 'Asha', phones: [{ phone: '+919876543210', wa_id: '919876543210' }], emails: ['a@b.co'] };
+  const message = { id: 'm1', content_text: 'Asha', interactive_payload: { contacts: [card, null, { name: 'x', phones: 'bad' }] } };
+  it('masks the numbers in any row that carries the message, and nothing else', () => {
+    const masked = { name: 'Asha', phones: [{ phone: '+91 98•••••210' }], emails: ['a@b.co'] };
+    expect(maskContactCards({ id: 'c1', messages: [message] })).toEqual({ id: 'c1', messages: [{ ...message, interactive_payload: { contacts: [masked, null, { name: 'x', phones: 'bad' }] } }] });
+    expect(JSON.stringify(maskContactCards({ interactive_payload: { contacts: [{ ...card, name: '+919876543210' }] } }))).not.toContain('9876543210');
+    expect(message.interactive_payload.contacts[0]).toBe(card);
+    const other = { interactive_payload: { kind: 'buttons', body: '+919876543210' }, contacts: [card] };
+    expect(maskContactCards(other)).toEqual(other);
+  });
+  it('masks them in realtime events, for a masked member only', () => {
+    const event = { table: 'messages', eventType: 'INSERT', new: message, old: null };
+    expect(JSON.stringify(maskRealtimePayload(event, true))).not.toContain('9876543210');
+    expect(maskRealtimePayload(event, false)).toBe(event);
   });
 });
 
@@ -204,13 +223,14 @@ describe('query compiler for a masked member', () => {
   });
 
   it.each([
+    ['messages', 'interactive_payload', 'conversations'],
     ['broadcast_recipients', 'template_params', 'broadcasts'],
     ['notifications', 'title', 'contacts'],
     ['notifications', 'body', 'contacts'],
   ])('closes filters and sorting on %s.%s, which can quote numbers', (resource, field, parent) => {
     const run = (spec: object, context = masked, from = resource) =>
       compileSelect({ resource: from, operation: 'select', filters: [], projection: 'id', ...spec }, context, true);
-    const json = field === 'template_params';
+    const json = resource !== 'notifications';
     const value = json ? { probe: '9876' } : '9876';
     for (const op of ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', ...(json ? ['contains'] : ['like', 'ilike'])]) {
       const spec = { filters: [{ field, op, value: op === 'in' ? [value] : value }] };
@@ -247,6 +267,14 @@ describe('query compiler for a masked member', () => {
     }
     expect(maskMarkers({ notifications: [{ title: { [TEXT_MASK_MARKER]: 'Call 919876543210' }, body: { [TEXT_MASK_MARKER]: null } }] }))
       .toEqual({ notifications: [{ title: 'Call +91 98•••••210', body: null }] });
+  });
+
+  it('answers only whether a message has cards through the JSON path', () => {
+    const run = (op: string, value: unknown, context = masked) =>
+      compileSelect({ resource: 'messages', operation: 'select', projection: 'id', filters: [{ field: 'interactive_payload->>contacts', op, value }] } as never, context, true);
+    expect(run('ilike', '%9876%').text).toContain('AND FALSE');
+    expect(run('ilike', '%9876%', plain).text).toContain('ILIKE');
+    expect(run('is', null).text).toContain('IS NULL');
   });
 
   it('refuses ordering or upserting by a number', () => {

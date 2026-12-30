@@ -2,6 +2,7 @@ import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
 import { aiContextMessageLimit } from './defaults'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
+import { isContactCards } from '@/lib/whatsapp/contact-cards'
 import { VOICE_NOTE_PREFIX } from './voice-note'
 
 interface DbMessage {
@@ -38,6 +39,8 @@ function record(value: unknown): Record<string, unknown> {
 /** Read only customer-visible labels; never serialize actions, IDs or media. */
 function visibleText(message: DbMessage): string {
   const text = typeof message.content_text === 'string' ? message.content_text.trim() : ''
+  // Contact cards (A02) hold a stranger's text and nothing to answer.
+  if (isContactCards(message.interactive_payload)) return ''
   // An Instagram story reply the customer typed words into; an emoji reaction to a story is left out.
   if (message.content_type === 'story_reply') {
     return message.sender_type === 'customer' && isTypedStoryReply(message.content_type, text)

@@ -22,6 +22,7 @@ import { salesReportsEnabled } from '@/lib/analytics/sales-config';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { composerToolsEnabled } from '@/lib/inbox/composer-tools';
+import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
 import { paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
@@ -86,6 +87,10 @@ export interface WorkspaceChannels {
   hideMessages?: true;
   /** A02: present only while INBOX_COMPOSER_TOOLS_ENABLED is on; the composer then offers its new tools (link preview). */
   composerTools?: true;
+  /** A02: present only while INBOX_WHATSAPP_EXTRAS_ENABLED is on; WhatsApp chats then offer contact cards and stickers, and recordings go as voice messages. */
+  whatsappExtras?: true;
+  /** A02: present only while INBOX_CUSTOMER_TYPING_ENABLED is on; the composer then tells the server that a reply is being written. */
+  customerTyping?: true;
   /** A01 225: present only while INBOX_CHAT_DELETE_ENABLED is on; the chat menu then offers Clear messages and Delete chat to admins. */
   chatDelete?: true;
   /** A01: present only while INBOX_CHAT_TOOLS_ENABLED is on; the inbox then offers stars, mute and mark unread for me. */
@@ -194,7 +199,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}), ...(salesReportsEnabled(env) ? { salesReports: true } : {}), ...(paymentEventTriggersEnabled(env) ? { paymentEvents: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}),
+    ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),
     ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}) };
   if (!webchatEnabled(env)) return state;

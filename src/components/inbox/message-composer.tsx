@@ -34,6 +34,8 @@ import {
   Reply,
   StickyNote,
   Languages,
+  ContactRound,
+  Sticker,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -101,7 +103,9 @@ import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuick
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
 import { ComposerDrafts, DRAFTS_MAX, dragsFiles, pastedFiles, useNoStrayDrop, type MediaDraft } from "./composer-drafts";
 import { LinkPreviewCard, useLinkPreview } from "./link-preview-card";
-import { isMovingWebp, shrinkPhoto } from "@/lib/media/resize-image";
+import { ContactCardDialog, type SendContactsPayload } from "./contact-card-dialog";
+import { tellCustomerTyping } from "@/lib/inbox/customer-typing-ping";
+import { isMovingWebp, shrinkPhoto, toSticker } from "@/lib/media/resize-image";
 import { CollisionSendWarning } from "./collision-notice";
 import { useVoicePlayer } from "./voice-player";
 import {
@@ -140,6 +144,9 @@ export interface SendMediaPayload {
   /** Original file name — surfaced to the recipient for documents. */
   filename?: string;
   replyToId?: string;
+  /** A02, WhatsApp extras: send the picture as a sticker, or the recording as a voice message. */
+  sticker?: boolean;
+  voice?: boolean;
 }
 
 interface ReplyDraft {
@@ -206,9 +213,11 @@ function draftPayload(draft: MediaDraft, replyToId?: string): SendMediaPayload {
     path: draft.path,
     // Audio takes no caption (Meta rejects it). Everything else: the
     // trimmed caption, or undefined when blank.
-    caption: draft.kind === "audio" ? undefined : draft.caption.trim() || undefined,
+    caption: draft.kind === "audio" || draft.sticker ? undefined : draft.caption.trim() || undefined,
     filename: draft.kind === "document" ? draft.filename : undefined,
     replyToId,
+    ...(draft.sticker ? { sticker: true } : {}),
+    ...(draft.voice ? { voice: true } : {}),
   };
 }
 
@@ -263,6 +272,10 @@ interface MessageComposerProps {
   onAddNote?: (body: string) => Promise<boolean>;
   /** WhatsApp: share a place (Attach or + > Location). */
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
+  /** WhatsApp extras (A02, 244 and 226): send contact cards; stickers and voice messages come with it. Absent: none of them. */
+  onSendContacts?: (payload: SendContactsPayload, replyToId?: string) => void;
+  /** A02 (209): tell the customer that a reply is being written. */
+  customerTyping?: boolean;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
   /** The AI assistant (Khaga), shown at the end of the toolbar; a function receives the AI helpers it may offer. */
@@ -304,6 +317,8 @@ export function MessageComposer({
   toolbarExtra,
   onAddNote,
   onSendLocation,
+  onSendContacts,
+  customerTyping = false,
   remindersInBanner = false,
   aiControl,
   contact = null,
@@ -328,6 +343,9 @@ export function MessageComposer({
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const noteMode = mode === "note" && !!onAddNote;
   const [locationOpen, setLocationOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const tExtras = useTranslations("Inbox.extras");
+  const extrasOn = !!onSendContacts;
   // "/" quick replies: open while the draft is a slash command, until Escape.
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null);
@@ -417,6 +435,7 @@ export function MessageComposer({
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
+  const stickerInputRef = useRef<HTMLInputElement>(null);
   // The drafts as they are now, for async work and the unmount cleanup,
   // which can't read render state. Written only by changeDrafts.
   const draftsRef = useRef<MediaDraft[]>([]);
@@ -628,8 +647,9 @@ export function MessageComposer({
         if (e.target.value.trim()) collision.onTyping();
         else collision.onStopTyping();
       }
+      if (customerTyping && !noteMode && e.target.value.trim()) tellCustomerTyping(conversationId);
     },
-    [adjustHeight, collision, noteMode]
+    [adjustHeight, collision, noteMode, customerTyping, conversationId]
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -766,7 +786,7 @@ export function MessageComposer({
   );
 
   const addDraft = useCallback(
-    (added: Pick<MediaDraft, "kind" | "mediaUrl" | "path" | "filename">) => {
+    (added: Omit<MediaDraft, "id" | "caption">) => {
       // The agent moved on while it was uploaded: never into another customer's chat.
       if (conversationIdRef.current !== conversationId) {
         removeStaged(added.path);
@@ -823,10 +843,10 @@ export function MessageComposer({
     [addDraft, checkFile, t],
   );
 
-  // composerTools: picked, dropped, pasted or recorded files, one after the other over all of them: they keep
+  // composerTools (and a sticker without them): picked, dropped, pasted or recorded files, one after the other over all of them: they keep
   // their order, and only one photo at a time is open in memory.
   const addFiles = useCallback(
-    (files: File[], picked?: ComposerMediaKind) => {
+    (files: File[], picked?: ComposerMediaKind | "sticker") => {
       const list = files.slice(0, roomFor(files.length));
       if (!list.length) return;
       const batch = addingRef.current;
@@ -839,6 +859,17 @@ export function MessageComposer({
         for (const original of list) {
           if (batch.cancelled) return;
           try {
+            if (picked === "sticker") {
+              const made = await toSticker(original);
+              if (typeof made === "string") {
+                skipped.push({ name: original.name, reason: made === "unreadable" ? t("fileTypeNotAllowed") : tExtras(made === "too_large" ? "refused.sticker_too_large" : "stickerNeedsWebp") });
+              } else if (!batch.cancelled && conversationIdRef.current === conversationId) {
+                const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, made);
+                if (batch.cancelled) removeStaged(path);
+                else addDraft({ kind: "image", mediaUrl: publicUrl, path, filename: made.name, sticker: true });
+              }
+              continue;
+            }
             // A photo goes by its type and may be made smaller; anything else picked goes as it is.
             const kept = picked !== undefined && picked !== "image";
             const moving = !kept && channel === "whatsapp" && (await isMovingWebp(original));
@@ -848,7 +879,8 @@ export function MessageComposer({
             else if (!batch.cancelled && conversationIdRef.current === conversationId) {
               const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
               if (batch.cancelled) removeStaged(path);
-              else addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name });
+              // Only the recorder gives audio here.
+              else addDraft({ kind: checked.kind, mediaUrl: publicUrl, path, filename: file.name, ...(picked === "audio" && extrasOn ? { voice: true } : {}) });
             }
           } catch (err) {
             skipped.push({ name: original.name, reason: err instanceof Error ? err.message : t("uploadFailed") });
@@ -861,7 +893,7 @@ export function MessageComposer({
       count(list.length);
       batch.last = batch.last.then(run);
     },
-    [acceptOf, addDraft, channel, checkFile, conversationId, removeStaged, reportSkipped, roomFor, t],
+    [acceptOf, addDraft, channel, checkFile, conversationId, extrasOn, removeStaged, reportSkipped, roomFor, t, tExtras],
   );
 
   const cancelAdding = useCallback(() => {
@@ -1077,14 +1109,14 @@ export function MessageComposer({
       setBusy(true);
       try {
         const { publicUrl, path } = await uploadAccountMedia(CHAT_MEDIA_BUCKET, file);
-        addDraft({ kind: "audio", mediaUrl: publicUrl, path, filename: file.name });
+        addDraft({ kind: "audio", mediaUrl: publicUrl, path, filename: file.name, ...(extrasOn ? { voice: true } : {}) });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("uploadFailed"));
       } finally {
         setBusy(false);
       }
     },
-    [addDraft, addFiles, composerTools, t],
+    [addDraft, addFiles, composerTools, extrasOn, t],
   );
 
   const voicePlayer = useVoicePlayer();
@@ -1280,6 +1312,20 @@ export function MessageComposer({
         }}
       />
 
+      {extrasOn && (
+        <input
+          ref={stickerInputRef}
+          type="file"
+          accept={PICKER_ACCEPT.image}
+          className="hidden"
+          data-sticker-input
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []), "sticker");
+            e.target.value = "";
+          }}
+        />
+      )}
+
       {composerTools && !noteMode && (
         <ComposerDrafts
           drafts={drafts}
@@ -1471,6 +1517,18 @@ export function MessageComposer({
                 <DropdownMenuItem onClick={() => setLocationOpen(true)}>
                   <PanelIcon icon={MapPin} tone="amber" className="size-7 rounded-lg [&>svg]:size-4" />
                   {t("location")}
+                </DropdownMenuItem>
+              )}
+              {extrasOn && (
+                <DropdownMenuItem onClick={() => setContactsOpen(true)}>
+                  <PanelIcon icon={ContactRound} tone="blue" className="size-7 rounded-lg [&>svg]:size-4" />
+                  {tExtras("contactCard")}
+                </DropdownMenuItem>
+              )}
+              {extrasOn && (
+                <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
+                  <PanelIcon icon={Sticker} tone="pink" className="size-7 rounded-lg [&>svg]:size-4" />
+                  {tExtras("sticker")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -1725,6 +1783,16 @@ export function MessageComposer({
           }}
         />
       )}
+      {onSendContacts && (
+        <ContactCardDialog
+          open={contactsOpen}
+          onOpenChange={setContactsOpen}
+          onSend={(payload) => {
+            onSendContacts(payload, replyTo?.id);
+            onClearReply?.();
+          }}
+        />
+      )}
       <SendFormDialog open={sendFormOpen} onOpenChange={setSendFormOpen} conversationId={conversationId} />
       <SendPaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} conversationId={conversationId} />
       <SendStorefrontLinkDialog open={storefrontLinkOpen} onOpenChange={setStorefrontLinkOpen} conversationId={conversationId} />
@@ -1811,7 +1879,7 @@ function MediaDraftPreview({
       </div>
 
       <div className="mt-2 flex items-end gap-2">
-        {allowCaption && draft.kind !== "audio" && (
+        {allowCaption && draft.kind !== "audio" && !draft.sticker && (
           <input
             value={draft.caption}
             maxLength={MEDIA_CAPTION_MAX}
@@ -1834,7 +1902,7 @@ function MediaDraftPreview({
           onClick={onSend}
           className={cn(
             "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
-            (draft.kind === "audio" || !allowCaption) && "ms-auto",
+            (draft.kind === "audio" || draft.sticker || !allowCaption) && "ms-auto",
           )}
         >
           <Send className="h-4 w-4 rtl:-scale-x-100" />

@@ -53,6 +53,9 @@ delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 process.env.INBOX_COLLISION_ENABLED = 'true';
 // A02 inbox writing tools are off by default; e2e/inbox-composer-tools.spec.ts needs them on.
 process.env.INBOX_COMPOSER_TOOLS_ENABLED = 'true';
+// A02 contact cards, stickers, "played" and customer typing are off by default; e2e/inbox-whatsapp-extras.spec.ts needs them on.
+process.env.INBOX_WHATSAPP_EXTRAS_ENABLED = 'true';
+process.env.INBOX_CUSTOMER_TYPING_ENABLED = 'true';
 // A01 chat tools and forwarding are off by default; e2e/inbox-chat-tools.spec.ts needs them on (it answers the sends itself).
 process.env.INBOX_CHAT_TOOLS_ENABLED = 'true';
 process.env.INBOX_FORWARD_ENABLED = 'true';

@@ -69,7 +69,7 @@ export function displayPhone(phone: string | null | undefined, mask: boolean): s
 // A run of 8–15 digits with at most two spacing/punctuation characters
 // between digits, optionally led by '+': what a phone number looks like in
 // free text. Runs inside longer words or numbers are left alone.
-const PHONE_IN_TEXT = /(?<![\w+])\+?\d(?:[\s().-]{0,2}\d){7,14}(?![\w])/g;
+const PHONE_IN_TEXT = /(?<![\w+])\+?\d(?:[\s().\u2010\u2011-]{0,2}\d){7,14}(?![\w])/g;
 const ISO_DATE = /^\d{4}-\d{1,2}-\d{1,2}$/;
 
 /**
