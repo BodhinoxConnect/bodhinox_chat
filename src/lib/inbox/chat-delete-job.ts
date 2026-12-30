@@ -8,7 +8,7 @@
 // such a message must find its chat. A STOP still waiting in a job of the chat is recorded before that job goes. It first
 // removes the copies of the text in other tables, so a job that cannot finish leaves only the messages it had no time for.
 // Then it removes up to the cut-off, in batches of BATCH messages: first the stored files nothing else uses, then the rows
-// with their reactions and transcripts (cascade). A pass is cut after BUDGET_MS and goes on as a new job (step 'more'). Every step
+// with their reactions, transcripts and translations (cascade). A pass is cut after BUDGET_MS and goes on as a new job (step 'more'). Every step
 // repeats safely, so a retry goes on where a crash stopped.
 // The last transaction removes the copies again, then resets the chat's preview (clear) or deletes the chat (delete), and
 // queues one more look (step 'tidy') for what was written meanwhile: a late preview, an AI answer, a job. That look may be

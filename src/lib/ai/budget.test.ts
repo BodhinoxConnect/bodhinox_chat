@@ -19,6 +19,9 @@ const h = vi.hoisted(() => ({
   refused: vi.fn(),
   logInserts: 0,
   failSettle: false,
+  tokensUsed: 0,
+  ownKey: false,
+  today: 0,
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }));
@@ -30,6 +33,8 @@ vi.mock('@/lib/db/tenant', () => ({
         const text = sql.join('');
         if (text.includes('monthly_token_cap')) return h.cap === null ? [] : [{ cap: BigInt(h.cap) }];
         if (text.includes('FROM usage_counters')) return h.counters;
+        if (text.includes('FROM ai_configs')) return [{ own: h.ownKey }];
+        if (text.includes('FROM message_translations')) return [{ n: h.today }];
         return [];
       },
       $executeRaw: async () => { h.logInserts++; return 1; },
@@ -47,13 +52,14 @@ vi.mock('@/lib/billing/usage-ledger', async (original) => ({
 }));
 vi.mock('@/lib/billing/usage-notices', () => ({ recordUsageNotices: h.notices, notifyLimitRefused: h.refused }));
 vi.mock('@/lib/billing/limits', () => ({
-  aiTokensUsed: async () => 0,
+  aiTokensUsed: async () => h.tokensUsed,
   requireAiCreditRoom: async () => {},
   aiCreditState: async () => h.credit,
   aiCreditLimitQuarters: (plan: number, s: { usedQuarters: number; packQuarters: number }) => Math.max(s.usedQuarters, plan * 4) + s.packQuarters,
 }));
 
-import { AiWorkspaceCapError, billedOnFailure, failAi, releaseAi, requestMeter, reserveAi, settleAi } from './budget';
+import { AiWorkspaceCapError, billedOnFailure, failAi, releaseAi, requestMeter, reserveAi, settleAi, translationRoom } from './budget';
+import { withTenant } from '@/lib/db/tenant';
 import { AiError } from './types';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -67,6 +73,9 @@ beforeEach(() => {
   h.credit = { usedQuarters: 0, packQuarters: 0 };
   h.logInserts = 0;
   h.failSettle = false;
+  h.tokensUsed = 0;
+  h.ownKey = false;
+  h.today = 0;
   for (const f of [h.reserve, h.settle, h.reserveCredits, h.settleCredits, h.release, h.record, h.notices, h.refused]) f.mockReset();
   h.reserve.mockResolvedValue('reserved');
   h.reserveCredits.mockResolvedValue('reserved');
@@ -261,5 +270,60 @@ describe('requestMeter', () => {
     await meter.finish(new AiError('bad request', { status: 400 }));
     expect(h.release).toHaveBeenCalledWith(expect.anything(), 'ai_credit_quarters', expect.stringMatching(/^req:/));
     expect(h.settleCredits).not.toHaveBeenCalled();
+  });
+});
+
+describe('automatic translation stops first (v3.4-c)', () => {
+  const room = (dailyLimit = 500) => withTenant({ accountId: ACCOUNT }, (tx) => translationRoom(tx, ACCOUNT, dailyLimit));
+
+  it('runs at 79% of the plan credits and stops at 80%, whatever packs there are', async () => {
+    h.limits.ai_messages = 100;
+    h.credit = { usedQuarters: 319, packQuarters: 4_000 };
+    expect(await room()).toBeNull();
+    h.credit = { usedQuarters: 320, packQuarters: 4_000 };
+    expect(await room()).toBe('credits');
+  });
+
+  it('counts only tokens on the workspace key', async () => {
+    h.limits = { ai_messages: 100, ai_tokens_monthly: 1_000 };
+    h.credit.usedQuarters = 400;
+    h.ownKey = true;
+    h.tokensUsed = 799;
+    expect(await room()).toBeNull();
+    h.tokensUsed = 800;
+    expect(await room()).toBe('tokens');
+  });
+
+  it('stops at 80% of the smaller token limit, the plan or the workspace cap', async () => {
+    h.limits.ai_tokens_monthly = 10_000;
+    h.cap = 1_000;
+    h.tokensUsed = 800;
+    expect(await room()).toBe('tokens');
+    h.cap = 1_001;
+    expect(await room()).toBeNull();
+  });
+
+  it('has only the daily limit on an unlimited plan', async () => {
+    h.credit.usedQuarters = 1_000_000;
+    h.tokensUsed = 1_000_000_000;
+    h.today = 499;
+    expect(await room()).toBeNull();
+    h.today = 500;
+    expect(await room()).toBe('daily');
+    expect(await room(501)).toBeNull();
+  });
+
+  it('holds the plan credits without packs, and causes no notice when it is refused or settled', async () => {
+    h.limits = { ai_messages: 100, ai_tokens_monthly: 1_000 };
+    const input = { site: 'assistant_task' as const, tokens: 10, workspaceCap: true, stopsFirst: true };
+    const r = await reserveAi(ACCOUNT, 'auto-translate:1', input);
+    expect(h.reserveCredits).not.toHaveBeenCalled();
+    expect(h.reserve).toHaveBeenNthCalledWith(1, expect.anything(), 'ai_credit_quarters', 'auto-translate:1', 1, 400);
+    await settleAi(r, { tokens: 10, log });
+    expect(h.settleCredits).toHaveBeenCalledOnce();
+    h.reserve.mockResolvedValue('over_limit');
+    await expect(reserveAi(ACCOUNT, 'auto-translate:2', input)).rejects.toBeInstanceOf(PlanLimitError);
+    expect(h.notices).not.toHaveBeenCalled();
+    expect(h.refused).not.toHaveBeenCalled();
   });
 });

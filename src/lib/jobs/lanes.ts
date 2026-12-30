@@ -59,6 +59,8 @@ export const BULK_JOB_TYPES = [
   'shop.domain_verify',
   // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).
   'ai.transcribe_audio',
+  // v3.4-c: one incoming message translated for staff: one provider call, one at a time per workspace.
+  'ai.translate_message',
   // v1.5-k: the daily automation health check per workspace (read-only, up to 5 s a check).
   'automations.health_scan',
   // The demo workspace's sample data (seed or reset).
@@ -139,10 +141,10 @@ export const TIMER_JOB_TYPES = [
 /**
  * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
  * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push, v2.3-a's sms.send, v2.3-d's fallback.run) waits on someone else's server and an inbox.chat_delete
- * pass (A01 225) takes about 20 s in the bulk lane, so they run without one: the claim still takes one job per connection at a
+ * pass (A01 225) takes about 20 s in the bulk lane, and v3.4-c's ai.translate_message waits on the AI provider, so they run without one: the claim still takes one job per connection at a
  * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
  */
-const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run']);
+const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run', 'ai.translate_message']);
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
   (NO_RUN_LOCK.has(job.type) ? null : job.lane_key ?? null);
 

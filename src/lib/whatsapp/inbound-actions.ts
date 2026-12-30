@@ -48,6 +48,8 @@ import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { enqueueTranscriptionForInbound, enqueueVoiceFollowUp } from "@/lib/ai/transcribe/enqueue";
 import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
+import { autoTranslateEnabled } from "@/lib/ai/auto-translate-flag";
+import { enqueueAutoTranslateForInbound } from "@/lib/ai/auto-translate";
 import { voiceRepliesEnabled } from "@/lib/ai/voice-flag";
 import { isAiTap, isOwnAiReplyId } from "@/lib/ai/ai-tap";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
@@ -303,6 +305,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!keyword&&!contact?.blocked_at&&!spam) await transcribeStage(input,stage);
     if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
+    if(!keyword&&!contact?.blocked_at&&!spam) await translateStage(input,stage);
   });
 }
 
@@ -341,6 +344,13 @@ async function aiAssistantStages(input:MessageInput,text:string,stage:Stage): Pr
 async function transcribeStage(input:MessageInput,stage:Stage): Promise<void> {
   if(voiceTranscriptsEnabled()&&input.contentType==="audio"&&aiDeploymentEnabled())
     await stage("ai_transcribe",()=>enqueueTranscriptionForInbound(input.accountId,input.messageId));
+}
+
+/** v3.4-c: queues a customer's message to be translated for the team, on every channel with incoming messages (SMS has none). Also
+ * for a contact who unsubscribed: staff still read and answer them. Never throws, calls no provider and sends nothing. */
+async function translateStage(input:MessageInput,stage:Stage): Promise<void> {
+  if(autoTranslateEnabled()&&!input.interactiveReplyId&&(input.contentText??"").trim()&&aiDeploymentEnabled())
+    await stage("ai_auto_translate",()=>enqueueAutoTranslateForInbound(input.accountId,input.messageId));
 }
 
 /** v1.5-b: a voice note nothing answered is written out and gets its bots' turn in its own job, which also routes the chat and
@@ -391,7 +401,7 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:Co
  * the workspace and widget switches itself), and an image or document is recorded as unreadable. left-e: with
  * WEBCHAT_FLOWS_ENABLED on, flows come first (their own stage); the AI runs only when no flow took the message
  * or a menu handed the question to it, so one visitor message never gets two answers. Nothing else
- * runs on a web chat: no consent keywords, automation rules, AI assessment, labels or routing to staff, away
+ * runs on a web chat, except the translation of the message for staff (v3.4-c): no consent keywords, automation rules, AI assessment, labels or routing to staff, away
  * message, campaign reply credit, forms, orders or booking codes.
  */
 async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
@@ -433,6 +443,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
   },...webhookSourceOptions(null,{channel:"webchat"})));
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) await translateStage(input,stage);
 }
 
 /**
@@ -487,6 +498,7 @@ async function processMessengerActions(db:Db,input:MessageInput,stage:Stage): Pr
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     ...about,messenger_message_id:input.metaMessageId,content_type:input.contentType,content_text:input.contentText,
   },...options));
+  if(!keyword&&!(contact as {blocked_at?:string|null}|null)?.blocked_at) await translateStage(input,stage);
 }
 
 /**
@@ -592,6 +604,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
+  if(planned&&!keyword&&!contact?.blocked_at) await translateStage(input,stage);
 }
 
 /** Whether the workspace chose that an Instagram STOP or START counts on every channel (v1.1-h, switch on). */

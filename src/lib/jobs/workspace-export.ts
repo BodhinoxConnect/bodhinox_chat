@@ -57,6 +57,8 @@ export const EXPORT_DOMAINS = [
   { file: 'conversation_close_reasons', table: 'conversation_close_reasons', key: ['id'], skipWhenEmpty: true },
   { file: 'inbox_rules', table: 'inbox_rules', key: ['id'], skipWhenEmpty: true },
   { file: 'messages', table: 'messages', key: ['id'] },
+  // v3.4-c: customer messages in the team language, by message_id; absent for a workspace that has none.
+  { file: 'message_translations', table: 'message_translations', key: ['message_id'], skipWhenEmpty: true },
   { file: 'pipelines', table: 'pipelines', key: ['id'] },
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
   { file: 'deals', table: 'deals', key: ['id'] },

@@ -23,6 +23,7 @@ import { parseBrandTone } from './assist/rewrite-rules';
 import { voiceTranscriptsEnabled } from './transcribe/flag';
 import { aiOrderTakingEnabled } from './rich-replies-flag';
 import { aiContactDetailsEnabled } from './contact-details-flag';
+import { autoTranslateEnabled } from './auto-translate-flag';
 import { WRITABLE_CONTACT_FIELDS } from '@/lib/contacts/writable-fields';
 
 export interface AiWorkspaceSettings {
@@ -58,8 +59,15 @@ export interface AiWorkspaceSettings {
   call_details_enabled: boolean;
   /** What it looks for: name, email, company or custom:<custom field id>, at most MAX_CALL_DETAIL_FIELDS. */
   call_detail_fields: string[];
+  /** Translate every incoming message (v3.4-c); needs translation_enabled, does nothing while AI_AUTO_TRANSLATE_ENABLED is off. */
+  auto_translate_enabled: boolean;
+  /** At most how many messages a day (IST) are translated by themselves, 1 to MAX_AUTO_TRANSLATE_DAILY. */
+  auto_translate_daily_limit: number;
   updated_at: string | null;
 }
+
+/** Largest daily limit of automatic translation (DB CHECK ai_workspace_settings_auto_translate_daily_limit_check). */
+export const MAX_AUTO_TRANSLATE_DAILY = 10_000;
 
 /** Most fields call transcripts are read for. */
 export const MAX_CALL_DETAIL_FIELDS = 10;
@@ -69,9 +77,9 @@ export const isCallDetailField = (field: unknown): field is string =>
   typeof field === 'string' && ((WRITABLE_CONTACT_FIELDS as readonly string[]).includes(field) || CUSTOM_FIELD.test(field));
 
 export type AiToggleKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
-  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled' | 'goods_orders_enabled' | 'call_details_enabled';
+  | 'labelling_enabled' | 'translation_enabled' | 'route_to_staff_enabled' | 'pause_at_cap' | 'rewrite_enabled' | 'transcripts_enabled' | 'goods_orders_enabled' | 'call_details_enabled' | 'auto_translate_enabled';
 export const AI_TOGGLE_KEYS: readonly AiToggleKey[] = ['summaries_enabled', 'suggestions_enabled', 'assessment_enabled', 'insights_enabled',
-  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled', 'goods_orders_enabled', 'call_details_enabled'];
+  'labelling_enabled', 'translation_enabled', 'route_to_staff_enabled', 'pause_at_cap', 'rewrite_enabled', 'transcripts_enabled', 'goods_orders_enabled', 'call_details_enabled', 'auto_translate_enabled'];
 
 /** Team languages for translation (DB CHECK ai_workspace_settings_translation_language_check). */
 export const TRANSLATION_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const;
@@ -101,6 +109,8 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   goods_orders_enabled: false,
   call_details_enabled: false,
   call_detail_fields: [...WRITABLE_CONTACT_FIELDS],
+  auto_translate_enabled: false,
+  auto_translate_daily_limit: 500,
   updated_at: null,
 };
 
@@ -150,6 +160,8 @@ interface SettingsRow {
   goods_orders_enabled: boolean;
   call_details_enabled: boolean;
   call_detail_fields: unknown;
+  auto_translate_enabled: boolean;
+  auto_translate_daily_limit: number;
   updated_at: Date | null;
 }
 
@@ -174,6 +186,8 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
     goods_orders_enabled: row.goods_orders_enabled === true,
     call_details_enabled: row.call_details_enabled === true,
     call_detail_fields: (Array.isArray(row.call_detail_fields) ? row.call_detail_fields : []).filter(isCallDetailField).slice(0, MAX_CALL_DETAIL_FIELDS),
+    auto_translate_enabled: row.auto_translate_enabled === true,
+    auto_translate_daily_limit: row.auto_translate_daily_limit ?? DEFAULT_AI_SETTINGS.auto_translate_daily_limit,
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   }
   : { ...DEFAULT_AI_SETTINGS, instagram_goals: [], call_detail_fields: [...DEFAULT_AI_SETTINGS.call_detail_fields] };
@@ -183,11 +197,11 @@ export async function readAiSettings(tx: TenantTransaction, accountId: string): 
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT summaries_enabled, suggestions_enabled, assessment_enabled, insights_enabled,
     monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language, route_to_staff_enabled,
     pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled,
-    call_details_enabled, call_detail_fields, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
+    call_details_enabled, call_detail_fields, auto_translate_enabled, auto_translate_daily_limit, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
 
-export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message' | 'rewrite_brand_tone' | 'call_detail_fields'>>;
+export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message' | 'rewrite_brand_tone' | 'call_detail_fields' | 'auto_translate_daily_limit'>>;
 
 /**
  * Upserts the given switches as `ctx.userId` and audits 'ai.settings_updated'
@@ -205,12 +219,13 @@ export async function writeAiSettings(
   await tx.$executeRaw`INSERT INTO ai_workspace_settings(account_id, summaries_enabled, suggestions_enabled, assessment_enabled,
       insights_enabled, monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language,
       route_to_staff_enabled, pause_at_cap, holding_message, rewrite_enabled, rewrite_brand_tone, transcripts_enabled, goods_orders_enabled,
-      call_details_enabled, call_detail_fields, updated_by)
+      call_details_enabled, call_detail_fields, auto_translate_enabled, auto_translate_daily_limit, updated_by)
     VALUES(${ctx.accountId}::uuid, ${next.summaries_enabled}, ${next.suggestions_enabled}, ${next.assessment_enabled},
       ${next.insights_enabled}, ${cap}::bigint, ${JSON.stringify(next.instagram_goals)}::jsonb, ${next.labelling_enabled},
       ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap},
       ${next.holding_message}, ${next.rewrite_enabled}, ${next.rewrite_brand_tone}, ${next.transcripts_enabled}, ${next.goods_orders_enabled},
-      ${next.call_details_enabled}, ${JSON.stringify(next.call_detail_fields)}::jsonb, ${ctx.userId}::uuid)
+      ${next.call_details_enabled}, ${JSON.stringify(next.call_detail_fields)}::jsonb, ${next.auto_translate_enabled},
+      ${next.auto_translate_daily_limit}::int, ${ctx.userId}::uuid)
     ON CONFLICT (account_id) DO UPDATE SET summaries_enabled=EXCLUDED.summaries_enabled,
       suggestions_enabled=EXCLUDED.suggestions_enabled, assessment_enabled=EXCLUDED.assessment_enabled,
       insights_enabled=EXCLUDED.insights_enabled, monthly_token_cap=EXCLUDED.monthly_token_cap,
@@ -220,7 +235,8 @@ export async function writeAiSettings(
       holding_message=EXCLUDED.holding_message, rewrite_enabled=EXCLUDED.rewrite_enabled,
       rewrite_brand_tone=EXCLUDED.rewrite_brand_tone, transcripts_enabled=EXCLUDED.transcripts_enabled,
       goods_orders_enabled=EXCLUDED.goods_orders_enabled, call_details_enabled=EXCLUDED.call_details_enabled,
-      call_detail_fields=EXCLUDED.call_detail_fields, updated_by=EXCLUDED.updated_by`;
+      call_detail_fields=EXCLUDED.call_detail_fields, auto_translate_enabled=EXCLUDED.auto_translate_enabled,
+      auto_translate_daily_limit=EXCLUDED.auto_translate_daily_limit, updated_by=EXCLUDED.updated_by`;
   // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log),
   // the holding message and the brand tone as 'set' or 'cleared' (never their text).
   const changed = Object.fromEntries(Object.entries(patch)
@@ -237,7 +253,7 @@ export async function writeAiSettings(
  * The patch in `body`, or null when anything in it is invalid or nothing is set. While AI_REWRITE_ENABLED is
  * off the Polish keys are ignored like any unknown key, so a workspace cannot be set up before the switch is on;
  * transcripts_enabled likewise while VOICE_TRANSCRIPTS_ENABLED is off, goods_orders_enabled while AI_ORDER_TAKING_ENABLED is, and the two
- * call detail keys while AI_CONTACT_DETAILS_V2_ENABLED is.
+ * call detail keys while AI_CONTACT_DETAILS_V2_ENABLED is, and the two auto_translate keys while AI_AUTO_TRANSLATE_ENABLED is.
  */
 export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -247,9 +263,11 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   const transcripts = voiceTranscriptsEnabled();
   const goodsOrders = aiOrderTakingEnabled();
   const callDetails = aiContactDetailsEnabled();
+  const autoTranslate = autoTranslateEnabled();
   for (const key of AI_TOGGLE_KEYS) {
     if (!(key in input) || (key === 'rewrite_enabled' && !polish) || (key === 'transcripts_enabled' && !transcripts)
-      || (key === 'goods_orders_enabled' && !goodsOrders) || (key === 'call_details_enabled' && !callDetails)) continue;
+      || (key === 'goods_orders_enabled' && !goodsOrders) || (key === 'call_details_enabled' && !callDetails)
+      || (key === 'auto_translate_enabled' && !autoTranslate)) continue;
     if (typeof input[key] !== 'boolean') return null;
     patch[key] = input[key] as boolean;
   }
@@ -278,6 +296,11 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
     if (!Array.isArray(fields) || fields.length > MAX_CALL_DETAIL_FIELDS || !fields.every(isCallDetailField) || new Set(fields).size !== fields.length)
       return null;
     patch.call_detail_fields = [...fields];
+  }
+  if (autoTranslate && 'auto_translate_daily_limit' in input) {
+    const limit = input.auto_translate_daily_limit;
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_AUTO_TRANSLATE_DAILY) return null;
+    patch.auto_translate_daily_limit = limit;
   }
   if ('instagram_goals' in input) {
     if (autoReplyGoalsProblem(input.instagram_goals) !== null) return null;

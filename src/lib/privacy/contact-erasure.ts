@@ -21,7 +21,7 @@
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      empties the stored results of its sends and AI steps (outbound_intents) and keeps each row, its key and its state, so nothing is sent twice;
-//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities, SMS and backup rows cascade);
+//      deletes the contact (conversations, messages with their message_transcripts and message_translations, notes, tags, identities, SMS and backup rows cascade);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. deletes the prepared exports of the contact's chats and expires the workspace's message log exports (best effort).
@@ -300,6 +300,10 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
+    // v3.4-c: gone with their messages in the cascade below, also one still being made.
+    const [translations] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM message_translations t
+      JOIN messages m ON m.account_id=t.account_id AND m.id=t.message_id WHERE t.account_id=${accountId}::uuid AND m.conversation_id=ANY(${conversations.map((r) => r.id)}::uuid[])`;
+    c.messageTranslations = translations?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // A04: edits this customer made that still look for their message (inbox/message-edit.ts), whatever the status: a running one
     // finds its message gone and its row too. After the delete, so one that found the message before it is not missed. As they find

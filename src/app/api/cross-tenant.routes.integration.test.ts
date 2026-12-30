@@ -224,6 +224,7 @@ export const CASES: Case[] = [
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: true }) },
   // A02: the customer of another workspace's chat never sees typing.
   { route: 'conversations/[id]/typing', method: 'POST', params: id('conversationId'), env: TYPING_ON },
+  { route: 'conversations/[id]/auto-translate', method: 'PUT', params: id('conversationId'), body: () => ({ auto_translate: true }), env: { AI_AUTO_TRANSLATE_ENABLED: 'true' }, as: 'agent' },
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: false }), as: 'agent' },
   // A05: nothing can be listed or started in another workspace's chat, also not A's own flow.
   { route: 'conversations/[id]/start', method: 'GET', params: id('conversationId'), env: { INBOX_START_AUTOMATION_ENABLED: 'true' }, as: 'agent' },

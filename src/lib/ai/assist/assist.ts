@@ -16,7 +16,8 @@
 import { withTenant } from '@/lib/db/tenant';
 import type { AccountRole } from '@/lib/auth/roles';
 import { loadAgentProfileTx, type AgentProfile } from '../agent-profile';
-import { isAiFeatureAvailable } from '../settings';
+import { autoTranslateEnabled } from '../auto-translate-flag';
+import { isAiFeatureAvailable, readAiSettings, TRANSLATION_LANGUAGE_NAMES } from '../settings';
 import { runAiTask } from '../task';
 import { classifySensitive, type SensitiveCategory } from '../safety/sensitive';
 import type { AiFallbackReason, KnowledgeCitation } from '../types';
@@ -28,7 +29,7 @@ import { redactForProvider } from '../safety/redact';
 import { AuthError } from '@/lib/auth/errors';
 import { isHealthWorkspace, urlAllowlist } from './guards';
 import {
-  MAX_REPLY_OPTIONS, REPLIES_PROMPT_VERSION, REPLIES_SYSTEM, repliesSchema, SUMMARY_PROMPT_VERSION, SUMMARY_SYSTEM,
+  MAX_REPLY_OPTIONS, REPLIES_PROMPT_VERSION, REPLIES_SYSTEM, repliesSchema, SUMMARY_LANGUAGE_PROMPT_VERSION, SUMMARY_PROMPT_VERSION, SUMMARY_SYSTEM,
   summarySchema, type RepliesOutput, type SummaryOutput,
 } from './prompts';
 import { insertSuggestions } from './suggestions';
@@ -81,20 +82,24 @@ export async function summarizeConversation(member: AssistMember, conversationId
   const transcript = await loadTranscript(request);
   if (!transcript) return fail('not_found');
   if (!transcript.messages.length) return fail('no_messages');
-  const availability = await withTenant(member, (tx) => isAiFeatureAvailable(tx, member, 'summary'));
+  const { availability, language } = await withTenant(member, async (tx) => ({
+    availability: await isAiFeatureAvailable(tx, member, 'summary'),
+    language: autoTranslateEnabled() ? TRANSLATION_LANGUAGE_NAMES[(await readAiSettings(tx, member.accountId)).translation_language] : null,
+  }));
   if (!availability.ok) return fail(availability.reason);
+  const promptVersion = language ? SUMMARY_LANGUAGE_PROMPT_VERSION : SUMMARY_PROMPT_VERSION;
 
   const context = await loadContext(['contactBasics', 'openDeal', 'orderStatus', 'appointmentStatus'], request);
   const result = await runAiTask<SummaryOutput>({
     accountId: member.accountId, userId: member.userId, role: member.role, feature: 'summary',
-    promptVersion: SUMMARY_PROMPT_VERSION, system: SUMMARY_SYSTEM, schema: summarySchema, audience: 'staff',
+    promptVersion, system: SUMMARY_SYSTEM(language), schema: summarySchema, audience: 'staff',
     untrusted: [transcriptBlock(transcript), ...context.blocks], conversationId,
   });
   if (!result.ok) return fail(result.reason, result.guardFlags);
   const value = result.value as SummaryOutput;
   const [suggestionId] = await withTenant(member, (tx) => insertSuggestions(tx, member, [{
     conversationId, kind: 'summary', output: { ...value }, guardFlags: result.guardFlags,
-    provider: result.provider, model: result.model, promptVersion: SUMMARY_PROMPT_VERSION,
+    provider: result.provider, model: result.model, promptVersion,
   }]));
   return {
     ok: true, suggestionId, summary: value.summary, openQuestions: value.openQuestions, nextSteps: value.nextSteps,

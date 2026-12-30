@@ -8,7 +8,9 @@ const h = vi.hoisted(() => ({
   writeAiSettings: vi.fn(),
   aiConfigured: vi.fn(),
   holdingMessageDefaultFor: vi.fn(),
+  autoTranslateOverview: vi.fn(),
 }))
+vi.mock('@/lib/ai/auto-translate', () => ({ autoTranslateOverview: h.autoTranslateOverview }))
 vi.mock('@/lib/ai/holding-message', () => ({ holdingMessageDefaultFor: h.holdingMessageDefaultFor }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
@@ -52,6 +54,8 @@ describe('GET /api/ai/settings', () => {
     delete settings.goods_orders_enabled
     delete settings.call_details_enabled
     delete settings.call_detail_fields
+    delete settings.auto_translate_enabled
+    delete settings.auto_translate_daily_limit
     expect(await response.json()).toEqual({ settings, deployment_enabled: true, configured: false,
       holding_message_default: 'Standard holding text', rewrite_available: false, goods_orders_available: false, call_details_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
@@ -111,6 +115,25 @@ describe('GET /api/ai/settings', () => {
     for (const call_detail_fields of [['phone'], ['opted_in_at'], ['name', 'name'], ['custom:x'], 'name', [1],
       Array.from({ length: 11 }, (_, i) => `custom:77777777-7777-4777-8777-7777777777${10 + i}`)])
       expect((await put({ call_detail_fields })).status, JSON.stringify(call_detail_fields)).toBe(400)
+  })
+
+  it('offers automatic translation only while AI_AUTO_TRANSLATE_ENABLED is exactly true (v3.4-c)', async () => {
+    const keys = { auto_translate_enabled: true, auto_translate_daily_limit: 20 }
+    for (const off of [await (await GET()).json(), await (await put({ summaries_enabled: true, ...keys })).json()]) {
+      expect(off).not.toHaveProperty('auto_translate')
+      expect(off.settings).not.toHaveProperty('auto_translate_enabled')
+      expect(off.settings).not.toHaveProperty('auto_translate_daily_limit')
+    }
+    expect(h.writeAiSettings.mock.calls.at(-1)?.[2]).toEqual({ summaries_enabled: true })
+    expect(h.autoTranslateOverview).not.toHaveBeenCalled()
+    vi.stubEnv('AI_AUTO_TRANSLATE_ENABLED', 'true')
+    const overview = { estimate: { messages: 400, credits: 100 }, used_today: 3, paused: null }
+    h.autoTranslateOverview.mockResolvedValue(overview)
+    expect(await (await GET()).json()).toMatchObject({ auto_translate: overview, settings: { auto_translate_enabled: false, auto_translate_daily_limit: 500 } })
+    expect(await (await put(keys)).json()).toMatchObject({ auto_translate: overview, settings: keys })
+    expect(h.autoTranslateOverview).toHaveBeenLastCalledWith({}, ctx.accountId, 20)
+    for (const auto_translate_daily_limit of [0, 10_001, 1.5, '5', null]) expect((await put({ auto_translate_daily_limit })).status).toBe(400)
+    expect((await put({ auto_translate_enabled: 'yes' })).status).toBe(400)
   })
 
   it('refuses a member below admin and a restricted admin', async () => {

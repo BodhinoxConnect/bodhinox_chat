@@ -1015,6 +1015,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.transcribe_audio')
       // Writes out one customer voice note; stores only message_transcripts, never sends.
       await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.translate_message')
+      // Translates one incoming message for staff; stores only message_translations, never sends.
+      await (await import('@/lib/ai/auto-translate')).handleTranslateMessageJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'ai.voice_followup')
       // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
       // inbound's stage checkpoints, so a re-leased job never sends twice.

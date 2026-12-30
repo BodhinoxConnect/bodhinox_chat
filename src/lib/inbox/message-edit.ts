@@ -235,6 +235,8 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
     await tx.$executeRaw`UPDATE messages SET content_text=${text},
         edited_by_customer_at=${edit.at}::timestamptz + ${number}::int * interval '1 microsecond'
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
+    // The translation says what the customer replaced (v3.4-c), also one still being made. An edit starts no AI run, so there is no new one.
+    await tx.$executeRaw`DELETE FROM message_translations WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     // The list line, only while it still quotes this message.
     const line = (value: string | null) => value || `[${target.content_type}]`;
     if (!target.hidden) await tx.$executeRaw`UPDATE conversations SET last_message_text=${line(text)}, updated_at=now()

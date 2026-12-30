@@ -506,6 +506,8 @@ describe('fixed CRM resource authorization', () => {
   it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
     expect(() => getResource('message_transcripts', true)).toThrow();
     expect(() => getResource('message_transcripts')).toThrow();
+    expect(() => getResource('message_translations', true)).toThrow();
+    expect(() => getResource('message_translations')).toThrow();
     expect(() => resourceBySlug('message-transcripts')).toThrow();
   });
   it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {

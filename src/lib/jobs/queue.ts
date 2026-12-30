@@ -29,6 +29,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'automations.health_scan',
   // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
   'ai.transcribe_audio',
+  // v3.4-c: one incoming message in the team language (inserted directly with its message_translations row by lib/ai/auto-translate.ts).
+  'ai.translate_message',
   // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
   'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
