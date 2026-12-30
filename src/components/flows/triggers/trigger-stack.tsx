@@ -136,14 +136,17 @@ export function setTriggerConfig(state: BuilderState, index: number, config: Con
 /** A short line under a trigger's title: its keywords, intent, refs or chosen ads. */
 export function triggerDetail(trigger: StackTrigger): string | null {
   const c = trigger.config;
-  const list = (values: string[]) => (values.length ? values.slice(0, 4).join(", ") + (values.length > 4 ? ` +${values.length - 4}` : "") : null);
+  const list = (values: string[], max = 4) => (values.length ? values.slice(0, max).join(", ") + (values.length > max ? ` +${values.length - max}` : "") : null);
   switch (trigger.trigger_type) {
     case "keyword":
       if (c.match_type === "intent") return typeof c.intent === "string" && c.intent ? `“${c.intent.slice(0, 60)}”` : null;
       if (c.match_type === "regex") return typeof c.pattern === "string" && c.pattern ? `/${c.pattern}/` : null;
       return list(readStrings(c.keywords));
-    case "ig_comment":
-      return list(readStrings(c.include_keywords));
+    case "ig_comment": {
+      // v3.3-a: with a second list the comment needs a word of each. One word of each fits the card.
+      const first = readStrings(c.include_keywords), second = readStrings(c.include_keywords_2);
+      return first.length && second.length ? `${list(first, 1)} & ${list(second, 1)}` : list(first.length ? first : second);
+    }
     case "ig_story_reply":
     case "ig_live_comment":
       return list(readStrings(c.keywords));

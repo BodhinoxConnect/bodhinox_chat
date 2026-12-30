@@ -5513,7 +5513,7 @@
         "badPublicReplyWhen": "Choose when the public reply is posted.",
         "needsBackupReply": "Add at least one backup reply.",
         "badKeywordMatch": "Choose how the comment words match.",
-        "commentMatchOff": "The new ways to match comment words are switched off for this workspace, so this automation would start nothing. Use Contains or Is exactly, without the other options, to set it live.",
+        "commentMatchOff": "The new ways to match comment words are switched off for this workspace, so this automation would start nothing. Use “contains” or “is”, without the other options, to set it live.",
         "secondListExact": "A comment that must be exactly one word cannot also need a word from the second list. Choose another way to match.",
         "publicReplyUsernameOff": "Adding the commenter's @username is switched off for this workspace. Remove it from the public replies to set this live.",
         "publicReplyOnlyUsername": "Write some text next to the commenter's @username in each public reply.",

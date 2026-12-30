@@ -64,6 +64,16 @@ describe('TriggerSentence', () => {
     expect(html).toMatch(/Someone comments on.*any post.*with.*link/);
   });
 
+  it('shows that a comment needs a word of a second list too, also when the rest is folded', () => {
+    const both = triggerSentence('ig_comment', { post_scope: 'any', include_keywords: ['price', 'cost'], include_keywords_2: ['blue', 'red'] });
+    expect(both).toMatchObject({ words: ['price', 'cost'], also: ['blue', 'red'] });
+    const html = render(both);
+    expect(html).toMatch(/with.*>price<.*&amp;.*>blue<.*\+2/);
+    expect(html).toContain('title="Someone comments on any post price cost &amp; blue red"');
+    // Without a first list the second one starts the flow alone.
+    expect(triggerSentence('ig_comment', { include_keywords: [], include_keywords_2: ['blue'] })).toEqual({ when: 'igComment', type: 'ig_comment', chips: [{ key: 'anyPost' }], words: ['blue'] });
+  });
+
   it('uses the short trigger label when there is no sentence', () => {
     expect(render(triggerSentence('order_paid', {}))).toContain('Order paid');
   });
