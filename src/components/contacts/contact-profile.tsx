@@ -17,7 +17,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFeature } from '@/hooks/use-feature';
 import {
   ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
-  Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays,
+  Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays, GitBranch,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,6 +66,7 @@ import { InstagramFacts } from './instagram-facts';
 import { ContactPayments } from './contact-payments';
 import { ContactShopStats } from './contact-shop-stats';
 import { ContactTimeline } from './contact-timeline';
+import { aiMoveText } from '@/components/pipelines/ai-moves';
 import { ActivityRow, AskWindow, EmptyLine, FieldRow, MoreRow, ProfileSection, ROW_CONTROL } from './profile-section';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
 import { bookingTimelineEvent } from '@/lib/appointments/contact-bookings';
@@ -96,6 +97,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tMoves = useTranslations('Pipelines.aiMoves');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
   const tChannel = useTranslations('Inbox.channel');
@@ -969,6 +971,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         return by(t(`timeline.booking.${bookingTimelineEvent(d)}`, { service: String(d.service_name ?? '') }));
       case 'template_sent':
         return by(typeof d.template === 'string' && d.template ? t('timeline.templateSentNamed', { name: d.template }) : t('timeline.templateSent'));
+      case 'deal_stage_moved':
+        return aiMoveText(tMoves, d.from_stage, d.to_stage);
       default:
         return '';
     }
@@ -990,6 +994,7 @@ function EventIcon({ kind }: { kind: TimelineEvent['kind'] }) {
     case 'template_sent': return <Send className={`${cls} rtl:-scale-x-100`} />;
     case 'booking': return <CalendarDays className={cls} />;
     case 'created': return <Upload className={cls} />;
+    case 'deal_stage_moved': return <GitBranch className={cls} />;
     case 'field_changed':
     case 'custom_field_changed': return <Pencil className={cls} />;
     default: return <CircleDot className={cls} />;

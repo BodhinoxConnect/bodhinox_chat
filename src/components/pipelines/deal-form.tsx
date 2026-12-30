@@ -20,6 +20,7 @@ import { useAreaAccess } from "@/hooks/use-area";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { AreaLink } from "@/components/auth/area-link";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
+import { DealAiMoves } from "./ai-moves";
 import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
 import type { ContactOption } from "@/lib/contacts/contact-search";
@@ -683,6 +684,8 @@ export function DealForm({
                 <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canTask} onCount={countTasks} />
               </section>
             )}
+
+            {open && deal && <DealAiMoves key={`${deal.id}-moves`} dealId={deal.id} />}
           </div>
 
           <div className="border-t border-border/70 bg-popover p-4">
