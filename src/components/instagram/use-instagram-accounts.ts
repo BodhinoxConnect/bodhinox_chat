@@ -35,7 +35,7 @@ export function toAccountOptions(json: unknown): InstagramAccountOption[] {
 }
 
 /** The shared GET /api/instagram/status body (null on failure). */
-function loadStatus(): Promise<unknown> {
+export function loadInstagramStatus(): Promise<unknown> {
   if (!cached || Date.now() - cachedAt > SHARE_MS) {
     cachedAt = Date.now();
     const asked: Promise<unknown> = authFetch('/api/instagram/status', { cache: 'no-store' })
@@ -56,7 +56,7 @@ export function useAccountInsightsEnabled(): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
-    void loadStatus().then((json) => {
+    void loadInstagramStatus().then((json) => {
       if (live) setEnabled((json as { accountInsightsEnabled?: unknown } | null)?.accountInsightsEnabled === true);
     });
     return () => {
@@ -72,7 +72,7 @@ export function useInstagramAccountsState(): { accounts: InstagramAccountOption[
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    void loadStatus().then((json) => {
+    void loadInstagramStatus().then((json) => {
       if (live) setRead({ accounts: toAccountOptions(json), state: json === null ? 'failed' : 'ready' });
     });
     return () => {

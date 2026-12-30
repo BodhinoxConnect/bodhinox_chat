@@ -10,7 +10,7 @@
 // whose Post, Comments and DM tabs sit in the sheet's top bar (the tab follows the field being edited),
 // so the phone gets the side's full height; stacked on phones. Message
 // fields count down Instagram's 1,000-byte limit. The comment setups choose which posts, which words and
-// up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link, and
+// up to 3 (5 with v3.3-a's switch) rotating public replies; the link setup can also ask for an email and a follow before the link, and
 // send a follow-up some hours later when the link was not opened.
 //
 // The form reads top to bottom as the conversation runs: each step sits on a timeline with its own icon and a
@@ -25,7 +25,8 @@ import {
   Send, Sparkles, UserPlus, Video, X, type LucideIcon,
 } from 'lucide-react';
 
-import { IgPostPicker, useInstagramAccounts } from '@/components/flows/triggers/ig-post-picker';
+import { maxReplyVariants } from '@/components/flows/nodes/ig-node-config';
+import { IgPostPicker, useInstagramAccounts, usePublicReplyV2Enabled } from '@/components/flows/triggers/ig-post-picker';
 import { AndroidPhone } from '@/components/instagram/android-phone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,7 +55,6 @@ const WIZARDS: Array<{ id: Wizard; key: 'commentLinks' | 'growFollowers' | 'stor
 ];
 
 type Values = Record<string, string>;
-const MAX_REPLIES = 3;
 const MAX_MORE_LINKS = 2;
 
 /** Instagram's text limit (graph-limits.ts): 1,000 bytes. */
@@ -408,6 +408,7 @@ function WizardFields({
     onChange('keywords', [...current, word].join(', '));
   };
   const replies = choices.replies.length ? choices.replies : [''];
+  const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const setReply = (i: number, text: string) => onChoices({ replies: replies.map((r, j) => (j === i ? text : r)) });
   const setLink = (i: number, patch: Partial<LinkRow>) =>
     onChoices({ moreLinks: choices.moreLinks.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
@@ -490,7 +491,7 @@ function WizardFields({
                 )}
               </div>
             ))}
-            {replies.length < MAX_REPLIES && (
+            {replies.length < maxReplies && (
               <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-7" onClick={() => onChoices({ replies: [...replies, ''] })}>
                 <Plus className="size-3.5" />{t('addReply')}
               </Button>

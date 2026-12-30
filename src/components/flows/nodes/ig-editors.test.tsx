@@ -4,7 +4,7 @@
 // message keys.
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // "key(name=value)": survives HTML escaping in the markup.
 const fmt = vi.hoisted(() => (values?: Record<string, unknown>) =>
@@ -16,10 +16,14 @@ vi.mock("next-intl", async (original) => ({
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(async () => new Response("{}", { status: 503 })) }));
 const backupSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
 const adSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
+const v33 = vi.hoisted(() => ({ match: false as boolean | null, reply: false as boolean | null, admin: true }));
+vi.mock("@/hooks/use-can", () => ({ useCan: () => v33.admin }));
 vi.mock("../triggers/ig-post-picker", async (original) => ({
   ...(await original<typeof import("../triggers/ig-post-picker")>()),
   useBackupPublicReplyEnabled: () => backupSwitch.on,
   useAdCommentsEnabled: () => adSwitch.on,
+  useCommentMatchV2Enabled: () => v33.match,
+  usePublicReplyV2Enabled: () => v33.reply,
 }));
 
 import { IgCardForm } from "./ig-card-form";
@@ -35,6 +39,8 @@ const node = (node_type: BuilderNode["node_type"], config: Record<string, unknow
 const button = (i: number) => ({ type: "postback", title: `B${i}`, reply_id: `btn_${i}`, next_node_key: "" });
 const card = (buttons = 0) => ({ title: "Card", buttons: Array.from({ length: buttons }, (_, i) => button(i + 1)) });
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+
+beforeEach(() => { v33.match = false; v33.reply = false; v33.admin = true; });
 
 describe("card and gallery editors", () => {
   it("offers another button until a card has 3", () => {
@@ -192,6 +198,114 @@ describe("comment trigger editor", () => {
     } finally {
       adSwitch.on = false;
     }
+  });
+
+  describe("v3.3-a: new ways to match", () => {
+    const html = (config: Record<string, unknown> = {}) =>
+      renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any", ...config }} onChange={noop} />);
+    /** The offered modes and the picked one, of the include list and the exclude list. */
+    const modes = (markup: string) => [...markup.matchAll(/role="radiogroup".*?<\/div>/g)]
+      .map((group) => [...group[0].matchAll(/aria-checked="(true|false)"[^>]*data-mode="(\w+)"/g)].map((m) => (m[1] === "true" ? `*${m[2]}` : m[2])));
+    const saved = { include_keywords: ["price"], include_mode: "word", include_typos: true, include_keywords_2: ["blue"], exclude_mode: "starts_with" };
+
+    it("shows nothing new while the switch is off or not known", () => {
+      for (const off of [false, null]) {
+        v33.match = off;
+        const markup = html({ include_keywords: ["price"] });
+        expect(modes(markup)).toEqual([["exact", "*contains"], ["exact", "*contains"]]);
+        for (const key of ["typos", "secondList", "suggest", "matchInactive"]) expect(markup).not.toContain(`igComment.${key}`);
+      }
+    });
+
+    it("keeps saved settings on screen with the switch off, and says the trigger starts nothing", () => {
+      const markup = html(saved);
+      expect(modes(markup)).toEqual([["exact", "contains", "*word"], ["exact", "contains", "*starts_with"]]);
+      for (const key of ["typosHelp", "secondListHelp", "matchInactive"]) expect(markup).toContain(`igComment.${key}`);
+      expect(markup).toContain("blue");
+      expect(markup).not.toContain("igComment.suggest");
+      v33.match = null; // Not known: nothing is claimed, and nothing is hidden.
+      expect(html(saved)).not.toContain("igComment.matchInactive");
+      expect(modes(html(saved))[0]).toEqual(["exact", "contains", "*word"]);
+    });
+
+    it("offers the four modes, the typing mistake and the second list with the switch on", () => {
+      v33.match = true;
+      const markup = html({ include_keywords: ["price"] });
+      expect(modes(markup)).toEqual([["exact", "*contains", "word", "starts_with"], ["exact", "*contains", "word", "starts_with"]]);
+      expect(markup).toContain("igComment.typosHelp");
+      expect(markup).toContain("igComment.secondListHelp");
+      expect(html(saved)).not.toContain("igComment.matchInactive");
+      expect(html(saved)).toContain("igComment.wordHelp");
+      // No first word yet: a second list has nothing to add to.
+      expect(html()).not.toContain("igComment.secondList");
+    });
+
+    it("says where a typing mistake and a second list do not count", () => {
+      v33.match = true;
+      const box = (markup: string) => /<[a-z]+[^>]*role="checkbox"[^>]*aria-describedby="trigger-typos-help"[^>]*>|<[a-z]+[^>]*aria-describedby="trigger-typos-help"[^>]*role="checkbox"[^>]*>/.exec(markup)?.[0] ?? "";
+      const start = html({ include_keywords: ["price"], include_mode: "starts_with" });
+      expect(start).toContain("igComment.typosNotUsed");
+      expect(box(start)).toContain("data-disabled");
+      // Already saved: it can still be taken out.
+      expect(box(html({ ...saved, include_mode: "exact" }))).not.toContain("data-disabled");
+      expect(html({ ...saved, include_mode: "exact" })).toContain("igComment.secondListExact");
+      expect(html({ include_keywords: ["price"], include_mode: "exact" })).not.toContain("igComment.secondList");
+    });
+
+    it("suggests keywords to admins, for one chosen post", () => {
+      v33.match = true;
+      const button = (markup: string) => /<button[^>]*aria-describedby="trigger-suggest-help"[^>]*>/.exec(markup)?.[0] ?? "";
+      expect(html()).toContain("igComment.suggestPickPost");
+      expect(button(html())).toContain('disabled=""');
+      const post = { post_scope: "specific", instagram_account_id: "acc", media_ids: ["1"] };
+      expect(html(post)).toContain("igComment.suggestHelp");
+      expect(button(html(post))).not.toContain('disabled=""');
+      expect(html({ ...post, media_ids: ["1", "2"] })).toContain("igComment.suggestLastPost");
+      v33.admin = false;
+      expect(html(post)).not.toContain("igComment.suggest");
+    });
+  });
+
+  describe("v3.3-a: public reply wordings", () => {
+    const html = (public_replies: string[]) =>
+      renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any", public_replies }} onChange={noop} />);
+    const step = (replies: string[]) =>
+      renderToStaticMarkup(<IgCommentReplyForm node={node("ig_comment_reply", { replies })} allNodes={[]} onUpdateConfig={noop} t={t} />);
+
+    it("takes 5 with the switch on, in the trigger and the step", () => {
+      v33.reply = true;
+      expect(html(["a", "b", "c", "d"])).toContain("igComment.addPublicReply");
+      expect(html(["a", "b", "c", "d", "e"])).not.toContain("igComment.addPublicReply");
+      expect(html(["a"])).toContain("igComment.publicRepliesTurnsHelp(max=5)");
+      expect(step(["a", "b", "c", "d"])).toContain("igCommentReply.addReply");
+      expect(step(["a"])).toContain("igCommentReply.maxReplies(max=5)");
+    });
+
+    it("keeps all 5 saved wordings with the switch off, and says how many may be set live", () => {
+      for (const markup of [html(["a", "b", "c", "d", "e"]), step(["a", "b", "c", "d", "e"])]) {
+        expect(count(markup, "<textarea")).toBe(5);
+        expect(markup).toContain("igComment.tooManyPublicReplies(max=3)");
+      }
+      v33.reply = null;
+      expect(html(["a", "b", "c", "d", "e"])).not.toContain("igComment.tooManyPublicReplies");
+    });
+
+    it("offers @username with the switch on; off, it marks exactly the wording that is skipped", () => {
+      const list = ["Thanks", "Hi @{{username}}"];
+      for (const markup of [html(list), step(list)]) {
+        expect(markup).not.toContain("igComment.addUsername");
+        expect(count(markup, "igComment.usernameSkipped")).toBe(1);
+        const skipped = /<p id="([^"]+)"[^>]*>[^<]*usernameSkipped/.exec(markup)?.[1];
+        expect(skipped).toMatch(/-1-username$/);
+        expect(count(markup, `aria-describedby="${skipped}"`)).toBe(1);
+      }
+      v33.reply = true;
+      expect(count(html(list), 'aria-label="Flows.triggers.igComment.addUsername')).toBe(1);
+      expect(html(list)).toContain("igComment.usernameHelp");
+      expect(html(list)).not.toContain("igComment.usernameSkipped");
+      v33.reply = null;
+      expect(html(list)).not.toContain("igComment.username");
+    });
   });
 
   it("explains the next-post choice", () => {

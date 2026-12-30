@@ -3,7 +3,7 @@ import { CAPTION_CODE_PATTERN, FLOW_TRIGGER_TYPES } from "@/lib/flows/types";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import type { BuilderState } from "../flow-editor-state";
 import {
-  addIds, addKeywords, addRefKeys, applyTriggerType, defaultTriggerConfig, newCaptionCode, offeredTriggerTypes, setAnyAd, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
+  addIds, addKeywords, addRefKeys, applyTriggerType, commentMode, commentModes, defaultTriggerConfig, newCaptionCode, offeredTriggerTypes, setAnyAd, setOptional, setPostScope, setPublicReplies, setTriggerAccount, toggleMedia,
 } from "./ig-trigger-config";
 
 const state = (patch: Partial<BuilderState> = {}): BuilderState => ({
@@ -169,8 +169,31 @@ describe("keyword, post and story lists", () => {
   });
 
   it("keeps at most 3 public replies within the comment length", () => {
-    expect(setPublicReplies(["a", "b", "c", "d"])).toEqual(["a", "b", "c"]);
+    // v3.3-a: a saved list is never cut; how many may be added is maxReplyVariants.
+    expect(setPublicReplies(["a", "b", "c", "d", "e"])).toEqual(["a", "b", "c", "d", "e"]);
     expect([...setPublicReplies(["x".repeat(2500)])[0]].length).toBe(2200);
+  });
+});
+
+describe("comment keyword settings (v3.3-a)", () => {
+  it("keeps every stored mode, and reads anything else as contains", () => {
+    for (const mode of ["exact", "contains", "word", "starts_with"]) expect(commentMode(mode)).toBe(mode);
+    expect(commentMode("regex")).toBe("contains");
+    expect(commentMode(undefined)).toBe("contains");
+  });
+  it("offers the new modes with the switch on; off or not known, only a saved one stays", () => {
+    expect(commentModes(true, "contains")).toEqual(["exact", "contains", "word", "starts_with"]);
+    for (const off of [false, null]) {
+      expect(commentModes(off, "contains")).toEqual(["exact", "contains"]);
+      expect(commentModes(off, "word")).toEqual(["exact", "contains", "word"]);
+    }
+  });
+  it("leaves out the settings that are not used and keeps the rest", () => {
+    const config = { include_keywords: ["price"], include_mode: "word" };
+    expect(setOptional(config, "include_typos", true)).toEqual({ ...config, include_typos: true });
+    expect(setOptional({ ...config, include_typos: true }, "include_typos", null)).toEqual(config);
+    expect(setOptional(config, "include_keywords_2", ["blue"])).toEqual({ ...config, include_keywords_2: ["blue"] });
+    expect(setOptional({ ...config, include_keywords_2: ["blue"] }, "include_keywords_2", [])).toEqual(config);
   });
 });
 

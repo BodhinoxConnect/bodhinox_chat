@@ -14,7 +14,7 @@ import type { AutomationItem } from './automation-items';
 /** Where the word is listened for. */
 export type KeywordPlace = 'dm' | 'comment' | 'story' | 'live';
 /** How the word is matched (a rule knows is / whole word / contains; a flow more). */
-export type KeywordMatch = 'exact' | 'contains' | 'word' | 'starts_with' | 'not_contains' | 'exclude';
+export type KeywordMatch = 'exact' | 'contains' | 'word' | 'starts_with' | 'not_contains' | 'exclude' | 'also';
 
 export interface KeywordRow {
   /** Unique per row. */
@@ -37,6 +37,9 @@ const MATCHES: readonly string[] = ['exact', 'contains', 'word', 'starts_with', 
 const matchOf = (value: unknown): KeywordMatch =>
   (typeof value === 'string' && MATCHES.includes(value) ? value : 'contains') as KeywordMatch;
 
+/** Whether the word alone can start the automation; only such words clash. */
+const starts = (row: { match: KeywordMatch }): boolean => row.match !== 'exclude' && row.match !== 'not_contains' && row.match !== 'also';
+
 type Raw = Omit<KeywordRow, 'key' | 'clashes' | 'live' | 'item' | 'channel'>;
 
 /** A flow trigger's keywords, by place. Regex, intent and wordless triggers list nothing. */
@@ -45,11 +48,16 @@ function flowKeywords(type: string, cfg: Record<string, unknown>): Raw[] {
     case 'keyword':
       if (cfg.match_type === 'regex' || cfg.match_type === 'intent') return [];
       return words(cfg.keywords).map((keyword) => ({ keyword, match: matchOf(cfg.match_type), place: 'dm' }));
-    case 'ig_comment':
+    case 'ig_comment': {
+      const first = words(cfg.include_keywords);
+      const secondMode = matchOf(cfg.include_mode) === 'contains' ? 'contains' as const : 'word' as const;
       return [
-        ...words(cfg.include_keywords).map((keyword) => ({ keyword, match: 'contains' as const, place: 'comment' as const })),
+        ...first.map((keyword) => ({ keyword, match: matchOf(cfg.include_mode), place: 'comment' as const })),
+        // v3.3-a: the second list. Beside a first list its words start nothing on their own, so they never clash.
+        ...words(cfg.include_keywords_2).map((keyword) => ({ keyword, match: first.length ? 'also' as const : secondMode, place: 'comment' as const })),
         ...words(cfg.exclude_keywords).map((keyword) => ({ keyword, match: 'exclude' as const, place: 'comment' as const })),
       ];
+    }
     case 'ig_story_reply':
       return words(cfg.keywords).map((keyword) => ({ keyword, match: 'contains', place: 'story' }));
     case 'ig_live_comment':
@@ -82,14 +90,14 @@ export function keywordRows(items: readonly AutomationItem[]): KeywordRow[] {
   const norm = (row: Omit<KeywordRow, 'clashes'>) => `${row.channel}|${row.place}|${row.keyword.toLowerCase()}`;
   const groups = new Map<string, Omit<KeywordRow, 'clashes'>[]>();
   for (const row of rows) {
-    if (row.match === 'exclude' || row.match === 'not_contains' || !row.live) continue;
+    if (!starts(row) || !row.live) continue;
     const list = groups.get(norm(row)) ?? [];
     list.push(row);
     groups.set(norm(row), list);
   }
   return rows
     .map((row) => {
-      const peers = row.live && row.match !== 'exclude' && row.match !== 'not_contains' ? groups.get(norm(row)) ?? [] : [];
+      const peers = row.live && starts(row) ? groups.get(norm(row)) ?? [] : [];
       const clashes = [...new Map(peers.filter((p) => p.item.key !== row.item.key).map((p) => [p.item.key, p.item])).values()];
       return { ...row, clashes };
     })
