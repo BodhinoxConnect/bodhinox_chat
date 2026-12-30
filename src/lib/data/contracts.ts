@@ -69,6 +69,8 @@ const tables = [
 export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
 ]);
+/** Of a campaign's recipients: a code works for whoever enters it, a person's time can show when they usually write, and the campaign's numbers card shows numbers by the member's channel access. */
+export const HIDDEN_RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['coupon_code', 'send_after', 'whatsapp_config_id']);
 const sensitive = new Set([
   ...internalFields,
   'access_token',
@@ -174,6 +176,7 @@ const immutable = new Set([
   'pricing_category',
   'pricing_type',
   'pricing_billable',
+  'pricing_subtype',
   // Written only by lib/whatsapp/marketing-route and the health sync (v1.4-e); readable, never set through the data client.
   'send_route',
   'marketing_api_enabled',
@@ -222,7 +225,8 @@ export const resources: Record<string, Resource> = Object.fromEntries(
         table,
         slug: table.replaceAll('_', '-'),
         columns,
-        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name)),
+        // Backlog 341: a recipient's own discount code works for whoever enters it, so no browser reads it here.
+        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && HIDDEN_RECIPIENT_FIELDS.has(name))),
         writable: columns
           .map((c) => c.name)
           .filter((name) => !immutable.has(name) && !internalFields.has(name)),
@@ -608,9 +612,27 @@ export function validateWrite(
         'cost_cap_hit',
         'cost_unpriced_allowed',
         'cost_claimed_minor',
+        // The daily limit (backlog 79): written by the worker, "Go on now" goes through the resume route.
+        'waiting_until',
+        'waiting_reason',
+        'plan_month',
+        // Each person's own time (backlog 92): chosen at creation; the worker gives and moves the times.
+        'send_time_mode',
+        // Several numbers (backlog 74): chosen at creation; moving people goes through the numbers route.
+        'number_mode',
+        'local_start',
+        'local_latest',
+        'send_after',
         // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
         'missing_value_mode',
         'person_media_kind',
+        // Who gets the replies (backlog 71): chosen at creation; the worker saves the reply and the team's turn.
+        'reply_assign_to',
+        'reply_mode',
+        'reply_last_user_id',
+        'quiet_until_reply',
+        'reply_message_id',
+        'reply_handled_at',
         'click_count',
         'clicked_at',
         // Conversation lifecycle and SLA stamps belong to the conversation_lifecycle

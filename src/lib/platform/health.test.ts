@@ -56,7 +56,8 @@ describe('tenant integration health', () => {
         { id: 'i3', username: 'bad', status: 'token_invalid', last_webhook_at: null, last_error_code: 'oauth_expired', token_expires_at: null },
       ],
       meta_ad_connections: [{ id: 'm1', ad_account_name: 'Ads', status: 'pending', insights_synced_at: null, last_error_code: null, token_expires_at: null }],
-      shopify_stores: [{ id: 's1', shop_domain: 'acme.myshopify.com', installed_at: at(-9) }],
+      shopify_stores: [{ id: 's1', shop_domain: 'acme.myshopify.com', installed_at: at(-9), reconnect_required_at: null },
+        { id: 's2', shop_domain: 'again.myshopify.com', installed_at: at(-9), reconnect_required_at: at(-1) }],
       meeting_connections: [{ id: 'z1', provider: 'zoom', status: 'active', connected_at: at(-9), last_error_code: 'refresh_failed' }],
       payment_providers: [{ id: 'p1', provider: 'razorpay', mode: 'live', connected_at: at(-9) }],
       crm_connections: [
@@ -77,6 +78,7 @@ describe('tenant integration health', () => {
     expect(by.s1).toMatchObject({ kind: 'shopify', state: 'ok', label: 'acme.myshopify.com', href: '/settings?tab=connections' });
     expect(by.z1).toMatchObject({ kind: 'meetings', state: 'attention', lastErrorCode: 'refresh_failed' });
     expect(by.h1).toMatchObject({ kind: 'crm', label: 'HubSpot', state: 'ok', href: '/settings?tab=connections' });
+    expect(by.s2).toMatchObject({ kind: 'shopify', state: 'attention', lastErrorCode: 'reconnect_needed' });
     expect(by.h2).toMatchObject({ kind: 'crm', label: 'Zoho CRM', state: 'attention', lastErrorCode: 'invalid_grant' });
     expect(by.p1).toMatchObject({ kind: 'razorpay', label: 'live', href: '/settings?tab=payments' });
     for (const row of rows)

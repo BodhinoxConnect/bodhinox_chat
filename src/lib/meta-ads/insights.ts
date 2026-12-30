@@ -347,10 +347,11 @@ const orNull = (value: Prisma.Decimal | bigint | number | string | null) => (val
  * each ad (from the stored ad rows). Referrals and purchases are counted on the
  * workspace timezone's days, the closest stand-in for the ad account's
  * reporting days. An object with chats or purchases but no stored insight row
- * in the range is still listed, with Meta's figures null (unknown). App-role
- * read; no Meta call.
+ * in the range is still listed, with Meta's figures null (unknown). `seesDeals`:
+ * the member has the area Deals; without it the purchases that come from a won
+ * deal are not counted. App-role read; no Meta call.
  */
-export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, now: number = Date.now()): Promise<AdsWithInsights> {
+export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, seesDeals = true, now: number = Date.now()): Promise<AdsWithInsights> {
   const { accountId } = actor;
   const reachPreset = reachPresetFor(query.from, query.to, now);
   const adAccountId = query.adAccountId ?? null;
@@ -393,6 +394,7 @@ export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, 
         SELECT ${key} AS id, count(*) AS n
         FROM capi_events e JOIN ad_referrals r ON r.account_id = e.account_id AND r.id = e.ad_referral_id ${adMap}
         WHERE e.account_id=${accountId}::uuid AND e.event_name='Purchase' AND e.status IN ('queued','sent','unknown')
+          ${seesDeals ? Prisma.empty : Prisma.sql`AND e.source<>'deal'`}
           AND r.source_id IS NOT NULL AND e.event_time >= ${start} AND e.event_time < ${end} ${adOnly}
         GROUP BY 1
       ), rev AS (

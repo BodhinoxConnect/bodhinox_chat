@@ -200,6 +200,14 @@ describe('withTemplateKind', () => {
     expect(lto.header_format).toBe('image');
     expect(withTemplateKind(auth, 'standard').category).toBe('Marketing');
   });
+
+  it('gives a product list its text header, and takes an empty one away again', () => {
+    const list = withTemplateKind(emptyTemplateForm(), 'product_list');
+    expect(list).toMatchObject({ header_format: 'text', category: 'Marketing' });
+    expect(withTemplateKind(list, 'standard').header_format).toBe('none');
+    expect(withTemplateKind({ ...list, header_content: 'New in' }, 'standard').header_format).toBe('text');
+    expect(withTemplateKind(list, 'product').header_format).toBe('none');
+  });
 });
 
 describe('templatePayloadFromForm', () => {

@@ -6,12 +6,17 @@
  * approval when a message is sent.
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { COD_PREPAID_LIMITS, codToPrepaidEnabled, paymentRemindersEnabled, REMINDER_LIMITS } from './nudge-flags';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
+import { COD_PREPAID_LIMITS, codToPrepaidEnabled, instagramPaymentRemindersEnabled, paymentRemindersEnabled, REMINDER_LIMITS } from './nudge-flags';
 import { connectedLinkProviders } from './providers';
 
 export interface NudgeTemplate { name: string; language: string }
 export interface CodPrepaidSettings { enabled: boolean; percent_bps: number; valid_hours: number; template: NudgeTemplate | null }
-export interface ReminderSettings { enabled: boolean; gap1_minutes: number; gap2_minutes: number | null; template: NudgeTemplate | null }
+export interface ReminderSettings {
+  enabled: boolean; gap1_minutes: number; gap2_minutes: number | null; template: NudgeTemplate | null;
+  /** Backlog 352, "Also on Instagram": in the view only while INSTAGRAM_PAYMENT_REMINDERS_ENABLED is on; left out of a save = not changed. */
+  instagram?: boolean;
+}
 export interface PaymentNudgeInput { cod_prepaid?: CodPrepaidSettings; reminders?: ReminderSettings }
 
 /** GET and PUT /api/commerce/marketing-settings/payment-nudges. */
@@ -75,6 +80,7 @@ export function parsePaymentNudgeInput(raw: unknown): PaymentNudgeInput {
     input.reminders = {
       enabled: flag(r.enabled), gap1_minutes: gap(r.gap1_minutes),
       gap2_minutes: r.gap2_minutes === null || r.gap2_minutes === undefined ? null : gap(r.gap2_minutes), template: template(r.template),
+      ...(r.instagram === undefined ? {} : { instagram: flag(r.instagram) }),
     };
   }
   if (!input.cod_prepaid && !input.reminders) throw new PaymentNudgeError('invalid');
@@ -85,12 +91,13 @@ interface Row {
   cod_prepaid_enabled: boolean; cod_prepaid_percent_bps: number; cod_prepaid_valid_hours: number;
   cod_prepaid_template_name: string | null; cod_prepaid_template_language: string | null;
   reminders_enabled: boolean; reminders_enabled_at: Date | null; reminder_gap1_minutes: number; reminder_gap2_minutes: number | null;
-  reminder_template_name: string | null; reminder_template_language: string | null;
+  reminder_template_name: string | null; reminder_template_language: string | null; reminders_instagram_enabled_at: Date | null;
 }
 
 const readRow = async (tx: TenantTransaction, accountId: string): Promise<Row | null> => (await tx.$queryRaw<Row[]>`
   SELECT cod_prepaid_enabled, cod_prepaid_percent_bps, cod_prepaid_valid_hours, cod_prepaid_template_name, cod_prepaid_template_language,
-    reminders_enabled, reminders_enabled_at, reminder_gap1_minutes, reminder_gap2_minutes, reminder_template_name, reminder_template_language
+    reminders_enabled, reminders_enabled_at, reminder_gap1_minutes, reminder_gap2_minutes, reminder_template_name, reminder_template_language,
+    reminders_instagram_enabled_at
   FROM payment_nudge_settings WHERE account_id=${accountId}::uuid`)[0] ?? null;
 
 const pair = (name: string | null | undefined, language: string | null | undefined): NudgeTemplate | null => (name && language ? { name, language } : null);
@@ -98,7 +105,11 @@ const pair = (name: string | null | undefined, language: string | null | undefin
 export interface WorkerPaymentNudges {
   codPrepaid: { enabled: boolean; percentBps: number; validHours: number; template: NudgeTemplate | null };
   /** `enabledAt`: only links made after the reminders were turned on are reminded about. */
-  reminders: { enabled: boolean; enabledAt: Date | null; gap1Minutes: number; gap2Minutes: number | null; template: NudgeTemplate | null };
+  reminders: {
+    enabled: boolean; enabledAt: Date | null; gap1Minutes: number; gap2Minutes: number | null; template: NudgeTemplate | null;
+    /** Backlog 352: when "Also on Instagram" was turned on; null while it, or its switch, is off. Only links made later qualify. */
+    instagramSince: Date | null;
+  };
 }
 
 /** The settings inside a worker transaction, or null when none were saved (both off). */
@@ -112,6 +123,7 @@ export async function workerPaymentNudgesTx(tx: TenantTransaction, accountId: st
     reminders: {
       enabled: row.reminders_enabled, enabledAt: row.reminders_enabled_at, gap1Minutes: row.reminder_gap1_minutes, gap2Minutes: row.reminder_gap2_minutes,
       template: pair(row.reminder_template_name, row.reminder_template_language),
+      instagramSince: instagramPaymentRemindersEnabled() ? row.reminders_instagram_enabled_at : null,
     },
   };
 }
@@ -123,7 +135,7 @@ export async function getPaymentNudges(ctx: TenantContext): Promise<PaymentNudge
     const options = await tx.$queryRaw<PaymentNudgeView['options']>`
       SELECT DISTINCT name, language, upper(category) AS category FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND upper(coalesce(status,''))='APPROVED' AND language IS NOT NULL
-        AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING')
+        AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING') AND ${NOT_PRODUCT_TEMPLATE}
       ORDER BY name, language LIMIT 500`;
     return {
       cod_prepaid_available: codToPrepaidEnabled(), reminders_available: paymentRemindersEnabled(),
@@ -134,6 +146,7 @@ export async function getPaymentNudges(ctx: TenantContext): Promise<PaymentNudge
       reminders: {
         enabled: row?.reminders_enabled ?? false, gap1_minutes: row?.reminder_gap1_minutes ?? 180, gap2_minutes: row?.reminder_gap2_minutes ?? null,
         template: pair(row?.reminder_template_name, row?.reminder_template_language),
+        ...(instagramPaymentRemindersEnabled() ? { instagram: Boolean(row?.reminders_instagram_enabled_at) } : {}),
       },
       limits: { ...COD_PREPAID_LIMITS, ...REMINDER_LIMITS }, options, provider_connected: connected.length > 0,
     };
@@ -143,7 +156,7 @@ export async function getPaymentNudges(ctx: TenantContext): Promise<PaymentNudge
 async function assertTemplateTx(tx: TenantTransaction, accountId: string, choice: NudgeTemplate | null, category: 'UTILITY' | 'MARKETING'): Promise<void> {
   if (!choice) return;
   const [row] = await tx.$queryRaw<{ category: string | null }[]>`SELECT category FROM message_templates
-    WHERE account_id=${accountId}::uuid AND name=${choice.name} AND lower(language)=lower(${choice.language})
+    WHERE account_id=${accountId}::uuid AND name=${choice.name} AND lower(language)=lower(${choice.language}) AND ${NOT_PRODUCT_TEMPLATE}
     ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
   if (!row) throw new PaymentNudgeError('template_not_found');
   if ((row.category ?? '').toUpperCase() !== category) throw new PaymentNudgeError('wrong_category');
@@ -152,7 +165,8 @@ async function assertTemplateTx(tx: TenantTransaction, accountId: string, choice
 /** Saves the halves that were sent (admins; the table's policy refuses anyone else). */
 export async function savePaymentNudges(ctx: TenantContext & { userId: string }, input: PaymentNudgeInput): Promise<PaymentNudgeView> {
   const { cod_prepaid: offer, reminders } = input;
-  if ((offer && !codToPrepaidEnabled()) || (reminders && !paymentRemindersEnabled())) throw new PaymentNudgeError('unavailable');
+  if ((offer && !codToPrepaidEnabled()) || (reminders && !paymentRemindersEnabled())
+    || (reminders?.instagram !== undefined && !instagramPaymentRemindersEnabled())) throw new PaymentNudgeError('unavailable');
   await withTenant(ctx, async (tx) => {
     await assertTemplateTx(tx, ctx.accountId, offer?.template ?? null, 'MARKETING');
     await assertTemplateTx(tx, ctx.accountId, reminders?.template ?? null, 'UTILITY');
@@ -167,10 +181,14 @@ export async function savePaymentNudges(ctx: TenantContext & { userId: string },
         reminders_enabled=${reminders.enabled}, reminder_gap1_minutes=${reminders.gap1_minutes}, reminder_gap2_minutes=${reminders.gap2_minutes}::int,
         reminder_template_name=${reminders.template?.name ?? null}, reminder_template_language=${reminders.template?.language ?? null}
       WHERE account_id=${ctx.accountId}::uuid`;
+    if (reminders?.instagram !== undefined) await tx.$executeRaw`UPDATE payment_nudge_settings SET
+        reminders_instagram_enabled_at=CASE WHEN ${reminders.instagram} THEN COALESCE(reminders_instagram_enabled_at, now()) END
+      WHERE account_id=${ctx.accountId}::uuid`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'payments.nudge_settings_updated',${ctx.accountId},${JSON.stringify({
         ...(offer ? { cod_prepaid_enabled: offer.enabled, percent_bps: offer.percent_bps, valid_hours: offer.valid_hours, offer_template: offer.template !== null } : {}),
-        ...(reminders ? { reminders_enabled: reminders.enabled, gap1_minutes: reminders.gap1_minutes, gap2_minutes: reminders.gap2_minutes, reminder_template: reminders.template !== null } : {}),
+        ...(reminders ? { reminders_enabled: reminders.enabled, gap1_minutes: reminders.gap1_minutes, gap2_minutes: reminders.gap2_minutes, reminder_template: reminders.template !== null,
+          reminders_instagram: reminders.instagram } : {}),
       })}::jsonb)`;
   });
   return getPaymentNudges(ctx);

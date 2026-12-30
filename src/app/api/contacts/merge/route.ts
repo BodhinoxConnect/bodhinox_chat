@@ -1,19 +1,24 @@
 // /api/contacts/merge (admins and owners) — src/lib/contacts/merge.ts
 //   GET  ?keep_id=&merge_id=   what would move (counts only); changes nothing.
 //   POST { keep_id, merge_id } merges merge_id into keep_id in one transaction; Origin + CSRF checked.
-//   200 { counts }; 400 invalid_request; 401; 403 forbidden; 404 not_found (also another workspace's ids);
+//   200 { counts } (without `deals` for a member without the area Deals); 400 invalid_request; 401; 403 forbidden; 404 not_found (also another workspace's ids);
 //   409 phone_conflict | identity_conflict | contact_busy; 429.
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { toErrorResponse } from '@/lib/auth/account';
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
-import { mergeContacts, MergeError, previewMerge } from '@/lib/contacts/merge';
+import { mergeContacts, MergeError, previewMerge, type MergeCounts } from '@/lib/contacts/merge';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const schema = z.object({ keep_id: z.string().uuid(), merge_id: z.string().uuid() }).strict();
 const fail = (code: string, status: number) => NextResponse.json({ error: code, code }, { status, headers: NO_STORE });
+
+/** Deals always move; how many is only for a member with the area Deals. */
+const answer = (member: RoleHolder, counts: MergeCounts) =>
+  NextResponse.json({ counts: areaRole(member, 'deals') ? counts : { ...counts, deals: undefined } }, { headers: NO_STORE });
 
 function mergeError(error: unknown) {
   if (error instanceof MergeError) return fail(error.code, error.status);
@@ -29,7 +34,7 @@ export async function GET(request: Request) {
     if (!parsed.success) return fail('invalid_request', 400);
     const counts = await previewMerge({ accountId: session.accountId, userId: session.userId, role: session.role },
       parsed.data.keep_id, parsed.data.merge_id);
-    return NextResponse.json({ counts }, { headers: NO_STORE });
+    return answer(session, counts);
   } catch (error) {
     return mergeError(error);
   }
@@ -46,7 +51,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return fail('invalid_request', 400);
     const counts = await mergeContacts({ accountId: session.accountId, userId: session.userId, role: session.role },
       parsed.data.keep_id, parsed.data.merge_id);
-    return NextResponse.json({ counts }, { headers: NO_STORE });
+    return answer(session, counts);
   } catch (error) {
     return mergeError(error);
   }

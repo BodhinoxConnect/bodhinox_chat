@@ -13,9 +13,9 @@ export const CHART_RANGES = [7, 30, 90] as const;
  *   everything else = outgoing), every day present.
  * - responseTime: "Median first reply" (src/lib/analytics/first-reply.ts) for waits that
  *   started in the last 14 days: median minutes per ISO weekday, this week and last week.
- * - dealsByStage: open deal count and value per stage.
+ * - dealsByStage: open deal count and value per stage; no key at all without `seesDeals` (the member has the area Deals).
  */
-export async function loadDashboardCharts(context: TenantContext, days: number): Promise<DashboardCharts> {
+export async function loadDashboardCharts(context: TenantContext, days: number, seesDeals = true): Promise<DashboardCharts> {
   if (!(CHART_RANGES as readonly number[]).includes(days)) throw new RangeError('Unsupported chart range');
   const account = context.accountId;
   return withTenant(context, async (tx) => {
@@ -59,11 +59,11 @@ export async function loadDashboardCharts(context: TenantContext, days: number):
           WHERE local_at >= week.this_start - interval '7 days' AND local_at < week.this_start)
       ) AS summary`);
 
-    const dealsByStage = await tx.$queryRaw<DashboardCharts['dealsByStage']>(Prisma.sql`
+    const dealsByStage = seesDeals && await tx.$queryRaw<NonNullable<DashboardCharts['dealsByStage']>>(Prisma.sql`
       SELECT stage_id::text AS "stageId", count(*)::int AS count, coalesce(sum(value), 0)::float8 AS value
       FROM deals WHERE account_id=${account}::uuid AND status='open'
       GROUP BY stage_id`);
 
-    return { timezone: tz, series, responseTime: response[0].summary, dealsByStage };
+    return { timezone: tz, series, responseTime: response[0].summary, ...(dealsByStage && { dealsByStage }) };
   });
 }

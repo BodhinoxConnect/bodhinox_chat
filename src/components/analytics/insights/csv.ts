@@ -1,11 +1,11 @@
 // Client-side CSV export of a table already on screen (counts and names only).
 // Cells that a spreadsheet would read as a formula are prefixed with an
-// apostrophe, and the file starts with a UTF-8 BOM so Excel reads it as UTF-8.
+// apostrophe (a number we computed is no text and stays a number, also below zero), and the file starts with a UTF-8 BOM so Excel reads it as UTF-8.
 
 /** One CSV cell: formula-safe and quoted when needed. */
 export function csvCell(value: unknown): string {
   let s = value == null ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (!(typeof value === 'number' && Number.isFinite(value)) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

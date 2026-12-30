@@ -184,6 +184,46 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
       expect(await errorCode(unlinkIdentity(asOwner, { contactId: ig.contact, identityId: ig.identity }))).toBe('invalid_request');
     });
 
+    it('the contact an identity leaves loses its Instagram photo, and only that', async () => {
+      const photo = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?oe=7FFFFFFF', other = 'https://example.com/me.jpg';
+      const setPhoto = (id: string, url: string) => owner.query('UPDATE contacts SET avatar_url=$2 WHERE id=$1', [id, url]);
+      const photoOf = async (id: string) => (await owner.query('SELECT avatar_url FROM contacts WHERE id=$1', [id])).rows[0].avatar_url;
+      const customer = await addInstagramCustomer(accountA, ownerA, igA2, `66${seed}`, 'With a photo');
+      const target = await addContact(accountA, ownerA, `+1452${seed.slice(-7)}`, 'Photo target');
+      const bystander = await addContact(accountA, ownerA, `+1453${seed.slice(-7)}`, 'Bystander');
+      const foreign = await addContact(accountB, ownerB, `+1452${seed.slice(-7)}`, 'Foreign');
+      await setPhoto(bystander, photo); await setPhoto(foreign, photo);
+      const move = { contactId: customer.contact, identityId: customer.identity, targetContactId: target };
+      const back = { contactId: target, identityId: customer.identity };
+
+      // Linked: the contact it left no longer shows it; the refresh then saves the photo on the target.
+      await setPhoto(customer.contact, photo);
+      await linkIdentity(asOwner, move);
+      expect(await photoOf(customer.contact)).toBeNull();
+      await setPhoto(target, photo);
+      await unlinkIdentity(asOwner, back);
+      expect(await photoOf(target)).toBeNull();
+
+      // A photo set another way stays, on either side.
+      await setPhoto(customer.contact, other); await setPhoto(target, other);
+      await linkIdentity(asOwner, move);
+      await unlinkIdentity(asOwner, back);
+      expect([await photoOf(customer.contact), await photoOf(target)]).toEqual([other, other]);
+
+      // The target has an Instagram identity of its own: whose photo it shows is not known, so it goes too.
+      await linkIdentity(asOwner, move);
+      await owner.query(`INSERT INTO contact_channel_identities(account_id,contact_id,instagram_account_id,external_id) VALUES($1,$2,$3,$4)`,
+        [accountA, target, igA1, `67${seed}`]);
+      await setPhoto(target, photo);
+      await unlinkIdentity(asOwner, back);
+      expect(await photoOf(target)).toBeNull();
+
+      // A refused move changes nothing, and nobody else's photo was touched.
+      await setPhoto(customer.contact, photo);
+      expect(await errorCode(linkIdentity(asAgent, move))).toBe('forbidden');
+      expect([await photoOf(customer.contact), await photoOf(bystander), await photoOf(foreign)]).toEqual([photo, photo, photo]);
+    });
+
     it('refuses a target that already has a conversation or identity on the same Instagram account', async () => {
       const other = await addInstagramCustomer(accountA, ownerA, igA1, `72${seed}`, 'Other');
       expect(await errorCode(linkIdentity(asOwner, { contactId: ig.contact, identityId: ig.identity, targetContactId: other.contact })))
