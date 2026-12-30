@@ -8,7 +8,8 @@ import { withTenant } from "@/lib/db/tenant";
 import { createPaymentLinkRecord, findLinkByReference, flowOutcomeFor, flowPaymentReference, paymentLinkMessageText, PaymentLinkError } from "@/lib/payments/links";
 import { orderBeneficiary, orderBill, type BillLine, type BillOrder } from "@/lib/payments/whatsapp-pay/order-bill";
 import { findPayRequestByReference, flowPayInChatReference, requestPayInChat, resumeFlowForPayRequest } from "@/lib/payments/whatsapp-pay/system";
-import { isStoreOrderSource } from "@/lib/commerce/store-order";
+import { cartGoesToStoreSql } from "@/lib/commerce/cart-to-store";
+import { isManagedInStore } from "@/lib/commerce/store-order";
 import { orderReference } from "@/lib/commerce/storefront";
 import { PAYMENT_LINK_LIMITS } from "../payment-node";
 import { getT } from "@/lib/i18n/translate";
@@ -226,7 +227,8 @@ export interface FlowOrder {
  * what was already paid, in the order's currency. A server-priced order uses
  * its frozen total. An unpriced WhatsApp cart (Meta's prices) is refused while
  * store checkout is enabled, so the checkout reprices it instead; with
- * checkout off it keeps the legacy behaviour (the cart total). Only orders
+ * checkout off it keeps the legacy behaviour (the cart total), except for a
+ * cart that is finished in the Shopify store (shopify_cart). Only orders
  * still waiting for payment can be charged, and only the run contact's own:
  * order_id is an ordinary variable a customer can type into, so another
  * customer's order reads as no order at all.
@@ -236,16 +238,18 @@ export async function flowOrderDue(accountId: string, contactId: string, orderVa
   if (typeof orderVar !== "string" || !UUID_RE.test(orderVar)) return { kind: "refused", reason: "no_order" };
   return withTenant({ accountId, role: "owner" }, async (tx) => {
     const [order] = await tx.$queryRaw<({ status: string; source: string; currency: string; subtotal_minor: bigint; total_minor: bigint | null;
-      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string; shipping_address: unknown } & BillOrder)[]>`
+      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string; shipping_address: unknown; finished_at: Date | null; paid_at: Date | null; to_store: boolean } & BillOrder)[]>`
       SELECT status,source,currency,subtotal_minor,total_minor,amount_paid_minor,priced_at,payment_method,
-        tax_minor,shipping_minor,cod_fee_minor,tax_inclusive,shipping_address FROM orders
+        tax_minor,shipping_minor,cod_fee_minor,tax_inclusive,shipping_address,finished_at,paid_at,${cartGoesToStoreSql()} AS to_store FROM orders o
       WHERE account_id=${accountId}::uuid AND id=${orderVar}::uuid AND contact_id=${contactId}::uuid`;
     if (!order) return { kind: "refused" as const, reason: "no_order" };
-    // A connected store's order (an event trigger can hand one to a flow) is paid in that store.
-    if (isStoreOrderSource(order.source)) return { kind: "refused" as const, reason: "order_closed" };
+    // A connected store's order (an event trigger can hand one to a flow) is paid in that store, and so is a cart finished there (340).
+    if (isManagedInStore(order)) return { kind: "refused" as const, reason: "order_closed" };
     if (!["new", "confirmed", "awaiting_payment"].includes(order.status)) return { kind: "refused" as const, reason: "order_closed" };
     // A cash-on-delivery order takes no online link: the courier (or staff, as cash) collects it.
     if (order.payment_method === "cod") return { kind: "refused" as const, reason: "order_closed" };
+    // The customer pays this cart in the Shopify store (340): a second way to pay could charge them twice.
+    if (order.to_store) return { kind: "refused" as const, reason: "shopify_cart" };
     if (!order.priced_at) {
       const [settings] = await tx.$queryRaw<{ checkout_enabled: boolean }[]>`
         SELECT checkout_enabled FROM commerce_settings WHERE account_id=${accountId}::uuid`;

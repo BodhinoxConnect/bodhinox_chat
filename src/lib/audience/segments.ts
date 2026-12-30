@@ -11,10 +11,12 @@ import {
   AudienceFilterError,
   AudienceNotFoundError,
   assertFilterReferences,
+  assertPaymentGroupsVisible,
   compileAudienceFilter,
-  parseAudienceFilter,
+  parseAudienceFilter, paymentGroupsHidden, planPaymentGroups,
   type AudienceFilter,
 } from './filter';
+import { PlanLimitError } from '@/lib/billing/entitlements';
 import { gateLimit } from '@/lib/billing/limits';
 import { queueStaleProfileRechecks } from '@/lib/instagram/profile';
 import {
@@ -124,7 +126,9 @@ export async function loadSegmentFilter(
   if (!rows[0]) throw new AudienceNotFoundError('Segment is unavailable in this workspace');
   // A campaign build (lock) cannot use a segment archived by a plan downgrade.
   if (options.lock && rows[0].archived) throw new AudienceFilterError('This segment is archived because of your plan. Upgrade or restore it to use it in a campaign');
-  return parseAudienceFilter(rows[0].filter);
+  const filter = parseAudienceFilter(rows[0].filter);
+  await planPaymentGroups(tx, filter);
+  return filter;
 }
 
 /**
@@ -139,6 +143,7 @@ export async function previewAudience(
   return withTenant(ctx, async (tx) => {
     if (filter) await assertFilterAllowed(tx, ctx, filter);
     const resolved = filter ?? (await loadSegmentFilter(tx, ctx.accountId, (source as { segmentId: string }).segmentId));
+    assertPaymentGroupsVisible(ctx.role, resolved);
     // A saved segment's tags, lists or campaigns may have been deleted since it was saved.
     await assertFilterReferences(tx, ctx.accountId, resolved);
     // The profile facts a segment reads are stored; counting by them queues a re-read of the stale ones.
@@ -189,46 +194,67 @@ export async function pageContacts(
 export interface SegmentCard extends Segment {
   /** Contacts matching now; null when the segment names a tag, list, field or campaign that is gone. */
   total: number | null;
+  /** Not counted, but the segment is fine (total and sendable are null): the count failed or took too long, or see agents_only. */
+  unavailable?: true;
+  /** With unavailable: a viewer may not see this segment's people (campaign payment groups). */
+  agents_only?: true;
   /** Of those, how many may receive marketing (not opted out, not blocked). */
   sendable: number | null;
   /** Up to four matching contacts (newest first) for the card's faces. */
   sample: { id: string; name: string | null }[];
 }
 
+/** How many cards are counted at the same time; the app pool has 10 connections. */
+const CARDS_AT_ONCE = 2;
+
 /** Every segment with its live count and a few members (the Contacts > Segments tab). */
 export async function segmentCards(ctx: TenantContext): Promise<SegmentCard[]> {
-  return withTenant(ctx, async (tx) => {
-    const segments = await tx.$queryRaw<Segment[]>`SELECT ${SEGMENT_COLUMNS} FROM segments WHERE account_id=${ctx.accountId}::uuid ORDER BY name`;
-    const cards: SegmentCard[] = [];
-    for (const segment of segments) {
-      let filter: AudienceFilter;
-      try {
-        filter = parseAudienceFilter(segment.filter);
-      } catch {
-        cards.push({ ...segment, total: null, sendable: null, sample: [] });
-        continue;
-      }
+  const segments = await listSegments(ctx);
+  const cards: SegmentCard[] = [];
+  for (let i = 0; i < segments.length; i += CARDS_AT_ONCE)
+    cards.push(...await Promise.all(segments.slice(i, i + CARDS_AT_ONCE).map((segment) => segmentCard(ctx, segment))));
+  return cards;
+}
+
+/** One card, counted in its own transaction: a segment that is slow or fails never takes the others with it. */
+async function segmentCard(ctx: TenantContext, segment: Segment): Promise<SegmentCard> {
+  const uncounted: SegmentCard = { ...segment, total: null, sendable: null, sample: [] };
+  let filter: AudienceFilter;
+  try {
+    filter = parseAudienceFilter(segment.filter);
+  } catch {
+    return uncounted;
+  }
+  if (paymentGroupsHidden(ctx.role, filter)) return { ...uncounted, unavailable: true, agents_only: true };
+  try {
+    return await withTenant(ctx, async (tx) => {
       // A deleted tag, list, field or campaign (or retargeting no longer in the plan) makes
       // the segment unusable until it is edited; the card says so instead of a count.
-      const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, () => true);
-      if (broken) {
-        cards.push({ ...segment, total: null, sendable: null, sample: [] });
-        continue;
-      }
+      const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, (error) => {
+        if (error instanceof AudienceFilterError || error instanceof PlanLimitError) return true;
+        throw error;
+      });
+      if (broken) return uncounted;
       const where = compileAudienceFilter(ctx.accountId, filter);
       const [count] = await tx.$queryRaw<{ total: number; sendable: number }[]>(Prisma.sql`
         SELECT count(*)::int AS total, count(*) FILTER (WHERE c.opted_out_at IS NULL AND c.blocked_at IS NULL)::int AS sendable
         FROM contacts c WHERE ${where}`);
       const sample = await tx.$queryRaw<{ id: string; name: string | null }[]>(Prisma.sql`
         SELECT c.id::text, c.name FROM contacts c WHERE ${where} ORDER BY c.created_at DESC, c.id LIMIT 4`);
-      cards.push({ ...segment, total: count.total, sendable: count.sendable, sample });
-    }
-    return cards;
-  });
+      return { ...segment, total: count.total, sendable: count.sendable, sample };
+    });
+  } catch {
+    // Ids only: a driver message can carry the filter's values.
+    console.error('[segments] card not counted', { accountId: ctx.accountId, segmentId: segment.id });
+    return { ...uncounted, unavailable: true };
+  }
 }
 
 /** One page of a segment's contacts. */
 export async function segmentContacts(ctx: TenantContext, id: string, page: ContactPage) {
-  return withTenant(ctx, async (tx) =>
-    pageContacts(tx, ctx.accountId, await loadSegmentFilter(tx, ctx.accountId, id), { ...page, maskPhones: await loadPhoneMask(tx, ctx) }));
+  return withTenant(ctx, async (tx) => {
+    const filter = await loadSegmentFilter(tx, ctx.accountId, id);
+    assertPaymentGroupsVisible(ctx.role, filter);
+    return pageContacts(tx, ctx.accountId, filter, { ...page, maskPhones: await loadPhoneMask(tx, ctx) });
+  });
 }

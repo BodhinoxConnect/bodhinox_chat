@@ -38,6 +38,15 @@ const empty: DashboardOperations = {
     conversation: false,
   },
 };
+it('has a pipelines block only when the answer has pipelines', () => {
+  const { pipelines: _none, ...without } = empty;
+  void _none;
+  expect(render(empty)).toContain('No pipelines yet');
+  const html = render(without);
+  expect(html).not.toContain('No pipelines yet');
+  expect(html).toContain('No campaigns yet');
+});
+
 const render = (data: DashboardOperations) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">

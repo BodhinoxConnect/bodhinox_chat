@@ -72,7 +72,7 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
       FROM instagram_accounts WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY connected_at`;
   const ads = await tx.$queryRaw<Row[]>`SELECT id, ad_account_name, status, insights_synced_at, last_error_code, token_expires_at
       FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status <> 'disconnected' ORDER BY created_at`;
-  const shopify = await tx.$queryRaw<Row[]>`SELECT id, shop_domain, installed_at FROM shopify_stores
+  const shopify = await tx.$queryRaw<Row[]>`SELECT id, shop_domain, installed_at, reconnect_required_at FROM shopify_stores
       WHERE account_id=${accountId}::uuid AND uninstalled_at IS NULL ORDER BY installed_at`;
   const woo = await tx.$queryRaw<Row[]>`SELECT id, store_url, connected_at FROM woocommerce_stores WHERE account_id=${accountId}::uuid ORDER BY connected_at`;
   const meetings = await tx.$queryRaw<Row[]>`SELECT id, provider, status, connected_at, last_error_code FROM meeting_connections
@@ -107,8 +107,9 @@ export async function loadIntegrationHealth(tx: TenantTransaction, accountId: st
       lastSuccessAt: iso(date(r.insights_synced_at)), lastErrorCode: code, tokenExpiresAt: iso(expires), href: HREF.meta_ads });
   }
   for (const r of shopify)
-    rows.push({ kind: 'shopify', id: String(r.id), label: text(r.shop_domain), status: 'active', state: 'ok',
-      lastSuccessAt: iso(date(r.installed_at)), lastErrorCode: null, tokenExpiresAt: null, href: HREF.shopify });
+    rows.push({ kind: 'shopify', id: String(r.id), label: text(r.shop_domain), ...(date(r.reconnect_required_at)
+      ? { status: 'token_invalid', state: 'attention' as const, lastErrorCode: 'reconnect_needed' } : { status: 'active', state: 'ok' as const, lastErrorCode: null }),
+      lastSuccessAt: iso(date(r.installed_at)), tokenExpiresAt: null, href: HREF.shopify });
   for (const r of woo)
     rows.push({ kind: 'woocommerce', id: String(r.id), label: text(r.store_url), status: 'active', state: 'ok',
       lastSuccessAt: iso(date(r.connected_at)), lastErrorCode: null, tokenExpiresAt: null, href: HREF.woocommerce });

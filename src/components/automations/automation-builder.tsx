@@ -7,6 +7,7 @@ import {
   LEGACY_CONDITION_TIMEZONE,
   listTimeZones,
 } from '@/lib/automations/time-of-day';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import {
@@ -67,6 +68,8 @@ import {
   CreditCard,
   Truck,
   PackageCheck,
+  CircleAlert,
+  RotateCcw,
   Undo2,
   Wallet,
   ShoppingCart,
@@ -136,6 +139,7 @@ import { RulePhonePreview, type RuleInsights } from './rule-phone-preview';
 import { TriggerSentence, triggerSentence } from '@/components/automation/trigger-sentence';
 import { InfoHint } from '@/components/ui/info-hint';
 import { EventTriggerFilters } from './event-trigger-filters';
+import { isPaymentEventTrigger } from '@/lib/events/payment-events-flag';
 import { isEventTriggerType } from '@/lib/events/types';
 
 // ------------------------------------------------------------
@@ -284,6 +288,8 @@ const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
   { value: 'order_delivered' },
   { value: 'order_returned' },
   { value: 'payment_received' },
+  { value: 'payment_failed' },
+  { value: 'refund_completed' },
   { value: 'form_submitted' },
   { value: 'deal_stage_changed' },
   { value: 'cart_abandoned' },
@@ -315,6 +321,8 @@ const TRIGGER_ICON: Record<AutomationTriggerType, LucideIcon> = {
   order_delivered: PackageCheck,
   order_returned: Undo2,
   payment_received: Wallet,
+  payment_failed: CircleAlert,
+  refund_completed: RotateCcw,
   cart_abandoned: ShoppingCart,
 };
 
@@ -323,7 +331,7 @@ const TRIGGER_GROUPS: { key: 'messages' | 'contacts' | 'schedule' | 'orders'; to
   { key: 'messages', tone: 'bg-sky-500/12 text-sky-600 dark:text-sky-400', triggers: ['new_message_received', 'first_inbound_message', 'keyword_match', 'interactive_reply', 'ad_click'] },
   { key: 'contacts', tone: 'bg-amber-500/14 text-amber-600 dark:text-amber-400', triggers: ['new_contact_created', 'conversation_assigned', 'tag_added', 'tag_removed', 'field_changed', 'deal_stage_changed', 'form_submitted'] },
   { key: 'schedule', tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400', triggers: ['time_based', 'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show'] },
-  { key: 'orders', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', triggers: ['order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'cart_abandoned'] },
+  { key: 'orders', tone: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400', triggers: ['order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'payment_failed', 'refund_completed', 'cart_abandoned'] },
 ];
 
 /**
@@ -403,16 +411,18 @@ export function addableStepsFor(channel: Channel): AutomationStepType[] {
  * The triggers a channel's builder offers, in menu order. A stored trigger
  * outside the palette stays listed so an old automation still shows its own.
  * `instagramScheduled`: INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED as the server
- * reports it (Stage 5); off, Instagram offers no schedule.
+ * reports it (Stage 5); off, Instagram offers no schedule. `paymentEvents`: the
+ * same for PAYMENT_EVENT_TRIGGERS_ENABLED and the two payment triggers.
  */
 export function triggerOptionsFor(
   channel: Channel,
   current?: AutomationTriggerType,
-  instagramScheduled = false
+  instagramScheduled = false,
+  paymentEvents = false
 ): AutomationTriggerType[] {
   const palette = automationTriggersFor(channel, { instagramScheduled });
   return TRIGGER_OPTIONS.map((o) => o.value).filter(
-    (value) => palette.includes(value) || value === current
+    (value) => (palette.includes(value) && (paymentEvents || !isPaymentEventTrigger(value))) || value === current
   );
 }
 
@@ -1300,6 +1310,7 @@ function TriggerCard({
   const triggerLabel = (value: AutomationTriggerType) =>
     value === 'ad_click' && channel === 'instagram' ? tQuick('adClickInstagram') : t(`triggers.${value}.label`);
   const { instagramScheduled } = useResources();
+  const { data: workspace } = useWorkspaceChannels();
   const tHours = useTranslations('Settings.workingHours');
   const tEvents = useTranslations('Automations.triggers');
   // A field_changed trigger always names a field: the picker's first choice until one is picked.
@@ -1340,7 +1351,7 @@ function TriggerCard({
               </div>
               <TriggerPicker
                 value={type}
-                options={triggerOptionsFor(channel, type, instagramScheduled)}
+                options={triggerOptionsFor(channel, type, instagramScheduled, workspace?.paymentEvents === true)}
                 label={triggerLabel}
                 onChange={onTypeChange}
               />

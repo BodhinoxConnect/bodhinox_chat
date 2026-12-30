@@ -39,7 +39,7 @@ export function formatMajor(amount: number, currency: string, locale: string): s
   }
 }
 
-function useCountryName() {
+export function useCountryName() {
   const locale = useLocale();
   const t = useTranslations('Analytics.cost');
   let names: Intl.DisplayNames | null = null;

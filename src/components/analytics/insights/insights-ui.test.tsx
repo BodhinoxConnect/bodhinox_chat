@@ -12,6 +12,7 @@ vi.mock('@/components/analytics/range-picker', async (original) => ({
   NumberFilter: () => <span data-number-filter="" />,
 }));
 
+import { AuthContext } from '@/hooks/use-auth';
 import { automationHref } from './campaigns-tab';
 import { BarList, durationAxisMax, Legend, niceMax, smoothPath } from './charts';
 import { AnalyticsHeader, tabOf } from './analytics-header';
@@ -19,7 +20,7 @@ import { AnalyticsFiltersProvider } from './context';
 import { csvCell, slug, toCsvText } from './csv';
 import { deltaOf } from './format';
 import { SortableTable } from './parts';
-import { widgetDays } from './workspace-widgets';
+import { TodayTiles, widgetDays } from './workspace-widgets';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(
@@ -39,9 +40,23 @@ describe('analytics redesign helpers', () => {
     expect(deltaOf(50, 100, true)).toMatchObject({ good: true });
   });
 
+  it('today has a place per tile it will show, and no empty cell without the area Deals', () => {
+    const tiles = (deals: 'viewer' | null) => {
+      const html = render(<AuthContext.Provider value={{ accountRole: 'agent', access: { name: 'Sales', role: 'agent', levels: { deals } } } as never}><TodayTiles /></AuthContext.Provider>);
+      return [html.match(/^<div class="([^"]*)"/)![1], html.split('rounded-xl border border-border bg-card').length - 1];
+    };
+    expect(tiles('viewer')).toEqual(['grid grid-cols-2 gap-3 lg:grid-cols-4', 4]);
+    const [grid, places] = tiles(null);
+    expect(places).toBe(3);
+    expect(grid).toContain('lg:grid-cols-3');
+    expect(grid).toContain(':last-child]:col-span-2');
+  });
+
   it('writes formula-safe CSV with a BOM', () => {
     expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(csvCell('@cmd')).toBe("'@cmd");
+    // A computed number stays a number, also below zero; the same characters as text do not.
+    expect([csvCell(-13), csvCell(-0.5), csvCell('-13'), csvCell('+1'), csvCell(-Infinity), csvCell(new Date(NaN))]).toEqual(['-13', '-0.5', "'-13", "'+1", "'-Infinity", 'Invalid Date']);
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe('');
     expect(toCsvText(['A', 'B'], [[1, '-2']])).toBe("﻿A,B\r\n1,'-2\r\n");
@@ -81,6 +96,8 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
     expect(tabOf('/analytics/webchat')).toBe('webchat');
+    expect(tabOf('/analytics/sales')).toBe('sales');
+    expect(tabOf('/analytics/spend')).toBe('spend');
   });
 
   it('hides the channel menu and the number filter on the Website chat tab (v1.2-w8)', () => {
@@ -89,6 +106,14 @@ describe('analytics redesign helpers', () => {
     expect(html).toContain('Analytics.insights.tabs.webchat.title');
     expect(html).not.toContain('aria-label="Analytics.channel.label"');
     expect(html).not.toContain('data-number-filter');
+  });
+
+  it.each(['sales', 'spend'])('leaves only the period on the %s tab (backlog 319, 321)', (tab) => {
+    nav.path = `/analytics/${tab}`;
+    const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    expect(html).toContain(`Analytics.insights.tabs.${tab}.title`);
+    expect(html).toContain('aria-label="Analytics.range.label"');
+    for (const gone of ['aria-label="Analytics.channel.label"', 'data-number-filter', 'Analytics.kit.compare']) expect(html).not.toContain(gone);
   });
 
   it('hides the channel menu and always shows the number filter on the Calls tab (v2.0-f)', () => {

@@ -25,6 +25,7 @@ import { appointmentKeys } from '@/lib/appointments/keys';
 import { openSystemTask } from '@/lib/appointments/tasks';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { meetLinksEnabled } from '@/lib/integrations/google-calendar/config';
 import { auditTx } from '@/lib/payments/ledger';
 import { zoomConfig } from './config';
 import { getZoomAccessToken, markZoomTokenRejected, renewZoomAccessToken } from './connection';
@@ -95,14 +96,16 @@ export async function enqueueMeetingSync(
   tx: TenantTransaction, accountId: string, row: MeetingSyncTarget, version: number,
 ): Promise<boolean> {
   if (!zoomConfig()) return false;
-  const [r] = await tx.$queryRaw<{ mode: string; connected: boolean; has_meeting: boolean }[]>`SELECT s.mode,
+  const [r] = await tx.$queryRaw<{ mode: string; meet: boolean; connected: boolean; has_meeting: boolean }[]>`SELECT s.mode,
+      (${meetLinksEnabled()}::boolean AND s.meeting_link_kind='google_meet')
+        OR EXISTS (SELECT 1 FROM appointments a WHERE a.account_id=${accountId}::uuid AND a.id=${row.id}::uuid AND a.meet_url IS NOT NULL) AS meet,
       EXISTS (SELECT 1 FROM meeting_connections c WHERE c.account_id=${accountId}::uuid AND c.status='active') AS connected,
       EXISTS (SELECT 1 FROM appointment_meetings m WHERE m.account_id=${accountId}::uuid AND m.appointment_id=${row.id}::uuid
         AND m.sync_state IN ('creating','active','unknown')) AS has_meeting
     FROM appointment_services s WHERE s.account_id=${accountId}::uuid AND s.id=${row.service_id}::uuid`;
   if (!r) return false;
   let wanted = r.has_meeting;
-  if (!wanted && row.status === 'confirmed' && r.mode === 'online' && r.connected)
+  if (!wanted && row.status === 'confirmed' && r.mode === 'online' && r.connected && !r.meet)
     wanted = (await getEntitlements(tx, accountId)).features.online_meetings;
   if (!wanted) return false;
   return insertSyncJob(tx, accountId, row.id, version, appointmentKeys.meetingSync(row.id, version));
@@ -131,6 +134,8 @@ interface MeetingRow {
 interface Snapshot {
   appt: {
     id: string; status: string; version: number; start_at: Date; end_at: Date; timezone: string; contact_id: string | null;
+    /** Backlog 330 c: its link is a Google Meet one, or will be. */
+    meet: boolean;
     meeting_url: string | null; service_name: string; mode: string; host_email: string | null; contact_email: string | null;
   };
   conn: { id: string; status: string; authorized_zoom_user_id: string | null; register_attendees: boolean } | null;
@@ -142,12 +147,13 @@ async function loadSnapshot(tx: TenantTransaction, accountId: string, appointmen
   const lockClause = lock ? 'FOR UPDATE OF a' : '';
   const [appt] = await tx.$queryRawUnsafe<Snapshot['appt'][]>(
     `SELECT a.id::text AS id, a.status, a.version, a.start_at, a.end_at, a.timezone, a.contact_id::text AS contact_id, a.meeting_url,
-       a.service_name, s.mode, st.meeting_host_email AS host_email, c.email AS contact_email
+       a.service_name, s.mode, st.meeting_host_email AS host_email, c.email AS contact_email,
+       (a.meet_url IS NOT NULL OR ($3::boolean AND s.meeting_link_kind='google_meet')) AS meet
      FROM appointments a
      JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id
      LEFT JOIN appointment_staff st ON st.account_id=a.account_id AND st.id=a.staff_id
      LEFT JOIN contacts c ON c.account_id=a.account_id AND c.id=a.contact_id
-     WHERE a.account_id=$1::uuid AND a.id=$2::uuid ${lockClause}`, accountId, appointmentId);
+     WHERE a.account_id=$1::uuid AND a.id=$2::uuid ${lockClause}`, accountId, appointmentId, meetLinksEnabled());
   if (!appt) return null;
   const [meeting] = await tx.$queryRawUnsafe<MeetingRow[]>(
     `SELECT id::text AS id, connection_id::text AS connection_id, meeting_ref, host_zoom_user, external_meeting_id, join_url,
@@ -192,7 +198,8 @@ function decide(s: Snapshot, now: Date): Plan {
   const a = s.appt;
   const target = a.status === 'confirmed' && a.start_at.getTime() > now.getTime() && a.mode === 'online' ? 'exists'
     : a.status === 'cancelled' || a.status === 'expired' ? 'gone' : 'leave';
-  if (!m) return target === 'exists' && s.entitled ? { kind: 'create', fresh: true } : { kind: 'none' };
+  // A booking with a Google Meet link gets no Zoom meeting beside it; one that already has a Zoom meeting keeps it.
+  if (!m) return target === 'exists' && s.entitled && !a.meet ? { kind: 'create', fresh: true } : { kind: 'none' };
   switch (m.sync_state) {
     case 'creating':
       if (m.last_error_code && NOT_SENT.has(m.last_error_code))

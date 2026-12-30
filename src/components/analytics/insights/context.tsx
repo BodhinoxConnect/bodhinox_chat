@@ -26,6 +26,10 @@ export interface AnalyticsOptions {
   xlsx: boolean;
   /** Null while the business-hours measure is off. */
   replyTime: ReplyTimeOptions | null;
+  /** Two versions of a flow can be compared (backlog 316); missing while the switch is off. */
+  flowReports?: true;
+  /** Availability per person is offered (backlog 315); missing while the switch is off. */
+  teamReports?: true;
 }
 
 interface AnalyticsFilters {

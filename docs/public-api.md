@@ -598,6 +598,8 @@ things happen in your account.
 | `ticket.created`          | A customer ticket was created (ids only, never its text)     |
 | `ticket.status_changed`   | A customer ticket changed status (ids only, never its text)  |
 | `instagram.comment_received` | A comment was left on one of your Instagram posts or ads  |
+| `payment.failed` | A payment on a payment link failed and the link is still unpaid ten minutes later, with no other attempt under way (at most once per link) |
+| `refund.completed` | A refund to a customer was completed (one event for each partial refund, with its own `amount_minor`; not for a refund given as store credit) |
 
 The `call.*` events need calling to be turned on for the installation,
 and go to endpoints that receive WhatsApp events. While calling is off,
@@ -640,6 +642,9 @@ are kept. One event is sent per new ticket and per status change. They never
 carry the subject, the description or a field value; tickets have no public
 API. `status` and `previous_status` describe the change itself, the other
 fields the ticket when the event is sent.
+
+`payment.failed` and `refund.completed` need `PAYMENT_EVENT_TRIGGERS_ENABLED=true` on the
+installation, in the same way as the next one.
 
 `instagram.comment_received` needs `WEBHOOK_SOURCE_ENABLED=true` on the
 installation; without it, creating an endpoint with it, or adding it to an
@@ -721,9 +726,10 @@ absent on workspace events.
 // broadcast.completed (fires again if a resume or retry pass finishes it again)
 { "broadcast_id": "…", "name": "July promo", "status": "sent", "total_recipients": 2,
   "sent": 2, "delivered": 2, "read": 1, "replied": 0, "failed": 0 }
-// template.status_updated
+// template.status_updated: rejection_reason is Meta's code for REJECTED, "ARCHIVED" or "DELETED" for a template Meta archived or
+// that was deleted at Meta (status DISABLED), otherwise null. A Meta status Bodhinox does not know sends no event.
 { "template_id": "…", "name": "promo_july", "language": "en_US", "status": "REJECTED", "rejection_reason": "…" }
-// flow.completed — vars holds the answers the flow collected
+// flow.completed — vars holds the answers the flow collected, never a one-time discount code the flow made
 { "flow_run_id": "…", "flow_id": "…", "contact_id": "…", "conversation_id": "…",
   "vars": { "name": "Alice" }, "end_reason": "end_node" }
 // call.ringing, call.answered, call.ended, call.missed: ids only, never a phone number

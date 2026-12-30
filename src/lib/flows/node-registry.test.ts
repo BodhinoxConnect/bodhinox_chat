@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ALL_CAPABILITIES, IMPLEMENTED_NODE_TYPES, NODE_CAPABILITIES, NODE_REGISTRY, isImplementedNodeType, nodeCapability,
-  nodeCapabilityBlock, type WorkspaceCapabilities,
+  nodeCapabilityBlock, type NodeCapability, type WorkspaceCapabilities,
 } from './node-registry';
 
-const none = Object.fromEntries(NODE_CAPABILITIES.map((c) => [c, false])) as WorkspaceCapabilities;
+const none: WorkspaceCapabilities = Object.fromEntries(NODE_CAPABILITIES.map((c) => [c, false])) as Record<NodeCapability, boolean>;
 
 describe('node registry', () => {
   it('registers every implemented node type with a category', () => {

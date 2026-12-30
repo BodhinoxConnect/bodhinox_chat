@@ -4,7 +4,7 @@
  * skips contacts this automation already ran for (before the row cap), and
  * the segment's references and plan gate are checked like a campaign's.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
 type Row = { id: string; opted_out_at?: string | null; blocked_at?: string | null };
@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   segmentMissing: false,
   filter: { conditions: [{ field: 'name', op: 'is_not_empty' }] } as Record<string, unknown>,
   retargetingOff: false,
+  campaigns: [] as string[],
   alreadyRun: [] as string[],
   queries: [] as string[],
   pages: 0,
@@ -52,6 +53,7 @@ vi.mock('@/lib/db/tenant', () => ({
       $queryRaw: async (first: TemplateStringsArray | { sql: string; values: unknown[] }) => {
         const sql = 'sql' in first ? first.sql : first.join('?');
         h.queries.push(sql);
+        if (/FROM broadcasts\b/.test(sql) && h.campaigns.length) return sql.includes("channel='instagram'") ? [] : h.campaigns.map((id) => ({ id }));
         // Referenced rows that still exist: none (the tag was deleted).
         if (/FROM (tags|contact_lists|custom_fields|broadcasts)\b/.test(sql)) return [];
         if (sql.includes('FROM contacts c')) {
@@ -123,6 +125,7 @@ beforeEach(() => {
   h.segmentMissing = false;
   h.filter = { conditions: [{ field: 'name', op: 'is_not_empty' }] };
   h.retargetingOff = false;
+  h.campaigns = [];
   h.alreadyRun = [];
   h.queries = [];
   h.pages = 0;
@@ -131,6 +134,8 @@ beforeEach(() => {
   h.enqueue.mockClear();
   h.trigger.mockClear();
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe('segment audience', () => {
   const automation = (extra: Record<string, unknown> = {}) => ({
@@ -143,6 +148,20 @@ describe('segment audience', () => {
     expect(queued()).toEqual(['c1', 'c4']);
     expect(memberQuery()).toMatch(/c\.opted_out_at IS NULL AND c\.blocked_at IS NULL/);
     expect(h.enqueue.mock.calls[0][2]).toEqual({ tenantId: ACC, dedupeKey: `trigger:auto:${SLOT}:c1` });
+  });
+
+  it('plans the page query of a payment group (backlog 347) without JIT, and only that one', async () => {
+    vi.stubEnv('CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'true');
+    h.campaigns = ['44444444-4444-4444-8444-444444444444'];
+    const before = async (op: string) => {
+      h.queries = [];
+      h.filter = { conditions: [{ field: 'campaign', broadcastId: h.campaigns[0], op }] };
+      await queueScheduledOccurrence(db(), ACC, automation(), SLOT, () => {});
+      return h.queries[h.queries.findIndex((sql) => sql.includes('c.opted_out_at IS NULL')) - 1] ?? '';
+    };
+    expect(await before('did_not_buy')).toContain("set_config('jit', 'off', true)");
+    await before('received');
+    expect(h.queries.join()).not.toContain("'jit'");
   });
 
   it('is dynamic: the next occurrence sees the new membership', async () => {

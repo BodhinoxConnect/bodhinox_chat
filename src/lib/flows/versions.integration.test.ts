@@ -114,6 +114,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow versions on PostgreSQL
     await disconnectDatabases();
   });
 
+  it('publishes a date flow with days before only while its switch is on (backlog 73)', async () => {
+    const flow = await addFlow('Before', 'unused', [START('offer'), { node_key: 'offer', node_type: 'send_template', config: { template_name: 'offer', language: 'en', next_node_key: 'done' } }, END]);
+    await q("UPDATE flows SET trigger_type='contact_date', trigger_config=$2, channel_scope='whatsapp' WHERE id=$1", [flow, { field_id: randomUUID(), days_before: 7 }]);
+    try {
+      vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', '');
+      const refused = await rejection(publish(flow)) as FlowVersionError;
+      expect(refused).toBeInstanceOf(FlowVersionError);
+      expect(refused).toMatchObject({ status: 422, detail: { issues: expect.arrayContaining([expect.objectContaining({ field: 'trigger_config.days_before', severity: 'error' })]) } });
+      expect((await q('SELECT status, published_version_id FROM flows WHERE id=$1', [flow])).rows).toEqual([{ status: 'draft', published_version_id: null }]);
+      vi.stubEnv('FLOW_DATE_DAYS_BEFORE_ENABLED', 'true');
+      expect(await publish(flow)).toMatchObject({ flow: { status: 'active' }, version: { version: 1 } });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('pins a waiting run to v1 while v2 drops its step, and starts new runs on v2', async () => {
     const flow = await addFlow('Pinned', 'pinme', [START('ask'), ASK, THANKS('Thanks {{vars.name}}'), END]);
     const v1 = await publish(flow);

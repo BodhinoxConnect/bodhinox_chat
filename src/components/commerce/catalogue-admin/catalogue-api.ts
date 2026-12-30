@@ -282,7 +282,7 @@ export async function receivePurchaseOrder(id: string, body: { request_key: stri
 
 /** Start a "new arrivals" carousel campaign from the chosen products (POST /api/commerce/new-arrivals). */
 export async function sendNewArrivals(body: {
-  name: string; templateId: string; productIds: string[]; audience: Record<string, unknown>; bodyValues?: string[];
+  name: string; templateId: string; productIds: string[]; audience: Record<string, unknown>; bodyValues?: string[]; whatsappConfigId?: string;
 }): Promise<ApiResult<{ id: string }>> {
   return result(await send("/api/commerce/new-arrivals", "POST", body), (j) => ({ id: String(j.id) }));
 }
@@ -354,6 +354,14 @@ export async function startPlatformImport(body:
 
 export async function cancelPlatformImport(id: string): Promise<ApiResult<null>> {
   return result(await send(`/api/commerce/shop/platform-import/${encodeURIComponent(id)}/cancel`, "POST"), () => null);
+}
+
+/** Turn the sync of a store on, change it, or turn it off. A WooCommerce key goes only with keep_key. */
+export async function saveProductSyncSettings(body: { platform: "shopify" | "woocommerce"; store_id?: string } & (
+  | { on: false }
+  | { on: true; mode: "prices" | "everything"; stock: boolean; consumer_key?: string; consumer_secret?: string; keep_key?: boolean }
+)): Promise<ApiResult<PlatformStatus>> {
+  return result(await send("/api/commerce/shop/product-sync", "PUT", body), (j) => j.status as PlatformStatus);
 }
 
 // ------------------------------------------------------------ full Meta catalogue sync

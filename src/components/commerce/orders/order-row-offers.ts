@@ -2,7 +2,7 @@
 // order, and the server refuses whatever is not allowed). Pure.
 
 import { canCancelUnpaid, canTakeLinkPayment } from "@/lib/commerce/order-state";
-import { isStoreOrderSource } from "@/lib/commerce/store-order";
+import { isManagedInStore } from "@/lib/commerce/store-order";
 import type { OrderListItem } from "./order-api";
 import type { OrderIntent } from "./order-view";
 
@@ -24,8 +24,8 @@ function listStep(o: OrderListItem): RowOffers["step"] {
 }
 
 export function rowOffers(order: OrderListItem, who: { canAct: boolean; canAdmin: boolean }): RowOffers {
-  // A connected store's order is only opened here: everything else happens in the store.
-  if (isStoreOrderSource(order.source)) return { selectable: false, step: null, menu: [] };
+  // A connected store's order, or a cart finished in the store, is only opened here: everything else happens in the store.
+  if (isManagedInStore(order)) return { selectable: false, step: null, menu: [] };
   const { canAct, canAdmin } = who;
   const step = canAct ? listStep(order) : null;
   const all: Array<[OrderIntent, boolean]> = [

@@ -538,7 +538,7 @@ describe('planBroadcastResume: retries and uncertain sends (audit findings 11, 1
       );
       expect(writes.orFilter).toBe(RETRYABLE_RECIPIENT_FILTER);
     }
-    expect(RETRYABLE_RECIPIENT_FILTER).toBe('error_code.is.null,and(error_code.neq.131049,error_code.neq.131026,error_code.neq.-4701,error_code.neq.-4702)');
+    expect(RETRYABLE_RECIPIENT_FILTER).toBe('error_code.is.null,and(error_code.neq.131049,error_code.neq.131026,error_code.neq.-4701,error_code.neq.-4702,error_code.neq.-4703,error_code.neq.-131065,error_code.neq.-131066)');
   });
 
   it('carries the retry generation and the message id already on the row into the plan', async () => {

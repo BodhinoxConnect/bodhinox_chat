@@ -3,7 +3,7 @@
 //   { mode: 'selected', whatsapp: uuid[], instagram: uuid[] } limits the member to those
 //   WhatsApp numbers and Instagram accounts (an empty list: no channels). Ids that are not
 //   this workspace's are dropped. Limits which chats the member can see and answer
-//   (src/lib/inbox/channel-access.ts); contacts, campaigns, flows and settings are not limited.
+//   (src/lib/inbox/channel-access.ts); campaign sending follows it too; contacts, flows and settings are not limited.
 //   While WEBCHAT_ENABLED is on (v1.2-w3), `webchat: boolean` in a 'selected' body lets the member
 //   see every website chat (default false), and the answer carries it; off, it is ignored and the
 //   stored value is left alone.

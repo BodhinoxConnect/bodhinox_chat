@@ -137,6 +137,16 @@ export async function chooseTemplateRoute(ctx: {
   return { marketing: shouldUseMarketingRoute({ switchOn: true, category, recipient, number: cache.state, now: new Date() }), cache };
 }
 
+const templateKey = (name: string, language: string | undefined) => `${name}:${language ?? ''}`;
+
+/** Whether this template goes to phone numbers on the marketing route now, as sendTemplateRouted decides in this pass. */
+export async function marketingRouteOpen(ctx: {
+  accountId: string; phoneNumberId: string; category: string | null | undefined; templateName: string; language?: string; cache: MarketingRouteCache;
+}): Promise<boolean> {
+  if (ctx.cache.refusedTemplates?.has(templateKey(ctx.templateName, ctx.language))) return false;
+  return (await chooseTemplateRoute({ ...ctx, recipient: '' })).marketing;
+}
+
 /**
  * Send a template on the marketing route when shouldUseMarketingRoute says so, else on the normal one. Call it inside
  * the send's outbound intent: at most one message can come out of it.
@@ -147,7 +157,7 @@ export async function sendTemplateRouted(
 ): Promise<MetaSendResult> {
   if (!marketingApiEnabled() || !isMarketing(ctx.category) || isBusinessScopedUserId(args.to)) return sendTemplateMessage(args);
   const cache = ctx.cache ?? {};
-  const template = `${args.templateName}:${args.language ?? ''}`;
+  const template = templateKey(args.templateName, args.language);
   if (cache.refusedTemplates?.has(template)) return sendTemplateMessage(args);
   if (cache.state === undefined) {
     try {
