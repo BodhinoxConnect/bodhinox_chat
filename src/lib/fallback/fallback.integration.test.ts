@@ -619,6 +619,17 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       expect(sent).toHaveLength(1);
     });
 
+    it('a campaign to people who had not paid: who has ordered since gets no SMS, the others do', async () => {
+      const unpaid = { audience_filter: JSON.stringify({ skipIfPaidSince: [] }) };
+      const paid = await failed({ campaign: unpaid }), open = await failed({ campaign: unpaid }), other = await failed();
+      for (const who of [paid, other]) await insert('orders', { account_id: a.accountId, source: 'storefront', currency: 'INR', subtotal_minor: 100, shipping_minor: 0, tax_minor: 0,
+        tax_inclusive: true, total_minor: 100, status: 'paid', priced_at: new Date(), paid_at: new Date(), contact_id: who.id });
+      await never(paid.id, 'ordered');
+      await run(open.id);
+      await run(other.id);
+      expect(sent).toHaveLength(2);
+    });
+
     it('the WhatsApp message is not in the chat any more: no proof, no SMS', async () => {
       const who = await failed();
       await q('DELETE FROM messages WHERE message_id=$1', [who.wamid]);
