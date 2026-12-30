@@ -87,6 +87,8 @@ export interface CrmConnectionDto {
     call_log?: { log_calls: boolean; call_recording_links: boolean };
     /** left-b: present only while CRM_BACKFILL_ENABLED is on. changes_ready: false when the connection may not change records. */
     backfill?: { push_contact_changes: boolean; changes_ready: boolean };
+    /** v3.4-d: names among display_fields that the AI may use when it answers customers. Present only while AI_CRM_READ_ENABLED is on. */
+    ai_read_fields?: string[];
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }

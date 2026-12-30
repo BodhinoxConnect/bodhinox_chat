@@ -1,4 +1,5 @@
-// The one control block an AI reply may carry (v1.5-d): [[ACTION {json}]].
+// The one control block an AI reply may carry (v1.5-d): [[ACTION {json}]]. Besides it a reply may carry one deal step (v3.4-d), the short id
+// of a step this reply was offered (deal-moves.ts), so a step never costs the customer their buttons.
 //
 // The model asks for buttons, a list, one message or file of the owner's allowed list by its short id, or (v1.5-e) the
 // photo of a shop product by the short id this reply gave it, or (v1.5-f) shop items by their short ids (S1 to S6) as
@@ -60,6 +61,9 @@ const actionSchema = z.discriminatedUnion('type', [
 
 export type ReplyAction = z.infer<typeof actionSchema>
 
+/** v3.4-d: a step of the customer's open deal. */
+const dealStepSchema = z.object({ type: z.literal('deal_stage'), id: z.string().regex(/^D[1-6]$/) }).strict()
+
 const MARKER = /\[\[\s*ACTION\b/i
 
 /** The block's JSON and where the block ends, or null when it is not closed. Braces inside JSON strings do not count. */
@@ -83,32 +87,38 @@ function readBlock(raw: string, from: number): { json: string; end: number } | n
   return null
 }
 
-function parseAction(json: string): ReplyAction | null {
+/** A deal block that breaks a rule is still a deal block (id null), so it never counts as the reply's own block. */
+function parseBlock(json: string): { deal: true; id: string | null } | { deal: false; action: ReplyAction | null } {
   try {
-    const parsed = actionSchema.safeParse(JSON.parse(json))
-    return parsed.success ? parsed.data : null
+    const value = JSON.parse(json) as { type?: unknown } | null
+    if (value?.type === 'deal_stage') return { deal: true, id: dealStepSchema.safeParse(value).data?.id ?? null }
+    return { deal: false, action: actionSchema.safeParse(value).data ?? null }
   } catch {
-    return null
+    return { deal: false, action: null }
   }
 }
 
 /**
- * The output without its control block, and the action when there is exactly one valid block. A block that never closes
- * is cut to the end of the output. Output without a block comes back unchanged.
+ * The output without its control blocks, the action when there is exactly one valid block, and the deal step (D1 to D6, v3.4-d) when there is
+ * exactly one of those; the two are counted apart. A block that never closes is cut to the end of the output. Output without a block comes
+ * back unchanged.
  */
-export function extractAction(raw: string): { text: string; action: ReplyAction | null; dropped: boolean } {
+export function extractAction(raw: string): { text: string; action: ReplyAction | null; dealStep?: string; dropped: boolean } {
   let text = raw
   let action: ReplyAction | null = null
+  let dealStep: string | null = null
   let blocks = 0
+  let dealBlocks = 0
   // Each pass removes one marker; text that forms a new marker once a block is gone is removed too.
   for (let marker = MARKER.exec(text); marker; marker = MARKER.exec(text)) {
-    blocks++
     const block = readBlock(text, marker.index + marker[0].length)
-    action = block ? parseAction(block.json) : null
+    const parsed = block ? parseBlock(block.json) : { deal: false as const, action: null }
+    if (parsed.deal) { dealBlocks++; dealStep = parsed.id } else { blocks++; action = parsed.action }
     text = text.slice(0, marker.index) + (block ? text.slice(block.end) : '')
   }
   if (blocks > 1) action = null
-  return { text, action, dropped: blocks > 0 && !action }
+  if (dealBlocks > 1) dealStep = null
+  return { text, action, ...(dealStep ? { dealStep } : {}), dropped: (blocks > 0 && !action) || (dealBlocks > 0 && !dealStep) }
 }
 
 /** One message or file of the owner's allowed list as the model sees it. Every string is already one line and defused. */

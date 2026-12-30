@@ -117,6 +117,23 @@ export interface Queued { queued: boolean; requested_at?: string }
 const windowStart = (now: Date, ms: number) => new Date(Math.floor(now.getTime() / ms) * ms);
 const MANUAL_WINDOW_MS = 30_000;
 
+/** What queueRecordRefreshTx needs of a linked record. */
+export type RefreshRow = Pick<Row, 'connection_id' | 'display_fields' | 'cached_fields' | 'fields_synced_at' | 'now'> & { link_id: string };
+
+/**
+ * By itself a CRM that does not answer is asked once per 15 minutes; another choice of fields is another question. Also for the AI's reply
+ * (v3.4-d), with the same key: a member who opens the contact and a message in the same window are one job. `fresh` false: queued before.
+ */
+export async function queueRecordRefreshTx(tx: TenantTransaction, accountId: string, row: RefreshRow, windowMs?: number): Promise<{ fresh: boolean; window: Date }> {
+  const choice = createHash('sha256').update(JSON.stringify(row.display_fields.map((field) => field.name))).digest('hex').slice(0, 8);
+  const window = windowStart(row.now, windowMs ?? STALE_MS);
+  const fresh = await queueCrmSyncTx(tx, {
+    accountId, connectionId: row.connection_id, kind: 'record_refresh', subjectId: row.link_id, maxAttempts: REFRESH_ATTEMPTS,
+    dedupeKey: `crm:${row.connection_id}:record_refresh:${row.link_id}:${windowMs ? `m${window.getTime()}` : `a${window.getTime()}:${choice}`}`,
+  });
+  return { fresh, window };
+}
+
 /** Null: no such contact, or nothing connected for this CRM. The job is queued before the caller is told so. */
 export async function queueRecordRefresh(actor: CrmActor, contactId: string, provider: CrmProvider, auto: boolean): Promise<Queued | null> {
   return withTenant(tenantOf(actor), async (tx) => {
@@ -127,13 +144,7 @@ export async function queueRecordRefresh(actor: CrmActor, contactId: string, pro
     const cached = parseCached(row.cached_fields);
     if (auto ? !isStale(cached, row.fields_synced_at, row.display_fields, row.now) : justSynced(cached, row.fields_synced_at, row.display_fields, row.now))
       return { queued: false };
-    // By itself a CRM that does not answer is asked once per 15 minutes; another choice of fields is another question.
-    const choice = createHash('sha256').update(JSON.stringify(row.display_fields.map((field) => field.name))).digest('hex').slice(0, 8);
-    const window = windowStart(row.now, auto ? STALE_MS : MANUAL_WINDOW_MS);
-    const fresh = await queueCrmSyncTx(tx, {
-      accountId: actor.accountId, connectionId: row.connection_id, kind: 'record_refresh', subjectId: row.link_id, maxAttempts: REFRESH_ATTEMPTS,
-      dedupeKey: `crm:${row.connection_id}:record_refresh:${row.link_id}:${auto ? `a${window.getTime()}:${choice}` : `m${window.getTime()}`}`,
-    });
+    const { fresh, window } = await queueRecordRefreshTx(tx, actor.accountId, { ...row, link_id: row.link_id }, auto ? undefined : MANUAL_WINDOW_MS);
     // When the window's job is there already it may have finished: an answer since the window began is the one asked for.
     return { queued: true, requested_at: (fresh ? row.now : window).toISOString() };
   });

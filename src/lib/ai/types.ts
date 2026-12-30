@@ -88,6 +88,8 @@ export interface GenerateResult {
   noAnswer?: boolean
   /** The message the model asked for (v1.5-d, stripped from `text`): only with an answer, never with `handoff` or `noAnswer`. */
   action?: ReplyAction
+  /** The deal step the model named, D1 to D6 (v3.4-d, stripped from `text`): only with an answer, as `action`. */
+  dealStep?: string
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }
