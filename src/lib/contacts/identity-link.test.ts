@@ -19,13 +19,15 @@ const cleared = () => h.executeRaw.mock.calls.map(([sql]) => sql as Prisma.Sql).
 
 /** Answers moveIdentity's reads: the identity is on `on`; `conflict` refuses the move. */
 function database(on: string, conflict = false) {
-  h.queryRaw.mockImplementation(async (query: Prisma.Sql) => {
-    const sql = query.sql;
+  h.queryRaw.mockImplementation(async (query: Prisma.Sql | TemplateStringsArray) => {
+    // The consent helpers use tagged templates; nothing they read matters here.
+    if (Array.isArray(query)) return [];
+    const { sql, values } = query as Prisma.Sql;
     if (sql.includes('AS found')) return [{ found: conflict }];
     if (sql.includes('FROM contact_identity_links')) return [{ kind: 'link', from_contact_id: FIRST, to_contact_id: SECOND }];
     if (sql.includes('INSERT INTO contact_identity_links')) return [{ id: 'link-1' }];
     if (sql.includes('FROM contact_channel_identities')) return [{ id: IDENTITY, contact_id: on, instagram_account_id: IG, external_id: '9001', username: null, display_name: null }];
-    if (sql.includes('FROM contacts')) return query.values.filter((v) => v === FIRST || v === SECOND).map((id) => ({ id }));
+    if (sql.includes('FROM contacts')) return values.filter((v) => v === FIRST || v === SECOND).map((id) => ({ id }));
     return [];
   });
 }
