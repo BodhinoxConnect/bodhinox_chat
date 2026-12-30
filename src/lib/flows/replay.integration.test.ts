@@ -28,7 +28,8 @@ vi.mock('./meta-send', () => ({
 }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: vi.fn(async () => {}) }));
 
-import { dispatchInboundToFlows, handleFlowReplay, handleFlowTimer } from './engine';
+import { flowPaymentReference } from '@/lib/payments/links';
+import { dispatchInboundToFlows, handleFlowReplay, handleFlowTimer, resumePaymentLinkRun } from './engine';
 import { publishFlow } from './versions';
 import { ALL_CAPABILITIES } from './node-registry';
 import { inspectReplayable, readFailedNode, readRunIntents, ReplayError, replayFlowRun } from './replay';
@@ -238,11 +239,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow run replay on PostgreS
       return other;
     }
     const stop = (contact: string) => q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [contact]);
-    async function runJob(run: string) {
+    function stubInstagram() {
       for (const [k, v] of Object.entries({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret',
         INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify', APP_URL: 'https://app.example.test' })) vi.stubEnv(k, v);
       vi.stubGlobal('fetch', graph);
       graph.mockClear();
+    }
+    async function runJob(run: string) {
+      stubInstagram();
       h.send.mockClear();
       const [job] = await jobsFor(run);
       expect(await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowReplay(job.payload))).toBe('replayed');
@@ -310,6 +314,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('flow run replay on PostgreS
       expect(await withJobScope({ accountId: A, role: 'owner' },
         () => handleFlowTimer({ accountId: A, runId: failed.run, nodeKey: 'thanks', seq, kind: 'delay' }))).toBe('fired');
       expect(await runRow(failed.run)).toMatchObject({ status: 'cancelled', end_reason: 'contact_opted_out' });
+    });
+
+    it('a payment after a STOP does not carry the waiting run on, asked of the contact the chat is on now', async () => {
+      const payFlow = randomUUID();
+      await q(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope)
+        VALUES($1,$2,$3,'Pay','active','keyword','{"keywords":["payme"]}','pay','any')`, [payFlow, A, user]);
+      for (const n of [
+        { node_key: 'pay', node_type: 'payment_link', config: { paid_next: 'paid' } },
+        { node_key: 'paid', node_type: 'send_message', config: { text: 'Paid, thanks!', next_node_key: 'done' } },
+        { node_key: 'done', node_type: 'end', config: {} },
+      ]) await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, payFlow, n.node_key, n.node_type, JSON.stringify(n.config)]);
+      const pay = async (stopped: boolean) => {
+        const failed = await instagramRun();
+        const other = await link(failed);
+        // The replayed run has reached a payment step and waits for the customer.
+        await q("UPDATE flow_runs SET status='active', ended_at=NULL, end_reason=NULL, flow_id=$2, flow_version_id=NULL, current_node_key='pay', last_advanced_at=now() WHERE id=$1", [failed.run, payFlow]);
+        if (stopped) await stop(other);
+        stubInstagram();
+        expect(await withJobScope({ accountId: A, role: 'owner' }, () => resumePaymentLinkRun({ accountId: A, runId: failed.run, nodeKey: 'pay',
+          referenceId: flowPaymentReference(failed.run, 'pay', 2), outcome: 'paid', status: 'paid' }))).toBe('resumed');
+        return runRow(failed.run);
+      };
+      expect(await pay(false)).toMatchObject({ status: 'completed' });
+      expect(graph).toHaveBeenCalledTimes(1);
+      expect(await pay(true)).toMatchObject({ status: 'cancelled', end_reason: 'contact_opted_out' });
+      expect(graph).not.toHaveBeenCalled();
     });
   });
 

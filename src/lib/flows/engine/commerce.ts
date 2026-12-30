@@ -20,7 +20,7 @@ import { resolveFallbackPolicy } from "../fallback";
 import { type PaymentLinkNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRunRow, type ParsedInbound } from "../types";
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, loadRunGraph, logEvent, runFallbackPolicy, storedInstagramUsername } from "./run";
-import { endRun, interpolateOptionalVars, interpolateVars, scheduleReplyTimeout, textValues } from "./control";
+import { endRun, interpolateOptionalVars, interpolateVars, scheduleReplyTimeout, stoppedOnInstagram, textValues } from "./control";
 import { advanceFromNodeKey, claimReplyTransition, closeActiveRun, lostReplyRace } from "../engine";
 
 export type PaymentOutcome = "paid" | "expired" | "failed";
@@ -328,6 +328,11 @@ export async function resumePaymentLinkRun(args: {
   }
   // v1.1-i: opted out of every automated message while the run waited.
   if (await automatedConsentRefusal(run.account_id, { conversationId: run.conversation_id }, "automated")) {
+    await endRun(db, run.id, "cancelled", "contact_opted_out");
+    return "resumed";
+  }
+  // The same for a STOP on Instagram.
+  if (await stoppedOnInstagram(db, run)) {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "resumed";
   }
