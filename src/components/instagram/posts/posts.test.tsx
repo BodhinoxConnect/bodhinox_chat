@@ -428,7 +428,7 @@ describe('the sheet', () => {
   it('says why there is no form: loading, failed, no account, no access', async () => {
     for (const [change, text] of [[{ state: 'failed', accounts: [] }, 'accountsFailed'], [{ accounts: [] }, 'noAccounts']] as const) {
       const before = h.accounts;
-      h.accounts = { ...before, ...change } as typeof before;
+      h.accounts = { ...before, state: 'state' in change ? change.state : before.state, accounts: [] };
       await sheet();
       expect(find((el) => el.props.message === `${S}${text}` || el.props.title === `${S}${text}`), text).toBeDefined();
       expect(button(`${S}now`)).toBeUndefined();
