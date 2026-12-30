@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   setAgentAccount: vi.fn(),
   setAiActive: vi.fn(),
   setWebchatAi: vi.fn(),
+  setMessengerAi: vi.fn(),
 }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
@@ -20,7 +21,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }))
 vi.mock('@/lib/ai/agent-accounts', async (orig) => ({
   ...(await orig<typeof import('@/lib/ai/agent-accounts')>()),
-  getAiChannels: h.getAiChannels, setAccountAgent: h.setAccountAgent, setAgentAccount: h.setAgentAccount, setAiActive: h.setAiActive, setWebchatAi: h.setWebchatAi,
+  getAiChannels: h.getAiChannels, setAccountAgent: h.setAccountAgent, setAgentAccount: h.setAgentAccount, setAiActive: h.setAiActive, setWebchatAi: h.setWebchatAi, setMessengerAi: h.setMessengerAi,
 }))
 
 import { GET, PATCH } from './route'
@@ -43,6 +44,7 @@ beforeEach(() => {
   h.setAgentAccount.mockResolvedValue(view)
   h.setAiActive.mockResolvedValue(view)
   h.setWebchatAi.mockResolvedValue(view)
+  h.setMessengerAi.mockResolvedValue(view)
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -141,5 +143,35 @@ describe('/api/ai/channels website chat switch (v1.5-i)', () => {
     const res = await PATCH(req({ webchat_ai: true }))
     expect(res.status).toBe(409)
     expect((await res.json()).code).toBe('not_configured')
+  })
+})
+
+describe('/api/ai/channels Messenger switch (v2.3-g)', () => {
+  beforeEach(() => { vi.stubEnv('MESSENGER_ENABLED', 'true'); vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true') })
+  afterEach(() => vi.unstubAllEnvs())
+  it('does not know the switch or the channel while the server switch is off', async () => {
+    vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', '')
+    for (const body of [{ messenger_ai: true }, { channel: 'messenger', account_id: number, agent_id: agentId }])
+      expect((await PATCH(req(body))).status).toBe(400)
+    expect(h.setMessengerAi).not.toHaveBeenCalled()
+    expect(h.setAccountAgent).not.toHaveBeenCalled()
+  })
+  it('turns it on or off as an admin, with a fixed body, and names a Page like any other account', async () => {
+    expect((await PATCH(req({ messenger_ai: true }))).status).toBe(200)
+    expect(h.requireRole).toHaveBeenCalledWith('admin')
+    expect(h.setMessengerAi).toHaveBeenCalledWith(tenant, true)
+    expect((await PATCH(req({ channel: 'messenger', account_id: number, agent_id: agentId }))).status).toBe(200)
+    expect(h.setAccountAgent).toHaveBeenCalledWith(tenant, { channel: 'messenger', account_id: number }, agentId)
+  })
+  it.each([[{ messenger_ai: 'on' }], [{ messenger_ai: true, ai_active: true }], [{ messenger_ai: null }]])('refuses %j before any write', async (body) => {
+    expect((await PATCH(req(body))).status).toBe(400)
+    expect(h.setMessengerAi).not.toHaveBeenCalled()
+  })
+  it('a member who is not an admin changes nothing; refusals keep their code', async () => {
+    h.requireRole.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 403 }))
+    expect((await PATCH(req({ messenger_ai: true }))).status).toBe(403)
+    expect(h.setMessengerAi).not.toHaveBeenCalled()
+    h.setMessengerAi.mockRejectedValueOnce(new AgentError('plan_limit'))
+    expect((await (await PATCH(req({ messenger_ai: true }))).json()).code).toBe('plan_limit')
   })
 })

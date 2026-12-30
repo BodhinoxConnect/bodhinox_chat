@@ -106,7 +106,7 @@ describe('deliverExactAnswer', () => {
   }
   const deliver = (channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp', answer = ANSWER, refuseWhileFlowRuns = false) => deliverExactAnswer({
     accountId: 'acct', userId: 'u', conversationId: 'conv', contactId: 'c', inboundMessageId: 'wamid.1', answer, channel, maxReplies: 5,
-    db: { rpc: h.rpc } as never, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent, refuseWhileFlowRuns,
+    db: { rpc: h.rpc } as never, messengerSend: null, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent, refuseWhileFlowRuns,
   })
   beforeEach(() => { eligible.mockResolvedValue({}) })
   const nothingSent = () => { for (const send of [h.sendWhatsApp, h.sendWebchat, h.sendInstagram]) expect(send).not.toHaveBeenCalled() }
