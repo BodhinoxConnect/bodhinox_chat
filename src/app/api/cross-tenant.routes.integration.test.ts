@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion' | 'crmProposal', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -98,6 +98,8 @@ const CALL_HOURS_ON = { ...CALLING_ON, WHATSAPP_CALL_HOURS_ENABLED: 'true' };
 // Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
 const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
 // What the AI heard in a call (v3.4-b): the decision answers 404 while the switch is off, before any lookup.
+/** v3.4-e. The CRM's own switch and keys too: a proposal of a CRM that is off is not found for anybody. */
+const CRM_WRITE_ON = { AI_CRM_WRITE_ENABLED: 'true', CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'cid', CRM_HUBSPOT_CLIENT_SECRET: 'test-only-secret' };
 const AI_DETAILS_ON = { AI_CONTACT_DETAILS_V2_ENABLED: 'true' };
 // Scoring rules for leads (v3.4-a): a save answers 404 while the switch is off.
 const HOT_LEADS_ON = { AI_HOT_LEADS_ENABLED: 'true' };
@@ -464,6 +466,10 @@ export const CASES: Case[] = [
   // v3.4-b: another workspace's suggestion is not found. The list of its contact is 200 and empty: its own test below.
   ...(['use', 'dismiss'] as const).map((action): Case => ({ route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST',
     params: (b) => ({ id: b.contactId, suggestionId: b.extra.aiSuggestion }), body: () => ({ action, current: null }), env: AI_DETAILS_ON, as: 'agent' })),
+  // v3.4-e: a CRM value the AI proposed in another workspace's chat.
+  { route: 'ai/crm-proposals', method: 'GET', params: () => ({}), query: (b) => `conversation=${b.conversationId}`, env: CRM_WRITE_ON, as: 'agent' },
+  ...(['accept', 'dismiss', 'undo'] as const).map((action): Case => ({ route: 'ai/crm-proposals/[id]', method: 'POST',
+    params: extra('crmProposal'), body: () => ({ action }), env: CRM_WRITE_ON, as: 'agent' })),
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
@@ -815,7 +821,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
   }, 120000);
 });
 
-const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_lead_rules', 'ai_deal_moves', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
+const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_crm_proposals', 'ai_lead_rules', 'ai_deal_moves', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
@@ -968,6 +974,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     crmLog: await one(`WITH c AS (INSERT INTO crm_connections(account_id,provider,credentials_enc,external_account_id,external_label) VALUES($1,'hubspot','test-only','1',$2) RETURNING id)
       INSERT INTO crm_sync_log(account_id,connection_id,kind,dedupe_key,subject_id,status,code) SELECT $1,c.id,'contact_push','p15:crm',gen_random_uuid(),'failed','rejected' FROM c`,
       [a, `p15 crm ${tag}`]),
+    crmProposal: await one(`INSERT INTO ai_crm_proposals(account_id,connection_id,contact_id,conversation_id,external_id,field,field_type,new_value)
+      SELECT $1,id,$2,$3,'901','team','text',$4 FROM crm_connections WHERE account_id=$1`, [a, t.contactId, t.conversationId, `p15 proposal ${tag}`]),
     incomingHook: await one("INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping) VALUES($1,$2,$3,'bhk_p15test','save_contact','{\"phone\":\"phone\"}')",
       [a, `p15 hook ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
     externalBooking: await one(`INSERT INTO external_booking_connections(account_id,provider,name,token_hash,token_prefix,service_id,location_id)
@@ -1331,6 +1339,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
+    { route: 'ai/crm-proposals/[id]', method: 'POST', as: 'viewer', params: extra('crmProposal'), body: () => ({ action: 'accept' }), env: CRM_WRITE_ON, target: (t) => ({ id: t.extra.crmProposal }) },
     { route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST', as: 'viewer', params: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }), body: () => ({ action: 'use', current: null }),
       env: AI_DETAILS_ON, target: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }) },
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
