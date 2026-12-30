@@ -236,6 +236,7 @@ describe("comment trigger editor", () => {
       expect(markup).toContain("igComment.secondListHelp");
       expect(html(saved)).not.toContain("igComment.matchInactive");
       expect(html(saved)).toContain("igComment.wordHelp");
+      expect(html(saved)).toContain("igComment.startsWithHelp");
       // No first word yet: a second list has nothing to add to.
       expect(html()).not.toContain("igComment.secondList");
     });
@@ -303,6 +304,9 @@ describe("comment trigger editor", () => {
       expect(count(html(list), 'aria-label="Flows.triggers.igComment.addUsername')).toBe(1);
       expect(html(list)).toContain("igComment.usernameHelp");
       expect(html(list)).not.toContain("igComment.usernameSkipped");
+      // Any capitals, as the worker reads it.
+      v33.reply = false;
+      expect(count(html(["Hi {{Username}}"]), "igComment.usernameSkipped")).toBe(1);
       v33.reply = null;
       expect(html(list)).not.toContain("igComment.username");
     });

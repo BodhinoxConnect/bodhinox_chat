@@ -315,6 +315,7 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   const include = readStrings(config.include_keywords), include2 = readStrings(config.include_keywords_2);
   const includeMode = commentMode(config.include_mode), excludeMode = commentMode(config.exclude_mode);
   const typos = config.include_typos === true;
+  const modeHelp = (value: string) => (value === "word" ? t("wordHelp") : value === "starts_with" ? t("startsWithHelp") : undefined);
   const noTypos = includeMode === "exact" || includeMode === "starts_with";
   const lastPost = scope === "specific" ? mediaIds.at(-1) ?? null : null;
   return (
@@ -386,9 +387,11 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      {/* By its own width: the canvas shows this form in a narrow panel on a wide screen. */}
+      <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
         <div className="space-y-3">
-          <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={includeMode === "word" ? `${t("includeHelp")} ${t("wordHelp")}` : t("includeHelp")}
+          <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={[t("includeHelp"), modeHelp(includeMode)].filter(Boolean).join(" ")}
             keywords={include} mode={includeMode} modes={commentModes(matchV2, includeMode)}
             onChange={({ keywords, mode: include_mode }) => onChange({ ...config, include_keywords: keywords, include_mode })} />
           {matchV2 === true && admin && !anyAd && (
@@ -412,9 +415,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
               onChange={({ keywords }) => onChange(setOptional(config, "include_keywords_2", keywords))} />
           )}
         </div>
-        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")} help={excludeMode === "word" ? t("wordHelp") : undefined}
+        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")} help={modeHelp(excludeMode)}
           keywords={readStrings(config.exclude_keywords)} mode={excludeMode} modes={commentModes(matchV2, excludeMode)}
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
+      </div>
       </div>
       {matchV2 === false && usesCommentMatchV2(config) && <p className="text-xs text-amber-700 dark:text-amber-400" role="status">{t("matchInactive")}</p>}
 

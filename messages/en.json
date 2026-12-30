@@ -5519,6 +5519,7 @@
         "publicReplyOnlyUsername": "Write some text next to the commenter's @username in each public reply.",
         "publicRepliesMinimum": "Write at least {min} different public replies. An admin set this for the Instagram account.",
         "wordHelp": "Whole word: price matches “price?” but not “prices”.",
+        "startsWithHelp": "Begins with: the comment must start with the word. price matches “prices”, but not “@shop price”.",
         "typos": "Forgive one typing mistake",
         "typosHelp": "Only in words of 5 letters or more. It can match another real word, such as price and prize.",
         "typosNotUsed": "Works only with “contains” and “whole word”.",
