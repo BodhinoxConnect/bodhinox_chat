@@ -4,7 +4,7 @@
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
 // translation with the team language, Polish with its brand tone and saved
 // prompts while the deployment offers it, voice note transcripts likewise, route to
-// staff, contact details from call transcripts with the fields to look for, AI orders for goods that ship while the deployment offers them, business insights),
+// staff, the scoring rules of leads under lead scoring (v3.4-a), contact details from call transcripts with the fields to look for, AI orders for goods that ship while the deployment offers them, business insights),
 // the monthly token budget group (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
@@ -36,6 +36,7 @@ import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
 import type { AiGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
 import { CallDetailFields } from './call-detail-fields';
+import { LeadRules } from './lead-rules';
 import { RewriteSettings, SUB_ROW } from './rewrite-settings';
 import { LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, visibleFeatures, type FeatureKey, type SettingKey } from './features-view';
 
@@ -189,6 +190,8 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
                   <Switch className="mt-1" checked={s[setting]} disabled={busy} aria-labelledby={`feature-${key}`}
                     onCheckedChange={(v: boolean) => void save({ [setting]: v }, t(v ? 'features.turnedOn' : 'features.turnedOff', { name }))} />
                 </div>
+                {/* Shown also while lead scoring is off: it says so itself. */}
+                {key === 'assess' && <LeadRules assessmentOn={s.assessment_enabled} />}
                 {key === 'translate' && s.translation_enabled && (
                   <div className={cn(SUB_ROW, 'flex min-h-11 flex-wrap items-center justify-between gap-2')}>
                     <span id="ai-team-language-label" className="text-body">{t('features.teamLanguage')}</span>
