@@ -7,6 +7,7 @@
 // refusal of the token or a permission is noted on the Page, so the next send is refused before Meta. Logs have Meta's codes only.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { asWorker, readToken } from '@/lib/instagram/connection';
+import { buttonTemplateFits, genericTemplateFits } from '@/lib/instagram/graph-limits';
 import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/instagram/graph';
 import { NotDispatchedError } from '@/lib/jobs/not-dispatched';
 import { isPermissionRefusal } from '@/lib/meta/page-subscription';
@@ -14,6 +15,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { MESSENGER_LIMITS, messengerEnabled, messengerHumanAgentEnabled } from './config';
 import { MessengerError, type MessengerErrorCode } from './errors';
 import { sendMessage, type MessengerContent } from './graph';
+import { messengerQuickRepliesFit } from './limits';
 import { messengerWindow, type MessengerSender } from './window';
 
 export interface MessengerSend {
@@ -71,7 +73,11 @@ export async function checkMessengerSend(tx: TenantTransaction, send: MessengerS
   if (!window) throw new MessengerError('messenger_window_closed');
   if ('text' in content) {
     if (!content.text.trim()) throw new MessengerError('invalid_request');
-    if (content.text.length > MESSENGER_LIMITS.textChars) throw new MessengerError('text_too_long');
+    if (content.text.length > (content.buttons ? MESSENGER_LIMITS.buttonTextChars : MESSENGER_LIMITS.textChars)) throw new MessengerError('text_too_long');
+    if ((content.quickReplies && !messengerQuickRepliesFit(content.quickReplies)) || (content.buttons && !buttonTemplateFits(content.text, content.buttons)))
+      throw new MessengerError('invalid_request');
+  } else if ('cards' in content) {
+    if (!genericTemplateFits(content.cards)) throw new MessengerError('invalid_request');
   } else if (!content.url.startsWith('https://')) throw new MessengerError('unsupported_media');
   return { messengerPageId: row.messenger_page_id, pageId: row.page_id, psid: row.psid, tokenEnc: row.page_token_enc, token, humanAgentTag: window.humanAgentTag };
 }

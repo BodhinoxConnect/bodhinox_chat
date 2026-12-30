@@ -14,6 +14,7 @@ import { pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
+import { messengerAutomatedWindowOpen, messengerAutomationRefusal } from "@/lib/messenger/automation";
 import { needsMessagingWindow } from "./instagram-validation";
 import { sendOnChannel } from "@/lib/actions/send";
 import { addTag, removeTag } from "@/lib/actions/tags";
@@ -64,7 +65,7 @@ export { flowListensOnConversation, flowListensOnNumber, loadRunGraph } from "./
 export { CONNECT_HOPS_VAR, MAX_CONNECT_HOPS, formAnswerVars, igProfileValue } from "./engine/crm";
 export { errorDetail, paymentPortFor, resumePaymentLinkRun } from "./engine/commerce";
 export { handleFlowTimer } from "./engine/control";
-export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
+export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startChannel, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
 export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
 export async function advanceFromNodeKey(
@@ -118,6 +119,13 @@ export async function advanceFromNodeKey(
       await endRun(db, run.id, "cancelled", "channel_off");
       return { outcome: "completed" };
     }
+    // v2.3-g: the same on Messenger, also when the plan lost it or the person sent STOP there. Asked at every step.
+    const refusal = channel === "messenger" ? run.contact_id ? await messengerAutomationRefusal(run.account_id, run.contact_id) : "channel_off" : null;
+    if (refusal) {
+      await logEvent(db, run.id, "error", node.node_key, { reason: refusal, node_type: node.node_type });
+      await endRun(db, run.id, "cancelled", refusal);
+      return { outcome: "completed" };
+    }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
     if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
@@ -133,12 +141,12 @@ export async function advanceFromNodeKey(
       currentKey = (node.config as unknown as CollectInputNodeConfig).next_node_key;
       continue;
     }
-    // Instagram's 24-hour window, re-checked before every step that messages the
+    // The 24-hour window of Instagram and Messenger, re-checked before every step that messages the
     // customer: a run that resumes (after a delay, a timeout or a late tap)
     // past the window ends here with window_closed instead of failing a send.
-    if (channel === "instagram" && needsMessagingWindow(node.node_type) && run.conversation_id) {
+    if ((channel === "instagram" || channel === "messenger") && needsMessagingWindow(node.node_type) && run.conversation_id) {
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
-        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+        (tx) => (channel === "messenger" ? messengerAutomatedWindowOpen : instagramAutomatedWindowOpen)(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
       if (!open) {
         const failure = await takeSendFailurePath(db, run, node, "window_closed");
         if (failure) {
@@ -1174,6 +1182,12 @@ export async function dispatchInboundToFlows(
       if (!closure && scopeIncludes(runFlow?.channel_scope, "instagram") && (await runChannel(activeRun)) === "instagram"
         && !(await instagramAutomationAllowed(input.accountId, input.contactId))) {
         await endRun(db, activeRun.id, "cancelled", "contact_opted_out");
+        return { consumed: false, outcome: "no_match" };
+      }
+      // v2.3-g: the same on Messenger, also when it was switched off or left the plan.
+      const refusal = !closure && scopeIncludes(runFlow?.channel_scope, "messenger") ? await messengerAutomationRefusal(input.accountId, input.contactId) : null;
+      if (refusal) {
+        await endRun(db, activeRun.id, "cancelled", refusal);
         return { consumed: false, outcome: "no_match" };
       }
       // v2.4-b (switch on): a delayed run whose job crashed after the insert but before its timer was

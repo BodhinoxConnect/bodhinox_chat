@@ -47,9 +47,9 @@ export async function sendButtonsAndSuspend(
   // and the caller logs it — we never truncate silently.
   const ws = await textValues(run, JSON.stringify(cfg));
   const intentKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
-  // Instagram with link buttons: a button template (real buttons; a link tap does not continue the run).
+  // Instagram and Messenger with link buttons: a button template (real buttons; a link tap does not continue the run).
   const links = Array.isArray(cfg.link_buttons) ? cfg.link_buttons : [];
-  if (links.length && (await runChannel(run)) === "instagram") {
+  if (links.length && ["instagram", "messenger"].includes(await runChannel(run))) {
     const text = [cfg.header_text, cfg.text, cfg.footer_text].map((part) => (part ? interpolateVars(part, run.vars, ws).trim() : ""))
       .filter(Boolean).join("\n\n");
     // Stage 5: with track_clicks, each link goes out as its own /r/<token> (one per run, step and slot).
@@ -65,7 +65,7 @@ export async function sendButtonsAndSuspend(
     await rememberPrompt(db, run, sent.whatsapp_message_id);
     return { outcome: "advanced", node_key: node.node_key };
   }
-  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", args: {
+  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", menu: true, args: {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -198,7 +198,7 @@ export async function cardButtonUrls(db: AdminClient, run: FlowRunRow, node: Flo
   return urls;
 }
 
-/** Sends a send_card / send_gallery step (Instagram only) under the step's intent key. */
+/** Sends a send_card / send_gallery step (Instagram and Messenger) under the step's intent key. */
 export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<string> {
   const cards = nodeCards(node);
   const ws = await textValues(run, JSON.stringify(cards));

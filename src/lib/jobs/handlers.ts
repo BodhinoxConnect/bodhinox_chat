@@ -1096,7 +1096,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type.startsWith('messenger.'))
-      // The name of a new Messenger contact (v2.3-f); returns early while Messenger is off.
+      // The name of a new Messenger contact (v2.3-f), and the check of an echo (v2.3-g); returns early while Messenger is off.
       await (await import('@/lib/messenger/jobs')).handleMessengerJob(accountId, job.type, job.payload);
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.

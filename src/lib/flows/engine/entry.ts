@@ -17,6 +17,7 @@ import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type K
 import { entryTriggerTexts, messageText } from "./helpers";
 import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, entryLimitAllows, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
+import { messengerAutomationRefusal } from "@/lib/messenger/automation";
 import { isWebchat } from "@/lib/webchat/channel-guard";
 import { webchatFlowsEnabled } from "@/lib/webchat/config";
 import { commentReplyDelaySeconds } from "./start";
@@ -68,10 +69,11 @@ export async function findEntryFlow(
   // Website chat starts flows only behind WEBCHAT_FLOWS_ENABLED (left-e).
   const webchat = isWebchat(row?.channel);
   if (webchat && !webchatFlowsEnabled()) return null;
-  // Messenger starts none (v2.3-f).
-  if (row?.channel === "messenger") return null;
+  // Messenger only with its switch, the plan and without a STOP there (v2.3-g).
+  const messenger = row?.channel === "messenger";
+  if (messenger && await messengerAutomationRefusal(accountId, contactId)) return null;
   const conversation = {
-    channel: (webchat ? "webchat" : row?.channel === "instagram" ? "instagram" : "whatsapp") as ConversationChannel,
+    channel: (webchat ? "webchat" : messenger ? "messenger" : row?.channel === "instagram" ? "instagram" : "whatsapp") as ConversationChannel,
     whatsappConfigId: row?.whatsapp_config_id ?? null,
   };
   const instagramAccountId = row?.instagram_account_id ?? null;
@@ -99,8 +101,8 @@ export async function findEntryFlow(
   const instagram = conversation.channel === "instagram";
   const [active, drafts, usernameDrafts] = await Promise.all([
     db.from("flows").select("*").eq("account_id", accountId).eq("status", "active").order("created_at", { ascending: true }),
-    // A website visitor has neither a number nor a username to test with, so no draft runs there.
-    webchat ? Promise.resolve({ data: [] as FlowRow[], error: null })
+    // A website visitor or Messenger customer has neither a number nor a username to test with, so no draft runs there.
+    webchat || messenger ? Promise.resolve({ data: [] as FlowRow[], error: null })
       : db.from("flows").select("*").eq("account_id", accountId).eq("status", "draft").neq("test_numbers", []).in("channel_scope", scopes).order("created_at", { ascending: true }),
     // Stage 5: an Instagram draft runs for its test usernames.
     instagram

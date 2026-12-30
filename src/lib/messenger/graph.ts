@@ -3,6 +3,7 @@
 // src/lib/meta-ads/graph.ts: a token travels in the Authorization header (debug_token takes the inspected one as the query
 // parameter Meta defines) and an error keeps Meta's codes only. The Page's webhook fields: src/lib/meta/page-subscription.ts.
 import { buildUnifiedLoginUrl, exchangeFacebookLongLived, exchangeUnifiedCode } from '@/lib/instagram/graph';
+import type { IgGenericCard, IgTemplateButton, QuickReply } from '@/lib/instagram/graph-limits';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { failure, getAll, GRAPH_BASE, request } from '@/lib/meta-ads/graph';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
@@ -93,8 +94,32 @@ export async function getPersonName(psid: string, pageToken: string): Promise<st
   return cleanText(words.join(' ').slice(0, 500)).trim() || null;
 }
 
-/** One message: a text, or one file that Meta fetches from an https address. */
-export type MessengerContent = { text: string } | { type: 'image' | 'video' | 'audio' | 'file'; url: string };
+/**
+ * One message: a text (v2.3-g: with quick replies, or with 1 to 3 buttons as a button template), a row of cards, or one file that Meta
+ * fetches from an https address. What fits is checked in sender.ts.
+ */
+export type MessengerContent =
+  | { text: string; quickReplies?: QuickReply[]; buttons?: IgTemplateButton[] }
+  | { cards: IgGenericCard[] }
+  | { type: 'image' | 'video' | 'audio' | 'file'; url: string };
+
+const templateButton = (button: IgTemplateButton) => (button.type === 'web_url'
+  ? { type: 'web_url', title: button.title.trim(), url: button.url }
+  : { type: 'postback', title: button.title.trim(), payload: button.payload });
+
+function messageOf(content: MessengerContent): Record<string, unknown> {
+  if ('text' in content) {
+    if (content.buttons) return { attachment: { type: 'template', payload: { template_type: 'button', text: content.text, buttons: content.buttons.map(templateButton) } } };
+    return { text: content.text, ...(content.quickReplies
+      ? { quick_replies: content.quickReplies.map(({ title, payload }) => ({ content_type: 'text', title: title.trim(), payload })) } : {}) };
+  }
+  if ('cards' in content) return { attachment: { type: 'template', payload: { template_type: 'generic', elements: content.cards.map((card) => ({
+    title: card.title.trim(), ...(card.subtitle ? { subtitle: card.subtitle.trim() } : {}), ...(card.imageUrl ? { image_url: card.imageUrl } : {}),
+    ...(card.defaultUrl ? { default_action: { type: 'web_url', url: card.defaultUrl } } : {}),
+    ...(card.buttons?.length ? { buttons: card.buttons.map(templateButton) } : {}),
+  })) } } };
+  return { attachment: { type: content.type, payload: { url: content.url } } };
+}
 
 /**
  * The Send API. `humanAgentTag`: outside the 24 hours (window.ts decides). Meta fetches a file before it answers, so a file has longer.
@@ -111,7 +136,7 @@ export async function sendMessage(pageId: string, pageToken: string, psid: strin
       recipient: { id: psid },
       ...(options.humanAgentTag ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : { messaging_type: 'RESPONSE' }),
       ...(options.replyToMid ? { reply_to: { mid: options.replyToMid } } : {}),
-      message: 'text' in content ? { text: content.text } : { attachment: { type: content.type, payload: { url: content.url } } },
+      message: messageOf(content),
     }),
     signal: AbortSignal.timeout('text' in content ? 15_000 : 60_000),
   });
