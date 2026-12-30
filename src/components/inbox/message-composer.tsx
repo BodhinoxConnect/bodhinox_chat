@@ -1860,9 +1860,10 @@ export function MessageComposer({
               {t("charCounter", { used: textChars, max: textMax })}
             </span>
           )}
-          {plainTools ? null : typeof aiControl === "function"
+          {/* Messenger (v2.3-g): the AI's state and take over only; it has no drafts. */}
+          {isWebchat ? null : typeof aiControl === "function"
             ? aiControl({
-                suggestReply: mayAssist && !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
+                suggestReply: mayAssist && !isMessenger && !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
                 busy: drafting || translate.busy || rewrite.busy,
               })

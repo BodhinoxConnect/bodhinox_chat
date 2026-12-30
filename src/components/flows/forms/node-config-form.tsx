@@ -859,6 +859,7 @@ function SendMediaForm({
   messenger?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const tMessenger = useTranslations("Flows.messenger");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -923,8 +924,8 @@ function SendMediaForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="image">{t("imageLabel")}</SelectItem>
-            {!webchat && <SelectItem value="video">{t("videoLabel")}</SelectItem>}
+            <SelectItem value="image">{messenger ? tMessenger("imageLabel") : t("imageLabel")}</SelectItem>
+            {!webchat && <SelectItem value="video">{messenger ? tMessenger("videoLabel") : t("videoLabel")}</SelectItem>}
             <SelectItem value="document">
               {t("documentLabel")}
             </SelectItem>

@@ -1095,7 +1095,7 @@ function validateNode(
               message: t("rowNeedsTitle", { n: ri + 1 }),
             });
           } else if (
-            row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
+            scope !== "messenger" && row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
           ) {
             issues.push({
               severity: "error",

@@ -6360,6 +6360,8 @@
       "empty": "Ainda não há fluxos. Crie um para dar as boas-vindas ou responder a perguntas comuns no Messenger.",
       "namePlaceholder": "Boas-vindas no Messenger",
       "linkButtonsHelp": "Tocar em um link não faz o fluxo continuar.",
+      "imageLabel": "Imagem (PNG, JPEG, GIF)",
+      "videoLabel": "Vídeo (MP4)",
       "listHint": "As opções aparecem como botões abaixo da mensagem (até {max}). Cada opção leva ao seu próprio próximo passo.",
       "calendarHelp": "O Messenger não tem calendário: \"Outra data\" pede que a pessoa digite a data.",
       "failurePathHint": "Se o Messenger recusar esta mensagem no envio, ou a janela de 24 horas estiver fechada, o fluxo continua pela porta Falhou em vez de parar. Ela não é usada quando não está claro se a mensagem saiu.",
