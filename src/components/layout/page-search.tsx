@@ -118,7 +118,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, posts: postsVisible }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true, posts: postsVisible }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => isOpen(entry.href) && atLeast(roleFor(areaOfPage(entry.href)), 'agent'));

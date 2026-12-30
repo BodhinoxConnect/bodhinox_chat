@@ -45,12 +45,14 @@ export interface NavOptions {
   allView?: boolean;
   tasks?: boolean;
   tickets?: boolean;
+  sales?: boolean;
+  spend?: boolean;
   /** v3.3-d: Instagram posting is on, or posts exist (useInstagramPostsVisible). Only with Instagram enabled. */
   posts?: boolean;
 }
 
 /** No section has more tabs than this. The row shows four; the rest sit under More. */
-export const MAX_TABS = 7;
+export const MAX_TABS = 9;
 
 /** The channels the nav shows. With none known (still loading, or a load failed) the no-row default: WhatsApp. */
 export function navChannels(enabled: readonly Channel[] | null | undefined): Channel[] {
@@ -67,6 +69,8 @@ const under = (pathname: string, href: string) =>
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `allView`
  * (allViewInUse: website chat or Messenger): their chats are listed only in the All view, so
  * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Leads has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
+ * `sales` (backlog 319, its switch is on): Analytics has a Sales tab.
+ * `spend` (backlog 321, its switch is on and the member may see it): Analytics has a Spend tab.
  * `posts` (v3.3-d): Automation has Instagram's Posts under More.
  */
 export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: NavOptions): Section[] {
@@ -166,6 +170,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/commerce/insights', labelKey: 'store' },
         { href: '/analytics/campaigns', labelKey: 'campaignResults', more: true },
         { href: '/analytics/team', labelKey: 'analyticsTeam', more: true },
+        ...(opts?.sales ? [{ href: '/analytics/sales', labelKey: 'sales', more: true }] : []),
+        ...(opts?.spend ? [{ href: '/analytics/spend', labelKey: 'analyticsSpend', more: true }] : []),
         { href: '/reports', labelKey: 'reports', more: true },
       ],
     },

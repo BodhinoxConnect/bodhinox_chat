@@ -14,6 +14,13 @@ describe('status webhook pricing', () => {
       .toEqual({ category: 'marketing_lite', type: 'regular', billable: true });
   });
 
+  it("keeps Meta's detailed reason when it is valid, and has no such field otherwise (backlog 318)", () => {
+    const free = { billable: false, pricing_model: 'PMP', type: 'free_customer_service', category: 'service' };
+    expect(statusPricing({ ...free, subtype: 'FREE_TIER' })).toEqual({ category: 'service', type: 'free_customer_service', billable: false, subtype: 'free_tier' });
+    for (const subtype of [undefined, null, 7, {}, '', 'free tier', "x'; --", 'x'.repeat(41)])
+      expect(Object.keys(statusPricing({ ...free, subtype })!)).toEqual(['category', 'type', 'billable']);
+  });
+
   it('stores nothing without a valid category, and drops odd values', () => {
     expect(statusPricing(undefined)).toBeNull();
     expect(statusPricing({ billable: true, type: 'regular' })).toBeNull();

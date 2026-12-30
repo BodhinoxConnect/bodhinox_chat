@@ -55,6 +55,7 @@ export function SlotSelector({
       loading={slots.loading}
       errorText={slots.failure ? failureText(slots.failure) : null}
       showRemaining
+      fullDays={slots.fullDays}
       onPreviousDates={slots.previous}
       onNextDates={slots.next}
       disabled={disabled}

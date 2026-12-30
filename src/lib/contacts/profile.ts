@@ -254,8 +254,8 @@ export interface ContactOverview {
 
 const TIMELINE_LIMIT = 100;
 
-/** The profile's read-only sections, or null when the contact is not in this workspace. */
-export async function contactOverview(ctx: TenantContext, contactId: string): Promise<ContactOverview | null> {
+/** The profile's read-only sections, or null when the contact is not in this workspace. `seesDeals`: the member has the area Deals; without it the timeline names no deal stage. */
+export async function contactOverview(ctx: TenantContext, contactId: string, seesDeals = true): Promise<ContactOverview | null> {
   if (!UUID_RE.test(contactId)) return null;
   return withTenant(ctx, async (tx) => {
     const contact = await tx.$queryRaw<{ created_at: Date | null; user_id: string | null }[]>`
@@ -276,7 +276,8 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
       WHERE account_id=${ctx.accountId}::uuid AND contact_id=${contactId}::uuid ORDER BY created_at DESC LIMIT 10`;
     const activity = await tx.$queryRaw<{ kind: ActivityKind; actor_id: string | null; detail: Record<string, unknown>; created_at: Date }[]>`
       SELECT kind, actor_id::text, detail, created_at FROM contact_activity
-      WHERE account_id=${ctx.accountId}::uuid AND contact_id=${contactId}::uuid ORDER BY created_at DESC LIMIT ${TIMELINE_LIMIT}`;
+      WHERE account_id=${ctx.accountId}::uuid AND contact_id=${contactId}::uuid
+        ${seesDeals ? Prisma.empty : Prisma.sql`AND kind<>'deal_stage_moved'`} ORDER BY created_at DESC LIMIT ${TIMELINE_LIMIT}`;
     const tags = await tx.$queryRaw<{ tag_id: string; name: string; created_at: Date | null }[]>`
       SELECT ct.tag_id::text, t.name, ct.created_at FROM contact_tags ct JOIN tags t ON t.account_id=ct.account_id AND t.id=ct.tag_id
       WHERE ct.account_id=${ctx.accountId}::uuid AND ct.contact_id=${contactId}::uuid`;

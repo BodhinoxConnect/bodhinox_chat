@@ -89,12 +89,25 @@ describe('mapShopifyOrder', () => {
       source: 'shopify', externalId: '450789469', storeId: SHOP, number: '#1001', storeStatus: 'paid', status: 'paid', paid: true,
       paidAt: new Date('2026-12-01T04:30:05Z'), paymentMethod: 'online', currency: 'INR', subtotalMinor: 100000, totalMinor: 123450,
       discountMinor: 5000, shippingMinor: 10000, taxMinor: 18450, taxInclusive: false,
-      createdAt: new Date('2026-12-01T04:30:00Z'), updatedAt: new Date('2026-12-02T04:30:00Z'),
+      createdAt: new Date('2026-12-01T04:30:00Z'), updatedAt: new Date('2026-12-02T04:30:00Z'), shippedAt: null,
       items: [{ name: 'Neem soap', sku: 'NEEM-1', quantity: 2, unitPriceMinor: 52500, lineTotalMinor: 100000 }],
     });
     // Cash collected days later: paid when the store says so, not when the order was placed.
     expect(saved(shopify({ processed_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' }, 'orders/paid')).paidAt)
       .toEqual(new Date('2026-12-05T00:00:00Z'));
+  });
+
+  it('knows when the whole order went out: the last shipment that was not cancelled', () => {
+    const at = (over: Record<string, unknown>) => saved(shopify(over)).shippedAt;
+    const fulfillments = [{ status: 'success', created_at: '2026-12-03T10:00:00+05:30' }, { status: 'cancelled', created_at: '2026-12-09T10:00:00Z' },
+      { status: 'success', created_at: '2026-12-04T10:00:00+05:30' }];
+    expect(at({ fulfillment_status: 'fulfilled', fulfillments })).toEqual(new Date('2026-12-04T04:30:00Z'));
+    expect(at({ fulfillment_status: 'partial', fulfillments })).toBeNull();
+    expect(at({ fulfillment_status: 'fulfilled' })).toBeNull();
+    expect(at({ fulfillment_status: 'fulfilled', fulfillments: 'x' })).toBeNull();
+    const done = { date_completed_gmt: '2026-12-04T10:00:00' };
+    expect(saved(woo({ ...done, status: 'completed' })).shippedAt).toEqual(new Date('2026-12-04T10:00:00Z'));
+    expect(saved(woo({ ...done, status: 'processing' })).shippedAt).toBeNull();
   });
 
   it('carries no buyer details', () => {
@@ -166,7 +179,7 @@ describe('mapWooOrder', () => {
       source: 'woocommerce', externalId: `${STORE}:5001`, storeId: STORE, number: '5001', storeStatus: 'processing', status: 'paid', paid: true,
       paidAt: new Date('2026-12-01T10:00:00Z'), paymentMethod: 'online', currency: 'INR', subtotalMinor: 27000, totalMinor: 33000,
       discountMinor: 2000, shippingMinor: 5000, taxMinor: 3000, taxInclusive: true,
-      createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T10:05:00Z'), refundedMinor: null,
+      createdAt: new Date('2026-12-01T09:00:00Z'), updatedAt: new Date('2026-12-01T10:05:00Z'), shippedAt: null, refundedMinor: null,
       items: [{ name: 'Tulsi drops', sku: 'TUL', quantity: 3, unitPriceMinor: 9000, lineTotalMinor: 25000 }],
     });
   });

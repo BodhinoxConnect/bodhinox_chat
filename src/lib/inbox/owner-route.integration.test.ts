@@ -142,6 +142,19 @@ describe.skipIf(!fixtureDatabaseUrls())("[TEN-01] new chats go to the contact's 
     expect(await inbound(await chat())).toMatchObject(toOwner());
   });
 
+  it('a campaign the chat answers (backlog 71) goes before the owner; when it finds nobody, the owner is next', async () => {
+    vi.stubEnv('CAMPAIGN_REPLY_ROUTING_ENABLED', 'true');
+    for (const [target, gets] of [[admin.userId, admin.userId], [viewer.userId, agent.userId]]) {
+      const c = await chat(), input = await message(c);
+      const [{ id: broadcastId }] = await q<{ id: string }>(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,whatsapp_config_id,reply_mode,reply_assign_to)
+        VALUES($1,$2,'Offer','promo','sent',$3,'bots_first',$4) RETURNING id::text AS id`, [a.accountId, owner.userId, a.whatsappConfigId, JSON.stringify({ mode: 'member', user_id: target })]);
+      await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at,replied_at,reply_message_id,whatsapp_message_id)
+        VALUES($1,$2,$3,'replied',now()-interval '1 hour',now(),$4,$5)`, [a.accountId, broadcastId, c.contactId, input.messageId, `wamid.${randomUUID()}`]);
+      expect(await applyInboundLifecycle({ ...input, aiTurn: 'deferred' })).toMatchObject({ state: 'requesting', routedTo: null });
+      expect(await applyInboundLifecycle({ ...input, aiTurn: 'ended' })).toMatchObject({ state: 'assigned', routedTo: gets, ruleId: null });
+    }
+  });
+
   it('passes an owner who is a viewer, left the workspace, or belongs to another one', async () => {
     await expectRule(await chat(viewer.userId));
     const left = pair.b.users.admin.userId;

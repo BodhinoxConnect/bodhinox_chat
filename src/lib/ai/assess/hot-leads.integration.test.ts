@@ -241,6 +241,26 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       expect(await alerts(c)).toEqual([agent]);
     });
 
+    it('a campaign that waits for its reply (backlog 71): the message goes to its member before the rules; the score only follows the lead rules and leaves it its turn', async () => {
+      vi.stubEnv('CAMPAIGN_REPLY_ROUTING_ENABLED', 'true');
+      await rule({ lead_temperature: 'hot' }, to(agent));
+      const [{ id: campaign }] = await q<{ id: string }>(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,reply_mode,reply_assign_to)
+        VALUES($1,$2,'Offer','promo','sent','bots_first',$3) RETURNING id::text AS id`, [account(), owner, JSON.stringify(to(admin))]);
+      const replied = async () => {
+        const c = await chat();
+        await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at,replied_at,reply_message_id)
+          VALUES($1,$2,$3,'replied',now()-interval '1 hour',now(),$4)`, [account(), campaign, c.contactId, c.messageId]);
+        return c;
+      };
+      const taken = async (c: Chat) => (await q<{ taken: boolean }>('SELECT reply_handled_at IS NOT NULL AS taken FROM broadcast_recipients WHERE contact_id=$1', [c.contactId]))[0].taken;
+      const scored = await replied(), written = await replied();
+      await score(scored, 78);
+      expect([await assignee(scored), await taken(scored)]).toEqual([agent, false]);
+      await worker((tx) => replaceAssessment(tx, row(written, 78)));
+      await applyInboundLifecycle({ accountId: account(), conversationId: written.conversationId, contactId: written.contactId, messageId: written.messageId, text: 'mugs' });
+      expect([await assignee(written), await taken(written)]).toEqual([admin, true]);
+    });
+
     it('an assigned chat, a chat with a bot and a closed chat are left alone', async () => {
       await rule({ lead_temperature: 'hot' }, to(agent));
       const taken = await chat(), bot = await chat(), answered = await chat(), closed = await chat();

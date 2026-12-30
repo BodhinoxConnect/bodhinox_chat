@@ -28,6 +28,7 @@ import { tagList, type FormErrors, type ProductFormState, type RowErrorKey, type
 import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { DatePicker } from "@/components/ui/date-picker";
+import { isProductTemplateKind } from "@/lib/whatsapp/product-templates";
 
 /** What every section gets: the shared form state, a patch function and read-only context. */
 export interface SectionProps {
@@ -168,15 +169,15 @@ function DisclosureSection({ form, update, ctx }: SectionProps) {
   );
 }
 
-interface TemplateOption { id: string; name: string; language: string | null; category: string | null }
+interface TemplateOption { id: string; name: string; language: string | null; category: string | null; template_kind?: string | null }
 
 function FollowUpSection({ form, update, ctx }: SectionProps) {
   const t = useTranslations("Commerce.catalogue.form");
   const [templates, setTemplates] = useState<TemplateOption[] | null>(null);
   useEffect(() => {
     // The account's approved WhatsApp templates (the data client applies the account and role rules).
-    createClient().from("message_templates").select("id,name,language,category").eq("status", "APPROVED").order("name", { ascending: true })
-      .then(({ data }: { data: TemplateOption[] | null }) => setTemplates((data ?? []).filter((x) => x.category?.toUpperCase() !== "AUTHENTICATION")),
+    createClient().from("message_templates").select("id,name,language,category,template_kind").eq("status", "APPROVED").order("name", { ascending: true })
+      .then(({ data }: { data: TemplateOption[] | null }) => setTemplates((data ?? []).filter((x) => x.category?.toUpperCase() !== "AUTHENTICATION" && !isProductTemplateKind(x.template_kind))),
         () => setTemplates([]));
   }, []);
   const value = form.follow_up_template ? `${form.follow_up_template}\u0000${form.follow_up_template_language}` : "";

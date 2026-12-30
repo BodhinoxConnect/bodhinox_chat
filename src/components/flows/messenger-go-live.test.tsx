@@ -26,7 +26,7 @@ let flows: { id: string; status: string }[];
 let published: { id: string; version: number } | null;
 
 const open = async (channelScope: string) => {
-  h.editor = { flow: { id: 'f1' }, state: { status: 'draft', nodes: [], entry_node_id: null }, dirty: false, canActivate: true, channelScope, setState, publish, revealNextIssue: () => false };
+  h.editor = { flow: { id: 'f1' }, state: { status: 'draft', nodes: [], entry_node_id: null }, dirty: false, canActivate: true, issues: [], channelScope, setState, publish, revealNextIssue: () => false };
   const view = mount(() => VersionBar({}));
   await view.settle();
   const notice = () => all(view.result()).find((el) => el.type === AutomatedNoticeDialog) as ReactElement<Parameters<typeof AutomatedNoticeDialog>[0]> | undefined;

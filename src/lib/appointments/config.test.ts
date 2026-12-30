@@ -21,6 +21,25 @@ describe('parseService', () => {
     });
   });
 
+  it('takes a daily limit only while it is switched on, and keeps the saved one otherwise (backlog 330 a)', () => {
+    const current = { ...parseService(base), daily_limit: 12 };
+    try {
+      for (const flag of [undefined, '', '1', 'TRUE', 'true ']) {
+        if (flag === undefined) delete process.env.BOOKING_DAILY_LIMIT_ENABLED;
+        else process.env.BOOKING_DAILY_LIMIT_ENABLED = flag;
+        expect(parseService({ ...base, daily_limit: 'x' }).daily_limit).toBeNull();
+        expect(parseService({ daily_limit: 3 }, current).daily_limit).toBe(12);
+      }
+      process.env.BOOKING_DAILY_LIMIT_ENABLED = 'true';
+      expect(parseService({ ...base, daily_limit: 500 }).daily_limit).toBe(500);
+      expect(parseService({ name: 'Renamed' }, current).daily_limit).toBe(12);
+      expect(parseService({ daily_limit: null }, current).daily_limit).toBeNull();
+      for (const bad of [0, 501, 2.5, 'x']) expect(field(() => parseService({ ...base, daily_limit: bad }))).toBe('daily_limit');
+    } finally {
+      delete process.env.BOOKING_DAILY_LIMIT_ENABLED;
+    }
+  });
+
   it('requires name, mode and duration on create', () => {
     expect(field(() => parseService({ mode: 'offline', duration_minutes: 30 }))).toBe('name');
     expect(field(() => parseService({ ...base, mode: 'video' }))).toBe('mode');

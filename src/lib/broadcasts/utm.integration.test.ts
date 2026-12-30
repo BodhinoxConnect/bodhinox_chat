@@ -66,14 +66,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign link tags on Postg
     const tagged = 'https://shop.example/sale?ref=1&utm_source=whatsapp&utm_campaign=diwali%20sale%20%26%20more#top';
     expect(await clickDestination(token)).toBe(tagged);
     expect(await clicksOf(first.id)).toBe(0);
-    expect(await recordClick(token, null)).toBe(tagged);
+    expect(await recordClick(token)).toBe(tagged);
     expect(await clicksOf(first.id)).toBe(1);
-    expect(await recordClick(await tokenOf(second.id), null)).toBe('https://shop.example/sale?ref=1&utm_source=other#top');
+    expect(await recordClick(await tokenOf(second.id))).toBe('https://shop.example/sale?ref=1&utm_source=other#top');
     expect(await clickDestination('0'.repeat(32))).toBeNull();
 
     vi.stubEnv('CAMPAIGN_LIST_TOOLS_ENABLED', '');
     expect(await clickDestination(token)).toBe(link);
-    expect(await recordClick(token, null)).toBe(link);
+    expect(await recordClick(token)).toBe(link);
     expect(await clicksOf(first.id)).toBe(2);
   });
 
