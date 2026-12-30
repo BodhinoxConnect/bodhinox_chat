@@ -149,7 +149,7 @@ const RULES: Record<keyof AiRetentionResult, Rule> = {
       ORDER BY created_at LIMIT ${limit}::int)`,
   // A queued one not touched for so long has no job any more and nobody accepted it again; its send record, if any, stays under Needs review.
   crmProposalsExpired: (tx, a, limit) => tx.$executeRaw`UPDATE ai_crm_proposals SET status='expired', new_value=NULL, old_value=NULL, reason=NULL, updated_at=now()
-    WHERE (status='waiting' OR (status='queued' AND updated_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)))
+    WHERE account_id=${a}::uuid AND (status='waiting' OR (status='queued' AND updated_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)))
       AND id IN (SELECT id FROM ai_crm_proposals WHERE account_id=${a}::uuid AND created_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)
         AND (status='waiting' OR (status='queued' AND updated_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)))
       ORDER BY created_at LIMIT ${limit}::int)`,
