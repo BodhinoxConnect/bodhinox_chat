@@ -13,7 +13,7 @@ import { flowSettingsForEngine, placeIn } from "../settings";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
-import { defaultReplyDays, type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig, type FirstInboundTriggerConfig } from "../types";
+import { defaultReplyDays, type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgSharedPostTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig, type FirstInboundTriggerConfig, type TriggerFrequency } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
 import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, entryLimitAllows, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
@@ -34,7 +34,7 @@ const wantsPrechat = (trigger: { trigger_type: string; config: unknown }): boole
   trigger.trigger_type === "first_inbound_message" && (trigger.config as FirstInboundTriggerConfig | null)?.webchat_when === "prechat_submitted";
 
 type EntryMatch = { flow: EffectiveFlow; vars: Record<string, string>; version?: FlowVersionRow; delaySeconds?: number;
-  /** v3.3-b: the matching default reply runs once per person in this many days. */
+  /** v3.3-b: a once-limited trigger matched: its flow runs once per person in this many days (1: once per 24 hours). */
   everyDays?: number };
 
 export async function findEntryFlow(
@@ -164,6 +164,9 @@ export async function findEntryFlow(
   }
   let prechat: Promise<boolean> | undefined;
   const found = (flow: EffectiveFlow, vars: Record<string, string>) => ({ flow, vars, version: versionOf.get(flow.id) });
+  /** A match of a trigger with a frequency; insertRun counts a limited one again, under its lock. */
+  const foundOnce = (flow: EffectiveFlow, frequency: TriggerFrequency | undefined, days = 1): EntryMatch =>
+    ({ ...found(flow, {}), ...(frequency === "once_per_24h" ? { everyDays: days } : {}) });
   // Story replies and mentions, and (Stage 3) the ref link or ad a chat was opened from, are read from the stored message (Instagram only).
   const needsFacts = instagram &&
     typed.some((p) => p.trigger_type === "ig_story_reply" || p.trigger_type === "ig_story_mention" || p.trigger_type === "default_reply"
@@ -214,19 +217,19 @@ export async function findEntryFlow(
         if (storyReplyMatches(igFacts, messageText(message), config as IgStoryReplyTriggerConfig)) yield found(flow, {});
       } else if (trigger.trigger_type === "ig_story_mention") {
         const cfg = config as IgStoryMentionTriggerConfig;
-        if (igFacts.storyMention && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield found(flow, {});
+        if (igFacts.storyMention && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield foundOnce(flow, cfg?.frequency);
       } else if (trigger.trigger_type === "ig_share_to_story") {
         // Stage 4: dark until a live capture shows Meta delivers the event (the flag; a flow stored while it is off never fires).
         const cfg = config as IgShareToStoryTriggerConfig;
         if (instagramConfig()?.shareToStoryEnabled && shareToStoryMatches(igFacts, cfg, instagramAccountId)
-          && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield found(flow, {});
+          && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield foundOnce(flow, cfg?.frequency);
       } else if (trigger.trigger_type === "ig_shared_post") {
         // v2.4-b: any post or reel shared into the DM, behind IG_SHARE_TRIGGER_ENABLED (a flow stored while it is off never fires).
         // The trigger's reply delay holds the first step like a comment trigger's (engine.ts startNewRun).
         const cfg = config as IgSharedPostTriggerConfig;
         if (instagramSharedPostTriggerEnabled() && sharedPostMatches(igFacts, cfg, instagramAccountId)
           && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
-          yield { ...found(flow, {}), delaySeconds: commentReplyDelaySeconds(cfg ?? {}) };
+          yield { ...foundOnce(flow, cfg?.frequency), delaySeconds: commentReplyDelaySeconds(cfg ?? {}) };
         }
       } else if (trigger.trigger_type === "default_reply") {
         // Lowest tier (triggers.ts): reached only when no other flow matched (and no intent).
@@ -237,10 +240,9 @@ export async function findEntryFlow(
         // v3.3-b: switch off, a number of days is once per 24 hours and story replies are answered, exactly as before.
         const v2 = igDefaultReplyV2Enabled();
         const days = v2 ? defaultReplyDays(cfg) : null;
+        const frequency = days ? "once_per_24h" : cfg?.frequency;
         if (defaultReplyApplies(message, igFacts, ourPostback, v2 && cfg?.skip_story_replies === true)
-          && await frequencyAllows(db, accountId, flow.id, contactId, days ? "once_per_24h" : cfg?.frequency, days ?? 1)) {
-          yield { ...found(flow, {}), ...(days ? { everyDays: days } : {}) };
-        }
+          && await frequencyAllows(db, accountId, flow.id, contactId, frequency, days ?? 1)) yield foundOnce(flow, frequency, days ?? 1);
       } else if (trigger.trigger_type === "contact_created") {
         // The message that created the contact (above first_inbound_message, triggers.ts).
         if (isNewContact) yield found(flow, {});
@@ -250,7 +252,7 @@ export async function findEntryFlow(
         if (meant) yield meant;
         const cfg = config as OutsideHoursTriggerConfig;
         if (outsideHoursApplies(message, await workingHours(), ourPostback)
-          && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield found(flow, {});
+          && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) yield foundOnce(flow, cfg?.frequency);
       } else if (trigger.trigger_type === "order_received") {
         const vars = orderReceivedMatch(message);
         if (vars) yield found(flow, vars);

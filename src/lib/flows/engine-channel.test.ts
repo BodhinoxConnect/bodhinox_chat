@@ -96,7 +96,17 @@ vi.mock("@/lib/webhooks/deliver", () => ({ dispatchWebhookEvent: async () => {} 
 vi.mock("@/lib/db/tenant", () => ({ withTenant: async (_c: unknown, work: (tx: unknown) => unknown) => work({
   $executeRaw: h.executeRaw,
   // The 24-hour window check reads the last customer message (Stage 2).
-  $queryRaw: async () => [{ last_customer_at: h.lastCustomerAt, ...h.rawRow }],
+  $queryRaw: async (sql: readonly string[], ...values: unknown[]) => {
+    // insertRun with a limit (once_per_24h) writes the run in its own transaction, then counts the earlier ones.
+    if (sql[0]?.startsWith("INSERT INTO flow_runs")) {
+      const [flow_id, account_id, user_id, contact_id, conversation_id, status, current_node_key, vars] = values;
+      const row = { flow_id, account_id, user_id, contact_id, conversation_id, status, current_node_key, vars: JSON.parse(String(vars)) };
+      h.state.inserted.push({ table: "flow_runs", row });
+      h.state.insertedRun = { id: h.runId, reprompt_count: 0, transition_seq: 0, ...row };
+      return [{ run: h.state.insertedRun }];
+    }
+    return [{ last_customer_at: h.lastCustomerAt, entered: false, ...h.rawRow }];
+  },
 }) }));
 vi.mock("@/lib/db/prisma", () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock("@/lib/automations/meta-send", () => ({ engineSendTemplate: h.waTemplate }));

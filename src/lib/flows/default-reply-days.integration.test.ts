@@ -36,12 +36,12 @@ const q = async (sql: string, params: unknown[] = []) => (await owner.query(sql,
 const inA = <T>(fn: () => Promise<T>) => withJobScope({ accountId: A, role: 'owner' }, fn);
 
 type Channel = 'whatsapp' | 'instagram';
-/** A live default reply that says its own name and ends. */
-async function live(name: string, cfg: Record<string, unknown>, channel: Channel = 'whatsapp', limit?: FlowEntryLimit) {
+/** A live default reply (or another trigger) that says its own name and ends. */
+async function live(name: string, cfg: Record<string, unknown>, channel: Channel = 'whatsapp', limit?: FlowEntryLimit, trigger = 'default_reply') {
   const id = randomUUID();
   await q(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope,fallback_policy)
-    VALUES($1,$2,$3,$4,'draft','default_reply',$5,'start',$6,$7)`, [id, A, user, name, JSON.stringify({ frequency: 'once_per_24h', ...cfg }), channel,
-    JSON.stringify(limit === undefined ? {} : { entry_limit: limit })]);
+    VALUES($1,$2,$3,$4,'draft',$8,$5,'start',$6,$7)`, [id, A, user, name, JSON.stringify({ frequency: 'once_per_24h', ...cfg }), channel,
+    JSON.stringify(limit === undefined ? {} : { entry_limit: limit }), trigger]);
   for (const [key, type, config] of [['start', 'start', { next_node_key: 'say' }], ['say', 'send_message', { text: name, next_node_key: '' }]])
     await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, id, key, type, JSON.stringify(config)]);
   await withTenant({ accountId: A, userId: user, role: 'owner' }, (tx) => publishFlow(tx, { accountId: A, flowId: id, userId: user, caps: ALL_CAPABILITIES }));
@@ -140,6 +140,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Default reply every N days 
       expect(heard()).toEqual(['hi']);
     }
     expect(await runs(id)).toBe(4);
+  });
+
+  it.each([['default_reply', 'whatsapp'], ['ig_story_mention', 'instagram']] as const)('plain once per 24 hours (%s): two messages at once in two chats give one reply, with every switch off', async (trigger, channel) => {
+    vi.stubEnv(SWITCH, '');
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', '');
+    const id = await live('hi', {}, channel, undefined, trigger);
+    const mention = trigger === 'ig_story_mention' ? { story_mention: true } : undefined;
+    for (let i = 0; i < 4; i += 1) {
+      const contact = await newContact();
+      const chats = await Promise.all((channel === 'instagram' ? [shop, studio] : numbers).map((on) => chat(contact, channel, on)));
+      await Promise.all(chats.map((c) => say(c, mention)));
+      expect(heard()).toEqual(['hi']);
+    }
+    expect(await runs(id)).toBe(4);
+  });
+
+  it('every time still answers two messages at once in two chats', async () => {
+    await live('hi', { frequency: 'every_time' });
+    const contact = await newContact();
+    const chats = await Promise.all(numbers.map((number) => chat(contact, 'whatsapp', number)));
+    await Promise.all(chats.map((c) => say(c)));
+    expect(heard()).toEqual(['hi', 'hi']);
   });
 
   it('keeps to the entry limit too, whichever is longer', async () => {
