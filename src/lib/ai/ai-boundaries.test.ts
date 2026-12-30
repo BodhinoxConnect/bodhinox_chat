@@ -47,6 +47,7 @@ const WRITABLE_TABLES = new Set([
   'ai_rewrite_prompts',
   // What a customer's voice note says (v1.5-a): written by the transcription job.
   'message_transcripts',
+  // A customer's message in the team language (v3.4-c): written by its own job.
   'message_translations',
   // What the automation health check found (v1.5-k): written by its own scan, and Explain's words.
   'automation_health_runs',
