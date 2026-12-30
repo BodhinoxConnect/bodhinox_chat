@@ -358,8 +358,8 @@ describe.skipIf(!fixtureDatabaseUrls())('backup email (v2.3-e, real database)', 
       vi.stubEnv('SEND_GUARD_ENABLED', 'true');
       await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,true,1260,540,1)', [a.accountId]);
       const who = await failed(marketing);
-      // Whatever the hour of this run: the hold ends before the backup does.
-      await q("UPDATE message_fallbacks SET expires_at=now() + interval '3 days' WHERE contact_id=$1", [who.id]);
+      // Whatever the hour of this run: the hold ends before the backup does, and noon, which atHour sets, is after the backup was due (the database keeps its own clock).
+      await q("UPDATE message_fallbacks SET expires_at=now() + interval '3 days', due_at=now() - interval '1 day' WHERE contact_id=$1", [who.id]);
       await atHour(23, async () => { await expect(work(who.id, 'email')).rejects.toThrow(JobHeldError); });
       expect(await row(who.id)).toMatchObject({ state: 'waiting' });
       const places = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM send_guard_ledger WHERE account_id=$1', [a.accountId]))[0].n;

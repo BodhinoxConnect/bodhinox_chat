@@ -11,3 +11,13 @@ export const runKindAvailable = (kind: string): boolean =>
 /** v3.0-e: Excel report files and "Download picture" on chart cards. Exactly 'true' turns them on (worker first, then web). */
 export const reportXlsxEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   env.REPORT_XLSX_ENABLED === 'true';
+
+/** Two versions of a flow side by side, a goal and the download (backlog 316, FLOW_REPORTS_ENABLED, web only): Analytics > Campaigns. */
+export function flowReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.FLOW_REPORTS_ENABLED === 'true';
+}
+
+/** Where a template was sent from, what was not delivered, the cost estimate and templates side by side (backlog 327, TEMPLATE_REPORTS_ENABLED, web only): the template window. */
+export function templateReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.TEMPLATE_REPORTS_ENABLED === 'true';
+}

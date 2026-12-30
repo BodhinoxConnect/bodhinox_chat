@@ -32,6 +32,9 @@ describe('settingsPatch (a stale or partly edited form never overwrites untouche
 
   it('sends nothing when nothing changed', () => {
     expect(settingsPatch(stored, { ...stored })).toEqual({});
+    // The stage for completed bookings has its own card; this form gets it with the settings and never sends it.
+    const loaded = { ...stored, completed_deal_stage_id: 's1' };
+    expect(settingsPatch(loaded, { ...loaded, hold_minutes: 20 })).toEqual({ hold_minutes: 20 });
   });
 
   it('keeps a template slot name and language together and leaves other slots out', () => {

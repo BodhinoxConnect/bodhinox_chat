@@ -90,6 +90,7 @@ export const windowOpen = (c: ConversationRow, now: Date) =>
   c.last_customer_at !== null && now.getTime() - new Date(c.last_customer_at).getTime() < OPEN_WINDOW_MS;
 
 export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error) // refused before the provider (v1.1-i): as final, never an unclear send
+  || (error instanceof Error && error.name === 'TemplateSendRefusedError') // likewise: a template this sender may not use
   || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500);
 
 // ---------------------------------------------------------------------------

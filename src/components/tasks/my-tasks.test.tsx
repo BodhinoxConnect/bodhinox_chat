@@ -5,9 +5,9 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ role: 'agent', query: '', tasks: null as unknown }));
+const h = vi.hoisted(() => ({ role: 'agent', access: null as unknown, query: '', tasks: null as unknown }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(h.query), useRouter: () => ({ push: vi.fn() }), usePathname: () => '/tasks' }));
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'me' }, accountRole: h.role }) }));
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'me' }, accountRole: h.role, access: h.access }) }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: 'Asia/Kolkata', formatDate: String }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('react', async (original) => {
@@ -39,7 +39,7 @@ const render = (tasks: unknown[]) => {
 };
 const rows = (html: string) => [...html.matchAll(/<li[^>]*data-testid="task-row"[\s\S]*?<\/li>/g)].map((m) => m[0]);
 
-beforeEach(() => { h.role = 'agent'; h.query = ''; });
+beforeEach(() => { h.role = 'agent'; h.access = null; h.query = ''; });
 
 describe('MyTasks', () => {
   it('groups open tasks and links each one to what it is about, text escaped', () => {
@@ -48,6 +48,15 @@ describe('MyTasks', () => {
     expect(html).not.toContain('<b>back');
     expect([...rows(html)[0].matchAll(/href="([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]]))
       .toEqual([['/inbox?c=c1', 'Chat'], ['/pipelines?deal=d1', 'Villa'], ['/contacts?contact=p1', 'Contact']]);
+  });
+
+  it('links to the deal only for a member who can open the pipelines', () => {
+    const hrefs = (deals: string | null) => {
+      h.access = { name: 'Sales', role: 'agent', levels: { deals } };
+      return [...rows(render([task({ deal_id: 'd1', contact_id: 'p1' })]))[0].matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    };
+    expect(hrefs('viewer')).toEqual(['/pipelines?deal=d1', '/contacts?contact=p1']);
+    expect(hrefs(null)).toEqual(['/contacts?contact=p1']);
   });
 
   it('a task of an appointment has no Edit', () => {

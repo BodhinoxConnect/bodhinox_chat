@@ -11,6 +11,10 @@ export type StoreOrderSource = (typeof STORE_ORDER_SOURCES)[number];
 export const isStoreOrderSource = (source: unknown): source is StoreOrderSource =>
   (STORE_ORDER_SOURCES as readonly unknown[]).includes(source);
 
+/** Nothing is charged or changed here: a store's order, or (340) a WhatsApp cart that the customer finished in the store. */
+export const isManagedInStore = (o: { source?: unknown; finished_at?: unknown; paid_at?: unknown }): boolean =>
+  isStoreOrderSource(o.source) || (Boolean(o.finished_at) && !o.paid_at);
+
 /**
  * The store's own order number without its "#", or null for an order that has none. A WooCommerce external_id is
  * `<store id>:<order id>`: the store id is never shown.

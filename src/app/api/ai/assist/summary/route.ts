@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const conversationId = typeof body?.conversationId === 'string' ? body.conversationId : '';
     if (!UUID.test(conversationId)) return invalidRequest();
-    const result = await summarizeConversation({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, conversationId);
+    const result = await summarizeConversation({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role, customRole: ctx.customRole }, conversationId);
     if (!result.ok) return failureResponse(result);
     return NextResponse.json(result, { headers: NO_STORE });
   } catch (error) {

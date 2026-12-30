@@ -5,6 +5,7 @@
  * bypassed through this view.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { getAppointmentMeet, type AppointmentMeetView } from '@/lib/integrations/google-calendar/meet';
 import { getAppointmentCalendar, type AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import type { AppointmentMeetingView } from '@/lib/meetings/types';
 import { APPOINTMENT_COLUMNS, getAppointment } from './booking';
@@ -139,6 +140,8 @@ export interface AppointmentDetail {
   links: AppointmentLinks;
   /** v2.2-g: the event in the practitioner's Google Calendar, or null (always null while that is off). */
   calendar: AppointmentCalendarView | null;
+  /** Backlog 330 c: how far the booking's Google Meet link is; absent while that is off or Meet is not used. */
+  meet?: AppointmentMeetView;
 }
 
 type MeetingDbRow = Omit<AppointmentMeetingView, 'first_join_at' | 'meeting_ended_at'> & { first_join_at: Date | null; meeting_ended_at: Date | null };
@@ -156,7 +159,8 @@ export async function getAppointmentMeeting(tx: TenantTransaction, accountId: st
   };
 }
 
-export async function getAppointmentDetail(tx: TenantTransaction, accountId: string, id: string): Promise<AppointmentDetail> {
+/** `seesDeals`: the member has the area Deals; without it `links.deal` is null, also for a linked booking. */
+export async function getAppointmentDetail(tx: TenantTransaction, accountId: string, id: string, seesDeals = true): Promise<AppointmentDetail> {
   if (!isUuid(id) || !(await getAppointment(tx, accountId, id))) throw new AppointmentError('not_found');
   const [appointment] = await tx.$queryRawUnsafe<ScheduleRow[]>(`SELECT ${PREFIXED}, ${CONTACT_COLUMNS}
     FROM appointments a ${CONTACT_JOIN} WHERE a.account_id=$1::uuid AND a.id=$2::uuid`, accountId, id);
@@ -166,9 +170,10 @@ export async function getAppointmentDetail(tx: TenantTransaction, accountId: str
     FROM appointment_messages WHERE account_id=${accountId}::uuid AND appointment_id=${id}::uuid ORDER BY created_at, id`;
   const tasks = await listTasks(tx, accountId, { appointmentId: id });
   const meeting = await getAppointmentMeeting(tx, accountId, id);
-  const links = await getAppointmentLinks(tx, accountId, appointment);
+  const links = await getAppointmentLinks(tx, accountId, seesDeals ? appointment : { ...appointment, deal_id: null });
   const calendar = await getAppointmentCalendar(tx, accountId, id);
-  return { appointment, events, messages, tasks, meeting, links, calendar };
+  const meet = await getAppointmentMeet(tx, accountId, id);
+  return { appointment, events, messages, tasks, meeting, links, calendar, ...(meet && { meet }) };
 }
 
 /** The deal, campaign and ad a booking is linked to (names and ids only; no ad body or click id). */

@@ -1,7 +1,8 @@
 // GET /api/analytics/team?preset=&from=&to=&channel=&number=[&member=<userId>]
 // The Team tab (viewer and above). Without `member`: every member of the
 // workspace with their figures for the range and the previous period, live
-// presence, and the whole team's median first reply for both. With `member`: that member's figures over time and by channel
+// presence, and the whole team's median first reply for both. With `member`: that member's figures over time and by channel,
+// and per WhatsApp number while TEAM_REPORTS_ENABLED is on (numbers the reader may not use are one line without a name)
 // (404 when they are not a member of this workspace). Names, roles, presence
 // and counts only; no email or customer data.
 

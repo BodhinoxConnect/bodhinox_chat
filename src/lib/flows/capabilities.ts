@@ -8,6 +8,9 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { shiprocketDisabled } from '@/lib/fulfilment/shiprocket-client';
 import { zoomEnabled } from '@/lib/meetings/config';
 import { googleSheetsEnabled } from '@/lib/integrations/google-sheets/config';
+import { checkoutOpenTx } from '@/lib/commerce/coupons';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { shopifyStarterFlowsEnabled } from './shopify-starters-flag';
 import type { WorkspaceCapabilities } from './node-registry';
 import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
@@ -50,6 +53,9 @@ export async function readWorkspaceCapabilities(tx: TenantTransaction, accountId
     shipping: !shiprocketDisabled(env) && row?.shipping === true,
     // Stage 5: the flag and an active Google connection (5G connects it).
     sheets: googleSheetsEnabled(env) && row?.sheets === true,
+    ...(oneTimeCodesEnabled(env) ? { couponCheckout: await checkoutOpenTx(tx, accountId) } : {}),
+    ...(shopifyStarterFlowsEnabled(env) ? { shopifyMessages: (await tx.$queryRaw<{ event: string }[]>`SELECT event FROM commerce_event_rules
+      WHERE account_id=${accountId}::uuid AND source='shopify' AND enabled`).map((r) => r.event) } : {}),
   };
 }
 

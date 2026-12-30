@@ -29,6 +29,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
 import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
+import { useAreaAccess } from "@/hooks/use-area";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
@@ -61,6 +62,7 @@ interface Member {
 export function SchedulesPanel() {
   const t = useTranslations("Analytics.reports.schedules");
   const { data: channels } = useWorkspaceChannels();
+  const { limited, roleFor } = useAreaAccess();
   const tr = useTranslations("Analytics.reports");
   const tZone = useTranslations("TimeZonePicker");
   const { zoneShort } = useWorkspaceTime();
@@ -178,7 +180,7 @@ export function SchedulesPanel() {
                 <SelectValue>{(v: string) => tr(`kinds.${v as ReportKind}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {requestableKinds(callingPublicEnabled(), channels?.tickets === true).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
+                {requestableKinds(callingPublicEnabled(), channels?.tickets === true, !limited || roleFor("chats") === "admin").map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
