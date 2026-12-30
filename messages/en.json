@@ -8169,7 +8169,8 @@
         "tags": "Have a contact tag",
         "channel": "Come from a channel",
         "number": "Come to a number",
-        "hours": "Arrive at a time"
+        "hours": "Arrive at a time",
+        "lead": "Have a lead temperature"
       },
       "whoTitle": "Who gets them?",
       "modeHint": {
@@ -8186,6 +8187,16 @@
       "sumNumber": "to {number}",
       "sumWithin": "in working hours",
       "sumOutside": "outside working hours",
+      "sumLead": {
+        "hot": "hot lead",
+        "warm": "warm lead",
+        "cold": "cold lead"
+      },
+      "leadNeeds": "Needs lead scoring (AI behaviour).",
+      "leadHelp": "The score comes up to ten minutes after the message. An unassigned chat that becomes hot goes once more through these rules. An assigned chat never moves.",
+      "leadScoringOff": "No chat gets a new lead score right now, because lead scoring is off or cannot run.",
+      "leadScoringOpen": "Open lead scoring",
+      "leadUnavailable": "Conditions on the lead temperature are turned off right now. This rule matches no chat until they are back. You can still change the rest of the rule or turn it off.",
       "unnamedNumber": "Number {phoneNumberId}"
     },
     "teams": {
@@ -25369,7 +25380,9 @@
       "budget_mentioned": "Budget",
       "decision_maker": "Decision maker",
       "complaint": "Complaint"
-    }
+    },
+    "rules": "Your rules",
+    "rulesLimited": "Counted as {points}, the most that rules can change together."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "Visible to",
@@ -30346,6 +30359,48 @@
       "loadFailed": "Could not load your custom fields.",
       "save": "Save",
       "saved": "Details to look for saved"
+    },
+    "leadRules": {
+      "title": "Scoring rules",
+      "help": "Up to {max} sentences. The AI says which are true for the chat. Their points are added to the score, at most {effect} up or down together.",
+      "hotFrom": "Hot starts at {score}.",
+      "off": {
+        "feature_off": "Lead scoring is off, so these rules have no effect.",
+        "quota": "The AI limit is used up, so chats get no new score right now.",
+        "no_permission": "Your role cannot use lead scoring."
+      },
+      "readOnly": "Your role can no longer change these rules.",
+      "ruleLabel": "Rule {n}",
+      "placeholder": "e.g. mentions a budget",
+      "pointsLabel": "Points for rule {n}",
+      "enabledLabel": "Use rule {n}",
+      "remove": "Remove rule {n}",
+      "add": "Add rule",
+      "full": "You have {max} rules, the most possible. Remove one to add another.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "mentions a budget",
+        "date": "names a date",
+        "quantity": "asks for a quantity",
+        "onlyPrice": "asks only for the price"
+      },
+      "tooShort": "Write at least {min} characters.",
+      "tooLong": "{n} characters. Use at most {max}.",
+      "loadFailed": "Could not load your scoring rules.",
+      "saved": "Scoring rules saved",
+      "saveFailed": "Could not save the scoring rules. Try again.",
+      "refused": "The scoring rules were not accepted. Check each sentence.",
+      "gone": "Scoring rules are turned off right now. Nothing was saved.",
+      "rateLimited": "Too many requests. Try again in a minute.",
+      "builtInTitle": "Built-in points",
+      "builtIn": {
+        "start": "Every chat starts with",
+        "openDeal": "Has an open deal",
+        "wroteDay": "Wrote within a day",
+        "wroteWeek": "Wrote within 7 days",
+        "messages15": "Sent 15 messages or more",
+        "messages5": "Sent 5 to 14 messages"
+      }
     }
   },
   "SettingsRedesign": {
