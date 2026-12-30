@@ -343,7 +343,7 @@ export async function openAiCart(accountId: string, cart: AiCart, db?: PrismaCli
     await store.assertStoreOpenTx(tx, accountId, 'shop')
     const issued = await store.issueSessionTx(tx, accountId, {
       sessionId: cart.sessionId, contactId: cart.contactId, conversationId: cart.conversationId,
-      whatsappConfigId: cart.whatsappConfigId, purpose: 'shop', orderId: null,
+      whatsappConfigId: cart.whatsappConfigId, purpose: 'shop', source: 'ai', orderId: null,
       ttlHours: store.STOREFRONT_TTL.defaultHours, createdBy: null, keepOtherLinks: true,
     })
     if (issued.url !== cart.url) throw new StoreError('conflict')

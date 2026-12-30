@@ -66,7 +66,7 @@ const template = (name: string, category: string, status = 'APPROVED') => db.que
 async function shopSession(contactId: string) {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
   await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 2, address: ADDRESS }));
@@ -154,7 +154,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 9 repeat purchase and
     }));
     const sessionId = randomUUID();
     await worker((tx) => issueSessionTx(tx, account, {
-      sessionId, contactId: contacts.cart, conversationId: conversations[contacts.cart], whatsappConfigId: null, purpose: 'order', orderId,
+      sessionId, contactId: contacts.cart, conversationId: conversations[contacts.cart], whatsappConfigId: null, purpose: 'order', source: 'order', orderId,
       ttlHours: 24, createdBy: null,
     }));
     await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 1, address: ADDRESS }));

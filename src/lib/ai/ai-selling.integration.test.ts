@@ -186,7 +186,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     const list = (await items()).items;
     const earlier = randomUUID();
     await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
-      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }), getWorkerPrisma());
     const planned = await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.not-sent');
     // Planned but never sent (reply cap, a person took the chat): nothing exists.
@@ -211,7 +211,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     const list = (await items()).items;
     const earlier = randomUUID();
     await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
-      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: earlier, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }), getWorkerPrisma());
     const cart = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.crash'));
     await openAiCart(account, cart, getWorkerPrisma());
@@ -232,7 +232,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI selling on PostgreSQL', 
     // A refused reply: its job leaves every link as it was.
     const kept = randomUUID();
     await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
-      sessionId: kept, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: kept, contactId: buyer, conversationId: conv, whatsappConfigId: number, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }), getWorkerPrisma());
     const refused = cartOf(await plan({ type: 'cart_link', items: [{ id: 'S1', qty: 1 }] }, list, 'wamid.refused'));
     await openAiCart(account, refused, getWorkerPrisma());
