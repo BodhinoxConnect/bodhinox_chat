@@ -18,7 +18,8 @@
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      empties the stored results of its sends and AI steps (outbound_intents) and keeps each row, its key and its state, so nothing is sent twice;
-//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
+//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade; so do its shop
+//      links with their cart, address, source and first load: storefront_sessions);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. deletes the prepared exports of the contact's chats and expires the workspace's message log exports (best effort).
