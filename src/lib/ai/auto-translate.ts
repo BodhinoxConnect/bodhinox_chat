@@ -32,6 +32,7 @@ import { redactForProvider } from './safety/redact';
 import { findUrls } from './safety/untrusted';
 import { aiConfigured, readAiSettings, TRANSLATION_LANGUAGE_NAMES, type AiWorkspaceSettings, type TranslationLanguage } from './settings';
 import { runAiTask } from './task';
+import { STALE_PENDING_MINUTES } from './transcribe/job-contract';
 
 export const AI_TRANSLATE_MESSAGE_JOB = 'ai.translate_message';
 export const AUTO_TRANSLATE_MAX_ATTEMPTS = 3;
@@ -205,7 +206,10 @@ export interface ChatTranslations {
   translations: TranslationView[];
 }
 
-/** What a member sees in one chat (the newest 500, numbers masked for a masked member); null for a chat that is not theirs to see. In the member's own transaction. */
+/**
+ * What a member sees in one chat (the newest 500, numbers masked for a masked member); null for a chat that is not theirs to see. In the
+ * member's own transaction. A row that waits very long is left out: its job is far behind or its worker died, and it must not say "Translating" for ever.
+ */
 export async function readChatTranslations(tx: TenantTransaction, member: AssistMember, conversationId: string): Promise<ChatTranslations | null> {
   const [chat] = await tx.$queryRaw<{ auto_translate: boolean | null }[]>`SELECT c.auto_translate FROM conversations c
     WHERE c.account_id=${member.accountId}::uuid AND c.id=${conversationId}::uuid AND ${conversationVisible('c')}`;
@@ -214,7 +218,8 @@ export async function readChatTranslations(tx: TenantTransaction, member: Assist
   const rows = await tx.$queryRaw<TranslationView[]>`
     SELECT t.message_id::text AS message_id, t.status, t.language, t.text
     FROM messages m JOIN message_translations t ON t.account_id=m.account_id AND t.message_id=m.id
-    WHERE m.account_id=${member.accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND t.status IN ('pending', 'ready')${messageNotHidden('m')}
+    WHERE m.account_id=${member.accountId}::uuid AND m.conversation_id=${conversationId}::uuid 
+      AND (t.status='ready' OR (t.status='pending' AND t.created_at > now() - make_interval(mins => ${STALE_PENDING_MINUTES}::int)))${messageNotHidden('m')}
     ORDER BY m.created_at DESC, m.id DESC LIMIT 500`;
   const masked = rows.length > 0 && await loadPhoneMask(tx, member);
   return {

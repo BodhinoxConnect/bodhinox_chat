@@ -123,6 +123,9 @@ describe.skipIf(!databases)('automatic translation (real database)', { timeout: 
       const waiting = await get(a.users.viewer);
       expect(waiting.body.translations).toContainEqual({ message_id: id, status: 'pending', language: 'en', text: null });
       expect(waiting.body).toMatchObject({ auto_translate: null, active: true, language: 'en', can_change: false });
+      // A row whose worker died is not shown as waiting for ever.
+      await q("UPDATE message_translations SET created_at=now() - interval '31 minutes' WHERE message_id=$1", [id]);
+      expect((await get(a.users.viewer)).body.translations.map((t: { message_id: string }) => t.message_id)).not.toContain(id);
       chat.mockResolvedValue(answer({ translation: 'Call +91 98765 43210' }));
       await handleJob(job);
       // The number was masked before the call, too.
@@ -304,7 +307,7 @@ describe.skipIf(!databases)('automatic translation (real database)', { timeout: 
 
     it('runs just below 80%, and the call that reaches it sends no notice', async () => {
       await used('ai_credit_quarters', 319);
-      await used('ai_tokens', 799_999);
+      await used('ai_tokens', 700_000);
       const id = await say();
       await handleJob(await queue(id));
       expect(await rowOf(id)).toMatchObject({ status: 'ready' });
@@ -313,6 +316,15 @@ describe.skipIf(!databases)('automatic translation (real database)', { timeout: 
       await handleJob(await queue(next));
       expect(await rowOf(next)).toMatchObject({ status: 'failed', error_code: 'limit' });
       expect(chat).toHaveBeenCalledOnce();
+    });
+
+    it('is refused when the call itself could need some of the last 20%, so a reply asked for meanwhile finds its room', async () => {
+      await used('ai_tokens', 799_999);
+      const id = await say();
+      await handleJob(await queue(id));
+      expect(chat).not.toHaveBeenCalled();
+      expect(await rowOf(id)).toMatchObject({ status: 'failed', error_code: 'limit' });
+      expect(await notices()).toEqual([]);
     });
 
     it('stops at the workspace token cap and at the daily number, which counts only what was asked today', async () => {
@@ -365,6 +377,12 @@ describe.skipIf(!databases)('automatic translation (real database)', { timeout: 
       } finally {
         await q('UPDATE workspace_inbox_settings SET keep_customer_deleted_messages=false WHERE account_id=$1', [a.accountId]);
       }
+    });
+
+    it('goes with a message removed from the chat during the call', async () => {
+      const id = await say();
+      await whileTranslating(id, () => q('DELETE FROM messages WHERE id=$1', [id]));
+      expect(await rowOf(id)).toBeUndefined();
     });
 
     it('goes when the customer edits the message, also during the call', async () => {
