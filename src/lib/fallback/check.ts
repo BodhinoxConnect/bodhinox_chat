@@ -4,6 +4,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
 import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
+import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { mayFallBack } from './codes';
@@ -32,7 +33,12 @@ async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, ma
     const [run] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM flow_runs WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
     return !run ? 'source_gone' : run.status === 'cancelled' || run.status === 'paused_by_agent' ? 'source_stopped' : null;
   }
-  if (row.source_kind === 'campaign') return null;
+  if (row.source_kind === 'campaign') {
+    // Backlog 347: a campaign to people who had not paid leaves out who has since, and so does its backup.
+    const [campaign] = await tx.$queryRaw<{ filter: unknown }[]>`SELECT audience_filter AS filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
+    const sources = storedUnpaidSources(campaign?.filter);
+    return sources && (await alreadyPaid(tx, accountId, { recipientId: part[2], sources, intentKeys: [] })) ? 'ordered' : null;
+  }
   // A marketing message is not written to a chat that an agent took over, or that is in Spam (botRepliesPaused); notices of an order still go.
   if (marketing) {
     const paused = await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${row.contact_id}::uuid AND channel='whatsapp'

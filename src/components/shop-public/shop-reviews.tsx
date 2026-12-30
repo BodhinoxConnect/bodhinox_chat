@@ -17,7 +17,7 @@ export const reviewsOf = (values: FieldValues, ctx: SectionContext): ShopReviews
 
 /** A review on its card, or alone and large. */
 function Review({ review, values, ctx, large = false }: { review: PublicReview & { product?: ShopReview['product'] }; values: FieldValues; ctx: SectionContext; large?: boolean }) {
-  const { t } = ctx, { rating, body, reviewer, date, product, reply } = review;
+  const { t } = ctx, { rating, body, reviewer, date, product, reply, imported } = review;
   return (
     <figure className={large ? 'mx-auto flex max-w-3xl flex-col items-center gap-3 text-center'
       : 'flex flex-col gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 text-[var(--shop-text)] ring-1 ring-black/5'}>
@@ -30,7 +30,7 @@ function Review({ review, values, ctx, large = false }: { review: PublicReview &
         </div>
       )}
       <figcaption className="mt-auto flex max-w-full flex-col text-sm">
-        <span>{reviewer ?? t('reviews.customer')}{date && <span className="opacity-70"> · {new Intl.DateTimeFormat(ctx.locale, { dateStyle: 'medium', timeZone: ctx.timeZone ?? 'UTC' }).format(new Date(date))}</span>}</span>
+        <span>{reviewer ?? t('reviews.customer')}{imported && <span className="opacity-70"> · {t('reviews.imported')}</span>}{date && <span className="opacity-70"> · {new Intl.DateTimeFormat(ctx.locale, { dateStyle: 'medium', timeZone: ctx.timeZone ?? 'UTC' }).format(new Date(date))}</span>}</span>
         {product && str(values, 'reviewProduct') !== 'no' && (
           <Link href={productPath(ctx.handle, { id: product.address, slug: product.address })} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 [overflow-wrap:anywhere]">{product.name}</Link>
         )}
@@ -53,10 +53,11 @@ function ReviewList({ values, ctx, label }: { values: FieldValues; ctx: SectionC
 
 /** "4.6 out of 5 · 128 reviews", of every review in the scope and not only those that are shown. */
 function Average({ values, ctx }: { values: FieldValues; ctx: SectionContext }) {
-  const summary = reviewsOf(values, ctx)?.summary;
+  const reviews = reviewsOf(values, ctx), summary = reviews?.summary;
   if (!summary || str(values, 'reviewAverage') === 'no') return null;
   const average = ctx.t('reviews.average', { average: summary.average });
-  return <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} look={ctx.theme.layout.look?.stars === 'outline' ? 'outline' : undefined} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
+  const line = <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} look={ctx.theme.layout.look?.stars === 'outline' ? 'outline' : undefined} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
+  return reviews?.someImported ? <div>{line}<p className="text-xs opacity-70">{ctx.t('reviews.someImported')}</p></div> : line;
 }
 
 export function ShopReviewsSection({ s, ctx }: SectionProps) {

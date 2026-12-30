@@ -91,10 +91,11 @@ async function decide(tx: TenantTransaction, accountId: string, chat: Chat): Pro
   if (age >= WINDOW_MS) return 'window_closed';
   if (age > (reply.minutes + WAIT_REPLY_LATE_MINUTES) * MINUTE) return 'too_late';
 
-  // A failed message is no answer; imported history is none now. A person is anybody in the team, also on the phone.
+  // A failed message is no answer, nor is a campaign message that kept the chat down (backlog 71); imported history is none now. A person is anybody in the team, also on the phone.
   const [facts] = await tx.$queryRaw<{ answered: boolean; person_this_round: boolean; last_wait: Date | null; person_since: boolean; flow: boolean; bot_turn: boolean }[]>`
     WITH spoken AS (SELECT s.sender_type,s.created_at FROM messages s WHERE s.account_id=${accountId}::uuid AND s.conversation_id=${chat.conversation_id}::uuid
-        AND s.sender_type IN ('agent','bot') AND s.status IS DISTINCT FROM 'failed' AND s.content_type<>'system' AND s.coexistence_origin IS DISTINCT FROM 'history'),
+        AND s.sender_type IN ('agent','bot') AND s.status IS DISTINCT FROM 'failed' AND s.content_type<>'system' AND s.coexistence_origin IS DISTINCT FROM 'history'
+        AND s.interactive_payload->>'quiet' IS DISTINCT FROM 'true'),
       earlier AS (SELECT max(w.sent_at) AS at FROM away_message_sends w WHERE w.account_id=${accountId}::uuid AND w.conversation_id=${chat.conversation_id}::uuid
         AND w.window_key LIKE ${`${WAIT_CLAIM}%`} AND w.window_key<>${WAIT_CLAIM + chat.id})
     SELECT EXISTS(SELECT 1 FROM spoken WHERE created_at>=${chat.received_at}::timestamptz) AS answered,

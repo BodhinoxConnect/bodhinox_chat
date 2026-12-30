@@ -20,6 +20,8 @@ import { filterByTab } from '@/components/broadcasts/campaign-organise-ui';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { MonthlyCostLimit } from '@/components/broadcasts/monthly-cost-limit';
+import { DailyLimits } from '@/components/broadcasts/daily-limits';
+import { waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import type { CampaignSales } from '@/lib/broadcasts/attribution';
@@ -107,14 +109,18 @@ export default function BroadcastsPage() {
   const tc = useTranslations('Campaigns');
   // The page is named after its own tab (Broadcasts), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
-  const { timeZone } = useWorkspaceTime();
+  const tl = useTranslations('Campaigns.dailyLimit');
+  const tst = useTranslations('Campaigns.sendTime');
+  const { timeZone, formatDate } = useWorkspaceTime();
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const tn = useTranslations('whatsappNumbers');
   // "Send from" only matters when the workspace has more than one number.
   const { numbers } = useWhatsAppNumbers();
   const showSendFrom = numbers.length > 1;
+  const tnum = useTranslations('Campaigns.numbers');
   const sendFromOf = (b: Broadcast): string => {
+    if (b.number_mode) return tnum('several');
     const id = (b as Broadcast & { whatsapp_config_id?: string | null }).whatsapp_config_id;
     const n = id ? numbers.find((x) => x.id === id) : undefined;
     return n ? numberLabel(n, tn) : '—';
@@ -347,6 +353,7 @@ export default function BroadcastsPage() {
         </section>
       )}
       <MonthlyCostLimit isAdmin={isAdmin} />
+      <DailyLimits isAdmin={isAdmin} />
       <NumberHealthBar />
       </div>
 
@@ -476,6 +483,9 @@ export default function BroadcastsPage() {
                       {showSendFrom && channel === 'whatsapp' ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                     </span>
                   </span>
+                  {broadcast.waiting_until && waitsForNextDay(broadcast) && (
+                    <span className="mt-0.5 text-[13px] text-foreground">{waitText(broadcast, broadcast.waiting_until, tl, tst, timeZone, formatDate)}</span>
+                  )}
                   <CampaignLabelChips labels={labels.by_campaign[broadcast.id]} className="mt-1" />
                   {(broadcast.status === 'sending' || broadcast.status === 'paused') && (
                     <span className="mt-1.5 flex items-center gap-2">

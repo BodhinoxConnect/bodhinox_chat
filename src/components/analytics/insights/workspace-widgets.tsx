@@ -22,6 +22,7 @@ import { SectionHead } from '@/components/ai/kit/page-kit';
 import { Block } from '@/components/analytics/kit/block';
 import type { RangeValue } from '@/components/analytics/range-picker';
 import { InlineError } from '@/components/ui/inline-error';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { fetchDashboardCharts, loadActivity, loadMetrics, loadPipelineDonut } from '@/lib/dashboard/queries';
@@ -104,18 +105,23 @@ export function MoreMetrics({ extra }: { extra?: ReactNode } = {}) {
   );
 }
 
-function TodayTiles() {
+/** Four tiles, or three without the area Deals: then the last one fills the second row while there are two columns. */
+export function TodayTiles() {
   const t = useTranslations('Dashboard.page');
   const { defaultCurrency, accountId } = useAuth();
+  const seesDeals = useAreaAccess().isOpen('/pipelines');
   const { data, failed, retry } = useWidget(accountId && `today:${accountId}`, () => loadMetrics(createClient(), fetchDashboardCharts(7)));
+  // The answer decides; until it is here, the member's access does.
+  const four = data ? data.openDealsValue !== null : seesDeals;
   if (failed) return <div data-support-area="analytics.today"><WidgetError onRetry={retry} /></div>;
   const change = (now: { current: number; previous: number }) => {
     const delta = now.current - now.previous;
     return { sign: delta, label: deltaLabel(delta, t('vsYesterday'), t('noChange', { suffix: t('vsYesterday') })) };
   };
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy={!data || undefined} data-support-area="analytics.today">
-      {!data ? Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />) : (
+    <div className={four ? 'grid grid-cols-2 gap-3 lg:grid-cols-4' : 'grid grid-cols-2 gap-3 max-lg:[&>:last-child]:col-span-2 lg:grid-cols-3'}
+      aria-busy={!data || undefined} data-support-area="analytics.today">
+      {!data ? Array.from({ length: four ? 4 : 3 }).map((_, i) => <SkeletonCard key={i} />) : (
         <>
           <MetricCard
             title={t('activeConversations')}
@@ -127,7 +133,9 @@ function TodayTiles() {
             }}
           />
           <MetricCard title={t('newContactsToday')} value={data.newContactsToday.current.toLocaleString()} icon={UserPlus} delta={change(data.newContactsToday)} />
-          <MetricCard title={t('openDealsValue')} value={formatCurrency(data.openDealsValue, defaultCurrency)} icon={DollarSign} subtitle={t('openDeals', { count: data.openDealsCount })} />
+          {data.openDealsValue !== null && (
+            <MetricCard title={t('openDealsValue')} value={formatCurrency(data.openDealsValue, defaultCurrency)} icon={DollarSign} subtitle={t('openDeals', { count: data.openDealsCount ?? 0 })} />
+          )}
           <MetricCard title={t('messagesSentToday')} value={data.messagesSentToday.current.toLocaleString()} icon={Send} delta={change(data.messagesSentToday)} />
         </>
       )}
@@ -135,18 +143,19 @@ function TodayTiles() {
   );
 }
 
-/** The open pipeline beside the workspace's most recent activity. */
+/** The open pipeline (only with the area Deals) beside the workspace's most recent activity. */
 export function PipelineAndActivity() {
   const { defaultCurrency, accountId } = useAuth();
-  const pipeline = useWidget(accountId && `pipeline:${accountId}`, () => loadPipelineDonut(createClient(), fetchDashboardCharts(7)));
+  const seesDeals = useAreaAccess().isOpen('/pipelines');
+  const pipeline = useWidget(accountId && seesDeals ? `pipeline:${accountId}` : null, () => loadPipelineDonut(createClient(), fetchDashboardCharts(7)));
   // Up to 50, the feed's largest page size, so changing the size needs no request.
   const activity = useWidget(accountId && `activity:${accountId}`, () => loadActivity(createClient(), 50));
   return (
     <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-      <div className="min-w-0 lg:col-span-5" data-support-area="analytics.pipeline">
+      {seesDeals && <div className="min-w-0 lg:col-span-5" data-support-area="analytics.pipeline">
         {pipeline.failed ? <WidgetError onRetry={pipeline.retry} /> : <PipelineDonut data={pipeline.data ?? null} loading={!pipeline.data} currency={defaultCurrency} />}
-      </div>
-      <div className="min-w-0 lg:col-span-7" data-support-area="analytics.activity">
+      </div>}
+      <div className={seesDeals ? 'min-w-0 lg:col-span-7' : 'min-w-0 lg:col-span-12'} data-support-area="analytics.activity">
         {activity.failed ? <WidgetError onRetry={activity.retry} /> : <ActivityFeed items={activity.data ?? null} loading={!activity.data} />}
       </div>
     </div>

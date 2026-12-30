@@ -1,6 +1,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { queueExternalReorderTx } from '@/lib/commerce/external-reorder';
+import { dropStoreReviewRequestTx, queueStoreReviewRequestTx } from '@/lib/commerce/reviews';
 import type { OrderStatus } from '@/lib/commerce/order-format';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { storeDate as date } from './store-date';
@@ -34,9 +35,10 @@ export const EXTERNAL_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
 export type ExternalOrderSource = (typeof EXTERNAL_ORDER_SOURCES)[number];
 
 /**
- * True for an order that belongs to a connected store: Bodhinox never messages its buyer about it, with two exceptions:
- * the cash on delivery question of a WooCommerce store that asks it (v1.4-d, woocommerce/cod.ts) and the reorder reminder
- * a workspace turned on (v1.4-j, external_reorder_after_days; see order-followup.ts).
+ * True for an order that belongs to a connected store: Bodhinox never messages its buyer about it, with three exceptions:
+ * the cash on delivery question of a WooCommerce store that asks it (v1.4-d, woocommerce/cod.ts), the reorder reminder
+ * a workspace turned on (v1.4-j, external_reorder_after_days; see order-followup.ts) and the review request a workspace
+ * turned on (backlog 335, review_store_orders_since; see commerce/review-jobs.ts).
  */
 export function isExternalOrderSource(source: unknown): source is ExternalOrderSource {
   return (EXTERNAL_ORDER_SOURCES as readonly unknown[]).includes(source);
@@ -86,6 +88,8 @@ export interface ExternalOrderInput {
   taxInclusive: boolean | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** When the store shipped (Shopify) or completed (WooCommerce) the whole order; null while it did not, or does not say. */
+  shippedAt: Date | null;
   /** All refunds of the order so far. Null or left out: this delivery says nothing about refunds. */
   refundedMinor?: number | null;
   items: ExternalOrderItem[];
@@ -168,6 +172,10 @@ export function mapShopifyOrder(
             : cod ? 'confirmed' : 'awaiting_payment';
 
   const updatedAt = date(body.updated_at);
+  // The last shipment that went out. A cancelled or failed one did not ship.
+  const shipments = (Array.isArray(body.fulfillments) ? body.fulfillments.slice(0, MAX_ITEMS).map(obj) : [])
+    .filter((f) => !['cancelled', 'error', 'failure'].includes(storeWord(f.status) ?? ''))
+    .flatMap((f) => date(f.created_at)?.getTime() ?? []);
   const lines = Array.isArray(body.line_items) ? body.line_items.slice(0, MAX_ITEMS).map(obj) : [];
   return {
     source: 'shopify', externalId: id, storeId: shop,
@@ -183,6 +191,7 @@ export function mapShopifyOrder(
     taxMinor: storeAmount(body.total_tax, currency) ?? 0,
     taxInclusive: typeof body.taxes_included === 'boolean' ? body.taxes_included : null,
     createdAt: date(body.created_at), updatedAt,
+    shippedAt: status === 'dispatched' && shipments.length ? new Date(Math.max(...shipments)) : null,
     items: lines.flatMap((line): ExternalOrderItem[] => {
       const quantity = quantityOf(line.quantity);
       if (quantity === null || isNegative(line.price)) return [];
@@ -247,6 +256,7 @@ export function mapWooOrder(order: WooOrder, storeId: string): ExternalOrderInpu
     taxMinor: storeAmount(order.totalTax, currency) ?? 0,
     taxInclusive: order.pricesIncludeTax,
     createdAt: date(order.dateCreated, true), updatedAt: date(order.dateModified, true),
+    shippedAt: status === 'fulfilled' ? date(order.dateCompleted, true) : null,
     refundedMinor: wooRefunded(order.refunds, currency),
     items: order.lineItems.slice(0, MAX_ITEMS).flatMap((line): ExternalOrderItem[] => {
       const quantity = quantityOf(line.quantity);
@@ -318,7 +328,8 @@ export async function applyExternalRefundTx(
  * first seen when already shipped never passes through `paid`, and an order
  * first saved as shipped or delivered never changes to that status.
  *
- * When the order first ships or completes, its reorder reminder is queued in this same transaction (v1.4-j, when on).
+ * When the order first ships or completes, its reorder reminder (v1.4-j) and its review request (335) are queued in this
+ * same transaction, each when on.
  */
 export async function upsertExternalOrder(
   tx: TenantTransaction, accountId: string, input: ExternalOrderInput, contactId: string | null,
@@ -384,5 +395,10 @@ export async function upsertExternalOrder(
   if (created && row.status === 'fulfilled') await emit('delivered');
   const shipped = (status: OrderStatus | null) => status === 'dispatched' || status === 'fulfilled';
   if (shipped(row.status) && !shipped(before) && row.contact_id) await queueExternalReorderTx(tx, accountId, row.id, input.createdAt);
+  // The review request follows what the store says now: our own status stays "shipped" after a cancelled shipment.
+  if (fresh && shipped(row.status) && input.status) {
+    if (!shipped(input.status)) await dropStoreReviewRequestTx(tx, accountId, row.id);
+    else if (row.contact_id) await queueStoreReviewRequestTx(tx, accountId, row.id, input.shippedAt && notFuture(input.shippedAt));
+  }
   return { orderId: row.id, created };
 }

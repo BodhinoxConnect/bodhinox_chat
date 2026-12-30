@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
-import { CAMPAIGN_OUTCOMES, campaignOpKey, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome } from '@/lib/audience/outcomes';
+import { CAMPAIGN_OUTCOMES, campaignOpKey, isPaymentGroup, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome, type PaymentGroup } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { useStoreCurrency } from './use-store-currency';
@@ -232,9 +232,12 @@ export const offersRfm = (rfmOn: boolean, segment: Pick<SegmentSummary, 'filter'
 export const offersAudienceTools = (toolsOn: boolean, segment: Pick<SegmentSummary, 'filter'> | null): boolean =>
   toolsOn || Boolean(segment?.filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'));
 
-/** The results a campaign can tell: an SMS campaign has fewer, and the server refuses the others. */
-export const campaignOutcomes = (campaigns: { id: string; channel?: string }[] | undefined, id: string): readonly CampaignOutcome[] =>
-  campaigns?.find((b) => b.id === id)?.channel === 'sms' ? SMS_CAMPAIGN_OUTCOMES : CAMPAIGN_OUTCOMES;
+/** The results a campaign condition offers. A payment group (backlog 347) is made on the campaign page; a saved one is kept as one more choice. */
+export const campaignOps = (saved: string) => (isPaymentGroup(saved) ? [...CAMPAIGN_OUTCOMES, saved] : CAMPAIGN_OUTCOMES);
+
+/** The results a campaign can tell: an SMS campaign has fewer and no payment groups, and the server refuses the others. */
+export const campaignOutcomes = (campaigns: { id: string; channel?: string }[] | undefined, id: string, saved = ''): readonly (CampaignOutcome | PaymentGroup)[] =>
+  campaigns?.find((b) => b.id === id)?.channel === 'sms' ? SMS_CAMPAIGN_OUTCOMES : campaignOps(saved);
 
 /** The choices of a select, with a saved value the server no longer lists kept as one more choice. */
 export function withSaved(options: { value: string; label: string }[], saved: string, label: string): { value: string; label: string }[] {
@@ -461,7 +464,7 @@ export function SegmentBuilderDialog({
                 {c.field === 'campaign' && (
                   <>
                     <OptionSelect aria-label={t('campaignLabel')} className={OPTION_SELECT} value={c.broadcastId}
-                      onValueChange={(v) => update(index, { ...c, broadcastId: v, op: campaignOutcomes(campaigns, v).includes(c.op) ? c.op : 'received' })}
+                      onValueChange={(v) => update(index, { ...c, broadcastId: v, op: campaignOutcomes(campaigns, v, c.op).includes(c.op) ? c.op : 'received' })}
                       options={[
                         { value: '', label: t('chooseCampaign') },
                         ...(campaigns ?? []).map((b) => ({ value: b.id, label: b.name })),
@@ -470,7 +473,7 @@ export function SegmentBuilderDialog({
                       ]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
-                      options={campaignOutcomes(campaigns, c.broadcastId).map((op) => ({ value: op, label: t(campaignOpKey(campaigns?.find((b) => b.id === c.broadcastId)?.channel, op)) }))} />
+                      options={campaignOutcomes(campaigns, c.broadcastId, c.op).map((op) => ({ value: op, label: t(campaignOpKey(campaigns?.find((b) => b.id === c.broadcastId)?.channel, op)) }))} />
                   </>
                 )}
 

@@ -14,9 +14,11 @@ import { GroupedList, GroupedListField, groupedInput, groupedSelect } from '@/co
 import { Input } from '@/components/ui/input';
 import { OptionSelect } from '@/components/ui/option-select';
 import { authFetch } from '@/lib/auth/client';
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import { createClient } from '@/lib/data/client';
-import { NumberSelect } from '@/components/settings/numbers/number-select';
+import { campaignSendFrom, NumberSelect } from '@/components/settings/numbers/number-select';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 
 export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
   open: boolean;
@@ -28,20 +30,21 @@ export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
   const [templateId, setTemplateId] = useState('');
   const [templates, setTemplates] = useState<{ id: string; name: string; language: string | null; waba_id?: string | null }[]>([]);
   const tn = useTranslations('whatsappNumbers');
+  const te = useTranslations('Campaigns.actions.errors');
   const { numbers: allNumbers } = useWhatsAppNumbers();
   const defaultNumber = allNumbers.find((n) => n.is_default);
   // null = the workspace default number.
-  const [fromNumberId, setFromNumberId] = useState<string | null>(null);
+  const [chosenNumberId, setFromNumberId] = useState<string | null>(null);
   // A template is approved per WhatsApp Business Account: only numbers in its WABA can send it.
   const templateWaba = templates.find((tpl) => tpl.id === templateId)?.waba_id ?? null;
-  const numbers = allNumbers.filter((n) => !templateWaba || !n.waba_id || n.waba_id === templateWaba);
+  const { numbers, from: fromNumberId, noDefault } = campaignSendFrom(allNumbers, allNumbers.filter((n) => !templateWaba || !n.waba_id || n.waba_id === templateWaba), chosenNumberId);
   const [busy, setBusy] = useState(false);
   const ready = !busy && !!name.trim() && !!templateId;
 
   useEffect(() => {
     if (!open) return;
-    createClient().from('message_templates').select('id,name,language,waba_id').eq('status', 'APPROVED').order('name')
-      .then(({ data }) => setTemplates(data ?? []));
+    createClient().from('message_templates').select('id,name,language,waba_id,template_kind').eq('status', 'APPROVED').order('name')
+      .then(({ data }) => setTemplates((data ?? []).filter((tpl: { template_kind?: unknown }) => !isProductTemplateKind(tpl.template_kind))));
   }, [open]);
 
   async function create() {
@@ -54,7 +57,7 @@ export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(payload.error || t('createFailed'));
+        toast.error(payload.code === NUMBER_NOT_ALLOWED ? te(NUMBER_NOT_ALLOWED) : payload.error || t('createFailed'));
         return;
       }
       onOpenChange(false);
@@ -96,7 +99,7 @@ export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
                     numbers={numbers}
                     value={fromNumberId}
                     onChange={setFromNumberId}
-                    emptyLabel={defaultNumber ? tn('picker.defaultNumber', { name: numberLabel(defaultNumber, tn) }) : tn('picker.defaultNumberUnset')}
+                    emptyLabel={noDefault ? null : defaultNumber ? tn('picker.defaultNumber', { name: numberLabel(defaultNumber, tn) }) : tn('picker.defaultNumberUnset')}
                     className={groupedSelect}
                   />
                 </GroupedListField>
