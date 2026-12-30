@@ -181,6 +181,39 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       expect(await alerts(c)).toEqual([]);
       expect(await assignee(c)).toBeNull();
     });
+
+    it('a contact blocked since the message alerts nobody and goes to nobody', async () => {
+      await rule({ lead_temperature: 'hot' }, to(agent));
+      const c = await chat();
+      await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [c.contactId]);
+      await score(c, 90);
+      expect(await alerts(c)).toEqual([]);
+      expect(await assignee(c)).toBeNull();
+    });
+  });
+
+  it('a lower result waits for a hot one of the same chat without holding its row (no deadlock)', async () => {
+    const c = await chat();
+    await score(c, 40);
+    const client = await fixtureOwnerPool().connect();
+    let lower: Promise<unknown> | undefined;
+    try {
+      // The hot result: it holds the chat and comes to the current row next.
+      await client.query('BEGIN');
+      const pid = (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      await client.query('SELECT 1 FROM conversations WHERE id=$1 FOR UPDATE', [c.conversationId]);
+      lower = score(c, 50);
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).toHaveLength(1), { timeout: 20_000, interval: 100 });
+      expect((await client.query('SELECT 1 FROM ai_assessments WHERE conversation_id=$1 AND superseded_at IS NULL FOR UPDATE NOWAIT', [c.conversationId])).rowCount).toBe(1);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+      await lower;
+    }
+    expect((await q<{ s: number }>('SELECT lead_score AS s FROM ai_assessments WHERE conversation_id=$1 AND superseded_at IS NULL', [c.conversationId]))).toEqual([{ s: 50 }]);
   });
 
   describe('routing', () => {
