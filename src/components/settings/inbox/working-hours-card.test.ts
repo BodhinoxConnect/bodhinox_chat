@@ -4,10 +4,14 @@
 // defaults from @/types rather than the server-side settings module.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
-import { closeTimeBody, closeTimeMinutes, closeTimeOf, workingHoursBody } from './working-hours-card';
+import en from '../../../../messages/en.json';
+import { AwayModeRows, closeTimeBody, closeTimeMinutes, closeTimeOf, workingHoursBody } from './working-hours-card';
 
 describe('WorkingHoursCard save body', () => {
   it('leaves the Stage 5 settings out, keeping every working-hours field', () => {
@@ -55,4 +59,12 @@ describe('the closing time (A04, 203)', () => {
     expect(closeTimeBody(stored(90, 2), { count: '', unit: 'minutes' })).toEqual(stored(null, null));
     expect(closeTimeBody(stored(null, 24), { count: '1', unit: 'days' })).toEqual(stored(null, 24));
   });
+});
+
+it('says that the away message goes to Messenger chats too only where it does (v2.3-g)', () => {
+  const T = en.Settings.workingHours;
+  const rows = (messenger?: boolean) => renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: 'en', messages: en } as never,
+    createElement(AwayModeRows, { value: 'customer', disabled: false, messenger, onChange: () => {} })));
+  expect(rows()).toContain(`${T.awayModeHint}</p>`);
+  expect(rows(true)).toContain(`${T.awayModeHint} ${T.awayMessenger}</p>`);
 });
