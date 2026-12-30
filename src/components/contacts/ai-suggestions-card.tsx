@@ -62,12 +62,14 @@ export function AiSuggestionsList({ items, canDecide, busy, compact = false, onD
   return (
     <section aria-labelledby="ai-suggestions-title">
       <Heading id="ai-suggestions-title" className={compact ? 'mb-1.5 text-[13px] font-semibold' : 'mb-2 px-4 text-headline text-foreground'}>{t('title')}</Heading>
-      <ul className={cn(GROUP_SURFACE, 'overflow-hidden')}>
+      {/* The same surface as its neighbours: a group of the contact page, an inset card of the inbox's panel. */}
+      <ul {...(compact ? { 'data-panel-card': '' } : { 'data-slot': 'grouped-list-group' })}
+        className={cn('overflow-hidden', compact ? 'rounded-xl bg-card ring-1 ring-border/80' : GROUP_SURFACE)}>
         {items.map((item) => {
           const field = nameOf(item);
           return (
             <li key={item.id} data-ai-suggestion={item.id} tabIndex={-1}
-              className={cn(ROW_HAIRLINE, 'space-y-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset', compact ? 'px-3 py-2.5' : 'px-4 py-3')}>
+              className={cn(ROW_HAIRLINE, 'space-y-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset', compact ? 'px-3 py-2.5 not-first:before:start-3' : 'px-4 py-3')}>
               <p dir="auto" className="text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">{field}</p>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px] leading-5 [&_dd]:[overflow-wrap:anywhere]">
                 <dt className="text-muted-foreground">{t('now')}</dt>
@@ -76,9 +78,10 @@ export function AiSuggestionsList({ items, canDecide, busy, compact = false, onD
                 <dd dir="auto" className="font-medium">{item.value}</dd>
               </dl>
               <p className="text-xs text-muted-foreground">{t('from', { date: format.dateTime(new Date(item.call_started_at), { dateStyle: 'medium' }) })}</p>
+              {/* Not filled: the page has its one filled button, and there can be many of these. */}
               {canDecide && (
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={busy} aria-label={t('useLabel', { field })} onClick={() => onDecide(item, 'use')}>{t('use')}</Button>
+                  <Button size="sm" variant="outline" className="text-primary hover:text-primary pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={busy} aria-label={t('useLabel', { field })} onClick={() => onDecide(item, 'use')}>{t('use')}</Button>
                   <Button size="sm" variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" aria-disabled={busy} aria-label={t('dismissLabel', { field })} onClick={() => onDecide(item, 'dismiss')}>{t('dismiss')}</Button>
                 </div>
               )}

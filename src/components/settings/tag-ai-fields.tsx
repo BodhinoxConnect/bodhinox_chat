@@ -4,8 +4,8 @@
 import { useTranslations } from 'next-intl';
 
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 export const AI_REMOVE_WHEN_MAX = 160;
 export interface AiRemoveDraft { on: boolean; when: string }
@@ -38,9 +38,10 @@ export function TagAiFields({ value, disabled, missing, onChange }: {
       {value.on && (
         <div className="space-y-1.5">
           <Label htmlFor="tag-ai-when">{t('aiWhen')}</Label>
-          <Input id="tag-ai-when" dir="auto" value={value.when} maxLength={AI_REMOVE_WHEN_MAX} disabled={disabled} required
+          {/* Grows with the text, so all of it can be read; still one line for the server. */}
+          <Textarea id="tag-ai-when" rows={2} dir="auto" value={value.when} maxLength={AI_REMOVE_WHEN_MAX} disabled={disabled} required
             placeholder={t('aiWhenPlaceholder')} aria-invalid={missing || undefined} aria-describedby={missing ? 'tag-ai-when-error' : undefined}
-            onChange={(e) => onChange({ ...value, when: e.target.value })} />
+            onChange={(e) => onChange({ ...value, when: e.target.value.replace(/[\r\n]+/g, ' ') })} />
           {missing && <p id="tag-ai-when-error" role="alert" className="text-footnote font-medium text-destructive">{t('aiWhenRequired')}</p>}
         </div>
       )}

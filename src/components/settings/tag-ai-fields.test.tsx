@@ -14,7 +14,7 @@ vi.mock('@/lib/data/client', () => ({ createClient: () => ({ from: () => ({
 
 import { elements, find } from '@/test/drawn';
 import { mount } from '@/test/hook-runner';
-import { aiRemovePatch, type TagAiFields } from './tag-ai-fields';
+import { aiRemovePatch, TagAiFields } from './tag-ai-fields';
 import { TagManager } from './tag-manager';
 
 beforeEach(() => {
@@ -53,6 +53,13 @@ it('asks for the "when" before it saves, then saves both together', async () => 
   expect(page.fields()!.missing).toBe(false);
   await page.save();
   expect(h.update).toHaveBeenLastCalledWith('t1', { category: null, ai_may_remove: true, ai_remove_when: 'They no longer want this' });
+});
+
+it('keeps the "when" one line, also when several are pasted', () => {
+  const onChange = vi.fn();
+  const drawn = elements(TagAiFields({ value: { on: true, when: '' }, disabled: false, missing: false, onChange }));
+  (find(drawn, 'Textarea')!.props.onChange as (e: unknown) => void)({ target: { value: 'Asked to stop\r\nor moved away' } });
+  expect(onChange).toHaveBeenCalledWith({ on: true, when: 'Asked to stop or moved away' });
 });
 
 it('opens with what is saved, and clears it when it is unticked', async () => {

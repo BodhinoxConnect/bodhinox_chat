@@ -96,6 +96,8 @@ process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
 process.env.AI_TRANSCRIBE_PROVIDER = 'openai';
 process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
+// v3.4-b contact details from calls and the tag tick are off by default; e2e/ai-contact-suggestions.spec.ts needs them on. No worker runs here.
+process.env.AI_CONTACT_DETAILS_V2_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
