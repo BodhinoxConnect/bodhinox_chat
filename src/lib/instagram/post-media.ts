@@ -113,24 +113,26 @@ export async function encodePostPicture(input: Uint8Array): Promise<{ bytes: Uin
   throw new PostMediaError('too_large');
 }
 
-/** The body piece by piece, never more than declared; a body that stops early, sends too much or stalls throws. */
+/**
+ * The body piece by piece, never more than declared; a body that stops early, sends too much or stalls throws. What is left of
+ * the body then is its owner's: the route reads it to the end, a copy from the library cancels it.
+ */
 async function* exactly(body: ReadableStream<Uint8Array>, declared: number): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
   let total = 0;
-  let finished = false;
   try {
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const idle = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new PostMediaError('stalled')), IDLE_MS); });
       const next = await Promise.race([reader.read(), idle]).finally(() => clearTimeout(timer));
-      if (next.done) { finished = true; break; }
+      if (next.done) break;
       total += next.value.byteLength;
       if (total > declared) throw new PostMediaError('size_mismatch');
       yield next.value;
     }
     if (total !== declared) throw new PostMediaError('size_mismatch');
   } finally {
-    if (!finished) void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }
 
@@ -230,8 +232,8 @@ export async function copyLibraryFileToPost(actor: InstagramActor, libraryMediaI
   try {
     return await storePostMedia(actor, { contentType: file.content_type, declaredBytes: source.size ?? 0, body: source.body });
   } finally {
-    // Refused before it was read: let the storage connection go.
-    if (!source.body.locked) void source.body.cancel().catch(() => undefined);
+    // Refused before it was read whole: let the storage connection go.
+    void source.body.cancel().catch(() => undefined);
   }
 }
 
