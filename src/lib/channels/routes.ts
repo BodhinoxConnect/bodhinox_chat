@@ -15,7 +15,8 @@ export type WhatsAppTool = 'broadcasts' | 'templates' | 'forms' | 'ads';
 /**
  * Instagram-only tools (Stage 2: comments to quick automations; Stage 3: ref
  * links, menu, insights; Stage 5: the home page, the subscription keywords page
- * and the Basics and Sequences tabs of the automation area).
+ * and the Basics and Sequences tabs of the automation area; v3.3-d: posts, shown
+ * only while posting is on or posts exist: useInstagramPostsVisible).
  */
 export type InstagramTool =
   | 'home'
@@ -28,7 +29,8 @@ export type InstagramTool =
   | 'quickAutomations'
   | 'refLinks'
   | 'menu'
-  | 'insights';
+  | 'insights'
+  | 'posts';
 
 /** The all-channels inbox, shown when both channels are enabled. */
 export const ALL_INBOXES_PATH = '/inbox';
@@ -56,6 +58,7 @@ const INSTAGRAM_TOOLS: Record<InstagramTool, string> = {
   refLinks: '/instagram/ref-links',
   menu: '/instagram/menu',
   insights: '/instagram/insights',
+  posts: '/instagram/posts',
 };
 
 const segment = (id: string): string => {

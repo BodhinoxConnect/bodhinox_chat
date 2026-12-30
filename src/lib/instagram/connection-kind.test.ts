@@ -90,12 +90,27 @@ describe('view', () => {
   };
 
   it('carries the kind and the Page id, defaults old rows to instagram_login, and never a token', () => {
-    expect(toView(base)).toMatchObject({ connectionKind: 'instagram_login', facebookPageId: null });
-    const page = toView({ ...base, connection_kind: 'facebook_page', facebook_page_id: '501', access_token_enc: 'sealed' } as typeof base);
+    expect(toView(base, ACCOUNT)).toMatchObject({ connectionKind: 'instagram_login', facebookPageId: null });
+    const page = toView({ ...base, connection_kind: 'facebook_page', facebook_page_id: '501', access_token_enc: 'sealed' } as typeof base, ACCOUNT);
     expect(page).toMatchObject({ connectionKind: 'facebook_page', facebookPageId: '501' });
     expect(JSON.stringify(page)).not.toContain('sealed');
     // A Page id on an Instagram Login row is never shown.
-    expect(toView({ ...base, connection_kind: 'instagram_login', facebook_page_id: '501' }).facebookPageId).toBeNull();
+    expect(toView({ ...base, connection_kind: 'instagram_login', facebook_page_id: '501' }, ACCOUNT).facebookPageId).toBeNull();
+  });
+
+  it('says whether posts may be published only while IG_PUBLISHING_ENABLED is on (v3.3-d)', () => {
+    const may = { ...base, scopes: ['instagram_business_basic', 'instagram_business_content_publish'] };
+    expect(toView(may, ACCOUNT)).not.toHaveProperty('publishAllowed');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    expect(toView(may, ACCOUNT).publishAllowed).toBe(true);
+    expect(toView(base, ACCOUNT).publishAllowed).toBe(false);
+    expect(toView({ ...may, status: 'disconnected' }, ACCOUNT).publishAllowed).toBe(false);
+    // A workspace that is not listed sees no difference to the switch being off.
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', USER);
+    expect(toView(may, ACCOUNT)).not.toHaveProperty('publishAllowed');
+    expect(toView(may, USER).publishAllowed).toBe(true);
+    vi.unstubAllEnvs();
   });
 });
 
@@ -228,7 +243,7 @@ describe('Unified Login accounts', () => {
       id: IG, ig_user_id: IG_USER, username: 'shop', name: null, status: 'active', scopes: SCOPES, token_expires_at: null,
       last_webhook_at: null, last_error_code: null, unsupported_event_count: 0, unsupported_event_last_at: null, connected_at: null,
       disconnected_at: null, connection_kind: 'unified', facebook_page_id: null, access_token_enc: 'sealed',
-    } as Parameters<typeof toView>[0]);
+    } as Parameters<typeof toView>[0], ACCOUNT);
     expect(view).toMatchObject({ connectionKind: 'unified', facebookPageId: null });
     expect(JSON.stringify(view)).not.toContain('sealed');
   });

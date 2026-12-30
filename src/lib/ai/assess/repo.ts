@@ -93,8 +93,12 @@ export async function readCrmFacts(tx: TenantTransaction, accountId: string, con
  * Supersedes the conversation's current assessment and inserts the new one, in
  * the caller's (worker) transaction. Two writers race on the partial unique
  * index; the loser raises a unique violation (isUniqueViolation) and retries.
+ * The insert needs the contact and the chat, so both are locked before the
+ * current row: a hot lead, a merge and a chat's deletion lock them in this order.
  */
 export async function replaceAssessment(tx: TenantTransaction, row: NewAssessment): Promise<string> {
+  await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${row.accountId}::uuid AND id=${row.contactId}::uuid FOR KEY SHARE`;
+  await tx.$queryRaw`SELECT 1 FROM conversations WHERE account_id=${row.accountId}::uuid AND id=${row.conversationId}::uuid FOR KEY SHARE`;
   await tx.$executeRaw`UPDATE ai_assessments SET superseded_at=now()
     WHERE account_id=${row.accountId}::uuid AND conversation_id=${row.conversationId}::uuid AND superseded_at IS NULL`;
   const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO ai_assessments(account_id, contact_id, conversation_id,

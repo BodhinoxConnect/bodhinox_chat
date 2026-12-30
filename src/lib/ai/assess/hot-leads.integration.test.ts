@@ -181,6 +181,39 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       expect(await alerts(c)).toEqual([]);
       expect(await assignee(c)).toBeNull();
     });
+
+    it('a contact blocked since the message alerts nobody and goes to nobody', async () => {
+      await rule({ lead_temperature: 'hot' }, to(agent));
+      const c = await chat();
+      await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [c.contactId]);
+      await score(c, 90);
+      expect(await alerts(c)).toEqual([]);
+      expect(await assignee(c)).toBeNull();
+    });
+  });
+
+  it('a lower result waits for a hot one of the same chat without holding its row (no deadlock)', async () => {
+    const c = await chat();
+    await score(c, 40);
+    const client = await fixtureOwnerPool().connect();
+    let lower: Promise<unknown> | undefined;
+    try {
+      // The hot result: it holds the chat and comes to the current row next.
+      await client.query('BEGIN');
+      const pid = (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      await client.query('SELECT 1 FROM conversations WHERE id=$1 FOR UPDATE', [c.conversationId]);
+      lower = score(c, 50);
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).toHaveLength(1), { timeout: 20_000, interval: 100 });
+      expect((await client.query('SELECT 1 FROM ai_assessments WHERE conversation_id=$1 AND superseded_at IS NULL FOR UPDATE NOWAIT', [c.conversationId])).rowCount).toBe(1);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+      await lower;
+    }
+    expect((await q<{ s: number }>('SELECT lead_score AS s FROM ai_assessments WHERE conversation_id=$1 AND superseded_at IS NULL', [c.conversationId]))).toEqual([{ s: 50 }]);
   });
 
   describe('routing', () => {
@@ -261,6 +294,20 @@ describe.skipIf(!fixtureDatabaseUrls())('hot leads (real database)', { timeout: 
       // The badge shows no score after a newer result without one.
       await score(first, null);
       expect(await inbound(await secondChat(first.contactId))).toBeNull();
+    });
+
+    it('a save that leaves the condition out is refused: only null takes it off, so an older screen cannot make the rule match every chat', async () => {
+      const stored = await rule({ lead_temperature: 'hot' }, to(agent));
+      const save = (conditions: object) => updateRoutingRule(pair.a.users.admin.context, stored.id,
+        parseRoutingRuleInput({ name: 'Edited', enabled: true, conditions, assign_to: to(agent) }, true));
+      for (const flag of ['true', '']) {
+        vi.stubEnv('AI_HOT_LEADS_ENABLED', flag);
+        await expect(save({}), flag).rejects.toMatchObject({ code: 'invalid_conditions' });
+        await expect(save({ keywords_any: ['mugs'] }), flag).rejects.toMatchObject({ code: 'invalid_conditions' });
+      }
+      expect(await q('SELECT name,conditions FROM routing_rules WHERE id=$1', [stored.id])).toEqual([{ name: 'Lead', conditions: { lead_temperature: 'hot' } }]);
+      expect(await save({ keywords_any: ['mugs'], lead_temperature: null })).toMatchObject({ conditions: { keywords_any: ['mugs'] } });
+      expect(await save({})).toMatchObject({ name: 'Edited', conditions: {} });
     });
 
     it('a stored rule survives an edit while the switch is off; a new or changed condition is refused', async () => {

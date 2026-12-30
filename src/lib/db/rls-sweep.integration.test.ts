@@ -768,6 +768,31 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       runs: ["crm_messenger_page_owner(text) bodhinox_worker", "crm_page_subscription_uses(text,uuid) bodhinox_worker", "crm_resolve_messenger_page(text) bodhinox_worker"] }]);
   });
 
+  it("[TEN-01] covers the Instagram posts and their files (v3.3-d): forced RLS, admins write only the content columns, only the worker lists due workspaces", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(COALESCE(p.polqual, p.polwithcheck), p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'instagram_posts_due_owner') AS scoped,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'INSERT') ORDER BY 1) AS app_inserts,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['instagram_scheduled_posts','instagram_scheduled_post_media']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_deletes: false, others_read: false };
+    expect(rows).toEqual([
+      { name: "instagram_scheduled_post_media", ...all, policies: ["admin_insert", "admin_update", "tenant_read", "worker_write"], app_updates: ["alt_text", "position", "post_id"],
+        app_inserts: ["account_id", "byte_size", "content_type", "duration_ms", "height", "id", "media_kind", "object_key", "uploaded_by", "width"] },
+      { name: "instagram_scheduled_posts", ...all, policies: ["admin_insert", "admin_update", "instagram_posts_due_owner", "tenant_read", "worker_write"],
+        app_updates: ["caption", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status", "version"],
+        app_inserts: ["account_id", "caption", "created_by_user_id", "instagram_account_id", "kind", "scheduled_at", "share_to_feed", "status"] },
+    ]);
+    const { rows: [due] } = await pool.query(`SELECT prosecdef AND proconfig = ARRAY['search_path=public, pg_temp'] AND pg_get_function_result(oid) = 'TABLE(account_id uuid)' AS narrow,
+        ARRAY(SELECT r FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r WHERE has_function_privilege(r, oid, 'EXECUTE')) AS runs,
+        (SELECT convalidated AND pg_get_constraintdef(c.oid) LIKE '%instagram_post_failed%' FROM pg_constraint c WHERE conname = 'notifications_type_check') AS alert
+      FROM pg_proc WHERE proname = 'crm_due_instagram_post_accounts'`);
+    expect(due).toEqual({ narrow: true, runs: ["bodhinox_worker"], alert: true });
+  });
+
   it("[TEN-01] covers the SMS stop links (v2.3-b): forced RLS, no access for the app role, ids only from the resolver, the widened checks valid", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,

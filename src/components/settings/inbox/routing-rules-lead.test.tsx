@@ -86,6 +86,26 @@ describe('the lead temperature of a routing rule', () => {
     expect(sent()[0]).toMatchObject({ enabled: false, conditions: { lead_temperature: 'hot' } });
   });
 
+  it.each([['on', ON], ['off', {}]])('is sent as null when a rule has none: new, edited and switched off in the list, switch %s', async (_name, answer) => {
+    const created = await dialog(null, answer);
+    created.act(() => click(created.button('cond.hours')));
+    created.tick();
+    await created.save();
+    await (await dialog({ keywords_any: ['price'] }, answer)).save();
+    const { drawn } = await open({ keywords_any: ['price'] }, answer);
+    (drawn().find((e) => e.name === 'Switch')!.props.onCheckedChange as (on: boolean) => void)(false);
+    expect(sent().map((body) => body.conditions)).toEqual([
+      { within_working_hours: true, lead_temperature: null }, { keywords_any: ['price'], lead_temperature: null }, { keywords_any: ['price'], lead_temperature: null },
+    ]);
+  });
+
+  it('is sent as null when it is taken off a stored rule', async () => {
+    const sheet = await dialog({ lead_temperature: 'hot' }, ON);
+    sheet.act(() => click(sheet.button('removeCondition')));
+    await sheet.save();
+    expect(sent()[0].conditions).toEqual({ lead_temperature: null });
+  });
+
   it('is shown as set but cannot be changed or removed while the switch is off', async () => {
     const sheet = await dialog({ lead_temperature: 'cold' }, {});
     expect(words(sheet.fields())).toContain('cold');

@@ -19,12 +19,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { isStaging } from '@/lib/runtime/app-env';
-import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
+import { assertStagingRecipient, assertStagingWriteAllowed } from '@/lib/runtime/staging-guard';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import type { InstagramConnectionKind } from '@/types';
 import {
-  BASIC_SCOPE, COMMENTS_SCOPE, INSIGHTS_SCOPE, MESSAGES_SCOPE, PAGE_INSIGHTS_SCOPES, PAGE_LOGIN_SCOPES, REQUIRED_SCOPES, type InstagramConfig, type PageLoginConfig,
-  type UnifiedLoginConfig,
+  BASIC_SCOPE, COMMENTS_SCOPE, INSIGHTS_SCOPE, MESSAGES_SCOPE, PAGE_INSIGHTS_SCOPES, PAGE_LOGIN_SCOPES, PAGE_PUBLISH_SCOPES, PUBLISH_SCOPE, REQUIRED_SCOPES,
+  type InstagramConfig, type PageLoginConfig, type UnifiedLoginConfig,
 } from './config';
 import {
   buttonTemplateFits, genericTemplateFits, iceBreakersFit, persistentMenuFits, quickRepliesFit, validCommentReply, validInstagramText,
@@ -178,12 +178,12 @@ const seconds = (value: unknown): number | null =>
 
 // ---------------------------------------------------------------- login and tokens
 
-/** The Instagram Login authorize URL (DM scopes, plus comments when asked, plus insights while v2.4-h is on). */
+/** The Instagram Login authorize URL (DM scopes, plus comments when asked, plus insights and publishing while v2.4-h and v3.3-d are on). */
 export function buildAuthorizeUrl(config: Pick<InstagramConfig, 'appId' | 'redirectUri'>,
-  input: { state: string; comments?: boolean; insights?: boolean }): string {
+  input: { state: string; comments?: boolean; insights?: boolean; publish?: boolean }): string {
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.state)) throw new InstagramGraphInputError('Invalid OAuth state');
   const scopes = new Set<string>([...REQUIRED_SCOPES.dm, ...(input.comments ? REQUIRED_SCOPES.comments : []),
-    ...(input.insights ? [INSIGHTS_SCOPE] : [])]);
+    ...(input.insights ? [INSIGHTS_SCOPE] : []), ...(input.publish ? [PUBLISH_SCOPE] : [])]);
   return withQuery(AUTHORIZE_URL, {
     client_id: config.appId,
     redirect_uri: config.redirectUri,
@@ -847,13 +847,13 @@ export async function setPersistentMenu(igUserId: string, token: string, items: 
 
 /** The Facebook Login dialog (Page permissions; the Instagram account is chosen from the Pages afterwards). */
 export function buildFacebookLoginUrl(config: Pick<PageLoginConfig, 'appId' | 'redirectUri'>,
-  input: { state: string; insights?: boolean }): string {
+  input: { state: string; insights?: boolean; publish?: boolean }): string {
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(input.state)) throw new InstagramGraphInputError('Invalid OAuth state');
   return withQuery(`https://www.facebook.com/${INSTAGRAM_GRAPH_VERSION}/dialog/oauth`, {
     client_id: config.appId,
     redirect_uri: config.redirectUri,
     response_type: 'code',
-    scope: [...PAGE_LOGIN_SCOPES, ...(input.insights ? PAGE_INSIGHTS_SCOPES : [])].join(','),
+    scope: [...new Set<string>([...PAGE_LOGIN_SCOPES, ...(input.insights ? PAGE_INSIGHTS_SCOPES : []), ...(input.publish ? PAGE_PUBLISH_SCOPES : [])])].join(','),
     state: input.state,
   });
 }
@@ -1042,13 +1042,14 @@ export async function inspectUnifiedToken(config: Pick<UnifiedLoginConfig, 'appI
  * The Instagram-Login-style scopes a Unified Login grant is recorded as, so every
  * feature gate (missingScopes) reads one vocabulary: instagram_basic plus
  * instagram_manage_messages give the DM scopes, instagram_manage_comments adds
- * comments. Empty when the DM permissions are not both granted.
+ * comments and instagram_content_publish publishing. Empty when the DM permissions are not both granted.
  */
 export function scopesFromUnifiedPermissions(granted: readonly string[]): string[] {
   const have = new Set(granted);
   const has = (facebook: string, instagram: string) => have.has(facebook) || have.has(instagram);
   if (!has('instagram_basic', BASIC_SCOPE) || !has('instagram_manage_messages', MESSAGES_SCOPE)) return [];
-  return has('instagram_manage_comments', COMMENTS_SCOPE) ? [BASIC_SCOPE, MESSAGES_SCOPE, COMMENTS_SCOPE] : [BASIC_SCOPE, MESSAGES_SCOPE];
+  return [BASIC_SCOPE, MESSAGES_SCOPE, ...(has('instagram_manage_comments', COMMENTS_SCOPE) ? [COMMENTS_SCOPE] : []),
+    ...(has('instagram_content_publish', PUBLISH_SCOPE) ? [PUBLISH_SCOPE] : [])];
 }
 
 // Error classification shared with Phase 10 (same MetaApiError shape).
@@ -1095,4 +1096,146 @@ export async function getAccountInsights(igUserId: string, token: string, q: Ins
 export async function getFollowersCount(igUserId: string, token: string): Promise<number | null> {
   const row = await call<Record<string, unknown>>('GET', graph(assertId(igUserId), { fields: 'followers_count' }), token);
   return row && typeof row === 'object' ? count(row.followers_count) : null;
+}
+
+// ---------------------------------------------------------------- publishing (v3.3-d)
+// Meta's Content Publishing guide and references (read 2026-12-26): a container is made from a link Meta downloads itself, then
+// published once it is FINISHED. Callers run these inside onConnection and keep them behind IG_PUBLISHING_ENABLED. The links are
+// signed and secret, so they travel in the JSON body, never in an address; nothing here is logged. Only publishContainer makes
+// something public, and only dispatchOnce may call it.
+
+/** One file of a post; `url` is a signed link that must work without signing in while Meta downloads it. */
+export type PublishFile =
+  | { type: 'picture'; url: string; altText?: string | null }
+  | { type: 'video'; url: string };
+
+export type PublishContainer =
+  | { kind: 'picture'; file: Extract<PublishFile, { type: 'picture' }>; caption?: string | null }
+  | { kind: 'reel'; file: Extract<PublishFile, { type: 'video' }>; caption?: string | null; shareToFeed: boolean }
+  | { kind: 'story'; file: PublishFile }
+  /** `children` are the container ids createCarouselItem returned, in the order to show. */
+  | { kind: 'carousel'; children: readonly string[]; caption?: string | null };
+
+export const PUBLISH_LIMITS = { captionChars: 2200, hashtags: 30, mentions: 20, altTextChars: 1000, carouselMin: 2, carouselMax: 10 } as const;
+
+/** Meta reads the link of a picture before it answers, so a container may take longer than other calls. */
+const CONTAINER_TIMEOUT_MS = 30_000;
+const PUBLISH_TIMEOUT_MS = 60_000;
+
+function fileFields(file: PublishFile): Record<string, string> {
+  if (!httpsUrl(file.url)) throw new InstagramGraphInputError('Invalid media link');
+  if (file.type === 'video') return { video_url: file.url };
+  const altText = file.altText?.trim();
+  if (altText && altText.length > PUBLISH_LIMITS.altTextChars) throw new InstagramGraphInputError('Alt text is too long');
+  return { image_url: file.url, ...(altText ? { alt_text: altText } : {}) };
+}
+
+function captionField(caption: string | null | undefined): Record<string, string> {
+  if (!caption?.trim()) return {};
+  if ([...caption].length > PUBLISH_LIMITS.captionChars) throw new InstagramGraphInputError('Caption is too long');
+  return { caption };
+}
+
+async function postContainer(igUserId: string, token: string, json: Record<string, unknown>): Promise<string> {
+  const id = igId((await call<{ id?: unknown }>('POST', graph(`${assertId(igUserId)}/media`), token, { json, timeoutMs: CONTAINER_TIMEOUT_MS })).id);
+  if (!id) throw new MetaApiError('Meta API error: container', { httpStatus: 502 });
+  return id;
+}
+
+/** One item of a carousel: a container that cannot be published by itself. Nothing is public. */
+export async function createCarouselItem(igUserId: string, token: string, file: PublishFile): Promise<string> {
+  return postContainer(igUserId, token, { ...fileFields(file), ...(file.type === 'video' ? { media_type: 'VIDEO' } : {}), is_carousel_item: true });
+}
+
+/** The container of a whole post (POST /{ig-user-id}/media). Nothing is public yet, so it may be made again. */
+export async function createContainer(igUserId: string, token: string, post: PublishContainer): Promise<string> {
+  switch (post.kind) {
+    case 'picture': return postContainer(igUserId, token, { ...fileFields(post.file), ...captionField(post.caption) });
+    case 'reel': return postContainer(igUserId, token, {
+      media_type: 'REELS', ...fileFields(post.file), ...captionField(post.caption), share_to_feed: post.shareToFeed,
+    });
+    // Alt text is for feed pictures only.
+    case 'story': return postContainer(igUserId, token, {
+      media_type: 'STORIES', ...fileFields(post.file.type === 'picture' ? { type: 'picture', url: post.file.url } : post.file),
+    });
+    case 'carousel': {
+      if (post.children.length < PUBLISH_LIMITS.carouselMin || post.children.length > PUBLISH_LIMITS.carouselMax)
+        throw new InstagramGraphInputError('A carousel has 2 to 10 items');
+      return postContainer(igUserId, token, { media_type: 'CAROUSEL', children: post.children.map(assertId).join(','), ...captionField(post.caption) });
+    }
+  }
+}
+
+const CONTAINER_STATES = ['IN_PROGRESS', 'FINISHED', 'PUBLISHED', 'ERROR', 'EXPIRED'] as const;
+export type ContainerState = (typeof CONTAINER_STATES)[number];
+
+/**
+ * Meta's state of a container (ask at most once a minute). `errorCode` is the number Meta names in its text for an ERROR
+ * (2207026: the video's format), never the text. A state we do not know throws a 502.
+ */
+export async function getContainerState(containerId: string, token: string): Promise<{ state: ContainerState; errorCode: string | null }> {
+  const row = await call<{ status_code?: unknown; status?: unknown }>('GET', graph(assertId(containerId), { fields: 'status_code,status' }), token);
+  const state = CONTAINER_STATES.find((known) => known === row.status_code);
+  if (!state) throw new MetaApiError('Meta API error: container state', { httpStatus: 502 });
+  const errorCode = state === 'ERROR' && typeof row.status === 'string' ? /\b2207\d{3}\b/.exec(row.status)?.[0] ?? null : null;
+  return { state, errorCode };
+}
+
+/**
+ * Publishes a FINISHED container (POST /{ig-user-id}/media_publish): the post is public from here on. Accepted without an id
+ * is unclear, so a 5xx (dispatchOnce records 'unknown'). Staging refuses it before Meta is called.
+ */
+export async function publishContainer(igUserId: string, token: string, containerId: string): Promise<{ mediaId: string }> {
+  assertStagingWriteAllowed('instagram_post');
+  const result = await call<{ id?: unknown }>('POST', graph(`${assertId(igUserId)}/media_publish`), token,
+    { json: { creation_id: assertId(containerId) }, timeoutMs: PUBLISH_TIMEOUT_MS });
+  const mediaId = igId(result.id);
+  if (!mediaId) throw new MetaApiError('Meta API error: publish', { httpStatus: 502 });
+  return { mediaId };
+}
+
+/** The account's own daily limit and what is used of it (GET /{ig-user-id}/content_publishing_limit); null when Meta does not tell. */
+export async function getPublishingLimit(igUserId: string, token: string): Promise<{ used: number; total: number } | null> {
+  const result = await call<{ data?: unknown }>('GET', graph(`${assertId(igUserId)}/content_publishing_limit`, { fields: 'config,quota_usage' }), token);
+  const row = (Array.isArray(result.data) ? result.data[0] : null) as { quota_usage?: unknown; config?: { quota_total?: unknown } } | null;
+  const used = count(row?.quota_usage), total = count(row?.config?.quota_total);
+  return used === null || total === null ? null : { used, total };
+}
+
+export interface PublishedPost { mediaId: string; permalink: string | null; publishedAt: string }
+
+/** The link and time of a post we know the id of. */
+export async function getPublishedPost(mediaId: string, token: string): Promise<{ permalink: string | null; publishedAt: string | null }> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,permalink,timestamp' }), token);
+  return { permalink: httpsUrl(row.permalink, /^(www\.)?instagram\.com$/), publishedAt: isoTime(row.timestamp) };
+}
+
+const isoTime = (value: unknown): string | null =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null;
+const sameCaption = (value: unknown): string => (typeof value === 'string' ? value : '').normalize('NFC').replace(/\r\n?/g, '\n').trim();
+
+/**
+ * After an unclear publish whose container says PUBLISHED: the post it became, or null when none or more than one of the
+ * newest 25 posts (stories: of the live stories) has the same kind and caption and a time from `since` on. A post found with
+ * null is still published; only its id stays unknown.
+ */
+export async function findPublishedPost(igUserId: string, token: string,
+  post: { kind: PublishContainer['kind']; caption: string | null; since: Date }): Promise<PublishedPost | null> {
+  const story = post.kind === 'story';
+  const result = await call<{ data?: unknown }>('GET', graph(`${assertId(igUserId)}/${story ? 'stories' : 'media'}`, {
+    fields: 'id,caption,media_type,media_product_type,permalink,timestamp', limit: CAPTION_PAGE_SIZE,
+  }), token);
+  const wanted = { picture: 'IMAGE', carousel: 'CAROUSEL_ALBUM', reel: 'VIDEO', story: null }[post.kind];
+  // Meta's times have whole seconds.
+  const since = Math.floor(post.since.getTime() / 1000) * 1000;
+  const found: PublishedPost[] = [];
+  for (const raw of Array.isArray(result.data) ? result.data.slice(0, CAPTION_PAGE_SIZE) : []) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const mediaId = igId(row.id), publishedAt = isoTime(row.timestamp);
+    if (!mediaId || !publishedAt || Date.parse(publishedAt) < since) continue;
+    if (wanted && row.media_type !== wanted) continue;
+    if (!story && sameCaption(row.caption) !== sameCaption(post.caption)) continue;
+    found.push({ mediaId, permalink: httpsUrl(row.permalink, /^(www\.)?instagram\.com$/), publishedAt });
+  }
+  return found.length === 1 ? found[0] : null;
 }

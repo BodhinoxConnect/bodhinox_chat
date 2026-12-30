@@ -163,6 +163,17 @@ describe('when enabled', () => {
     expect((await status(req('/api/instagram/status'))).status).toBe(401);
   });
 
+  it('status says publishingEnabled only to a workspace that may post (v3.3-d)', async () => {
+    const said = async () => ((await (await status(req('/api/instagram/status'))).json()) as { publishingEnabled?: boolean }).publishingEnabled;
+    expect(await said()).toBeUndefined();
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    expect(await said()).toBe(true);
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', RULE);
+    expect(await said()).toBeUndefined();
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ACCOUNT);
+    expect(await said()).toBe(true);
+  });
+
   it('connect needs a session, a valid origin, the admin role and a strict body', async () => {
     h.signedIn = false;
     expect((await connect(req('/api/instagram/connect', 'POST', {}))).status).toBe(401);

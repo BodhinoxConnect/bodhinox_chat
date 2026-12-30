@@ -100,6 +100,10 @@ process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
 process.env.AI_CONTACT_DETAILS_V2_ENABLED = 'true';
 // v3.4-c automatic translation is off by default; e2e/auto-translate.spec.ts needs it on. No worker runs here: its translations are seeded.
 process.env.AI_AUTO_TRANSLATE_ENABLED = 'true';
+// v3.4-a scoring rules, the hot lead alert and routing on the lead temperature are off by default; e2e/hot-leads.spec.ts needs them on. No worker runs here,
+// so nothing is scored; without a rule the inbox is as before.
+process.env.AI_HOT_LEADS_ENABLED = 'true';
+process.env.ROUTING_V2_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.

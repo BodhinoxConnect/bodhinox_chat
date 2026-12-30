@@ -7783,3 +7783,61 @@ model message_translations {
   @@id([account_id, message_id])
   @@index([account_id, updated_at], map: "message_translations_finished_idx")
 }
+
+// v3.3-d (20270419100000): posts an admin makes here for Instagram, published once by the worker.
+model instagram_scheduled_posts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  /// 'picture' | 'carousel' | 'reel' | 'story'
+  kind String
+  caption String?
+  share_to_feed Boolean @default(true)
+  scheduled_at DateTime? @db.Timestamptz(6)
+  /// 'draft' | 'scheduled' | 'preparing' | 'publishing' | 'published' | 'failed' | 'needs_look' | 'cancelled'
+  status String @default("draft")
+  /// Goes up with every change of the content; the guard then clears the container.
+  version Int @default(1)
+  /// One more with every move to 'publishing': part of the send key ig-post:<id>:<publish_attempt>.
+  publish_attempt Int @default(0)
+  container_id String?
+  container_created_at DateTime? @db.Timestamptz(6)
+  publish_started_at DateTime? @db.Timestamptz(6)
+  published_at DateTime? @db.Timestamptz(6)
+  media_id String?
+  permalink String?
+  reason_code String?
+  claimed_at DateTime? @db.Timestamptz(6)
+  created_by_user_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, scheduled_at], map: "instagram_scheduled_posts_list_idx")
+  // The migration also owns the partial indexes instagram_scheduled_posts_due_idx and instagram_scheduled_posts_media_id_key, the
+  // column grants, the status guard trigger and crm_due_instagram_post_accounts().
+}
+
+// v3.3-d (20270419100000): the files of those posts; post_id is empty from the upload until a post uses the file.
+model instagram_scheduled_post_media {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  post_id String? @db.Uuid
+  uploaded_by String? @db.Uuid
+  position Int? @db.SmallInt
+  /// 'picture' | 'video'
+  media_kind String
+  /// account-<account id>/posts/<id> in the bucket instagram-posts
+  object_key String
+  content_type String
+  byte_size BigInt
+  width Int?
+  height Int?
+  duration_ms Int?
+  alt_text String?
+  container_id String?
+  container_created_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  // The migration also owns the deferred unique (account_id, post_id, position), the partial index
+  // instagram_scheduled_post_media_unused_idx, the column grants and the guard trigger.
+}

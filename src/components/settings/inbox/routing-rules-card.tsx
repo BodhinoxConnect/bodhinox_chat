@@ -52,6 +52,10 @@ const toInput = (rule: RoutingRule): RoutingRuleInput => ({
   name: rule.name, enabled: rule.enabled, conditions: rule.conditions, assign_to: rule.assign_to,
   reassign_after_minutes: rule.reassign_after_minutes,
 });
+/** What is sent: the lead temperature always, null for none. The server refuses a save that only leaves out a stored one (v3.4-a). */
+const toBody = (rule: RoutingRuleInput) => JSON.stringify({
+  ...rule, conditions: { ...rule.conditions, lead_temperature: rule.conditions.lead_temperature ?? null },
+});
 
 export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.routingRules");
@@ -119,7 +123,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
 
   const toggle = (rule: RoutingRule, enabled: boolean) => run(async () => {
     const { rule: saved } = await call<{ rule: RoutingRule }>(`${ENDPOINT}/${rule.id}`,
-      { method: "PUT", headers: json, body: JSON.stringify({ ...toInput(rule), enabled }) }, t("saveFailed"));
+      { method: "PUT", headers: json, body: toBody({ ...toInput(rule), enabled }) }, t("saveFailed"));
     setRules((list) => list.map((r) => (r.id === saved.id ? saved : r)));
   });
 
@@ -256,7 +260,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
         reassign_after_minutes: reassign.trim() ? Number(reassign) : null,
       };
       const { rule: saved } = await call<{ rule: RoutingRule }>(rule ? `${ENDPOINT}/${rule.id}` : ENDPOINT,
-        { method: rule ? "PUT" : "POST", headers: json, body: JSON.stringify(input) }, t("saveFailed"));
+        { method: rule ? "PUT" : "POST", headers: json, body: toBody(input) }, t("saveFailed"));
       toast.success(t("saved"));
       onSaved(saved);
     } catch (err) {

@@ -78,6 +78,22 @@ describe('when enabled', () => {
     expect(db.withTenant).not.toHaveBeenCalled();
   });
 
+  it('asks for the posting permission only in a workspace that may post, and leaves every other login link as it was (v3.3-d)', async () => {
+    const link = async (accountId: string) => {
+      const url = new URL((await startConnect({ ...admin, accountId })).url);
+      url.searchParams.delete('state');
+      return url.toString();
+    };
+    const before = await link(ACCOUNT);
+    expect(before).not.toContain('content_publish');
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', OTHER_ACCOUNT);
+    expect(await link(ACCOUNT)).toBe(before);
+    expect(await link(OTHER_ACCOUNT)).toContain('instagram_business_content_publish');
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', 'not-an-id');
+    expect(await link(OTHER_ACCOUNT)).toBe(before);
+  });
+
   it('refuses a missing, foreign, expired or mismatched state before exchanging the code', async () => {
     const good = { nonce: NONCE, accountId: ACCOUNT, userId: USER, expiresAt: Date.now() + INSTAGRAM_STATE_TTL_MS, comments: false };
     const cases: { state: string | null; cookieState: string | null }[] = [
@@ -119,7 +135,7 @@ describe('account view', () => {
 
   it('never carries a token and lists the scopes each feature still needs', () => {
     // An over-wide row must still not leak the token through the view.
-    const view = toView({ ...row, access_token_enc: 'test-only-encrypted' } as typeof row);
+    const view = toView({ ...row, access_token_enc: 'test-only-encrypted' } as typeof row, ACCOUNT);
     expect(JSON.stringify(view)).not.toContain('test-only-encrypted');
     expect(view.missingScopes).toEqual({ dm: [], comments: ['instagram_business_manage_comments'] });
     expect(view.accessExpiresAt).toBe('2026-12-01T00:00:00.000Z');
@@ -127,6 +143,6 @@ describe('account view', () => {
   });
 
   it('hides the expiry of a disconnected account', () => {
-    expect(toView({ ...row, status: 'disconnected' }).accessExpiresAt).toBeNull();
+    expect(toView({ ...row, status: 'disconnected' }, ACCOUNT).accessExpiresAt).toBeNull();
   });
 });

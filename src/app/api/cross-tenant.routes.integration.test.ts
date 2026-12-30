@@ -37,7 +37,7 @@ const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
 type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
-  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection' | 'post'
+  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'igPost' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'rewritePrompt' | 'voiceMessage' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection' | 'post'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
@@ -209,6 +209,10 @@ export const CASES: Case[] = [
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
     env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
     body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true, auto_hide_hourly_limit: 1000 }) },
+  // Instagram posts (v3.3-d): another workspace's post is not_found, whatever its state.
+  { route: 'instagram/posts/[id]', method: 'GET', params: extra('igPost'), env: INSTAGRAM_ON },
+  { route: 'instagram/posts/[id]', method: 'PATCH', params: extra('igPost'), env: INSTAGRAM_ON, body: () => ({ version: 1, status: 'cancelled' }) },
+  { route: 'instagram/posts/[id]/resolve', method: 'POST', params: extra('igPost'), env: INSTAGRAM_ON, body: () => ({ outcome: 'drop' }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },
@@ -720,6 +724,8 @@ export const KNOWN_UNMAPPED = [
   'instagram/accounts/[id]/media',
   // Persistent menu: another workspace's account id answers not_found, proved by persistent-menu.integration.test.ts.
   'instagram/accounts/[id]/persistent-menu',
+  // Reads the file from storage (no positive control here); another workspace's file is not_found: scheduled-posts.integration.test.ts.
+  'instagram/posts/media/[id]',
   // Calls Instagram for the caller's own account (no positive control here); tenancy.integration.test.ts covers B's id -> not_found.
   'instagram/accounts/[id]/posts',
   // Decides a draft of the caller's own workspace; ai-comments.integration.test.ts covers workspace B's session -> not_found and the agent -> forbidden.
@@ -820,7 +826,7 @@ const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_lead_rules', 'conversa
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings'];
+  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -861,6 +867,14 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   await pool.query("INSERT INTO sms_kept_opt_outs(account_id,number_code,opted_out_at) VALUES($1,sha256($2::bytea),now())", [a, tag]);
   // The campaign has a backup SMS (v2.3-d), so its route has something to answer.
   await pool.query('UPDATE broadcasts SET fallback_rule=$2 WHERE id=$1', [t.broadcastId, JSON.stringify({ steps: [{ channel: 'sms', template_id: a, values: {} }], on_marketing_limit: false, marketing: false })]);
+  // v3.3-d: a scheduled Instagram post with its file: no route may read or change another workspace's.
+  const igAccount = await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]);
+  const igPost = await one("INSERT INTO instagram_scheduled_posts(account_id,instagram_account_id,kind,caption,status,scheduled_at,created_by_user_id) VALUES($1,$2,'picture',$3,'scheduled',now()+interval '1 day',$4)",
+    [a, igAccount, `p15 post ${tag}`, u]);
+  const igPostFile = randomUUID();
+  await pool.query("INSERT INTO instagram_scheduled_post_media(id,account_id,post_id,position,media_kind,object_key,content_type,byte_size) VALUES($1,$2,$3,0,'picture',$4,'image/jpeg',10)",
+    [igPostFile, a, igPost, `account-${a}/posts/${igPostFile}`]);
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   // ... whose held back people wait for a choice (v1.4-m).
@@ -897,8 +911,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     shopProduct: await one('INSERT INTO shop_products(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 product ${tag}`, u]),
     igTemplate: await one("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,$2,'button',$3::jsonb,$4)",
       [a, `p15 template ${tag}`, JSON.stringify({ text: 'Hello', buttons: [{ type: 'postback', title: 'Hi', payload: 'reply:Hi' }] }), u]),
-    igAccount: await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
-      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]),
+    igAccount,
+    igPost,
     customField: await one("INSERT INTO custom_fields(account_id,user_id,field_name,field_type,field_options) VALUES($1,$2,$3,'choice',$4::jsonb)",
       [a, u, `p15 plan ${tag}`, JSON.stringify(['Starter', 'Growth'])]),
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).

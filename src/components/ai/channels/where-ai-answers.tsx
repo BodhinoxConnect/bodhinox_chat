@@ -283,7 +283,8 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
           </div>
         </GroupedList>
       )}
-      <p className="px-4 text-footnote text-muted-foreground">{t(agent ? 'agentDefaultNote' : 'defaultNote')}</p>
+      {/* With Pages in the list it names the channels it is about: a new Page stays off (messenger.note, just above). */}
+      <p className="px-4 text-footnote text-muted-foreground">{t(`${view.messenger ? 'messenger.' : ''}${agent ? 'agentDefaultNote' : 'defaultNote'}`)}</p>
     </div>
   );
 }

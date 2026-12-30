@@ -8,8 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../messages/en.json';
 import type { MessengerPageView, PageChoice } from '@/lib/messenger/connection';
 
-const h = vi.hoisted(() => ({ canEdit: true, available: true, automation: undefined as boolean | undefined, params: '' }));
-vi.mock('@/hooks/use-can', () => ({ useCan: () => h.canEdit }));
+const h = vi.hoisted(() => ({ canEdit: true, canMake: true, available: true, automation: undefined as boolean | undefined, params: '' }));
+vi.mock('@/hooks/use-can', () => ({ useCan: (action: string, area?: string) => (action === 'send-messages' && area === 'automation' ? h.canMake : h.canEdit) }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'w1', accountRole: 'admin' }) }));
 vi.mock('@/hooks/use-workspace-channels', () => ({
   ChannelsSaveError: class extends Error {},
@@ -17,6 +17,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
 }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('../flows-card', () => ({ ChannelFlowsCard: (props: { channel: string; canCreate: boolean }) => <i data-flows={`${props.channel}:${props.canCreate}`} /> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn(), forward: vi.fn() }), useSearchParams: () => new URLSearchParams(h.params) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -39,7 +40,7 @@ const picker = (props: Partial<React.ComponentProps<typeof PickerView>> = {}) =>
     onTick={vi.fn()} onConnect={vi.fn()} onLogin={vi.fn()} {...props} />);
 const count = (html: string, part: string) => html.split(part).length - 1;
 
-beforeEach(() => { h.canEdit = true; h.available = true; h.automation = undefined; h.params = ''; });
+beforeEach(() => { h.canEdit = true; h.canMake = true; h.available = true; h.automation = undefined; h.params = ''; });
 
 describe('the login coming back', () => {
   it('reads select and error once and takes both out of the address, nothing else', () => {
@@ -68,9 +69,20 @@ describe('the login coming back', () => {
 });
 
 it('shows the Flows card only while Messenger automation is on (v2.3-g)', () => {
-  expect(render(<MessengerSection />)).not.toContain(en.Flows.messenger.footer);
+  expect(render(<MessengerSection />)).not.toContain('data-flows');
   h.automation = true;
-  expect(render(<MessengerSection />)).toContain(en.Flows.messenger.footer);
+  expect(render(<MessengerSection />)).toContain('data-flows="messenger:true"');
+});
+
+it('offers a new flow to whom the server lets make one: an agent too, a viewer not, nobody without the plan', () => {
+  h.automation = true;
+  h.canEdit = false;
+  expect(render(<MessengerSection />)).toContain('data-flows="messenger:true"');
+  h.canMake = false;
+  expect(render(<MessengerSection />)).toContain('data-flows="messenger:false"');
+  h.canMake = true;
+  h.available = false;
+  expect(render(<MessengerSection />)).toContain('data-flows="messenger:false"');
 });
 
 describe('error codes', () => {

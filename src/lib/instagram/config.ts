@@ -135,11 +135,14 @@ export const PAGE_LOGIN_SCOPES = [
 export const BASIC_SCOPE = 'instagram_business_basic';
 export const MESSAGES_SCOPE = 'instagram_business_manage_messages';
 export const COMMENTS_SCOPE = 'instagram_business_manage_comments';
+/** v3.3-d: publishing posts. The Facebook and Unified logins call it instagram_content_publish and are recorded as this one. */
+export const PUBLISH_SCOPE = 'instagram_business_content_publish';
 
 /** The permissions each feature needs from the Instagram Login grant. */
 export const REQUIRED_SCOPES = {
   dm: [BASIC_SCOPE, MESSAGES_SCOPE],
   comments: [BASIC_SCOPE, COMMENTS_SCOPE],
+  publish: [BASIC_SCOPE, PUBLISH_SCOPE],
 } as const;
 export type InstagramFeature = keyof typeof REQUIRED_SCOPES;
 
@@ -293,6 +296,39 @@ export function igMultiConnectEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
 }
 
+/** v3.3-d: the publishing permissions the Facebook Page login asks for where igPublishingEnabled(accountId); Meta wants both. */
+export const PAGE_PUBLISH_SCOPES = ['instagram_content_publish', 'pages_read_engagement'] as const;
+
+/**
+ * v3.3-d: creating and scheduling Instagram posts, reels and stories. Off by default: the routes answer 503, nothing is
+ * published and the login links ask for exactly the permissions they did before, until IG_PUBLISHING_ENABLED=true (with
+ * INSTAGRAM_ENABLED). Set it on the worker first, then on web. Turned off later: waiting posts stay, nothing new is published.
+ * Only for a request before its session is read: whether a workspace may post is igPublishingEnabled(accountId).
+ */
+export function igPublishingSwitchOn(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLISHING_ENABLED?.trim() === 'true';
+}
+
+const WORKSPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * IG_PUBLISHING_ACCOUNTS (optional, comma-separated workspace ids; the same on web and worker): the only workspaces that may post
+ * while it is tried out. Null (empty or not set): every workspace, as with KHAGA_SUPPORT_ACCOUNTS. A value without one valid id
+ * allows nobody, so a slip never opens posting for all.
+ */
+export function igPublishingAccounts(env: Env = process.env): string[] | null {
+  const value = env.IG_PUBLISHING_ACCOUNTS?.trim().toLowerCase();
+  if (!value) return null;
+  return [...new Set(value.split(',').map((id) => id.trim()).filter((id) => WORKSPACE_ID.test(id)))];
+}
+
+/** Whether this workspace may post. One that is not listed sees and does what it would with the switch off. */
+export function igPublishingEnabled(accountId: string, env: Env = process.env): boolean {
+  if (!igPublishingSwitchOn(env)) return false;
+  const listed = igPublishingAccounts(env);
+  return !listed || listed.includes(accountId.toLowerCase());
+}
+
 /**
  * v3.3-a: comment keywords can match a whole word or the start of the comment, forgive one typing mistake and need a word
  * from a second list; admins get keyword suggestions. Off by default (web and worker): a trigger that uses any of these
@@ -436,7 +472,7 @@ export function pageLoginConfig(env: Env = process.env): PageLoginConfig | null 
   return { appId, appSecret, redirectUri };
 }
 
-/** What the browser may know: never a secret or the verify token. */
+/** What the browser may know: never a secret or the verify token. publishingEnabled depends on the workspace: the status route adds it. */
 export function instagramStatus(env: Env = process.env): InstagramStatus {
   if (!instagramEnabled(env)) return { enabled: false, reason: 'flag_off' };
   const config = instagramConfig(env);

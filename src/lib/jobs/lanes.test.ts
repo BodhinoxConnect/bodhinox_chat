@@ -70,6 +70,11 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('looks for due Instagram posts on the timers lane and makes them on the bulk lane (v3.3-d)', () => {
+    expect(jobLane('instagram.posts_due')).toBe('timers');
+    expect(jobLane('instagram.post_step')).toBe('bulk');
+  });
+
   it('looks at an echo on the inbound lane, on Messenger as on Instagram: a campaign must not hold back the pause (v2.3-g)', () => {
     expect([jobLane('messenger.echo_pause'), jobLane('instagram.echo_pause')]).toEqual(['inbound', 'inbound']);
   });

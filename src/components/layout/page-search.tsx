@@ -20,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useInstagramPostsVisible } from '@/components/instagram/use-instagram-accounts';
 import { atLeast } from '@/lib/auth/member-access';
 import { areaOfPage } from '@/lib/auth/page-areas';
 import { cn } from '@/lib/utils';
@@ -108,6 +109,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const pathname = usePathname();
   const { isOpen, roleFor } = useAreaAccess();
   const { data: channels } = useWorkspaceChannels();
+  const postsVisible = useInstagramPostsVisible();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -116,7 +118,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, posts: postsVisible }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
   const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => isOpen(entry.href) && atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
