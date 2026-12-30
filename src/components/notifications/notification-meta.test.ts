@@ -52,6 +52,8 @@ describe('notificationHref', () => {
     expect(notificationHref(note({ conversation_id: 'c1' }))).toBe('/inbox?c=c1');
     expect(notificationHref(note({ type: 'whatsapp_number_health' }))).toBe('/settings?tab=whatsapp');
     expect(notificationHref(note({ type: 'instagram_account_health' }))).toBe('/settings?tab=instagram');
+    expect(notificationHref(note({ type: 'instagram_post_failed' }))).toBe('/instagram/posts');
+    expect(notificationHref(note({ type: 'instagram_post_failed', link: '/instagram/posts?post=1' }))).toBe('/instagram/posts?post=1');
     expect(notificationHref(note({ type: 'appointment_cancelled' }))).toBe('/appointments');
     expect(notificationHref(note({ type: 'billing' }))).toBeNull();
   });

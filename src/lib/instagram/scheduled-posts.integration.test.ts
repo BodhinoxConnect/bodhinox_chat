@@ -551,7 +551,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       expect(results.sort()).toEqual(['file_unavailable', 'ok']);
     });
 
-    it('refuses members, other workspaces, the demo and suspended workspaces, and a plan without Instagram', async () => {
+    it('refuses members, other workspaces, the demo workspace and a plan without Instagram', async () => {
       expect(await code(createPost(asAgent, { instagram_account_id: ig1, kind: 'picture', mode: 'draft' }))).toBe('forbidden');
       expect(await code(picture({ instagram_account_id: igB }))).toBe('account_not_found');
       expect(await code(picture({ files: [{ id: await file(asB as never) }] }))).toBe('file_unavailable');
@@ -570,6 +570,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         expect(meta.publishes).toEqual([]);
       } finally {
         await db.query('UPDATE accounts SET is_demo=false WHERE id=$1', [A]);
+      }
+      const plan = `posts-${seed}`, planned = await picture();
+      await db.query(`INSERT INTO plans(id,name,features,limits) VALUES($1,'No Instagram','{"instagram":false}','{}')`, [plan]);
+      await db.query("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$2,'active')", [A, plan]);
+      try {
+        expect(await code(picture())).toBe('PlanLimitError: ');
+        await step(planned.id);
+        expect((await row(planned.id)).status).toBe('needs_look');
+        expect(meta.publishes).toEqual([]);
+      } finally {
+        await db.query('DELETE FROM account_subscriptions WHERE account_id=$1', [A]);
+        await db.query('DELETE FROM plans WHERE id=$1', [plan]);
       }
     });
 
