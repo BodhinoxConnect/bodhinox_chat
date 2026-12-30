@@ -15,11 +15,13 @@ export interface InstagramAccountOption {
   status: string;
   /** `@username`, else the account's name or Instagram id. */
   label: string;
+  /** false: this member may not use it, so the report filters leave it out. */
+  accessible?: false;
   /** How it was connected ('unified', 'instagram_login', 'facebook_page'). */
   connectionKind?: string;
 }
 
-interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string; connectionKind?: string }
+interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string; accessible?: boolean; connectionKind?: string }
 
 const SHARE_MS = 30_000;
 let cached: Promise<unknown> | null = null;
@@ -33,6 +35,7 @@ export function toAccountOptions(json: unknown): InstagramAccountOption[] {
     username: a.username,
     status: a.status,
     label: a.username ? `@${a.username}` : a.name ?? a.igUserId,
+    ...(a.accessible === false && { accessible: false as const }),
     connectionKind: a.connectionKind,
   }));
 }

@@ -232,6 +232,16 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect(JSON.stringify(await nodesOf(out.body.flows[0].id))).not.toContain('f6_key');
   });
 
+  it('a step that makes discount codes needs an admin, with a custom role one of the shop (backlog 341)', async () => {
+    const file = (name: string) => simple(name, { actions: [{ type: 'create_discount_code', percent: 10, hours: 24, var_key: 'code' }] }, 'actions');
+    expect(await load(file('F6 code'))).toMatchObject({ status: 403, body: { code: 'discount_code_needs_admin', flow: 'F6 code' } });
+    const role = (shop: 'viewer' | 'admin'): AccountContext => ({ db: null as never, userId: t.b.users.admin.userId, accountId: t.b.accountId, role: 'admin', account: { id: t.b.accountId, name: '' },
+      customRole: { id: 'r', name: 'r', baseRole: 'admin', access: { automation: 'admin', shop }, restricted: [] } as CustomRole });
+    await expect(importFlows(role('viewer'), file('F6 code 1'))).rejects.toMatchObject({ code: 'discount_code_needs_admin' });
+    expect((await importFlows(role('admin'), file('F6 code 2')))[0].missing).toEqual([]);
+    expect((await load(file('F6 code 3'), t.b.users.admin)).status).toBe(201);
+  });
+
   it('a custom role finds and names nothing in a part of the app it cannot see', async () => {
     const tag = await named('tags', t.b, 'F6 hidden', by(t.b));
     const role = (contacts: 'none' | 'viewer'): AccountContext => ({ db: null as never, userId: t.b.users.admin.userId, accountId: t.b.accountId, role: 'admin', account: { id: t.b.accountId, name: '' },

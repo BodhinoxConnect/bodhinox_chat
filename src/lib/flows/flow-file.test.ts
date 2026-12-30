@@ -23,7 +23,7 @@ const clean = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const codeOf = (run: () => unknown) => { try { run(); } catch (e) { if (e instanceof FlowFileError) return e.code; throw e; } return 'fine'; };
 
 beforeEach(() => {
-  for (const name of ['FLOW_EXTRA_STEPS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SMS_ENABLED', 'SEND_FALLBACK_ENABLED', 'GOOGLE_SHEETS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'INSTAGRAM_ENABLED', 'IG_SHARE_TRIGGER_ENABLED', 'INSTAGRAM_SHARE_TO_STORY_ENABLED'])
+  for (const name of ['FLOW_EXTRA_STEPS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SMS_ENABLED', 'SEND_FALLBACK_ENABLED', 'GOOGLE_SHEETS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'PAYMENT_EVENT_TRIGGERS_ENABLED', 'INSTAGRAM_ENABLED', 'IG_SHARE_TRIGGER_ENABLED', 'INSTAGRAM_SHARE_TO_STORY_ENABLED'])
     vi.stubEnv(name, 'true');
   for (const [name, value] of Object.entries({ APP_URL: 'https://app.example.test', CHAT_LINK_BASE_URL: 'https://go.example', S3_ENDPOINT: 'https://store.example', INSTAGRAM_APP_ID: '1', INSTAGRAM_APP_SECRET: 'x', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'x', GOOGLE_SHEETS_CLIENT_ID: 'x', GOOGLE_SHEETS_CLIENT_SECRET: 'x' }))
     vi.stubEnv(name, value);
@@ -281,7 +281,7 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(run(file({ actions: [{ type: 'delete_contact' }] }, 'actions'))).toBe('invalid_file');
     const rule = file({ template_name: { ref: 'template', name: 'x' }, fallback_rule: { steps: [] } }, 'send_template');
     expect(run(rule)).toBe('fine');
-    for (const name of ['FLOW_EXTRA_STEPS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SEND_FALLBACK_ENABLED', 'GOOGLE_SHEETS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'IG_SHARE_TRIGGER_ENABLED', 'INSTAGRAM_SHARE_TO_STORY_ENABLED']) vi.stubEnv(name, '');
+    for (const name of ['FLOW_EXTRA_STEPS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SEND_FALLBACK_ENABLED', 'GOOGLE_SHEETS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'PAYMENT_EVENT_TRIGGERS_ENABLED', 'IG_SHARE_TRIGGER_ENABLED', 'INSTAGRAM_SHARE_TO_STORY_ENABLED']) vi.stubEnv(name, '');
     for (const type of ['send_location', 'send_sms', 'google_sheets']) expect(run(file({}, type))).toBe('step_not_enabled');
     for (const type of ['schedule', 'button_reply', 'ig_shared_post', 'ig_share_to_story']) expect(run(flows({ ...one, triggers: [{ type }] }))).toBe('trigger_not_enabled');
     expect(run(rule)).toBe('setting_not_enabled');

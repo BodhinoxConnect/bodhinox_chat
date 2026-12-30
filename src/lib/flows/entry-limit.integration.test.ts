@@ -279,7 +279,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Entry limit (PostgreSQL)', 
   it('events, dates, schedules, the public API and contact events are limited', async () => {
     const c = await customer();
     const order = await live('order', { type: 'order_paid' }, 24);
-    const event = () => inA(() => startFlowsForEvent({ accountId: A, conversationId: c.conversation,
+    const event = () => inA(() => startFlowsForEvent({ accountId: A, conversationId: c.conversation, intentKey: `test:${randomUUID()}:flows`,
       event: { id: randomUUID(), account_id: A, type: 'order.paid', contact_id: c.contact, data: {} } as unknown as DomainEventRow }));
     expect([await event(), await event(), await runs(order)]).toEqual([1, 0, 1]);
 

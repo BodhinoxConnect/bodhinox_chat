@@ -40,15 +40,15 @@ import { FLOW_FILE_FORMAT, FLOW_FILE_LIMITS, FLOW_FILE_VERSION, LEFT_OUT_KINDS, 
 import { effectiveTriggers } from './flow-triggers';
 import { isImplementedNodeType } from './node-registry';
 import { openToFill, withToFill } from './to-fill';
-import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, type FlowTriggerType } from './types';
+import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, makesDiscountCodes, type FlowTriggerType } from './types';
 import { smsTemplatesFor } from './versions';
 
 export { FLOW_FILE_LIMITS };
 
 export type FlowFileErrorCode = 'invalid_request' | 'flow_not_found' | 'too_many_flows' | 'too_many_steps' | 'file_too_large' | 'invalid_file' | 'wrong_format'
   | 'unsupported_version' | 'unknown_step' | 'unknown_trigger' | 'step_not_enabled' | 'trigger_not_enabled' | 'setting_not_enabled' | 'channel_not_available'
-  | 'secret_needs_admin' | 'already_loaded' | 'cannot_be_saved';
-const STATUS: Partial<Record<FlowFileErrorCode, number>> = { flow_not_found: 404, file_too_large: 413, channel_not_available: 409, already_loaded: 409, cannot_be_saved: 409, secret_needs_admin: 403 };
+  | 'secret_needs_admin' | 'discount_code_needs_admin' | 'already_loaded' | 'cannot_be_saved';
+const STATUS: Partial<Record<FlowFileErrorCode, number>> = { flow_not_found: 404, file_too_large: 413, channel_not_available: 409, already_loaded: 409, cannot_be_saved: 409, secret_needs_admin: 403, discount_code_needs_admin: 403 };
 
 /** `detail`: what the screen needs to say it, never content of a flow besides its name. */
 export class FlowFileError extends Error {
@@ -651,6 +651,10 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
     for (const [i, flow] of ((file as FlowFile).flows).entries()) for (const step of flow.steps as Json[])
       if (step.type === 'api_request' && secrets.size && apiNodeUsesSecrets(isObject(step.settings) ? step.settings : {}, secrets)) throw new FlowFileError('secret_needs_admin', { flow: checked[i].name });
   }
+  // Backlog 341, as in PUT /api/flows/[id]: only admins (with a custom role: of the shop) create coupons.
+  const shopRole = areaRole(caller, 'shop');
+  const codes = shopRole && hasMinRole(shopRole, 'admin') ? undefined : checked.find((flow) => flow.nodes.some((node) => makesDiscountCodes(node.config)));
+  if (codes) throw new FlowFileError('discount_code_needs_admin', { flow: codes.name });
   const print = createHash('sha256').update(`flow-file:${accountId}:${canonicalJson(file)}`).digest('hex');
   const prefix = `${print.slice(0, 8)}-${print.slice(8, 12)}-`;
   return withTenant(tenantOf(caller), async (tx) => {

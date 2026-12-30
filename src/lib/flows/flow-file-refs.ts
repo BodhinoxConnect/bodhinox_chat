@@ -122,6 +122,7 @@ const ACTIONS: ByType<FlowAction> = {
   create_deal: { pipeline_id: ref('pipeline'), stage_id: ref('stage', { within: 'pipeline_id' }), title: text, value: num },
   move_deal_stage: { pipeline_id: ref('pipeline'), stage_id: ref('stage', { within: 'pipeline_id' }), status: one('won', 'lost') },
   add_to_email_list: { consent_reply_id: token },
+  create_discount_code: { percent: num, hours: num, var_key: text },
 };
 const actions = list(byType<FlowAction>(ACTIONS));
 export const FILE_ACTION_TYPES = Object.keys(ACTIONS) as FlowActionType[];
@@ -245,14 +246,14 @@ export const TRIGGER_FIELDS: { [T in FlowTriggerType]: Fields<Extract<FlowTrigge
   tag_added: { tag_id: ref('tag') },
   outside_hours: { frequency: often },
   order_created: orderSource, order_paid: orderSource, order_shipped: orderSource, order_delivered: orderSource,
-  order_returned: {}, payment_received: {}, cart_abandoned: {},
+  order_returned: {}, payment_received: {}, payment_failed: {}, refund_completed: {}, cart_abandoned: {},
   form_submitted: { form_id: ref('form', { opt: true }) },
   deal_stage_changed: { pipeline_id: ref('pipeline', { opt: true }), to_stage_id: ref('stage', { opt: true, within: 'pipeline_id' }) },
   appointment_booked: services, appointment_cancelled: services, appointment_rescheduled: services, appointment_completed: services, appointment_no_show: services,
   tag_removed: { tag_id: ref('tag') },
   field_changed: { field: ref('field', { prefix: 'custom:' }) },
   conversation_assigned: { agent_id: omit('member') },
-  contact_date: { field_id: ref('field'), yearly: bool, hour: num },
+  contact_date: { field_id: ref('field'), yearly: bool, hour: num, days_before: num },
   message_received: {},
   button_reply: { reply_ids: list(token) },
   schedule: {

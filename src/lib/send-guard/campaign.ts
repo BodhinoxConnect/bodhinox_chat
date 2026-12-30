@@ -44,7 +44,8 @@ export async function queueCampaignWakeUp(input: {
       SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND run_at >= ${until}
         AND id <> ${jobId}::uuid AND starts_with(dedupe_key, ${name}) AND payload=${JSON.stringify(payload)}::jsonb LIMIT 1`, getWorkerPrisma());
     if (waiting.length) continue;
-    await enqueueJob('broadcast.dispatch', payload, { tenantId: accountId, runAt: guardWakeAt(until), dedupeKey: `${name}${jobId}` });
+    // Resume runs the campaign's first job row again, so a finished wake-up may already have this name: it is queued again.
+    await enqueueJob('broadcast.dispatch', payload, { tenantId: accountId, runAt: guardWakeAt(until), requeueCompleted: true, dedupeKey: `${name}${jobId}` });
   }
 }
 

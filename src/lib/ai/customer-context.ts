@@ -133,7 +133,7 @@ const MAX_VARIANTS_PER_PRODUCT = 3;
 interface ProductRow { id: string; name: string; min_minor: bigint; max_minor: bigint; in_stock: boolean }
 interface OrderRow {
   id: string; external_id: string | null; source: string; external_number: string | null; status: OrderStatus; refund_state: RefundState | null; payment_method: string | null;
-  paid_at: Date | null; currency: string; total_minor: bigint | null; courier_name: string | null; tracking_status: string | null;
+  paid_at: Date | null; finished_at: Date | null; currency: string; total_minor: bigint | null; courier_name: string | null; tracking_status: string | null;
 }
 
 async function productLines(tx: TenantTransaction, accountId: string, shop: ShopRow, patterns: string[]): Promise<ProductLine[]> {
@@ -286,7 +286,7 @@ async function branchNames(tx: TenantTransaction, accountId: string, variantIds:
 async function orderLines(tx: TenantTransaction, accountId: string, contactId: string, handle: string | null): Promise<string[]> {
   // The newest live parcel per order in the same query (split shipments: the newest one's courier is shown).
   const rows = await tx.$queryRaw<OrderRow[]>`
-    SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.refund_state, o.payment_method, o.paid_at, o.currency, o.total_minor,
+    SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.refund_state, o.payment_method, o.paid_at, o.finished_at, o.currency, o.total_minor,
       s.courier_name, s.tracking_status
     FROM orders o
     LEFT JOIN LATERAL (
@@ -300,7 +300,8 @@ async function orderLines(tx: TenantTransaction, accountId: string, contactId: s
   const origin = appOrigin();
   return rows.map((o) => {
     const reference = plain(orderRef(o), 41);
-    const parts = [`- Order ${reference}: ${FULFILMENT_WORDS[fulfilmentState(o.status)]}, ${PAYMENT_WORDS[paymentState(o)]}`,
+    const parts = [`- Order ${reference}: ${o.finished_at && !o.paid_at ? 'chat cart, already ordered in the online shop'
+      : `${FULFILMENT_WORDS[fulfilmentState(o.status)]}, ${PAYMENT_WORDS[paymentState(o)]}`}`,
       `total ${formatMoney(o.total_minor, o.currency) || 'to be confirmed'}`];
     if (o.courier_name || o.tracking_status) {
       parts.push(`courier ${[plain(o.courier_name, 60), o.tracking_status ? plain(o.tracking_status.replace(/_/g, ' '), 40) : ''].filter(Boolean).join(', ')}`);

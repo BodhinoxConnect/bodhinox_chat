@@ -5,7 +5,7 @@ import type { MissingItem } from '@/lib/flows/flow-file';
 import { FLOW_FILE_FORMAT, FLOW_FILE_LIMITS, FLOW_FILE_VERSION } from '@/lib/flows/flow-file-refs';
 
 export const FILE_ERRORS = ['invalid_request', 'flow_not_found', 'too_many_flows', 'too_many_steps', 'file_too_large', 'invalid_file', 'wrong_format', 'unsupported_version',
-  'unknown_step', 'unknown_trigger', 'step_not_enabled', 'trigger_not_enabled', 'setting_not_enabled', 'channel_not_available', 'secret_needs_admin', 'already_loaded',
+  'unknown_step', 'unknown_trigger', 'step_not_enabled', 'trigger_not_enabled', 'setting_not_enabled', 'channel_not_available', 'secret_needs_admin', 'discount_code_needs_admin', 'already_loaded',
   'cannot_be_saved', 'not_available'] as const;
 /** `invalid_flow`: which flow of the file is wrong is known. `unclear`: no answer, so the flows may have been added. */
 export interface FileError { code: (typeof FILE_ERRORS)[number] | 'invalid_flow' | 'busy' | 'forbidden' | 'failed' | 'unclear'; detail: Record<string, string | number> }

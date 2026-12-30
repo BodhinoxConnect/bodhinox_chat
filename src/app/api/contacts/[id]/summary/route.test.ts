@@ -35,7 +35,7 @@ describe('GET /api/contacts/[id]/summary', () => {
     const res = await summaryGET(new Request('http://localhost/x'), params());
     expect(res.status).toBe(200);
     expect(mocks.summary).toHaveBeenCalledWith(
-      { accountId: ctx('viewer').accountId, userId: ctx('viewer').userId, role: 'viewer' }, ID);
+      { accountId: ctx('viewer').accountId, userId: ctx('viewer').userId, role: 'viewer' }, ID, true);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   });
 
