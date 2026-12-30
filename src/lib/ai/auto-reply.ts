@@ -48,6 +48,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { enqueueJob } from '@/lib/jobs/queue'
+import { campaignReplyRoutingEnabled } from '@/lib/broadcasts/reply-routing-flag'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
@@ -1108,12 +1109,12 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
 type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason; messaged?: true } | null
 
 /**
- * The AI's turn ended without an answer: a chat whose tracked link waited for it (v1.3-k) now goes to the link's person
+ * The AI's turn ended without an answer: a chat whose tracked link (v1.3-k) or campaign (backlog 71) waited for it now goes to its person
  * or the routing rules. The lifecycle leaves every other chat alone, also one a newer message took over. Not while the
  * rate-limit retry still has to answer. Local and idempotent, so a repeated job needs no checkpoint.
  */
 async function routeAfterAiTurn(accountId: string, ids: { conversationId: string; contactId: string; messageId: string }, turn: AiTurn): Promise<void> {
-  if (!chatSourceTrackingEnabled() || turn?.reason === 'rate_limited_retry') return
+  if ((!chatSourceTrackingEnabled() && !campaignReplyRoutingEnabled()) || turn?.reason === 'rate_limited_retry') return
   const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
   await applyInboundLifecycle({ accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId, text: '', aiTurn: 'ended' })
 }

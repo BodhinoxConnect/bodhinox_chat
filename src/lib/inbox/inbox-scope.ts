@@ -192,17 +192,26 @@ const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
  * member whose custom role has no access to chats (v3.2-a) has no channel at all.
  */
 export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: string): string {
-  if (!/^[a-z_][a-z0-9_]*$/i.test(alias) || !SQL_EXPR.test(userSql)) throw new Error('Invalid SQL alias');
+  const listed = memberChannelListedSql(alias, userSql, roleSql);
   return `(NOT EXISTS (SELECT 1 FROM account_memberships mcr JOIN account_roles mcl ON mcl.account_id = mcr.account_id AND mcl.id = mcr.custom_role_id
       WHERE mcr.account_id = app_account_id() AND mcr.user_id = ${userSql} AND mcl.access->>'chats' = 'none')
-    AND (${roleSql} NOT IN ('agent','viewer')
+    AND ${listed})`;
+}
+
+/**
+ * The same without the last rule: the role and the member's own channel list only. For the filters of the reports
+ * (analytics/usable-channels.ts), which hold counts and are open to a member without Chats. Never for chats.
+ */
+export function memberChannelListedSql(alias: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(alias) || !SQL_EXPR.test(userSql)) throw new Error('Invalid SQL alias');
+  return `(${roleSql} NOT IN ('agent','viewer')
     OR NOT EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id = ${alias}.account_id AND mcs.user_id = ${userSql})
     OR CASE WHEN ${alias}.channel = 'webchat'
       THEN EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id = ${alias}.account_id AND mcw.user_id = ${userSql} AND mcw.webchat)
       ELSE EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
         AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
                  ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END)
-    END))`;
+    END)`;
 }
 
 /** SQL boolean: the member of the current tenant transaction may work on the channel of row `alias`. */

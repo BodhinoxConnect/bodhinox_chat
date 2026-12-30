@@ -17,6 +17,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MembersTab } from './members-tab';
+import { PresenceRecordingCard } from './presence-recording';
 import { SettingsPanelHead } from './settings-panel-head';
 import { PermissionsMatrix } from './teams/permissions-matrix';
 import { TeamsCard } from './teams/teams-card';
@@ -100,6 +101,7 @@ export function TeamSection() {
         )}
       </div>
       <div id="team-tab-panel">{panel}</div>
+      {tab === 'members' && canManageMembers && <PresenceRecordingCard />}
     </div>
   );
 }

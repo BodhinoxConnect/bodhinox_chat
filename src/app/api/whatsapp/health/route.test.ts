@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   requireRole: vi.fn(),
   getCurrentAccount: vi.fn(),
   getNumberConfig: vi.fn(),
+  access: vi.fn(),
   sync: vi.fn(),
   health: vi.fn(),
   NoNumberError: class NoNumberError extends Error {
@@ -21,6 +22,7 @@ vi.mock('@/lib/auth/account', () => ({
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
 vi.mock('@/lib/db/prisma', () => ({ getPrisma: () => 'app-prisma' }));
 vi.mock('@/lib/i18n/translate', () => ({ getT: () => (key: string) => key }));
+vi.mock('@/lib/inbox/channel-access', async (original) => ({ ...(await original<typeof import('@/lib/inbox/channel-access')>()), channelAccessFor: h.access }));
 vi.mock('@/lib/whatsapp/numbers', () => ({ getNumberConfig: h.getNumberConfig, NoNumberError: h.NoNumberError }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ syncNumberHealth: h.sync }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({ getPhoneNumberHealth: h.health }));
@@ -41,6 +43,7 @@ beforeEach(() => {
   h.requireRole.mockResolvedValue(ctx);
   h.getCurrentAccount.mockResolvedValue({ ...ctx, role: 'agent' });
   h.getNumberConfig.mockResolvedValue(config);
+  h.access.mockResolvedValue({ restricted: false });
   h.health.mockResolvedValue({ display_phone_number: '+1 555', quality_rating: 'GREEN', whatsapp_business_manager_messaging_limit: 'TIER_1K' });
   h.sync.mockResolvedValue({ status: 'synced', snapshot: { quality_rating: 'RED', messaging_limit_tier: 'TIER_1K', name_status: null, code_verification_status: null, payment_method_status: 'missing', business_verification_status: 'VERIFIED', account_review_status: 'APPROVED' }, changes: [{ kind: 'quality_drop' }], notified: 2 });
 });
@@ -68,6 +71,19 @@ it('GET answers 404 for another workspace\'s number and 409 when no default is s
   expect((await GET(new Request(url('?number=x')))).status).toBe(404);
   h.getNumberConfig.mockRejectedValueOnce(new NoNumberError('no_default'));
   expect((await GET(new Request(url()))).status).toBe(409);
+  expect(h.health).not.toHaveBeenCalled();
+});
+
+it('GET leaves out the phone of a default number the member may not use, and does not find it by id', async () => {
+  h.access.mockResolvedValue({ restricted: true, whatsapp: new Set(), instagram: new Set(), webchat: true });
+  expect(await (await GET(new Request(url()))).json()).toEqual(
+    { state: 'connected', numberId: NUMBER, displayPhoneNumber: null, quality: 'GREEN', limit: { kind: 'tier', perDay: 1000 } });
+  h.health.mockClear();
+  const refused = await GET(new Request(url(`?number=${NUMBER}`)));
+  h.getNumberConfig.mockRejectedValueOnce(new NoNumberError('not_found'));
+  const unknown = await GET(new Request(url('?number=x')));
+  expect([refused.status, await refused.json()]).toEqual([unknown.status, await unknown.json()]);
+  expect(refused.status).toBe(404);
   expect(h.health).not.toHaveBeenCalled();
 });
 

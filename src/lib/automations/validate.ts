@@ -10,6 +10,7 @@ import {
 } from '@/lib/channels/capabilities';
 import { instagramScheduledAutomationsEnabled } from '@/lib/instagram/config';
 import { quickRepliesFit } from '@/lib/instagram/graph-limits';
+import { isPaymentEventTrigger, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { isEventTriggerType } from '@/lib/events/types';
 import { eventFilterProblems } from '@/lib/events/trigger-filters';
 import {
@@ -469,6 +470,15 @@ export function channelPaletteIssues(channel: Channel, triggerType: unknown, ste
     ...(typeof triggerType === 'string' ? triggerPaletteIssues(triggerType, channel) : []),
     ...stepPaletteIssues(Array.isArray(steps) ? (steps as StepLike[]) : [], channel, false),
   ];
+}
+
+/**
+ * Backlog 348: a rule cannot be given payment_failed or refund_completed while PAYMENT_EVENT_TRIGGERS_ENABLED is off. One that
+ * already has it (`stored`) can still be edited, renamed and switched, as a flow can; it just does not fire.
+ */
+export function paymentTriggerIssues(triggerType: unknown, stored?: string): ValidationIssue[] {
+  return isPaymentEventTrigger(triggerType) && triggerType !== stored && !paymentEventTriggersEnabled()
+    ? [{ path: 'trigger.type', message: getT('Api')('flows.triggerNotEnabled') }] : [];
 }
 
 /**

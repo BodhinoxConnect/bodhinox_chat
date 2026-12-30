@@ -23,6 +23,7 @@ import {
 } from "./ig-trigger-fields";
 import { ContactCreatedTriggerFields, OutsideHoursTriggerFields, TagAddedTriggerFields } from "./event-trigger-fields";
 import { EventTriggerFilters } from "@/components/automations/event-trigger-filters";
+import { isInstagramOrderTrigger } from "@/lib/channels/capabilities";
 import { isEventTriggerType } from "@/lib/events/types";
 import { RULES_INTO_FLOWS_TRIGGERS } from "@/lib/flows/types";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
@@ -64,6 +65,8 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   order_delivered: "triggerOrderDeliveredTitle",
   order_returned: "triggerOrderReturnedTitle",
   payment_received: "triggerPaymentReceivedTitle",
+  payment_failed: "triggerPaymentFailedTitle",
+  refund_completed: "triggerRefundCompletedTitle",
   form_submitted: "triggerFormSubmittedTitle",
   deal_stage_changed: "triggerDealStageChangedTitle",
   cart_abandoned: "triggerCartAbandonedTitle",
@@ -105,6 +108,15 @@ export function isRulesIntoFlowsTrigger(type: FlowTriggerType): boolean {
 export function TriggerForm(props: Parameters<typeof TriggerFields>[0]) {
   const { enabled, loading } = useRulesIntoFlows();
   const t = useTranslations("Flows.triggers.rulesIntoFlows");
+  const tBuilder = useTranslations("Flows.builder");
+  if (props.instagramOnly && isInstagramOrderTrigger(props.type)) {
+    return (
+      <div className="space-y-2 md:col-span-2">
+        <TriggerFields {...props} />
+        <p className="text-xs text-muted-foreground" data-testid="instagram-order-hint">{tBuilder("triggerInstagramOrderHint")}</p>
+      </div>
+    );
+  }
   if (!isRulesIntoFlowsTrigger(props.type)) return <TriggerFields {...props} />;
   return (
     <div className="space-y-2 md:col-span-2" data-testid="rules-into-flows-trigger">
@@ -196,6 +208,13 @@ function TriggerFields({ type, config, onChange, instagramOnly, webchat = false,
       return webchat ? <NewWebchatFields config={config} onChange={onChange} /> : null;
     case "manual":
       return null;
+    case "payment_failed":
+      return (
+        <div className="space-y-2 md:col-span-2">
+          <EventTriggerFilters trigger={type} config={config} onChange={onChange} />
+          <p className="text-xs text-muted-foreground">{t("triggerPaymentFailedHint")}</p>
+        </div>
+      );
     default:
       // Batch 5: the event feed's triggers (orders, payments, forms, deals, carts, appointments).
       return isEventTriggerType(type) ? <div className="md:col-span-2"><EventTriggerFilters trigger={type} config={config} onChange={onChange} /></div> : null;

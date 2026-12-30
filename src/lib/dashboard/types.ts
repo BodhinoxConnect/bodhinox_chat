@@ -10,8 +10,9 @@ export interface MetricDelta {
 export interface MetricsBundle {
   activeConversations: MetricDelta
   newContactsToday: MetricDelta
-  openDealsValue: number
-  openDealsCount: number
+  /** Null for a member without the area Deals. */
+  openDealsValue: number | null
+  openDealsCount: number | null
   messagesSentToday: MetricDelta
 }
 
@@ -71,8 +72,8 @@ export interface DashboardCharts {
   timezone: string
   series: ConversationsSeriesPoint[]
   responseTime: ResponseTimeSummary
-  /** Open deals only. */
-  dealsByStage: { stageId: string; count: number; value: number }[]
+  /** Open deals only; only for members with the area Deals. */
+  dealsByStage?: { stageId: string; count: number; value: number }[]
 }
 
 /** GET /api/dashboard/business: the Home business cards. Money and AI figures are null for viewers. */
