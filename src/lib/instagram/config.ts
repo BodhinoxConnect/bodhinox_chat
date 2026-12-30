@@ -102,6 +102,8 @@ export type InstagramStatus =
     sharedPostTriggerEnabled?: true;
     /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
     multiConnectEnabled?: true;
+    /** v3.3-d: posts can be created and scheduled (each account then says publishAllowed); absent while the switch is off. */
+    publishingEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -127,11 +129,14 @@ export const PAGE_LOGIN_SCOPES = [
 export const BASIC_SCOPE = 'instagram_business_basic';
 export const MESSAGES_SCOPE = 'instagram_business_manage_messages';
 export const COMMENTS_SCOPE = 'instagram_business_manage_comments';
+/** v3.3-d: publishing posts. The Facebook and Unified logins call it instagram_content_publish and are recorded as this one. */
+export const PUBLISH_SCOPE = 'instagram_business_content_publish';
 
 /** The permissions each feature needs from the Instagram Login grant. */
 export const REQUIRED_SCOPES = {
   dm: [BASIC_SCOPE, MESSAGES_SCOPE],
   comments: [BASIC_SCOPE, COMMENTS_SCOPE],
+  publish: [BASIC_SCOPE, PUBLISH_SCOPE],
 } as const;
 export type InstagramFeature = keyof typeof REQUIRED_SCOPES;
 
@@ -285,6 +290,18 @@ export function igMultiConnectEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
 }
 
+/** v3.3-d: the publishing permissions the Facebook Page login asks for while IG_PUBLISHING_ENABLED is on; Meta wants both. */
+export const PAGE_PUBLISH_SCOPES = ['instagram_content_publish', 'pages_read_engagement'] as const;
+
+/**
+ * v3.3-d: creating and scheduling Instagram posts, reels and stories. Off by default: the routes answer 503, nothing is
+ * published and the login links ask for exactly the permissions they did before, until IG_PUBLISHING_ENABLED=true (with
+ * INSTAGRAM_ENABLED). Set it on the worker first, then on web. Turned off later: waiting posts stay, nothing new is published.
+ */
+export function igPublishingEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLISHING_ENABLED?.trim() === 'true';
+}
+
 const CONFIG_ID = /^\d{1,32}$/;
 
 /** The Meta app secret for code exchanges: META_APP_SECRET_PRIMARY, else the first META_APP_SECRET value. */
@@ -410,6 +427,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
     ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
+    ...(igPublishingEnabled(env) ? { publishingEnabled: true as const } : {}),
   };
 }
 

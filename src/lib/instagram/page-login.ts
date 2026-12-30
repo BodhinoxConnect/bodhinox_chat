@@ -29,7 +29,7 @@ import { leaseFetch } from '@/lib/jobs/lease';
 import { isPermissionRefusal, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
+import { BASIC_SCOPE, COMMENTS_SCOPE, igPublishingEnabled, instagramInsightsEnabled, MESSAGES_SCOPE, PAGE_PUBLISH_SCOPES, pageLoginConfig, PUBLISH_SCOPE, type PageLoginConfig } from './config';
 import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, type InstagramActor,
 } from './connection';
@@ -149,12 +149,13 @@ export async function grantedPermissions(userToken: string): Promise<string[]> {
 /**
  * The Instagram-Login-style scopes a Facebook grant is recorded as, so every
  * feature gate (missingScopes) reads one vocabulary. Empty when the direct
- * message permissions are not all granted.
+ * message permissions are not all granted. Publishing (v3.3-d) needs both of its permissions.
  */
 export function scopesFromPermissions(granted: readonly string[]): string[] {
   const have = new Set(granted);
   if (!DM_PERMISSIONS.every((permission) => have.has(permission))) return [];
-  return have.has('instagram_manage_comments') ? [BASIC_SCOPE, MESSAGES_SCOPE, COMMENTS_SCOPE] : [BASIC_SCOPE, MESSAGES_SCOPE];
+  return [BASIC_SCOPE, MESSAGES_SCOPE, ...(have.has('instagram_manage_comments') ? [COMMENTS_SCOPE] : []),
+    ...(PAGE_PUBLISH_SCOPES.every((permission) => have.has(permission)) ? [PUBLISH_SCOPE] : [])];
 }
 
 /**
@@ -186,7 +187,7 @@ export async function startPageLogin(actor: InstagramActor): Promise<PageLoginSt
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled() });
+  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled(), publish: igPublishingEnabled() });
   const stateCookie = signPageLoginState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + PAGE_LOGIN_TTL_MS,
   });
