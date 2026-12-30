@@ -100,6 +100,8 @@ const sensitive = new Set([
   'delay_until',
   // Why a chat was closed (A04): set only by the resolve and bulk routes, shown only in the chat's history.
   'close_reason_id',
+  // Whether one chat's messages are translated (v3.4-c): read and set only through the translation routes, which check the switch and 'ai.assist'.
+  'auto_translate',
 ]);
 const settings = new Set([
   'tags',
