@@ -354,6 +354,37 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
     expect(await campaign(id)).toEqual(['sent', null]);
   });
 
+  it('a save repeated after a deadlock with a cancel keeps the hold, with the same time as the saved answer', async () => {
+    auto = null;
+    const { id } = await create(1);
+    const [{ id: person }] = await people(id);
+    const running = pass(id);
+    await until(() => calls.length === 1);
+    // The cancel holds the campaign and wants the person; it looks for a deadlock late, so PostgreSQL ends the save.
+    const cancel = await fixtureOwnerPool().connect();
+    try {
+      await cancel.query("BEGIN; SET LOCAL deadlock_timeout='20s'");
+      await cancel.query("UPDATE broadcasts SET status='cancelled' WHERE id=$1", [id]);
+      calls[0].reply(held());
+      const { rows: [{ pid }] } = await cancel.query('SELECT pg_backend_pid() AS pid');
+      await until(async () => (await q('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).length > 0);
+      expect((await cancel.query("UPDATE broadcast_recipients SET status='cancelled' WHERE id=$1 AND status='pending'", [person])).rowCount, 'the save lost').toBe(1);
+      await cancel.query('COMMIT');
+    } finally {
+      await cancel.query('ROLLBACK').catch(() => {});
+      cancel.release();
+    }
+    await running;
+    expect(calls).toHaveLength(1);
+    const [row] = await people(id);
+    expect([row.status, row.error_code, row.mid]).toEqual(['sent', null, expect.stringMatching(/^wamid\./)]);
+    const [{ result }] = await q("SELECT result FROM outbound_intents WHERE account_id=$1 AND status='accepted' AND idempotency_key LIKE '%'||$2||'%'", [pair.a.accountId, person]);
+    expect(result).toMatchObject({ messageId: row.mid, heldAt: row.held_at.toISOString() });
+    // The hold ends as for anyone else.
+    await report(row.mid, 'delivered');
+    expect(await states(id)).toEqual(['delivered']);
+  });
+
   it('"Cancel remaining" leaves held people as they are, and a release afterwards still counts', async () => {
     const { id } = await create(3);
     await pass(id);
