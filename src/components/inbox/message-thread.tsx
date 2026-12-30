@@ -282,6 +282,8 @@ interface MessageThreadProps {
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): the buttons the keyboard shortcuts press. */
   actionsRef?: React.Ref<ThreadActions>;
+  /** v3.4-e: one more line among the banners at the top of the chat. */
+  banner?: React.ReactNode;
 }
 
 /** The thread's own functions behind its buttons, for the inbox's keyboard shortcuts. */
@@ -445,6 +447,7 @@ export function MessageThread({
   typedTexts,
   onJump,
   actionsRef,
+  banner,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
   const collisionOthers = collision?.others;
@@ -2535,6 +2538,7 @@ export function MessageThread({
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
+        {banner}
         {automationPaused && hasAutomation && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />

@@ -55,6 +55,7 @@ import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
+import type { CrmProposals } from '@/components/inbox/crm-proposals';
 import CrmSection from '@/components/inbox/crm-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ChatSourceBadge } from '@/components/inbox/chat-source-badge';
@@ -92,6 +93,8 @@ interface ContactSidebarProps {
   pauseKey?: string;
   /** When the open conversation's last message came, shown under the channel. */
   lastMessageAt?: string | null;
+  /** v3.4-e: what the AI proposes to change in the CRM (empty while it is off). */
+  crmProposals?: CrmProposals;
 }
 
 export function ContactSidebar({
@@ -108,6 +111,7 @@ export function ContactSidebar({
   botPaused = false,
   pauseKey,
   lastMessageAt = null,
+  crmProposals,
 }: ContactSidebarProps) {
   const t = useTranslations('Inbox.sidebar');
   const tTags = useTranslations('Settings.tagsAndFields');
@@ -196,11 +200,13 @@ export function ContactSidebar({
       if (current === request.current) setLoading(false);
     }
   }, [contactId, accountId, loadError]);
+  const reloadProposals = crmProposals?.reload;
   const refreshAll = useCallback(() => {
     setPanelToken((n) => n + 1);
     void reload({ lists: 'fresh' });
     void reloadSummary();
-  }, [reload, reloadSummary]);
+    reloadProposals?.();
+  }, [reload, reloadSummary, reloadProposals]);
   // The open contact: everything once (the tag and field lists from the session cache).
   useEffect(() => {
     void reload({ lists: 'cached' });
@@ -869,7 +875,7 @@ export function ContactSidebar({
               )}
               </Fragment>
               {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
-              <Fragment key="crm"><CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" /></Fragment>
+              <Fragment key="crm"><CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" proposals={crmProposals} isAdmin={canEditSettings} /></Fragment>
               <AreaScope key="appointments" area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
               {/* The chat's history moves with the flow answers. */}
               <Fragment key="flow_answers">

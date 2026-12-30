@@ -3,7 +3,7 @@
 // CRM details beside the chat and on the contact page (v2.1-h). Shown only while a CRM is switched on here (channels.crm) and the
 // workspace has connected one. Values are the CRM's own text: shown as plain text, never as HTML or a link; the only link is the
 // record's page at the CRM itself (safeRecordUrl on the server, https checked again here). Viewers see the values without buttons.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Contact, Loader2, RefreshCw } from 'lucide-react';
 import { useNow, useTranslations } from 'next-intl';
 import { PanelIcon } from '@/components/inbox/panel-icon';
@@ -12,8 +12,9 @@ import { Bdi } from '@/components/ui/bdi';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { authFetch } from '@/lib/auth/client';
 import { useFormatter } from '@/lib/format/use-formatter';
-import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_PROVIDER_NAMES, type CrmPanelRecord } from '@/lib/integrations/crm/providers';
+import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_PROVIDER_NAMES, type CrmPanelRecord, type CrmProvider } from '@/lib/integrations/crm/providers';
 import { cn } from '@/lib/utils';
+import { CrmProposalList, type CrmProposals } from './crm-proposals';
 import { openCrmPanel, type CrmAction, type CrmPanelState } from './crm-panel-client';
 import { safeHttpUrl } from './website-visit-section';
 
@@ -120,10 +121,35 @@ export function CrmRecordView({ record, busy, slow, refused, onAct }: CrmRecordV
 
 const SUMMARY = 'studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold';
 
+/** One CRM in the contact panel. Opens by itself while the AI proposes a value there (v3.4-e); a member can still close it. */
+function PanelSection({ provider, className, titleClassName, opened, children }: {
+  provider: CrmProvider; className?: string; titleClassName?: string; /** 0: as the member left it; 1: something waits; 2: "Review" was pressed. */
+  opened: 0 | 1 | 2; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(opened > 0);
+  const [seen, setSeen] = useState(opened);
+  if (seen !== opened) {
+    setSeen(opened);
+    if (opened > seen) setOpen(true);
+  }
+  return (
+    <details data-panel-section="crm" data-support-area="inbox.contact-sidebar.crm" className={className} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className={SUMMARY}>
+        <PanelIcon icon={Contact} tone="slate" />
+        <h3 className={titleClassName}>{CRM_PROVIDER_NAMES[provider]}</h3>
+      </summary>
+      <div className="space-y-3">{children}</div>
+    </details>
+  );
+}
+
 /** Loads and shows the CRM details of one contact. Nothing at all while loading, on any error, or with no CRM connected. */
-export default function CrmSection({ contactId, refreshToken, variant, className, titleClassName, cardClassName }: {
+export default function CrmSection({ contactId, refreshToken, proposals, isAdmin = false, variant, className, titleClassName, cardClassName }: {
   contactId: string;
   refreshToken?: string | number;
+  /** v3.4-e: what the AI proposes in this chat; only the inbox has one. */
+  proposals?: CrmProposals;
+  isAdmin?: boolean;
   variant: 'panel' | 'card';
   className?: string;
   titleClassName?: string;
@@ -145,9 +171,19 @@ export default function CrmSection({ contactId, refreshToken, variant, className
   useEffect(() => { void panel.current?.reload(); }, [on, contactId, refreshToken]);
 
   const records = on ? state?.records ?? [] : [];
-  if (!records.length) return null;
+  // A CRM without details here (not loaded, or not this member's to read) still shows what waits for a decision.
+  const alone = on && variant === 'panel' ? [...new Set(proposals?.items.map((item) => item.provider))].filter((p) => !records.some((r) => r.provider === p)) : [];
+  if (!records.length && !alone.length) return null;
+  const urlOf = (record?: CrmPanelRecord) => (record?.url && safeHttpUrl(record.url)?.startsWith('https://') ? record.url : null);
+  const list = (provider: CrmProvider, record?: CrmPanelRecord) => proposals && (
+    <CrmProposalList provider={provider} proposals={proposals} isAdmin={isAdmin} recordUrl={urlOf(record)} />
+  );
+  const opened = (provider: CrmProvider) => (!proposals?.items.some((item) => item.provider === provider && item.can_decide) ? 0 : proposals.wanted ? 2 : 1);
   return (
     <>
+      {alone.map((provider) => (
+        <PanelSection key={provider} provider={provider} className={className} titleClassName={titleClassName} opened={opened(provider)}>{list(provider)}</PanelSection>
+      ))}
       {records.map((record) => {
         const view = (
           <CrmRecordView record={record} busy={state?.busy[record.provider]} slow={state?.slow[record.provider]} refused={state?.refused[record.provider]}
@@ -155,13 +191,10 @@ export default function CrmSection({ contactId, refreshToken, variant, className
         );
         const title = CRM_PROVIDER_NAMES[record.provider];
         return variant === 'panel' ? (
-          <details key={record.provider} data-panel-section="crm" data-support-area="inbox.contact-sidebar.crm" className={className}>
-            <summary className={SUMMARY}>
-              <PanelIcon icon={Contact} tone="slate" />
-              <h3 className={titleClassName}>{title}</h3>
-            </summary>
+          <PanelSection key={record.provider} provider={record.provider} className={className} titleClassName={titleClassName} opened={opened(record.provider)}>
+            {list(record.provider, record)}
             <div data-panel-card className="bg-card ring-border/80 rounded-xl px-3 py-2.5 ring-1">{view}</div>
-          </details>
+          </PanelSection>
         ) : (
           <section key={record.provider} className={className} aria-label={title} data-support-area="contacts.profile.crm">
             <h2 className={cn(titleClassName, 'mb-2')}>{title}</h2>

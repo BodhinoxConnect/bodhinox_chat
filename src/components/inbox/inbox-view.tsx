@@ -64,6 +64,7 @@ import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
 import { useInboxShortcuts } from '@/components/inbox/use-inbox-shortcuts';
 import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { CrmProposalBanner, useCrmProposals } from '@/components/inbox/crm-proposals';
 import { Bdi } from '@/components/ui/bdi';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useMessengerPages, type MessengerPageOption } from '@/components/messenger/use-messenger-pages';
@@ -227,6 +228,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       return next;
     });
   }, [widePanel, activeConversationId]);
+
+  // v3.4-e: what the AI proposes to change in the CRM. A proposal comes minutes after the message, so each new one of the customer looks again.
+  const crmProposals = useCrmProposals(activeConversationId, canSendMessages && workspaceChannels?.crm === true,
+    messages.findLast((m) => m.conversation_id === activeConversationId && m.sender_type === 'customer')?.id);
+  const reviewCrmProposals = () => {
+    crmProposals.show();
+    if (!panelShown) handleToggleContactPanel();
+  };
 
   // Escape closes the slide-over.
   useEffect(() => {
@@ -1533,6 +1542,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             folders={folders}
             typedTexts={findTools ? typedTexts : undefined}
             actionsRef={threadActions}
+            banner={<CrmProposalBanner items={crmProposals.items} onReview={reviewCrmProposals} />}
           />
         </div>
         </div>
@@ -1574,6 +1584,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               topics={features?.inbox_rules === true}
               onCollapse={handleToggleContactPanel}
               change={panelChange}
+              crmProposals={crmProposals}
               handlingKey={`${activeConversation?.assigned_agent_id ?? ''}:${activeConversation?.status ?? ''}`}
               onUpdated={handleContactUpdated}
               botPaused={activeConversation?.bot_paused ?? false}

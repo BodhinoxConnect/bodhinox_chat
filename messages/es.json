@@ -34058,7 +34058,8 @@
       "chatLinkNone": "Ninguno",
       "chatLinkHint": "Escribe una vez, al vincular un contacto por primera vez, un enlace que abre el chat de esta persona en Bodhinox. Sobrescribe el campo elegido, también en registros que ya estaban en {provider}: elige un campo de URL o de texto propio y vacío.",
       "chatLinkReconnect": "Iniciar sesión para permitir el enlace",
-      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat."
+      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat.",
+      "proposedByAi": "La IA puede proponer un valor para {field}. Quítalo primero de esa lista."
     },
     "log": {
       "title": "Enviado a {provider}",
@@ -34195,6 +34196,68 @@
         "workspace_paused": "El último envío se detuvo porque el espacio de trabajo está en pausa.",
         "stopped_by_admin": "Un administrador detuvo el último envío.",
         "stalled": "El último envío se detuvo de forma inesperada. Inicia otro para continuar."
+      }
+    },
+    "proposals": {
+      "title": "Sugerido por la IA",
+      "banner": "{count, plural, one {La IA sugiere # cambio en tu CRM} other {La IA sugiere # cambios en tu CRM}}",
+      "review": "Revisar",
+      "before": "Antes",
+      "new": "Nuevo",
+      "gone": "Mensaje eliminado",
+      "wrote": "El cliente escribió",
+      "unproven": "No está comprobado que este registro sea de este cliente. Revísalo antes de aceptar.",
+      "sending": "Enviando a {provider}",
+      "updated": "Actualizado en {provider}",
+      "auto": "Por la IA, sin preguntar.",
+      "notUpdated": "No actualizado",
+      "notUpdatedWhy": "No actualizado: {reason}",
+      "changed": "El valor cambió en {provider} mientras tanto. No se escribió nada.",
+      "unclear": "No está claro si llegó. Un administrador decide en Por revisar.",
+      "openReview": "Abrir Por revisar",
+      "accept": "Aceptar",
+      "undo": "Restaurar el valor anterior",
+      "undoNote": "Restaura el valor anterior",
+      "clearByHand": "El campo estaba vacío antes. Vacíalo en {provider}.",
+      "changeByHand": "La opción anterior ya no existe en {provider}. Cámbiala allí.",
+      "dismissed": "Sugerencia descartada.",
+      "showAll": "{count, plural, one {Mostrar todo (#)} other {Mostrar todo (#)}}",
+      "codes": {
+        "not_listed": "Este campo ya no está en la lista.",
+        "not_proven": "Espera tu decisión porque el registro no está comprobado.",
+        "record_missing": "El registro ya no está en {provider}."
+      },
+      "errors": {
+        "decided": "Alguien se te adelantó.",
+        "open": "Otro valor para este campo sigue pendiente en este chat.",
+        "not_undoable": "Esto ya no se puede restaurar."
+      }
+    },
+    "aiFields": {
+      "title": "Campos que la IA puede proponer",
+      "text": "Cuando un cliente escribe algo que corresponde a uno de estos campos, tu equipo recibe una sugerencia en el chat. No se escribe nada hasta que alguien la acepta.",
+      "whenPlaceholder": "Por ejemplo: dice cuántas personas trabajan allí",
+      "auto": "Aplicar sin preguntar",
+      "autoHelp": "Solo el propietario puede activarlo. Solo para chats de WhatsApp y solo cuando el CRM tiene exactamente un registro con el número de teléfono del cliente. Como máximo 20 al día.",
+      "autoCheck": "No podemos saber si un campo es inofensivo. Eso lo decide el propietario.",
+      "ownerOnly": "Solo el propietario puede cambiar esto.",
+      "refused": {
+        "number": "No es posible para un número.",
+        "stage": "No es posible para una etapa o un estado.",
+        "money": "No es posible para dinero."
+      },
+      "count": "{count} de {max} campos",
+      "none": "Tu CRM no ofrece ningún campo para esto.",
+      "notOffered": "No aparecen los campos de propietario, teléfono, correo y consentimiento, ni los que {provider} ya recibe de Bodhinox.",
+      "types": {
+        "text": "Texto",
+        "number": "Número",
+        "choice": "Opción",
+        "date": "Fecha"
+      },
+      "kinds": {
+        "lead": "Solo leads",
+        "contact": "Solo contactos"
       }
     }
   },

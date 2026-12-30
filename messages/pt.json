@@ -34058,7 +34058,8 @@
       "chatLinkNone": "Nenhum",
       "chatLinkHint": "Grava uma vez, quando um contato é vinculado pela primeira vez, um link que abre o chat desta pessoa no Bodhinox. Substitui o campo escolhido, também em registros que já estavam no {provider}: escolha um campo de URL ou de texto próprio e vazio.",
       "chatLinkReconnect": "Entrar para permitir o link",
-      "chatLinkReconnectHint": "O {provider} foi conectado sem acesso para alterar registros. Entre de novo e permita para escolher um campo do link do chat."
+      "chatLinkReconnectHint": "O {provider} foi conectado sem acesso para alterar registros. Entre de novo e permita para escolher um campo do link do chat.",
+      "proposedByAi": "A IA pode propor um valor para {field}. Retire-o dessa lista primeiro."
     },
     "log": {
       "title": "Enviado ao {provider}",
@@ -34195,6 +34196,68 @@
         "workspace_paused": "O último envio parou porque o espaço de trabalho está pausado.",
         "stopped_by_admin": "Um administrador parou o último envio.",
         "stalled": "O último envio parou inesperadamente. Inicie outro para continuar."
+      }
+    },
+    "proposals": {
+      "title": "Sugerido pela IA",
+      "banner": "{count, plural, one {A IA sugere # alteração no seu CRM} other {A IA sugere # alterações no seu CRM}}",
+      "review": "Revisar",
+      "before": "Antes",
+      "new": "Novo",
+      "gone": "Mensagem apagada",
+      "wrote": "O cliente escreveu",
+      "unproven": "Não está comprovado que este registro é deste cliente. Verifique antes de aceitar.",
+      "sending": "Enviando para {provider}",
+      "updated": "Atualizado no {provider}",
+      "auto": "Pela IA, sem perguntar.",
+      "notUpdated": "Não atualizado",
+      "notUpdatedWhy": "Não atualizado: {reason}",
+      "changed": "O valor mudou no {provider} nesse meio-tempo. Nada foi gravado.",
+      "unclear": "Não está claro se chegou. Um administrador decide em Para revisar.",
+      "openReview": "Abrir Para revisar",
+      "accept": "Aceitar",
+      "undo": "Restaurar o valor antigo",
+      "undoNote": "Restaura o valor antigo",
+      "clearByHand": "O campo estava vazio antes. Limpe-o no {provider}.",
+      "changeByHand": "A opção antiga não existe mais no {provider}. Altere lá.",
+      "dismissed": "Sugestão dispensada.",
+      "showAll": "{count, plural, one {Mostrar tudo (#)} other {Mostrar tudo (#)}}",
+      "codes": {
+        "not_listed": "Este campo não está mais na lista.",
+        "not_proven": "Aguarda sua decisão porque o registro não está comprovado.",
+        "record_missing": "O registro não está mais no {provider}."
+      },
+      "errors": {
+        "decided": "Alguém foi mais rápido.",
+        "open": "Outro valor para este campo ainda está em aberto neste chat.",
+        "not_undoable": "Isto não pode mais ser restaurado."
+      }
+    },
+    "aiFields": {
+      "title": "Campos que a IA pode propor",
+      "text": "Quando um cliente escreve algo que pertence a um destes campos, sua equipe recebe uma sugestão no chat. Nada é gravado até alguém aceitar.",
+      "whenPlaceholder": "Por exemplo: diz quantas pessoas trabalham lá",
+      "auto": "Aplicar sem perguntar",
+      "autoHelp": "Somente o proprietário pode ativar isto. Somente em chats do WhatsApp e somente quando o CRM tem exatamente um registro com o número de telefone do cliente. No máximo 20 por dia.",
+      "autoCheck": "Não temos como saber se um campo é inofensivo. Quem decide é o proprietário.",
+      "ownerOnly": "Somente o proprietário pode alterar isto.",
+      "refused": {
+        "number": "Não é possível para um número.",
+        "stage": "Não é possível para uma etapa ou um status.",
+        "money": "Não é possível para dinheiro."
+      },
+      "count": "{count} de {max} campos",
+      "none": "Seu CRM não oferece nenhum campo para isto.",
+      "notOffered": "Não aparecem os campos de proprietário, telefone, e-mail e consentimento, nem os que o {provider} já recebe do Bodhinox.",
+      "types": {
+        "text": "Texto",
+        "number": "Número",
+        "choice": "Opção",
+        "date": "Data"
+      },
+      "kinds": {
+        "lead": "Somente leads",
+        "contact": "Somente contatos"
       }
     }
   },

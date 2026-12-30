@@ -34058,7 +34058,8 @@
       "chatLinkNone": "None",
       "chatLinkHint": "Writes a link that opens this person's chat in Bodhinox, once, when a contact is first linked. It overwrites the chosen field, even on records already in {provider}: pick a dedicated, empty URL or text field.",
       "chatLinkReconnect": "Sign in to allow the chat link",
-      "chatLinkReconnectHint": "{provider} was connected without the access to change a record. Sign in again and allow it to choose a chat link field."
+      "chatLinkReconnectHint": "{provider} was connected without the access to change a record. Sign in again and allow it to choose a chat link field.",
+      "proposedByAi": "The AI may propose a value for {field}. Take it off that list first."
     },
     "log": {
       "title": "Sent to {provider}",
@@ -34195,6 +34196,68 @@
         "workspace_paused": "The last run stopped because the workspace is paused.",
         "stopped_by_admin": "An admin stopped the last run.",
         "stalled": "The last run stopped unexpectedly. Start again to continue."
+      }
+    },
+    "proposals": {
+      "title": "Suggested by the AI",
+      "banner": "{count, plural, one {The AI suggests # change in your CRM} other {The AI suggests # changes in your CRM}}",
+      "review": "Review",
+      "before": "Before",
+      "new": "New",
+      "gone": "Message deleted",
+      "wrote": "The customer wrote",
+      "unproven": "Not proven that this record belongs to this customer. Check it before you accept.",
+      "sending": "Sending to {provider}",
+      "updated": "Updated in {provider}",
+      "auto": "By the AI, without asking.",
+      "notUpdated": "Not updated",
+      "notUpdatedWhy": "Not updated: {reason}",
+      "changed": "The value changed in {provider} meanwhile. Nothing was written.",
+      "unclear": "Unclear whether it arrived. An admin decides under Needs review.",
+      "openReview": "Open Needs review",
+      "accept": "Accept",
+      "undo": "Put back the old value",
+      "undoNote": "Puts back the old value",
+      "clearByHand": "The field was empty before. Clear it in {provider}.",
+      "changeByHand": "The old choice is no longer in {provider}. Change it there.",
+      "dismissed": "Suggestion dismissed.",
+      "showAll": "{count, plural, one {Show all (#)} other {Show all (#)}}",
+      "codes": {
+        "not_listed": "This field is no longer on the list.",
+        "not_proven": "Waits for you, because the record is not proven.",
+        "record_missing": "The record is no longer in {provider}."
+      },
+      "errors": {
+        "decided": "Someone was faster.",
+        "open": "Another value for this field is still open in this chat.",
+        "not_undoable": "This can no longer be put back."
+      }
+    },
+    "aiFields": {
+      "title": "Fields the AI may propose",
+      "text": "When a customer writes something that belongs in one of these fields, your team gets a suggestion in the chat. Nothing is written until someone accepts it.",
+      "whenPlaceholder": "For example: says how many people work there",
+      "auto": "Apply without asking",
+      "autoHelp": "Only the owner can turn this on. Only for WhatsApp chats, and only when the CRM has exactly one record with the customer's phone number. At most 20 a day.",
+      "autoCheck": "We cannot tell whether a field is harmless. That is for the owner to decide.",
+      "ownerOnly": "Only the owner can change this.",
+      "refused": {
+        "number": "Not possible for a number.",
+        "stage": "Not possible for a stage or status.",
+        "money": "Not possible for money."
+      },
+      "count": "{count} of {max} fields",
+      "none": "Your CRM offers no field for this.",
+      "notOffered": "Owner, phone, email and consent fields, and fields {provider} already gets from Bodhinox, are not listed.",
+      "types": {
+        "text": "Text",
+        "number": "Number",
+        "choice": "Choice",
+        "date": "Date"
+      },
+      "kinds": {
+        "lead": "Leads only",
+        "contact": "Contacts only"
       }
     }
   },

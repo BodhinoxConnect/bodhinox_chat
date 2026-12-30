@@ -290,3 +290,30 @@ describe('CRM card later changes and existing contacts (left-b)', () => {
     expect(find().disabled).toBe(false);
   });
 });
+
+describe('the fields the AI may propose, and its updates in the log (v3.4-e)', () => {
+  const texts = messages('en').Crm.aiFields;
+  const field = { name: 'size', label: 'Team size', type: 'text' as const, objects: ['contact'], when: '', auto: false };
+
+  it('shows the row only while the server sends the list, and where to allow changing a record', () => {
+    expect(card(entry())).not.toContain(texts.title);
+    expect(card(entry({ settings: { ...SETTINGS, ai_write_fields: [field] } }))).toContain('1 of 10 fields');
+    expect(card(entry({ status: 'token_invalid', settings: { ...SETTINGS, ai_write_fields: [field] } }))).not.toContain(texts.title);
+    const noAccess = card(entry({ settings: { ...SETTINGS, chat_link_ready: false, ai_write_fields: [] } }));
+    expect(noAccess).toContain(texts.title);
+    expect(noAccess).not.toContain('0 of 10 fields');
+    expect(noAccess).toContain('without the access to change a record');
+  });
+
+  it('an AI update has no Try again; an unclear one leads to Needs review', () => {
+    const item = (over: Partial<CrmLogRow>) => render(<CrmLogItem provider="hubspot" busy={false} onRetry={() => {}} row={{
+      id: '1', kind: 'ai_update', status: 'done', code: null, contact: { id: 'c1', name: 'Asha' }, record_url: null, can_retry: false, updated_at: '2027-04-22T05:00:00.000Z', ...over } as CrmLogRow} />);
+    expect(item({})).toContain('AI update');
+    expect(item({ status: 'failed', code: 'not_listed' })).toContain(messages('en').Crm.proposals.codes.not_listed);
+    const unclear = item({ status: 'unknown', code: 'outcome_unknown' });
+    expect(unclear).toContain('href="/settings?tab=needs-review"');
+    expect(unclear).not.toContain('before trying again');
+    expect(unclear).not.toContain('<button');
+    expect(item({ kind: 'contact_push', status: 'unknown' })).toContain('before trying again');
+  });
+});
