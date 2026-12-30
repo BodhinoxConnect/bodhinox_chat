@@ -6713,6 +6713,8 @@ model crm_connections {
   push_contact_changes Boolean @default(false)
   /// v3.4-d (20270421300000): the names among display_fields that the AI may use when it answers customers.
   ai_read_fields Json @db.JsonB @default("[]")
+  /// v3.4-e (20270422100000): the CRM fields the AI may propose a new value for (name, label, type, options, when, auto).
+  ai_write_fields Json @db.JsonB @default("[]")
   @@unique([account_id, provider])
   @@unique([account_id, id])
 }
@@ -7842,6 +7844,37 @@ model instagram_scheduled_post_media {
   @@unique([account_id, id])
   // The migration also owns the deferred unique (account_id, post_id, position), the partial index
   // instagram_scheduled_post_media_unused_idx, the column grants and the guard trigger.
+}
+
+/// v3.4-e (20270422100100): a new value for one CRM field that a customer said in a chat; the worker inserts, staff decide.
+model ai_crm_proposals {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  contact_id String @db.Uuid
+  conversation_id String @db.Uuid
+  message_id String? @db.Uuid
+  external_id String
+  field String
+  field_type String
+  new_value String?
+  old_value String?
+  reason String?
+  status String @default("waiting")
+  code String?
+  auto Boolean @default(false)
+  record_proven Boolean @default(false)
+  undo_of String? @db.Uuid
+  decided_by String? @db.Uuid
+  decided_at DateTime? @db.Timestamptz(6)
+  applied_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, conversation_id, created_at(sort: Desc)], map: "ai_crm_proposals_conversation_idx")
+  @@index([account_id, contact_id], map: "ai_crm_proposals_contact_idx")
+  @@index([account_id, connection_id], map: "ai_crm_proposals_connection_idx")
+  @@index([created_at], map: "ai_crm_proposals_created_idx")
 }
 
 /// v3.4-d (20270421300100_ai_deal_moves): the deal steps the AI may take in a pipeline. Admins write, members and the worker read. The keys to
