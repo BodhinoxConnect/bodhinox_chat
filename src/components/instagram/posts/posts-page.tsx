@@ -22,13 +22,12 @@ import { TablePagination } from '@/components/ui/table-pagination';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { isMoving, postFileUrl, postsUrl, readPosts, type PostList, type PostView } from './post-api';
+import { isMoving, isWaiting, postFileUrl, postsUrl, readPosts, REFRESH_MS, type PostList, type PostView } from './post-api';
 import { PostDetails } from './post-details';
 import { FileThumb } from './post-files';
-import { PostSheet } from './post-sheet';
+import { PostSheet, type PostStart } from './post-sheet';
 import { PostReason, PostStateBadge } from './post-state';
 
-const REFRESH_MS = 20_000;
 /** The filter's choices; "Scheduled" includes the server's own preparing step. */
 const FILTERS = { all: '', draft: 'draft', scheduled: 'scheduled,preparing', publishing: 'publishing', published: 'published', failed: 'failed', needs_look: 'needs_look', cancelled: 'cancelled' } as const;
 type Filter = keyof typeof FILTERS;
@@ -83,11 +82,12 @@ export function PostsList() {
   const [page, setPage] = useState(0);
   const [list, setList] = useState<PostList | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<{ post: PostView | null } | null>(null);
+  const [editing, setEditing] = useState<{ post: PostView | null; start: PostStart } | null>(null);
   const url = postsUrl({ account, status: FILTERS[filter], page });
   /** `quiet`: the list looks again by itself, so a failure keeps what is on screen. */
   const [turn, setTurn] = useState({ quiet: false });
   const load = () => setTurn({ quiet: false });
+  const lookAgain = () => setTurn({ quiet: true });
 
   useEffect(() => {
     let live = true; // an answer to an older question than the one on screen is dropped
@@ -102,15 +102,16 @@ export function PostsList() {
     return () => { live = false; };
   }, [url, turn]);
   // Another filter or page: the old rows do not stay under it.
-  const show = (change: () => void) => { change(); setList((old) => (old ? { ...old, posts: [], total: -1 } : old)); };
+  const show = (change: () => void) => { change(); load(); setList((old) => (old ? { ...old, posts: [], total: -1 } : old)); };
   const loading = !list || list.total < 0;
 
-  const moving = !!list?.publishingEnabled && list.posts.some((post) => isMoving(post, new Date()));
+  // Also for a post whose time comes while the page is open.
+  const waiting = list?.publishingEnabled ? list.posts : null;
   useEffect(() => {
-    if (!moving) return;
-    const timer = setInterval(() => setTurn({ quiet: true }), REFRESH_MS);
+    if (!waiting?.some(isWaiting)) return;
+    const timer = setInterval(() => { if (waiting.some((post) => isMoving(post, new Date()))) lookAgain(); }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [moving]);
+  }, [waiting]);
 
   const open = (id: string) => router.push(`${pathname}?post=${encodeURIComponent(id)}`, { scroll: false });
   const closeDetails = () => router.replace(pathname, { scroll: false });
@@ -120,7 +121,7 @@ export function PostsList() {
   };
   const filtered = filter !== 'all' || account !== null;
   const canCreate = canEdit && list?.publishingEnabled === true;
-  const newPost = <Button type="button" onClick={() => setEditing({ post: null })}><Plus className="size-4" aria-hidden />{t('new')}</Button>;
+  const newPost = <Button type="button" onClick={() => setEditing({ post: null, start: { instagramAccountId: account ?? undefined } })}><Plus className="size-4" aria-hidden />{t('new')}</Button>;
   const pages = list ? Math.ceil(list.total / list.pageSize) : 0;
 
   return (
@@ -155,10 +156,11 @@ export function PostsList() {
       </div>
       {openId && (
         <PostDetails key={openId} id={openId} canEdit={canEdit} publishingEnabled={list?.publishingEnabled === true} onClose={closeDetails} onChanged={load}
-          onEdit={(post) => { closeDetails(); setEditing({ post }); }} />
+          onEdit={(post) => { closeDetails(); setEditing({ post, start: {} }); }}
+          onReuse={({ instagramAccountId, kind, caption, shareToFeed }) => { closeDetails(); setEditing({ post: null, start: { instagramAccountId, kind, caption, shareToFeed } }); }} />
       )}
       {editing && (
-        <PostSheet post={editing.post} accounts={accounts} onClose={() => setEditing(null)} onUnclear={load}
+        <PostSheet post={editing.post} start={editing.start} accounts={accounts} onClose={() => setEditing(null)} onUnclear={load}
           onShow={(post) => { setEditing(null); load(); open(post.id); }}
           onSaved={(_post, mode) => {
             setEditing(null);

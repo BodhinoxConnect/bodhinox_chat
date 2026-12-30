@@ -88,10 +88,11 @@ it('hands the filters and the body to the service', async () => {
   await list(req(`?status=draft,needs_look&page=2&instagram_account_id=${ID}`));
   expect((await create(req('', post))).status).toBe(201);
   await change(req('', { version: 3, scheduled_at: '2027-05-01T10:00:00+05:30' }), ctx());
+  await change(req('', { version: 4, mode: 'draft', scheduled_at: null }), ctx());
   await resolve(req('', { outcome: 'try_again' }), ctx());
   expect(h.calls).toEqual([
     ['list', { instagramAccountId: ID, statuses: ['draft', 'needs_look'], page: 2 }], ['create', post],
-    ['change', ID, { version: 3, scheduled_at: '2027-05-01T10:00:00+05:30' }], ['resolve', ID, 'try_again', undefined],
+    ['change', ID, { version: 3, scheduled_at: '2027-05-01T10:00:00+05:30' }], ['change', ID, { version: 4, mode: 'draft', scheduled_at: null }], ['resolve', ID, 'try_again', undefined],
   ]);
 });
 

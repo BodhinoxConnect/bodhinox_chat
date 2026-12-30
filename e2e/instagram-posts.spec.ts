@@ -76,7 +76,8 @@ test.describe('Instagram posts', () => {
     await pickTomorrow(page, 'Date and time');
     await sheet.getByRole('button', { name: 'Schedule', exact: true }).click();
     await expect(sheet).toHaveCount(0);
-    await expect(page.getByText('New cups #sale')).toBeVisible();
+    // The row, not the text: the form fades out for a moment with the same caption in it.
+    await expect(page.getByRole('button', { name: /^New cups #sale Scheduled/ })).toBeVisible();
     expect(writes).toHaveLength(1);
     expect(writes[0].body).toMatchObject({ instagram_account_id: ACCOUNT.id, kind: 'picture', caption: 'New cups #sale', mode: 'schedule',
       files: [{ id: '33333333-3333-4333-8333-333333333333', alt_text: 'A red cup' }] });

@@ -185,7 +185,7 @@ describe('limits', () => {
 
 describe('the sheet', () => {
   const props = { onClose: vi.fn(), onSaved: vi.fn(), onUnclear: vi.fn(), onShow: vi.fn() };
-  const sheet = (of: PostView | null = null) => open(() => PostSheet({ post: of, accounts: h.accounts as never, ...props }));
+  const sheet = (of: PostView | null = null) => open(() => PostSheet({ post: of, start: {}, accounts: h.accounts as never, ...props }));
   const field = () => of(PostFilesField)!.props as never as Parameters<typeof PostFilesField>[0];
   const choose = async (label: string, value: string) => { (find((el) => el.props['aria-label'] === label)!.props.onValueChange as (v: string) => void)(value); await settle(); };
   const type = async (value: string) => { (find((el) => el.props.id === 'id-caption')!.props.onChange as (e: unknown) => void)({ target: { value } }); await settle(); };
@@ -284,6 +284,16 @@ describe('the sheet', () => {
     await type('Later');
     await press(`${S}draft`);
     expect(calls()[0].body).toEqual({ instagram_account_id: 'a1', kind: 'picture', caption: 'Later', share_to_feed: true, files: [], mode: 'draft' });
+  });
+
+  it('a draft keeps a time that has passed, and "Now" takes it away', async () => {
+    const draft = post({ status: 'draft', scheduledAt: '2026-12-30T04:30:00.000Z' });
+    await sheet(draft);
+    await press(`${S}draft`);
+    expect(calls()[0].body).not.toHaveProperty('scheduled_at');
+    await choose(`${S}when`, 'now');
+    await press(`${S}draft`);
+    expect(calls()[1].body).toMatchObject({ mode: 'draft', scheduled_at: null });
   });
 
   it('does not send what Instagram refuses, and keeps the text', async () => {
@@ -441,7 +451,7 @@ describe('the sheet', () => {
 });
 
 describe('one post', () => {
-  const props = { id: 'p1', canEdit: true, publishingEnabled: true, onClose: vi.fn(), onEdit: vi.fn(), onChanged: vi.fn() };
+  const props = { id: 'p1', canEdit: true, publishingEnabled: true, onClose: vi.fn(), onEdit: vi.fn(), onReuse: vi.fn(), onChanged: vi.fn() };
   const details = async (of: Partial<PostView>, over: Partial<typeof props> = {}) => {
     h.fetch.mockResolvedValue(answer({ post: post(of) }));
     await open(() => PostDetails({ ...props, ...over }));
@@ -466,6 +476,30 @@ describe('one post', () => {
     await press(`${D}tryAgain`);
     expect(h.success).toHaveBeenCalledWith('InstagramPosts.errors.already_published');
     expect(button(`${D}tryAgain`)).toBeUndefined();
+  });
+
+  it('gives a post that is not there a new time, after a question where it may be published', async () => {
+    await details(unclear);
+    const at = async (time: string | null) => {
+      (find((el) => el.props['aria-label'] === `${S}when`)!.props.onValueChange as (v: string) => void)('schedule');
+      await settle();
+      if (time) (find((el) => el.props.label === `${S}time` && typeof el.props.onChange === 'function')!.props.onChange as (v: string) => void)(time);
+      await settle();
+    };
+    await at(null);
+    await press(`${D}tryAgain`);
+    expect(texts()).toContain('errors.time_missing');
+    expect(calls()).toEqual([]);
+    await at('2027-01-05T10:00');
+    await press(`${D}tryAgain`);
+    expect(h.confirm).toHaveBeenCalledOnce();
+    expect(calls()).toEqual([{ url: '/api/instagram/posts/p1/resolve', method: 'POST', body: { outcome: 'try_again', scheduled_at: '2027-01-05T04:30:00.000Z' } }]);
+    vi.clearAllMocks();
+    await details({ status: 'needs_look', reasonCode: 'missed_time' });
+    await at('2027-01-05T10:00');
+    await press(`${S}schedule`);
+    expect(h.confirm).not.toHaveBeenCalled();
+    expect(calls()).toHaveLength(1);
   });
 
   it('stays as it is when Instagram did not answer', async () => {
@@ -508,11 +542,20 @@ describe('one post', () => {
     expect(button(`${D}tryAgain`)).toBeUndefined();
   });
 
+  it('while Instagram is checked it says so, without a reason or a way to send it again', async () => {
+    await details({ status: 'publishing', reasonCode: 'meta_unreachable' });
+    expect(texts()).toContain(`${D}onItsWay`);
+    expect(all(tree, (el) => typeof el.props.onClick === 'function')).toEqual([]);
+  });
+
   it('members only read, and finished posts have no buttons', async () => {
-    for (const [of, over] of [[{}, { canEdit: false }], [unclear, { canEdit: false }], [{ status: 'published' }, {}], [{ status: 'publishing' }, {}], [{ status: 'failed' }, {}]] as const) {
+    for (const [of, over] of [[{}, { canEdit: false }], [unclear, { canEdit: false }], [{ status: 'published' }, {}], [{ status: 'publishing' }, {}], [{ status: 'failed' }, { canEdit: false }], [{ status: 'failed' }, { publishingEnabled: false }]] as const) {
       await details(of, over);
       expect(all(tree, (el) => typeof el.props.onClick === 'function')).toEqual([]);
     }
+    await details({ status: 'failed' });
+    await press(`${D}reuse`);
+    expect(props.onReuse).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
   });
 
   it('says when the post is gone or could not be loaded', async () => {
@@ -551,6 +594,8 @@ describe('the list', () => {
     await settle();
     expect(h.fetch.mock.lastCall![0]).toBe('/api/instagram/posts?instagram_account_id=a2');
     expect(find((el) => el.props.title === `${P}emptyFiltered`)).toBeDefined();
+    await press(`${P}new`);
+    expect(of(PostSheet)!.props.start).toEqual({ instagramAccountId: 'a2' });
   });
 
   it('admins make posts; members read', async () => {
@@ -583,6 +628,17 @@ describe('the list', () => {
     expect(h.replace).toHaveBeenCalledWith('/instagram/posts', { scroll: false });
   });
 
+  it('starts a new post with the text of one that failed, without its files', async () => {
+    h.postParam = 'p7';
+    h.fetch.mockResolvedValue(list([]));
+    await open(PostsList);
+    (of(PostDetails)!.props.onReuse as (p: PostView) => void)(post({ status: 'failed', kind: 'reel', caption: 'Try me', shareToFeed: false }));
+    h.postParam = null;
+    await settle();
+    const { post: none, start } = of(PostSheet)!.props as { post: null; start: Record<string, unknown> };
+    expect([none, start]).toEqual([null, { instagramAccountId: 'a1', kind: 'reel', caption: 'Try me', shareToFeed: false }]);
+  });
+
   it('a failed load can be tried again', async () => {
     h.fetch.mockResolvedValue(answer({ error: 'x y' }, 500));
     await open(PostsList);
@@ -591,6 +647,27 @@ describe('the list', () => {
     (failed.props.onRetry as () => void)();
     await settle();
     expect(all(tree, (el) => el.type === PostRow)).toHaveLength(1);
+  });
+
+  it('looks again by itself from the time of a post on; a failure then keeps the rows, but not after another filter', async () => {
+    const tick = vi.spyOn(globalThis, 'setInterval').mockReturnValue(0 as never);
+    try {
+      h.fetch.mockResolvedValue(list([post({ scheduledAt: '2027-01-01T00:10:00.000Z' })]));
+      await open(PostsList);
+      const again = tick.mock.lastCall![0] as () => void;
+      again();
+      await settle();
+      expect(h.fetch).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date('2027-01-01T00:11:00.000Z'));
+      h.fetch.mockResolvedValue(answer({}, 500));
+      again();
+      await settle();
+      expect(h.fetch).toHaveBeenCalledTimes(2);
+      expect(all(tree, (el) => el.type === PostRow)).toHaveLength(1);
+      (find((el) => el.props['aria-label'] === `${P}filter`)!.props.onValueChange as (v: string) => void)('failed');
+      await settle();
+      expect(find((el) => el.props.message === `${P}loadFailed`)).toBeDefined();
+    } finally { tick.mockRestore(); }
   });
 
   it('a row: the first line, the time in the workspace zone, the reason, a placeholder for a file that is gone, the link', async () => {

@@ -108,9 +108,13 @@ export function shownStatus(post: Pick<PostView, 'status' | 'scheduledAt'>, now:
   return post.scheduledAt && new Date(post.scheduledAt) <= now ? 'publishing' : 'scheduled';
 }
 
-/** Whether the server is about to change it by itself, so the list looks again. */
+/** Whether the server is about to change it by itself, so the screen looks again. */
 export const isMoving = (post: Pick<PostView, 'status' | 'scheduledAt'>, now: Date): boolean =>
   post.status === 'publishing' || ((post.status === 'scheduled' || post.status === 'preparing') && !!post.scheduledAt && new Date(post.scheduledAt) <= now);
+
+/** How often a screen looks again while a post is on its way. */
+export const REFRESH_MS = 20_000;
+export const isWaiting = (post: Pick<PostView, 'status' | 'scheduledAt'>): boolean => ['scheduled', 'preparing', 'publishing'].includes(post.status);
 
 const NOT_PUBLISHED = ['missed_time', 'limit_reached', 'account_not_found', 'account_disconnected', 'token_invalid', 'permission_missing', 'workspace_blocked', 'publishing_off', 'meta_unreachable'];
 /** A post that needs a look and may be on Instagram already: a person looks there first. With any other reason it is known not to be. */
@@ -159,7 +163,8 @@ export interface PostBody {
   share_to_feed: boolean;
   files: { id: string; alt_text: string | null }[];
   mode: 'now' | 'schedule' | 'draft';
-  scheduled_at?: string;
+  /** Null takes the time off a draft. */
+  scheduled_at?: string | null;
 }
 type OnePost = { post: PostView };
 const onePost = (id: string) => `${POSTS}/${encodeURIComponent(id)}`;
@@ -170,7 +175,9 @@ export const createPost = (body: PostBody) => call<OnePost>(POSTS, 'POST', body)
 export const changePost = (post: Pick<PostView, 'id' | 'version'>, body: PostBody) => call<OnePost>(onePost(post.id), 'PATCH', { version: post.version, ...body });
 export const cancelPost = (post: Pick<PostView, 'id' | 'version'>) => call<OnePost>(onePost(post.id), 'PATCH', { version: post.version, status: 'cancelled' });
 export type Outcome = 'published' | 'try_again' | 'drop';
-export const resolvePost = (id: string, outcome: Outcome) => call<OnePost>(`${onePost(id)}/resolve`, 'POST', { outcome });
+/** `scheduledAt`: only with try_again; without it the post goes out now. */
+export const resolvePost = (id: string, outcome: Outcome, scheduledAt?: string) =>
+  call<OnePost>(`${onePost(id)}/resolve`, 'POST', { outcome, ...(scheduledAt ? { scheduled_at: scheduledAt } : {}) });
 
 export const copyFromLibrary = (libraryMediaId: string) => call<{ media: UploadedFile }>(`${POSTS}/media`, 'POST', { library_media_id: libraryMediaId });
 

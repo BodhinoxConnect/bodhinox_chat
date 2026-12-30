@@ -7,14 +7,13 @@
 import { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AtSign, Loader2, Unplug } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 import { useLeaveGuard } from '@/components/analytics/builder/editor-fields';
 import { ClosedPart } from '@/components/auth/no-access';
 import type { useInstagramAccountsState } from '@/components/instagram/use-instagram-accounts';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { InlineError } from '@/components/ui/inline-error';
@@ -25,25 +24,24 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAreaAccess } from '@/hooks/use-area';
-import { useAuth } from '@/hooks/use-auth';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { channelSettingsPath } from '@/lib/channels/routes';
-import { fromZonedInput, isoToZonedInput, timeZoneShortLabel, toZonedInput } from '@/lib/time/workspace-time';
 import { cn } from '@/lib/utils';
 import {
-  captionCounts, changePost, contentProblem, createPost, isChangeable, POST_KINDS, POST_LIMITS, timeProblem, type PostBody, type PostKind, type PostView,
+  captionCounts, changePost, contentProblem, createPost, isChangeable, POST_KINDS, POST_LIMITS, type PostBody, type PostKind, type PostView,
 } from './post-api';
 import { draftFiles, PostFilesField, usePostFiles } from './post-files';
 import { PostPreview } from './post-preview';
 import { RECONNECT_CODES, usePostTexts } from './post-texts';
+import { usePostTime } from './post-time';
 
 export type SaveMode = PostBody['mode'];
-const DAY_MS = 86_400_000;
+export type PostStart = Partial<Pick<PostView, 'instagramAccountId' | 'kind' | 'caption' | 'shareToFeed'>>;
 
-export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow }: {
+export function PostSheet({ post, start, accounts, onClose, onSaved, onUnclear, onShow }: {
   /** Null for a new post. */
   post: PostView | null;
+  /** What a new post starts with: the account of the list's filter, or the text of a post that did not go out (its files are chosen anew). */
+  start: PostStart;
   accounts: ReturnType<typeof useInstagramAccountsState>;
   onClose: () => void;
   onSaved: (post: PostView, mode: SaveMode) => void;
@@ -55,24 +53,21 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
   const t = useTranslations('InstagramPosts.sheet');
   const texts = usePostTexts();
   const confirm = useConfirm();
-  const locale = useLocale();
   const formId = useId();
-  const customRole = !!useAuth().access;
   const channelsClosed = useAreaAccess().isClosed('channels');
-  const { timeZone, loaded: zoneLoaded, setTimeZone } = useWorkspaceTime();
 
   const [base, setBase] = useState(post);
-  const [chosenAccount, setChosenAccount] = useState(post?.instagramAccountId ?? null);
-  const [kind, setKind] = useState<PostKind>(post?.kind ?? 'picture');
-  const [caption, setCaption] = useState(post?.caption ?? '');
-  const [shareToFeed, setShareToFeed] = useState(post?.shareToFeed ?? true);
-  const [when, setWhen] = useState<'now' | 'schedule'>(post?.scheduledAt ? 'schedule' : 'now');
-  // Null: not touched, so the stored moment is shown (in the workspace zone, which may still be loading) and sent as it is.
-  const [picked, setPicked] = useState<string | null>(null);
+  const first: PostStart = post ?? start;
+  const [chosenAccount, setChosenAccount] = useState(first.instagramAccountId ?? null);
+  const [kind, setKind] = useState<PostKind>(first.kind ?? 'picture');
+  const [caption, setCaption] = useState(first.caption ?? '');
+  const [shareToFeed, setShareToFeed] = useState(first.shareToFeed ?? true);
   const upload = usePostFiles(draftFiles(post?.files ?? []), kind);
   const { files } = upload;
   const [saving, setSaving] = useState<SaveMode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const time = usePostTime({ stored: base?.scheduledAt ?? null, disabled: !!saving, onChange: () => setProblem(null) });
+  const { when, picked, at } = time;
   const [conflict, setConflict] = useState<PostView | null>(null);
   const [locked, setLocked] = useState<PostView | null>(null);
   // Set at once, where the state above only follows with the next drawing: a double click makes one post.
@@ -85,9 +80,7 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
 
   const usable = accounts.accounts.filter((account) => account.status !== 'disconnected' || account.id === base?.instagramAccountId);
   const account = usable.find((a) => a.id === chosenAccount) ?? usable.find((a) => a.publishAllowed) ?? usable[0];
-  const at = picked ?? isoToZonedInput(base?.scheduledAt, timeZone);
   const counts = captionCounts(caption);
-  const now = new Date();
 
   const close = async () => {
     if (running.current) return;
@@ -101,26 +94,6 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
     onClose();
   };
 
-  /** The moment to publish, or the code of what is wrong with it. */
-  const moment = async (): Promise<{ at: string } | { code: string }> => {
-    if (!at) return { code: 'time_missing' };
-    let date = picked === null && base?.scheduledAt ? new Date(base.scheduledAt) : null;
-    if (!date) {
-      // The app shows India time when the zone could not be read, so a publishing time asks again. Another zone than the one
-      // shown is corrected on screen first, not used unseen.
-      const zone = await fetchWorkspaceTimeZone(customRole).catch(() => null);
-      if (!zone) return { code: 'network' };
-      if (zone !== timeZone) {
-        setTimeZone(zone);
-        return { code: 'zone_changed' };
-      }
-      date = fromZonedInput(at, zone);
-    }
-    if (!date) return { code: 'time_invalid' };
-    const wrong = timeProblem(date, new Date());
-    return wrong ? { code: wrong } : { at: date.toISOString() };
-  };
-
   const save = async (mode: SaveMode) => {
     if (running.current || !account || locked) return;
     running.current = true;
@@ -130,10 +103,11 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
       const wrong = contentProblem({ kind, caption, files }, mode === 'draft');
       if (wrong) return setProblem(wrong);
       let scheduledAt: string | undefined;
-      if (mode === 'schedule' || (mode === 'draft' && when === 'schedule' && at)) {
-        const time = await moment();
-        if ('code' in time) return setProblem(time.code);
-        scheduledAt = time.at;
+      // A draft keeps the time it has, also one that has passed.
+      if (mode === 'schedule' || (mode === 'draft' && when === 'schedule' && picked)) {
+        const moment = await time.moment();
+        if ('code' in moment) return setProblem(moment.code);
+        scheduledAt = moment.at;
       }
       if (mode === 'now' && !(await confirm({ title: t('nowTitle', { account: account.label }), body: t('nowBody'), confirmLabel: t('now'), focusCancel: true }))) return;
       const body: PostBody = {
@@ -141,7 +115,8 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
         caption: kind !== 'story' && caption.trim() ? caption : null,
         share_to_feed: shareToFeed,
         files: files.flatMap((file) => (file.id ? [{ id: file.id, alt_text: file.mediaKind === 'picture' && kind !== 'story' && file.altText.trim() ? file.altText.trim() : null }] : [])),
-        mode, ...(scheduledAt ? { scheduled_at: scheduledAt } : {}),
+        // "Now" on a draft takes its old time away.
+        mode, ...(scheduledAt ? { scheduled_at: scheduledAt } : mode === 'draft' && when === 'now' && base?.scheduledAt ? { scheduled_at: null } : {}),
       };
       const answer = base ? await changePost(base, body) : await createPost(body);
       if (answer.ok) return onSaved(answer.data.post, mode);
@@ -160,7 +135,7 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
 
   /** The other person's version is known now, and the next save goes over it. The time stays the one on screen. */
   const keepMine = () => {
-    setPicked(at || null);
+    time.setPicked(at || null);
     setBase(conflict);
     setConflict(null);
   };
@@ -171,8 +146,8 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
     setKind(fresh.kind);
     setCaption(fresh.caption ?? '');
     setShareToFeed(fresh.shareToFeed);
-    setWhen(next.when);
-    setPicked(null);
+    time.setWhen(next.when);
+    time.setPicked(null);
     upload.setFiles(next.files);
     setSaved(JSON.stringify([fresh.instagramAccountId, fresh.kind, fresh.caption ?? '', fresh.shareToFeed, next.when, null, next.files.map((file) => [file.key, file.altText])]));
     setConflict(null);
@@ -221,7 +196,7 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
                       {kind === 'story' ? <p className="text-xs text-muted-foreground">{t('storyNote')}</p> : (
                         <div className="space-y-1.5">
                           <label htmlFor={`${formId}-caption`} className="block text-[13px] font-medium">{t('caption')}</label>
-                          <Textarea id={`${formId}-caption`} dir="auto" rows={6} value={caption} disabled={!!saving} aria-describedby={`${formId}-counts`}
+                          <Textarea id={`${formId}-caption`} dir="auto" rows={6} className="max-h-80" value={caption} disabled={!!saving} aria-describedby={`${formId}-counts`}
                             aria-invalid={counts.characters > POST_LIMITS.caption || counts.hashtags > POST_LIMITS.hashtags || counts.mentions > POST_LIMITS.mentions || undefined}
                             onChange={(event) => setCaption(event.target.value)} />
                           <p id={`${formId}-counts`} className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
@@ -235,17 +210,7 @@ export function PostSheet({ post, accounts, onClose, onSaved, onUnclear, onShow 
                             <Switch aria-labelledby={`${formId}-feed`} checked={shareToFeed} disabled={!!saving} onCheckedChange={setShareToFeed} />
                           </FormRow>
                         )}
-                        <FormRow label={t('when')}>
-                          <SegmentedControl size="sm" aria-label={t('when')} value={when} onValueChange={(next) => { setWhen(next); setProblem(null); }}
-                            options={[{ value: 'now', label: t('whenNow') }, { value: 'schedule', label: t('whenLater') }]} />
-                        </FormRow>
-                        {when === 'schedule' && (
-                          <FormRow label={t('time')} htmlFor={`${formId}-time`} help={<span id={`${formId}-zone`}>{`${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})`}</span>}>
-                            <DatePicker time id={`${formId}-time`} label={t('time')} variant="field" className="w-56 max-w-full" value={at} onChange={setPicked}
-                              disabled={!!saving || !zoneLoaded} today={toZonedInput(now, timeZone).slice(0, 10)} min={toZonedInput(now, timeZone)}
-                              max={toZonedInput(new Date(now.getTime() + POST_LIMITS.daysAhead * DAY_MS), timeZone)} aria-describedby={`${formId}-zone`} />
-                          </FormRow>
-                        )}
+                        {time.rows}
                       </FormRows>
                     </div>
                     <PostPreview kind={kind} username={account.username ?? account.label} caption={caption} files={files} />

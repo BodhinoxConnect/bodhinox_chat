@@ -24,7 +24,7 @@ export function PostPreview({ kind, username, caption, files }: { kind: PostKind
   const full = kind === 'reel' || kind === 'story';
   const avatar = <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold', full ? 'bg-white/25' : 'bg-primary/15 text-primary')}>{username.slice(0, 1).toUpperCase()}</span>;
   return (
-    <figure data-testid="post-preview" aria-label={t('title')} className="space-y-2">
+    <figure data-testid="post-preview" aria-label={t('title')} className="space-y-2 md:sticky md:top-0 md:self-start">
       {full ? (
         <Handset channel="instagram" bar="bg-black text-white" className="mx-auto w-[248px]">
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-neutral-900 text-[13px] text-white">

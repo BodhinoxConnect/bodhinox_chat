@@ -449,6 +449,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
       const kept = draft.files[0].id, extra = await file();
       expect((await changePost(asOwner, draft.id, { version: 1, files: [{ id: extra }, { id: kept, alt_text: 'Two' }] })).files.map((f) => [f.id, f.altText])).toEqual([[extra, null], [kept, 'Two']]);
       expect((await changePost(asOwner, draft.id, { version: 2, files: [{ id: kept }] })).files.map((f) => f.id)).toEqual([kept]);
+      // The time of a draft can be set and taken away again.
+      expect((await changePost(asOwner, draft.id, { version: 3, scheduled_at: inMs(30 * MINUTE) })).scheduledAt).not.toBeNull();
+      expect(await changePost(asOwner, draft.id, { version: 4, mode: 'draft', scheduled_at: null })).toMatchObject({ status: 'draft', scheduledAt: null });
       expect(await createPost(asOwner, { instagram_account_id: ig1, kind: 'picture', files: [{ id: extra }], mode: 'draft' })).toMatchObject({ status: 'draft' });
     });
   });

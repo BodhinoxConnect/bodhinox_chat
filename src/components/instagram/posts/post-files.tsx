@@ -173,7 +173,7 @@ export function PostFilesField({ kind, files, problems, disabled = false, onAdd,
     <div role="group" aria-label={t('title')} className="space-y-2" data-testid="post-files">
       <p className="text-[13px] font-medium" aria-hidden>{t('title')}</p>
       {files.length > 0 && (
-        <ul aria-label={t('title')} className="divide-y divide-separator rounded-xl border border-border">
+        <ul aria-label={t('title')} className="divide-y divide-separator rounded-xl border border-separator">
           {files.map((file, index) => {
             const name = nameOf(file, index);
             const waiting = file.id === null;

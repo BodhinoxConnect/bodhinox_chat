@@ -81,7 +81,7 @@ const content = {
   share_to_feed: z.boolean().optional(),
   files: Files.optional(),
   mode: z.enum(['now', 'schedule', 'draft']),
-  scheduled_at: Time.optional(),
+  scheduled_at: Time.nullish(), // null takes the time off a draft
 };
 export const PostCreate = z.object(content).strict().refine((v) => (v.mode === 'now' ? !v.scheduled_at : v.mode === 'draft' || !!v.scheduled_at));
 const Version = z.number().int().min(1).max(2_147_483_647);
@@ -279,7 +279,7 @@ export async function changePost(actor: InstagramActor, id: string, input: PostC
     const kind = input.kind ?? row.kind;
     const caption = cleanCaption(kind, input.caption === undefined ? row.caption : input.caption);
     const account = input.instagram_account_id ?? row.instagram_account_id;
-    let at = input.scheduled_at ? checkPostTime(new Date(input.scheduled_at)) : row.scheduled_at;
+    let at = input.scheduled_at ? checkPostTime(new Date(input.scheduled_at)) : input.scheduled_at === null ? null : row.scheduled_at;
     if (input.mode === 'now') at = new Date();
     const schedule = input.mode ? input.mode !== 'draft' : row.status !== 'draft';
     if (schedule && !at) throw new InstagramError('invalid_request');
