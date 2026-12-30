@@ -165,6 +165,26 @@ describe('the window', () => {
     expect(view.result().ask).toBeNull();
   });
 
+  it('a refusal that came while another chat was open opens nothing later, back in the first chat, which asks again when closed', async () => {
+    authFetch.mockImplementation(async () => answer('off'));
+    const view = await start();
+    const save = held<CloseResult>();
+    const closed = view.result().close({ chatId: 'A' }, () => save.promise);
+    await view.open('B');
+    const again = held<Response>();
+    authFetch.mockReturnValue(again.promise);
+    save.give('close_reason_required');
+    await view.settle();
+    await view.open('A');
+    again.give(answer('compulsory', reason('a')));
+    await view.settle();
+    expect(view.result().ask).toBeNull();
+    expect(await closed).toBe(false);
+    void view.result().close({ chatId: 'A' }, async () => 'done');
+    await view.settle();
+    expect(view.result().ask?.list?.reasons).toHaveLength(1);
+  });
+
   it('opens when the plain save is refused before the inbox knows what is on', async () => {
     const view = await start(false);
     expect(authFetch).not.toHaveBeenCalled();
