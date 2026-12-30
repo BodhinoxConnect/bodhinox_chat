@@ -28,6 +28,7 @@ import {
 import { appointmentPayInChatReference, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { confirmPaidHold, getAppointment, type ConfirmPaidHoldOutcome } from './booking';
+import { customerZone } from './customer-zone';
 import { formatAppointmentTime, settleMessage } from './customer-send';
 import { APPOINTMENT_PAYMENT_LINK_JOB as JOB_TYPE, type AppointmentMessageStatus, type AppointmentRow } from './types';
 
@@ -66,7 +67,7 @@ type Outcome = { status: AppointmentMessageStatus; reason: string | null };
 type Plan =
   | { kind: 'done' }
   | { kind: 'settle'; outcome: Outcome; uncertain?: boolean }
-  | { kind: 'send'; row: AppointmentRow; contactId: string; conversationId: string };
+  | { kind: 'send'; row: AppointmentRow; contactId: string; conversationId: string; zone: string };
 
 /** Why a link can no longer be sent for this job, as a skip code, or null. */
 export function paymentLinkApplies(
@@ -114,7 +115,8 @@ async function plan(accountId: string, payload: AppointmentPaymentLinkJobPayload
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') DESC NULLS LAST, c.created_at DESC LIMIT 1`;
     if (!conversation) return { kind: 'settle', outcome: { status: 'failed', reason: 'conversation_not_found' } };
-    return { kind: 'send', row, contactId: row.contact_id as string, conversationId: conversation.id };
+    return { kind: 'send', row, contactId: row.contact_id as string, conversationId: conversation.id,
+      zone: await customerZone(tx, accountId, row) };
   }, getWorkerPrisma());
 }
 
@@ -161,7 +163,7 @@ export async function handleAppointmentPaymentLinkJob(
   const t = getT('AppointmentNotices');
   const texts = {
     service: row.service_name,
-    time: formatAppointmentTime(row.start_at, row.timezone),
+    time: formatAppointmentTime(row.start_at, p.zone),
     amount: formatMoney(amountMinor, currency, { locale: 'en' }),
   };
   const inChat = await requestPayInChat({

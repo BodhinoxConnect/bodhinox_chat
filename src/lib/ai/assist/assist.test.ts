@@ -115,6 +115,19 @@ afterEach(() => {
 })
 
 describe('summarizeConversation', () => {
+  it('reads the open deal for members with the area Deals only', async () => {
+    reply = JSON.stringify({ summary: 'A question about a price.', openQuestions: [], nextSteps: [] })
+    const readsDeals = async (customRole?: Parameters<typeof summarizeConversation>[0]['customRole']) => {
+      h.queries = []
+      expect(await summarizeConversation({ ...member, customRole }, CONV)).toMatchObject({ ok: true })
+      return h.queries.some((q) => q.includes('FROM deals'))
+    }
+    const role = (deals: 'none' | 'viewer') => ({ id: ACCOUNT, name: 'Desk', baseRole: 'agent' as const, access: { chats: 'agent' as const, deals }, restricted: [] })
+    expect(await readsDeals()).toBe(true)
+    expect(await readsDeals(role('viewer'))).toBe(true)
+    expect(await readsDeals(role('none'))).toBe(false)
+  })
+
   it('summarises for staff, stores a summary suggestion and masks personal data sent to the model', async () => {
     reply = JSON.stringify({ summary: 'Customer asks about the 2 kg pack price and Pune delivery.', openQuestions: ['Price of 2 kg pack?'], nextSteps: ['Quote the price'] })
     const result = await summarizeConversation(member, CONV)

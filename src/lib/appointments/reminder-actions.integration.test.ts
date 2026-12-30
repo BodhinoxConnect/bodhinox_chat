@@ -25,6 +25,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { bookAppointment, type BookInput } from './booking';
 import { setHours, setOfferings } from './config';
+import { formatAppointmentTime } from './customer-send';
 import { enqueueIntakeForm, handleIntakeFormJob, intakeFormKey } from './intake-form';
 import { appointmentKeys } from './keys';
 import { handleReminderAction, reminderActionId, REMINDER_ACTIONS_TEMPLATE } from './reminder-actions';
@@ -213,7 +214,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment reminder button
       expect(sends.form).toHaveBeenCalledTimes(1);
       expect(sends.form.mock.calls[0][0].intentKey).toBe(intakeFormKey(a.id, a.version));
       expect(await messageRow(a.id, a.version, 'intake_form')).toEqual({ status: 'sent', reason: null, channel: 'whatsapp' });
+      expect(sends.form.mock.calls[0][0].body).toContain('GMT+5:30');
+
+      // Backlog 330 b: an online booking made in another zone names the time there.
+      process.env.BOOKING_VISITOR_TIMEZONE_ENABLED = 'true';
+      await db.query("UPDATE appointment_services SET mode='online' WHERE id=$1", [ids.service]);
+      const { appointment: far } = await staffBook(contacts[7], nextStart());
+      await db.query("UPDATE appointments SET customer_timezone='America/New_York' WHERE id=$1", [far.id]);
+      expect((await handleIntakeFormJob(account, { appointmentId: far.id, version: far.version }))?.status).toBe('sent');
+      expect(sends.form.mock.calls[1][0].body).toContain(formatAppointmentTime(far.start_at, 'America/New_York'));
+      expect(sends.form.mock.calls[1][0].body).toMatch(/E[SD]T/);
     } finally {
+      delete process.env.BOOKING_VISITOR_TIMEZONE_ENABLED;
+      await db.query("UPDATE appointment_services SET mode='offline' WHERE id=$1", [ids.service]);
       await db.query('UPDATE appointment_services SET intake_form_id=NULL WHERE id=$1', [ids.service]);
     }
   });

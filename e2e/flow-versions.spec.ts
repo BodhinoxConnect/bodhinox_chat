@@ -1,81 +1,126 @@
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
+import { testDatabase } from './global-setup';
 
-// Phase 12: publish a flow as a fixed version, see unpublished changes after
-// an edit, dry-run it without creating a run, and publish v2.
+// Backlog 316: two versions of a flow under Analytics > Campaigns, at 320 and 1440 pixels, light and dark, with the keyboard, a goal
+// that stays in the address, and the download. The figures themselves are flow-report.integration.test.ts.
 
-async function staffPost(page: Page, url: string, data: unknown) {
-  const origin = new URL(page.url()).origin;
-  await page.request.get('/api/auth/csrf');
-  const cookies = await page.context().cookies();
-  const csrf = cookies.find((c) => c.name === '__Host-bnx_csrf' || c.name === 'bnx_csrf');
-  return page.request.post(url, { headers: { origin, 'x-csrf-token': decodeURIComponent(csrf?.value ?? '') }, data });
+const FLOW = 'Flow versions spec, orders and appointments';
+const LONG = 'ask_for_the_preferred_appointment_date_and_time';
+let flow = '';
+
+async function db(run: (q: (sql: string, values?: unknown[]) => Promise<{ id: string }[]>) => Promise<void>) {
+  const client = await testDatabase();
+  try {
+    await run(async (sql, values) => (await client.query(sql, values)).rows);
+  } finally {
+    await client.end();
+  }
 }
+const cleanUp = () => db(async (q) => {
+  await q('DELETE FROM flows WHERE account_id=$1 AND name=$2', [fixtures().accountA, FLOW]);
+  await q("DELETE FROM conversion_event_types WHERE account_id=$1 AND name='=Spec bought'", [fixtures().accountA]);
+});
 
-async function publish(page: Page, flowId: string) {
-  const state = await (await page.request.get(`/api/flows/${flowId}/versions`)).json();
-  const res = await staffPost(page, `/api/flows/${flowId}/activate`, { status: 'active', draft_hash: state.draft_hash });
-  expect(res.status(), await res.text()).toBe(200);
-}
-
-test('a flow is published as v1, edited, dry-run without a run, and published as v2', async ({ page }) => {
-  await login(page, fixtures().users.admin);
-  await page.goto('/flows');
-  await page.getByRole('button', { name: 'Add automation' }).first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Search templates').fill('Journey menu');
-  // Pick the card by its exact name: other templates' descriptions can mention it
-  // (Journey menu is "A welcome menu with four journeys").
-  await dialog.getByRole('button', { name: 'Use this: Journey menu', exact: true }).click();
-  await expect(page).toHaveURL(/\/flows\/[0-9a-f-]{36}/);
-  const flowId = /\/flows\/([0-9a-f-]{36})/.exec(page.url())![1];
-
-  await publish(page, flowId);
-  await page.reload();
-  await page.getByTestId('editor-more').click();
-  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
-  await expect(page.getByTestId('flow-status').getByText('Live v1')).toBeVisible();
-
-  // Edit the saved draft: rename the first message step's text through the API, as the editor's save does.
-  const current = await (await page.request.get(`/api/flows/${flowId}`)).json();
-  type Node = { node_key: string; node_type: string; config: Record<string, unknown>; position_x?: number; position_y?: number };
-  const nodes = (current.nodes as Node[]).map(({ node_key, node_type, config, position_x, position_y }) => ({
-    node_key, node_type, position_x, position_y,
-    config: (node_type === 'send_message' || node_type === 'send_buttons') && typeof config.text === 'string'
-      ? { ...config, text: `${config.text} (v2)` } : config,
-  }));
-  const origin = new URL(page.url()).origin;
-  const csrf = (await page.context().cookies()).find((c) => c.name === '__Host-bnx_csrf' || c.name === 'bnx_csrf');
-  const saved = await page.request.put(`/api/flows/${flowId}`, {
-    headers: { origin, 'x-csrf-token': decodeURIComponent(csrf?.value ?? '') },
-    data: { nodes },
+test.beforeAll(async () => {
+  await cleanUp();
+  await db(async (q) => {
+    const { accountA, users } = fixtures();
+    [{ id: flow }] = await q("INSERT INTO flows(account_id,user_id,name,trigger_type,status) VALUES($1,$2,$3,'keyword','active') RETURNING id", [accountA, users.owner.id, FLOW]);
+    const versions: string[] = [];
+    for (const [i, last] of ['old_offer', 'pay'].entries()) {
+      const nodes = ['start', LONG, last, ...Array.from({ length: 12 }, (_, n) => `later_${n}`)].map((node_key) => ({ node_key, node_type: 'send_message', config: {} }));
+      versions.push((await q(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,fallback_policy,channel_scope,nodes)
+        VALUES($1,$2,$3,'keyword','{}','{}','whatsapp',$4) RETURNING id`, [accountA, flow, i + 1, JSON.stringify(nodes)]))[0].id);
+    }
+    await q('UPDATE flows SET published_version_id=$1 WHERE id=$2', [versions[1], flow]);
+    const [event] = await q("INSERT INTO conversion_event_types(account_id,name) VALUES($1,'=Spec bought') RETURNING id", [accountA]);
+    for (const [version, count, last] of [[versions[0], 6, 'old_offer'], [versions[1], 4, 'pay'], [null, 1, 'start']] as const) {
+      await q(`WITH r AS (INSERT INTO flow_runs(account_id,flow_id,user_id,status,flow_version_id,started_at)
+          SELECT $1, $2, $3, CASE WHEN i = 1 THEN 'failed' ELSE 'completed' END, $4, now() - interval '2 days' FROM generate_series(1, $5::int) i RETURNING id, account_id, started_at, status),
+        e AS (INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,created_at)
+          SELECT account_id, id, 'node_entered', k, started_at + interval '90 seconds' FROM r, unnest(ARRAY['start', $6]) k WHERE k = 'start' OR status = 'completed' RETURNING id)
+        INSERT INTO conversion_event_log(account_id,event_type_id,flow_run_id,node_key,channel,occurred_at)
+          SELECT account_id, $7, id, 'pay', 'whatsapp', started_at + interval '1 hour' FROM r WHERE status = 'completed'`,
+      [accountA, flow, users.owner.id, version, count, last, event.id]);
+    }
   });
-  expect(saved.status(), await saved.text()).toBe(200);
-  await page.reload();
-  await page.getByTestId('editor-more').click();
-  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
-  await expect(page.getByTestId('flow-status').getByText('Unpublished changes')).toBeVisible();
+});
+test.afterAll(cleanUp);
 
-  // Dry run: walks the saved draft and shows what would be sent; nothing runs.
-  // Dry run sits in the editor's ⋮ menu.
-  await page.getByTestId('editor-more').click();
-  await page.getByTestId('dry-run-open').click();
-  const panel = page.getByTestId('dry-run-panel');
-  await panel.getByTestId('dry-run-start').click();
-  await expect(panel.getByTestId('dry-run-would').first()).toBeVisible();
-  await expect(panel.getByTestId('dry-run-would').first()).toContainText(/Would send/i);
-  await page.keyboard.press('Escape');
-  const runs = await (await page.request.get(`/api/flows/${flowId}/runs`)).json();
-  expect(runs.runs).toEqual([]);
+const block = (page: Page) => page.getByRole('region', { name: 'Versions side by side' });
+const table = (page: Page, name: string) => block(page).getByRole('table', { name, exact: true });
+const row = (page: Page, name: string, text: string) => table(page, name).getByRole('row').filter({ hasText: text });
+async function choose(page: Page, name: string, option: string) {
+  await page.getByRole('combobox', { name, exact: true }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
 
-  await publish(page, flowId);
-  const versions = await (await page.request.get(`/api/flows/${flowId}/versions`)).json();
-  expect(versions.versions).toHaveLength(2);
+test('compares two versions at both widths, light and dark', async ({ page }, testInfo) => {
+  test.setTimeout(300_000);
+  await login(page, fixtures().users.viewer);
+  for (const { width, scheme } of [{ width: 1440, scheme: 'light' }, { width: 1440, scheme: 'dark' }, { width: 320, scheme: 'light' }, { width: 320, scheme: 'dark' }] as const) {
+    await page.setViewportSize({ width, height: width === 320 ? 7000 : 3600 });
+    await page.evaluate((mode) => localStorage.setItem('wacrm.mode', mode), scheme);
+    await page.goto('/analytics/campaigns');
+    await expect(page.locator('html')).toHaveAttribute('data-mode', scheme);
+    await expect(block(page)).toHaveCount(0);
+    await choose(page, 'Flow', FLOW);
+    await expect(row(page, 'Results, Version 2 · Live', 'Completed')).toContainText('75%');
+    await expect(row(page, 'Results, Version 1', 'Completed')).toContainText('83%');
+    await expect(row(page, 'Steps reached, Version 2 · Live', 'old_offer')).toContainText('Only in: Version 1');
+    const [first, second] = await Promise.all(['Results, Version 2 · Live', 'Results, Version 1'].map(async (name) => (await table(page, name).boundingBox())!));
+    if (width === 320) expect(second.y).toBeGreaterThan(first.y + first.height);
+    else expect(second.y).toBe(first.y);
+    // Every column of the compared versions is in view; only the list of all versions may scroll in its own box.
+    for (const name of ['Results, Version 1', 'Steps reached, Version 1', 'Steps reached, Version 2 · Live'])
+      expect(await table(page, name).evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth), name).toBe(true);
+    expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
+    await block(page).screenshot({ path: testInfo.outputPath(`flow-versions-${width}-${scheme}.png`) });
+  }
+});
+
+test('the goal stays in the address, everything works with the keyboard, and the rows download', async ({ page }) => {
+  test.setTimeout(240_000);
+  await login(page, fixtures().users.viewer);
+  await page.goto('/analytics/campaigns');
+  await choose(page, 'Flow', FLOW);
+  const goal = page.getByRole('combobox', { name: 'Goal', exact: true });
+  await goal.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('=Spec');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Results, Version 2 · Live', 'Reached the goal')).toContainText('75%');
+  await expect(row(page, 'Results, Version 2 · Live', 'Middle time')).toContainText('1h 0m');
+  await choose(page, 'Second version', 'Without a version');
+  await expect(row(page, 'Results, Without a version', 'Failed')).toContainText('100%');
+  await expect(page).toHaveURL(new RegExp(`flow=${flow}&version=[0-9a-f-]+&with=none&goal=event%3A`));
+
   await page.reload();
-  await page.getByTestId('editor-more').click();
-  await page.getByRole('menuitemradio', { name: 'Simple builder' }).click();
-  await expect(page.getByTestId('flow-status').getByText('Live v2')).toBeVisible();
-  // Versions sit in the editor's ⋮ menu.
-  await page.getByTestId('editor-more').click();
-  await expect(page.getByRole('menuitem', { name: 'Versions (2)' })).toBeVisible();
+  await expect(row(page, 'Results, Without a version', 'Reached the goal')).toContainText('0%');
+  await expect(goal).toContainText('=Spec bought');
+  await block(page).getByRole('button', { name: /^Show all/ }).first().press('Enter');
+  await expect(row(page, 'Steps reached, Version 2 · Live', 'later_11')).toBeVisible();
+
+  const waiting = page.waitForEvent('download');
+  await block(page).getByRole('button', { name: 'Export CSV' }).press('Enter');
+  const file = await waiting;
+  expect(file.suggestedFilename()).toMatch(/^flow-versions-spec-orders-and-appointments-versions-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
+  const text = fs.readFileSync(await file.path(), 'utf8');
+  expect(text).toContain("Version 2,Goal,'=Spec bought,3,75.0%,3600,");
+
+  // An address with a version that is not there: trying again shows the report without it.
+  await page.goto(`/analytics/campaigns?flow=${flow}&version=00000000-0000-4000-8000-000000000000`);
+  await block(page).getByRole('button', { name: /try again|retry/i }).click();
+  await expect(row(page, 'Results, Version 2 · Live', 'Completed')).toContainText('75%');
+  await choose(page, 'Flow', 'All flows');
+  await expect(page).toHaveURL(/\/analytics\/campaigns$/);
+
+  // A flow that is not here: trying again goes back to all flows.
+  await page.goto('/analytics/campaigns?flow=00000000-0000-4000-8000-000000000000');
+  await block(page).getByRole('button', { name: /try again|retry/i }).click();
+  await expect(page.getByRole('combobox', { name: 'Flow', exact: true })).toContainText('All flows');
+  await expect(block(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/analytics\/campaigns$/);
 });

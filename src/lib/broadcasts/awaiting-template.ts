@@ -20,6 +20,7 @@ import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { CAMPAIGN_SEND_EXTRAS_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import type { MessageTemplate } from '@/types';
 import { assertCampaignSample } from './campaign-sample';
+import { numbersInUse } from './several-numbers';
 import { trackedButtonIndex } from './tracking';
 
 export interface AwaitingCampaign {
@@ -141,24 +142,27 @@ export async function releaseAwaitingCampaigns(
       outcome.refused.push(campaign.summary);
       continue;
     }
-    if (campaign.whatsapp_config_id) {
+    // Every number somebody waits on (backlog 74).
+    const numbers = (await numbersInUse(tx, accountId, campaign.id, ['pending', 'held']))?.map((n) => n.id) ?? (campaign.whatsapp_config_id ? [campaign.whatsapp_config_id] : []);
+    if (numbers.length) {
       const connected = await tx.$queryRaw<{ id: string }[]>`
         SELECT id::text AS id FROM whatsapp_config
-        WHERE account_id=${accountId}::uuid AND id=${campaign.whatsapp_config_id}::uuid AND status='connected'`;
-      if (!connected.length) {
+        WHERE account_id=${accountId}::uuid AND id = ANY(${numbers}::uuid[]) AND status='connected'`;
+      if (connected.length < numbers.length) {
         outcome.held.push(campaign.summary);
         outcome.holdReason = 'number';
         continue;
       }
     }
+    const headerMediaUrl = releaseHeaderMedia(template, campaign);
     const started = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, awaiting_template_category=NULL,
-        awaiting_header_media_url=NULL, awaiting_header_type=NULL, updated_at=now()
+        awaiting_header_media_url=NULL, awaiting_header_type=NULL,
+        header_media_url=${headerMediaUrl && headerMediaUrl.length <= 2048 ? headerMediaUrl : null}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${campaign.id}::uuid AND status='paused' AND pause_reason='awaiting_template'
       RETURNING id`;
     if (!started.length) continue;
     // The same initial job createCampaign writes for a campaign that starts now.
-    const headerMediaUrl = releaseHeaderMedia(template, campaign);
     const payload = { broadcastId: campaign.id, scope: 'pending', ...(headerMediaUrl ? { headerMediaUrl } : {}) };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${campaign.id}:initial`},now())`;

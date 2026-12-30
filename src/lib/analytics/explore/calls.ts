@@ -1,7 +1,8 @@
 // WhatsApp calls, counted and timed as the Calls tab does (analytics/calls.ts).
 
 import { Prisma } from '@prisma/client';
-import { callNumberAccessSql, withoutJit } from '@/lib/analytics/calls';
+import { callNumberAccessSql } from '@/lib/analytics/calls';
+import { withoutJit } from '@/lib/analytics/queries';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { groupedRows } from './contacts';
 import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery } from './source';

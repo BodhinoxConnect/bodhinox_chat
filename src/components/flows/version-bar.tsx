@@ -155,7 +155,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   const tCanvas = useTranslations('Flows.canvas');
   const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
-  const { flow, state, setState, dirty, canActivate, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
+  const { flow, state, setState, dirty, canActivate, issues, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
   const [info, setInfo] = useState<VersionsResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -204,9 +204,13 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
     }
   };
 
+  const setLiveLabel = status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish');
   const publish = async () => {
     // Not ready: jump to the next error (its step opens, a toast says what is wrong) instead of publishing.
     if (!canActivate && revealNextIssue()) return;
+    // Asked here: a starter's author has no reason to open the trigger, where this warning stands.
+    const twice = issues.find((i) => i.code === 'shopifyMessageAlsoOn');
+    if (twice && !(await askConfirm({ title: twice.message, confirmLabel: setLiveLabel }))) return;
     // Publish exactly the draft this editor loaded or last saved (its hash),
     // never one re-read just now: another member's save is refused (409).
     setBusy(true);
@@ -320,7 +324,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
     <Button size="sm" disabled={busy} title={publishTitle} data-ready={canActivate || undefined} onClick={() => void publish()}
       variant={status === 'active' && !dirty && info && !info.has_unpublished_changes ? 'outline' : 'default'}>
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : status === 'paused' ? <PlayCircle className="h-3.5 w-3.5" /> : <Rocket className="h-3.5 w-3.5" />}
-      {status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish')}
+      {setLiveLabel}
     </Button>
   );
 
