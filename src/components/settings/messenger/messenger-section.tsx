@@ -56,6 +56,8 @@ export function withoutReturn(params: { toString(): string }): string {
 export function MessengerSection() {
   const t = useTranslations('Settings.messenger');
   const canEdit = useCan('edit-settings');
+  /** Any member may open this page; making a flow is the automation area's (POST /api/flows, agents and above). */
+  const canMakeFlows = useCan('send-messages', 'automation');
   const confirm = useConfirm();
   const searchParams = useSearchParams();
   const { data: channels, refresh } = useWorkspaceChannels();
@@ -163,7 +165,7 @@ export function MessengerSection() {
               onCheck={() => void change(page, 'health')} onDisconnect={() => void change(page, 'disconnect')} />
           ))}
         </SettingsGroup>
-        {channels?.messenger?.automation && <ChannelFlowsCard channel="messenger" canCreate={available} />}
+        {channels?.messenger?.automation && <ChannelFlowsCard channel="messenger" canCreate={available && canMakeFlows} />}
       </div>
     </section>
   );

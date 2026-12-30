@@ -142,6 +142,12 @@ describe('the phone', () => {
     expect(render(<PhoneFrame channel="messenger" title="Shop" subtitle="Messenger">x</PhoneFrame>)).toContain('data-phone="messenger"');
   });
 
+  it('colours what the customer says as the app does, also on Instagram', () => {
+    const said = { from: 'customer', text: 'Hi' };
+    expect(render(bubble(said))).toContain('bg-[#0866ff] text-white');
+    expect(render(bubble(said, 'instagram'))).toContain('from-violet-600 to-fuchsia-500 text-white');
+  });
+
   it('draws the buttons step as real buttons in the card, and a list as quick replies', () => {
     const buttons = { text: 'Book?', buttons: ['Yes', 'No'] };
     expect(render(bubble(buttons))).not.toContain('role="group"');

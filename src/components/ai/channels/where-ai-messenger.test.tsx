@@ -23,6 +23,7 @@ import { khagaNeeds } from '@/components/ai/alive/khaga-needs';
 import { AgentCard } from '@/components/ai/agents/agent-card';
 import { mount } from '@/test/hook-runner';
 import { noticeMarker, startsOnMessenger } from './messenger-notice';
+import { AiChannelsSection } from '@/components/settings/ai-sections';
 import { WhereAiAnswers, WhereAiAnswersList } from './where-ai-answers';
 
 const T = en.AiStudio.where;
@@ -45,7 +46,9 @@ const switchOf = (html: string, name: string) => html.match(new RegExp(`<[^>]*ro
 
 describe('the list', () => {
   it('shows nothing of Messenger while the server switch is off', () => {
-    expect(list({ messenger: undefined, accounts: [] })).not.toContain('Messenger');
+    const html = list({ messenger: undefined, accounts: [] });
+    expect(html).not.toContain('Messenger');
+    expect(html).toContain(T.defaultNote);
   });
 
   it('has the workspace switch, and a Page without an agent is off', () => {
@@ -55,6 +58,24 @@ describe('the list', () => {
     expect(switchOf(html, 'AI answers on Page p2')).toContain('aria-checked="false"');
     expect(html).toContain('AI answers here with Assistant');
     expect(html).toContain(T.messenger.note);
+  });
+
+  it('says which new accounts are answered by default, so that a new Page is not meant', () => {
+    expect(list()).toContain(T.messenger.defaultNote);
+    expect(list()).not.toContain(T.defaultNote);
+    expect(list({}, 'a1')).toContain(T.messenger.agentDefaultNote);
+  });
+
+  it('names Facebook Pages in the sentence above the list only while they are in it', async () => {
+    h.own = true;
+    const running = mount(() => AiChannelsSection({ onOpenSetup: () => {} }));
+    const shown = () => all(running.result());
+    const text = () => shown().find((el) => el.type === 'p')!.props.children;
+    const tell = async (value: AiChannelsView) => { (shown().find((el) => el.type === WhereAiAnswers)!.props.onChange as (v: AiChannelsView) => void)(value); await running.settle(); };
+    await tell(view({ messenger: undefined }));
+    expect(text()).toBe(T.intro);
+    await tell(view());
+    expect(text()).toBe(T.messenger.intro);
   });
 
   it('says why a chosen Page stays silent: the workspace switch or the plan', () => {

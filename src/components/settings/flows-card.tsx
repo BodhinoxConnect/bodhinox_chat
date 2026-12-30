@@ -27,7 +27,7 @@ interface ChannelFlow { id: string; name: string; status: 'draft' | 'active' | '
 
 const STATUS = { draft: 'draft', active: 'live', paused: 'stopped', archived: 'archived' } as const;
 
-/** `canCreate`: the plan has the channel. */
+/** `canCreate`: the plan has the channel, and the member may make flows. */
 export function ChannelFlowsCard({ channel, canCreate }: { channel: 'webchat' | 'messenger'; canCreate: boolean }) {
   const t = useTranslations('Flows.webchat');
   // What differs per channel; the plain words (New flow, Name, Cancel) are shared.

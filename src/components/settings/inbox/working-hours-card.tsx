@@ -102,6 +102,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const [stored, setStored] = useState<WorkspaceInboxSettings | null>(null);
   const { data: channels } = useWorkspaceChannels();
   const showInstagram = Boolean(channels?.channels.instagram.enabled) || settings.instagram_away_message_enabled;
+  // v2.3-g: the away message has no Messenger switch; it goes out there as soon as anything may answer Messenger by itself.
+  const onMessenger = channels?.messenger?.automation === true && channels.messenger.available;
   const hasAwayText = Boolean(settings.away_message?.trim());
   const [autoResolve, setAutoResolve] = useState("");
   // A04 (INBOX_CLOSE_TOOLS_ENABLED): the closing time in minutes, hours or days; null = whole hours only, as before.
@@ -274,7 +276,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       <SettingsGroup id="away-message">
         <SettingsSwitchRow
           title={t("awayTitle")}
-          description={t("awayDescription")}
+          description={`${t("awayDescription")}${onMessenger ? ` ${t("awayMessenger")}` : ""}`}
           control={
             <Switch
               checked={settings.away_message_enabled}
@@ -311,7 +313,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
           />
         )}
         {awayModeAvailable && (
-          <AwayModeRows value={settings.away_reply_mode} disabled={!editable}
+          <AwayModeRows value={settings.away_reply_mode} disabled={!editable} messenger={onMessenger}
             onChange={(away_reply_mode) => setSettings({ ...settings, away_reply_mode })} />
         )}
       </SettingsGroup>
@@ -356,14 +358,14 @@ export function CloseTimeField({ value, invalid, disabled, onChange, "aria-descr
   );
 }
 
-/** v3.0-c: who gets the away text while closed. */
-export function AwayModeRows({ value, disabled, onChange }: { value: AwayReplyMode; disabled: boolean; onChange: (mode: AwayReplyMode) => void }) {
+/** v3.0-c: who gets the away text while closed. `messenger`: the away message goes to Messenger chats too (v2.3-g). */
+export function AwayModeRows({ value, disabled, messenger = false, onChange }: { value: AwayReplyMode; disabled: boolean; messenger?: boolean; onChange: (mode: AwayReplyMode) => void }) {
   const t = useTranslations("Settings.workingHours");
   return (
     <div className={SETTINGS_ROW_HAIRLINE}>
       <div className="px-4 pt-3">
         <p className="text-sm font-medium text-foreground">{t("awayMode")}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t("awayModeHint")}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("awayModeHint")}{messenger && ` ${t("awayMessenger")}`}</p>
       </div>
       <RadioGroup className="gap-0" value={value} disabled={disabled} aria-label={t("awayMode")}
         onValueChange={(mode) => onChange(mode as AwayReplyMode)}>

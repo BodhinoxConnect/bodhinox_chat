@@ -98,12 +98,14 @@ describe('steps on Messenger', () => {
 
   it('refuses a file from an outside address, in a step and in the message for an unexpected answer: the send takes our own storage only', () => {
     const outside = 'https://x.test/a.png';
-    expect(errors('send_media', { media_type: 'image', media_url: outside })).toEqual([t('issueMediaType')]);
+    expect(errors('send_media', { media_type: 'image', media_url: outside })).toEqual([t('issueMediaSource')]);
+    // No file yet: only the sentence that asks for one.
+    expect(errors('send_media', { media_type: 'image', media_url: '' })).toEqual([getT('Validation.flows')('sendMediaNeedsFile')]);
     expect(errors('send_media', { media_type: 'image', media_url: own('a.png'), filename: 'a.png' })).toEqual([]);
     const fallback = (media_url: string, channel_scope = 'messenger') => validate(HI, { channel_scope, fallback_policy: { fallback_message: { text: 'Sorry', media_type: 'image', media_url } } })
       .filter((i) => i.severity === 'error').map((i) => [i.scope, i.field, i.message]);
-    const issue = [['flow', 'fallback_policy.fallback_message', t('issueMediaType')]];
-    expect([fallback(outside), fallback(own('a.webp')), fallback(own('a.png')), fallback(outside, 'whatsapp')]).toEqual([issue, issue, [], []]);
+    const issue = (key: 'issueMediaSource' | 'issueMediaType') => [['flow', 'fallback_policy.fallback_message', t(key)]];
+    expect([fallback(outside), fallback(own('a.webp')), fallback(own('a.png')), fallback(outside, 'whatsapp')]).toEqual([issue('issueMediaSource'), issue('issueMediaType'), [], []]);
   });
 
   it('sends only the file types Messenger takes', () => {
