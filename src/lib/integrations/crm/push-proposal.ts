@@ -26,7 +26,7 @@ import { CrmError, definitelyNotSent } from './types';
 export const proposalIntent = (connectionId: string, proposalId: string) => `crm:${connectionId}:${proposalId}:ai_update`;
 
 interface Row {
-  contact_id: string; external_id: string; field: string; field_type: CrmAiFieldType; new_value: string; old_value: string | null; status: ProposalStatus;
+  contact_id: string; message_gone: boolean; external_id: string; field: string; field_type: CrmAiFieldType; new_value: string; old_value: string | null; status: ProposalStatus;
   auto: boolean; provider: string; connection: CrmConnectionStatus; ai_write_fields: unknown; field_map: unknown; chat_link_field: string | null;
   link_id: string | null; external_object: string | null; linked_id: string | null; digits: string | null; own_number: boolean;
 }
@@ -36,7 +36,9 @@ export async function pushProposal(input: { accountId: string; connectionId: str
   const key = proposalIntent(connectionId, proposalId);
   const found = await crmWorkerTx(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<Row[]>`
-      SELECT a.contact_id::text AS contact_id, a.external_id, a.field, a.field_type, a.new_value, a.old_value, a.status, a.auto,
+      SELECT a.contact_id::text AS contact_id, a.message_id IS NULL AND a.undo_of IS NULL AS message_gone, a.external_id, a.field, a.field_type, a.new_value, a.old_value,
+        -- Somebody accepted it again after its job was lost: a person decided.
+        a.status, a.auto AND a.decided_by IS NULL AS auto,
         c.provider, c.status AS connection, c.ai_write_fields, c.field_map, c.chat_link_field,
         l.id::text AS link_id, l.external_object, l.external_id AS linked_id, ${provingDigits} AS digits, ${ownNumberChat} AS own_number
       FROM ai_crm_proposals a
@@ -98,6 +100,8 @@ export async function pushProposal(input: { accountId: string; connectionId: str
   if (!aiCrmWriteEnabled() || !crmAvailable(provider)) return stop('waiting', 'turned_off');
   if (row.connection !== 'active') return stop('waiting', 'reconnect_needed');
   if (found.paused) return stop('waiting', 'workspace_paused');
+  // Nobody accepted it, and the customer deleted or edited the message meanwhile: dismissed.
+  if (row.auto && row.message_gone) return stop('waiting', null);
   // Unlinked, or linked to another record (two contacts merged): the value the member saw is not this record's.
   if (!row.link_id || !row.external_object || row.linked_id !== row.external_id) return stop('failed', 'not_linked');
   const field = currentAiField(provider, crmAdapter(provider).coreFields, row.field, row);
@@ -114,8 +118,9 @@ export async function pushProposal(input: { accountId: string; connectionId: str
     if (!fresh.values) return await stop('failed', 'record_missing');
     if (!fresh.proven) return await stop('waiting', 'not_proven');
     const now = restorableValue(row.field_type, fresh.values[row.field]);
-    // Somebody wrote the same value there, or an unclear try did arrive. In the first case there is nothing of ours to put back.
-    if (now !== undefined && sameCrmValue(row.field_type, now, row.new_value)) return await applied(intent ? undefined : row.new_value);
+    // Somebody wrote the same value there, or an unclear try did arrive (its send record is gone after "send again"). In the first case there
+    // is nothing of ours to put back.
+    if (now !== undefined && sameCrmValue(row.field_type, now, row.new_value)) return await applied(intent || row.status === 'unknown' ? undefined : row.new_value);
     if (now === undefined || !sameCrmValue(row.field_type, now, row.old_value)) return await stop('changed_meanwhile', null);
 
     await writeCrmLog(ref, 'working');

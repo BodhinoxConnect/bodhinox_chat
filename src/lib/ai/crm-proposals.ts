@@ -160,6 +160,9 @@ type Found = { field: ChosenField; value: string; message: CustomerMessage; old:
 async function storeProposal(accountId: string, conversationId: string, found: Found): Promise<'waiting' | 'queued' | null> {
   const { field, value, message, old, proven } = found, { link } = field;
   return worker(accountId, async (tx) => {
+    // In the order of a contact merge or erasure, so that neither can block the other.
+    await tx.$queryRaw`SELECT p.id FROM contacts p JOIN conversations v ON v.account_id=p.account_id AND v.contact_id=p.id
+      WHERE v.account_id=${accountId}::uuid AND v.id=${conversationId}::uuid FOR KEY SHARE OF p, v`;
     // The customer deleting or editing the message waits for this row or is seen by it; a list saved meanwhile too.
     const [source] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM messages WHERE account_id=${accountId}::uuid AND id=${message.id}::uuid
       AND conversation_id=${conversationId}::uuid AND deleted_by_customer_at IS NULL AND content_text=${message.text} FOR SHARE`;
@@ -167,10 +170,12 @@ async function storeProposal(accountId: string, conversationId: string, found: F
     const current = now && now.external_id === link.external_id && now.contact_id === link.contact_id
       ? currentAiField(link.provider, crmAdapter(link.provider).coreFields, field.name, now) : null;
     if (!source || !current || current.type !== field.type) return null;
-    // Asked before: this message was already read for this field, or staff dismissed the value.
+    // Asked before: this message was already read for this field, staff dismissed the value, or the same value was proposed after this message was
+    // written (somebody may have corrected it in the CRM since; an old message is no reason to write it again).
     const [asked] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM ai_crm_proposals WHERE account_id=${accountId}::uuid
       AND contact_id=${link.contact_id}::uuid AND connection_id=${link.connection_id}::uuid AND field=${field.name}
-      AND (message_id=${message.id}::uuid OR (status IN ('waiting','dismissed') AND new_value=${value})) LIMIT 1`;
+      AND (message_id=${message.id}::uuid OR (new_value=${value} AND (status IN ('waiting','dismissed')
+        OR created_at > (SELECT m.created_at FROM messages m WHERE m.account_id=${accountId}::uuid AND m.id=${message.id}::uuid)))) LIMIT 1`;
     if (asked) return null;
     // A newer value takes the place of one that still waits.
     await tx.$executeRaw`UPDATE ai_crm_proposals SET status='expired', code='replaced', updated_at=now() WHERE account_id=${accountId}::uuid
@@ -193,7 +198,7 @@ async function storeProposal(accountId: string, conversationId: string, found: F
       INSERT INTO ai_crm_proposals(account_id, connection_id, contact_id, conversation_id, message_id, external_id, field, field_type, new_value, old_value,
         reason, status, auto, record_proven, decided_at)
       VALUES(${accountId}::uuid, ${link.connection_id}::uuid, ${link.contact_id}::uuid, ${conversationId}::uuid, ${message.id}::uuid, ${link.external_id},
-        ${field.name}, ${field.type}, ${value}, ${old}, ${reason}, ${auto ? 'queued' : 'waiting'}, ${auto}, ${proven}, CASE WHEN ${auto}::boolean THEN now() END)
+        ${field.name}, ${field.type}, ${value}, ${old}, ${reason || null}, ${auto ? 'queued' : 'waiting'}, ${auto}, ${proven}, CASE WHEN ${auto}::boolean THEN now() END)
       ON CONFLICT DO NOTHING RETURNING id::text AS id, decided_at`;
     if (!row) return null;
     if (auto && row.decided_at) await queueProposalTx(tx, accountId, link.connection_id, row.id, row.decided_at);

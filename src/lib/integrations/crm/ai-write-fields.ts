@@ -14,7 +14,8 @@ export const CRM_AI_WRITE_FIELDS_MAX = 10;
 export const CRM_AI_WHEN_MAX = 160;
 /** The column's own limit. */
 export const CRM_AI_WRITE_FIELDS_BYTES = 8000;
-export const CRM_AI_VALUE_MAX = 500;
+/** Zoho's adapter cuts a longer value, so the CRM would hold another one than staff accepted, and an undo would lose the rest. */
+export const CRM_AI_VALUE_MAX = 255;
 
 /** Never offered, per CRM: owners hold ids. Lower case. */
 const OWNER: Record<CrmProvider, readonly string[]> = {
@@ -29,9 +30,12 @@ const NEVER = /owner|phone|mobile|e-?mail|whats_?\s?app|\bfax\b|opt[\s_-]?(?:in|
 const STAGE: Record<CrmProvider, readonly string[]> = {
   hubspot: ['lifecyclestage', 'hs_lead_status'], zoho: ['lead_status', 'stage'], salesforce: ['status', 'stagename'], leadsquared: ['prospectstage'],
 };
-/** Never without asking, by name or label, besides what the adapter marks (staffOnly). Names in other languages pass, so nothing is auto by itself. */
-const STAGE_WORDS = /stage|status|pipeline|life_?\s?cycle|score|rating|grade/i;
+/** Never without asking, by name or label, besides what the adapter marks (staffOnly). Names in other languages pass, so aiAutoRefusal does not rest on them alone. */
+const STAGE_WORDS = /stage|status|pipeline|life_?\s?cycle|score|rating|grade|tier|level|priorit|\bvip\b|verif|approv/i;
 const MONEY_WORDS = /amount|price|cost|value|revenue|turnover|budget|currency|discount|salary|income|payment|paid|credit|balance|invoice|money|\bfees?\b|\btax\b/i;
+
+/** A choice between amounts or percentages, whatever language its name is in. */
+const MONEY_OPTION = /[%\p{Sc}]/u;
 
 /** `taken`: fields another writer fills (the core details, the field map, the chat link). Two writers would undo each other. */
 export function aiFieldAllowed(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type'>, taken: ReadonlySet<string>): boolean {
@@ -40,15 +44,18 @@ export function aiFieldAllowed(provider: CrmProvider, field: Pick<CrmAiField, 'n
   return !taken.has(field.name) && !OWNER[provider].includes(field.name.toLowerCase()) && !NEVER.test(field.name) && !NEVER.test(field.label);
 }
 
-/** Why it may never be written without asking. Numbers never: a CRM does not always say that one is money. */
-export type CrmAiAutoRefusal = 'number' | 'stage' | 'money';
-/** Null: the owner may mark it "apply without asking". Only a text, choice or date field that nothing here speaks against. */
-export function aiAutoRefusal(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type' | 'staffOnly'>): CrmAiAutoRefusal | null {
+/**
+ * Why it may never be written without asking. Numbers never: a CRM does not always say that one is money. Text never: it takes whatever the
+ * customer writes, and the words above know English names only ("Rabatt", "Etapa").
+ */
+export type CrmAiAutoRefusal = 'number' | 'text' | 'stage' | 'money';
+/** Null: the owner may mark it "apply without asking". Only a day, or one of the CRM's own choices, that nothing here speaks against. */
+export function aiAutoRefusal(provider: CrmProvider, field: Pick<CrmAiField, 'name' | 'label' | 'type' | 'options' | 'staffOnly'>): CrmAiAutoRefusal | null {
   const named = (words: RegExp) => words.test(field.name) || words.test(field.label);
   if (field.staffOnly) return field.staffOnly;
   if (STAGE[provider].includes(field.name.toLowerCase()) || named(STAGE_WORDS)) return 'stage';
-  if (named(MONEY_WORDS)) return 'money';
-  return field.type === 'text' || field.type === 'choice' || field.type === 'date' ? null : 'number';
+  if (named(MONEY_WORDS) || field.options?.some(({ value, label }) => MONEY_OPTION.test(value) || MONEY_OPTION.test(label))) return 'money';
+  return field.type === 'choice' || field.type === 'date' ? null : field.type === 'text' ? 'text' : 'number';
 }
 
 /** One field of the CRM's list as we keep it, or null for one we cannot use (an unknown type, no kind of record, a choice without usable options). */
