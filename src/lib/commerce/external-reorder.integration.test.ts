@@ -30,6 +30,7 @@ vi.mock('@/lib/commerce/webhook-receipts', async (actual) => {
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 import { saveShopifyStore, stopShopifyStore } from '@/lib/integrations/shopify/store';
 import { processShopifyWebhook } from '@/lib/integrations/shopify/webhooks';
 import { processWooWebhook } from '@/lib/integrations/woocommerce/process';
@@ -189,6 +190,18 @@ describe.skipIf(!db)('reorder reminder for store orders on PostgreSQL (v1.4-j)',
         .toEqual([{ id: h.template.mock.calls[0][0].conversationId, whatsapp_config_id: number }]);
       expect(h.text).not.toHaveBeenCalled();
       expect(await recorded(order.id)).toEqual([{ kind: 'repeat_purchase', status: 'sent', reason: null }]);
+    });
+
+    it('writes nothing into a chat that waits to be deleted, so it does go', async () => {
+      const order = await shipped();
+      const [{ id: chat }] = await q<{ id: string }>('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id', [account, owner, order.contact_id, number]);
+      expect(await requestChatDelete({ accountId: account, userId: owner, role: 'owner' }, chat, 'delete')).toBe(true);
+      await run(order.id);
+      expect(await recorded(order.id)).toEqual([{ kind: 'repeat_purchase', status: 'failed', reason: 'no_conversation' }]);
+      expect(await q('SELECT 1 FROM outbound_intents WHERE idempotency_key=$1', [`${account}:order:${order.id}:repeat_purchase`])).toEqual([]);
+      expect(h.template).not.toHaveBeenCalled();
+      const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id::text AS id, payload FROM jobs WHERE type='inbox.chat_delete' AND payload->>'conversationId'=$1", [chat]);
+      expect(await runChatDelete(account, job.payload, job.id)).toBe('deleted');
     });
 
     it('is not sent when a win-back was claimed in the last day, also between the plan and the send', async () => {

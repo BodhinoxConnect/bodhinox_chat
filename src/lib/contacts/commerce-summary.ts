@@ -83,7 +83,8 @@ export interface ShopStats {
 export interface ContactCommerceSummary {
   orders: Block<SummaryOrder> | null;
   payments: Block<SummaryPayment> | null;
-  deals: Block<SummaryDeal>;
+  /** Null for a member without the area Deals. */
+  deals: Block<SummaryDeal> | null;
   /** Null for a viewer; absent while CONTACT_SHOP_STATS_ENABLED is off. */
   shop_stats?: ShopStats | null;
 }
@@ -170,17 +171,19 @@ async function shopStatsTx(tx: TenantTransaction, a: string, contactId: string):
 }
 
 /** Newest few orders, payments and deals with their counts, in one statement; the shop figures add a second when switched on. Null when the contact is not in this workspace. */
-export async function contactCommerceSummary(ctx: TenantContext, contactId: string): Promise<ContactCommerceSummary | null> {
+export async function contactCommerceSummary(ctx: TenantContext, contactId: string, seesDeals = true): Promise<ContactCommerceSummary | null> {
   const commerce = canSeeCommerce(ctx);
   const a = ctx.accountId;
+  // 340: a cart finished in the Shopify store is counted once, as the store order it became.
+  const ownOrders = Prisma.sql`o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid AND NOT (o.finished_at IS NOT NULL AND o.paid_at IS NULL)`;
   return withTenant(ctx, async (tx) => {
     if (!(await contactExists(tx, a, contactId))) return null;
     const commerceSql = commerce
       ? Prisma.sql`
-        (SELECT count(*) FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid)::int AS order_count,
+        (SELECT count(*) FROM orders o WHERE ${ownOrders})::int AS order_count,
         (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
           SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.currency, o.total_minor::text AS total_minor, o.created_at
-          FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid
+          FROM orders o WHERE ${ownOrders}
           ORDER BY o.created_at DESC, o.id DESC LIMIT ${SUMMARY_LIMIT}) x) AS orders,
         (SELECT count(*) FROM customer_payments p WHERE ${paymentsOf(a, contactId)})::int AS payment_count,
         (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
@@ -206,7 +209,7 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
           }
         : null,
       payments: commerce ? { count: Number(row.payment_count), items: (row.payments ?? []).map(toPayment) } : null,
-      deals: { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) },
+      deals: seesDeals ? { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) } : null,
       ...(contactShopStatsEnabled() && { shop_stats: commerce ? await shopStatsTx(tx, a, contactId) : null }),
     };
   });

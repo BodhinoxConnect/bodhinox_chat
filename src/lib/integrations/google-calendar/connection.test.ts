@@ -53,7 +53,8 @@ describe('what a sync does', () => {
   const at = new Date('2027-01-04T05:30:00Z'), end = new Date('2027-01-04T06:00:00Z');
   const base: Parameters<typeof decide>[0] = { id: 'a', status: 'confirmed', version: 1, start_at: at, end_at: end, timezone: 'UTC', staff_id: 's', service_name: 'x',
     source: 'staff', contact_id: 'c', connection_id: 'c1', connection_status: 'active', link_connection_id: null, link_usable: false, event_id: null,
-    generation: null, sync_state: null, synced_start_at: null, synced_end_at: null, busy_unchecked_at: null, warned_version: null };
+    generation: null, sync_state: null, synced_start_at: null, synced_end_at: null, busy_unchecked_at: null, warned_version: null,
+    meet: false, meeting_url: null, meet_url: null, meet_state: null, meet_attempt: null, meet_error_code: null };
   const linked = { ...base, link_connection_id: 'c1', link_usable: true, event_id: 'e0', generation: 0, sync_state: 'active' as const, synced_start_at: at, synced_end_at: end };
 
   it('creates, patches, deletes or leaves alone', () => {

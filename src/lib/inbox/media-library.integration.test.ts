@@ -249,12 +249,14 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,'Card','cards',$2,$3)", [accountA, JSON.stringify({ cards: [{ imageUrl: url('ig-card.png') }] }), adminA]);
     const waiting = await broadcast('Waiting');
     await owner.query('UPDATE broadcasts SET awaiting_header_media_url=$2 WHERE id=$1', [waiting, url('waiting.png')]);
+    const header = await broadcast('Header');
+    await owner.query('UPDATE broadcasts SET header_media_url=$2 WHERE id=$1', [header, url('kept.png')]);
     const person = await broadcast('Per person', ',person_media_kind', ",'image'");
     const contact = (await owner.query('SELECT contact_id FROM conversations WHERE id=$1', [conversationA])).rows[0].contact_id;
     await owner.query("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,header_media_url) VALUES($1,$2,$3,'pending',$4)", [accountA, person, contact, `https://app.example${url('person.png')}`]);
     const draft = await broadcast('Draft');
     await owner.query("INSERT INTO broadcast_drafts(account_id,broadcast_id,state,updated_by) VALUES($1,$2,$3,$4)", [accountA, draft, JSON.stringify({ headerMediaUrl: url('draft.png') }), adminA]);
-    const expected = { 'ebook.pdf': ['product'], 'step.png': ['sequence'], 'sorry.png': ['flow'], 'ig-card.png': ['template'], 'waiting.png': ['campaign'], 'person.png': ['campaign'], 'draft.png': ['campaign'], 'nowhere.png': [] };
+    const expected = { 'ebook.pdf': ['product'], 'step.png': ['sequence'], 'sorry.png': ['flow'], 'ig-card.png': ['template'], 'waiting.png': ['campaign'], 'kept.png': ['campaign'], 'person.png': ['campaign'], 'draft.png': ['campaign'], 'nowhere.png': [] };
     const found: Record<string, string[]> = {};
     for (const name of Object.keys(expected)) found[name] = await refs(name);
     expect(found).toEqual(expected);

@@ -171,7 +171,8 @@ export async function requireContactRoom(tx: TenantTransaction, accountId: strin
  * Outbound messages this IST month for the messages_monthly gate: messages
  * already sent by an agent or a bot (removed ones too), plus campaign recipients still waiting to
  * be sent, held back by an A/B test included (queued campaigns use up the allowance before they go out, so two
- * campaigns created back to back cannot both pass). Uncached, unlike the meter.
+ * campaigns created back to back cannot both pass). People waiting since an earlier month count once their campaign got
+ * room in this one (broadcasts.plan_month, lib/broadcasts/daily-limit). Uncached, unlike the meter.
  */
 export async function outboundMessagesCommitted(tx: TenantTransaction, accountId: string): Promise<number> {
   const [row] = await tx.$queryRaw<{ n: bigint }[]>`
@@ -182,7 +183,10 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
       + (SELECT count(*) FROM broadcast_recipients r, month
         WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start
           -- An SMS goes through the customer's own provider account and is not a message of the plan (v2.3-b).
-          AND NOT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='sms')))::bigint AS n`;
+          AND NOT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='sms'))
+      + (SELECT count(*) FROM month, broadcasts b JOIN broadcast_recipients r ON r.account_id=b.account_id AND r.broadcast_id=b.id
+        WHERE b.account_id=${accountId}::uuid AND b.plan_month >= (month.start AT TIME ZONE ${BILLING_TIME_ZONE})::date
+          AND r.status IN ('pending','held') AND r.created_at < month.start))::bigint AS n`;
   return Number(row?.n ?? 0);
 }
 

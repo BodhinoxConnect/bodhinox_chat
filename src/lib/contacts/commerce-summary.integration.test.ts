@@ -105,16 +105,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
     expect(summary.payments!.count).toBe(ORDERS + OFFLINE_ON_LINK);
     expect(summary.payments!.items).toHaveLength(SUMMARY_LIMIT);
     expect(summary.payments!.items[0]).toMatchObject({ source: 'offline', order_id: null, amount_minor: 500 });
-    expect(summary.deals.count).toBe(4);
-    expect(summary.deals.items).toHaveLength(SUMMARY_LIMIT);
-    expect(summary.deals.items[0]).toMatchObject({ value: 1250.5, stage_name: 'Proposal' });
+    expect(summary.deals!.count).toBe(4);
+    expect(summary.deals!.items).toHaveLength(SUMMARY_LIMIT);
+    expect(summary.deals!.items[0]).toMatchObject({ value: 1250.5, stage_name: 'Proposal' });
   });
 
   it('leaves orders and payments out for a viewer', async () => {
     const summary = (await contactCommerceSummary(asViewer, asha))!;
     expect(summary.orders).toBeNull();
     expect(summary.payments).toBeNull();
-    expect(summary.deals.count).toBe(4);
+    expect(summary.deals!.count).toBe(4);
   });
 
   it("never shows another workspace's contact", async () => {

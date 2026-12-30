@@ -13,7 +13,8 @@ import { NextResponse } from 'next/server';
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { claimWebhookReceipt } from '@/lib/commerce/webhook-receipts';
-import { PAYU_EVENT_JOB } from '@/lib/payments/links';
+import { paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
+import { PAYU_EVENT_JOB, queueFailedPaymentCheckTx } from '@/lib/payments/links';
 import { payuEnabled } from '@/lib/payments/payu-enabled';
 import { loadPayuSecrets, PaymentProviderError } from '@/lib/payments/providers';
 import { parsePayuWebhook, verifyPayuWebhookHash } from '@/lib/payments/payu';
@@ -90,6 +91,8 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES(${PAYU_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ receiptId: receipt.id })}::jsonb,${`payu-event:${receipt.id}`})
         ON CONFLICT(dedupe_key) DO NOTHING`;
+      // Backlog 348: ten minutes later, whether our link is still unpaid (src/lib/payments/payment-failed.ts).
+      if (event.status === 'failure' && event.udf1 && paymentEventTriggersEnabled()) await queueFailedPaymentCheckTx(tx, accountId, receipt.id);
     });
   } catch {
     // Not acknowledged, so PayU delivers it again.

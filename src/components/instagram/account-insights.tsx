@@ -42,12 +42,13 @@ export function AccountInsightsPanel({ range, account }: { range: RangeValue; ac
   return <AccountInsightsView data={report.data} loading={report.loading} error={report.error} onRetry={report.retry} />;
 }
 
-type Notice = 'noData' | 'smallAccount' | 'noPermission';
+type Notice = 'noData' | 'smallAccount' | 'noPermission' | 'noAccess';
 
 /** The explicit empty state for the whole view, or null when there are figures to show. */
 export function accountNotice(data: AccountInsightsReport | null): Notice | null {
   if (!data) return null;
   if (data.status === 'no_permission') return 'noPermission';
+  if (data.status === 'no_access') return 'noAccess';
   if (data.status === 'none' || !data.account) return 'noData';
   return null;
 }
@@ -60,7 +61,7 @@ export function AccountInsightsView({ data, loading, error, onRetry }: {
   if (notice) {
     return (
       <Panel title={t('growth')}>
-        <EmptyState icon={BarChart3} title={t(`${notice}.title`)} body={t(`${notice}.body`)} className="h-full min-h-40" />
+        <EmptyState icon={BarChart3} {...(notice === 'noAccess' ? { title: t(notice) } : { title: t(`${notice}.title`), body: t(`${notice}.body`) })} className="h-full min-h-40" />
       </Panel>
     );
   }
