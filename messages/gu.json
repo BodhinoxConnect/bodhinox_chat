@@ -4903,7 +4903,8 @@
         "today": "આજે",
         "tomorrow": "આવતીકાલે",
         "calendarLabel": "દિવસ પસંદ કરો",
-        "phoneSubtitleWebchat": "વેબસાઇટ ચેટ"
+        "phoneSubtitleWebchat": "વેબસાઇટ ચેટ",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "કેનવાસ લૉક છે. આ સ્ટેપમાં ફેરફાર કરવા અનલૉક કરો.",
       "triggerOrderReceivedTitle": "ગ્રાહક કેટલોગમાંથી કાર્ટ મોકલે છે",
@@ -5352,7 +5353,8 @@
       "templateUnavailable": "આ ટેમ્પલેટ {channel} પર ચાલતું નથી.",
       "previewSubtitleInstagram": "Instagram Directમાં ગ્રાહકને આવું દેખાશે. કંઈ મોકલાતું નથી.",
       "moveTo": "આ ડ્રાફ્ટ અહીં ખસેડો",
-      "chipWebchat": "વેબસાઇટ ચેટ ફ્લો"
+      "chipWebchat": "વેબસાઇટ ચેટ ફ્લો",
+      "chipMessenger": "Messenger ફ્લો"
     },
     "triggers": {
       "frequency": {
@@ -5780,6 +5782,7 @@
         "max": "વધુમાં વધુ 365 દિવસ રાહ.",
         "instagramWarning": "Instagram વ્યક્તિના છેલ્લા મેસેજના 24 કલાકમાં જ ઓટોમેટેડ મેસેજ મોકલવા દે છે. લાંબી રાહમાં સામાન્ય રીતે વિન્ડો બંધ થઈ જાય છે અને મેસેજ મોકલાતો નથી.",
         "whatsappWarning": "WhatsApp વ્યક્તિના છેલ્લા મેસેજના 24 કલાકમાં જ ફ્રી-ફૉર્મ મેસેજ મોકલવા દે છે. લાંબી રાહ પછી પહેલાં મંજૂર ટેમ્પલેટ મોકલો: બીજો કોઈ મેસેજ નકારાય છે અને ઓટોમેશન અટકે છે.",
+        "messengerWarning": "Messenger વ્યક્તિના છેલ્લા મેસેજના 24 કલાકમાં જ ઓટોમેટેડ મેસેજ મોકલવા દે છે. લાંબી રાહમાં સામાન્ય રીતે વિન્ડો બંધ થઈ જાય છે અને મેસેજ મોકલાતો નથી.",
         "invalid": "કેટલી રાહ જોવી, અથવા કઈ તારીખ સુધી, તે સેટ કરો."
       },
       "googleSheets": {
@@ -5845,7 +5848,8 @@
         "orders": "ઓર્ડર અને પેમેન્ટ",
         "leads": "ફોર્મ અને લીડ",
         "appointments": "અપોઇન્ટમેન્ટ",
-        "webchat": "વેબસાઇટ ચેટ"
+        "webchat": "વેબસાઇટ ચેટ",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "પહેલું સ્ટેપ પસંદ કરો",
       "chooseFirstStepHint": "મેસેજ, સવાલ, AI સ્ટેપ કે ક્રિયા.",
@@ -6142,7 +6146,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "બંને ચેનલ",
-        "webchat": "વેબસાઇટ ચેટ"
+        "webchat": "વેબસાઇટ ચેટ",
+        "messenger": "Messenger"
       },
       "summaryStatus": "સ્થિતિ",
       "summaryTriggers": "ટ્રિગર",
@@ -6177,7 +6182,9 @@
     "goLive": {
       "progress": "સમસ્યા {index}/{total}. આગળની માટે ફરી 'લાઇવ કરો' દબાવો.",
       "connectsToWhatsapp": "“{name}” પર જાય છે, જે WhatsApp ઓટોમેશન છે. Instagramના કોન્ટેક્ટ પાસે WhatsApp નંબર ન પણ હોય, તેથી ત્યાં અટકે છે.",
-      "connectsToWebchat": "“{name}” પર જાય છે, જે વેબસાઇટ ચેટ ઓટોમેશન છે. તે Instagramના કોન્ટેક્ટ માટે ચાલી શકતું નથી, તેથી ત્યાં અટકે છે."
+      "connectsToWebchat": "“{name}” પર જાય છે, જે વેબસાઇટ ચેટ ઓટોમેશન છે. તે Instagramના કોન્ટેક્ટ માટે ચાલી શકતું નથી, તેથી ત્યાં અટકે છે.",
+      "connectsToMessenger": "“{name}” નામના Messenger ઓટોમેશન પર જાય છે. તે માત્ર Messenger પર લખનારા માટે ચાલે છે, એટલે ત્યાં શરૂ થતું નથી.",
+      "messengerConnectsElsewhere": "“{name}” નામના બીજી ચેનલના ઓટોમેશન પર જાય છે. તે Messenger ચેટમાં ચાલી શકતું નથી, એટલે ત્યાં શરૂ થતું નથી."
     },
     "testMode": {
       "menu": "ટેસ્ટ મોડ",
@@ -6257,6 +6264,36 @@
       "issueSavePhone": "મુલાકાતીનો જવાબ કોન્ટેક્ટના ફોન નંબર તરીકે સાચવી શકાતો નથી. બીજા ફીલ્ડમાં સાચવો, અથવા ન સાચવો.",
       "issueOnSuccess": "સાચા જવાબ પછીની ક્રિયાઓ વેબસાઇટ ચેટ પર ચાલતી નથી. તેમને આ સવાલમાંથી દૂર કરો.",
       "issueAiGoals": "જવાબ સાચવતાં AI લક્ષ્ય અને કામ વેબસાઇટ ચેટ પર ચાલતાં નથી. તેમને આ સ્ટેપમાંથી દૂર કરો."
+    },
+    "messenger": {
+      "issueTextTooLong": "Messenger મેસેજની મર્યાદા {max} અક્ષરો છે. આને ટૂંકો કરો.",
+      "issueMediaType": "Messenger ચિત્ર (PNG, JPEG અથવા GIF), MP4 વીડિયો, PDF, Office ફાઇલ અથવા ટેક્સ્ટ ફાઇલ મોકલી શકે છે. બીજી ફાઇલ પસંદ કરો.",
+      "issueList": "Messenger યાદીને ક્વિક રિપ્લાય તરીકે બતાવે છે: વધુમાં વધુ {max} વિકલ્પો, દરેકનું શીર્ષક {chars} અક્ષરો સુધી.",
+      "issueButtonText": "Messenger પર બટનો ઉપરના ટેક્સ્ટમાં, હેડર અને ફૂટર સાથે, વધુમાં વધુ {max} અક્ષરો હોઈ શકે. તેને ટૂંકું કરો.",
+      "issueBuyButton": "ખરીદીનાં બટન Messenger પર કામ કરતાં નથી. આ બટન દૂર કરો.",
+      "issueAction": "\"{action}\" ઍક્શન Messenger પર કામ કરતી નથી. તેને દૂર કરો.",
+      "footer": "ફ્લો AI પહેલાં Messenger ચેટનો જવાબ આપે છે, અને માત્ર વ્યક્તિના છેલ્લા મેસેજના 24 કલાકમાં. તમારી ટીમમાંથી કોઈ જવાબ આપે ત્યારે ફ્લો ખસી જાય છે.",
+      "empty": "હજી કોઈ ફ્લો નથી. Messenger પર લોકોનું સ્વાગત કરવા કે સામાન્ય પ્રશ્નોના જવાબ આપવા એક બનાવો.",
+      "namePlaceholder": "Messenger પર સ્વાગત",
+      "linkButtonsHelp": "લિંક પર ટૅપ કરવાથી ફ્લો આગળ વધતો નથી.",
+      "listHint": "વિકલ્પો મેસેજ નીચે બટન તરીકે દેખાય છે (વધુમાં વધુ {max}). દરેક વિકલ્પ પોતાના આગલા પગલે લઈ જાય છે.",
+      "calendarHelp": "Messenger માં કૅલેન્ડર નથી: \"બીજી તારીખ\" પસંદ કરતાં તારીખ ટાઇપ કરવા કહે છે.",
+      "failurePathHint": "મોકલતી વખતે Messenger આ મેસેજ નકારે, અથવા 24 કલાકની વિન્ડો બંધ હોય, તો ફ્લો અટકવાને બદલે નિષ્ફળ પોર્ટથી આગળ વધે છે. મેસેજ ગયો કે નહીં તે સ્પષ્ટ ન હોય ત્યારે તે વપરાતું નથી.",
+      "reasons": {
+        "channel_off": "Messenger ફ્લો બંધ છે અથવા તમારા પ્લાનમાં નથી",
+        "contact_opted_out": "વ્યક્તિએ Messenger પર STOP લખ્યું",
+        "refused": "Facebook એ મેસેજ નકાર્યો (ભૂલ {code})"
+      },
+      "notice": {
+        "title": "જણાવો કે આ ઓટોમેટેડ સહાયક છે",
+        "body": "Meta દરેક ઓટોમેટેડ ચેટ માટે આની સલાહ આપે છે, અને કેટલાક દેશોમાં કાયદા મુજબ તે જરૂરી છે. ઇચ્છો તો ટેક્સ્ટ બદલો.",
+        "policy": "Meta ની નીતિ વાંચો",
+        "label": "ગ્રાહક માટેનું ટેક્સ્ટ",
+        "text": "નમસ્તે! તમે અમારા ઓટોમેટેડ સહાયક સાથે ચેટ કરી રહ્યા છો. કોઈ વ્યક્તિ સાથે વાત કરવી હોય તો જણાવો.",
+        "addFirst": "પહેલા મેસેજ તરીકે ઉમેરો",
+        "liveWithout": "તેના વિના લાઇવ કરો",
+        "added": "પહેલા મેસેજ તરીકે ઉમેર્યું. તે તપાસો, પછી ફરી લાઇવ કરો દબાવો."
+      }
     },
     "contactTimezone": {
       "label": "કોન્ટેક્ટનો પોતાનો ટાઇમ ઝોન વાપરો",
@@ -25424,6 +25461,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "વેબસાઇટ ચેટ"
@@ -27241,7 +27279,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "વેબસાઇટ ચેટ"
+        "webchat": "વેબસાઇટ ચેટ",
+        "messenger": "Messenger"
       },
       "hoursAlways": "હંમેશા ચાલુ",
       "hoursDuring": "{from}થી {to}",
@@ -27895,13 +27934,27 @@
         "agentOn": "આ એજન્ટ અહીં જવાબ આપે છે",
         "agentOnButOff": "પસંદ કરેલો, પણ આ એજન્ટ બંધ છે",
         "agentOff": "આ એજન્ટ અહીં જવાબ આપતો નથી",
-        "agentOffElse": "{agent} અહીં જવાબ આપે છે"
+        "agentOffElse": "{agent} અહીં જવાબ આપે છે",
+        "messengerPlan": "Messenger તમારા પ્લાનમાં નથી",
+        "messengerOff": "Messenger પર AI બંધ છે. તેને ઉપર ચાલુ કરો.",
+        "messengerOffAgent": "પસંદ કરેલો, પણ સેટિંગ્સ › AI ચેનલ માં Messenger પર AI બંધ છે"
       },
       "webchat": {
         "title": "વેબસાઇટ ચેટ",
         "description": "AI તમારી વેબસાઇટના મુલાકાતીઓને જવાબ આપે છે. દરેક વિજેટની પોતાની AI જવાબની સ્વિચ પણ છે.",
         "switch": "વેબસાઇટ ચેટમાં AI જવાબ",
         "settingsLink": "વેબસાઇટ ચેટ સેટિંગ્સ"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "Messenger પર AI જવાબો",
+        "description": "એજન્ટ ધરાવતાં નીચેનાં પેજ પર AI જવાબ આપે છે.",
+        "none": "કોઈ Facebook પેજ કનેક્ટ કરેલું નથી.",
+        "note": "પછીથી કનેક્ટ કરેલું પેજ તમે અહીં ચાલુ ન કરો ત્યાં સુધી બંધ રહે છે. Messenger પર AI માત્ર સાદું ટેક્સ્ટ વાંચે અને મોકલે છે.",
+        "instruction": "Messenger પર, ચેટમાં તમારો પહેલો જવાબ આ ટેક્સ્ટથી શરૂ કરો: {text}",
+        "noticeAdd": "ઉમેરો અને ચાલુ કરો",
+        "noticeSkip": "તેના વિના ચાલુ કરો",
+        "noticeHint": "માત્ર Messenger માટે {agents} ની સૂચનાઓમાં ઉમેરાય છે. પછી તમે ત્યાં બદલી શકો છો."
       }
     },
     "master": {
