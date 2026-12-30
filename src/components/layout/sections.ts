@@ -40,6 +40,15 @@ export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
 export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
 export const AUTOMATION_RULES_PATH = '/automation/rules';
 
+/** What a workspace has beside its channels; each absent part stays out of the nav. */
+export interface NavOptions {
+  allView?: boolean;
+  tasks?: boolean;
+  tickets?: boolean;
+  /** v3.3-d: Instagram posting is on, or posts exist (useInstagramPostsVisible). Only with Instagram enabled. */
+  posts?: boolean;
+}
+
 /** No section has more tabs than this. The row shows four; the rest sit under More. */
 export const MAX_TABS = 7;
 
@@ -58,8 +67,9 @@ const under = (pathname: string, href: string) =>
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `allView`
  * (allViewInUse: website chat or Messenger): their chats are listed only in the All view, so
  * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Leads has a Tasks tab. `tickets` (v2.2-e): and a Tickets tab.
+ * `posts` (v3.3-d): Automation has Instagram's Posts under More.
  */
-export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { allView?: boolean; tasks?: boolean; tickets?: boolean }): Section[] {
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: NavOptions): Section[] {
   const channels = navChannels(enabled);
   const both = channels.length > 1 || opts?.allView === true;
   const sections: Section[] = [
@@ -89,6 +99,8 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: AUTOMATION_KEYWORDS_PATH, labelKey: 'keywords' },
         { href: AUTOMATION_SEQUENCES_PATH, labelKey: 'sequences', more: true },
         { href: AUTOMATION_RULES_PATH, labelKey: 'rules', more: true },
+        ...(opts?.posts && channels.includes('instagram')
+          ? [{ href: channelPath('instagram', 'posts'), labelKey: 'posts', channel: 'instagram' as const, more: true }] : []),
       ],
     },
   ];
@@ -255,7 +267,7 @@ export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
 const INSTAGRAM_PAGES: readonly InstagramTool[] = [
-  'comments', 'conversationStarters', 'defaultReply', 'refLinks', 'menu', 'insights',
+  'comments', 'conversationStarters', 'defaultReply', 'refLinks', 'menu', 'insights', 'posts',
   'basics', 'sequences', 'subscription',
 ];
 

@@ -11,6 +11,8 @@ export interface Job { id: string; type: string; tenant_id: string | null; paylo
 export interface JobOptions { tenantId?: string; runAt?: Date; dedupeKey?: string; maxAttempts?: number; requeueCompleted?: boolean }
 const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigger', 'broadcast.dispatch', 'webhook.delivery', 'automation.resume', 'automation.schedule', 'flow.sweep', 'flow.timer', 'whatsapp.health_sync', 'inbox.notification_digest', 'inbox.notification_push', 'whatsapp.status_retry',
   'instagram.token_sweep', 'instagram.insights_sync', 'instagram.caption_code_poll', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
+  // v3.3-d: one step of one Instagram post (instagram.posts_due is queued per workspace by scheduleInstagramPosts).
+  'instagram.post_step',
   // Phase 12: replay of a failed flow run, and due scheduled reports per workspace.
   'flow.replay', 'analytics.report_schedules',
   // Phase 13: AI assessment (debounced per conversation), insight runs and daily AI data retention.

@@ -24,7 +24,8 @@
 //     the key afresh and sends once. A send that ran outside a job has nothing to queue: the
 //     intent is retired and staff send again from the chat. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
-//     only marked not sent: its key stays taken, so its job can never run it a second time.
+//     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
+//     Instagram post (v3.3-d); "was sent" queues the job that settles it.
 // An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
 // test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
 // intent, and staff send again from the chat or the campaign screen.
@@ -45,6 +46,7 @@ import { queueConfirmedFollowupTx } from '@/lib/commerce/event-followups';
 import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
 import { queueConfirmedSolvedNoticeTx } from '@/lib/customer-tickets/outbox';
+import { queueReviewedPostTx } from '@/lib/instagram/jobs';
 import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
 import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
@@ -55,7 +57,7 @@ import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'email', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'instagram_post', 'crm', 'sms', 'email', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -106,6 +108,8 @@ const isAiSend = (key: string) => /^ai-(?:handoff|reply|hold):/.test(key);
 const isMissedCallSend = (key: string) => key.startsWith('missed-call:');
 /** Its key stays taken and nothing is queued: staff write from the chat. */
 const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key);
+/** "Not sent" never frees the key of these kinds. */
+const keepsKey = (kind: NeedsReviewKind) => kind === 'instagram_comment' || kind === 'instagram_post';
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
 
 export interface ParsedReviewKey {
@@ -140,6 +144,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'broadcast') return { ...base, kind: 'campaign' };
   if (head === 'scheduled-reply') return { ...base, kind: 'scheduled_reply' };
   if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
+  // ig-post:<post>:<attempt> (v3.3-d)
+  if (head === 'ig-post') return { ...base, kind: 'instagram_post' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
   // sms:<sms_messages id> (v2.3-a)
@@ -160,6 +166,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'broadcast' THEN 'campaign'
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
+    WHEN t.head = 'ig-post' THEN 'instagram_post'
     WHEN t.head = 'crm' THEN 'crm'
     WHEN t.head = 'fallback' AND t.part3 = 'email' THEN 'email'
     WHEN t.head IN ('sms','fallback') THEN 'sms'
@@ -242,6 +249,9 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
         AND fm.status IN ('accepted','delivered','failed')))
       -- v2.3-c: a buyer's code by SMS. Nobody can act on it: it is worthless after ten minutes, the buyer asked for a new one, and the SMS log keeps the outcome.
       AND NOT (r.head = 'shop-otp' AND EXISTS (SELECT 1 FROM sms_messages om WHERE om.account_id = ${accountId}::uuid AND om.intent_key = r.k))
+      -- v3.3-d: an Instagram post is asked about at Meta first; only one that needs a look, by its last attempt, waits for a person.
+      AND NOT (r.kind = 'instagram_post' AND NOT EXISTS (SELECT 1 FROM instagram_scheduled_posts ip WHERE ip.account_id = ${accountId}::uuid
+        AND ip.id = r.ref1 AND ip.status = 'needs_look' AND ip.publish_attempt::text = r.part3))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
@@ -299,7 +309,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
         can_send_again: row.kind === 'campaign'
-          || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
+          || (row.queueable && !keepsKey(row.kind) && !answeredFromChat(row.k)),
       })),
       total,
       page,
@@ -348,6 +358,8 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
       if (key.subKind === 'contact_update' && crmBackfillEnabled())
         await queueCrmSyncTx(tx, { accountId, connectionId: key.ref1, kind: 'contact_update', subjectId: key.ref2,
           dedupeKey: `crm:${key.ref1}:contact_update:${key.ref2}:reviewed:${intentId}` });
+    } else if (key.kind === 'instagram_post' && key.ref1) {
+      await queueReviewedPostTx(tx, accountId, key.ref1, intentId);
     } else if (key.kind === 'campaign' && key.ref1 && key.ref2) {
       await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'sent' });
     }
@@ -405,9 +417,10 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
-    } else if (key.kind === 'instagram_comment' || answeredFromChat(row.k)) {
+    } else if (keepsKey(key.kind) || answeredFromChat(row.k)) {
       // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
       // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
+      // An Instagram post (v3.3-d) keeps its key too: only "try again" on the Posts page starts a new attempt, after asking Instagram.
       // An AI message or a missed-call message also keeps its key, so a replayed job never sends it: a person answers in the chat.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
         updated_at = now() WHERE id = ${row.id}::uuid`;

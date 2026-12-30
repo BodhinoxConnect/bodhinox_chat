@@ -167,6 +167,43 @@ export async function authFetch(
   }
   return first;
 }
+/**
+ * Sends one file as the raw body, with progress, which fetch cannot report. The same CSRF proof and single retry after a
+ * rejected session as authFetch. Status 0: no answer, or stopped through `signal`.
+ */
+export async function authUpload(
+  path: `/api/${string}`,
+  file: Blob,
+  options: { contentType: string; signal?: AbortSignal; onProgress?: (share: number) => void }
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const send = async () => {
+    const headers = await csrfHeaders({ 'content-type': options.contentType });
+    return new Promise<{ status: number; json: Record<string, unknown> }>((resolve) => {
+      if (options.signal?.aborted) return resolve({ status: 0, json: {} });
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', path);
+      headers.forEach((value, name) => xhr.setRequestHeader(name, value));
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
+      };
+      const stop = () => xhr.abort();
+      options.signal?.addEventListener('abort', stop);
+      xhr.onloadend = () => {
+        options.signal?.removeEventListener('abort', stop);
+        let json: Record<string, unknown> = {};
+        try {
+          json = (JSON.parse(xhr.responseText) as Record<string, unknown> | null) ?? {};
+        } catch {
+          // No JSON answer (a proxy's page, or none at all): the status says enough.
+        }
+        resolve({ status: xhr.status, json });
+      };
+      xhr.send(file);
+    });
+  };
+  const first = await send();
+  return first.status === 401 && !options.signal?.aborted && (await refresh()) ? send() : first;
+}
 async function authRequest(
   action: string,
   payload?: unknown
