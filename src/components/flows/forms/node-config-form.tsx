@@ -47,12 +47,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { SendMediaType } from "@/lib/flows/types";
+import type { FlowChannelScope, SendMediaType } from "@/lib/flows/types";
 import { SEND_FAILURE_NODE_TYPES, hasSendFailurePort } from "@/lib/flows/send-failure-port";
 import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import type { BuilderNode } from "../shared";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
+import { MESSENGER_ACCEPT } from "@/lib/messenger/composer";
+import { MESSENGER_LIMITS } from "@/lib/messenger/limits";
 import { WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF } from "@/lib/webchat/capabilities";
 import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
 import { NextNodeRow, TextRow } from "./fields";
@@ -111,7 +113,10 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
  */
 export function SendFailureFields({ node, allNodes, showTiming, onUpdateConfig }: Pick<NodeConfigFormProps, "node" | "allNodes" | "showTiming" | "onUpdateConfig">) {
   const t = useTranslations("Flows.builder");
-  const offered = (useOptionalFlowEditor()?.sendFailurePath ?? false) && showTiming !== false && SEND_FAILURE_NODE_TYPES.has(node.node_type);
+  const tMessenger = useTranslations("Flows.messenger");
+  const editor = useOptionalFlowEditor();
+  const messenger = editor?.channelScope === "messenger";
+  const offered = (editor?.sendFailurePath ?? false) && showTiming !== false && SEND_FAILURE_NODE_TYPES.has(node.node_type);
   const on = hasSendFailurePort(node);
   if (!offered && !on) return null;
   const id = `failure-path-${node.node_key}`;
@@ -121,7 +126,7 @@ export function SendFailureFields({ node, allNodes, showTiming, onUpdateConfig }
         <label htmlFor={id} className="text-xs font-medium text-foreground">{t("form.failurePath")}</label>
         <Switch id={id} checked={on} onCheckedChange={(checked) => onUpdateConfig({ failure_next: checked ? "" : undefined })} />
       </div>
-      <p className="text-xs text-muted-foreground">{t("form.failurePathHint")}</p>
+      <p className="text-xs text-muted-foreground">{messenger ? tMessenger("failurePathHint") : t("form.failurePathHint")}</p>
       {on && (
         <NextNodeRow
           value={node.config.failure_next as string}
@@ -134,6 +139,12 @@ export function SendFailureFields({ node, allNodes, showTiming, onUpdateConfig }
     </div>
   );
 }
+
+/** How long a text message may be: WhatsApp 4,096 characters, Instagram 1,000 bytes, website chat 4,000 and Messenger 1,999 characters. */
+const textLimit = (scope: FlowChannelScope) => ({
+  maxLength: scope === "instagram" ? INSTAGRAM_LIMITS.textBytes : scope === "webchat" ? WEBCHAT_MAX_TEXT : scope === "messenger" ? MESSENGER_LIMITS.textChars : 4096,
+  bytes: scope === "instagram",
+});
 
 /** WhatsApp message steps open with "Send within 24 hour window", ManyChat-style. */
 function NodeFields(props: NodeConfigFormProps) {
@@ -190,13 +201,11 @@ function StepFields({
               onChange={(v) => onUpdateConfig({ text: v })}
               rows={3}
               variables={{ nodes: allNodes, currentKey: node.node_key }}
-              // WhatsApp takes 4,096 characters in a text message, Instagram 1,000 bytes, website chat 4,000 characters.
-              maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096}
-              bytes={channelScope === "instagram"}
+              {...textLimit(channelScope)}
             />
           </MessageBubble>
           <WordingsFieldWithStats nodeKey={node.node_key} value={(cfg as { alt_texts?: string[] }).alt_texts} onChange={(v) => onUpdateConfig({ alt_texts: v })}
-            maxLength={channelScope === "instagram" ? INSTAGRAM_LIMITS.textBytes : channelScope === "webchat" ? WEBCHAT_MAX_TEXT : 4096} bytes={channelScope === "instagram"}
+            {...textLimit(channelScope)}
             variables={{ nodes: allNodes, currentKey: node.node_key }} />
           <NextNodeRow
             value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
@@ -217,6 +226,7 @@ function StepFields({
           onUpdateConfig={onUpdateConfig}
           showAdvanced={showAdvanced}
           instagram={channelScope === "instagram"}
+          messenger={channelScope === "messenger"}
           t={t}
         />
       );
@@ -229,6 +239,7 @@ function StepFields({
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
           showAdvanced={showAdvanced}
+          messenger={channelScope === "messenger"}
           t={t}
         />
       );
@@ -241,6 +252,7 @@ function StepFields({
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
           webchat={channelScope === "webchat"}
+          messenger={channelScope === "messenger"}
           t={t}
         />
       );
@@ -255,7 +267,8 @@ function StepFields({
     case "ask_media":
     case "ask_location":
     case "ask_address":
-      return <QuestionForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} />;
+      return <QuestionForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"}
+        messenger={channelScope === "messenger"} />;
 
     case "send_product":
     case "send_product_list":
@@ -328,7 +341,7 @@ function StepFields({
 
     case "smart_delay":
       return <SmartDelayForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} instagram={channelScope === "instagram"}
-        whatsapp={channelScope !== "instagram" && channelScope !== "any"} />;
+        messenger={channelScope === "messenger"} whatsapp={channelScope === "whatsapp" || channelScope === "webchat"} />;
 
     case "google_sheets":
       return <GoogleSheetsForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />;
@@ -408,10 +421,11 @@ function SendModeSwitch({ node }: { node: BuilderNode }) {
 // ============================================================
 
 interface SendButtonsCfg {
+  header_text?: string;
   text?: string;
   footer_text?: string;
   buttons?: Array<{ reply_id: string; title: string; next_node_key: string }>;
-  /** Instagram flows only: buttons that open a link (they share the 3-button limit). */
+  /** Instagram and Messenger flows: buttons that open a link (they share the 3-button limit). */
   link_buttons?: unknown;
 }
 
@@ -422,6 +436,7 @@ function SendButtonsForm({
   onUpdateConfig,
   showAdvanced,
   instagram,
+  messenger,
   t,
 }: {
   cfg: SendButtonsCfg;
@@ -431,11 +446,17 @@ function SendButtonsForm({
   showAdvanced: boolean;
   /** An Instagram flow: link buttons are offered and share the 3-button limit. */
   instagram: boolean;
+  /** A Messenger flow: link buttons too; the text shares 640 characters with its header and footer. */
+  messenger: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const tc = useTranslations("Flows.builder.composer");
+  const tMessenger = useTranslations("Flows.messenger");
   const buttons = cfg.buttons ?? [];
-  const linkCount = instagram && Array.isArray(cfg.link_buttons) ? cfg.link_buttons.length : 0;
+  const links = instagram || messenger;
+  // They go out as one text, joined by an empty line (lib/flows/messenger-validation.ts).
+  const around = [cfg.header_text, cfg.footer_text].reduce((sum, part) => sum + (part?.trim() ? part.trim().length + 2 : 0), 0);
+  const linkCount = links && Array.isArray(cfg.link_buttons) ? cfg.link_buttons.length : 0;
   const updateButton = (
     idx: number,
     patch: Partial<NonNullable<SendButtonsCfg["buttons"]>[number]>,
@@ -471,7 +492,7 @@ function SendButtonsForm({
           variables={{ nodes: allNodes, currentKey }}
           // WhatsApp's interactive body: 1,024 characters. Instagram: 1,000 bytes, or with link
           // buttons a button template, whose text and footer share 640 characters.
-          maxLength={!instagram ? INTERACTIVE_LIMITS.bodyMaxLength
+          maxLength={messenger ? Math.max(0, MESSENGER_LIMITS.buttonTextChars - around) : !instagram ? INTERACTIVE_LIMITS.bodyMaxLength
             : linkCount ? Math.max(0, INSTAGRAM_LIMITS.buttonTemplateTextChars - (cfg.footer_text ?? "").length) : INSTAGRAM_LIMITS.textBytes}
           bytes={instagram && !linkCount}
         />
@@ -498,8 +519,9 @@ function SendButtonsForm({
         {buttons.length + linkCount < 3 && <AddRowButton label={t("addButton")} onClick={addButton} />}
       </MessageBubble>
       <p className="text-muted-foreground px-1 text-[11px]">{tc("buttonsHint")}</p>
-      {instagram && (
+      {links && (
         <IgLinkButtons value={cfg.link_buttons} replyButtons={buttons.length} removeLabel={t("removeButton")}
+          help={messenger ? tMessenger("linkButtonsHelp") : undefined}
           onChange={(link_buttons) => onUpdateConfig({ link_buttons })}
           // The form opens as this contact's own (a personal link) only through a tracked link.
           onPickForm={() => onUpdateConfig({ track_clicks: true })} />
@@ -533,6 +555,7 @@ function SendListForm({
   currentKey,
   onUpdateConfig,
   showAdvanced,
+  messenger,
   t,
 }: {
   cfg: SendListCfg;
@@ -540,9 +563,13 @@ function SendListForm({
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   showAdvanced: boolean;
+  /** A Messenger flow: the options go out as quick replies, so there is no list button, title or description to see. */
+  messenger: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const tc = useTranslations("Flows.builder.composer");
+  const tMessenger = useTranslations("Flows.messenger");
+  const maxRows = messenger ? MESSENGER_LIMITS.quickReplies : 10;
   const sections = cfg.sections ?? [];
   const totalRows = sections.reduce((sum, s) => sum + s.rows.length, 0);
 
@@ -633,16 +660,16 @@ function SendListForm({
         />
         <BubbleInput label={t("footerText")} placeholder={tc("footnotePlaceholder")} value={cfg.footer_text ?? ""} maxLength={60}
           onChange={(v) => onUpdateConfig({ footer_text: v })} className="text-muted-foreground" />
-        <BubbleInput label={t("buttonLabel")} placeholder={tc("listButtonPlaceholder")} value={cfg.button_label ?? ""} maxLength={20}
+        {!(messenger && cfg.button_label?.trim()) && <BubbleInput label={t("buttonLabel")} placeholder={tc("listButtonPlaceholder")} value={cfg.button_label ?? ""} maxLength={20}
           onChange={(v) => onUpdateConfig({ button_label: v })} className="bg-card [&_input]:text-center [&_input]:font-medium [&_input]:text-primary"
-          icon={<ListIcon className="text-primary h-4 w-4 shrink-0" aria-hidden />} />
+          icon={<ListIcon className="text-primary h-4 w-4 shrink-0" aria-hidden />} />}
       </MessageBubble>
 
       <div className="flex flex-col gap-3">
-        <p className="text-muted-foreground text-xs">{tc("listOptionsHint")}</p>
+        <p className="text-muted-foreground text-xs">{messenger ? tMessenger("listHint", { max: maxRows }) : tc("listOptionsHint")}</p>
         {sections.map((section, sIdx) => (
           <MessageBubble key={sIdx} className="bg-card">
-            <div className="flex items-center gap-1 px-2">
+            {!(messenger && sections.length === 1 && !section.title) && <div className="flex items-center gap-1 px-2">
               <input
                 value={section.title ?? ""}
                 onChange={(e) => updateSection(sIdx, { title: e.target.value })}
@@ -657,14 +684,14 @@ function SendListForm({
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
-            </div>
+            </div>}
             {section.rows.map((row, rIdx) => (
               <ReplyRow
                 key={rIdx}
                 title={row.title}
                 onTitle={(title) => updateRow(sIdx, rIdx, { title })}
                 titleLabel={tc("optionTitle")}
-                maxLength={24}
+                maxLength={messenger ? MESSENGER_LIMITS.quickReplyTitleChars : 24}
                 next={row.next_node_key}
                 onNext={(next_node_key) => updateRow(sIdx, rIdx, { next_node_key })}
                 onRemove={() => removeRow(sIdx, rIdx)}
@@ -674,20 +701,20 @@ function SendListForm({
                 showAdvanced={showAdvanced}
                 allNodes={allNodes}
                 currentKey={currentKey}
-                extra={
+                extra={messenger && !row.description ? undefined : (
                   <label className="block text-xs text-muted-foreground">
                     {tc("optionDescription")}
                     <Input value={row.description ?? ""} maxLength={72} onChange={(e) => updateRow(sIdx, rIdx, { description: e.target.value })}
                       className="bg-muted mt-1 text-sm" />
                   </label>
-                }
+                )}
               />
             ))}
-            {totalRows < 10 && <AddRowButton label={t("addRow")} onClick={() => addRow(sIdx)} />}
+            {totalRows < maxRows && <AddRowButton label={t("addRow")} onClick={() => addRow(sIdx)} />}
           </MessageBubble>
         ))}
         {/* WhatsApp's interactive-list spec caps sections at 10 and rows at 10 in all. */}
-        {sections.length < 10 && totalRows < 10 && (
+        {!messenger && sections.length < 10 && totalRows < 10 && (
           <Button variant="ghost" size="sm" onClick={addSection} className="self-start">
             <Plus className="h-3.5 w-3.5" />
             {t("addSection")}
@@ -819,6 +846,7 @@ function SendMediaForm({
   currentKey,
   onUpdateConfig,
   webchat = false,
+  messenger = false,
   t,
 }: {
   cfg: SendMediaCfg;
@@ -827,6 +855,8 @@ function SendMediaForm({
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   /** A website chat flow: photos and PDFs only, and a PDF shows as its name (no caption). */
   webchat?: boolean;
+  /** A Messenger flow: the file types Messenger shows, and no audio (publishing refuses an audio step). */
+  messenger?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -898,7 +928,7 @@ function SendMediaForm({
             <SelectItem value="document">
               {t("documentLabel")}
             </SelectItem>
-            {!webchat && <SelectItem value="audio">{t("audioLabel")}</SelectItem>}
+            {!webchat && (!messenger || mediaType === "audio") && <SelectItem value="audio">{t("audioLabel")}</SelectItem>}
           </SelectContent>
         </Select>
       </div>
@@ -950,7 +980,7 @@ function SendMediaForm({
         <input
           ref={fileInputRef}
           type="file"
-          accept={webchat ? WEBCHAT_ACCEPT[isDocument ? "document" : "image"] : MEDIA_ACCEPT[mediaType]}
+          accept={webchat ? WEBCHAT_ACCEPT[isDocument ? "document" : "image"] : messenger ? MESSENGER_ACCEPT[mediaType] : MEDIA_ACCEPT[mediaType]}
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];

@@ -24,6 +24,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { HandoffOptionsFields } from '@/components/ai/handoff-options-fields';
+import { withNotice } from '@/components/ai/channels/messenger-notice';
 import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
 import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import { optionsError } from '@/lib/ai/handoff-options';
@@ -50,7 +51,7 @@ const ERROR_SECTION: Record<keyof AgentFormErrors, Section> = {
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, orderTaking = null, webchatAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, voiceNotes = null, richRepliesAvailable = false, sellingAvailable = false, orderTaking = null, webchatAvailable = false, messengerAvailable = false, onInstructions, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
@@ -67,6 +68,10 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   orderTaking?: { currency: string | null } | null;
   /** Offer website chat (GET /api/ai/agents `webchat_available`, v1.5-i). */
   webchatAvailable?: boolean;
+  /** Offer Messenger to a new agent (GET /api/ai/agents `messenger_available`, v2.3-g). */
+  messengerAvailable?: boolean;
+  /** The agent's instructions were saved outside this form (the Messenger notice under Where). */
+  onInstructions?: (instructions: string) => void;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -217,7 +222,11 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
               <>
                 {agent ? (
                   <>
-                    <WhereAiAnswers agentId={agent.id} onChange={onChannelsChange} onOpenSetup={onOpenSetup ? () => { onOpenChange(false); onOpenSetup(); } : undefined} />
+                    <WhereAiAnswers agentId={agent.id} onChange={onChannelsChange}
+                      onNoticeAdded={(line) => {
+                        set('instructions', withNotice(form.instructions, line));
+                        onInstructions?.(withNotice(agent.instructions, line));
+                      }} onOpenSetup={onOpenSetup ? () => { onOpenChange(false); onOpenSetup(); } : undefined} />
                     {webchatAvailable && (
                       <GroupedList>
                         <GroupedListField label={t('editor.webchatToggle')} labelId="agent-webchat-label">
@@ -229,7 +238,7 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
                 ) : (
                   <GroupedList header={t('editor.channels')}
                     footer={errors.channels ? <span role="alert" className="font-medium text-destructive">{t('editor.errors.channels')}</span> : t('where.newAgentHint')}>
-                    {AGENT_CHANNELS.filter((c) => c !== 'webchat' || webchatAvailable).map((c) => (
+                    {AGENT_CHANNELS.filter((c) => (c === 'webchat' ? webchatAvailable : c !== 'messenger' || messengerAvailable)).map((c) => (
                       <GroupedListField key={c} label={t(`agents.channels.${c}`)} labelId={`agent-channel-${c}`}>
                         {toggle(`agent-channel-${c}`, form.channels.includes(c), (on) => set('channels', on ? [...form.channels, c] : form.channels.filter((x) => x !== c)))}
                       </GroupedListField>

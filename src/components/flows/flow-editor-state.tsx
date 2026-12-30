@@ -65,7 +65,7 @@ import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type Flo
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
-import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { flowNodesFor, isOwnScope, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { flowListPath } from "@/lib/channels/routes";
 import type { FlowChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
@@ -337,7 +337,7 @@ export function triggerTypesForScope(scope: FlowChannelScope | null | undefined,
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
 export function defaultSection(scope: FlowChannelScope | null | undefined): FlowChannel {
-  return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
+  return scope === "instagram" || isOwnScope(scope) ? scope : "whatsapp";
 }
 
 // ============================================================
@@ -766,7 +766,8 @@ export function FlowEditorProvider({
         },
         state.nodes,
         { consentV2, sendFailurePath, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
-      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
+        : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
     [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, stepOptions, admin],
   );
   const canActivate = useMemo(
