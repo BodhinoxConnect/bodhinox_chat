@@ -342,6 +342,48 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
     expect(await campaign(id)).toMatchObject({ status: 'cancelled', sent_count: 5 });
   });
 
+  it('cancelled while refused sends are saved: a deadlock ends neither the cancel nor the campaign', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deadlocks = async () => { await new Promise((done) => setTimeout(done, 1200)); return Number((await q('SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()'))[0].deadlocks); };
+    const { id } = await create(6);
+    const [{ id: person }] = await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY created_at LIMIT 1', [id]);
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+    const before = await deadlocks();
+    // A refused send as it is saved: it holds the person, and then its count wants the campaign, which the cancel holds. This one
+    // looks for a deadlock late, so PostgreSQL ends the cancel.
+    const save = await fixtureOwnerPool().connect();
+    try {
+      await save.query("BEGIN; SET LOCAL deadlock_timeout='20s'");
+      await save.query('SELECT 1 FROM broadcast_recipients WHERE id=$1 FOR UPDATE', [person]);
+      const cancel = cancelRemainingBroadcast(pair.a.users.owner.context, id);
+      await until(async () => (await q("SELECT 1 FROM pg_stat_activity WHERE usename='bodhinox_worker' AND wait_event_type='Lock' AND datname=current_database()")).length > 0);
+      await save.query("UPDATE broadcast_recipients SET status='failed', error_message='no', error_code=131000 WHERE id=$1", [person]);
+      await save.query('COMMIT');
+      expect(await cancel).toEqual({ cancelled: 5, heldForReview: 0 });
+    } finally {
+      await save.query('ROLLBACK').catch(() => {});
+      save.release();
+    }
+    expect(await deadlocks()).toBe(before + 1);
+    expect(await states(id)).toEqual(['failed 131000', ...Array(5).fill('cancelled')]);
+    expect(await campaign(id)).toMatchObject({ status: 'cancelled', failed_count: 1 });
+    expect(await q("SELECT 1 FROM audit_logs WHERE action='campaigns.cancelled_remaining' AND resource_id=$1", [id])).toHaveLength(1);
+    // Through the real pass: five refusals are saved while the campaign is cancelled.
+    for (let round = 0; round < 6; round++) {
+      calls.length = 0;
+      auto = null;
+      const one = await create(8);
+      const running = pass(one.id).catch(() => {});
+      await until(() => calls.length === 5);
+      auto = () => refuse(131000);
+      for (const call of open()) call.reply(refuse(131000));
+      await new Promise((done) => setTimeout(done, round * 2));
+      await cancelRemainingBroadcast(pair.a.users.owner.context, one.id);
+      await running;
+      expect((await campaign(one.id)).status).toBe('cancelled');
+    }
+  });
+
   it('paused in the middle, then resumed: everybody gets it once', async () => {
     const { id, targets } = await create(12);
     const running = pass(id);
