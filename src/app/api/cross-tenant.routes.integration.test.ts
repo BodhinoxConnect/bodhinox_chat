@@ -807,7 +807,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings'];
+  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -848,6 +848,14 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   await pool.query("INSERT INTO sms_kept_opt_outs(account_id,number_code,opted_out_at) VALUES($1,sha256($2::bytea),now())", [a, tag]);
   // The campaign has a backup SMS (v2.3-d), so its route has something to answer.
   await pool.query('UPDATE broadcasts SET fallback_rule=$2 WHERE id=$1', [t.broadcastId, JSON.stringify({ steps: [{ channel: 'sms', template_id: a, values: {} }], on_marketing_limit: false, marketing: false })]);
+  // v3.3-d: a scheduled Instagram post with its file: no route may read or change another workspace's.
+  const igAccount = await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]);
+  const igPost = await one("INSERT INTO instagram_scheduled_posts(account_id,instagram_account_id,kind,caption,status,scheduled_at,created_by_user_id) VALUES($1,$2,'picture',$3,'scheduled',now()+interval '1 day',$4)",
+    [a, igAccount, `p15 post ${tag}`, u]);
+  const igPostFile = randomUUID();
+  await pool.query("INSERT INTO instagram_scheduled_post_media(id,account_id,post_id,position,media_kind,object_key,content_type,byte_size) VALUES($1,$2,$3,0,'picture',$4,'image/jpeg',10)",
+    [igPostFile, a, igPost, `account-${a}/posts/${igPostFile}`]);
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   // ... whose held back people wait for a choice (v1.4-m).
@@ -884,8 +892,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     shopProduct: await one('INSERT INTO shop_products(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 product ${tag}`, u]),
     igTemplate: await one("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,$2,'button',$3::jsonb,$4)",
       [a, `p15 template ${tag}`, JSON.stringify({ text: 'Hello', buttons: [{ type: 'postback', title: 'Hi', payload: 'reply:Hi' }] }), u]),
-    igAccount: await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
-      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]),
+    igAccount,
     customField: await one("INSERT INTO custom_fields(account_id,user_id,field_name,field_type,field_options) VALUES($1,$2,$3,'choice',$4::jsonb)",
       [a, u, `p15 plan ${tag}`, JSON.stringify(['Starter', 'Growth'])]),
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).

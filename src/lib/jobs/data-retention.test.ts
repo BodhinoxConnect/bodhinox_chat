@@ -110,7 +110,7 @@ describe('[SEC-01] data retention sweep', () => {
     const result = await runDataRetentionSweep();
     expect(uploads.sweep.mock.calls).toEqual([[A], [B]]);
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
-      apiContactJobs: 0, apiUploads: 4, outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
+      apiContactJobs: 0, apiUploads: 4, instagramPostFiles: 0, outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
       authSessions: 0, rateLimits: 0, webchatOrphans: 0, webPopupCodes: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, instagramCommentCatchupRuns: 0,
       apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, smsMessages: 0, messageFallbacks: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
     const sql = h.statements.map((s) => s.sql);
