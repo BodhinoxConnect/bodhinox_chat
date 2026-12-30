@@ -63,31 +63,37 @@ export interface CrmProposals {
 
 /** The proposals of the open chat. `newest`: the customer's newest message; the list is loaded again when it changes. */
 export function useCrmProposals(conversationId: string | null, enabled: boolean, newest: string | undefined): CrmProposals {
-  const [state, setState] = useState<{ chat: string; items: CrmProposalDto[] } | null>(null);
+  const [state, setState] = useState<{ chat: string; items: CrmProposalDto[]; step: number; again: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [wantedFor, setWantedFor] = useState<string | null>(null);
   const request = useRef(0);
   const working = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chat = enabled ? conversationId : null;
 
+  /** `step`: how many looks in a row found one still being sent. */
   const load = useCallback(async (step = 0): Promise<void> => {
     if (!chat) return;
     const mine = ++request.current;
-    clearTimeout(timer.current);
     const next = await loadCrmProposals(chat);
     if (mine !== request.current) return;
-    if (next) setState({ chat, items: next === 'none' ? [] : next });
-    if (next !== 'none' && (!next || next.some(sending)) && step < POLL_DELAYS_MS.length)
-      timer.current = setTimeout(() => void load(step + 1), POLL_DELAYS_MS[step]);
+    setState((prev) => ({
+      chat, step, items: next === 'none' ? [] : next ?? (prev?.chat === chat ? prev.items : []), again: next !== 'none' && (!next || next.some(sending)),
+    }));
   }, [chat]);
   useEffect(() => {
     void load();
     return () => {
+      // Counts the reads, not a DOM element.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       request.current++;
-      clearTimeout(timer.current);
     };
   }, [load, newest]);
+  // Again later while one is being sent, or after a read that failed.
+  useEffect(() => {
+    if (!state?.again || state.chat !== chat || state.step >= POLL_DELAYS_MS.length) return;
+    const timer = setTimeout(() => void load(state.step + 1), POLL_DELAYS_MS[state.step]);
+    return () => clearTimeout(timer);
+  }, [state, chat, load]);
 
   const act = useCallback(async (id: string, action: CrmProposalAction) => {
     if (working.current) return undefined;
@@ -216,7 +222,7 @@ export function CrmProposalItem({ item, busy, isAdmin, recordUrl, onAct }: {
         </div>
       )}
       {item.undo === 'available' && (
-        <Button type="button" size="sm" variant="outline" className={cn('h-auto min-h-7 max-w-full py-1 whitespace-normal', button)} aria-disabled={busy}
+        <Button type="button" size="sm" variant="outline" className={cn('h-auto min-h-7 max-w-full rounded-full py-1 whitespace-normal', button)} aria-disabled={busy}
           aria-label={`${t('undo')}: ${item.field}`} onClick={() => onAct('undo')}>{t('undo')}</Button>
       )}
       {item.undo === 'manual' && (

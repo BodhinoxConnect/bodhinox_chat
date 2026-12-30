@@ -138,7 +138,7 @@ function PanelSection({ provider, className, titleClassName, opened, children }:
         <PanelIcon icon={Contact} tone="slate" />
         <h3 className={titleClassName}>{CRM_PROVIDER_NAMES[provider]}</h3>
       </summary>
-      <div className="space-y-3">{children}</div>
+      <div className="space-y-3 pt-1">{children}</div>
     </details>
   );
 }
