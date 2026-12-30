@@ -1088,6 +1088,12 @@ export interface AdClickTriggerConfig {
 /** How a keyword list matches: anywhere in the text, or the whole text (case-insensitive, trimmed). */
 export type IgKeywordMode = "contains" | "exact";
 
+/**
+ * v3.3-a: the modes of a comment trigger's keywords: also a whole word, or the start of the comment
+ * (IG_COMMENT_MATCH_V2_ENABLED). Story replies and Live comments keep IgKeywordMode.
+ */
+export type IgCommentKeywordMode = IgKeywordMode | "word" | "starts_with";
+
 /** Which posts a comment trigger listens on. */
 export type IgPostScope = "any" | "specific" | "next" | "caption_code" | "ad";
 
@@ -1105,8 +1111,11 @@ export const CAPTION_CODE_WAIT_DAYS = 30;
  *   or (v2.4-c) `ad` with `any_ad`, any of the account's ads.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.
- * - `public_replies`: 0–3 variants; one is posted under the comment (rotated),
- *   when the run starts or only as a backup (`public_reply_when`).
+ * - v3.3-a (IG_COMMENT_MATCH_V2_ENABLED; while it is off a trigger that uses any of this starts nothing):
+ *   the modes `word` and `starts_with`; `include_typos` forgives one typing mistake in a keyword of 5 letters or
+ *   more (modes `contains` and `word` only); `include_keywords_2`: the comment needs one of these words too.
+ * - `public_replies`: 0–3 variants (0–5 with IG_PUBLIC_REPLY_V2_ENABLED); one is posted under the comment
+ *   (rotated), when the run starts or only as a backup (`public_reply_when`).
  */
 export interface IgCommentTriggerConfig {
   /** instagram_accounts.id; absent listens on every connected account of the workspace. */
@@ -1125,9 +1134,11 @@ export interface IgCommentTriggerConfig {
   /** v2.4-d: ISO time the code was chosen; only posts published at or after it bind. */
   code_after?: string;
   include_keywords?: string[];
-  include_mode?: IgKeywordMode;
+  include_mode?: IgCommentKeywordMode;
+  include_typos?: boolean;
+  include_keywords_2?: string[];
   exclude_keywords?: string[];
-  exclude_mode?: IgKeywordMode;
+  exclude_mode?: IgCommentKeywordMode;
   public_replies?: string[];
   /**
    * igp-c: absent or `always` posts one of `public_replies` when the run starts; `dm_refused` posts one only when
@@ -1282,6 +1293,8 @@ export const IG_TRIGGER_LIMITS = {
   keywords: 50,
   keywordChars: 100,
   publicReplies: 3,
+  /** v3.3-a: with IG_PUBLIC_REPLY_V2_ENABLED. */
+  publicRepliesV2: 5,
   /** Ref keys per ig_ref trigger (Stage 3). */
   refs: 20,
 } as const;

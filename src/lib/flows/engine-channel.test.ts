@@ -55,7 +55,7 @@ const h = vi.hoisted(() => ({
   igCards: vi.fn(async () => ({ messageId: "mid.3", recipientId: "9001" })),
   igButtonTemplate: vi.fn(async () => ({ messageId: "mid.4", recipientId: "9001" })),
   privateReply: vi.fn<(args: Record<string, unknown>) => Promise<string>>(async () => "sent"),
-  publicReply: vi.fn<(accountId: string, eventId: string, text: string) => Promise<string>>(async () => "posted"),
+  publicReply: vi.fn<(accountId: string, eventId: string, reply: string | readonly string[]) => Promise<string>>(async () => "posted"),
   optIn: vi.fn(async () => {}),
   profile: vi.fn<() => Promise<Record<string, unknown> | null>>(async () => null),
   enqueue: vi.fn(async () => ({})),
@@ -758,8 +758,8 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
     // The event is linked to the run (compare-and-set) before anything is sent.
     expect((h.executeRaw.mock.calls as unknown as string[][][]).some((c) => c[0].join("?").includes("SET flow_run_id"))).toBe(true);
     // Trigger reply and the step reply share one per-comment key in private-reply.ts.
-    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, "Sent you a DM");
-    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, "Check your DMs!");
+    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, ["Sent you a DM"]);
+    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, ["Check your DMs!"]);
     expect(h.privateReply).toHaveBeenCalledTimes(1);
     expect(h.privateReply.mock.calls[0][0]).toMatchObject({ eventId: EVENT, runId: RUN, text: "Want the link?",
       quickReplies: [{ title: "Send it", payload: `optin:${RUN}:pr` }] });

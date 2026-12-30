@@ -200,6 +200,8 @@ export const CASES: Case[] = [
     body: () => ({ ignore_thread_replies: false }) },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: { ...THREAD_REPLIES_ON, INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' },
     body: () => ({ dm_hourly_limit: 5 }) },
+  { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: { ...INSTAGRAM_ON, IG_PUBLIC_REPLY_V2_ENABLED: 'true' },
+    body: () => ({ public_reply_min_wordings: 5 }) },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
     env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
     body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true, auto_hide_hourly_limit: 1000 }) },
@@ -708,6 +710,8 @@ export const KNOWN_UNMAPPED = [
   'instagram/accounts/[id]/health',
   // Another workspace's account is not_found: tools.integration.test.ts (starters), media-picker.integration.test.ts (media).
   'instagram/accounts/[id]/ice-breakers',
+  // Reads Instagram for the caller's own account (no positive control here): comment-keywords.integration.test.ts covers B's id -> not_found.
+  'instagram/accounts/[id]/keyword-suggestions',
   'instagram/accounts/[id]/media',
   // Persistent menu: another workspace's account id answers not_found, proved by persistent-menu.integration.test.ts.
   'instagram/accounts/[id]/persistent-menu',

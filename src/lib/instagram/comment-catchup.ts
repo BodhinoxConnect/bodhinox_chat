@@ -25,7 +25,7 @@ import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { commentMatchesTrigger, postScopeMatch } from './comment-matching';
-import { igCaptionCodeEnabled, igCommentCatchupEnabled, instagramConfig, missingScopes } from './config';
+import { igCaptionCodeEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, instagramConfig, missingScopes } from './config';
 import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './connection';
 import { InstagramError, type InstagramErrorCode } from './errors';
 import { getMediaOwner, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaComments, onConnection } from './graph';
@@ -78,6 +78,8 @@ export interface SelectInput {
   recorded: ReadonlySet<string>;
   /** `${mediaId}:${fromId}` of people with an earlier handled comment event on that post. */
   earlierPersons: ReadonlySet<string>;
+  /** v3.3-a: IG_COMMENT_MATCH_V2_ENABLED. */
+  matchV2Enabled?: boolean;
   now: Date;
 }
 
@@ -110,7 +112,8 @@ export function selectCatchupComments(input: SelectInput): { selected: CatchupCo
     if (!comment.fromId) { skipped.notMatching++; continue; }
     const person = `${comment.mediaId}:${comment.fromId}`;
     const repeat = input.earlierPersons.has(person) || seen.has(person);
-    const facts = { instagramAccountId: input.instagramAccountId, mediaId: comment.mediaId, text: comment.text ?? '' };
+    const facts = { instagramAccountId: input.instagramAccountId, mediaId: comment.mediaId, text: comment.text ?? '',
+      matchV2Enabled: input.matchV2Enabled };
     const matches = input.triggers.some((cfg) => (!repeat || cfg.comment_frequency === 'every_comment')
       && commentMatchesTrigger(cfg, facts) === 'yes');
     if (!matches) { skipped.notMatching++; continue; }
@@ -193,7 +196,7 @@ interface AccountSecret { ig_user_id: string; username: string | null; access_to
   scopes: string[] | null; connection_kind: string | null }
 
 /** Worker role: the account and its token (callers checked the workspace). The comments permission is required. */
-async function loadToken(accountId: string, instagramAccountId: string): Promise<{ secret: AccountSecret; token: string } | InstagramErrorCode> {
+export async function loadToken(accountId: string, instagramAccountId: string): Promise<{ secret: AccountSecret; token: string } | InstagramErrorCode> {
   const [secret] = await asWorker(accountId, (tx) => tx.$queryRaw<AccountSecret[]>`
     SELECT ig_user_id, username, access_token_enc, status, scopes, connection_kind FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND id=${instagramAccountId}::uuid`);
@@ -203,11 +206,18 @@ async function loadToken(accountId: string, instagramAccountId: string): Promise
   return token ? { secret, token } : 'instagram_token_invalid';
 }
 
-function graphErrorCode(error: unknown): InstagramErrorCode {
+export function graphErrorCode(error: unknown): InstagramErrorCode {
   if (isMetaTokenInvalid(error)) return 'instagram_token_invalid';
   if (isMetaThrottle(error)) return 'rate_limited';
   if (error instanceof InstagramGraphInputError) return 'invalid_request';
   return 'meta_error';
+}
+
+/** Whether the post is this account's own: by the owner's id, else by username (Meta gives the id only to the account that published it). */
+export async function isAccountPost(secret: AccountSecret, token: string, mediaId: string): Promise<boolean> {
+  const media = await onConnection(secret.connection_kind, () => getMediaOwner(mediaId, token));
+  return media.ownerId ? media.ownerId === secret.ig_user_id
+    : Boolean(media.username && secret.username && media.username.toLowerCase() === secret.username.toLowerCase());
 }
 
 /** The posts' top-level comments, within the page budget; a post stops at a page wholly outside the window. */
@@ -308,10 +318,7 @@ export async function previewCatchup(actor: InstagramActor, flowId: string, body
     // name another connected account's post, so a token that reads several accounts' media would otherwise DM
     // another account's commenters from this one.
     for (const mediaId of mediaIds) {
-      const media = await onConnection(loaded.secret.connection_kind, () => getMediaOwner(mediaId, loaded.token));
-      const mine = media.ownerId ? media.ownerId === loaded.secret.ig_user_id
-        : Boolean(media.username && loaded.secret.username && media.username.toLowerCase() === loaded.secret.username.toLowerCase());
-      if (!mine) throw new InstagramGraphInputError('Post of another account');
+      if (!(await isAccountPost(loaded.secret, loaded.token, mediaId))) throw new InstagramGraphInputError('Post of another account');
     }
     comments = await fetchComments(loaded.secret, loaded.token, mediaIds, now);
   } catch (error) {
@@ -334,7 +341,7 @@ export async function previewCatchup(actor: InstagramActor, flowId: string, body
         AND media_id = ANY(${mediaIds}::text[]) AND from_igsid IS NOT NULL
         AND (flow_run_id IS NOT NULL OR catchup_run_id IS NOT NULL OR private_reply_status NOT IN ('no_rule','none'))`;
     const { selected, skipped } = selectCatchupComments({
-      comments, triggers: listening, instagramAccountId, accountIgId: loaded.secret.ig_user_id, accountUsername: loaded.secret.username,
+      comments, triggers: listening, matchV2Enabled: igCommentMatchV2Enabled(), instagramAccountId, accountIgId: loaded.secret.ig_user_id, accountUsername: loaded.secret.username,
       recorded: new Set(recorded.map((r) => r.comment_id)), earlierPersons: new Set(earlier.map((r) => `${r.media_id}:${r.from_igsid}`)), now,
     });
     const publicReply = body.public_reply === true;

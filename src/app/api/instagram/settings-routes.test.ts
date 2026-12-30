@@ -17,7 +17,8 @@ vi.mock('@/lib/auth/session', () => ({
     if (!h.mutationOk) throw new (await import('@/lib/auth/errors')).ForbiddenError('Invalid origin');
   },
 }));
-vi.mock('@/lib/instagram/automation-settings', () => ({
+vi.mock('@/lib/instagram/automation-settings', async (actual) => ({
+  automationSettingsOn: (await actual<typeof import('@/lib/instagram/automation-settings')>()).automationSettingsOn,
   getAutomationSettings: async (actor: { accountId: string; role: string }, id: string) => {
     if (h.fail) throw h.fail;
     h.calls.push(['get', actor.accountId, actor.role, id]);
@@ -49,6 +50,7 @@ beforeEach(() => {
   vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', 'true');
   vi.stubEnv('INSTAGRAM_OWNER_LIMITS_ENABLED', '');
   vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+  vi.stubEnv('IG_PUBLIC_REPLY_V2_ENABLED', '');
   Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, sessions: 0, calls: [], fail: null });
   __resetRateLimitForTests();
 });
@@ -70,6 +72,15 @@ it('opens with only the owner limits on (igp-b)', async () => {
   const body = { dm_hourly_limit: 2, public_reply_hourly_limit: 700, public_reply_post_limit: 1000, public_reply_every_n: null };
   expect((await PATCH(req('PATCH', body), ctx())).status).toBe(200);
   expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { dmHourlyLimit: 2, publicReplyHourlyLimit: 700, publicReplyPostLimit: 1000, publicReplyEveryN: null }]);
+});
+
+it('opens with only the public reply switch on, and takes 1 to 5 wordings (v3.3-a)', async () => {
+  vi.stubEnv('INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED', '');
+  vi.stubEnv('IG_PUBLIC_REPLY_V2_ENABLED', 'true');
+  expect((await GET(req(), ctx())).status).toBe(200);
+  for (const value of [0, 6, 2.5, '3', null]) expect((await PATCH(req('PATCH', { public_reply_min_wordings: value }), ctx())).status).toBe(400);
+  expect((await PATCH(req('PATCH', { public_reply_min_wordings: 5 }), ctx())).status).toBe(200);
+  expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { publicReplyMinWordings: 5 }]);
 });
 
 it('opens with only the hiding rules on, and they need comment moderation (igp-e)', async () => {

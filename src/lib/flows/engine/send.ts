@@ -1,7 +1,7 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
-import { backupReplyText } from "@/lib/instagram/comment-matching";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
 import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
@@ -304,7 +304,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
  * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
  * keeps one, and nobody replied on the Moderate page) is posted under the comment,
  * through the same once-per-comment intent and the account's own limits. An unclear result is never sent again.
- * The text is the trigger's own, never interpolated. A failure is logged and
+ * The text is the trigger's own, never interpolated (only {{username}}, where it is posted). A failure is logged and
  * never changes how the run ends; an error while posting may follow a reply Meta
  * accepted, so it is logged as unknown, not failed.
  */
@@ -313,10 +313,10 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   let outcome = "failed";
   try {
     const { flow } = await loadRunGraph(db, run);
-    const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
-    if (!text || (await staffReplied(run.account_id, eventId))) return;
+    const replies = flow ? backupReplies(effectiveTriggers(flow), run.vars, validCommentReply, igPublicReplyV2Enabled()) : [];
+    if (!replies.length || (await staffReplied(run.account_id, eventId))) return;
     outcome = "unknown";
-    outcome = await postCommentPublicReply(run.account_id, eventId, text);
+    outcome = await postCommentPublicReply(run.account_id, eventId, replies);
   } catch {
     // The outcome of the stage that threw.
   }

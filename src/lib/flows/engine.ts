@@ -10,9 +10,9 @@ import { writeContactField } from "@/lib/contacts/field-write";
 import { isTestContact, isTestUsername, phoneDigits } from "./triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply, recordCommentOptIn } from "@/lib/instagram/private-reply";
-import { pickPublicReply } from "@/lib/instagram/comment-matching";
+import { usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
-import { instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
+import { igPublicReplyV2Enabled, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { messengerAutomatedWindowOpen, messengerAutomationRefusal } from "@/lib/messenger/automation";
 import { needsMessagingWindow } from "./instagram-validation";
@@ -856,17 +856,17 @@ export async function advanceFromNodeKey(
     }
     if (node.node_type === "ig_comment_reply") {
       // A public reply under the comment that started the run; never interpolated
-      // (it is public, so no run variable may leak into it). Non-fatal.
+      // (it is public, so no run variable may leak into it; {{username}} is filled where it is posted). Non-fatal.
       const cfg = node.config as unknown as IgCommentReplyNodeConfig;
       const eventId = commentEventOf(run);
       const commentId = typeof run.vars.ig_comment_id === "string" ? run.vars.ig_comment_id : "";
-      const text = eventId && commentId ? pickPublicReply(cfg.replies, commentId, validCommentReply) : null;
+      const replies = eventId && commentId ? usablePublicReplies(cfg.replies, validCommentReply, igPublicReplyV2Enabled()) : [];
       // Stage 5: a run that started from a message (a flow with a keyword next to its
       // comment trigger) has no comment to answer: the step is skipped with an event.
       let outcome = eventId ? "unavailable" : "skipped_not_comment";
-      if (eventId && text) {
+      if (eventId && replies.length) {
         try {
-          outcome = await postCommentPublicReply(run.account_id, eventId, text);
+          outcome = await postCommentPublicReply(run.account_id, eventId, replies);
         } catch {
           outcome = "failed";
         }

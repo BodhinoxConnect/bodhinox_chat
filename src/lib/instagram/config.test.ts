@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igPublishingEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igMultiConnectEnabled, igPublishingEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igCommentMatchV2Enabled, igPublicReplyV2Enabled,
 } from './config';
 
 const FULL = {
@@ -252,6 +252,18 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(igPublishingEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, publishingEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('publishingEnabled');
+  });
+  it.each([
+    ['IG_COMMENT_MATCH_V2_ENABLED', igCommentMatchV2Enabled, 'commentMatchV2Enabled'],
+    ['IG_PUBLIC_REPLY_V2_ENABLED', igPublicReplyV2Enabled, 'publicReplyV2Enabled'],
+  ] as const)('%s needs INSTAGRAM_ENABLED, exactly true, and has its own status field (v3.3-a)', (name, enabled, field) => {
+    const on = { INSTAGRAM_ENABLED: 'true', [name]: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { [name]: 'true' }, { ...on, [name]: '1' }]) expect(enabled(env)).toBe(false);
+    expect(enabled(on)).toBe(true);
+    const fields = ['commentMatchV2Enabled', 'publicReplyV2Enabled'];
+    const status = instagramStatus({ ...FULL, ...on });
+    for (const key of fields) expect(key in status, key).toBe(key === field);
+    for (const key of fields) expect(instagramStatus(FULL)).not.toHaveProperty(key);
   });
 });
 

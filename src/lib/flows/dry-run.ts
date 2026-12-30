@@ -38,7 +38,9 @@ import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled, instagramRefExtrasEnabled } from './extra-steps-flag';
 import { effectiveTriggers } from './flow-triggers';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
+import type { CommentPublishContext } from './instagram-validation';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -349,6 +351,8 @@ export interface SimulateContext {
   workspace: DryRunWorkspace;
   contact: DryRunContact | null;
   caps: Partial<WorkspaceCapabilities>;
+  /** v3.3-a: the publish checks of comment automations, as when the flow is set live. */
+  comments?: CommentPublishContext;
   now?: Date;
 }
 
@@ -395,7 +399,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
+    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
   );
   return {
     trace: state.messages,
@@ -503,7 +507,7 @@ async function loadDryRun(ctx: TenantContext, flowId: string, request: DryRunReq
         fields: new Map(fields.filter((f) => f.value).map((f) => [f.custom_field_id, f.value as string])),
       };
     }
-    return { graph, workspace, contact };
+    return { graph, workspace, contact, comments: await commentPublishContext(tx, ctx.accountId) };
   });
 }
 
@@ -516,6 +520,6 @@ export async function runDryRun(ctx: TenantContext, flowId: string, request: Dry
   return withDryRun(async () => {
     const loaded = await loadDryRun(ctx, flowId, request);
     const caps = await loadWorkspaceCapabilities(ctx);
-    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps });
+    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps, comments: loaded.comments });
   });
 }
