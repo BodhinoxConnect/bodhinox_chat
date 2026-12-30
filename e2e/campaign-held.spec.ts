@@ -62,7 +62,7 @@ test('the campaign page says how many messages Meta holds, filters these people,
   await login(page, users.agent);
   await page.goto(`/broadcasts/${id}`);
   const card = page.getByTestId('campaign-held-by-meta');
-  await expect(card.getByText('Meta is holding 2 messages to check the reactions.')).toBeVisible();
+  await expect(card.getByText('Meta is holding 2 messages to check the reactions.')).toBeVisible({ timeout: 60_000 }); // first compile of the page
   await expect(card.getByText(/The first one has been held since/)).toBeVisible();
   await expect(page.getByText(/^Paused because Meta held messages of your business/)).toBeVisible();
   await expect(page.getByText(/^Dropped by Meta: reactions to your business/)).toBeVisible();
