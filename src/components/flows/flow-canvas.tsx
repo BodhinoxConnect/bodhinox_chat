@@ -1718,7 +1718,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[11px] font-semibold text-muted-foreground">{index === 0 ? tm('primary') : tm('when')}</h3>
-          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
+          <p className="mt-0.5 text-sm font-medium break-words text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
       </div>
