@@ -173,6 +173,12 @@ describe('tags the AI may take off (v3.4-b)', () => {
     expect(acceptTagRemovals('not json', marked)).toEqual([]);
   });
 
+  it('an answer with a broken tag list still gives the details', async () => {
+    for (const remove_tags of [null, 't1', { t1: true }])
+      expect(await acceptExtracted({ values: { name: 'Asha Rao' }, confidence: { name: 1 }, remove_tags }, ['name']), JSON.stringify(remove_tags))
+        .toEqual({ values: { name: 'Asha Rao' }, refused: false });
+  });
+
   it('asks about a marked tag also when no detail is missing, tells the model no id, and removes it as the AI', async () => {
     contactHas(marked);
     let stored: unknown;

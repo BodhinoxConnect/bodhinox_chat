@@ -88,13 +88,13 @@ describe.skipIf(!databases)('AI goals (real database)', () => {
   it('the AI step takes off a marked tag only, once, with a "by AI" row and the event for automations (v3.4-b)', async () => {
     const { a, b } = pair;
     const pool = fixtureOwnerPool();
-    const tag = async (t: typeof a, name: string, when: string | null) => {
+    const tag = async (t: typeof a, name: string, when: string, may = true) => {
       const id = (await pool.query('INSERT INTO tags(account_id,user_id,name,ai_may_remove,ai_remove_when) VALUES($1,$2,$3,$4,$5) RETURNING id',
-        [t.accountId, t.users.owner.userId, `${name} ${randomUUID().slice(0, 6)}`, when !== null, when])).rows[0].id as string;
+        [t.accountId, t.users.owner.userId, `${name} ${randomUUID().slice(0, 6)}`, may, when])).rows[0].id as string;
       await pool.query('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [t.accountId, t.contactId, id]);
       return id;
     };
-    const marked = await tag(a, 'Offers', 'the customer no longer wants offers'), plain = await tag(a, 'VIP', null);
+    const marked = await tag(a, 'Offers', 'the customer no longer wants offers'), plain = await tag(a, 'VIP', 'the customer no longer wants offers', false);
     const theirs = await tag(b, 'Offers', 'the customer no longer wants offers');
     const automation = (await pool.query(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active)
       VALUES($1,$2,'Tag gone','tag_removed',$3,true) RETURNING id`, [a.accountId, a.users.owner.userId, { tag_id: marked }])).rows[0].id as string;
@@ -115,6 +115,11 @@ describe.skipIf(!databases)('AI goals (real database)', () => {
       expect([await has(marked), await has(plain), await has(theirs)]).toEqual([0, 1, 1]);
       // Asked once: the repeated turn has the answer in its send record.
       expect(mocks.generateReply.mock.calls.filter(([args]) => (args as { systemPrompt: string }).systemPrompt.includes('remove_tags'))).toHaveLength(1);
+      // A tag that only kept its text is not marked: it is never offered.
+      const asked = mocks.generateReply.mock.calls.length;
+      const met = { ...node, config: { ...(node.config as object), goals: [{ type: 'share_link', url: 'https://shop.example/a' }] } } as unknown as FlowNodeRow;
+      await runGoalTurn(run, met, { ...message, meta_message_id: `wamid.${randomUUID()}` } as ParsedInbound);
+      expect(mocks.generateReply.mock.calls.slice(asked).filter(([args]) => (args as { systemPrompt: string }).systemPrompt.includes('remove_tags'))).toEqual([]);
       expect((await pool.query("SELECT detail, actor_id FROM contact_activity WHERE contact_id=$1 AND kind='tag_removed'", [a.contactId])).rows)
         .toEqual([{ detail: { tag_id: marked, by: 'ai' }, actor_id: null }]);
       expect((await pool.query("SELECT 1 FROM jobs WHERE type='automation.trigger' AND payload->>'automationId'=$1", [automation])).rowCount).toBe(1);

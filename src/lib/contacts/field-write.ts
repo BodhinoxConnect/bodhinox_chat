@@ -16,8 +16,8 @@ const present = (value: string | null | undefined): boolean => typeof value === 
 export interface ContactFieldWriteOptions {
   /** The originating contact event an automation run passes on (loop guard); omitted, the write is a new event. */
   eventId?: string
-  /** Runs in the write's own transaction, after the contact is locked and only when a value is written; a throw undoes the write. */
-  onWrite?: (tx: TenantTransaction) => Promise<void>
+  /** Runs in the write's own transaction, after the contact and the value it has (`old`) are locked and only when a value is written; a throw undoes the write. */
+  onWrite?: (tx: TenantTransaction, old: string | null) => Promise<void>
 }
 
 /** 'same' and 'different' only with onlyIfEmpty: the contact already has a value, and nothing was written. */
@@ -81,10 +81,11 @@ async function writeField(db: DataClient, accountId: string, contactId: string, 
       const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`
       if (!contact) return 'refused'
+      // Locked too: the inbox panel changes a value without locking the contact (a new one waits for the contact, by its key).
       const [old] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
-        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid`
+        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id=${customFieldId}::uuid FOR UPDATE`
       if (options.onlyIfEmpty && old?.value && present(old.value)) return compared(field, old.value, value)
-      await options.onWrite?.(tx)
+      await options.onWrite?.(tx, old?.value ?? null)
       // UNIQUE(contact_id, custom_field_id): repeated runs overwrite rather than duplicate.
       await tx.$executeRaw`INSERT INTO contact_custom_values(account_id, contact_id, custom_field_id, value)
         VALUES(${accountId}::uuid, ${contactId}::uuid, ${customFieldId}::uuid, ${value})
@@ -102,7 +103,7 @@ async function writeField(db: DataClient, accountId: string, contactId: string, 
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`)
     if (!old) return 'refused'
     if (options.onlyIfEmpty && old.value && present(old.value)) return compared(field, old.value, value)
-    await options.onWrite?.(tx)
+    await options.onWrite?.(tx, old.value)
     await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${column}=${value}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`)
     if (old.value !== value) await queueContactEvent(tx, { accountId, contactId, eventId: options.eventId,

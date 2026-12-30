@@ -73,7 +73,10 @@ const activity = (contactId: string) => all('SELECT kind, detail, actor_id FROM 
 const detailJobs = () => all("SELECT payload, dedupe_key, lane_key, max_attempts FROM jobs WHERE tenant_id=$1 AND type='ai.call_details' ORDER BY created_at", [A]);
 const charges = async () => Number((await one("SELECT count(*) AS n FROM ai_usage_log WHERE account_id=$1 AND mode='call_details'", [A])).n);
 const run = (recordingId: string, request = 1, attempts = 1) => handleCallDetailsJob(A, { recordingId, request }, { attempts, maxAttempts: 3 });
-const decide = (who: Member, contactId: string, id: string, decision: SuggestionDecision) => decideAiSuggestion(createAdminClient(), who, contactId, id, decision);
+/** Decides as `who`; `current` is what their card shows, by default what the list says now. */
+const decide = async (who: Member, contactId: string, id: string, decision: SuggestionDecision, current?: string | null) => decideAiSuggestion(createAdminClient(),
+  { ...who, callRole: who.role }, contactId, id, decision,
+  current !== undefined ? current : (await listAiSuggestions(who, contactId)).find((s) => s.id === id)?.current ?? null);
 
 async function person(columns: { name?: string | null; company?: string | null } = {}, account = A, user = ownerA): Promise<string> {
   return (await one('INSERT INTO contacts(account_id,user_id,phone,name,company) VALUES($1,$2,$3,$4,$5) RETURNING id',
@@ -236,6 +239,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact details from calls 
       expect(await contactOf(quiet)).toMatchObject({ name: null, email: null });
     });
 
+    it('leaves a value alone that a member saves at the same moment', async () => {
+      const contact = await person();
+      await setting({ call_detail_fields: [`custom:${field}`] });
+      await db.query("INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value) VALUES($1,$2,$3,'')", [A, contact, field]);
+      says({ [`custom:${field}`]: 3 });
+      const r = await called(contact);
+      await db.query('BEGIN');
+      try {
+        await db.query("UPDATE contact_custom_values SET value='7' WHERE contact_id=$1", [contact]);
+        const job = run(r.id);
+        const pid = (await one('SELECT pg_backend_pid() AS pid')).pid;
+        await vi.waitFor(async () => expect(await all('SELECT 1 FROM pg_locks l WHERE NOT l.granted AND $1 = ANY(pg_blocking_pids(l.pid))', [pid])).not.toEqual([]), { timeout: 15_000, interval: 50 });
+        await db.query('COMMIT');
+        await job;
+      } finally {
+        await db.query('ROLLBACK');
+      }
+      expect((await contactOf(contact)).custom).toBe('7');
+      expect(await suggestions(contact)).toMatchObject([{ field: `custom:${field}`, value: '3', status: 'waiting' }]);
+    });
+
     it('keeps the values out of jobs, logs, activity and send records', async () => {
       const contact = await person({ name: 'Old Name' });
       says({ name: 'Asha Zebrano', company: 'Quokkaworks' });
@@ -306,6 +330,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact details from calls 
       expect(await listAiSuggestions(owner, s.contact)).toEqual([]);
     });
 
+    it('"use" writes nothing when the field changed after the card was shown, and works with what it has now', async () => {
+      const s = await suggested();
+      const id = s.list[0].id;
+      await db.query("UPDATE contacts SET name='Asha Typed By Hand' WHERE id=$1", [s.contact]);
+      const before = await activity(s.contact);
+      expect(await decide(agent, s.contact, id, 'use', 'Old Name')).toBe('changed');
+      expect(await decide(agent, s.contact, id, 'use', null)).toBe('changed');
+      expect(await contactOf(s.contact)).toMatchObject({ name: 'Asha Typed By Hand' });
+      expect(await suggestions(s.contact)).toMatchObject([{ status: 'waiting', decided_by: null }]);
+      expect(await activity(s.contact)).toEqual(before);
+      expect(await decide(agent, s.contact, id, 'use', 'Asha Typed By Hand')).toBe('ok');
+      expect(await contactOf(s.contact)).toMatchObject({ name: 'Asha Zebrano' });
+      // A custom field, and one that was emptied meanwhile.
+      const contact = await person();
+      await setting({ call_detail_fields: [`custom:${field}`] });
+      const pets = (value: string) => db.query(`INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value) VALUES($1,$2,$3,$4)
+        ON CONFLICT (contact_id,custom_field_id) DO UPDATE SET value=EXCLUDED.value`, [A, contact, field, value]);
+      await pets('2');
+      says({ [`custom:${field}`]: 3 });
+      await run((await called(contact)).id);
+      const [row] = await listAiSuggestions(agent, contact);
+      await pets('5');
+      expect(await decide(agent, contact, row.id, 'use', '2')).toBe('changed');
+      expect((await contactOf(contact)).custom).toBe('5');
+      await pets(' ');
+      expect(await decide(agent, contact, row.id, 'use', null)).toBe('ok');
+      expect((await contactOf(contact)).custom).toBe('3');
+    });
+
     it('dismissed changes nothing and is not suggested again after the next call', async () => {
       const s = await suggested();
       expect(await decide(agent, s.contact, s.list[0].id, 'dismiss')).toBe('ok');
@@ -355,6 +408,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact details from calls 
       expect(masked.value).toContain('Asha');
       for (const text of [masked.value, masked.current ?? '']) expect(text.replace(/\D/g, '')).not.toMatch(/98765/);
       expect((await listAiSuggestions(owner, contact))[0]).toMatchObject({ current: '+919876501111', value: 'Asha +91 98765 01234' });
+      // They answer with what they were shown; the full value is written.
+      expect(await decide(agent, contact, masked.id, 'use', 'Old Name')).toBe('changed');
+      expect(await decide(agent, contact, masked.id, 'use', masked.current)).toBe('ok');
+      expect(await contactOf(contact)).toMatchObject({ name: 'Asha +91 98765 01234' });
     });
 
     it('the database itself refuses a viewer, another member\'s name on a decision, other columns and an insert', async () => {

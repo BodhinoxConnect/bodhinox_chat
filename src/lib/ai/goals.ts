@@ -77,7 +77,8 @@ const Extraction = z.object({
   values: z.record(z.string(), z.unknown()).optional(),
   confidence: z.record(z.string(), z.unknown()).optional(),
   refused: z.boolean().optional(),
-  remove_tags: z.array(z.unknown()).optional(),
+  // A broken list takes no tag off; the details in the same answer still count.
+  remove_tags: z.array(z.unknown()).optional().catch(undefined),
 });
 
 export interface ExtractionResult {

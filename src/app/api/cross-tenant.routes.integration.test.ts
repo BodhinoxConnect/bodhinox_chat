@@ -450,7 +450,7 @@ export const CASES: Case[] = [
   { route: 'teams/[id]', method: 'DELETE', params: extra('team') },
   // v3.4-b: another workspace's suggestion is not found. The list of its contact is 200 and empty: its own test below.
   ...(['use', 'dismiss'] as const).map((action): Case => ({ route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST',
-    params: (b) => ({ id: b.contactId, suggestionId: b.extra.aiSuggestion }), body: () => ({ action }), env: AI_DETAILS_ON, as: 'agent' })),
+    params: (b) => ({ id: b.contactId, suggestionId: b.extra.aiSuggestion }), body: () => ({ action, current: null }), env: AI_DETAILS_ON, as: 'agent' })),
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
@@ -1291,7 +1291,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
-    { route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST', as: 'viewer', params: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }), body: () => ({ action: 'use' }),
+    { route: 'contacts/[id]/ai-suggestions/[suggestionId]', method: 'POST', as: 'viewer', params: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }), body: () => ({ action: 'use', current: null }),
       env: AI_DETAILS_ON, target: (t) => ({ id: t.contactId, suggestionId: t.extra.aiSuggestion }) },
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
