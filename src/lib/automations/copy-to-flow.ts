@@ -120,6 +120,8 @@ export const RULE_TRIGGER_TO_FLOW: Readonly<Record<string, string>> = {
   order_delivered: 'order_delivered',
   order_returned: 'order_returned',
   payment_received: 'payment_received',
+  payment_failed: 'payment_failed',
+  refund_completed: 'refund_completed',
   form_submitted: 'form_submitted',
   deal_stage_changed: 'deal_stage_changed',
   cart_abandoned: 'cart_abandoned',

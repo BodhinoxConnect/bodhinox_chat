@@ -8,16 +8,19 @@
 import { appOrigin } from '@/lib/auth/csrf';
 import { gateLimit, requireItemRoom } from '@/lib/billing/limits';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { meetLinksEnabled, usesMeet } from '@/lib/integrations/google-calendar/config';
 import { queueRelinkedPractitioner } from '@/lib/integrations/google-calendar/connection';
+import { enqueueServiceLinks } from '@/lib/integrations/google-calendar/meet';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { loadSettings } from './availability';
-import { CURRENT_ZONE_NAMES } from './time-zone-names';
+import { dailyLimitEnabled } from './daily-limit';
+import { CURRENT_ZONE_NAMES, currentZoneName } from './time-zone-names';
 import { paidBookingReady } from './booking';
 import { lockKeys } from './keys';
 import { appointmentTemplateRefusal, type AppointmentCheckedTemplate, type AppointmentTemplateRefusal } from './template-check';
 import { isCalendarDate, isValidTimeZone } from './time';
 import {
-  APPOINTMENT_TEMPLATE_SLOTS, AppointmentError, LOCATION_KINDS, SERVICE_MODES,
+  APPOINTMENT_TEMPLATE_SLOTS, AppointmentError, LOCATION_KINDS, MEETING_LINK_KINDS, SERVICE_MODES,
   type AppointmentSettingsRow, type AppointmentTemplateSlot, type ExceptionRow, type LocationRow, type OfferingRow, type ServiceRow, type StaffRow,
 } from './types';
 
@@ -171,6 +174,8 @@ export function timeZoneCandidates(value: unknown): string[] {
   return [...new Set([...current, value, canonical])];
 }
 
+/** A customer's own zone under its current name (backlog 330 b); an unknown name or an offset form is refused. */
+export const customerTimeZoneName = (value: unknown): string => currentZoneName(timeZoneCandidates(value).at(-1) as string);
 
 /**
  * The zone name to store: the first candidate Postgres also knows
@@ -234,7 +239,8 @@ export async function updateLocation(tx: TenantTransaction, accountId: string, u
 // ------------------------------------------------------------ services
 
 const SERVICE_RETURNING = `id, name, mode, duration_minutes, buffer_minutes, slot_step_minutes, capacity, price_minor, currency,
-  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, archived_at`;
+  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, daily_limit,
+  meeting_link_kind, archived_at`;
 
 type ServiceFields = Omit<ServiceRow, 'id' | 'archived_at'>;
 
@@ -274,11 +280,14 @@ const SERVICE_PARSERS: { [K in keyof ServiceFields]: (b: Body) => ServiceFields[
   },
   feedback_delay_minutes: (b) => optInt(b, 'feedback_delay_minutes', 0, 10080),
   rebook_after_days: (b) => optInt(b, 'rebook_after_days', 1, 365),
+  daily_limit: (b) => optInt(b, 'daily_limit', 1, 500),
+  meeting_link_kind: (b) => oneOf(b, 'meeting_link_kind', MEETING_LINK_KINDS),
 };
 
 const SERVICE_DEFAULTS: Omit<ServiceFields, 'name' | 'mode' | 'duration_minutes'> = {
   buffer_minutes: 0, slot_step_minutes: null, capacity: 1, price_minor: null, currency: null, payment_required: false,
-  allowed_weekdays: null, meeting_url: null, feedback_delay_minutes: null, rebook_after_days: null,
+  allowed_weekdays: null, meeting_url: null, feedback_delay_minutes: null, rebook_after_days: null, daily_limit: null,
+  meeting_link_kind: 'auto',
 };
 
 /** Parse a service; on update `current` supplies unchanged fields so the cross-field rules see the result. */
@@ -286,6 +295,9 @@ export function parseService(raw: unknown, current?: ServiceFields): ServiceFiel
   const b = asBody(raw);
   const out = { ...SERVICE_DEFAULTS, ...current } as ServiceFields;
   for (const key of Object.keys(SERVICE_PARSERS) as (keyof ServiceFields)[]) {
+    // Off: an unknown field, ignored as before; a limit saved earlier is kept.
+    if (key === 'daily_limit' && !dailyLimitEnabled()) continue;
+    if (key === 'meeting_link_kind' && !meetLinksEnabled()) continue;
     if (has(b, key)) (out as Record<string, unknown>)[key] = SERVICE_PARSERS[key](b);
     else if (!current && (key === 'name' || key === 'mode' || key === 'duration_minutes')) throw new AppointmentFieldError(key);
   }
@@ -294,6 +306,9 @@ export function parseService(raw: unknown, current?: ServiceFields): ServiceFiel
   if (out.payment_required && !(out.price_minor !== null && out.price_minor > 0 && out.currency))
     throw new AppointmentFieldError('payment_required', 'price_required');
   if (out.mode !== 'online' && out.meeting_url) throw new AppointmentFieldError('meeting_url');
+  // A visit has no link. In a group session every person is a booking with an event, so with a room, of their own.
+  if (out.mode !== 'online') out.meeting_link_kind = 'auto';
+  if (usesMeet(out) && out.capacity > 1) throw new AppointmentFieldError('meeting_link_kind', 'meet_not_possible');
   return out;
 }
 
@@ -305,15 +320,17 @@ export async function listServices(tx: TenantTransaction, accountId: string): Pr
 async function writeService(tx: TenantTransaction, accountId: string, f: ServiceFields, id?: string): Promise<ServiceRow> {
   const args = [f.name, f.mode, f.duration_minutes, f.buffer_minutes, f.slot_step_minutes, f.capacity,
     f.price_minor === null ? null : BigInt(f.price_minor), f.currency, f.payment_required, f.allowed_weekdays, f.meeting_url,
-    f.feedback_delay_minutes, f.rebook_after_days];
+    f.feedback_delay_minutes, f.rebook_after_days, f.daily_limit, f.meeting_link_kind];
   const rows = id
     ? await tx.$queryRawUnsafe<ServiceRow[]>(`UPDATE appointment_services SET name=$3, mode=$4, duration_minutes=$5, buffer_minutes=$6,
         slot_step_minutes=$7, capacity=$8, price_minor=$9, currency=$10, payment_required=$11, allowed_weekdays=$12::smallint[],
-        meeting_url=$13, feedback_delay_minutes=$14, rebook_after_days=$15, updated_at=now()
+        meeting_url=$13, feedback_delay_minutes=$14, rebook_after_days=$15, daily_limit=$16, meeting_link_kind=$17,
+        updated_at=now()
         WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${SERVICE_RETURNING}`, accountId, id, ...args)
     : await tx.$queryRawUnsafe<ServiceRow[]>(`INSERT INTO appointment_services(name, mode, duration_minutes, buffer_minutes,
         slot_step_minutes, capacity, price_minor, currency, payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes,
-        rebook_after_days) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::smallint[],$11,$12,$13) RETURNING ${SERVICE_RETURNING}`, ...args);
+        rebook_after_days, daily_limit, meeting_link_kind)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::smallint[],$11,$12,$13,$14,$15) RETURNING ${SERVICE_RETURNING}`, ...args);
   return rows[0];
 }
 
@@ -346,7 +363,15 @@ export async function updateService(tx: TenantTransaction, accountId: string, us
   if (Object.keys(rest).length) {
     const fields = parseService(rest, { ...current, price_minor: current.price_minor === null ? null : Number(current.price_minor) });
     await assertPaymentsReady(tx, accountId, fields, current);
+    if (usesMeet(fields)) {
+      // A shared pool has no practitioner, so no calendar a link could be made in.
+      const [pool] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM appointment_offerings
+        WHERE account_id=${accountId}::uuid AND service_id=${id}::uuid AND staff_id IS NULL) AS found`;
+      if (pool?.found) throw new AppointmentFieldError('meeting_link_kind', 'meet_not_possible');
+    }
     row = await writeService(tx, accountId, fields, id);
+    // Coming bookings that still wait for a link would otherwise wait for one the service no longer makes.
+    if (meetLinksEnabled() && fields.mode === 'online' && fields.meeting_link_kind !== current.meeting_link_kind) await enqueueServiceLinks(tx, accountId, id);
   }
   if (has(b, 'archived')) {
     const archive = bool(b, 'archived');
@@ -456,6 +481,12 @@ export async function setOfferings(tx: TenantTransaction, accountId: string, use
     EXISTS(SELECT 1 FROM appointment_services WHERE account_id=${accountId}::uuid AND id=${serviceId}::uuid) AND
     EXISTS(SELECT 1 FROM appointment_locations WHERE account_id=${accountId}::uuid AND id=${locationId}::uuid) AS ok`;
   if (!svc?.ok) throw new AppointmentError('not_found');
+  if (pooled && meetLinksEnabled()) {
+    // FOR SHARE: choosing Meet for the service at the same moment waits for this, or this for it.
+    const [service] = await tx.$queryRaw<Pick<ServiceRow, 'mode' | 'meeting_link_kind'>[]>`SELECT mode, meeting_link_kind FROM appointment_services
+      WHERE account_id=${accountId}::uuid AND id=${serviceId}::uuid FOR SHARE`;
+    if (service && usesMeet(service)) throw new AppointmentFieldError('pooled', 'meet_not_possible');
+  }
   // Pool bookings (staff_id NULL) and staffed bookings never see each other's
   // busy rows, so the shape may only switch once the other shape's active
   // future bookings are gone. Checked by bookings, not by the old offering

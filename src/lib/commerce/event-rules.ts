@@ -9,6 +9,7 @@ import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -76,7 +77,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
-  | 'sms_no_phone' | 'sms_refused' | 'sms_too_late'
+  | 'link_missing' | 'sms_no_phone' | 'sms_refused' | 'sms_too_late'
   | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
 
 /** Flat, minimised event fields a rule can map into template variables. */
@@ -518,6 +519,9 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     // recordCommerceEvent, where this event's own answer is not stored yet. No answer at all keeps the rule above.
     if (isMarketingSend(event.event, category) && (await newestMarketingAnswerTx(tx, accountId, contact.id)) === false)
       return { kind: 'skip', reason: 'no_marketing_consent' };
+    // A message that shows the checkout link is not sent without a whole one (Shopify leaves it out when the app may not see it).
+    if (event.event === 'checkout_abandoned' && isVariableMap(rule.variable_map) && Object.values(rule.variable_map).includes('checkout_url')
+      && !/^https?:\/\/[^\s/]+\S*$/i.test(String(event.payload?.checkout_url ?? ''))) return { kind: 'skip', reason: 'link_missing' };
     if (rule.sms_template_id) {
       // Changed after the rule was saved: any other kind goes without the SMS consent and at any hour.
       if (event.event === 'checkout_abandoned' && category !== 'MARKETING') return { kind: 'fail', reason: 'template_refused' };
@@ -591,6 +595,8 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   const category = (template.row as { category?: string | null }).category;
   const orderNotice = !isMarketingSend(event.event, category);
   if (await botRepliesPaused(accountId, conversationId, orderNotice)) return settle('skipped', 'bot_paused');
+  // Nor into a chat that waits to be deleted: the message would keep it alive. The chat takes no automated messages, as when paused.
+  if (await withTenant({ accountId, role: 'owner' }, (tx) => chatBeingDeleted(tx, accountId, conversationId), getWorkerPrisma())) return settle('skipped', 'bot_paused');
   // ie-a: quiet hours and the weekly limit. A held message stays 'scheduled' with no intent; every check above runs again then.
   const guard = await checkSendGuard({ accountId, contactId, phone: plan.contactPhone, category, key: intentKey, source: 'store_rule' });
   if (guard.kind === 'hold') {

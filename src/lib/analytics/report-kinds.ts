@@ -19,9 +19,9 @@ export function kindAvailable(kind: string, callsOn: boolean, ticketsOn = false)
   return (kind !== CALL_SUMMARY_KIND || callsOn) && (kind !== TICKET_SUMMARY_KIND || ticketsOn);
 }
 
-/** The kinds the request and schedule menus offer. */
-export function requestableKinds(callsOn: boolean, ticketsOn = false): ReportKind[] {
-  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn));
+/** The kinds the request and schedule menus offer; `managesChats`: the member has Manage in Chats (everyChannelKind). */
+export function requestableKinds(callsOn: boolean, ticketsOn = false, managesChats = true): ReportKind[] {
+  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn) && (managesChats || !everyChannelKind(kind)));
 }
 
 /**
@@ -82,6 +82,9 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   // Counts every ticket, also those on chats an agent or viewer may not see.
   ticket_summary: 'admin',
 };
+
+/** A file with a line for every number or chat, whoever opens it: a custom role needs Manage in Chats too (reports.ts kindRoleAllows). */
+export const everyChannelKind = (kind: string): boolean => kind === CALL_SUMMARY_KIND || kind === MESSAGE_LOG_KIND;
 
 /** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */
 export const isShareableKind = (kind: RunKind): boolean => kind !== MESSAGE_LOG_KIND;

@@ -20,6 +20,7 @@ import { dispatchOnce, dispatchOnceOrUncertain, NotDispatchedError, UncertainDis
 import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
+import { TemplateSendRefusedError } from '@/lib/whatsapp/template-send-params';
 import { InstagramGraphInputError } from '@/lib/instagram/graph';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
@@ -61,6 +62,12 @@ describe('dispatchOnce outcome', () => {
     await expect(dispatchOnce(ACCOUNT, 'k2', async () => { throw new InstagramGraphInputError('Invalid Instagram object id'); }))
       .rejects.toBeInstanceOf(InstagramGraphInputError);
     expect(settled()?.[0]).toBe('failed');
+  });
+
+  it('marks a template this sender may not use as failed and rethrows the same error (backlog 75)', async () => {
+    const refusal = new TemplateSendRefusedError('Product templates can only be sent from a campaign');
+    await expect(dispatchOnce(ACCOUNT, 'k5', async () => { throw refusal; })).rejects.toBe(refusal);
+    expect(settled()?.slice(0, 2)).toEqual(['failed', 'Refused before sending']);
   });
 
   it('marks a staging refusal as failed (refused before sending) and rethrows the same error', async () => {

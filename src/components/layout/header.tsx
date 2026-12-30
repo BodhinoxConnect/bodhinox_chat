@@ -36,7 +36,7 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
   const { isOpen } = useAreaAccess();
-  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true });
+  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true });
   // A page without access keeps its name here; on an open page no crumb leads to a closed one.
   const crumbs = breadcrumbFor(pathname, isOpen(pathname) ? openSections(sections, isOpen) : sections);
   // The tabs (in this bar on desktop, right under it on phones) already name the open tab, so the breadcrumb stops at the section.

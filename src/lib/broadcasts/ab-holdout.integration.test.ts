@@ -428,6 +428,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
     await owner.query("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'test','ops@example.invalid')", [A]);
     try {
       await run(id, 'ab_decide');
+      const first = (await job(id, 'ab_decide'))!.id;
+      // Paused, so the timer of this hold ended without a next one; Resume runs the first timer again with the same id.
+      await owner.query("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`broadcast:${id}:ab_decide:${first}`]);
+      await run(id, 'ab_decide');
+      expect(await job(id, `ab_decide:${first}`)).toMatchObject({ status: 'pending' });
       expect(await state(id)).toMatchObject({ state: 'waiting' });
       await expect(chooseAbWinner(scope, id, 'A')).rejects.toMatchObject({ status: 402 });
     } finally { await owner.query('DELETE FROM account_lifecycle WHERE account_id=$1', [A]); }
