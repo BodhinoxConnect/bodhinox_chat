@@ -145,6 +145,8 @@ process.env.INSTAGRAM_REF_EXTRAS_ENABLED = 'true';
 process.env.CUSTOM_ROLES_ENABLED = 'true';
 // v3.4-d the steps along which the AI may move a lead are off by default; e2e/ai-crm-deals.spec.ts needs them on. No worker runs here, so none is taken.
 process.env.AI_DEAL_STAGES_ENABLED = 'true';
+// v3.4-e the CRM values the AI proposes are off by default; e2e/ai-crm-updates.spec.ts needs them on. No CRM key and no worker here, so nothing is written.
+process.env.AI_CRM_WRITE_ENABLED = 'true';
 // v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
 // key that cannot be read, so no SMS leaves.
 process.env.SMS_ENABLED = 'true';
