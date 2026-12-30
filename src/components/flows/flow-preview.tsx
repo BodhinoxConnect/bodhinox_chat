@@ -428,7 +428,7 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
     }
     return (
       <div className="ml-auto flex max-w-[80%] shrink-0 flex-col items-end gap-0.5">
-        <div className="whitespace-pre-wrap break-words rounded-3xl px-3.5 py-2 text-[15px]">{content}</div>
+        <div className={cn('whitespace-pre-wrap break-words rounded-3xl px-3.5 py-2 text-[15px]', skin.outgoing)}>{content}</div>
         {seen && <span className={cn('pr-1 text-[11px]', skin.muted)}>{tPhone('seen')}</span>}
       </div>
     );
