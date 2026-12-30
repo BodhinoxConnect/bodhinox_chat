@@ -1,6 +1,5 @@
 // v3.3-d: the upload route of Instagram post files. It runs without src/proxy.ts, so it must check the switch, the session, Origin and
 // CSRF, the role and the rate limit itself, before a byte of the body is read; and only this one address may leave the proxy out.
-import { unstable_doesMiddlewareMatch as proxyRuns } from 'next/experimental/testing/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -107,7 +106,9 @@ describe('POST /api/instagram/posts/media', () => {
 });
 
 describe('the proxy', () => {
-  it('is left out for the upload only', () => {
+  it('is left out for the upload only', async () => {
+    // Loaded here: at the top it puts Next in a state where the route above cannot run.
+    const { unstable_doesMiddlewareMatch: proxyRuns } = await import('next/experimental/testing/server');
     const runs = (url: string) => proxyRuns({ config, nextConfig: {}, url: `https://crm.test${url}` });
     expect(runs(PATH)).toBe(false);
     for (const url of ['/api', '/api/instagram/posts', '/api/instagram/posts/1', '/api/instagram/posts/media/1', '/api/instagram/posts/mediax', '/api/x/instagram/posts/media',
