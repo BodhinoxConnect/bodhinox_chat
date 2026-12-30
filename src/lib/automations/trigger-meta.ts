@@ -60,6 +60,8 @@ export const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
   order_delivered: { pillClass: 'border-green-500/30 bg-green-500/10 text-green-300' },
   order_returned: { pillClass: 'border-orange-500/30 bg-orange-500/10 text-orange-300' },
   payment_received: { pillClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
+  payment_failed: { pillClass: 'border-red-500/30 bg-red-500/10 text-red-300' },
+  refund_completed: { pillClass: 'border-orange-500/30 bg-orange-500/10 text-orange-300' },
   form_submitted: { pillClass: 'border-violet-500/30 bg-violet-500/10 text-violet-300' },
   deal_stage_changed: { pillClass: 'border-primary/30 bg-primary/10 text-primary' },
   cart_abandoned: { pillClass: 'border-rose-500/30 bg-rose-500/10 text-rose-300' },

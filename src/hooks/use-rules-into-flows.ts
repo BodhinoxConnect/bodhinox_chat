@@ -14,6 +14,8 @@ export interface RulesIntoFlowsState {
   enabled: boolean;
   /** Whether the workspace has a rule; null until known. */
   hasRules: boolean | null;
+  /** Backlog 73: whether a date flow may start days before the date. */
+  dateDaysBefore?: boolean;
   loading: boolean;
 }
 
@@ -34,10 +36,11 @@ export function loadRulesIntoFlows(accountId: string, force = false): Promise<vo
   const inflight = (async () => {
     try {
       const res = await authFetch('/api/automations/rules-into-flows', { cache: 'no-store' });
-      const body = res.ok ? ((await res.json()) as { enabled?: unknown; has_rules?: unknown }) : null;
+      const body = res.ok ? ((await res.json()) as { enabled?: unknown; has_rules?: unknown; date_days_before?: unknown }) : null;
       publish(accountId, {
         enabled: body?.enabled === true,
         hasRules: typeof body?.has_rules === 'boolean' ? body.has_rules : null,
+        dateDaysBefore: body?.date_days_before === true,
         loading: false,
       });
     } catch {

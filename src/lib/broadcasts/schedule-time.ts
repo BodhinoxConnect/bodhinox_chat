@@ -2,6 +2,9 @@
 // (Settings > Workspace), not the browser's. Pure, so the wizard and its tests share it.
 import { zonedWallToUtc } from '@/lib/appointments/time';
 
+/** For a campaign with a time per person (backlog 92) only the day is chosen: its last minute, so today is never in the past. */
+export const END_OF_DAY = 'T23:59';
+
 const LOCAL = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/;
 
 /**

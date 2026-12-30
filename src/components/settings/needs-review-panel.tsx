@@ -4,6 +4,7 @@
 // GET /api/needs-review. Each row says what it was and links to its contact and chat; the admin
 // checks the chat and picks "Was sent" or "Send again" (POST /api/needs-review/[id]/resolve).
 // "Send again" asks first: if the first message did arrive, the customer gets it twice.
+// A cancel in Shopify (B02 329 c) is no message: its row links to the order and only notes whether the admin found it cancelled there.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
@@ -60,7 +61,8 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   }, [load]);
 
   async function resolve(item: NeedsReviewItem, action: 'was_sent' | 'send_again') {
-    if (action === 'send_again') {
+    const isCancel = item.kind === 'shopify_cancel';
+    if (action === 'send_again' && !isCancel) {
       const ok = await confirm(item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
         : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
@@ -77,7 +79,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
       else if (!res.ok) throw new Error(String(res.status));
       else {
         const result = (await res.json()) as { requeued: boolean };
-        toast.success(action === 'was_sent' ? t('doneSent')
+        toast.success(isCancel ? t('doneSaved') : action === 'was_sent' ? t('doneSent')
           : item.kind === 'campaign' ? t('doneCampaign')
             : result.requeued ? t('doneQueued') : t('doneCleared'));
       }
@@ -114,7 +116,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                 <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
                   {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
                 </div>
-                {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
+                {item.contact || item.conversation_id || item.order_id || item.kind === 'instagram_comment' ? (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
                     {item.contact ? (
                       <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
@@ -127,6 +129,11 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                         {t('openChat')}
                       </Link>
                     ) : null}
+                    {item.order_id ? (
+                      <Link className="text-primary hover:underline" href={`/commerce/orders/${encodeURIComponent(item.order_id)}`}>
+                        {t('openOrder')}
+                      </Link>
+                    ) : null}
                     {item.kind === 'instagram_comment' ? (
                       <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
                         {t('openComments')}
@@ -137,10 +144,10 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'send_again')}>
-                  {item.can_send_again ? t('sendAgain') : t('markNotSent')}
+                  {item.kind === 'shopify_cancel' ? t('notCancelled') : item.can_send_again ? t('sendAgain') : t('markNotSent')}
                 </Button>
                 <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'was_sent')}>
-                  {t('wasSent')}
+                  {t(item.kind === 'shopify_cancel' ? 'wasCancelled' : 'wasSent')}
                 </Button>
               </div>
             </div>

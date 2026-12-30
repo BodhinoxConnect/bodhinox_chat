@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { CalendarPlus, ChevronLeft } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { PageHeader } from '@/components/ui/page-header';
 import { cn } from '@/lib/utils';
 
@@ -56,6 +57,17 @@ export function BottomBar({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-lg flex-col gap-2 sm:flex-row sm:justify-end">{children}</div>
       </div>
     </>
+  );
+}
+
+export type ZoneChoice = 'mine' | 'business';
+
+/** Which clock the times are shown in (backlog 330 b); only offered while the two differ. */
+export function ZoneSwitch({ value, onChange }: { value: ZoneChoice; onChange: (value: ZoneChoice) => void }) {
+  const t = useTranslations('BookingPublic');
+  return (
+    <SegmentedControl<ZoneChoice> aria-label={t('timeZone')} value={value} onValueChange={onChange}
+      options={[{ value: 'mine', label: t('myTime') }, { value: 'business', label: t('businessTime') }]} />
   );
 }
 

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { registerWebhooks, revokeAccess, SHOPIFY_EVENT_TOPICS } from './admin-api';
+import { registerWebhooks, revokeAccess, SHOPIFY_EVENT_TOPICS, tokenAccepted } from './admin-api';
 import { customerEmailKey, mapShopifyEvent, mapTopic, shopifyMarketingConsent, verifyWebhookHmac } from './webhooks';
 
 const shop = 'demo.myshopify.com';
@@ -75,6 +75,11 @@ describe('topic mapping', () => {
     expect(created.dedupeKey).toBe(updated.dedupeKey);
     expect(created).toMatchObject({ event: 'checkout_abandoned', externalId: 'ck_123', marketingConsent: true });
     expect(created.payload).toMatchObject({ checkout_token: 'ck_123', checkout_url: 'https://demo.myshopify.com/recover', total_minor: 1000 });
+    // Shopify leaves the link out when the app may not see it: the checkout still counts. A link too long to keep whole is left out too.
+    for (const abandoned_checkout_url of [undefined, null, '', `https://demo.myshopify.com/${'x'.repeat(1000)}`]) {
+      const without = mapShopifyEvent('checkouts/create', { ...checkout, abandoned_checkout_url }, shop, { marketingOptInOnly: true })!;
+      expect([without.externalId, 'checkout_url' in without.payload]).toEqual(['ck_123', false]);
+    }
     expect(mapShopifyEvent('checkouts/create', { ...checkout, phone: null }, shop, { marketingOptInOnly: true })).toBeNull();
     expect(mapShopifyEvent('checkouts/update', { ...checkout, completed_at: '2026-11-02T10:00:00Z' }, shop, { marketingOptInOnly: true })).toBeNull();
     expect(mapShopifyEvent('checkouts/update', { ...checkout, token: 'bad token' }, shop, { marketingOptInOnly: true })).toBeNull();
@@ -114,25 +119,37 @@ describe('marketing consent', () => {
 });
 
 describe('admin API', () => {
-  it('registers every topic and counts an existing subscription as done', async () => {
+  it('tries every topic and reports only the one Shopify did not take', async () => {
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
-      const topic = JSON.parse(String(init.body)).webhook.topic;
-      if (topic === 'orders/paid') return new Response('{"errors":{"address":["for this topic has already been taken"]}}', { status: 422 });
-      if (topic === 'checkouts/update') return new Response('{}', { status: 500 });
-      return new Response('{}', { status: 201 });
+      const { query, variables } = JSON.parse(String(init.body));
+      if (query.startsWith('query')) return Response.json({ data: { webhookSubscriptions: { nodes: [] } } });
+      if (variables.topic === 'CHECKOUTS_UPDATE') return new Response('{}', { status: 500 });
+      return Response.json({ data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'gid' }, userErrors: [] } } });
     });
     const result = await registerWebhooks({ shop, accessToken: 'shpat_test', address: 'https://app.test/api/integrations/shopify/webhooks', fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(result.failed).toEqual(['checkouts/update']);
-    expect(fetchImpl).toHaveBeenCalledTimes(SHOPIFY_EVENT_TOPICS.length);
-    const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toMatch(/^https:\/\/demo\.myshopify\.com\/admin\/api\/\d{4}-\d{2}\/webhooks\.json$/);
-    expect((init.headers as Record<string, string>)['x-shopify-access-token']).toBe('shpat_test');
+    // The list before and after, and one request for each topic.
+    expect(fetchImpl).toHaveBeenCalledTimes(SHOPIFY_EVENT_TOPICS.length + 2);
+  });
+  it('a 403 speaks of the token only when it says so: a refused caller address is no answer about our access', async () => {
+    const answer = (status: number, errors = '') => (async () => Response.json({ errors, data: { appUninstall: { userErrors: [] } } }, { status })) as unknown as typeof fetch;
+    const old = '[API] Non-expiring access tokens are no longer accepted for the Admin API. See the migration guide.';
+    for (const ask of [tokenAccepted, revokeAccess]) {
+      const said = (fetchImpl: typeof fetch) => ask({ shop, accessToken: 't', fetchImpl });
+      expect(await Promise.all([said(answer(200)), said(answer(401)), said(answer(403, old)), said(answer(403, 'Forbidden')), said(answer(403)),
+        said(answer(402)), said(answer(404)), said(answer(423)), said(answer(429)), said(answer(503))]))
+        .toEqual(['ok', 'gone', 'gone', 'unclear', 'unclear', 'closed', 'closed', 'closed', 'unclear', 'unclear']);
+    }
+  });
+  it('an uninstall that Shopify answers with an error is not done', async () => {
+    for (const body of [{ errors: [{ extensions: { code: 'THROTTLED' } }] }, { data: { appUninstall: { userErrors: [{ message: 'no' }] } } }, { data: null }, {}])
+      expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: (async () => Response.json(body)) as unknown as typeof fetch })).toBe('unclear');
   });
   it('treats an already revoked token as uninstalled and a network error as not', async () => {
     const gone = vi.fn(async () => new Response('', { status: 401 }));
-    expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: gone as unknown as typeof fetch })).toBe(true);
+    expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: gone as unknown as typeof fetch })).toBe('gone');
     const offline = vi.fn(async () => { throw new TypeError('offline'); });
-    expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: offline as unknown as typeof fetch })).toBe(false);
+    expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: offline as unknown as typeof fetch })).toBe('unclear');
     await expect(registerWebhooks({ shop: 'evil.com', accessToken: 't', address: 'x', fetchImpl: gone as unknown as typeof fetch }))
       .resolves.toEqual({ failed: [...SHOPIFY_EVENT_TOPICS] });
   });

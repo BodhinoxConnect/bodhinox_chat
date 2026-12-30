@@ -9,10 +9,11 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { getT } from '@/lib/i18n/translate';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
-import { CapiError, parseResolution, resolveConversionEvent } from '@/lib/meta-ads/capi';
+import { CapiError, parseResolution, resolveConversionEvent, withoutDealAmount } from '@/lib/meta-ads/capi';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -28,7 +29,8 @@ export async function POST(request: Request, context: Context) {
     if (!limit.success) return rateLimitResponse(limit);
     const resolution = parseResolution(await request.json().catch(() => null));
     if (!resolution) return NextResponse.json({ error: t('invalidResolution'), code: 'resolution' }, { status: 400, headers: NO_STORE });
-    return NextResponse.json({ event: await resolveConversionEvent(tenantOf(ctx), id, resolution) }, { headers: NO_STORE });
+    const event = await resolveConversionEvent(tenantOf(ctx), id, resolution);
+    return NextResponse.json({ event: areaRole(ctx, 'deals') ? event : withoutDealAmount(event) }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof CapiError) {
       const t = getT('Api.metaAds');

@@ -9,9 +9,12 @@ import type { Channel } from '@/types';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { readWorkspaceCapabilities } from '@/lib/flows/capabilities';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { validateFlowForActivation } from '@/lib/flows/validate';
 import { paidServicesFor, type VersionNode } from '@/lib/flows/versions';
 import type { FlowChannelScope, FlowTriggerType } from '@/lib/flows/types';
@@ -174,7 +177,7 @@ async function publishCheckSignal(tx: TenantTransaction, accountId: string): Pro
     const caps = await readWorkspaceCapabilities(tx, accountId);
     const forms = everyNode.some((node) => node.node_type === 'send_form') ? await loadFlowFormLookup(tx, accountId) : undefined;
     const paidServices = await paidServicesFor(tx, accountId, everyNode);
-    const context = { forms, caps, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() };
+    const context = { forms, caps, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() };
     for (const flow of flows.slice(0, CHECKED_ITEMS)) {
       const nodes = (flow.nodes ?? []).map((node) => ({ node_key: node.node_key, node_type: node.node_type, config: node.config ?? {} }));
       const errors = validateFlowForActivation({

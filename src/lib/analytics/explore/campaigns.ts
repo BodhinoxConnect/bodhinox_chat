@@ -35,7 +35,7 @@ const campaigns = (accountId: string) => Prisma.sql`dn AS (
 const replied = (accountId: string) => Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
-            AND c.channel='whatsapp' AND COALESCE(c.whatsapp_config_id, (SELECT id FROM dn)) IS NOT DISTINCT FROM b.number_id
+            AND c.channel='whatsapp' AND COALESCE(c.whatsapp_config_id, (SELECT id FROM dn)) IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + interval '72 hours') AS replied`;
 
@@ -52,7 +52,7 @@ export const campaignsSource: ExploreSource = {
     if (!measures.length || !measures.every((m) => Object.hasOwn(RANK, m))) throw new Error('Not a campaign figure');
     const { accountId, range } = q;
     const named = q.group === 'campaign';
-    const columns = Prisma.sql`r.broadcast_id, r.contact_id, r.status, r.sent_at, r.delivered_at, r.read_at`;
+    const columns = Prisma.sql`r.broadcast_id, r.contact_id, r.whatsapp_config_id, r.status, r.sent_at, r.delivered_at, r.read_at`;
 
     // Two reads instead of one COALESCE, so the first keeps using the (account_id, sent_at) index.
     // The row without a key is the whole period; it sorts first, so the limit never drops it.

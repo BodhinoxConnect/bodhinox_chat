@@ -65,11 +65,12 @@ interface Props {
   section?: ConversationChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
+  oneTimeCodes?: boolean;
   /** v2.2-c: the server's FLOW_PHONE_CANVAS_ENABLED. */
   phoneCanvas?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, phoneCanvas = false }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, phoneCanvas = false }: Props) {
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -113,7 +114,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   };
 
   return (
-    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath}>
+    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
             switch ("Simple builder"), Dry run and Settings (a side panel). Without the

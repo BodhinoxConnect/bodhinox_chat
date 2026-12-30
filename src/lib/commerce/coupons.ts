@@ -15,7 +15,9 @@
  */
 import { randomInt } from 'node:crypto';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { MAX_MINOR, minorFromDb } from './money';
+import { ONE_TIME_CODE_LIMITS } from '@/lib/flows/one-time-code-config';
 import type { PricingCoupon } from './pricing';
 import { auditStoreChange, isUuid, lockStoreCurrencyShared, StoreError } from './store-settings';
 
@@ -110,8 +112,10 @@ export async function releaseCouponTx(tx: TenantTransaction, accountId: string, 
 // ---------------------------------------------------------------------------
 // Codes made by a feature (worker role)
 
-export const AUTO_COUPON_SOURCES = ['cart_reminder', 'winback'] as const;
+export const AUTO_COUPON_SOURCES = ['cart_reminder', 'winback', 'flow', 'campaign'] as const;
 export type AutoCouponSource = (typeof AUTO_COUPON_SOURCES)[number];
+/** Backlog 341: codes in flows and campaigns, at most 50 percent (ONE_TIME_CODE_LIMITS). */
+const LIMITED_SOURCES: ReadonlySet<AutoCouponSource> = new Set(['flow', 'campaign']);
 
 // No 0, O, 1 or I: customers type the code by hand. 32^10 = 50 bits.
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -122,6 +126,9 @@ export const randomCouponCode = (): string =>
 export async function issueAutoCouponTx(tx: TenantTransaction, accountId: string, input: {
   source: AutoCouponSource; percentBps: number; hours: number; now?: Date;
 }): Promise<{ code: string; endsAt: Date }> {
+  const L = ONE_TIME_CODE_LIMITS;
+  if (LIMITED_SOURCES.has(input.source) && !(input.percentBps >= L.percentMin * 100 && input.percentBps <= L.percentMax * 100
+    && input.hours >= L.hoursMin && input.hours <= L.hoursMax)) throw new Error('One-time code outside its limits');
   const endsAt = new Date((input.now ?? new Date()).getTime() + input.hours * 3_600_000);
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = randomCouponCode();
@@ -132,6 +139,12 @@ export async function issueAutoCouponTx(tx: TenantTransaction, accountId: string
     if (inserted) return { code, endsAt };
   }
   throw new Error('No free coupon code');
+}
+
+/** Whether a customer can use a code at all: the shop checkout is on and the plan has the storefront, as createCheckout requires. */
+export async function checkoutOpenTx(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM commerce_settings WHERE account_id=${accountId}::uuid AND checkout_enabled`;
+  return rows.length > 0 && !!(await getEntitlements(tx, accountId)).features.storefront;
 }
 
 // ---------------------------------------------------------------------------

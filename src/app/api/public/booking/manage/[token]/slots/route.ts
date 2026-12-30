@@ -1,4 +1,4 @@
-// GET /api/public/booking/manage/<token>/slots?from=YYYY-MM-DD&days=1..7
+// GET /api/public/booking/manage/<token>/slots?from=YYYY-MM-DD&days=1..7 (1..9 with the visitor's own zone on)
 // Free times to move a confirmed booking to: same service, location and
 // practitioner, excluding the booking itself. Refused (conflict) once the
 // booking can no longer be changed online.
@@ -9,7 +9,7 @@ import { AppointmentError, PUBLIC_SLOT_DAYS_MAX } from '@/lib/appointments/types
 import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import {
-  burstAllowed, enforceManageLimit, inPublicTenant, isLocalDate, json, notFound, publicError, publicSlots, resolveToken, tooMany,
+  burstAllowed, enforceManageLimit, inPublicTenant, isLocalDate, json, notFound, publicError, publicSlotDaysMax, publicSlots, resolveToken, tooMany,
 } from '../../../_lib/public';
 import { loadManageView, manageRow } from '../../../_lib/views';
 
@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const query = new URL(request.url).searchParams;
   const from = query.get('from') || undefined;
   const days = Number(query.get('days') ?? PUBLIC_SLOT_DAYS_MAX);
-  if ((from !== undefined && !isLocalDate(from)) || !Number.isInteger(days) || days < 1 || days > PUBLIC_SLOT_DAYS_MAX)
+  if ((from !== undefined && !isLocalDate(from)) || !Number.isInteger(days) || days < 1 || days > publicSlotDaysMax())
     return json({ code: 'invalid' }, 400);
   try {
     const { token } = await params;
