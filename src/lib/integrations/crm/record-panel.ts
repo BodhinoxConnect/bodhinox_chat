@@ -25,13 +25,16 @@ const REFRESH_ATTEMPTS = 3;
 /** A row 'working' this long has lost its job (log.ts uses the same hour). */
 const STUCK_MS = 60 * 60_000;
 
-/** crm_record_links.cached_fields. */
-export interface CachedFields { v: 1; core: CrmCoreRow; extra: Record<string, string | null>; error: CrmPanelError | null; tried_at: string | null }
+/**
+ * crm_record_links.cached_fields. `phone` (v3.4-d): the contact's number (digits) under which the CRM finds this record and no other; null: it
+ * does not; absent: not asked. A record can also be linked by an email address, which nobody proved is the customer's.
+ */
+export interface CachedFields { v: 1; core: CrmCoreRow; extra: Record<string, string | null>; error: CrmPanelError | null; tried_at: string | null; phone?: string | null }
 
 /** Null for nothing stored, an older shape or anything else we did not write: it counts as never read. */
 export function parseCached(value: unknown): CachedFields | null {
   if (!value || typeof value !== 'object') return null;
-  const { v, core, extra, error, tried_at } = value as Record<string, unknown>;
+  const { v, core, extra, error, tried_at, phone } = value as Record<string, unknown>;
   if (v !== 1 || !core || typeof core !== 'object' || !extra || typeof extra !== 'object' || Array.isArray(extra)) return null;
   const row = core as Record<string, unknown>;
   return {
@@ -40,6 +43,7 @@ export function parseCached(value: unknown): CachedFields | null {
     extra: Object.fromEntries(Object.entries(extra).map(([name, field]) => [name, cleanValue(field)])),
     error: CRM_PANEL_ERRORS.find((code) => code === error) ?? null,
     tried_at: typeof tried_at === 'string' && Number.isFinite(Date.parse(tried_at)) ? tried_at : null,
+    ...(phone === null || (typeof phone === 'string' && /^\d+$/.test(phone)) ? { phone } : {}),
   };
 }
 
