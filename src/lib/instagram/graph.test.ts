@@ -316,4 +316,11 @@ describe('account insights (v2.4-h)', () => {
     const on = new URL(buildAuthorizeUrl(CFG, { state: 'a'.repeat(32), insights: true }));
     expect(on.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_insights');
   });
+
+  it('asks for instagram_business_content_publish only with publish: true (v3.3-d)', () => {
+    const state = 'a'.repeat(32);
+    expect(buildAuthorizeUrl(CFG, { state, publish: false })).toBe(buildAuthorizeUrl(CFG, { state }));
+    expect(new URL(buildAuthorizeUrl(CFG, { state, publish: true })).searchParams.get('scope'))
+      .toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_content_publish');
+  });
 });

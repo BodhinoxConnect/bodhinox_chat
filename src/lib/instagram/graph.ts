@@ -1161,7 +1161,7 @@ export async function createContainer(igUserId: string, token: string, post: Pub
     case 'carousel': {
       if (post.children.length < PUBLISH_LIMITS.carouselMin || post.children.length > PUBLISH_LIMITS.carouselMax)
         throw new InstagramGraphInputError('A carousel has 2 to 10 items');
-      return postContainer(igUserId, token, { media_type: 'CAROUSEL', children: post.children.map(assertId), ...captionField(post.caption) });
+      return postContainer(igUserId, token, { media_type: 'CAROUSEL', children: post.children.map(assertId).join(','), ...captionField(post.caption) });
     }
   }
 }
