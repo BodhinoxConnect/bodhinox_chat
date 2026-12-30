@@ -508,8 +508,10 @@ async function messengerFlowSend(key: string, send: FlowSend): Promise<FlowSendR
   const result = await deliver(key, prepared);
   if (prepared.caption) {
     const text = prepared.caption;
+    // Meta can take a minute to fetch the file: a person may have answered meanwhile, or the customer sent STOP.
+    const stopped = await automatedSendStopReason(accountId, conversationId) ?? await messengerAutomationRefusal(accountId, contactId).catch(() => 'recheck_failed');
     // The file already went out, so the step stands; the caption's own intent records what happened.
-    await deliver(`${key}:caption`, { content: { text }, row: { content_type: 'text', content_text: text }, preview: text })
+    if (!stopped) await deliver(`${key}:caption`, { content: { text }, row: { content_type: 'text', content_text: text }, preview: text })
       .catch(() => console.error('[flows] Messenger caption send failed'));
   }
   return result;

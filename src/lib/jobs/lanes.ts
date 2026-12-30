@@ -26,7 +26,6 @@ export const BULK_JOB_TYPES = [
   'instagram.resubscribe', 'instagram.caption_code_poll',
   // v2.3-f: the name of one new Messenger contact.
   'messenger.profile_fetch',
-  'messenger.echo_pause',
   // v2.4-e2: the link page's Instagram grid (one Graph media page per workspace).
   'commerce.link_page_grid',
   // Fan-outs to many buyers: back-in-stock and price-drop runs (200 per run), one email-campaign recipient each.

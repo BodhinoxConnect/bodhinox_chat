@@ -12,7 +12,7 @@ const MINUTE = 60_000;
 
 describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] a reply outside our inbox pauses the bot', { timeout: 120_000 }, () => {
   let pair: TenantPair, a: TenantFixture, page = '', pageId = '', c: Customer;
-  let sent: ReturnType<typeof stubMeta>['sent'];
+  let sent: ReturnType<typeof stubMeta>['sent'], meta: ReturnType<typeof stubMeta>['meta'];
   const echo = async (mid: string, appId?: string | number, at = Date.now()) => {
     const raw = { sender: { id: pageId }, recipient: { id: c.psid }, timestamp: at, message: { is_echo: true, mid, text: 'a person', ...(appId === undefined ? {} : { app_id: appId }) } };
     const id = await one("INSERT INTO webhook_receipts(provider,dedupe_key,payload,status) VALUES('meta_messenger',$1,$2,'pending')",
@@ -28,7 +28,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] a reply outside our inbox paus
   beforeAll(async () => { pair = await createTenantPair({ label: 'messenger-echo' }); a = pair.a; await setPlan(a.accountId, true); }, 120_000);
   beforeEach(async () => {
     messengerOn();
-    ({ sent } = stubMeta());
+    ({ sent, meta } = stubMeta());
     page = await newPage(a);
     [{ page_id: pageId }] = await q<{ page_id: string }>('SELECT page_id FROM messenger_pages WHERE id=$1', [page]);
     c = await newCustomer(a, page);
@@ -64,6 +64,16 @@ describe.skipIf(!fixtureDatabaseUrls())('[v2.3-g] a reply outside our inbox paus
     await echo('m_ours');
     await q("DELETE FROM messages WHERE message_id='m_ours'");
     await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status) VALUES($1,$2,'bot','text','ours','m_ours','sent')", [a.accountId, c.chat]);
+    await check();
+    expect(await minutesLeft()).toBe(0);
+  });
+
+  it("the echo of a flow's own message that comes before its row: one bot message stays, and the check does not pause", async () => {
+    await liveFlow(a, ['keyword', { keywords: ['early'], match_type: 'exact' }], { say: ['send_message', { text: 'Hello', next_node_key: 'end' }], end: ['end', {}] });
+    meta.answer = async () => { await echo('m_early'); return new Response(JSON.stringify({ message_id: 'm_early' })); };
+    await customerSays(a, c, 'early');
+    expect(await q("SELECT sender_type, content_text FROM messages WHERE conversation_id=$1 AND message_id='m_early'", [c.chat])).toEqual([{ sender_type: 'bot', content_text: 'Hello' }]);
+    expect(await checks()).toHaveLength(1);
     await check();
     expect(await minutesLeft()).toBe(0);
   });

@@ -123,7 +123,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
       { kind, id: target, request_id: o.request ?? randomUUID() }), { id: conversation });
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   }
-  const queued = (conversation: string) => q("SELECT id::text AS id,type,tenant_id::text AS tenant_id,payload,max_attempts FROM jobs WHERE type='flow.member_start' AND payload->>'conversationId'=$1", [conversation]);
+  const queued = (conversation: string) => q("SELECT id::text AS id,type,tenant_id::text AS tenant_id,payload,max_attempts FROM jobs WHERE type='flow.member_start' AND payload->>'conversationId'=$1 ORDER BY created_at", [conversation]);
   /** Runs the chat's queued starts through the worker's own handler, as often as asked. */
   async function work(conversation: string, times = 1) {
     const jobs = await queued(conversation);
