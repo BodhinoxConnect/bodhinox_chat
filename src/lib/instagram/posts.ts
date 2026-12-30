@@ -57,7 +57,7 @@ export interface PostView {
   files: { id: string; mediaKind: 'picture' | 'video'; contentType: string; byteSize: number; width: number | null; height: number | null; altText: string | null }[];
   /** v3.3-e: `flowId` is null once the automation was deleted. `live`: turned on with this code. `linked`: it listens to this post, which is published. */
   autoDm: { flowId: string | null; flowName: string | null; code: string; live: boolean; linked: boolean } | null;
-  /** v3.3-e: 'none' until the post is published. */
+  /** v3.3-e: 'none' until the post is published. 'failed' with 'not_sent': its job gave up before anything was sent. */
   firstComment: { text: string; status: FirstCommentStatus; reasonCode: string | null } | null;
 }
 export type FirstCommentStatus = 'none' | 'waiting' | 'posted' | 'failed' | 'unknown';
@@ -172,7 +172,8 @@ async function readPosts(tx: TenantTransaction, accountId: string, where: Prisma
         OR v.extra_triggers @> jsonb_build_array(jsonb_build_object('trigger_type','ig_comment','config',jsonb_build_object('post_scope','caption_code','caption_code',p.automation_code))))) AS live,
       EXISTS (SELECT 1 FROM instagram_caption_code_bindings b WHERE b.account_id=p.account_id AND b.flow_id=f.id AND b.code=p.automation_code
         AND b.instagram_account_id=p.instagram_account_id AND b.media_id=p.media_id) AS linked,
-      p.first_comment AS comment, p.first_comment_status AS "commentStatus", p.first_comment_reason AS "commentReason",
+      p.first_comment AS comment, COALESCE(ended.status, p.first_comment_status) AS "commentStatus",
+      CASE ended.status WHEN 'failed' THEN ended.reason WHEN 'unknown' THEN 'outcome_unknown' ELSE p.first_comment_reason END AS "commentReason",
       p.created_by_user_id::text AS "makerId", maker.name AS "makerName", count(*) OVER ()::int AS total,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', m.id, 'mediaKind', m.media_kind, 'contentType', m.content_type, 'byteSize', m.byte_size,
           'width', m.width, 'height', m.height, 'altText', m.alt_text) ORDER BY m.position)
@@ -180,6 +181,12 @@ async function readPosts(tx: TenantTransaction, accountId: string, where: Prisma
     FROM instagram_scheduled_posts p
     LEFT JOIN instagram_accounts a ON a.account_id=p.account_id AND a.id=p.instagram_account_id
     LEFT JOIN flows f ON f.account_id=p.account_id AND f.id=p.automation_flow_id
+    -- A first comment whose job used up its attempts would wait for ever: what its send record says, or that nothing was sent.
+    LEFT JOIN LATERAL (SELECT CASE WHEN i.status='accepted' THEN 'posted' WHEN i.status IS NULL OR i.status='failed' THEN 'failed' ELSE 'unknown' END AS status,
+        CASE WHEN i.status IS NULL THEN 'not_sent' ELSE 'meta_rejected' END AS reason
+      FROM (SELECT 1) one LEFT JOIN outbound_intents i ON i.account_id=p.account_id AND i.idempotency_key=p.account_id::text || ':ig-first-comment:' || p.id::text
+      WHERE p.first_comment_status='waiting' AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=p.account_id
+        AND j.dedupe_key='ig-first-comment:' || p.id::text AND j.status IN ('pending','running'))) ended ON true
     LEFT JOIN LATERAL (SELECT f.full_name AS name FROM profiles f WHERE f.user_id=p.created_by_user_id LIMIT 1) maker ON true
     WHERE p.account_id=${accountId}::uuid AND ${where}
     ORDER BY p.scheduled_at DESC NULLS FIRST, p.created_at DESC, p.id
@@ -223,7 +230,8 @@ export function postRange(from: string | null, to: string | null): { from: Date;
   if (!Time.safeParse(from).success || !Time.safeParse(to).success) return 'invalid';
   const range = { from: new Date(from!), to: new Date(to!) };
   const length = range.to.getTime() - range.from.getTime();
-  return length > 0 && length <= POSTS_RANGE_MAX_DAYS * DAY_MS ? range : 'invalid';
+  // PostgreSQL has no year 0.
+  return range.from.getTime() >= 0 && length > 0 && length <= POSTS_RANGE_MAX_DAYS * DAY_MS ? range : 'invalid';
 }
 
 /** The posts of a day in the calendar are those published on it, or planned for it when they are not published. */

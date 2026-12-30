@@ -119,7 +119,7 @@ it('lists a range of at most 62 days, with both ends (v3.3-e)', async () => {
   expect((await list(req(range('2027-05-01T00:00:00+05:30', '2027-07-02T00:00:00+05:30')))).status).toBe(200);
   expect(h.calls).toEqual([['list', { instagramAccountId: null, statuses: [], page: 0, range: { from: new Date('2027-04-30T18:30:00Z'), to: new Date('2027-07-01T18:30:00Z') } }]]);
   const bad = [range('2027-05-01T00:00:00Z', '2027-07-02T00:00:01Z'), range('2027-05-02T00:00:00Z', '2027-05-02T00:00:00Z'), range('2027-05-03T00:00:00Z', '2027-05-02T00:00:00Z'),
-    range('2027-05-01', '2027-05-02'), '?from=2027-05-01T00:00:00Z', '?to=2027-05-01T00:00:00Z', '?from=&to='];
+    range('2027-05-01', '2027-05-02'), range('0000-01-01T00:00:00Z', '0000-01-02T00:00:00Z'), '?from=2027-05-01T00:00:00Z', '?to=2027-05-01T00:00:00Z', '?from=&to='];
   expect(await statuses(bad.map((q) => list(req(q))))).toEqual(bad.map(() => 400));
 });
 

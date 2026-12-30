@@ -75,6 +75,8 @@ const meta = {
   refusedWith: [400, 100] as [number, number],
   /** Meta no longer knows any container. */
   forgotten: null as null | number,
+  /** The list of an account's posts cannot be read. */
+  listDown: false,
   comments: [] as { media: string; text: unknown; token: string }[],
   /** The answer to our own comment (v3.3-e). */
   comment: 'ok' as 'ok' | 'timeout' | 'server_error' | 'try_later' | 'refused' | 'throttled' | 'token',
@@ -121,6 +123,7 @@ const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     return error ? refusal(error[0], error[1]) : json(200, { id: nextId() });
   }
   if (path[1] === 'content_publishing_limit') return json(200, { data: [{ quota_usage: meta.limit.used, config: { quota_total: meta.limit.total } }] });
+  if (path[1] === 'media' && meta.listDown) return refusal(500, 2);
   if (path[1] === 'media' || path[1] === 'stories')
     return json(200, { data: meta.live.filter((m) => m.ig === path[0]).map((m) => ({ id: m.id, caption: m.caption ?? undefined, media_type: m.type, permalink: `https://www.instagram.com/p/${m.id}/`, timestamp: new Date().toISOString() })) });
   if (meta.containers.has(path[0])) await meta.onRead?.();
@@ -178,7 +181,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
   beforeEach(async () => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
     vi.stubGlobal('fetch', fetchMock);
-    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, onPublish: null, onCreate: null, onRead: null, refusedWith: [400, 100], forgotten: null, comments: [], comment: 'ok', onComment: null });
+    Object.assign(meta, { containers: new Map(), live: [], made: [], publishes: [], publish: 'ok', newContainer: 'FINISHED', createFails: null, limit: { used: 1, total: 50 }, blind: false, listDown: false, onPublish: null, onCreate: null, onRead: null, refusedWith: [400, 100], forgotten: null, comments: [], comment: 'ok', onComment: null });
     hooks.beforeSend = null;
     bodies.clear();
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -935,6 +938,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         meta.live.push({ ig: IG1, id: nextId(), caption: 'twice', type: 'IMAGE' });
         meta.publish = 'lost';
         await step(post.id);
+        expect((await row(post.id)).status).toBe('publishing');
+        await age(post.id, 'publish_started_at', 6 * MINUTE);
+        await step(post.id);
         expect(await getPost(asOwner, post.id)).toMatchObject({ status: 'published', autoDm: { live: true, linked: false }, firstComment: { status: 'failed', reasonCode: 'post_unknown' } });
         expect(await links(id)).toEqual([]);
         expect(await jobsOf(post.id)).toEqual([]);
@@ -948,6 +954,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         expect(await row(post.id)).toMatchObject({ status: 'published', first_comment_status: 'waiting', first_comment_reason: null });
         await comment(post.id);
         expect(meta.comments).toHaveLength(1);
+      });
+
+      it('asks for the id again while Instagram cannot be asked for it, at first and when a person says it is there', async () => {
+        const value = newCode(), id = await flow(waits(value));
+        const post = await picture({ auto_dm: { flow_id: id, code: value }, first_comment: 'Hi' });
+        meta.publish = 'lost';
+        meta.listDown = true;
+        await step(post.id);
+        expect(await row(post.id)).toMatchObject({ status: 'publishing', first_comment_status: 'none' });
+        meta.listDown = false;
+        await step(post.id);
+        expect(await links(id)).toMatchObject([{ media_id: meta.live[0].id }]);
+        expect(await row(post.id)).toMatchObject({ status: 'published', first_comment_status: 'waiting' });
+
+        const other = await picture({ first_comment: 'Two' });
+        meta.onPublish = async () => { meta.blind = true; };
+        await step(other.id);
+        await age(other.id, 'publish_started_at', 6 * MINUTE);
+        await step(other.id);
+        meta.listDown = true;
+        expect(await code(resolvePost(asOwner, other.id, 'published'))).toBe('check_failed');
+        expect(await row(other.id)).toMatchObject({ status: 'needs_look', first_comment_status: 'none' });
+        meta.listDown = false;
+        expect(await resolvePost(asOwner, other.id, 'published')).toMatchObject({ status: 'published', firstComment: { status: 'waiting' } });
+        expect(meta.publishes).toHaveLength(2);
       });
 
       it('publishes without a link when the automation was deleted, also while the result is stored', async () => {
@@ -1154,6 +1185,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram posts on PostgreS
         expect((await getPost(asOwner, post.id)).firstComment).toMatchObject(sent ? { status: 'posted', reasonCode: null } : { status: 'failed', reasonCode: 'not_posted' });
         expect(meta.comments).toHaveLength(1);
         expect((await listNeedsReview(asOwner)).total).toBe(0);
+      });
+
+      it('does not wait for ever when its job gave up, and is not sent by that job much later', async () => {
+        const post = await published(), shown = async () => (await getPost(asAgent, post.id)).firstComment;
+        expect(await shown()).toMatchObject({ status: 'waiting', reasonCode: null });
+        const job = (status: string) => db.query('UPDATE jobs SET status=$2 WHERE dedupe_key=$1', [`ig-first-comment:${post.id}`, status]);
+        await job('failed');
+        expect(await shown()).toMatchObject({ status: 'failed', reasonCode: 'not_sent' });
+        // Something was sent, but storing what became of it failed: its record says it.
+        for (const [status, seen] of [['dispatching', { status: 'unknown', reasonCode: 'outcome_unknown' }], ['failed', { status: 'failed', reasonCode: 'meta_rejected' }], ['accepted', { status: 'posted', reasonCode: null }]] as const) {
+          await db.query('INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,$3) ON CONFLICT(idempotency_key) DO UPDATE SET status=EXCLUDED.status', [A, `${A}:ig-first-comment:${post.id}`, status]);
+          expect(await shown()).toMatchObject(seen);
+        }
+        // The record is gone after 30 days, and somebody runs the failed job again.
+        await db.query('DELETE FROM outbound_intents WHERE idempotency_key=$1', [`${A}:ig-first-comment:${post.id}`]);
+        await db.query('BEGIN');
+        await db.query("SET LOCAL session_replication_role='replica'");
+        await db.query("UPDATE instagram_scheduled_posts SET updated_at=now() - interval '31 days' WHERE id=$1", [post.id]);
+        await db.query('COMMIT');
+        await job('pending');
+        expect(await shown()).toMatchObject({ status: 'waiting' });
+        await comment(post.id);
+        expect(meta.comments).toEqual([]);
+        expect(await row(post.id)).toMatchObject({ first_comment_status: 'failed', first_comment_reason: 'not_sent' });
       });
 
       it('of a worker that died during the call is unknown, not sent again', async () => {

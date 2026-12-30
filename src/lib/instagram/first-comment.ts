@@ -4,6 +4,8 @@
 //   posted     exactly one call, inside dispatchOnce('ig-first-comment:<post id>'). The key never changes, so nothing can post it twice.
 //   unclear    a lost answer, an error of Meta itself or a worker that died: 'unknown'. It is in the review list and is never sent again;
 //              an admin's answer there is stored on the post by the same job, which then finds the key taken.
+//   not sent   the job's attempts were used up before anything was sent (the database was away): posts.ts shows it as failed from then on.
+//              Send records are kept 30 days and failed jobs longer, so a job run again after more than a day posts nothing.
 // Its result never changes the post or the auto DM. A workspace that may not post any more (the switch, the list, suspended) gets none.
 // The text and the token are never logged.
 import { requireFeature, PlanLimitError } from '@/lib/billing/entitlements';
@@ -18,7 +20,7 @@ import { verdict } from './scheduled-posts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const firstCommentKey = (postId: string) => `ig-first-comment:${postId}`;
 
-interface Row { media_id: string; first_comment: string; status: string; instagram_account_id: string; connection_kind: string | null; access_token_enc: string | null }
+interface Row { late: boolean; media_id: string; first_comment: string; status: string; instagram_account_id: string; connection_kind: string | null; access_token_enc: string | null }
 type Result = { status: 'posted'; commentId: string | null } | { status: 'failed' | 'unknown'; reason: string };
 
 /** Stores what became of it. A late answer may still correct 'unknown'; nothing changes a known one. */
@@ -61,7 +63,7 @@ export async function runFirstComment(accountId: string, payload: Record<string,
   const postId = payload.postId;
   if (typeof postId !== 'string' || !UUID.test(postId)) return;
   const ready = await asWorker(accountId, async (tx): Promise<{ row: Row } | { result: Result } | null> => {
-    const [row] = await tx.$queryRaw<Row[]>`SELECT p.media_id, p.first_comment, p.first_comment_status AS status, p.instagram_account_id::text AS instagram_account_id,
+    const [row] = await tx.$queryRaw<Row[]>`SELECT p.updated_at < now() - interval '1 day' AS late, p.media_id, p.first_comment, p.first_comment_status AS status, p.instagram_account_id::text AS instagram_account_id,
         a.connection_kind, a.access_token_enc
       FROM instagram_scheduled_posts p JOIN instagram_accounts a ON a.account_id=p.account_id AND a.id=p.instagram_account_id
       WHERE p.account_id=${accountId}::uuid AND p.id=${postId}::uuid AND p.status='published' AND p.media_id IS NOT NULL AND p.first_comment_status IN ('waiting','unknown')`;
@@ -69,7 +71,8 @@ export async function runFirstComment(accountId: string, payload: Record<string,
     const result = await recorded(tx, accountId, postId);
     if (result) return { result };
     if (row.status !== 'waiting') return null;
-    const block = await commentBlock(tx, accountId, row);
+    // updated_at: when the comment began to wait, as little else changes a published post's row.
+    const block = row.late ? 'not_sent' : await commentBlock(tx, accountId, row);
     return block ? { result: { status: 'failed', reason: block } } : { row };
   });
   if (!ready) return;
