@@ -6,13 +6,19 @@ import { BroadcastError, broadcastNumberError } from '@/lib/whatsapp/broadcast-c
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
-import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { campaignHeaderMedia, unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
+import { goOnNow, requireRoomInNewMonth } from '@/lib/broadcasts/daily-limit'
+import { campaignDailyLimitEnabled } from '@/lib/broadcasts/daily-limit-flag'
+import { getWorkerPrisma } from '@/lib/db/prisma'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { smsCampaignsEnabled } from '@/lib/sms/config'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
+import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
+import { assertStoredCampaignNumbers, limitedCampaignNumbers } from '@/lib/broadcasts/number-access'
+import { notOnFilter, numbersInUse, numbersToRetry } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -27,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until,waiting_reason,send_time_mode').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -44,6 +50,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const hit = await costCapStillReached({ accountId, userId, role }, id)
       if (hit) return NextResponse.json({ error: COST_CAP_REACHED[hit], code: 'cost_cap', hit }, { status: 409 })
     }
+    // The end of an offer is fixed at creation: resuming would only pause again.
+    if (data.status === 'paused' && data.pause_reason === 'offer_ended')
+      return refused('offer_ended', 'The limited offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.')
+    // Still no room in the plan this month (an SMS is not a message of the plan): 402 with the reason instead of an immediate pause.
+    if (data.status === 'paused' && data.pause_reason === 'plan_limit' && data.channel !== 'sms' && (campaignDailyLimitEnabled() || data.send_time_mode))
+      await withTenant({ accountId, userId, role }, (tx) => requireRoomInNewMonth(tx, accountId, id), getWorkerPrisma())
     const sms = data.channel === 'sms'
     // The pass would pause it again at once (lib/broadcasts/sms).
     if (sms && !smsCampaignsEnabled()) return refused('sms_off', 'SMS campaigns are not available at the moment')
@@ -52,8 +64,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
     // check their account per recipient when they send.
+    // "Retry failed" of a campaign with several numbers leaves out the people of one that cannot send, and says how many.
+    const retry = !notWhatsapp && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => numbersToRetry(tx, accountId, id)) : null
+    // The member's channel access covers every number this request sends from; people an A/B test holds back follow later.
+    if (!notWhatsapp) await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
+      retry ? { numbers: retry.all } : { statuses: [...scopeStatuses(scope), 'held'] }))
+    // The worker keeps to the member's numbers as well: another one may work again until it runs, or people may wait on it.
+    const limited = retry ? await withTenant({ accountId, userId, role }, (tx) => limitedCampaignNumbers(tx, { accountId, userId, role })) : null
     if (!notWhatsapp) try {
-      await loadSenderConfig(db, accountId, (data.whatsapp_config_id as string | null | undefined) ?? null)
+      // With several numbers: every one the people of this request have (backlog 74).
+      const numbers = scope === 'failed' ? retry?.all : (await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope))))?.map((n) => n.id)
+      for (const number of numbers ?? [(data.whatsapp_config_id as string | null | undefined) ?? null])
+        await loadSenderConfig(db, accountId, number)
     } catch (numberError) {
       const mapped = broadcastNumberError(numberError)
       if (mapped instanceof BroadcastError) return NextResponse.json({ error: mapped.message, code: mapped.code }, { status: mapped.status })
@@ -67,6 +89,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // An A/B campaign needs every version's template.
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
+    const productsProblem = notWhatsapp ? null : await withTenant({ accountId, userId, role }, (tx) => campaignProductsProblem(tx, accountId, id))
+    if (productsProblem === 'products_missing')
+      return refused(productsProblem, 'This campaign has no products that fit its template. Duplicate the campaign and choose the products, or use another template.')
+    if (productsProblem)
+      return refused(productsProblem, 'A product of this campaign is hidden or no longer in the catalogue of its number. Show it again and resume, or duplicate the campaign with other products.')
     const headerMediaUrl = !notWhatsapp && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
@@ -80,7 +107,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         .eq('broadcast_id', id).in('status', scopeStatuses(scope)).is('outcome_uncertain_at', null)
         // Meta's final refusals (131049, 131026) are never retried.
         .or(RETRYABLE_RECIPIENT_FILTER)
-      return lostVersion ? query.neq('variant_id', lostVersion) : query
+      const kept = lostVersion ? query.neq('variant_id', lostVersion) : query
+      const working = notOnFilter(retry?.out ?? [], data.whatsapp_config_id as string | null)
+      return working ? kept.or(working) : kept
     }
     const counted = await recipients('id', { count: 'exact', head: true })
     if (counted.error) throw new Error('Broadcast recipient count failed')
@@ -100,10 +129,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           .order('created_at', { ascending: true }).order('id', { ascending: true }).range(0, RESUME_MAX_PER_REQUEST - 1)).catch(() => false)
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
+    // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
+    // One that waits for its people's own times (backlog 92) has nobody to go on with: its pass finds that out and waits again.
+    const went = scope === 'pending' && data.waiting_until && data.waiting_reason !== 'local_time' ? await goOnNow({ accountId, userId, role }, id) : false
+    if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
+    if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
-    return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
+    // In the job as well: a worker of the release before reads the header file only there.
+    const header = headerMediaUrl || (notWhatsapp ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(retry?.skipped ? { number_not_working: retry.skipped } : {}), ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }
 

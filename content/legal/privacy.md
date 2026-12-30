@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 23 December 2026*
+*Last updated: 27 December 2026*
 
 This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
@@ -24,7 +24,7 @@ Bodhinox Connect is a customer messaging and CRM service for businesses: a share
 
 - **Contacts:** names, phone numbers, WhatsApp or Instagram identifiers, email addresses, tags, custom fields, notes, opt-in and opt-out status, and pipeline stages that the workspace adds or that arrive with a message.
 - **Conversations:** messages sent and received on connected WhatsApp numbers and Instagram accounts, including text, images, video, audio, documents, locations, form answers and delivery and read receipts; internal notes and assignments.
-- **Campaigns, templates, flows and automations** the workspace creates, and their delivery results, including link clicks (recorded with a hashed IP address, not the address itself).
+- **Campaigns, templates, flows and automations** the workspace creates, and their delivery results, including link clicks (recorded without an IP address; older records may still have a hashed IP address, not the address itself, until the campaign or the workspace is deleted).
 - **Commerce:** products, carts, orders, delivery addresses, payment status and refunds, shipment and tracking details, invoices.
 - **Appointments and bookings:** the details a customer enters on a booking page, and meeting links.
 - **AI data:** knowledge-base documents and web pages the workspace adds, AI-suggested and AI-sent replies, and a log of what the AI assistant did.

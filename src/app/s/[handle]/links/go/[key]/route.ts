@@ -5,7 +5,7 @@
 // or the visitor is logged. Under /s/, so the proxy's per-address limit and the shop's own address apply.
 import { NextResponse } from 'next/server';
 
-import { classifyDevice } from '@/lib/chat-links/ref';
+import { classifyDevice, isRealClick } from '@/lib/chat-links/ref';
 import { resolveLinkPageClick } from '@/lib/commerce/link-page-analytics';
 import { linkPageV2Enabled } from '@/lib/commerce/link-page-config';
 import { LINK_PAGE_CLICK_LIMIT, parseTargetKey } from '@/lib/commerce/link-page-keys';
@@ -21,8 +21,7 @@ const plain = (text: string, status: number) => new NextResponse(text, { status,
 const notFound = () => plain('Link not found', 404);
 
 /** A HEAD check, a browser's or the router's prefetch, or a robot is not a click. */
-const isClick = (request: Request) => request.method !== 'HEAD' && classifyDevice(request.headers.get('user-agent')) !== 'bot'
-  && !/prefetch/i.test(`${request.headers.get('sec-purpose')} ${request.headers.get('purpose')}`)
+const isClick = (request: Request) => isRealClick(request, classifyDevice(request.headers.get('user-agent')))
   && request.headers.get('next-router-prefetch') === null;
 
 export async function GET(request: Request, { params }: { params: Promise<{ handle: string; key: string }> }) {

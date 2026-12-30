@@ -15,7 +15,12 @@ import { parseSchedule } from './create-campaign';
 import { FINAL_RECIPIENT_CODES, templateUnavailable, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { likePrefix } from '@/lib/flows/replay';
 import { syncFailedTag } from './failed-tags';
+import { startOfChosenDay } from './local-time';
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { assertStoredCampaignNumbers } from './number-access';
+import { numbersToRetry } from './several-numbers';
+import type { ResumeScope } from '@/lib/whatsapp/broadcast-resume';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
@@ -66,7 +71,7 @@ export async function unlockBroadcastDelivery(accountId: string, broadcastId: st
  * request never bumps (and so never resends) twice. Uncertain rows are left to
  * staff reconciliation. Returns the number of rows set up for a new send.
  */
-export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string): Promise<number> {
+export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed', allowed?: readonly string[]): Promise<number> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const claimed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET retry_request_id=${retryId}::uuid
@@ -76,13 +81,16 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     if (!claimed.length) return 0;
     // Not sent by this request (planBroadcastResume), so they keep their message id.
     const skipped = await lostVersionUnavailable(tx, accountId, broadcastId);
+    // The same for people of a number that cannot send now, or that the member who asked may not use (backlog 74).
+    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId, allowed))?.out ?? [] : [];
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
         AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
         -- Meta's final refusals for a person and our own skips (lib/whatsapp/send-refusal-codes) are not retried.
         AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
-        AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)`;
+        AND (${skipped}::uuid IS NULL OR variant_id IS DISTINCT FROM ${skipped}::uuid)
+        AND (COALESCE(whatsapp_config_id, (SELECT b.whatsapp_config_id FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid)) = ANY(${out}::uuid[])) IS NOT TRUE`;
   }, getWorkerPrisma());
 }
 
@@ -106,7 +114,7 @@ export async function claimBroadcastStart(accountId: string, broadcastId: string
       }
     }
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', updated_at=now()
+      UPDATE broadcasts SET status='sending', waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
         AND (status<>'scheduled' OR scheduled_at<=now())
       RETURNING id`;
@@ -274,6 +282,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
@@ -313,13 +322,16 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
 
 /** Move a scheduled campaign to a new time; refused once its job has started. */
 export async function rescheduleBroadcast(scope: TenantContext, broadcastId: string, value: unknown, now = new Date()): Promise<void> {
-  const at = parseSchedule(typeof value === 'string' ? value : undefined, now);
-  if (!at) throw new AuthError('Choose a new time', 400, 'campaign_input');
+  const chosen = parseSchedule(typeof value === 'string' ? value : undefined, now);
+  if (!chosen) throw new AuthError('Choose a new time', 400, 'campaign_input');
   await withTenant(scope, async (tx) => {
     // Moving a schedule needs campaigns and scheduled campaigns on the plan, as creating one does.
     const plan = await getEntitlements(tx, scope.accountId);
     assertFeature(plan, 'broadcasts');
     assertFeature(plan, 'campaign_scheduling');
+    // With a time per person (backlog 92) only the day counts, as in createCampaign.
+    const [own] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND send_time_mode IS NOT NULL`;
+    const at = own ? startOfChosenDay(chosen, await workspaceTimezone(tx, scope.accountId), now) : chosen;
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET scheduled_at=${at}, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled' RETURNING id`;
@@ -327,6 +339,7 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be rescheduled', 409, 'conflict');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     const moved = await tx.$executeRaw`UPDATE jobs SET run_at=${at}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;

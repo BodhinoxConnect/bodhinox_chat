@@ -42,7 +42,8 @@ export interface MergeCounts {
   tags: number;
   notes: number;
   orders: number;
-  deals: number;
+  /** The merge route leaves it out for a member without the area Deals. */
+  deals?: number;
   appointments: number;
   payments: number;
   formAnswers: number;

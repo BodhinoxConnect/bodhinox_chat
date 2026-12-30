@@ -28,10 +28,15 @@ export interface OrderListItem {
   refund_state?: RefundState;
   contact: { id: string; name: string | null; phone: string | null } | null;
   conversation_id: string | null;
+  /** A WhatsApp cart finished in the Shopify store, and that order (null once erased); absent from older responses. */
+  finished_at?: string | null;
+  finished_order?: { id: string; ref: string } | null;
   /** Staff labels (internal); absent from older responses. */
   tags?: string[];
   /** Rule-based risk hint; absent from older responses. */
   risk?: { level: "low" | "medium" | "high"; reasons: Array<"cod_history" | "cod_declined" | "order_burst" | "pincode_missing" | "pincode_invalid" | "high_first_order"> };
+  /** The earlier order of the same customer, items and total; absent while the mark is off. `names_only`: some items have no SKU, so sizes may differ. */
+  possible_duplicate?: { id: string; source: string; external_id: string | null; external_number: string | null; names_only?: true } | null;
   /** What the buyer asked for at checkout (note, gift message, delivery date and slot, custom answers); absent or null when nothing. */
   extras?: { note: string | null; gift_message: string | null; delivery_date: string | null; delivery_slot: string | null; custom: Array<{ label: string; value: string }> } | null;
   created_at: string;
@@ -43,6 +48,8 @@ export interface OrderDetail extends OrderListItem {
   read_only?: boolean;
   external_status?: string | null;
   store_url?: string | null;
+  /** This admin may ask Shopify to cancel it, or somebody asked and Shopify has not confirmed yet; absent while cancelling is off. */
+  shopify_cancel?: "available" | "requested" | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -193,6 +200,11 @@ export async function cancelAndRefundOrder(id: string, note: string | null, refu
   return { ok: true, value: { refundIds: r.value, refundedOutside: json.refunded_outside === true } };
 }
 
+/** Asks Shopify to cancel a possible duplicate. `unclear`: no clear answer; the server finds out what happened and never asks twice. */
+export async function cancelOrderInShopify(id: string, notifyCustomer: boolean): Promise<ApiResult<"requested" | "unclear">> {
+  return result<"requested" | "unclear">(await post(orderUrl(id, "cancel-in-shopify"), { notify_customer: notifyCustomer }), "outcome");
+}
+
 export async function getOrderTimeline(id: string): Promise<OrderTimeline | null> {
   const res = await authFetch(orderUrl(id, "events"), { cache: "no-store" });
   return res.ok ? ((await res.json()) as OrderTimeline) : null;
@@ -265,7 +277,7 @@ export async function listSellableVariants(q = ""): Promise<{ variants: Sellable
 
 /** Create a manual order: ids and quantities only; the server prices every line from the catalogue. */
 export async function createManualOrder(input: {
-  contact_id: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
+  contact_id: string; conversation_id?: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
 }): Promise<ApiResult<OrderDetail>> {
   return result(await post("/api/commerce/orders", input), "order");
 }
