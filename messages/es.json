@@ -2773,7 +2773,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "La IA completó {field}",
+        "aiUsed": "Se usó la sugerencia de la IA para {field}",
+        "aiTagRemoved": "La IA quitó la etiqueta «{name}»",
+        "aiTagRemovedDeleted": "La IA quitó una etiqueta"
       },
       "segmentsTab": {
         "hint": "Los segmentos se actualizan solos cuando cambian los contactos.",
@@ -3043,6 +3047,27 @@
       "aboutDays": "{days, plural, =0 {Menos de un día} one {Aprox. # día} other {Aprox. # días}}",
       "topCategories": "Categorías principales",
       "capped": "Las cifras abarcan los {count, number} pedidos pagados más recientes."
+    },
+    "aiSuggestions": {
+      "title": "Sugerido por la IA a partir de una llamada",
+      "now": "Ahora",
+      "empty": "Vacío",
+      "heard": "Escuchado",
+      "from": "Escuchado en una llamada el {date}",
+      "use": "Usar",
+      "useLabel": "Usar la sugerencia para {field}",
+      "dismiss": "Descartar",
+      "dismissLabel": "Descartar la sugerencia para {field}",
+      "waiting": "{count, plural, one {# sugerencia de la IA a partir de una llamada} other {# sugerencias de la IA a partir de una llamada}}",
+      "used": "Guardado en el contacto.",
+      "dismissed": "Sugerencia descartada.",
+      "errors": {
+        "changed": "Este dato se cambió mientras tanto. Revisa el valor que tiene ahora.",
+        "decided": "Un compañero ya decidió sobre esta sugerencia.",
+        "notWritable": "Este campo ya no acepta este valor. Puedes descartar la sugerencia.",
+        "gone": "Esta sugerencia ya no está disponible.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo."
+      }
     }
   },
   "Pipelines": {
@@ -6557,7 +6582,12 @@
       "failedToUpdateTag": "No se pudo actualizar la etiqueta",
       "tagNameLabel": "Nombre de la etiqueta",
       "noTagsTitle": "Aún no hay etiquetas",
-      "actionsFor": "Acciones de {name}"
+      "actionsFor": "Acciones de {name}",
+      "aiMayRemove": "La IA puede quitar esta etiqueta",
+      "aiMayRemoveHelp": "La IA la quita cuando el mensaje de un cliente da claramente el motivo de abajo. Puede equivocarse. Quitar una etiqueta puede iniciar automatizaciones.",
+      "aiWhen": "¿Cuándo debe quitarla la IA?",
+      "aiWhenPlaceholder": "p. ej., El cliente dice que ya no quiere esto",
+      "aiWhenRequired": "Indica cuándo debe la IA quitar esta etiqueta."
     },
     "templates": {
       "title": "Plantillas de mensaje",
@@ -29903,6 +29933,10 @@
         "insights": {
           "name": "Información del negocio",
           "desc": "Escribe un breve resumen de tus cifras de analítica cuando alguien lo pide."
+        },
+        "callDetails": {
+          "name": "Leer datos de contacto en las transcripciones de llamadas",
+          "desc": "Cuando se ha transcrito una llamada grabada, la IA busca los datos que elijas. Completa los campos vacíos. Si un campo ya tiene un valor, tu equipo recibe una sugerencia para usarla o descartarla."
         }
       }
     },
@@ -29975,7 +30009,8 @@
         "translate": "Traducción",
         "rewrite": "Pulir mi mensaje",
         "transcribe": "Notas de voz como texto",
-        "other": "Pruebas y otros"
+        "other": "Pruebas y otros",
+        "call_details": "Datos de contacto de las llamadas"
       }
     },
     "quality": {
@@ -30287,6 +30322,15 @@
       "thanksAgent": "Gracias. Ahora un administrador puede añadirlo a lo que sé.",
       "next": "Siguiente",
       "count": "{n} de {total}"
+    },
+    "callDetails": {
+      "needs": "La grabación de llamadas y «Transcribir las llamadas grabadas» deben estar activadas, en Configuración > WhatsApp. Usa una acción de IA por llamada. La IA no sabe quién está hablando y puede equivocarse.",
+      "fields": "Datos que se buscan",
+      "count": "{n} de {max} elegidos",
+      "none": "No hay nada elegido, así que las llamadas no se leen.",
+      "loadFailed": "No se pudieron cargar tus campos personalizados.",
+      "save": "Guardar",
+      "saved": "Datos que se buscan guardados"
     }
   },
   "SettingsRedesign": {

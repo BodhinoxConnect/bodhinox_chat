@@ -2773,7 +2773,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "A IA preencheu {field}",
+        "aiUsed": "Sugestão da IA usada para {field}",
+        "aiTagRemoved": "A IA removeu a tag \"{name}\"",
+        "aiTagRemovedDeleted": "A IA removeu uma tag"
       },
       "segmentsTab": {
         "hint": "Os segmentos se atualizam sozinhos quando os contatos mudam.",
@@ -3043,6 +3047,27 @@
       "aboutDays": "{days, plural, =0 {Menos de um dia} one {Cerca de # dia} other {Cerca de # dias}}",
       "topCategories": "Principais categorias",
       "capped": "Os números abrangem os {count, number} pedidos pagos mais recentes."
+    },
+    "aiSuggestions": {
+      "title": "Sugerido pela IA a partir de uma chamada",
+      "now": "Agora",
+      "empty": "Vazio",
+      "heard": "Ouvido",
+      "from": "Ouvido em uma chamada em {date}",
+      "use": "Usar",
+      "useLabel": "Usar a sugestão para {field}",
+      "dismiss": "Dispensar",
+      "dismissLabel": "Dispensar a sugestão para {field}",
+      "waiting": "{count, plural, one {# sugestão da IA a partir de uma chamada} other {# sugestões da IA a partir de uma chamada}}",
+      "used": "Salvo no contato.",
+      "dismissed": "Sugestão dispensada.",
+      "errors": {
+        "changed": "Este dado foi alterado nesse meio-tempo. Confira o valor atual.",
+        "decided": "Um colega já decidiu sobre esta sugestão.",
+        "notWritable": "Este campo não aceita mais este valor. Você pode dispensar a sugestão.",
+        "gone": "Esta sugestão não está mais disponível.",
+        "failed": "Não foi possível salvar. Tente novamente."
+      }
     }
   },
   "Pipelines": {
@@ -6557,7 +6582,12 @@
       "failedToUpdateTag": "Não foi possível atualizar a tag",
       "tagNameLabel": "Nome da tag",
       "noTagsTitle": "Nenhuma tag ainda",
-      "actionsFor": "Ações de {name}"
+      "actionsFor": "Ações de {name}",
+      "aiMayRemove": "A IA pode remover esta tag",
+      "aiMayRemoveHelp": "A IA a remove quando a mensagem de um cliente mostra claramente o motivo abaixo. Ela pode errar. Remover uma tag pode iniciar automações.",
+      "aiWhen": "Quando a IA deve removê-la?",
+      "aiWhenPlaceholder": "ex.: O cliente diz que não quer mais isso",
+      "aiWhenRequired": "Diga quando a IA deve remover esta tag."
     },
     "templates": {
       "title": "Modelos de mensagem",
@@ -29903,6 +29933,10 @@
         "insights": {
           "name": "Insights do negócio",
           "desc": "Escreve um resumo curto dos seus números de análise quando alguém pede."
+        },
+        "callDetails": {
+          "name": "Ler dados de contato nas transcrições de chamadas",
+          "desc": "Quando uma chamada gravada é transcrita, a IA procura os dados que você escolher. Ela preenche os campos vazios. Para um campo que já tem valor, sua equipe recebe uma sugestão para usar ou dispensar."
         }
       }
     },
@@ -29975,7 +30009,8 @@
         "translate": "Tradução",
         "rewrite": "Aprimorar minha mensagem",
         "transcribe": "Notas de voz em texto",
-        "other": "Testes e outros"
+        "other": "Testes e outros",
+        "call_details": "Dados de contato de chamadas"
       }
     },
     "quality": {
@@ -30287,6 +30322,15 @@
       "thanksAgent": "Obrigado. Agora um administrador pode adicionar isso ao que eu sei.",
       "next": "Próximo",
       "count": "{n} de {total}"
+    },
+    "callDetails": {
+      "needs": "A gravação de chamadas e “Transcrever chamadas gravadas” precisam estar ativadas, em Configurações > WhatsApp. Usa uma ação de IA por chamada. A IA não sabe quem está falando e pode errar.",
+      "fields": "Dados a procurar",
+      "count": "{n} de {max} escolhidos",
+      "none": "Nada escolhido, então as chamadas não são lidas.",
+      "loadFailed": "Não foi possível carregar seus campos personalizados.",
+      "save": "Salvar",
+      "saved": "Dados a procurar salvos"
     }
   },
   "SettingsRedesign": {

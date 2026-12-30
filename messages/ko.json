@@ -2773,7 +2773,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "AI가 {field} 항목을 입력함",
+        "aiUsed": "{field}에 AI 제안 사용됨",
+        "aiTagRemoved": "AI가 태그 \"{name}\" 삭제함",
+        "aiTagRemovedDeleted": "AI가 태그를 삭제함"
       },
       "segmentsTab": {
         "hint": "세그먼트는 연락처가 바뀌면 자동으로 업데이트됩니다.",
@@ -3043,6 +3047,27 @@
       "aboutDays": "{days, plural, =0 {하루 미만} other {약 #일}}",
       "topCategories": "주요 카테고리",
       "capped": "최근 결제된 주문 {count, number}건 기준입니다."
+    },
+    "aiSuggestions": {
+      "title": "AI가 통화에서 제안함",
+      "now": "현재",
+      "empty": "비어 있음",
+      "heard": "들은 내용",
+      "from": "{date} 통화에서 들음",
+      "use": "사용",
+      "useLabel": "{field} 제안 사용",
+      "dismiss": "닫기",
+      "dismissLabel": "{field} 제안 닫기",
+      "waiting": "{count, plural, one {AI가 통화에서 제안한 항목 #개} other {AI가 통화에서 제안한 항목 #개}}",
+      "used": "연락처에 저장했습니다.",
+      "dismissed": "제안을 닫았습니다.",
+      "errors": {
+        "changed": "그 사이에 이 정보가 변경되었습니다. 현재 값을 확인하세요.",
+        "decided": "팀원이 이미 이 제안을 처리했습니다.",
+        "notWritable": "이 필드는 더 이상 이 값을 받지 않습니다. 제안을 닫을 수 있습니다.",
+        "gone": "이 제안은 더 이상 사용할 수 없습니다.",
+        "failed": "저장하지 못했습니다. 다시 시도하세요."
+      }
     }
   },
   "Pipelines": {
@@ -6557,7 +6582,12 @@
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
       "tagNameLabel": "태그 이름",
       "noTagsTitle": "아직 태그가 없습니다",
-      "actionsFor": "{name} 작업"
+      "actionsFor": "{name} 작업",
+      "aiMayRemove": "AI가 이 태그를 삭제할 수 있음",
+      "aiMayRemoveHelp": "고객 메시지에 아래 이유가 분명히 나타나면 AI가 태그를 삭제합니다. 틀릴 수 있습니다. 태그를 삭제하면 자동화가 시작될 수 있습니다.",
+      "aiWhen": "AI가 언제 태그를 삭제해야 하나요?",
+      "aiWhenPlaceholder": "예: 고객이 더 이상 원하지 않는다고 말함",
+      "aiWhenRequired": "AI가 이 태그를 언제 삭제해야 하는지 입력하세요."
     },
     "templates": {
       "title": "메시지 템플릿",
@@ -29903,6 +29933,10 @@
         "insights": {
           "name": "비즈니스 인사이트",
           "desc": "요청하면 분석 수치를 짧게 요약해 줍니다."
+        },
+        "callDetails": {
+          "name": "통화 녹취록에서 연락처 정보 읽기",
+          "desc": "녹음된 통화가 텍스트로 변환되면 AI가 선택한 정보를 찾습니다. 빈 필드는 채웁니다. 이미 값이 있는 필드는 팀에 제안을 보여 주며, 사용하거나 닫을 수 있습니다."
         }
       }
     },
@@ -29975,7 +30009,8 @@
         "translate": "번역",
         "rewrite": "메시지 다듬기",
         "transcribe": "음성 메시지를 텍스트로",
-        "other": "테스트 및 기타"
+        "other": "테스트 및 기타",
+        "call_details": "통화의 연락처 정보"
       }
     },
     "quality": {
@@ -30287,6 +30322,15 @@
       "thanksAgent": "고마워요. 이제 관리자가 제 지식에 추가할 수 있어요.",
       "next": "다음",
       "count": "{n}/{total}"
+    },
+    "callDetails": {
+      "needs": "설정 > WhatsApp에서 통화 녹음과 “녹음된 통화를 텍스트로 변환”이 켜져 있어야 합니다. 통화당 AI 작업 1회를 사용합니다. AI는 누가 말하는지 알지 못하며 틀릴 수 있습니다.",
+      "fields": "찾을 정보",
+      "count": "{max}개 중 {n}개 선택됨",
+      "none": "선택한 항목이 없어 통화를 읽지 않습니다.",
+      "loadFailed": "커스텀 필드를 불러오지 못했습니다.",
+      "save": "저장",
+      "saved": "찾을 정보가 저장됨"
     }
   },
   "SettingsRedesign": {
