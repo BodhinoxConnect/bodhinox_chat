@@ -59,6 +59,7 @@ import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import { withoutEndSteps } from "@/lib/flows/end-steps";
+import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
@@ -70,6 +71,7 @@ import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type Builder
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
 import { useWorkspaceCapabilities } from "./palette";
+import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
@@ -308,13 +310,13 @@ const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGER
  * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
  * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
  * legacy flow on both channels keeps the older menu. The map pin (A05) joins
- * only with `extraSteps`, the server's switch.
+ * only with `extraSteps`, the server's switch, and Send SMS only while SMS campaigns are on.
  */
 export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, extraSteps = false): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
   const single = (scope ?? "whatsapp") !== "any";
   const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
-  return types.filter((type) => (extraSteps || type !== "send_location") && offered.every((set) => set.has(type as FlowNodeType)));
+  return types.filter((type) => (extraSteps || type !== "send_location") && (type !== "send_sms" || smsCampaignsUiEnabled()) && offered.every((set) => set.has(type as FlowNodeType)));
 }
 
 /**
@@ -383,6 +385,8 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         filename: "",
         next_node_key: "",
       };
+    case "send_sms":
+      return { sms_template_id: "", values: {}, next_node_key: "" };
     case "send_location":
       return { latitude: "", longitude: "", name: "", address: "", next_node_key: "" };
     case "collect_input":
@@ -725,6 +729,8 @@ export function FlowEditorProvider({
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
   const shopifyMessages = useWorkspaceCapabilities()?.shopifyMessages;
+  // As the server decides when the flow goes live (smsNeedsStopLink).
+  const admin = useCan("edit-settings");
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -739,9 +745,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps },
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, admin],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

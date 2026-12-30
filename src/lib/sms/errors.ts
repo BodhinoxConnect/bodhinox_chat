@@ -1,9 +1,9 @@
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
-import type { SmsErrorCode, SmsProviderCode, SmsRenderCode } from './types';
+import type { SmsErrorCode, SmsReasonCode, SmsRenderCode } from './types';
 
-/** The provider refused for certain, so nothing was sent: dispatchOnce records the intent as 'failed', not 'unknown'. */
+/** Refused for certain (by the provider, or by our own checks for a flow step), so nothing was sent: dispatchOnce records the intent as 'failed', not 'unknown'. */
 export class SmsRefusedError extends NotDispatchedError {
-  constructor(readonly code: SmsProviderCode, readonly providerCode: string | null = null) { super(code); this.name = 'SmsRefusedError'; }
+  constructor(readonly code: SmsReasonCode, readonly providerCode: string | null = null) { super(code); this.name = 'SmsRefusedError'; }
 }
 
 const STATUS: Partial<Record<SmsErrorCode, number>> = {

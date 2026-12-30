@@ -63,6 +63,7 @@ import { useUserTags } from "./use-pickers";
 import { ApiRequestForm, AssignAgentForm, ConnectFlowForm, SendTemplateForm } from "./integration-forms";
 import { SendFormStepForm } from "./send-form-step";
 import { LocationStepForm } from "./location-step-form";
+import { SmsStepForm } from "./sms-step-form";
 import { PaymentLinkForm } from "./payment-forms";
 import { BookAppointmentForm } from "./appointment-forms";
 import { AiReplyForm } from "./ai-reply-form";
@@ -243,6 +244,9 @@ function StepFields({
           t={t}
         />
       );
+
+    case "send_sms":
+      return <SmsStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
 
     case "send_location":
       return <LocationStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;

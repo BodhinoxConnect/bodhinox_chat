@@ -88,6 +88,7 @@ it('both switches are off unless exactly true; a contact card is refused either 
   const on = { FLOW_EXTRA_STEPS_ENABLED: 'true' };
   expect(flowExtraStepsEnabled(on)).toBe(true);
   expect(flowEntryLimitEnabled({ FLOW_ENTRY_LIMIT_ENABLED: 'true' })).toBe(true);
+  expect(['', 'true'].map((on) => flowStepGatedOff('send_sms', { SMS_ENABLED: 'true', SMS_CAMPAIGNS_ENABLED: on }))).toEqual([true, false]);
   expect(['send_location', 'send_contact', 'send_media'].map((type) => [flowStepGatedOff(type, {}), flowStepGatedOff(type, on)]))
     .toEqual([[true, false], [true, true], [false, false]]);
 });

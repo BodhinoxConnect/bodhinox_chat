@@ -13,15 +13,42 @@ export function smsUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SMS_ENABLED === 'true';
 }
 
+/**
+ * v2.3-b: SMS in campaigns, flows and store rules (web and worker). Needs SMS_ENABLED too. Off: SMS is not offered and nothing of it is sent.
+ * The stop link (/u/<code>) and recording an opt-out do not ask this switch: they always work.
+ */
+export function smsCampaignsEnabled(env: Env = process.env): boolean {
+  return smsEnabled(env) && env.SMS_CAMPAIGNS_ENABLED === 'true';
+}
+
+/** The screens of the same: NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED, inlined at build time. */
+export function smsCampaignsUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED === 'true';
+}
+
+/** After an opt-out nobody may opt the person in again for so long. */
+export const SMS_OPT_OUT_LOCK_DAYS = 90;
+
+/** broadcasts.template_variables: the template as it was when the campaign was made. '$' cannot be part of a variable's name. */
+export const SMS_TEMPLATE_KEY = '$template';
+
 export const SMS_SEND_JOB = 'sms.send';
 export const SMS_REPORT_JOB = 'sms.report';
 export const SMS_SEND_ATTEMPTS = 5;
-export const smsLaneKey = (accountId: string) => `sms:${accountId}`;
+/**
+ * The sms.send lane of a workspace: one SMS at a time. Promotional SMS (not a test of one) have their own: hundreds held for 10:00 would
+ * otherwise go before every service SMS of the day.
+ */
+export const smsLaneKey = (accountId: string, category?: 'promotional') => `sms:${category === 'promotional' ? 'promo:' : ''}${accountId}`;
 /** The dispatchOnce key of a test (without the workspace); Needs review reads the row's id from any key that starts with sms:. */
 export const smsIntentKey = (messageId: string) => `sms:${messageId}`;
 
 export const SMS_BODY_MAX = 2000;
 export const SMS_DAILY_LIMIT_DEFAULT = 1000;
 export const SMS_DAILY_LIMIT_MAX = 100_000;
+/** Percent of the workspace's daily limit that campaigns may use up. The rest stays free for the SMS of flows and store rules, which are lost, not
+ * delayed, once the limit is reached. */
+export const SMS_CAMPAIGN_DAILY_PERCENT = 90;
+export const smsCampaignDailyLimit = (dailyLimit: number) => Math.max(1, Math.floor((dailyLimit * SMS_CAMPAIGN_DAILY_PERCENT) / 100));
 /** DLT switches a header or template off after 90 days without use; the screen warns from here. */
 export const SMS_UNUSED_WARNING_DAYS = 75;

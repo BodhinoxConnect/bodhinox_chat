@@ -27,11 +27,17 @@ export const SMS_PROVIDER_CODES = ['key_invalid', 'rate_limited', 'no_balance', 
   'provider_failed'] as const;
 export type SmsProviderCode = (typeof SMS_PROVIDER_CODES)[number];
 
+/** Why a contact may not get an SMS (./consent). 'opted_out' is also the provider's own answer. */
+export const SMS_REFUSALS = ['contact_blocked', 'opted_out', 'no_consent'] as const;
+export type SmsRefusal = (typeof SMS_REFUSALS)[number];
+
 /** Every reason_code of an sms_messages row (shown translated in Settings). */
 export const SMS_REASON_CODES = [...SMS_RENDER_CODES, ...SMS_PROVIDER_CODES,
   'sms_off', 'workspace_paused', 'not_in_plan', 'not_connected', 'template_archived', 'no_phone', 'daily_limit', 'staging_refused', 'outcome_unknown',
   // The typed number of a test went with the erasure of a contact; our own error before the call, on the last attempt.
-  'number_removed', 'internal_error'] as const;
+  'number_removed', 'internal_error', 'contact_blocked', 'no_consent', 'waited_too_long',
+  // The store event ended while its SMS waited: an order was placed, the cart emptied, the rule changed.
+  'notice_stopped'] as const;
 export type SmsReasonCode = (typeof SMS_REASON_CODES)[number];
 
 /** Refusals the /api/sms routes answer with (besides SMS_RENDER_CODES on a test). */

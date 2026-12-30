@@ -49,6 +49,7 @@ vi.mock('@/lib/workspace/attributes', () => ({ secretAttributeKeys: async () => 
 // versions.integration.test.ts); here it applies to the in-memory rows.
 vi.mock('@/lib/flows/versions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/flows/versions')>()),
+  smsTemplatesFor: async () => undefined,
   saveDraft: async (_tx: unknown, args: { accountId: string; flowId: string; patch: Row; nodes?: Row[]; baseUpdatedAt?: string }) => {
     h.baseSeen.push(args.baseUpdatedAt);
     // The real check runs under the row lock in SQL (versions.integration.test.ts); here it compares the in-memory time.
@@ -249,6 +250,25 @@ it('refuses to start testing a draft that would not pass activation', async () =
   const response = await PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ test_numbers: ['+91 98765 43210'] }) }), context);
   expect(response.status).toBe(422);
   expect(h.writes).toEqual([]);
+});
+
+it('refuses an agent who starts testing a promotional SMS without the stop link', async () => {
+  h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Original', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+  h.nodes = [
+    { flow_id: 'flow-a', account_id: 'account-a', node_key: 'start', node_type: 'start', config: { next_node_key: 'sms' } },
+    { flow_id: 'flow-a', account_id: 'account-a', node_key: 'sms', node_type: 'send_sms', config: { sms_template_id: 'b1de6e42-791f-49a5-9d7b-afbb2c8f40b3',
+      template: { name: 'Sale', body: 'Sale today', category: 'promotional', url_host: null, variables: [] }, values: {}, next_node_key: '' } },
+  ];
+  vi.stubEnv('SMS_ENABLED', 'true');
+  vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+  try {
+    const response = await PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ test_numbers: ['919876543210'] }) }), context);
+    expect(response.status).toBe(422);
+    expect((await response.json()).issues.filter((i: { severity: string }) => i.severity === 'error')).toMatchObject([{ node_key: 'sms', field: 'values' }]);
+    expect(h.writes).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('counts a draft that starts testing against the active-flow limit', async () => {

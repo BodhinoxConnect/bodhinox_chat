@@ -170,7 +170,7 @@ export async function campaignCostComparison(scope: TenantContext, broadcastId: 
     const [broadcast] = await tx.$queryRaw<{ category: string | null }[]>`
       SELECT (SELECT t.category FROM message_templates t WHERE t.account_id=b.account_id AND t.name=b.template_name
                 ORDER BY (t.language=b.template_language) DESC, t.updated_at DESC NULLS LAST LIMIT 1) AS category
-      FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`;
+      FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel<>'sms'`; // WhatsApp prices only.
     if (!broadcast) return null;
     const category = templateRateCategory(broadcast.category);
     // A campaign has at most CAMPAIGN_LIMITS.recipients rows (broadcast_recipients_status_idx).

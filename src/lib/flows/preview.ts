@@ -16,6 +16,7 @@
  */
 
 import { locationFromStep } from "./location-step";
+import { smsStepText } from "./sms-step";
 import type { BuilderNode } from "@/components/flows/shared";
 import { SAMPLE_ONE_TIME_CODE } from "@/lib/flows/one-time-code-config";
 import { aiReplyHasGoals } from "./ai-reply-node";
@@ -75,6 +76,8 @@ export interface PreviewMessage {
   media?: { type: string; filename?: string };
   /** send_location (A05): the map pin; `text` already names the place, or its numbers when it has no name or address. */
   place?: { latitude: number; longitude: number; name?: string; address?: string };
+  /** send_sms (v2.3-b): goes to the phone's messages, not into the chat. */
+  sms?: boolean;
   /** Quick-reply buttons under the bubble (send_buttons, templates, skip). */
   buttons?: string[];
   /** send_list: the tap-to-open button label and its rows. */
@@ -444,6 +447,11 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
         key = str(cfg.next_node_key);
         continue;
       }
+
+      case "send_sms":
+        push({ from: "bot", nodeKey, text: smsStepText(cfg, fill), sms: true });
+        key = str(cfg.next_node_key);
+        continue;
 
       case "send_product":
         // The customer sees Meta's product card; the content id stands in for it here.

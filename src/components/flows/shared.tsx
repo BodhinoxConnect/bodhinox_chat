@@ -45,6 +45,7 @@ import {
  
   Target,
   MessageSquareReply,
+  MessageSquareText,
   MessageSquareLock,
   RectangleHorizontal,
   GalleryHorizontalEnd,
@@ -57,6 +58,7 @@ import { AiSparkles } from '@/components/ui/ai-sparkles';
 
 import { cn } from '@/lib/utils';
 import { offersDateTaps, readDateAnswer } from '@/lib/flows/date-answer';
+import { smsStepTemplate } from '@/lib/flows/sms-step';
 
 // ============================================================
 // Node-type union — single source of truth for every place the UI
@@ -73,6 +75,7 @@ export type NodeType =
   | 'send_list'
   | 'send_media'
   | 'send_location'
+  | 'send_sms'
   | 'collect_input'
   | 'ask_media'
   | 'ask_location'
@@ -147,6 +150,8 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_media',
   // WhatsApp only, and only while the server says extra_steps (A05): nodeTypesForScope leaves it out otherwise.
   'send_location',
+  // v2.3-b, WhatsApp flows only: nodeTypesForScope leaves it out while SMS campaigns are off.
+  'send_sms',
   // ST1: the shop messages sit right after the basic ones, so Content shows them near the top.
   'send_product',
   'send_product_list',
@@ -238,6 +243,12 @@ export const NODE_META: Record<
   send_location: {
     slugSeed: 'Send location',
     icon: MapPin,
+    color: 'text-cyan-400',
+    category: 'messaging',
+  },
+  send_sms: {
+    slugSeed: 'Send SMS',
+    icon: MessageSquareText,
     color: 'text-cyan-400',
     category: 'messaging',
   },
@@ -431,6 +442,7 @@ export const STEP_GROUP: Record<NodeType, StepGroup> = {
   send_list: 'content',
   send_media: 'content',
   send_location: 'content',
+  send_sms: 'content',
   collect_input: 'content',
   ask_media: 'content',
   ask_location: 'content',
@@ -497,6 +509,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_list: { l: 0.62, c: 0.15, h: 277 }, // indigo
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
   send_location: { l: 0.65, c: 0.12, h: 210 }, // sky, like the other files
+  send_sms: { l: 0.65, c: 0.12, h: 210 },
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   ask_media: { l: 0.65, c: 0.1, h: 185 }, // the question family shares teal
   ask_location: { l: 0.65, c: 0.1, h: 185 },
@@ -718,6 +731,8 @@ function rawSummary(
         ? `${label}: ${truncate(name, 30)} · ${truncate(caption, 40)}`
         : `${label}: ${truncate(name, 60)}`;
     }
+    case 'send_sms':
+      return smsStepTemplate(cfg)?.name ?? null;
     case 'send_location':
       return [cfg.name, cfg.address].filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => truncate(v, 40)).join(' · ') || null;
     case 'collect_input':

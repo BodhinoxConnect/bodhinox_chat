@@ -14,6 +14,7 @@ import { TemplatePhonePreview } from '@/components/templates/template-phone-prev
 import type { TemplateDraftInput } from '@/components/templates/types';
 import { cn } from '@/lib/utils';
 import { InstagramPhonePreview } from './instagram-phone-preview';
+import { SmsPreview, storedSmsText } from './sms/sms-preview';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 
@@ -47,7 +48,7 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
 }) {
   const t = useTranslations('Campaigns.message');
   const tAb = useTranslations('Campaigns.abTest');
-  const instagram = broadcast.channel === 'instagram';
+  const instagram = broadcast.channel === 'instagram', sms = broadcast.channel === 'sms';
   const [versionId, setVersionId] = useState<string | null>(null);
   const version = versions?.find((v) => v.id === versionId) ?? versions?.[0];
   const { template_name: name, template_language: language, template_variables: variables } = version ?? broadcast;
@@ -58,14 +59,14 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
   const template = current?.template;
 
   useEffect(() => {
-    if (instagram) return;
+    if (instagram || sms) return;
     let cancelled = false;
     fetchSentTemplates({ broadcast: broadcast.id }, [name])
       .then((rows) => {
         if (!cancelled) setLoaded({ key, template: rows.find((row) => row.language === language) ?? null });
       }, () => { if (!cancelled) setLoaded({ key, template: null }); });
     return () => { cancelled = true; };
-  }, [instagram, broadcast.id, name, language, key]);
+  }, [instagram, sms, broadcast.id, name, language, key]);
 
   const samples = bodySamples(variables, { customField: t('customField') });
 
@@ -76,7 +77,9 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
         <SegmentedControl size="sm" aria-label={tAb('version')} value={version.id} onValueChange={setVersionId}
           options={versions.map((v) => ({ value: v.id, label: tAb('versionLabel', { label: v.label }) }))} />
       )}
-      {instagram ? (
+      {sms ? (
+        <SmsPreview sender={null} text={storedSmsText(variables, { customField: t('customField'), stopLink: t('stopLink') })} emptyLabel={t('empty')} />
+      ) : instagram ? (
         <InstagramPhonePreview text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
       ) : (
         <TemplatePhonePreview
@@ -90,7 +93,7 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
           } : null}
         />
       )}
-      <small className="max-w-full truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : name}</small>
+      <small className="max-w-full truncate text-xs text-muted-foreground">{sms ? t('sms') : instagram ? t('textMessage') : name}</small>
     </section>
   );
 }

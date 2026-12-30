@@ -578,6 +578,7 @@ async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
  * from the number this message came in on, within the reply window. Campaigns
  * from before numbers were recorded (NULL) count as the default number's.
  * True when it is the first reply to a campaign that may give the chat to someone (backlog 71); always false with that switch off.
+ * Instagram and SMS campaigns have no number either; a WhatsApp message is no answer to them.
  */
 async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
   const routing=campaignReplyRoutingEnabled();
@@ -599,7 +600,7 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
   const latest=async(match:(q:ReturnType<Db["from"]>)=>ReturnType<Db["from"]>,statuses:string[])=>{
     const {data,error}=await match(db.from("broadcast_recipients")
       .select("id,sent_at,broadcasts!inner(account_id)").eq("contact_id",input.contactId)
-      .eq("broadcasts.account_id",input.accountId).in("status",statuses).gte("sent_at",since))
+      .eq("broadcasts.account_id",input.accountId).eq("broadcasts.channel","whatsapp").in("status",statuses).gte("sent_at",since))
       .order("sent_at",{ascending:false}).limit(1);
     if(error) throw new Error("Broadcast reply lookup failed");
     return (data as Array<{id:string;sent_at:string|null}>|null)?.[0]??null;

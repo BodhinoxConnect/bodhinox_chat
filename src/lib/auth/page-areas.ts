@@ -103,6 +103,7 @@ export function areasOfPage(href: string): PageArea[] {
  */
 const PAGE_FEATURES: Readonly<Record<string, readonly FeaturePermission[]>> = {
   '/broadcasts/new': ['campaigns.send'],
+  '/broadcasts/new/sms': ['campaigns.send'],
   '/commerce/orders/counter': ['commerce.checkout', 'commerce.record_payments'],
   '/inbox/calls/permissions': ['calls.use'],
 };

@@ -218,7 +218,7 @@ describe("publishDraft", () => {
 
 describe("channel palettes (Stage 1)", () => {
   it("offers a WhatsApp flow every step and trigger it offered before, plus the Stage 5 logic steps", () => {
-    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type) && type !== "send_location");
+    const whatsappSteps = [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES].filter((type) => !(INSTAGRAM_ONLY_NODE_TYPES as readonly string[]).includes(type) && type !== "send_location" && type !== "send_sms");
     expect(nodeTypesForScope("whatsapp")).toEqual(whatsappSteps);
     expect(nodeTypesForScope(undefined)).toEqual(whatsappSteps);
     // The automation list's event triggers sit after first_inbound_message.
@@ -235,6 +235,16 @@ describe("channel palettes (Stage 1)", () => {
     expect(steps[steps.indexOf("send_media") + 1]).toBe("send_location");
     expect(steps.filter((type) => type !== "send_location")).toEqual(nodeTypesForScope("whatsapp"));
     for (const scope of ["instagram", "webchat", "any"] as const) expect(nodeTypesForScope(scope, true)).toEqual(nodeTypesForScope(scope));
+  });
+
+  it("offers Send SMS only while SMS campaigns are on, and only on WhatsApp", () => {
+    const without = nodeTypesForScope("whatsapp");
+    vi.stubEnv("NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED", "true");
+    try {
+      expect(nodeTypesForScope("whatsapp").filter((type) => type !== "send_sms")).toEqual(without);
+      expect(nodeTypesForScope("whatsapp")).toContain("send_sms");
+      for (const scope of ["instagram", "webchat", "any"] as const) expect(nodeTypesForScope(scope)).not.toContain("send_sms");
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("offers an Instagram flow only what Instagram runs", () => {

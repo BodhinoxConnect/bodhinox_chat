@@ -5,9 +5,9 @@ import { SEND_FAILURE_NODE_TYPES, WINDOW_PRECHECK_NODE_TYPES, hasSendFailurePort
 const node = (node_type: string, config: Record<string, unknown> = {}) => ({ node_type, config });
 
 describe('the Failed port of a message step', () => {
-  it('covers the sixteen message steps, and the window check only free-form ones', () => {
+  it('covers the seventeen message steps, and the window check only free-form ones', () => {
     expect([...SEND_FAILURE_NODE_TYPES].sort()).toEqual(['ask_address', 'ask_location', 'ask_media', 'collect_input', 'send_buttons', 'send_card',
-      'send_catalog', 'send_form', 'send_gallery', 'send_list', 'send_location', 'send_media', 'send_message', 'send_product', 'send_product_list', 'send_template']);
+      'send_catalog', 'send_form', 'send_gallery', 'send_list', 'send_location', 'send_media', 'send_message', 'send_product', 'send_product_list', 'send_sms', 'send_template']);
     expect([...WINDOW_PRECHECK_NODE_TYPES].every((type) => SEND_FAILURE_NODE_TYPES.has(type))).toBe(true);
     for (const type of ['send_template', 'send_form', 'send_product', 'send_card']) expect(WINDOW_PRECHECK_NODE_TYPES.has(type)).toBe(false);
   });

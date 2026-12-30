@@ -22,7 +22,8 @@
  * Contacts are matched by contact_id only, so a deleted chat changes nothing. Payments made outside Bodhinox are unknown
  * here unless the store's orders are connected.
  * WhatsApp campaigns only: Instagram recipients get no delivered_at or read_at, so no order is ever "of" an Instagram
- * campaign and everyone would be in did_not_buy. The route answers 404 for one and assertFilterReferences refuses its segments.
+ * campaign and everyone would be in did_not_buy. The route answers 404 for one, and for an
+ * SMS campaign, and assertFilterReferences refuses their segments.
  *
  * Every query is one workspace's: run it inside withTenant.
  */

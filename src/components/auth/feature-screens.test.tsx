@@ -40,6 +40,7 @@ const render = (access: MemberAccess | null, node: ReactNode, accountRole: Accou
 const Page = ({ href }: { href: string }) => <AreaScope area={areaOfPage(href)} href={href} fallback={<NoAccess />}>page {String(useAreaAccess().isOpen(href))}</AreaScope>;
 it.each<[string, FeaturePermission[]]>([
   ['/broadcasts/new', ['campaigns.send']],
+  ['/broadcasts/new/sms', ['campaigns.send']],
   ['/commerce/orders/counter', ['commerce.checkout', 'commerce.record_payments']],
   ['/inbox/calls/permissions', ['calls.use']],
   ['/settings?tab=ai', ['ai.settings']],
