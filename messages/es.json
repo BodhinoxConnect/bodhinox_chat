@@ -4364,7 +4364,10 @@
         "reason": "Motivo: {reason}",
         "next": "Siguiente: {step}",
         "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo.",
-        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo."
+        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo.",
+        "followRemembered": "Se vio que te seguía en los últimos 30 días, no se le volvió a preguntar",
+        "followSentAnyway": "Se agotaron los intentos, continuó sin seguirte",
+        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona"
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -4510,6 +4513,10 @@
         "validationBoolean": "Sí / No",
         "validationNumberHelp": "Guarda el número. Deja vacío el mínimo o el máximo para no limitar.",
         "validationDateHelp": "Acepta 2026-11-02 o 02/11/2026 (día primero) y guarda AAAA-MM-DD.",
+        "validationTime": "Hora del día",
+        "validationTimeHelp": "Acepta 17:30, 5:30 pm o 5pm y guarda 17:30. Pide am o pm en tu pregunta: 5:30 sin am ni pm cuenta como la mañana.",
+        "validationUrl": "Enlace web",
+        "validationUrlHelp": "Acepta un enlace como https://example.com. El enlace se guarda, no se abre.",
         "validationBooleanHelp": "Acepta sí/no (también s/n, true/false) y guarda true o false.",
         "minLabel": "Mínimo",
         "maxLabel": "Máximo",
@@ -4962,6 +4969,7 @@
           "conversion_event": "Se envía una conversión a Meta (simulado; no se envía nada)",
           "book_appointment": "Ofrece horarios libres y reserva el que elija el cliente (simulado; no se reserva nada)",
           "condition_true": "La condición es verdadera para este contacto",
+          "follow_gate_sent_anyway": "Se agotaron los intentos; el flujo continúa sin que te siga",
           "condition_false": "La condición es falsa para este contacto",
           "api_port": "El resultado de API que elegiste: {port}",
           "send_failed": "Envío fallido (simulado)",
@@ -5476,7 +5484,17 @@
       "defaultReply": {
         "help": "Se ejecuta cuando un mensaje no inicia ningún otro flujo y ningún flujo espera respuesta.",
         "oneOnly": "Solo puede haber una respuesta predeterminada activa por canal.",
-        "accountHelp": "Una respuesta para una cuenta se usa en esa cuenta en lugar de la de todas las cuentas."
+        "accountHelp": "Una respuesta para una cuenta se usa en esa cuenta en lugar de la de todas las cuentas.",
+        "everyDays": "Una vez por persona cada varios días",
+        "days": "Días",
+        "daysHelp": "De 1 a {max}. Una persona recibe esta respuesta como máximo una vez en ese tiempo.",
+        "skipStory": "No responder a las respuestas a historias",
+        "skipStoryHelp": "Las respuestas y reacciones a tus historias no reciben la respuesta predeterminada.",
+        "badEveryDays": "Escribe un número entero de días de 1 a {max}.",
+        "everyDaysOff": "Responder una vez cada varios días aún no está activado en este espacio de trabajo. Hasta entonces, cada persona recibe esta respuesta como máximo una vez cada 24 horas.",
+        "badSkipStory": "Elige si se responde a las respuestas a historias.",
+        "skipStoryOff": "Excluir las respuestas a historias aún no está activado en este espacio de trabajo. Hasta entonces, esta respuesta también las contesta.",
+        "skipStoryOnlyInstagram": "Solo Instagram tiene respuestas a historias. Desactiva esta opción."
       },
       "igComment": {
         "help": "Se inicia cuando alguien comenta tu publicación.",
@@ -5824,7 +5842,16 @@
       },
       "igProfile": {
         "onlyInstagram": "Las comprobaciones del perfil de Instagram solo funcionan en flujos de Instagram.",
-        "badFact": "Elige un dato del perfil de Instagram para comprobar."
+        "badFact": "Elige un dato del perfil de Instagram para comprobar.",
+        "remember": "No volver a preguntar a los seguidores durante 30 días",
+        "rememberHelp": "Alguien que deje de seguirte aún puede pasar durante hasta 30 días.",
+        "sendAnyway": "Enviarlo de todos modos después de algunos intentos",
+        "tries": "Intentos",
+        "triesHelp": "De 1 a {max}. Después de esos intentos, la persona continúa sin seguirte. La primera vez que se le pide no cuenta.",
+        "followOptionsOnly": "Esta opción solo funciona cuando el paso comprueba una sola cosa: que la persona te sigue.",
+        "followOptionsOff": "Esta opción aún no está activada en este espacio de trabajo. Hasta entonces, se pide a las personas que te sigan cada vez.",
+        "badFollowRemember": "Elige si se recuerda a los seguidores durante 30 días.",
+        "badFollowTries": "Escribe un número entero de intentos de 1 a {max}."
       },
       "actions": {
         "title": "Realizar estas acciones",
@@ -6409,6 +6436,7 @@
     "messenger": {
       "issueTextTooLong": "Los mensajes de Messenger tienen un límite de {max} caracteres. Acorta este.",
       "issueMediaType": "Messenger puede enviar una imagen (PNG, JPEG o GIF), un video MP4, un PDF, un archivo de Office o un archivo de texto. Elige otro archivo.",
+      "issueMediaSource": "Messenger solo puede enviar un archivo que se haya subido aquí. Quita este y vuelve a subir el archivo.",
       "issueList": "Messenger muestra una lista como respuestas rápidas: como máximo {max} opciones, cada una con un título de hasta {chars} caracteres.",
       "issueButtonText": "En Messenger, el texto sobre los botones, con su encabezado y pie, puede tener como máximo {max} caracteres. Acórtalo.",
       "issueBuyButton": "Los botones de compra no funcionan en Messenger. Quita este botón.",
@@ -8121,6 +8149,7 @@
       "addRange": "Añadir horario",
       "awayTitle": "Mensaje de ausencia",
       "awayDescription": "Se envía una vez por periodo cerrado al cliente que escribe fuera del horario, salvo que un bot o flujo ya haya respondido.",
+      "awayMessenger": "También se aplica a los chats de Messenger.",
       "awayText": "Texto del mensaje de ausencia",
       "awayPlaceholder": "¡Gracias por tu mensaje! Ahora estamos cerrados y te responderemos cuando abramos.",
       "slaLabel": "Avisar si no hay primera respuesta después de (minutos)",
@@ -30325,6 +30354,9 @@
         "description": "La IA responde en las páginas de abajo que tienen un agente.",
         "none": "No hay ninguna página de Facebook conectada.",
         "note": "Una página que conectes más tarde queda desactivada hasta que la actives aquí. En Messenger, la IA solo lee y envía texto sin formato.",
+        "intro": "Activa o desactiva la IA en cada número de WhatsApp, cuenta de Instagram y página de Facebook, y elige el agente que responde allí.",
+        "defaultNote": "Los números de WhatsApp y las cuentas de Instagram que conectes más adelante se responden de forma predeterminada.",
+        "agentDefaultNote": "Los números de WhatsApp y las cuentas de Instagram que conectes más adelante los responde este agente.",
         "instruction": "En Messenger, empieza tu primera respuesta de un chat con este texto: {text}",
         "noticeAdd": "Añadir y activar",
         "noticeSkip": "Activar sin él",

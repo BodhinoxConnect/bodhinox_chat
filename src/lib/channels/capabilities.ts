@@ -300,15 +300,18 @@ export function webchatConfigProblem(nodeType: FlowNodeType, config: Record<stri
   }
 }
 
-export type MessengerConfigProblem = 'media_type' | 'list';
+export type MessengerConfigProblem = 'media_type' | 'media_source' | 'list';
 
 /** v2.3-g: the setting of a supported step that Messenger cannot carry; null when none. */
 export function messengerConfigProblem(nodeType: FlowNodeType, config: Record<string, unknown>): MessengerConfigProblem | null {
   if (nodeType === 'send_media') {
     const kind = typeof config.media_type === 'string' && Object.hasOwn(MESSENGER_MEDIA_FILE, config.media_type) ? config.media_type as keyof typeof MESSENGER_MEDIA_FILE : null;
+    if (kind === null) return 'media_type';
+    // No file yet: publishing asks for one in its own words (validate.ts).
+    if (typeof config.media_url !== 'string' || !config.media_url.trim()) return null;
     // Only a file of our own storage: the type and size of any other are not known, so the send refuses it.
-    const own = typeof config.media_url === 'string' && config.media_url.startsWith('/api/media/object?');
-    return kind !== null && own && mediaNames(config).some((name) => MESSENGER_MEDIA_FILE[kind].test(name)) ? null : 'media_type';
+    if (!config.media_url.startsWith('/api/media/object?')) return 'media_source';
+    return mediaNames(config).some((name) => MESSENGER_MEDIA_FILE[kind].test(name)) ? null : 'media_type';
   }
   return nodeType === 'send_list' && !messengerQuickRepliesFit(listQuickReplies(config)) ? 'list' : null;
 }

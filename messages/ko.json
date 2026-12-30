@@ -4364,7 +4364,10 @@
         "reason": "사유: {reason}",
         "next": "다음: {step}",
         "backupSms": "WhatsApp에서 이 메시지를 거부했습니다. 대신 백업 SMS를 시작했습니다.",
-        "backup": "WhatsApp이 이 메시지를 거부했습니다. 대신 백업 메시지 발송을 시작했습니다."
+        "backup": "WhatsApp이 이 메시지를 거부했습니다. 대신 백업 메시지 발송을 시작했습니다.",
+        "followRemembered": "최근 30일 안에 팔로우가 확인되어 다시 묻지 않음",
+        "followSentAnyway": "시도 횟수를 모두 사용해 팔로우 없이 진행함",
+        "followTryNotCounted": "시도를 세지 못해 다시 묻습니다"
       },
       "emptyHint": "누군가 이 플로우를 시작할 때마다 실행 기록이 여기에 표시됩니다."
     },
@@ -4510,6 +4513,10 @@
         "validationBoolean": "예 / 아니요",
         "validationNumberHelp": "숫자를 저장합니다. 최솟값이나 최댓값을 비우면 제한이 없습니다.",
         "validationDateHelp": "2026-11-02 또는 02/11/2026(일 먼저)을 받아 YYYY-MM-DD로 저장합니다.",
+        "validationTime": "시각",
+        "validationTimeHelp": "17:30, 5:30 pm 또는 5pm을 입력받아 17:30으로 저장합니다. 질문에서 am 또는 pm을 적어 달라고 하세요. am이나 pm 없이 5:30만 입력하면 오전으로 처리합니다.",
+        "validationUrl": "웹 링크",
+        "validationUrlHelp": "https://example.com 같은 링크를 입력받습니다. 링크는 저장만 하고 열지 않습니다.",
         "validationBooleanHelp": "예/아니요(y/n, true/false 포함)를 받아 true 또는 false로 저장합니다.",
         "minLabel": "최솟값",
         "maxLabel": "최댓값",
@@ -4962,6 +4969,7 @@
           "conversion_event": "전환이 Meta에 보고됩니다(시뮬레이션이며 실제로 보내지 않음)",
           "book_appointment": "빈 시간을 보여 주고 고객이 고른 시간을 예약합니다 (시뮬레이션이며 실제로 예약되지 않음)",
           "condition_true": "이 연락처에 대해 조건이 참입니다",
+          "follow_gate_sent_anyway": "시도 횟수를 모두 사용했습니다. 플로우는 팔로우 없이 진행합니다",
           "condition_false": "이 연락처에 대해 조건이 거짓입니다",
           "api_port": "선택한 API 결과: {port}",
           "send_failed": "전송 실패(시뮬레이션)",
@@ -5476,7 +5484,17 @@
       "defaultReply": {
         "help": "메시지가 다른 플로우를 시작하지 않고 답장을 기다리는 플로우도 없을 때 실행됩니다.",
         "oneOnly": "채널마다 기본 답장은 하나만 활성화할 수 있습니다.",
-        "accountHelp": "특정 계정용 답장은 그 계정에서 모든 계정용 답장 대신 사용됩니다."
+        "accountHelp": "특정 계정용 답장은 그 계정에서 모든 계정용 답장 대신 사용됩니다.",
+        "everyDays": "사람마다 며칠에 한 번",
+        "days": "일수",
+        "daysHelp": "1~{max}. 한 사람은 그 기간에 이 답장을 최대 한 번 받습니다.",
+        "skipStory": "스토리 답장에는 답하지 않기",
+        "skipStoryHelp": "내 스토리에 대한 답장과 반응에는 기본 답장을 보내지 않습니다.",
+        "badEveryDays": "1~{max} 사이의 일수를 정수로 입력하세요.",
+        "everyDaysOff": "며칠에 한 번 답장하는 기능은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지 한 사람은 이 답장을 24시간에 최대 한 번 받습니다.",
+        "badSkipStory": "스토리 답장에 답할지 선택하세요.",
+        "skipStoryOff": "스토리 답장을 제외하는 기능은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지 이 답장은 스토리 답장에도 답합니다.",
+        "skipStoryOnlyInstagram": "스토리 답장은 Instagram에만 있습니다. 이 옵션을 끄세요."
       },
       "igComment": {
         "help": "누군가 게시물에 댓글을 남기면 시작됩니다.",
@@ -5824,7 +5842,16 @@
       },
       "igProfile": {
         "onlyInstagram": "Instagram 프로필 확인은 Instagram 플로우에서만 작동합니다.",
-        "badFact": "확인할 Instagram 프로필 항목을 선택하세요."
+        "badFact": "확인할 Instagram 프로필 항목을 선택하세요.",
+        "remember": "팔로워에게는 30일 동안 다시 묻지 않기",
+        "rememberHelp": "팔로우를 취소한 사람도 최대 30일 동안 통과할 수 있습니다.",
+        "sendAnyway": "몇 번 시도한 후에는 그래도 보내기",
+        "tries": "시도 횟수",
+        "triesHelp": "1~{max}. 그 횟수만큼 시도한 후에는 팔로우하지 않아도 다음으로 넘어갑니다. 처음 요청한 것은 세지 않습니다.",
+        "followOptionsOnly": "이 옵션은 단계에서 한 가지, 즉 상대가 나를 팔로우하는지만 확인할 때 작동합니다.",
+        "followOptionsOff": "이 옵션은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지는 매번 팔로우를 요청합니다.",
+        "badFollowRemember": "팔로워를 30일 동안 기억할지 선택하세요.",
+        "badFollowTries": "1~{max} 사이의 시도 횟수를 정수로 입력하세요."
       },
       "actions": {
         "title": "다음 작업 실행",
@@ -6409,6 +6436,7 @@
     "messenger": {
       "issueTextTooLong": "Messenger 메시지는 {max}자까지입니다. 이 메시지를 줄이세요.",
       "issueMediaType": "Messenger는 사진(PNG, JPEG, GIF), MP4 동영상, PDF, Office 파일, 텍스트 파일을 보낼 수 있습니다. 다른 파일을 선택하세요.",
+      "issueMediaSource": "Messenger는 여기에 업로드한 파일만 보낼 수 있습니다. 이 파일을 삭제하고 다시 업로드하세요.",
       "issueList": "Messenger는 목록을 빠른 답장으로 표시합니다. 옵션은 최대 {max}개, 각 제목은 최대 {chars}자입니다.",
       "issueButtonText": "Messenger에서는 버튼 위의 텍스트가 머리글과 바닥글을 포함해 최대 {max}자까지입니다. 줄이세요.",
       "issueBuyButton": "구매 버튼은 Messenger에서 작동하지 않습니다. 이 버튼을 삭제하세요.",
@@ -8121,6 +8149,7 @@
       "addRange": "시간대 추가",
       "awayTitle": "부재 메시지",
       "awayDescription": "운영 시간 외에 메시지를 보낸 고객에게 휴무 구간마다 한 번 보냅니다. 봇이나 플로우가 이미 답한 경우에는 보내지 않습니다.",
+      "awayMessenger": "Messenger 채팅에도 적용됩니다.",
       "awayText": "부재 메시지 내용",
       "awayPlaceholder": "메시지 감사합니다! 지금은 운영 시간이 아니며, 운영을 시작하면 답장드리겠습니다.",
       "slaLabel": "첫 답장이 없으면 알림(분 후)",
@@ -30325,6 +30354,9 @@
         "description": "아래 페이지 중 에이전트가 있는 페이지에서 AI가 답변합니다.",
         "none": "연결된 Facebook 페이지가 없습니다.",
         "note": "나중에 연결하는 페이지는 여기에서 켤 때까지 꺼져 있습니다. Messenger에서 AI는 일반 텍스트만 읽고 보냅니다.",
+        "intro": "WhatsApp 번호, Instagram 계정, Facebook 페이지마다 AI를 켜거나 끄고, 그곳에서 답변할 에이전트를 고르세요.",
+        "defaultNote": "나중에 연결하는 WhatsApp 번호와 Instagram 계정은 기본적으로 답변됩니다.",
+        "agentDefaultNote": "나중에 연결하는 WhatsApp 번호와 Instagram 계정은 이 에이전트가 답변합니다.",
         "instruction": "Messenger에서는 채팅의 첫 답변을 다음 문구로 시작하세요: {text}",
         "noticeAdd": "추가하고 켜기",
         "noticeSkip": "추가하지 않고 켜기",
