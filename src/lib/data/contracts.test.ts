@@ -504,6 +504,10 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps the CRM values the AI proposes off the generic API: a member sees them only with the chat (v3.4-e)', () => {
+    expect(() => getResource('ai_crm_proposals', true)).toThrow();
+    expect(() => getResource('ai_crm_proposals')).toThrow();
+  });
   it('keeps the suggestions AI heard in a call off the generic API: a member sees them only with the call (v3.4-b)', () => {
     expect(() => getResource('ai_contact_suggestions', true)).toThrow();
     expect(() => getResource('ai_contact_suggestions')).toThrow();

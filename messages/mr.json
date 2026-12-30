@@ -27901,7 +27901,8 @@
         "rewrite": "माझा मेसेज सुधारा",
         "transcribe": "व्हॉइस नोट टेक्स्ट म्हणून",
         "other": "चाचण्या आणि इतर",
-        "call_details": "कॉलमधील संपर्क माहिती"
+        "call_details": "कॉलमधील संपर्क माहिती",
+        "crm_proposals": "चॅटमधील CRM मूल्ये"
       }
     },
     "quality": {
@@ -31689,7 +31690,8 @@
       "ai_summary": "चॅट सारांश",
       "call_log": "कॉल",
       "chat_link": "चॅट लिंक",
-      "contact_update": "संपर्कातील बदल"
+      "contact_update": "संपर्कातील बदल",
+      "ai_update": "AI ने केलेला बदल"
     },
     "statuses": {
       "working": "पाठवत आहे",

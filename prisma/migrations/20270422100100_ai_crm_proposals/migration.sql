@@ -114,7 +114,7 @@ CREATE TRIGGER ai_crm_proposals_message_gone BEFORE UPDATE OF message_id ON ai_c
   FOR EACH ROW WHEN (OLD.message_id IS NOT NULL AND NEW.message_id IS NULL)
   EXECUTE FUNCTION ai_crm_proposals_message_gone();
 
--- The definition of 20261115090000_ai_reply_events with one more part. CREATE OR REPLACE keeps the owner and the grants (execute: worker only).
+-- The definition of 20261115090000_ai_reply_events with one more part. CREATE OR REPLACE keeps the owner; the grants are repeated.
 CREATE OR REPLACE FUNCTION crm_accounts_with_ai_retention_due() RETURNS TABLE(account_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT DISTINCT due.account_id FROM (
@@ -138,5 +138,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   ) due
   LIMIT 1000
 $$;
+REVOKE ALL ON FUNCTION crm_accounts_with_ai_retention_due() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION crm_accounts_with_ai_retention_due() TO bodhinox_worker;
 
 COMMIT;

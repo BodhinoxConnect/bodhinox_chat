@@ -627,7 +627,22 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       granted: ["bodhinox_app DELETE", "bodhinox_app INSERT", "bodhinox_app SELECT", "bodhinox_worker SELECT"] }]);
   });
 
-  it("[TEN-01] covers the CRM tables (v2.1-d): forced RLS, credentials for the worker only, and the app role changes ten settings (v3.4-d: ai_read_fields; v2.1-h: display_fields; v2.1-i: log_chats, log_ai_summaries; v2.1-k: chat_link_field; v2.1-j: log_calls, call_recording_links; left-b: push_contact_changes) and a log row's state", async () => {
+  it("[TEN-01] covers the CRM values the AI proposes (v3.4-e): forced RLS, agents read and decide as themselves, only the worker inserts", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'ai_retention_owner') AS scoped,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_write_allowed(%agent%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname LIKE 'agent%') AS agents_only,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p WHERE has_table_privilege(r, c.oid, p) ORDER BY 1) AS granted,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        (SELECT bool_and(convalidated) FROM pg_constraint WHERE conrelid = c.oid) AS valid
+      FROM pg_class c WHERE c.oid = 'ai_crm_proposals'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["agent_decide", "agent_read", "ai_retention_owner", "worker_all"], scoped: true, agents_only: true,
+      granted: ["bodhinox_app SELECT", "bodhinox_worker DELETE", "bodhinox_worker INSERT", "bodhinox_worker SELECT", "bodhinox_worker UPDATE"],
+      app_updates: ["code", "decided_at", "decided_by", "status", "updated_at"], valid: true }]);
+  });
+
+  it("[TEN-01] covers the CRM tables (v2.1-d): forced RLS, credentials for the worker only, and the app role changes eleven settings (v3.4-e: ai_write_fields; v3.4-d: ai_read_fields; v2.1-h: display_fields; v2.1-i: log_chats, log_ai_summaries; v2.1-k: chat_link_field; v2.1-j: log_calls, call_recording_links; left-b: push_contact_changes) and a log row's state", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
@@ -639,7 +654,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['crm_connections','crm_record_links','crm_sync_log']::regclass[]) ORDER BY 1`);
     const all = { forced: true, scoped: true, app_writes: false, others_read: false };
     expect(rows).toEqual([
-      { name: "crm_connections", ...all, policies: ["admin_update", "crm_migration_owner", "tenant_read", "worker_all"], app_updates: ["ai_read_fields", "call_recording_links", "chat_link_field", "display_fields", "field_map", "log_ai_summaries", "log_calls", "log_chats", "push_contact_changes", "push_new_contacts"] },
+      { name: "crm_connections", ...all, policies: ["admin_update", "crm_migration_owner", "tenant_read", "worker_all"], app_updates: ["ai_read_fields", "ai_write_fields", "call_recording_links", "chat_link_field", "display_fields", "field_map", "log_ai_summaries", "log_calls", "log_chats", "push_contact_changes", "push_new_contacts"] },
       { name: "crm_record_links", ...all, policies: ["tenant_read", "worker_all"], app_updates: null },
       { name: "crm_sync_log", ...all, policies: ["admin_read", "admin_update", "member_push_status", "worker_all"], app_updates: ["code", "settled_at", "status"] },
     ]);

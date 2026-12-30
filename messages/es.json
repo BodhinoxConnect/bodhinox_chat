@@ -30190,7 +30190,8 @@
         "rewrite": "Pulir mi mensaje",
         "transcribe": "Notas de voz como texto",
         "other": "Pruebas y otros",
-        "call_details": "Datos de contacto de las llamadas"
+        "call_details": "Datos de contacto de las llamadas",
+        "crm_proposals": "Valores de CRM de los chats"
       }
     },
     "quality": {
@@ -34071,7 +34072,8 @@
       "ai_summary": "Resumen del chat",
       "call_log": "Llamada",
       "chat_link": "Enlace al chat",
-      "contact_update": "Cambio de contacto"
+      "contact_update": "Cambio de contacto",
+      "ai_update": "Cambio de la IA"
     },
     "statuses": {
       "working": "Enviando",

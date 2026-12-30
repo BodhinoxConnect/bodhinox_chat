@@ -27901,7 +27901,8 @@
         "rewrite": "ਮੇਰਾ ਮੈਸੇਜ ਸੁਧਾਰੋ",
         "transcribe": "ਵੌਇਸ ਨੋਟ ਟੈਕਸਟ ਵਜੋਂ",
         "other": "ਟੈਸਟ ਅਤੇ ਹੋਰ",
-        "call_details": "ਕਾਲਾਂ ਤੋਂ ਸੰਪਰਕ ਵੇਰਵੇ"
+        "call_details": "ਕਾਲਾਂ ਤੋਂ ਸੰਪਰਕ ਵੇਰਵੇ",
+        "crm_proposals": "ਚੈਟਾਂ ਤੋਂ CRM ਮੁੱਲ"
       }
     },
     "quality": {
@@ -31689,7 +31690,8 @@
       "ai_summary": "ਚੈਟ ਸਾਰ",
       "call_log": "ਕਾਲ",
       "chat_link": "ਚੈਟ ਲਿੰਕ",
-      "contact_update": "ਸੰਪਰਕ ਬਦਲਾਅ"
+      "contact_update": "ਸੰਪਰਕ ਬਦਲਾਅ",
+      "ai_update": "AI ਵੱਲੋਂ ਤਬਦੀਲੀ"
     },
     "statuses": {
       "working": "ਭੇਜਿਆ ਜਾ ਰਿਹਾ",

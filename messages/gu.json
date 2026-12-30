@@ -27901,7 +27901,8 @@
         "rewrite": "મારો મેસેજ સુધારો",
         "transcribe": "વૉઇસ નોટ લખાણ તરીકે",
         "other": "ટેસ્ટ અને અન્ય",
-        "call_details": "કોલમાંથી સંપર્ક વિગતો"
+        "call_details": "કોલમાંથી સંપર્ક વિગતો",
+        "crm_proposals": "ચેટમાંથી CRM મૂલ્યો"
       }
     },
     "quality": {
@@ -31689,7 +31690,8 @@
       "ai_summary": "ચેટ સારાંશ",
       "call_log": "કોલ",
       "chat_link": "ચેટ લિંક",
-      "contact_update": "કોન્ટેક્ટ ફેરફાર"
+      "contact_update": "કોન્ટેક્ટ ફેરફાર",
+      "ai_update": "AI દ્વારા ફેરફાર"
     },
     "statuses": {
       "working": "મોકલાય છે",

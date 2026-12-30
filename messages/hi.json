@@ -28309,7 +28309,8 @@
         "rewrite": "मैसेज सुधारना",
         "transcribe": "वॉइस नोट टेक्स्ट में",
         "other": "टेस्ट और अन्य",
-        "call_details": "कॉल से संपर्क जानकारी"
+        "call_details": "कॉल से संपर्क जानकारी",
+        "crm_proposals": "चैट से CRM के मान"
       }
     },
     "quality": {
@@ -32185,7 +32186,8 @@
       "ai_summary": "चैट सारांश",
       "call_log": "कॉल",
       "chat_link": "चैट लिंक",
-      "contact_update": "संपर्क में बदलाव"
+      "contact_update": "संपर्क में बदलाव",
+      "ai_update": "AI का बदलाव"
     },
     "statuses": {
       "working": "भेजा जा रहा है",

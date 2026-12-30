@@ -30190,7 +30190,8 @@
         "rewrite": "메시지 다듬기",
         "transcribe": "음성 메시지를 텍스트로",
         "other": "테스트 및 기타",
-        "call_details": "통화의 연락처 정보"
+        "call_details": "통화의 연락처 정보",
+        "crm_proposals": "채팅에서 찾은 CRM 값"
       }
     },
     "quality": {
@@ -34071,7 +34072,8 @@
       "ai_summary": "채팅 요약",
       "call_log": "통화",
       "chat_link": "채팅 링크",
-      "contact_update": "연락처 변경"
+      "contact_update": "연락처 변경",
+      "ai_update": "AI 변경"
     },
     "statuses": {
       "working": "보내는 중",

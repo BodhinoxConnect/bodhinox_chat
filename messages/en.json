@@ -30190,7 +30190,8 @@
         "rewrite": "Polish my message",
         "transcribe": "Voice notes as text",
         "other": "Tests and other",
-        "call_details": "Contact details from calls"
+        "call_details": "Contact details from calls",
+        "crm_proposals": "CRM values from chats"
       }
     },
     "quality": {
@@ -34071,7 +34072,8 @@
       "ai_summary": "Chat summary",
       "call_log": "Call",
       "chat_link": "Chat link",
-      "contact_update": "Contact change"
+      "contact_update": "Contact change",
+      "ai_update": "AI update"
     },
     "statuses": {
       "working": "Sending",

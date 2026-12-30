@@ -27901,7 +27901,8 @@
         "rewrite": "আমার মেসেজ পরিমার্জন করুন",
         "transcribe": "ভয়েস নোট টেক্সট হিসেবে",
         "other": "টেস্ট ও অন্যান্য",
-        "call_details": "কল থেকে কন্টাক্টের তথ্য"
+        "call_details": "কল থেকে কন্টাক্টের তথ্য",
+        "crm_proposals": "চ্যাট থেকে CRM-এর মান"
       }
     },
     "quality": {
@@ -31689,7 +31690,8 @@
       "ai_summary": "চ্যাটের সারাংশ",
       "call_log": "কল",
       "chat_link": "চ্যাট লিংক",
-      "contact_update": "কনট্যাক্ট বদল"
+      "contact_update": "কনট্যাক্ট বদল",
+      "ai_update": "AI-এর পরিবর্তন"
     },
     "statuses": {
       "working": "পাঠানো হচ্ছে",
