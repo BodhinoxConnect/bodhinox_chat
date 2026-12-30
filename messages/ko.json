@@ -20553,6 +20553,21 @@
       "provider_error": "음성 메시지를 변환하지 못했습니다."
     }
   },
+  "InboxTranslations": {
+    "label": "AI 번역",
+    "hide": "번역 숨기기",
+    "show": "번역 보기",
+    "translating": "번역 중…",
+    "chat": "이 채팅 번역",
+    "follow": "워크스페이스 설정 따르기",
+    "followOn": "워크스페이스 설정 따르기(켜짐)",
+    "followOff": "워크스페이스 설정 따르기(꺼짐)",
+    "on": "켜기",
+    "off": "끄기",
+    "saved": "다음 메시지부터 적용됩니다.",
+    "needsTranslation": "저장했지만 워크스페이스의 번역 기능이 꺼져 있습니다.",
+    "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+  },
   "Billing": {
     "title": "결제",
     "notConfigured": "온라인 결제는 아직 사용할 수 없습니다. 플랜을 변경하려면 Bodhinox 지원팀에 문의하세요.",
@@ -30453,6 +30468,23 @@
       "loadFailed": "커스텀 필드를 불러오지 못했습니다.",
       "save": "저장",
       "saved": "찾을 정보가 저장됨"
+    },
+    "autoTranslate": {
+      "name": "들어오는 모든 메시지 번역",
+      "desc": "새 고객 메시지마다 원문 아래에 팀 언어 번역이 표시됩니다. 고객에게는 아무것도 전송되지 않습니다.",
+      "needsTranslation": "먼저 번역 기능을 켜세요.",
+      "estimate": "최근 30일 메시지 약 {messages}개, 한 달에 크레딧 약 {credits}개입니다.",
+      "ownKey": "자체 AI 키로 결제되므로 크레딧을 사용하지 않습니다.",
+      "limit": "하루 최대 메시지 수",
+      "save": "저장",
+      "limitSaved": "하루 최대 수를 저장했습니다",
+      "limitError": "1에서 10,000 사이의 정수를 입력하세요.",
+      "usedToday": "오늘 번역함: {count}",
+      "paused": {
+        "credits": "일시 중지됨: 이번 달 AI 크레딧의 80%를 사용했습니다. 나머지는 AI 답장을 위해 남겨 둡니다.",
+        "tokens": "일시 중지됨: 이번 달 AI 토큰의 80%를 사용했습니다. 나머지는 AI 답장을 위해 남겨 둡니다.",
+        "daily": "내일까지 일시 중지됨: 오늘의 최대 수에 도달했습니다."
+      }
     }
   },
   "SettingsRedesign": {

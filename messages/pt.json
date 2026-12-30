@@ -20553,6 +20553,21 @@
       "provider_error": "Não foi possível transcrever a nota de voz."
     }
   },
+  "InboxTranslations": {
+    "label": "Traduzido por IA",
+    "hide": "Ocultar tradução",
+    "show": "Mostrar tradução",
+    "translating": "Traduzindo…",
+    "chat": "Traduzir esta conversa",
+    "follow": "Seguir o espaço de trabalho",
+    "followOn": "Seguir o espaço de trabalho (ativado)",
+    "followOff": "Seguir o espaço de trabalho (desativado)",
+    "on": "Ativado",
+    "off": "Desativado",
+    "saved": "Vale a partir da próxima mensagem.",
+    "needsTranslation": "Salvo, mas a Tradução está desativada no espaço de trabalho.",
+    "saveFailed": "Não foi possível salvar. Tente novamente."
+  },
   "Billing": {
     "title": "Faturamento",
     "notConfigured": "O faturamento online ainda não está disponível. Para alterar seu plano, fale com o suporte da Bodhinox.",
@@ -30453,6 +30468,23 @@
       "loadFailed": "Não foi possível carregar seus campos personalizados.",
       "save": "Salvar",
       "saved": "Dados a procurar salvos"
+    },
+    "autoTranslate": {
+      "name": "Traduzir todas as mensagens recebidas",
+      "desc": "Cada nova mensagem de cliente aparece no idioma da equipe abaixo do original. Nada é enviado ao cliente.",
+      "needsTranslation": "Ative a Tradução primeiro.",
+      "estimate": "Cerca de {messages} mensagens nos últimos 30 dias, cerca de {credits} créditos por mês.",
+      "ownKey": "Sua própria chave de IA paga, então isto não usa créditos.",
+      "limit": "Máximo de mensagens por dia",
+      "save": "Salvar",
+      "limitSaved": "Número diário salvo",
+      "limitError": "Digite um número inteiro de 1 a 10.000.",
+      "usedToday": "Traduzidas hoje: {count}",
+      "paused": {
+        "credits": "Em pausa: 80% dos créditos de IA deste mês foram usados. O resto fica para as respostas da IA.",
+        "tokens": "Em pausa: 80% dos tokens de IA deste mês foram usados. O resto fica para as respostas da IA.",
+        "daily": "Em pausa até amanhã: o número de hoje foi atingido."
+      }
     }
   },
   "SettingsRedesign": {

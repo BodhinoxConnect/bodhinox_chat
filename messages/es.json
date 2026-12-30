@@ -20553,6 +20553,21 @@
       "provider_error": "No se pudo transcribir la nota de voz."
     }
   },
+  "InboxTranslations": {
+    "label": "Traducido por IA",
+    "hide": "Ocultar traducción",
+    "show": "Mostrar traducción",
+    "translating": "Traduciendo…",
+    "chat": "Traducir este chat",
+    "follow": "Como el espacio de trabajo",
+    "followOn": "Como el espacio de trabajo (activado)",
+    "followOff": "Como el espacio de trabajo (desactivado)",
+    "on": "Activado",
+    "off": "Desactivado",
+    "saved": "Se aplica a partir del próximo mensaje.",
+    "needsTranslation": "Guardado, pero la Traducción está desactivada en el espacio de trabajo.",
+    "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+  },
   "Billing": {
     "title": "Facturación",
     "notConfigured": "La facturación en línea aún no está disponible. Para cambiar de plan, contacta con el soporte de Bodhinox.",
@@ -30453,6 +30468,23 @@
       "loadFailed": "No se pudieron cargar tus campos personalizados.",
       "save": "Guardar",
       "saved": "Datos que se buscan guardados"
+    },
+    "autoTranslate": {
+      "name": "Traducir todos los mensajes entrantes",
+      "desc": "Cada mensaje nuevo de un cliente se muestra en el idioma del equipo debajo del original. No se envía nada al cliente.",
+      "needsTranslation": "Activa primero la Traducción.",
+      "estimate": "Unos {messages} mensajes en los últimos 30 días, unos {credits} créditos al mes.",
+      "ownKey": "Paga tu propia clave de IA, así que no usa créditos.",
+      "limit": "Máximo de mensajes al día",
+      "save": "Guardar",
+      "limitSaved": "Número diario guardado",
+      "limitError": "Escribe un número entero de 1 a 10.000.",
+      "usedToday": "Traducidos hoy: {count}",
+      "paused": {
+        "credits": "En pausa: se ha usado el 80% de los créditos de IA de este mes. El resto se reserva para las respuestas de la IA.",
+        "tokens": "En pausa: se ha usado el 80% de los tokens de IA de este mes. El resto se reserva para las respuestas de la IA.",
+        "daily": "En pausa hasta mañana: se ha alcanzado el número de hoy."
+      }
     }
   },
   "SettingsRedesign": {
