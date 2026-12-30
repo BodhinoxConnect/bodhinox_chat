@@ -34,7 +34,8 @@ export function formFieldFor(wizard: WizardId, apiField: string): string | null 
 /** What a refused field breaks (as POST /api/instagram/wizards reports it). */
 export type FieldProblem = 'invalid' | 'keywords' | 'posts' | 'text' | 'button' | 'title' | 'url' | 'publicReply';
 
-export type PostScope = 'specific' | 'any' | 'next';
+/** `caption_code`: the post made here that the automation is set up for (v3.3-e); only offered from that post. */
+export type PostScope = 'specific' | 'any' | 'next' | 'caption_code';
 export type LinkRow = { label: string; url: string };
 
 /** Comment setups: everything beyond the plain text boxes. */

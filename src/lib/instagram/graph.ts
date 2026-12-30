@@ -89,7 +89,7 @@ function withQuery(base: string, params: Params = {}): string {
 
 /**
  * Staging only (APP_ENV): a message to a person must go to an allow-listed Instagram id, and a comment
- * reply (private reply by comment_id, or POST /{comment-id}/replies) needs `ig:comments`. Other POSTs
+ * reply (private reply by comment_id, or POST /{comment-id}/replies) or a comment (POST /{media-id}/comments) needs `ig:comments`. Other POSTs
  * (subscriptions, tokens, profile settings) pass. Throws before the request is made.
  */
 function stagingCheck(url: string, json: unknown): void {
@@ -102,7 +102,7 @@ function stagingCheck(url: string, json: unknown): void {
   }
   let path = url;
   try { path = new URL(url).pathname; } catch { /* not absolute */ }
-  if (/\/replies\/?$/.test(path)) assertStagingRecipient('instagram_comment', 'comments');
+  if (/\/(replies|comments)\/?$/.test(path)) assertStagingRecipient('instagram_comment', 'comments');
 }
 
 async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, token: string | null,
@@ -655,6 +655,19 @@ export async function replyToComment(commentId: string, token: string, text: str
   // Accepted without an id: ambiguous, so a 5xx (dispatchOnce records 'unknown').
   if (!replyId) throw new MetaApiError('Meta API error: comment reply', { httpStatus: 502 });
   return { replyId };
+}
+
+/**
+ * v3.3-e: a comment by the account itself under its own post (POST /{media-id}/comments). The worker posts it once per post, through
+ * dispatchOnce with the key `ig-first-comment:{post id}`.
+ */
+export async function commentOnMedia(mediaId: string, token: string, text: string): Promise<{ commentId: string }> {
+  if (!validCommentReply(text)) throw new InstagramGraphInputError('Comment must be 1-2200 characters');
+  const result = await call<{ id?: unknown }>('POST', graph(`${assertId(mediaId)}/comments`), token, { json: { message: text.trim() } });
+  const commentId = igId(result.id);
+  // Accepted without an id: ambiguous, so a 5xx (dispatchOnce records 'unknown').
+  if (!commentId) throw new MetaApiError('Meta API error: comment', { httpStatus: 502 });
+  return { commentId };
 }
 
 /**

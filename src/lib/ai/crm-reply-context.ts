@@ -2,7 +2,7 @@
 // stage of the contact's open deal. No CRM is called during a reply: an old copy queues one record_refresh job for the next message.
 //
 // The contact is the chat's own, never anything the customer wrote. The facts go to the customer only in a WhatsApp chat, and only when the
-// CRM finds that record, and no other, under the number the chat comes from (CachedFields.phone): an Instagram or username contact has only a
+// CRM finds that record, and no other, under the number the chat comes from (CachedFields.phone): an Instagram, Messenger or username contact has only a
 // number somebody typed, and a record can be linked by an email address nobody proved. The stage is not told, so it needs no such proof.
 // Everything read here is text somebody typed elsewhere: it goes into
 // marked blocks as data, with email addresses and phone numbers masked. A failed read leaves the section out and never costs the reply.

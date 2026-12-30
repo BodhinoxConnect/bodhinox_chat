@@ -9,6 +9,8 @@
 //   3. settle    after an unclear answer, a refusal or a crash the container is read: PUBLISHED means published. A refusal is believed
 //                a minute later, when the container still does not say so. After 5 minutes the post 'needs_look'. The call is never made a second time for the same attempt, and only a person's
 //                "it is not there, try again" (resolvePost) starts a new one, unless the container says PUBLISHED.
+//   4. after      v3.3-e: the transaction that stores the post's id (at once, or whenever it is found) also links the automation attached
+//                to the post (bindCaptionCodeTx) and queues its first comment (first-comment.ts). Neither can undo or repeat the publish.
 //   More than 60 minutes late, or not allowed at its time (account, permission, workspace, daily limit): 'needs_look' and not published.
 // The post's own Instagram account and token are used throughout. Turned off later, or the workspace taken off IG_PUBLISHING_ACCOUNTS: nothing new is published, waiting posts stay, and
 // a publish already started is still settled. Captions, links and tokens are never logged.
@@ -20,6 +22,7 @@ import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/j
 import { enqueueJob, enqueueTenantJobs } from '@/lib/jobs/queue';
 import { hasMinRole } from '@/lib/auth/roles';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { bindCaptionCodeTx } from './caption-codes';
 import { igPublishingAccounts, igPublishingEnabled, instagramConfig } from './config';
 import { asWorker, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
@@ -27,7 +30,7 @@ import {
   createCarouselItem, createContainer, findPublishedPost, getContainerState, getPublishedPost, getPublishingLimit, InstagramGraphInputError,
   isMetaThrottle, isMetaTokenInvalid, onConnection, publishContainer, type ContainerState, type PublishContainer, type PublishFile,
 } from './graph';
-import { INSTAGRAM_POST_STEP_JOB, INSTAGRAM_POSTS_DUE_JOB } from './jobs';
+import { INSTAGRAM_POST_STEP_JOB, INSTAGRAM_POSTS_DUE_JOB, queueFirstCommentTx } from './jobs';
 import { postMediaUrl } from './post-media';
 import { filesProblem, PostError, readPost, type PostKind, type PostStatus, type PostView } from './posts';
 import { publishBlock, type PublishBlock } from './publish-access';
@@ -86,6 +89,8 @@ export async function runPostsDue(accountId: string, now: number = Date.now()): 
 
 interface Post {
   id: string; accountId: string; instagram_account_id: string; kind: PostKind; caption: string | null; share_to_feed: boolean; scheduled_at: Date;
+  /** An auto DM or a first comment waits for the id Instagram gives the post. */
+  needs_id: boolean;
   status: PostStatus; version: number; publish_attempt: number; container_id: string | null; container_created_at: Date | null;
   publish_started_at: Date | null; reason_code: string | null; created_by_user_id: string | null; now: Date;
   /** The account the post belongs to. */
@@ -97,7 +102,7 @@ async function loadPost(tx: TenantTransaction, accountId: string, id: string): P
   const [row] = await tx.$queryRaw<(Omit<Post, 'accountId' | 'files' | 'token'> & { access_token_enc: string | null })[]>`
     SELECT p.id::text AS id, p.instagram_account_id::text AS instagram_account_id, p.kind, p.caption, p.share_to_feed, p.scheduled_at, p.status, p.version,
       p.publish_attempt, p.container_id, p.container_created_at, p.publish_started_at, p.reason_code, p.created_by_user_id::text AS created_by_user_id,
-      now() AS now, a.ig_user_id AS "igUserId", a.username, a.connection_kind AS "connectionKind", a.access_token_enc
+      (p.automation_flow_id IS NOT NULL OR p.first_comment IS NOT NULL) AS needs_id, now() AS now, a.ig_user_id AS "igUserId", a.username, a.connection_kind AS "connectionKind", a.access_token_enc
     FROM instagram_scheduled_posts p JOIN instagram_accounts a ON a.account_id=p.account_id AND a.id=p.instagram_account_id
     WHERE p.account_id=${accountId}::uuid AND p.id=${id}::uuid`;
   if (!row) return null;
@@ -120,8 +125,8 @@ const CONTAINER_GONE = 24;
 /** Meta's own trouble, which also comes as a 400 (its error table): 1, 2, -1 and -2 "try again", a container not there or not ready yet. */
 const TRY_LATER = new Set([1, 2, -1, -2, CONTAINER_GONE, 9007]);
 
-/** What an error of Meta says about the post; the code goes into reason_code. */
-function verdict(error: unknown): { is: 'blocked' | 'refused' | 'unclear'; code: string } {
+/** What an error of Meta says about the post (or its first comment); the code goes into reason_code. */
+export function verdict(error: unknown): { is: 'blocked' | 'refused' | 'unclear'; code: string } {
   if (isMetaTokenInvalid(error)) return { is: 'blocked', code: 'token_invalid' };
   if (error instanceof InstagramGraphInputError) return { is: 'refused', code: 'meta_rejected' };
   if (!(error instanceof MetaApiError)) return { is: 'unclear', code: 'meta_unreachable' };
@@ -351,7 +356,8 @@ async function settle(post: Post, { mayStart = false, error }: { mayStart?: bool
     return taken ? end(post, 'needs_look', 'missed_time') : undefined;
   }
   const state = await containerState(post);
-  if (state === 'PUBLISHED') return void (await finish(post, null));
+  // Its id is asked for again while there is time: a new post can be missing from the list for a moment, or the list cannot be read.
+  if (state === 'PUBLISHED') return void (await finish(post, null, post.needs_id && waited < SETTLE_MS ? 'id' : undefined));
   if (intent.status === 'failed') {
     // Stopped here: Meta was never asked.
     if (refusedBeforeProvider(error)) {
@@ -375,26 +381,54 @@ async function containerState(post: Post): Promise<ContainerState | null> {
   return onConnection(post.connectionKind, async () => getContainerState(id, tokenOf(post))).then((r) => r.state, () => null);
 }
 
-/** Stores a published post with its link and time; its id may stay unknown. False when somebody settled it another way meanwhile. */
-async function finish(post: Post, mediaId: string | null): Promise<boolean> {
+/**
+ * Stores a published post with its link and time; its id may stay unknown. `need`: 'id' stores nothing without the id, 'answer' refuses
+ * when Instagram cannot be asked for it now (check_failed).
+ * False when nothing was stored, also because somebody settled it another way meanwhile.
+ */
+async function finish(post: Post, mediaId: string | null, need?: 'id' | 'answer'): Promise<boolean> {
   const since = post.publish_started_at ?? post.scheduled_at;
   const found = await (mediaId
     ? onConnection(post.connectionKind, async () => ({ mediaId, ...(await getPublishedPost(mediaId, tokenOf(post))) }))
-    : onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), { kind: post.kind, caption: post.caption, since }))).catch(() => null);
+    : onConnection(post.connectionKind, async () => findPublishedPost(post.igUserId, tokenOf(post), { kind: post.kind, caption: post.caption, since }))).catch((error) => {
+    if (need === 'answer' && verdict(error).is === 'unclear') throw new PostError('check_failed');
+    return null;
+  });
   const media = mediaId ?? found?.mediaId ?? null;
+  if (need === 'id' && !media) return false;
   const at = found?.publishedAt ? new Date(found.publishedAt) : mediaId ? new Date() : since;
   const stored = await asWorker(post.accountId, async (tx) => {
+    // The automation before the post, the order in which deleting an automation takes them.
+    await tx.$queryRaw`SELECT 1 FROM flows WHERE account_id=${post.accountId}::uuid AND id=(SELECT automation_flow_id FROM instagram_scheduled_posts
+      WHERE account_id=${post.accountId}::uuid AND id=${post.id}::uuid) FOR KEY SHARE`;
     // Another post of ours may already hold the id we found by its caption: then it stays unknown.
-    const changed = await tx.$executeRaw`UPDATE instagram_scheduled_posts p SET status='published', reason_code=NULL, published_at=COALESCE(p.published_at, ${at}),
+    const [published] = await tx.$queryRaw<PublishedRow[]>`UPDATE instagram_scheduled_posts p SET status='published', reason_code=NULL, published_at=COALESCE(p.published_at, ${at}),
         permalink=COALESCE(p.permalink, ${found?.permalink ?? null}),
         media_id=COALESCE(p.media_id, CASE WHEN NOT EXISTS (SELECT 1 FROM instagram_scheduled_posts o WHERE o.account_id=p.account_id AND o.media_id=${media} AND o.id<>p.id) THEN ${media} END)
       WHERE p.account_id=${post.accountId}::uuid AND p.id=${post.id}::uuid AND p.publish_attempt=${post.publish_attempt}
-        AND p.status IN ('publishing','needs_look','published')`;
-    if (changed) await closeIntent(tx, post, 'accepted');
-    return changed > 0;
+        AND p.status IN ('publishing','needs_look','published')
+      RETURNING media_id, permalink, published_at, automation_flow_id::text AS flow_id, automation_code AS code, automation_trigger_index AS trigger_index`;
+    if (!published) return false;
+    await closeIntent(tx, post, 'accepted');
+    await afterPublishTx(tx, post, published);
+    return true;
   });
   if (stored) console.info('[instagram] post published', { accountId: post.accountId, postId: post.id });
   return stored;
+}
+
+interface PublishedRow { media_id: string | null; permalink: string | null; published_at: Date; flow_id: string | null; code: string | null; trigger_index: number | null }
+
+/** The auto DM and the first comment of a published post, each once however often a post is settled. Without its id both have to wait. */
+async function afterPublishTx(tx: TenantTransaction, post: Post, { media_id: mediaId, flow_id: flowId, code, trigger_index: triggerIndex, ...row }: PublishedRow): Promise<void> {
+  if (mediaId && flowId && code && triggerIndex !== null)
+    await bindCaptionCodeTx(tx, post.accountId, { flowId, code, triggerIndex, instagramAccountId: post.instagram_account_id, mediaId, publishedAt: row.published_at, permalink: row.permalink });
+  const [comment] = await tx.$queryRaw<{ status: string }[]>`UPDATE instagram_scheduled_posts
+    SET first_comment_status=CASE WHEN media_id IS NULL THEN 'failed' ELSE 'waiting' END, first_comment_reason=CASE WHEN media_id IS NULL THEN 'post_unknown' END
+    WHERE account_id=${post.accountId}::uuid AND id=${post.id}::uuid AND first_comment IS NOT NULL
+      AND (first_comment_status='none' OR (first_comment_status='failed' AND first_comment_reason='post_unknown' AND media_id IS NOT NULL))
+    RETURNING first_comment_status AS status`;
+  if (comment?.status === 'waiting') await queueFirstCommentTx(tx, post.accountId, post.id);
 }
 
 /** Ends an open send record, so it no longer counts as unclear. Its key stays taken for good. */
@@ -420,7 +454,7 @@ export async function resolvePost(actor: InstagramActor, id: string, outcome: Po
   if (post.status !== 'needs_look') throw new PostError('not_open', await view());
 
   if (outcome === 'published') {
-    if (!(await finish(post, null))) throw new PostError('not_open', await view());
+    if (!(await finish(post, null, post.needs_id ? 'answer' : undefined))) throw new PostError('not_open', await view());
   } else if (outcome === 'try_again') {
     const block = await asWorker(accountId, (tx) => postBlock(tx, post));
     if (block) throw new PostError(block);

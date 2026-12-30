@@ -25,7 +25,7 @@
 //     intent is retired and staff send again from the chat. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
 //     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
-//     Instagram post (v3.3-d); "was sent" queues the job that settles it.
+//     Instagram post (v3.3-d) or its first comment (v3.3-e); "was sent" queues the job that settles it, and so does "not sent" for a first comment.
 // An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
 // test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
 // intent, and staff send again from the chat or the campaign screen.
@@ -46,7 +46,7 @@ import { queueConfirmedFollowupTx } from '@/lib/commerce/event-followups';
 import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
 import { queueConfirmedSolvedNoticeTx } from '@/lib/customer-tickets/outbox';
-import { queueReviewedPostTx } from '@/lib/instagram/jobs';
+import { queueFirstCommentTx, queueReviewedPostTx } from '@/lib/instagram/jobs';
 import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
 import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
@@ -143,7 +143,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'contact-event') return { ...base, kind: 'rule' };
   if (head === 'broadcast') return { ...base, kind: 'campaign' };
   if (head === 'scheduled-reply') return { ...base, kind: 'scheduled_reply' };
-  if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
+  // ig-first-comment:<post> (v3.3-e): the first comment under a post made here.
+  if (head === 'ig-comment-action' || head === 'ig-first-comment') return { ...base, kind: 'instagram_comment' };
   // ig-post:<post>:<attempt> (v3.3-d)
   if (head === 'ig-post') return { ...base, kind: 'instagram_post' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
@@ -165,7 +166,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head IN ('automation','contact-event') THEN 'rule'
     WHEN t.head = 'broadcast' THEN 'campaign'
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
-    WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
+    WHEN t.head IN ('ig-comment-action','ig-first-comment') THEN 'instagram_comment'
     WHEN t.head = 'ig-post' THEN 'instagram_post'
     WHEN t.head = 'crm' THEN 'crm'
     WHEN t.head = 'fallback' AND t.part3 = 'email' THEN 'email'
@@ -395,6 +396,8 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
     }
     const key = parseReviewKey(row.k);
     let requeued = false;
+    // v3.3-e: the admin role may not write the result on the post; either answer is stored by this job, which never sends.
+    if (row.k.startsWith('ig-first-comment:') && key.ref1) await queueFirstCommentTx(tx, accountId, key.ref1, row.id);
 
     if (action === 'was_sent') {
       // result '{}' when none was stored: a later dispatchOnce on this key returns it instead of sending.

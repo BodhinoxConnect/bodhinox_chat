@@ -9,6 +9,7 @@
 import {
   FLOW_TRIGGER_LIMITS,
   IG_TRIGGER_LIMITS,
+  newCaptionCode,
   startsFromComment,
   type FlowTriggerType,
   type IgCommentKeywordMode,
@@ -24,15 +25,7 @@ import { clipChars, firstPrivateReplies, withPrivateReplyEntry } from "../nodes/
 
 type Config = Record<string, unknown>;
 
-/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
-const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
-
-/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
-export function newCaptionCode(): string {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
-}
+export { newCaptionCode };
 
 /** The settings a trigger starts with when the author picks it. */
 export function defaultTriggerConfig(type: FlowTriggerType): Config {

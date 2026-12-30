@@ -330,6 +330,14 @@ export function igPublishingEnabled(accountId: string, env: Env = process.env): 
 }
 
 /**
+ * v3.3-e: whether the posts that waiting comment triggers were linked to (instagram_caption_code_bindings) are read: by the caption
+ * codes of v2.4-d, or because this workspace may post and attach an auto DM to a post. The caption poll keeps its own switch.
+ */
+export function igPostBindingsEnabled(accountId: string, env: Env = process.env): boolean {
+  return igCaptionCodeEnabled(env) || igPublishingEnabled(accountId, env);
+}
+
+/**
  * v3.3-a: comment keywords can match a whole word or the start of the comment, forgive one typing mistake and need a word
  * from a second list; admins get keyword suggestions. Off by default (web and worker): a trigger that uses any of these
  * starts nothing (never a wider match) and cannot be published, and the suggestions route answers 503, until

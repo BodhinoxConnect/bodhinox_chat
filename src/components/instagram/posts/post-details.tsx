@@ -18,6 +18,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { channelSettingsPath } from '@/lib/channels/routes';
+import { PostExtras } from './post-auto-dm';
 import { cancelPost, isChangeable, isMoving, isWaiting, maybePublished, postFileUrl, readPost, REFRESH_MS, resolvePost, shownStatus, type Answer, type Outcome, type PostView } from './post-api';
 import { FileThumb } from './post-files';
 import { PostReason, PostStateBadge } from './post-state';
@@ -64,10 +65,11 @@ export function PostDetails({ id, canEdit, publishingEnabled, onClose, onEdit, o
   }, [id, attempt]);
   // On its way, it is read again by itself; a failure then keeps what is on screen.
   useEffect(() => {
-    if (!publishingEnabled || !post || !isWaiting(post)) return;
+    const commenting = post?.firstComment?.status === 'waiting';
+    if (!post || !(commenting || (publishingEnabled && isWaiting(post)))) return;
     let live = true;
     const timer = setInterval(() => {
-      if (running.current || !isMoving(post, new Date())) return;
+      if (running.current || !(commenting || isMoving(post, new Date()))) return;
       void readPost(post.id).then((answer) => { if (live && !running.current && answer.ok) setPost(answer.data.post); });
     }, REFRESH_MS);
     return () => { live = false; clearInterval(timer); };
@@ -174,6 +176,7 @@ export function PostDetails({ id, canEdit, publishingEnabled, onClose, onEdit, o
                     </div>
                   ))}
                 </dl>
+                <PostExtras post={post} />
               </div>
             )}
         </div>

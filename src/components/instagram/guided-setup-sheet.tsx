@@ -86,10 +86,12 @@ export interface GuidedSetupRequest {
  * was saved and the list should reload. `onCreated` runs for a new setup's draft before the builder opens
  * (My Automations files it in the picked folder).
  */
-export function GuidedSetupSheet({ request, onClose, onCreated }: {
+export function GuidedSetupSheet({ request, onClose, onCreated, onCreatedForPost }: {
   request: GuidedSetupRequest | null;
   onClose: (changed: boolean) => void;
   onCreated?: (flowId: string) => Promise<void>;
+  /** Opened from a post made here (v3.3-e): the automation waits for that post, and this gets it instead of the builder opening. */
+  onCreatedForPost?: (flow: { id: string; name: string; code: string }) => void;
 }) {
   const requested = request?.wizard ?? null;
   const editId = request?.editId ?? null;
@@ -169,7 +171,8 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
     // A flow read back (?edit=) lays its answers over the defaults, so a step it has switched off still has copy when switched on.
     setValues({ ...defaults[id](), ...answers?.values });
     const fresh = freshChoices(id === 'story_leads' ? '' : d('publicReply'));
-    setChoices(answers ? { ...answers.choices, replies: answers.choices.replies.length ? answers.choices.replies : fresh.replies } : fresh);
+    setChoices(answers ? { ...answers.choices, replies: answers.choices.replies.length ? answers.choices.replies : fresh.replies }
+      : onCreatedForPost ? { ...fresh, postScope: 'caption_code' } : fresh);
     setReactions(answers?.reactions ?? false);
     setFieldError(null);
     setPostsAccount(null);
@@ -194,7 +197,7 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
         body: JSON.stringify(wizardBody(wizard, values, choices, reactions)),
       });
       const json = (await res.json().catch(() => ({}))) as {
-        flow?: { id: string }; error?: string; message?: string; field?: string; problem?: FieldProblem;
+        flow?: { id: string; name: string; caption_code?: string }; error?: string; message?: string; field?: string; problem?: FieldProblem;
       };
       if (res.status === 400 && json.field) {
         // Shown under its box; a field the form has no box for (the body, the post scope) becomes a toast.
@@ -208,6 +211,13 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
         // The original flow stays as it is; the answers become a new draft in the list.
         toast.success(t('savedAsNew'));
         close(true);
+        return;
+      }
+      if (onCreatedForPost) {
+        if (!json.flow.caption_code) throw new Error();
+        onCreatedForPost({ id: json.flow.id, name: json.flow.name, code: json.flow.caption_code });
+        toast.success(t('createdForPost'));
+        close();
         return;
       }
       await onCreated?.(json.flow.id);
@@ -427,14 +437,16 @@ function WizardFields({
 
   const scopeSummary = choices.postScope === 'specific'
     ? (choices.mediaIds.length ? t('postsChosen', { count: choices.mediaIds.length }) : t('scopeSpecific'))
-    : t(choices.postScope === 'any' ? 'scopeAny' : 'scopeNext');
+    : t(choices.postScope === 'any' ? 'scopeAny' : choices.postScope === 'caption_code' ? 'scopeThisPost' : 'scopeNext');
   const words = keywordList(values.keywords ?? '');
   const wordsSummary = choices.words === 'any' ? t('wordsAny') : words.join(', ') || t('wordsSpecific');
 
   return (
     <Steps>
       <Section icon={Clapperboard} title={t('whenComments')} summary={scopeSummary}>
-        <ChoiceList label={t('whenComments')} field="media_ids">
+        {choices.postScope === 'caption_code' ? (
+          <Card><p className="text-foreground text-sm font-medium">{t('scopeThisPost')}</p></Card>
+        ) : <ChoiceList label={t('whenComments')} field="media_ids">
           <ChoiceRow name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
             onChoose={() => onChoices({ postScope: 'specific' })}>
             <div className="space-y-2">
@@ -466,7 +478,7 @@ function WizardFields({
             onChoose={() => onChoices({ postScope: 'any' })} />
           <ChoiceRow name="post_scope" value="next" checked={choices.postScope === 'next'} label={t('scopeNext')} help={t('scopeNextHelp')}
             onChoose={() => onChoices({ postScope: 'next' })} />
-        </ChoiceList>
+        </ChoiceList>}
       </Section>
 
       <Section icon={MessageCircle} title={t('commentHas')} summary={wordsSummary}>
@@ -742,7 +754,8 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
         </div>
       </div>
     );
-    const placeholder = choices.postScope === 'next' ? t('worksOnNext') : choices.postScope === 'any' ? t('worksOnAny') : t('pickAPost');
+    const placeholder = choices.postScope === 'next' ? t('worksOnNext') : choices.postScope === 'any' ? t('worksOnAny')
+      : choices.postScope === 'caption_code' ? t('worksOnThisPost') : t('pickAPost');
     body = (
       <div>
         <div className="flex items-center gap-2 px-3 py-2"><Avatar /><span className="text-[11px] font-semibold">{handle}</span></div>

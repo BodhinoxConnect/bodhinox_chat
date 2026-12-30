@@ -16,13 +16,37 @@ import { POST_LIMITS, timeProblem } from './post-api';
 
 const DAY_MS = 86_400_000;
 
+type Moment = { at: string } | { code: string };
+const checked = (date: Date | null): Moment => {
+  if (!date) return { code: 'time_invalid' };
+  const wrong = timeProblem(date, new Date());
+  return wrong ? { code: wrong } : { at: date.toISOString() };
+};
+
+/** The moment of a picked date and time in the workspace zone, or the code of what is wrong with it. */
+export function useZonedMoment() {
+  const customRole = !!useAuth().access;
+  const { timeZone, setTimeZone } = useWorkspaceTime();
+  return async (at: string): Promise<Moment> => {
+    // The app shows India time when the zone could not be read, so a publishing time asks again. Another zone than the one
+    // shown is corrected on screen first, not used unseen.
+    const zone = await fetchWorkspaceTimeZone(customRole).catch(() => null);
+    if (!zone) return { code: 'network' };
+    if (zone !== timeZone) {
+      setTimeZone(zone);
+      return { code: 'zone_changed' };
+    }
+    return checked(fromZonedInput(at, zone));
+  };
+}
+
 /** `stored`: the moment the post has already. */
 export function usePostTime({ stored, disabled, onChange }: { stored: string | null; disabled: boolean; onChange: () => void }) {
   const t = useTranslations('InstagramPosts.sheet');
   const locale = useLocale();
   const id = useId();
-  const customRole = !!useAuth().access;
-  const { timeZone, loaded: zoneLoaded, setTimeZone } = useWorkspaceTime();
+  const zonedMoment = useZonedMoment();
+  const { timeZone, loaded: zoneLoaded } = useWorkspaceTime();
   const [when, setWhen] = useState<'now' | 'schedule'>(stored ? 'schedule' : 'now');
   // Null: not touched, so the stored moment is shown (in the workspace zone, which may still be loading) and sent as it is.
   const [picked, setPicked] = useState<string | null>(null);
@@ -30,24 +54,7 @@ export function usePostTime({ stored, disabled, onChange }: { stored: string | n
   const now = new Date();
 
   /** The moment to publish, or the code of what is wrong with it. */
-  const moment = async (): Promise<{ at: string } | { code: string }> => {
-    if (!at) return { code: 'time_missing' };
-    let date = picked === null && stored ? new Date(stored) : null;
-    if (!date) {
-      // The app shows India time when the zone could not be read, so a publishing time asks again. Another zone than the one
-      // shown is corrected on screen first, not used unseen.
-      const zone = await fetchWorkspaceTimeZone(customRole).catch(() => null);
-      if (!zone) return { code: 'network' };
-      if (zone !== timeZone) {
-        setTimeZone(zone);
-        return { code: 'zone_changed' };
-      }
-      date = fromZonedInput(at, zone);
-    }
-    if (!date) return { code: 'time_invalid' };
-    const wrong = timeProblem(date, new Date());
-    return wrong ? { code: wrong } : { at: date.toISOString() };
-  };
+  const moment = async (): Promise<Moment> => (!at ? { code: 'time_missing' } : picked === null && stored ? checked(new Date(stored)) : zonedMoment(at));
 
   const rows = (
     <>
