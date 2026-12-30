@@ -13,7 +13,7 @@ vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRu
 // The running component gets the English texts without a provider; the static renders use the real one.
 vi.mock('next-intl', async (original) => {
   const real = await original<typeof import('next-intl')>();
-  return { ...real, useTranslations: (ns: never) => (h.own ? real.createTranslator({ locale: 'en', messages: en, namespace: ns }) : real.useTranslations(ns)) };
+  return { ...real, useTranslations: (ns: never) => (h.own ? (real.createTranslator as (o: object) => unknown)({ locale: 'en', messages: en, namespace: ns }) : real.useTranslations(ns)) };
 });
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: h.error } }));
