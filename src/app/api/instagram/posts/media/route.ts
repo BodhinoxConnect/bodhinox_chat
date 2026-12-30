@@ -41,6 +41,9 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ media }, { status: 201, headers: NO_STORE });
   } catch (error) {
+    // A browser reads the answer only once its whole body is taken: refused half way (not a video, the storage is down) it would
+    // see a lost connection instead of the reason. The rest is dropped; Content-Length and the server's time limit bound it.
+    if (request.bodyUsed && request.body && !request.body.locked) void request.body.pipeTo(new WritableStream()).catch(() => undefined);
     if (error instanceof PostMediaError) return NextResponse.json({ error: error.code }, { status: error.status, headers: NO_STORE });
     return routeError(error instanceof PlanLimitError ? new InstagramError('limit_reached') : error);
   }
