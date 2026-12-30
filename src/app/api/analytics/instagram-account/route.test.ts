@@ -20,6 +20,10 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   rateLimitResponse: () => new Response('{}', { status: 429 }),
 }));
+// The check of the filter itself: usable-channels.integration.test.ts.
+vi.mock('@/lib/analytics/usable-channels', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/usable-channels')>()), assertReportChannels: async () => {},
+}));
 vi.mock('@/lib/analytics/queries', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/queries')>()),
   runAnalytics: async (context: unknown, operation: (tx: unknown, tz: string) => Promise<unknown>) => {
@@ -81,8 +85,7 @@ it('gives a viewer counts only, for the oldest connected account when the accoun
     audience: { day: '2026-12-18', age: [{ key: '25-34', value: 30, share: 75 }, { key: '18-24', value: 10, share: 25 }], gender: [{ key: 'F', value: 40, share: 100 }], city: [] },
   });
   expect(body.range).toMatchObject({ preset: '30d' });
-  expect(h.queries[0].sql).toContain("status<>'disconnected' ORDER BY created_at, id");
-  expect(h.queries[0].values).toEqual([ACCOUNT]);
+  expect(h.queries[0].sql).toMatch(/status<>'disconnected'\s+AND \? ORDER BY created_at, id/);
   // Every query names the workspace.
   for (const query of h.queries) expect(query.values[0]).toBe(ACCOUNT);
   const text = JSON.stringify(body);

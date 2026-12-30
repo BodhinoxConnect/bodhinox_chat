@@ -98,10 +98,11 @@ export async function changeListMembers(listId: string, change: { add?: string[]
 /**
  * WhatsApp campaign reach, counted on the server by the rules creation applies (consent, a WhatsApp address,
  * excluded tags, skip-recent), so the number shown is the number sent. null while the audience is incomplete.
+ * `whatsappConfigId`: the number the campaign goes out from; the workspace default when null.
  */
-export async function audienceReach(audience: AudienceConfig): Promise<number | null> {
+export async function audienceReach(audience: AudienceConfig, whatsappConfigId: string | null): Promise<number | null> {
   if ((audience.type === 'segment' && !audience.segmentId) || (audience.type === 'list' && !audience.listId)
     || (audience.type === 'tags' && !audience.tagIds?.length) || (audience.type === 'csv' && !audience.csvContacts?.length)
     || (audience.type === 'custom_field' && !(audience.customField?.fieldId && audience.customField.value))) return null;
-  return (await campaignReach(audience)).count;
+  return (await campaignReach(audience, whatsappConfigId)).count;
 }

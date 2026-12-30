@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { campaignFunnel } from '@/components/broadcasts/broadcast-display';
 import { revenueText } from '@/components/broadcasts/campaign-sales';
 import { authFetch } from '@/lib/auth/client';
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import type { AbResults, AbVersionResult } from '@/lib/broadcasts/ab-results';
 import type { AbCounts, AbHoldout } from '@/lib/broadcasts/ab-winner';
 import { AB_MIN_RECIPIENTS, campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
@@ -54,6 +55,7 @@ interface HoldoutProps {
 function HoldoutSection({ holdout, campaign, canSend, onChanged }: HoldoutProps & { holdout: NonNullable<AbResultsView['holdout']> }) {
   const t = useTranslations('Campaigns.abTest.holdout');
   const tAb = useTranslations('Campaigns.abTest');
+  const te = useTranslations('Campaigns.actions.errors');
   const confirm = useConfirm();
   const { formatDate } = useWorkspaceTime();
   const [busy, setBusy] = useState<'A' | 'B' | null>(null);
@@ -72,7 +74,7 @@ function HoldoutSection({ holdout, campaign, canSend, onChanged }: HoldoutProps 
       toast.success(t('sentToast', { count: released }));
     } catch (error) {
       const code = (error as { code?: string }).code ?? '';
-      toast.error(REFUSALS.has(code) ? t(`errors.${code}`) : t('errors.failed'));
+      toast.error(code === NUMBER_NOT_ALLOWED ? te(NUMBER_NOT_ALLOWED) : REFUSALS.has(code) ? t(`errors.${code}`) : t('errors.failed'));
     } finally {
       // After a refusal too: someone else, or the timer, may have chosen first.
       await onChanged();

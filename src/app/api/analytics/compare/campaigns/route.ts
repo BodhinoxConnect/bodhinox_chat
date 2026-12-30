@@ -1,7 +1,8 @@
 // GET /api/analytics/compare/campaigns?ids=<uuid>,<uuid>[,...] (2 to 5 campaigns)
 // Side-by-side funnels for the named campaigns, whatever their dates (viewer
 // and above, as /api/analytics/campaigns). Counts only; no recipient numbers.
-// Ids from another workspace match nothing (RLS plus the account filter).
+// Ids from another workspace match nothing (RLS plus the account filter), nor do
+// campaigns on a channel the member may not use (usable-channels.ts).
 
 import { analyticsReport } from '@/lib/analytics/http';
 import { AnalyticsInputError, campaignFunnel, COMPARE_CAMPAIGNS_MAX } from '@/lib/analytics/queries';

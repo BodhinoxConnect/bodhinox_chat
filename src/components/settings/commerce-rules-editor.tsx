@@ -35,6 +35,7 @@ import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import type { CommerceEventName, CommerceSource } from '@/lib/commerce/event-rules';
 import type { CommerceRulePublic } from '@/lib/integrations/commerce-rules';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 
 interface TemplateOption {
@@ -128,7 +129,7 @@ export function CommerceRulesEditor({
         authFetch(`/api/integrations/commerce-rules?source=${source}`, { cache: 'no-store' }),
         createClient()
           .from('message_templates')
-          .select('id,name,language,category,body_text')
+          .select('id,name,language,category,body_text,template_kind')
           .eq('status', 'APPROVED')
           .order('name'),
       ]);
@@ -141,7 +142,7 @@ export function CommerceRulesEditor({
       for (const rule of payload.rules ?? []) byEvent[rule.event] = rule;
       setRules(byEvent);
       setDrafts(Object.fromEntries(events.map((e) => [e, toDraft(byEvent[e])])));
-      setTemplates((tpl.data as TemplateOption[] | null) ?? []);
+      setTemplates(((tpl.data as (TemplateOption & { template_kind?: string | null })[] | null) ?? []).filter((x) => !isProductTemplateKind(x.template_kind)));
     } catch {
       toast.error(t('loadFailed'));
     } finally {

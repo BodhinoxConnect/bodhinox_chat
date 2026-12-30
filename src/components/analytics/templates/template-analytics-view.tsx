@@ -19,6 +19,7 @@ import {
   type TemplateCounts,
 } from './summarize';
 import { DatePicker } from '@/components/ui/date-picker';
+import { TemplateDetails } from './template-details';
 
 const PRESETS = ['7d', '30d', '90d', 'custom'] as const;
 type Preset = (typeof PRESETS)[number];
@@ -191,6 +192,10 @@ export function TemplateAnalyticsView({ templateId }: { templateId?: string | nu
             )}
             <p className="text-xs text-muted-foreground">{t('definitions')}</p>
           </section>
+
+          {templateId && data.details && (
+            <TemplateDetails key={templateId} templateId={templateId} startDay={data.range.startDay} endDay={data.range.endDay} />
+          )}
 
           {!templateId && data.templates.length > 0 && (
             <section className="space-y-2">

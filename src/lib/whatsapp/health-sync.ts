@@ -30,6 +30,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { waitsOnSql } from '@/lib/broadcasts/several-numbers';
 import { decrypt } from './encryption';
 import { WHATSAPP_GRAPH_BASE } from './graph-version';
 import { getPhoneNumberHealth, isTokenError } from './meta-api';
@@ -209,7 +210,7 @@ export async function markNumberTokenInvalid(
   // recipients per request and refuse on their own.
   const paused = await tx.$queryRaw<{ id: string }[]>`
     UPDATE broadcasts SET status='paused', paused_at=${now}, pause_reason='token_invalid', updated_at=${now}
-    WHERE account_id=${accountId}::uuid AND whatsapp_config_id=${row.id}::uuid AND status='sending' AND kind<>'api'
+    WHERE account_id=${accountId}::uuid AND ${waitsOnSql([row.id])} AND status='sending' AND kind<>'api'
     RETURNING id::text AS id`;
   for (const campaign of paused) {
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

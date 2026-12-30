@@ -64,4 +64,10 @@ describe('page account filter (Home, Insights, Default reply)', () => {
     expect(render(<InstagramAccountFilter accounts={[]} value={null} onChange={() => {}} />)).toBe('');
     expect(render(<InstagramAccountFilter accounts={[shop]} value={null} onChange={() => {}} />)).toBe('');
   });
+
+  it('offers the accounts the member may use', () => {
+    const not = { accessible: false as const };
+    expect(render(<InstagramAccountFilter accounts={[{ ...shop, ...not }, studio]} value={null} onChange={() => {}} />)).not.toBe('');
+    expect(render(<InstagramAccountFilter accounts={[{ ...shop, ...not }, { ...studio, ...not }]} value={null} onChange={() => {}} />)).toBe('');
+  });
 });

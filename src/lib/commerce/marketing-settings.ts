@@ -5,6 +5,7 @@
  * The abandoned cart series (v1.4-a, abandoned_cart_steps) and browse reminders (v1.4-b, browse_reminder_*) are each read and
  * written on their own, so no save touches another's columns.
  */
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { BROWSE_NUDGE_KIND, loadBrowseSettingsTx } from './browse-reminder';
@@ -128,7 +129,7 @@ export async function saveCartSeries(ctx: TenantContext & { userId: string }, st
     for (const [i, step] of (steps ?? []).entries()) {
       const [template] = await tx.$queryRaw<{ category: string | null; body_text: string | null }[]>`
         SELECT category, body_text FROM message_templates WHERE account_id=${ctx.accountId}::uuid AND name=${step.template_name}
-          AND lower(language)=lower(${step.language})
+          AND lower(language)=lower(${step.language}) AND ${NOT_PRODUCT_TEMPLATE}
         ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
       const field = `steps.${i}.template_name`;
       if (String(template?.category ?? '').toUpperCase() !== 'MARKETING') throw new StoreError('invalid', { field, reason: 'template' });
@@ -166,7 +167,7 @@ export function parseBrowseSettings(body: unknown): BrowseSettingsInput {
 async function browseTemplateTx(tx: TenantTransaction, accountId: string, name: string, language: string) {
   const [template] = await tx.$queryRaw<{ category: string | null; body_text: string | null; status: string | null }[]>`
     SELECT category, body_text, status FROM message_templates WHERE account_id=${accountId}::uuid AND name=${name}
-      AND lower(language)=lower(${language}) ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
+      AND lower(language)=lower(${language}) AND ${NOT_PRODUCT_TEMPLATE} ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
   return String(template?.category ?? '').toUpperCase() === 'MARKETING' ? template : null;
 }
 

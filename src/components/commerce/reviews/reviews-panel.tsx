@@ -5,7 +5,8 @@
  * delivery. A new review is pending; an admin publishes it to the public product page or
  * hides it. Agents read. The list holds the buyer's first-name initial only. Status sits in the one
  * Filters panel (Awaiting approval first) with stars and product; search looks in the words and the product's name. Each review's
- * Publish, Hide and Reply share one "..." menu; the reply is public, under the review on the shop.
+ * Publish, Hide and Reply share one "..." menu; the reply is public, under the review on the shop. Admins also import a file of
+ * reviews (reviews-import.tsx, behind REVIEW_TOOLS_ENABLED); those say "Imported".
  */
 import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -28,6 +29,7 @@ import { InlineError } from "@/components/ui/inline-error";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GroupedList } from "@/components/ui/grouped-list";
+import { ReviewsImport } from "./reviews-import";
 
 const FILTERS = ["all", "pending", "published", "hidden"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -133,6 +135,7 @@ export function ReviewsPanel() {
               options={[{ value: "", label: t("filters.all") }, ...products.map((p) => ({ value: p.id, label: p.name }))]} />
           </FilterField>
         </FiltersPanel>
+        {canModerate && <ReviewsImport onChanged={() => void reload(filter, narrow)} />}
       </PageHeader>
       <FilterChips chips={[
         ...(filter === "all" ? [] : [{ key: "status", label: t(`filters.${filter}`), clear: () => setFilter("all") }]),
@@ -150,6 +153,7 @@ export function ReviewsPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium">{r.product_name}</p>
                   <div className="flex items-center gap-1">
+                    {r.imported && <StateBadge tone="neutral">{t("imported")}</StateBadge>}
                     <StateBadge tone={r.status === "pending" ? "warn" : "neutral"}>{t(`status.${r.status}`)}</StateBadge>
                     {canModerate && (
                       <DropdownMenu>

@@ -10,9 +10,10 @@ import { memberFiguresVisible } from '@/lib/analytics/member-figures';
 /**
  * SQL aggregates keep large tenants off browser row caps and scope every join.
  * The waiting queue, unassigned count and failed messages list only conversations
- * the member may see (agent visibility, per-channel team access).
+ * the member may see (agent visibility, per-channel team access). `seesDeals`: the member has the area Deals; without it
+ * there is no `pipelines` key.
  */
-export async function loadDashboardOperations(context: TenantContext, days = 7): Promise<DashboardOperations> {
+export async function loadDashboardOperations(context: TenantContext, days = 7, seesDeals = true): Promise<DashboardOperations> {
   if (![7, 30, 90].includes(days)) throw new RangeError('Unsupported overview range');
   return withTenant(context, async tx => {
     // A member whose numbers are masked sees 'Contact' rather than an unnamed contact's number.
@@ -83,7 +84,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
         'team',coalesce((SELECT json_agg(t ORDER BY t.name) FROM team t),'[]'::json),
         'automated',json_build_object('replies',(SELECT count(*) FROM period_replies WHERE sender_type='bot'),
           'medianMinutes',(SELECT percentile_cont(0.5) WITHIN GROUP(ORDER BY secs/60) FROM first_replies WHERE replier_type='ai')),
-        'pipelines',coalesce((SELECT json_agg(p ORDER BY p.name) FROM pipeline p),'[]'::json),
+        ${seesDeals ? Prisma.sql`'pipelines',coalesce((SELECT json_agg(p ORDER BY p.name) FROM pipeline p),'[]'::json),` : Prisma.empty}
         'campaigns',json_build_object(
           'automationRuns',(SELECT count(*) FROM automation_logs WHERE account_id=${context.accountId}::uuid AND created_at>=now()-(${days}*interval '1 day')),
           'automationFailed',(SELECT count(*) FROM automation_logs WHERE account_id=${context.accountId}::uuid AND status='failed' AND created_at>=now()-(${days}*interval '1 day')),

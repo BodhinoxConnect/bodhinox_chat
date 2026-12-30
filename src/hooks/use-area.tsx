@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { billingOnly, hasFeature, roleIn } from '@/lib/auth/member-access';
-import { areaOfPage, featuresOfPage, type PageArea } from '@/lib/auth/page-areas';
+import { areasOfPage, featuresOfPage, type PageArea } from '@/lib/auth/page-areas';
 import { AreaContext } from '@/hooks/area-context';
 
 /**
@@ -20,7 +20,7 @@ export function useAreaAccess() {
     /** Has the member's custom role no access to this area? Never for anyone else. */
     isClosed: (area: PageArea) => !!auth.access && roleFor(area) === null,
     /** May the member open this page? Home has nothing for a role with only Plan & billing: it is not in their menu. */
-    isOpen: (href: string) => !auth.access || (roleFor(areaOfPage(href)) !== null && featuresOfPage(href).every((feature) => hasFeature(auth, feature)) && !(href === '/dashboard' && billingOnly(auth.access))),
+    isOpen: (href: string) => !auth.access || (areasOfPage(href).every((area) => roleFor(area) !== null) && featuresOfPage(href).every((feature) => hasFeature(auth, feature)) && !(href === '/dashboard' && billingOnly(auth.access))),
   };
 }
 
