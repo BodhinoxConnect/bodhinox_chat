@@ -208,7 +208,7 @@ export function PostFilesField({ kind, files, problems, disabled = false, onAdd,
                   </div>
                 )}
                 {file.mediaKind === 'picture' && kind !== 'story' && (
-                  <Input value={file.altText} disabled={disabled} aria-label={t('altTextFor', { name })} placeholder={t('altText')}
+                  <Input value={file.altText} className="text-ellipsis" disabled={disabled} aria-label={t('altTextFor', { name })} placeholder={t('altText')}
                     aria-invalid={file.altText.trim().length > POST_LIMITS.altText || undefined}
                     onChange={(event) => onAltText(file.key, event.target.value)} />
                 )}
