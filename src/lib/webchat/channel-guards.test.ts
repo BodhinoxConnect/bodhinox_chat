@@ -55,7 +55,7 @@ describe('[SEC-01] website chat entry guards', () => {
   it('flows: explicit, tag and event starts refuse a web chat', async () => {
     const base = { accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION,
       message: { kind: 'text' as const, text: '', meta_message_id: 'x' } };
-    expect(await startFlowById({ ...base, flowId: FLOW })).toEqual({ outcome: 'unavailable' });
+    expect(await startFlowById({ ...base, flowId: FLOW, entryLimit: true })).toEqual({ outcome: 'unavailable' });
     expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 }))
       .toEqual({ outcome: 'none' });
     expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' }))
@@ -69,7 +69,7 @@ describe('[SEC-01] website chat entry guards', () => {
     try {
       const base = { accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION,
         message: { kind: 'text' as const, text: '', meta_message_id: 'x' } };
-      expect(await startFlowById({ ...base, flowId: FLOW })).toEqual({ outcome: 'unavailable' });
+      expect(await startFlowById({ ...base, flowId: FLOW, entryLimit: true })).toEqual({ outcome: 'unavailable' });
       expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 }))
         .toEqual({ outcome: 'none' });
       expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' })).toBe('unavailable');

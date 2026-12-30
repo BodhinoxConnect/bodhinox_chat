@@ -247,6 +247,8 @@ export async function conditionSubject(
   if (rule.subject === "system") {
     // left-e: a read only. A website chat has no window or opt-out of its own, so the WhatsApp facts of the contact are read.
     const channel = await runChannel(run);
+    // A05: a visitor is not proven to be the contact, so a website chat never learns whether they came back.
+    if (channel === "webchat" && rule.subject_key === "returning") return undefined;
     return systemSubject(run, rule.subject_key, channel === "webchat" ? "whatsapp" : channel);
   }
   if (rule.subject === "segment") return segmentSubject(run, rule.subject_key);

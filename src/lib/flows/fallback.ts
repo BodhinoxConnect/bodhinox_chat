@@ -14,6 +14,7 @@
 import {
   DEFAULT_FALLBACK_POLICY,
   type FallbackMessage,
+  type FlowEntryLimit,
   type FlowFallbackPolicy,
 } from "./types";
 
@@ -30,6 +31,15 @@ export function resolveFallbackMessage(raw: unknown): FallbackMessage | undefine
     : {};
   if ((!text && !("media_type" in media)) || text.length > FALLBACK_MESSAGE_MAX) return undefined;
   return { text, ...media };
+}
+
+/** The longest waiting time before the same person may enter a flow again: 365 days. */
+export const FLOW_ENTRY_LIMIT_MAX_HOURS = 365 * 24;
+
+/** Whether a stored or sent `entry_limit` is one the engine keeps: "once_ever" or whole hours up to 365 days. */
+export function validEntryLimit(raw: unknown): raw is FlowEntryLimit {
+  return raw === "once_ever"
+    || (typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= FLOW_ENTRY_LIMIT_MAX_HOURS);
 }
 
 export type FallbackAction =
@@ -74,6 +84,8 @@ export function resolveFallbackPolicy(
         ? r.on_exhaust
         : DEFAULT_FALLBACK_POLICY.on_exhaust,
     fallback_message: resolveFallbackMessage(r.fallback_message),
+    // Only when set: a flow without a limit keeps its version hash.
+    ...(validEntryLimit(r.entry_limit) ? { entry_limit: r.entry_limit } : {}),
   };
 }
 

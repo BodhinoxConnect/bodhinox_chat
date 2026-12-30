@@ -25,6 +25,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { ContactPicker, type PickedContact } from '@/components/ui/contact-picker';
 import { authFetch } from '@/lib/auth/client';
 import type { DryRunInput, DryRunResult } from '@/lib/flows/dry-run';
+import { returningRuleFields } from '@/lib/flows/conditions';
 import { sendFailureNext } from '@/lib/flows/send-failure-port';
 import { cn } from '@/lib/utils';
 import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
@@ -66,6 +67,7 @@ const WOULD_LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
 export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   const t = useTranslations('Flows.dryRun');
   const tPreview = useTranslations('Flows.builder.preview');
+  const tc = useTranslations('Flows.conditions');
   const { flow, state, dirty, channelScope, sendFailurePath } = useFlowEditor();
   const { account } = useAuth();
   const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
@@ -80,6 +82,8 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
   const [apiPorts, setApiPorts] = useState<Record<string, string>>({});
   /** Steps whose send is simulated as refused (v1.3-f). */
   const [failNodes, setFailNodes] = useState<Record<string, boolean>>({});
+  /** The kind of customer a "returning customer" condition sees; '' asks at that step (A05). */
+  const [customer, setCustomer] = useState<'' | 'returning' | 'new'>('');
   const [inputs, setInputs] = useState<DryRunInput[]>([]);
   const [result, setResult] = useState<DryRunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +104,8 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
 
   // Message steps whose Failed path is connected; the author may simulate a refused send.
   const failureNodes = useMemo(() => (sendFailurePath ? state.nodes.filter((n) => sendFailureNext(n)) : []), [sendFailurePath, state.nodes]);
+
+  const asksReturning = useMemo(() => state.nodes.some((n) => returningRuleFields(n).length > 0), [state.nodes]);
 
   useEffect(() => {
     if (!open) return;
@@ -127,6 +133,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
           inputs: nextInputs,
           api_ports: apiPorts,
           ...(failing.length ? { fail_nodes: failing } : {}),
+          ...(asksReturning && customer ? { returning: customer === 'returning' } : {}),
         }),
       });
       const json = (await res.json().catch(() => null)) as (DryRunResult & { error?: string }) | null;
@@ -142,7 +149,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
     } finally {
       setBusy(false);
     }
-  }, [flow.id, source, contact, apiPorts, failureNodes, failNodes, t]);
+  }, [flow.id, source, contact, apiPorts, failureNodes, failNodes, asksReturning, customer, t]);
 
   const step = (input: DryRunInput) => {
     if (busy) return;
@@ -230,6 +237,16 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
               <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-2.5 py-2 text-xs text-amber-800 dark:text-amber-300">
                 <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />{t('unsavedNote')}
               </p>
+            )}
+            {asksReturning && (
+              <div className="flex flex-col gap-1.5">
+                <span className={LABEL}>{tc('systemFacts.returning')}</span>
+                <OptionSelect className="w-full" value={customer} onValueChange={(value) => setCustomer(value as typeof customer)} aria-label={tc('systemFacts.returning')} options={[
+                  { value: '', label: t('apiPortAsk') },
+                  { value: 'returning', label: tc('returningYes') },
+                  { value: 'new', label: tc('returningNo') },
+                ]} />
+              </div>
             )}
             {apiNodes.length > 0 && (
               <div className="flex flex-col gap-1.5">

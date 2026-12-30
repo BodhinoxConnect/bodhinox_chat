@@ -8,12 +8,14 @@ export const SEND_FAILURE_NODE_TYPES: ReadonlySet<string> = new Set([
   'send_product', 'send_product_list', 'send_catalog',
   'collect_input', 'ask_media', 'ask_location', 'ask_address',
   'send_form', 'send_card', 'send_gallery',
+  'send_location',
 ]);
 
 /** WhatsApp free-form sends whose sender does not check the 24-hour window itself (forms and catalogue messages do). */
 export const WINDOW_PRECHECK_NODE_TYPES: ReadonlySet<string> = new Set([
   'send_message', 'send_media', 'send_buttons', 'send_list',
   'collect_input', 'ask_media', 'ask_location', 'ask_address',
+  'send_location',
 ]);
 
 /** payload.reason of the run's 'error' event when the path was taken: a completed run that carries it recovered from a failed send. */

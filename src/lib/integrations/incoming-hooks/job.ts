@@ -241,12 +241,12 @@ async function runReceipt(accountId: string, receiptId: string): Promise<void> {
     // Imported lazily: the engine's module graph is large.
     const { startFlowById } = await import('@/lib/flows/engine');
     const { outcome } = await startFlowById({
-      accountId, userId: plan.userId, contactId, conversationId, flowId: plan.flowId,
+      accountId, userId: plan.userId, contactId, conversationId, flowId: plan.flowId, entryLimit: true,
       // The synthetic start event, written on the run: what startedRunStatus looks for.
       message: { kind: 'text', text: '', meta_message_id: startId },
     });
     if (outcome === 'started') return succeeded();
-    return done('skipped', outcome === 'conflict' ? 'flow_busy' : 'flow_unavailable');
+    return done('skipped', outcome === 'conflict' ? 'flow_busy' : outcome === 'held' ? 'flow_entry_limit' : 'flow_unavailable');
   }
 
   // A template value the mapping leaves out is shown as "-" (Meta refuses a short list).

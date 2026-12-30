@@ -72,6 +72,7 @@ export type NodeType =
   | 'send_buttons'
   | 'send_list'
   | 'send_media'
+  | 'send_location'
   | 'collect_input'
   | 'ask_media'
   | 'ask_location'
@@ -144,6 +145,8 @@ export const ADD_NODE_TYPES: NodeType[] = [
   'send_list',
   'send_message',
   'send_media',
+  // WhatsApp only, and only while the server says extra_steps (A05): nodeTypesForScope leaves it out otherwise.
+  'send_location',
   // ST1: the shop messages sit right after the basic ones, so Content shows them near the top.
   'send_product',
   'send_product_list',
@@ -229,6 +232,12 @@ export const NODE_META: Record<
   send_media: {
     slugSeed: 'Send media',
     icon: Paperclip,
+    color: 'text-cyan-400',
+    category: 'messaging',
+  },
+  send_location: {
+    slugSeed: 'Send location',
+    icon: MapPin,
     color: 'text-cyan-400',
     category: 'messaging',
   },
@@ -421,6 +430,7 @@ export const STEP_GROUP: Record<NodeType, StepGroup> = {
   send_buttons: 'content',
   send_list: 'content',
   send_media: 'content',
+  send_location: 'content',
   collect_input: 'content',
   ask_media: 'content',
   ask_location: 'content',
@@ -486,6 +496,7 @@ const NODE_HUE: Record<NodeType, { l: number; c: number; h: number }> = {
   send_buttons: { l: 0.62, c: 0.16, h: 254 }, // cobalt
   send_list: { l: 0.62, c: 0.15, h: 277 }, // indigo
   send_media: { l: 0.65, c: 0.12, h: 210 }, // sky
+  send_location: { l: 0.65, c: 0.12, h: 210 }, // sky, like the other files
   collect_input: { l: 0.65, c: 0.1, h: 185 }, // teal — capture
   ask_media: { l: 0.65, c: 0.1, h: 185 }, // the question family shares teal
   ask_location: { l: 0.65, c: 0.1, h: 185 },
@@ -707,6 +718,8 @@ function rawSummary(
         ? `${label}: ${truncate(name, 30)} · ${truncate(caption, 40)}`
         : `${label}: ${truncate(name, 60)}`;
     }
+    case 'send_location':
+      return [cfg.name, cfg.address].filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => truncate(v, 40)).join(' · ') || null;
     case 'collect_input':
     case 'ask_media':
     case 'ask_location':
