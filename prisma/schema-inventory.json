@@ -7350,6 +7350,14 @@
         "default": null,
         "reference": null,
         "definition": "last_failed_at timestamptz"
+      },
+      {
+        "name": "items",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "items jsonb"
       }
     ],
     "commerce_event_rules": [

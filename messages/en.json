@@ -11871,7 +11871,10 @@
       "payuInvalidSettings": "Enter the merchant key, salt, client ID, client secret, merchant ID and mode.",
       "payuKeyRejected": "PayU did not accept this client ID and secret.",
       "payuNotEnabled": "PayU is not available.",
-      "providerNotConnected": "That payment provider is not connected."
+      "providerNotConnected": "That payment provider is not connected.",
+      "invalid_items": "Add 1 to 20 items, each with a name of up to 80 characters, a quantity from 1 to 9999 and a price.",
+      "items_total": "The amount is not the sum of the items. Reload the page and try again.",
+      "items_off": "Items and an expiry date are not turned on here. Reload the page and try again."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -20579,7 +20582,8 @@
       "actionFailed": "That did not work. Try again.",
       "loadFailed": "Could not load payment links.",
       "loadMore": "Load more",
-      "noDescription": "No description"
+      "noDescription": "No description",
+      "itemsCount": "{count, plural, one {# item} other {# items}}"
     },
     "create": {
       "title": "Add payment link",
@@ -20593,7 +20597,18 @@
       "failed": "Could not create the link.",
       "copy": "Copy link",
       "copyFailed": "Could not copy.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "items": "Items",
+      "itemNumber": "Item {number}",
+      "itemName": "Item name",
+      "itemQuantity": "Quantity",
+      "itemPrice": "Price each",
+      "addItem": "Add item",
+      "removeItem": "Remove item {number}",
+      "total": "Total",
+      "expires": "Expires",
+      "expiresNone": "No date",
+      "itemIncomplete": "Give every item a name, a quantity and a price like {example}."
     },
     "tabs": {
       "links": "Payment links",
@@ -26351,7 +26366,9 @@
     "paymentReminderCard": "A friendly reminder: your payment of {amount} is still open. You can pay with the button below.",
     "codReminderBody": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it.",
     "codReminderBodyCancel": "Reminder: please confirm your cash on delivery order {ref}. Tap Yes to confirm it, or Cancel if you do not want it. Without an answer the order will be cancelled.",
-    "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you."
+    "codLateAnswer": "Thank you for your answer. The time to confirm order {ref} had already passed. Our team will check it and contact you.",
+    "paymentItemsTotal": "Total: {amount}",
+    "paymentItemsMore": "+ {count} more"
   },
   "AiSettings": {
     "features": {

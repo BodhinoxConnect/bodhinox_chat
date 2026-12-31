@@ -35,12 +35,14 @@ import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
-import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
+import { isCurrencyCode, MAX_MINOR, minorFromDb, MoneyError } from '@/lib/commerce/money';
 import { cartGoesToStoreSql } from '@/lib/commerce/cart-to-store';
 import { isManagedInStore } from '@/lib/commerce/store-order';
 import { formatMoney } from '@/lib/format/money';
 import { checkInstagramButtonTemplate, checkInstagramText, loadInstagramTarget, sendInstagramButtonTemplate, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { paymentCard, paymentCardPayload } from './payment-card';
+import { MAX_EXPIRE_DAYS, parsePaymentItems, paymentItemsText, paymentItemsTotal, providerDescription, samePaymentItems, type PaymentItem } from './link-items';
+import { charLength, INSTAGRAM_LIMITS, validInstagramText } from '@/lib/instagram/graph-limits';
 import { InstagramError } from '@/lib/instagram/errors';
 import { manualReplyBlockIn } from '@/lib/platform/lifecycle';
 import { agentSenderId } from '@/lib/whatsapp/agent-attribution';
@@ -83,9 +85,11 @@ export async function queueFailedPaymentCheckTx(tx: Pick<TenantTransaction, '$ex
 export const STALE_CREATING_MS = 2 * 60_000;
 /** Razorpay needs at least 15 minutes; we ask for a little more. */
 export const MIN_EXPIRE_MINUTES = 16;
-export const MAX_EXPIRE_MINUTES = 60 * 24 * 180;
+export const MAX_EXPIRE_MINUTES = 60 * 24 * MAX_EXPIRE_DAYS;
 export const DESCRIPTION_MAX = 2048;
 export const MESSAGE_MAX = 900;
+/** Meta's limit for a WhatsApp text message. */
+const WHATSAPP_TEXT_MAX = 4096;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -97,6 +101,9 @@ export type PaymentLinkErrorCode =
   | 'currency_unsupported'
   | 'invalid_description'
   | 'invalid_expiry'
+  | 'invalid_items'
+  | 'items_total'
+  | 'items_off'
   | 'invalid_message'
   | 'target_not_found'
   | 'reference_conflict'
@@ -126,6 +133,9 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   currency_unsupported: 400,
   invalid_description: 400,
   invalid_expiry: 400,
+  invalid_items: 400,
+  items_total: 400,
+  items_off: 400,
   invalid_message: 400,
   target_not_found: 404,
   reference_conflict: 409,
@@ -167,6 +177,8 @@ export interface PaymentLinkView {
   amount_minor: number;
   currency: string;
   description: string | null;
+  /** The lines the amount is the sum of (backlog 332); null for a link without lines. */
+  items: PaymentItem[] | null;
   contact_id: string | null;
   conversation_id: string | null;
   order_id: string | null;
@@ -191,6 +203,7 @@ export interface LinkRow {
   amount_minor: bigint | number;
   currency: string;
   description: string | null;
+  items: unknown;
   contact_id: string | null;
   conversation_id: string | null;
   order_id: string | null;
@@ -218,6 +231,7 @@ export function toView(row: LinkRow): PaymentLinkView {
     amount_minor: minorFromDb(row.amount_minor) ?? 0,
     currency: row.currency,
     description: row.description,
+    items: parsePaymentItems(row.items),
     contact_id: row.contact_id,
     conversation_id: row.conversation_id,
     order_id: row.order_id,
@@ -293,6 +307,8 @@ export interface CreateLinkInput {
   amountMinor: number;
   currency: string;
   description?: string | null;
+  /** From parsePaymentItems; amountMinor must be their sum. */
+  items?: PaymentItem[] | null;
   contactId?: string | null;
   conversationId?: string | null;
   orderId?: string | null;
@@ -306,10 +322,21 @@ export interface CreateLinkInput {
   callbackUrl?: string | null;
 }
 
+/** The amount the lines come to, or the refusal invalid_amount when it is out of range. */
+export function itemsTotal(items: readonly PaymentItem[]): number {
+  try {
+    return paymentItemsTotal(items);
+  } catch (error) {
+    if (error instanceof MoneyError) throw new PaymentLinkError('invalid_amount');
+    throw error;
+  }
+}
+
 /** Throws PaymentLinkError for input that must never reach Razorpay. */
-export function validateCreateInput(input: Pick<CreateLinkInput, 'amountMinor' | 'currency' | 'description' | 'expireBy'>, now = Date.now()): void {
+export function validateCreateInput(input: Pick<CreateLinkInput, 'amountMinor' | 'currency' | 'description' | 'items' | 'expireBy'>, now = Date.now()): void {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || input.amountMinor > MAX_MINOR) throw new PaymentLinkError('invalid_amount');
   if (!isCurrencyCode(input.currency)) throw new PaymentLinkError('invalid_currency');
+  if (input.items && itemsTotal(input.items) !== input.amountMinor) throw new PaymentLinkError('items_total');
   if (input.description && (typeof input.description !== 'string' || input.description.length > DESCRIPTION_MAX)) throw new PaymentLinkError('invalid_description');
   if (input.expireBy) {
     const ms = input.expireBy.getTime() - now;
@@ -320,7 +347,7 @@ export function validateCreateInput(input: Pick<CreateLinkInput, 'amountMinor' |
 // ---------------------------------------------------------------------------
 // Database access
 
-const LINK_COLUMNS = 'id,account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,description,contact_id,conversation_id,order_id,appointment_id,provider_key_id,flow_run_id,node_key,status,paid_at,expires_at,created_by,created_at,updated_at';
+const LINK_COLUMNS = 'id,account_id,provider,provider_link_id,reference_id,short_url,amount_minor,currency,description,items,contact_id,conversation_id,order_id,appointment_id,provider_key_id,flow_run_id,node_key,status,paid_at,expires_at,created_by,created_at,updated_at';
 
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
@@ -559,19 +586,20 @@ async function claimReference(input: CreateLinkInput, provider: LinkProviderName
     if (!existing) {
       await assertNoLiveLink(tx, input.accountId, targets, input.referenceId, { minor: input.amountMinor, currency: input.currency });
       const inserted = await tx.$queryRawUnsafe<LinkRow[]>(
-        `INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,description,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,status,expires_at,created_by)
-         VALUES($1::uuid,$14,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11,'creating',$12,$13::uuid)
+        `INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,description,contact_id,conversation_id,order_id,appointment_id,flow_run_id,node_key,status,expires_at,created_by,items)
+         VALUES($1::uuid,$14,$2,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$11,'creating',$12,$13::uuid,$15::jsonb)
          ON CONFLICT(reference_id) DO NOTHING RETURNING ${LINK_COLUMNS}`,
         input.accountId, input.referenceId, BigInt(input.amountMinor), input.currency, input.description || null,
         targets.contactId, targets.conversationId, targets.orderId, targets.appointmentId, input.flowRunId ?? null, input.nodeKey ?? null,
-        input.expireBy ?? null, agent?.userId ?? null, provider,
+        input.expireBy ?? null, agent?.userId ?? null, provider, input.items ? JSON.stringify(input.items) : null,
       );
       if (inserted[0]) return { row: inserted[0], inserted: true };
       existing = await selectLink(tx, input.accountId, { referenceId: input.referenceId });
     }
     // Not visible: the reference belongs to another workspace (or a role that cannot read it).
     if (!existing) throw new PaymentLinkError('reference_conflict');
-    if (minorFromDb(existing.amount_minor) !== input.amountMinor || existing.currency !== input.currency) throw new PaymentLinkError('reference_conflict');
+    if (minorFromDb(existing.amount_minor) !== input.amountMinor || existing.currency !== input.currency
+      || !samePaymentItems(parsePaymentItems(existing.items), input.items ?? null)) throw new PaymentLinkError('reference_conflict');
     return { row: existing, inserted: false };
   }, prisma);
 }
@@ -778,7 +806,7 @@ async function createAtProvider(row: LinkRow, secrets: LinkSecrets, callbackUrl?
   try {
     result = await adapter.create(secrets, {
       amountMinor: minorFromDb(row.amount_minor) ?? 0, currency: row.currency,
-      description: row.description ?? undefined, referenceId: row.reference_id, expireBy: expiresAt,
+      description: providerDescription(row.description, parsePaymentItems(row.items), DESCRIPTION_MAX), referenceId: row.reference_id, expireBy: expiresAt,
       ...(callbackUrl ? { callbackUrl } : {}),
     });
   } catch {
@@ -1161,9 +1189,10 @@ export async function sendPaymentLinkMessage(args: SendLinkArgs): Promise<{ what
     const conversation = conversations[0];
     if (!conversation) throw new PaymentLinkError('conversation_not_found');
     if (conversation.blocked_at) throw new PaymentLinkError('contact_blocked');
+    const content = { items: parsePaymentItems(link.items), amountMinor: minorFromDb(link.amount_minor) ?? 0, currency: link.currency };
     // Instagram: decided below in a worker transaction (only the worker reads the account token).
     if (conversation.channel === 'instagram')
-      return { channel: 'instagram' as const, conversationId: link.conversation_id, shortUrl: link.short_url };
+      return { channel: 'instagram' as const, conversationId: link.conversation_id, shortUrl: link.short_url, content };
     // Anything else must be WhatsApp: a conversation on another channel is never sent to from the default number.
     try { assertWhatsAppConversation(conversation); } catch (error) {
       if (error instanceof NoNumberError) throw new PaymentLinkError('number_unavailable');
@@ -1179,15 +1208,19 @@ export async function sendPaymentLinkMessage(args: SendLinkArgs): Promise<{ what
       throw error;
     });
     if (!config.phone_number_id || !config.access_token) throw new PaymentLinkError('number_unavailable');
-    return { channel: 'whatsapp' as const, conversationId: link.conversation_id, shortUrl: link.short_url, target,
+    return { channel: 'whatsapp' as const, conversationId: link.conversation_id, shortUrl: link.short_url, content, target,
       phoneNumberId: config.phone_number_id, accessTokenEnc: config.access_token };
   });
 
-  const text = paymentLinkMessageText(message, prepared.shortUrl);
+  // The message, with the item lines (as many as the channel takes) and the total when the link has them.
+  const { items, ...money } = prepared.content;
+  const body = (fits: (body: string) => boolean) => (items ? paymentItemsText(message, { items, ...money }, fits) : message);
+  const withUrl = (value: string) => paymentLinkMessageText(value, prepared.shortUrl);
+  const text = withUrl(body((value) => (prepared.channel === 'instagram' ? validInstagramText(withUrl(value)) : withUrl(value).length <= WHATSAPP_TEXT_MAX)));
   // A staff payment link is not a composer reply, so it never carries the Human Agent tag.
   const igContext: InstagramSendContext = { sender: 'automated', now: new Date() };
   // Instagram gets a card (the message with a "Pay now" button); the plain text when the link or message cannot be one.
-  const card = prepared.channel === 'instagram' ? paymentCard(message, prepared.shortUrl) : null;
+  const card = prepared.channel === 'instagram' ? paymentCard(body((value) => charLength(value) <= INSTAGRAM_LIMITS.buttonTemplateTextChars), prepared.shortUrl) : null;
   const ig: InstagramTarget | null = prepared.channel !== 'instagram' ? null
     : await worker(args.accountId, async (tx) => {
       const target = await loadInstagramTarget(tx, args.accountId, prepared.conversationId);
