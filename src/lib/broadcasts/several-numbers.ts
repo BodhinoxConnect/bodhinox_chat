@@ -40,9 +40,9 @@ export const notOnFilter = (numberIds: readonly string[], mainId: string | null 
 export function everyNumberSql(alias: string, usable: (id: Prisma.Sql) => Prisma.Sql): Prisma.Sql {
   const b = Prisma.raw(alias);
   const people = Prisma.sql`FROM broadcast_recipients pn WHERE pn.account_id=${b}.account_id AND pn.broadcast_id=${b}.id`;
+  // Stops at the first person on another number; `usable` is asked per person, so callers give it a list that is read once.
   return Prisma.sql`(CASE WHEN ${b}.number_mode IS NULL OR NOT EXISTS (SELECT 1 ${people}) THEN ${usable(Prisma.sql`${b}.whatsapp_config_id`)}
-    ELSE NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT COALESCE(pn.whatsapp_config_id, ${b}.whatsapp_config_id) AS id ${people}) n
-      WHERE (${usable(Prisma.sql`n.id`)}) IS NOT TRUE) END)`;
+    ELSE NOT EXISTS (SELECT 1 ${people} AND (${usable(Prisma.sql`COALESCE(pn.whatsapp_config_id, ${b}.whatsapp_config_id)`)}) IS NOT TRUE) END)`;
 }
 
 /**

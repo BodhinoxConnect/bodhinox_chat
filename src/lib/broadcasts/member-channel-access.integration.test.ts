@@ -10,6 +10,8 @@ vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof imp
 import { setRouteHeader } from '@/lib/auth/route-header';
 import { encodeQuery } from '@/lib/data/transport';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { compileSelect } from '@/lib/repositories/query';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
@@ -209,6 +211,12 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       // Only the people on their own account are left: a person who paid is never sent to again.
       await q('UPDATE broadcast_recipients SET error_code=$3 WHERE broadcast_id=$1 AND conversation_id=$2', [id, onY, ALREADY_PAID_SKIP_CODE]);
       expect((await resume(agent, 'failed')).status).toBe(202);
+      const accounts = async () => (await q("SELECT payload->'allowedAccounts' AS ids FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1 AND payload->>'scope'='failed' ORDER BY created_at DESC LIMIT 1", [id]))[0].ids;
+      expect(await accounts(), 'the job keeps to them as well').toEqual([X]);
+      await free();
+      expect((await resume(agent, 'failed')).status).toBe(202);
+      expect(await accounts(), 'no limit, no list').toBeNull();
+      await only(X);
       for (const [action, status] of [['pause', 'sending'], ['cancel-remaining', 'paused']]) {
         const other = await paused();
         await q('UPDATE broadcasts SET status=$2 WHERE id=$1', [other, status]);
@@ -257,6 +265,23 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       await only(A);
       await fire(agent, nobody.id);
       expect(await runs(nobody.id), 'a contact without chats').toBe(1);
+    });
+
+    it('follow the visibility of chats too: with "assigned or team" nothing runs for the chat of a colleague in no team of theirs', async () => {
+      const theirs = await person([A]), open = await person([A]);
+      await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [theirs.chats[0], admin.userId]);
+      const visibility = (value: string) => q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,$2)
+        ON CONFLICT (account_id) DO UPDATE SET agent_visibility=EXCLUDED.agent_visibility`, [account(), value]);
+      await visibility('assigned_or_team');
+      try {
+        await fire(agent, theirs.id, theirs.chats[0]);
+        expect(await runs(theirs.id)).toBe(0);
+        await fire(agent, open.id, open.chats[0]);
+        await fire(owner, theirs.id, theirs.chats[0]);
+        expect([await runs(open.id), await runs(theirs.id)]).toEqual([1, 1]);
+      } finally {
+        await visibility('all');
+      }
     });
   });
 
@@ -342,6 +367,63 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await seen(agent)).toEqual([onB]);
       await setCustomRole(agent, { base: 'admin', access: { campaigns: 'agent', chats: 'admin' } });
       expect(await seen(agent)).toEqual([onA, onB, split].sort());
+    });
+
+    it('a campaign with several numbers goes by every person in it, also one on the campaign\'s own number', async () => {
+      const mixed = await campaign(B, [A, A]);
+      await only(A);
+      expect(await read(agent, 'broadcasts', ['id', mixed]), 'everybody moved away from its own number').toHaveLength(1);
+      await q('UPDATE broadcast_recipients SET whatsapp_config_id=NULL WHERE id=(SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 LIMIT 1)', [mixed]);
+      expect(await read(agent, 'broadcasts', ['id', mixed])).toHaveLength(0);
+      await only(A, B);
+      expect(await read(agent, 'broadcasts', ['id', mixed])).toHaveLength(1);
+    });
+
+    it('an Instagram campaign over two accounts is shown with access to one of them', async () => {
+      const chats = [(await person([X])).chats[0], (await person([Y])).chats[0]];
+      const both = await campaign(null, [], { channel: 'instagram', chats }), other = await campaign(null, [], { channel: 'instagram', chats: [chats[1], chats[1]] });
+      const seen = async () => [(await read(agent, 'broadcasts', ['id', both])).length, (await read(agent, 'broadcasts', ['id', other])).length];
+      await only(X);
+      expect(await seen()).toEqual([1, 0]);
+      await only(A);
+      expect(await seen()).toEqual([0, 0]);
+    });
+
+    it('members without a channel list cost nothing per campaign: nobody\'s people are read for the list', async () => {
+      const peopleRead = (node: { 'Relation Name'?: string; 'Actual Loops': number; Plans?: never[] }): number =>
+        (node['Relation Name'] === 'broadcast_recipients' ? node['Actual Loops'] : 0) + (node.Plans ?? []).reduce((sum, plan) => sum + peopleRead(plan), 0);
+      const cost = () => withTenant(agent.context, async (tx) => {
+        const { text, values } = compileSelect({ resource: 'broadcasts', operation: 'select', filters: [] }, agent.context, true, true);
+        const [row] = await tx.$queryRawUnsafe<{ 'QUERY PLAN': [{ Plan: never }] }[]>(`EXPLAIN (ANALYZE, FORMAT JSON) ${text}`, ...values);
+        return peopleRead(row['QUERY PLAN'][0].Plan);
+      });
+      expect(await cost()).toBe(0);
+      await only(A);
+      expect(await cost(), 'the same reading finds them for a member with a list').toBeGreaterThan(0);
+    });
+
+    it('renaming and deleting through the data API leave another campaign as it is', async () => {
+      const [hidden, shown] = [await campaign(B), await campaign(A)];
+      const name = async (id: string) => (await q('SELECT name FROM broadcasts WHERE id=$1', [id]))[0]?.name;
+      const change = async (method: string, id: string) => {
+        const spec = { resource: 'broadcasts', operation: method === 'PATCH' ? 'update' as const : 'delete' as const, filters: [{ field: 'id', op: 'eq' as const, value: id }], ...(method === 'PATCH' && { values: { name: 'Renamed' } }) };
+        const { url } = encodeQuery(spec);
+        const path = url.split('?')[0];
+        const request = await signedRequest(agent, method, url, spec.values);
+        setRouteHeader(request.headers, path);
+        const route = await import('@/app/api/crm/[resource]/route');
+        return answer(await callRoute(route[method as 'PATCH' | 'DELETE'] as never, request, { resource: path.split('/').at(-1)! }));
+      };
+      await only(A);
+      const before = await name(hidden);
+      for (const method of ['PATCH', 'DELETE']) {
+        expect(await change(method, hidden), method).toEqual(await change(method, randomUUID()));
+        expect(await name(hidden), method).toBe(before);
+      }
+      expect((await change('PATCH', shown)).status).toBe(200);
+      expect(await name(shown)).toBe('Renamed');
+      expect((await change('DELETE', shown)).status).toBe(200);
+      expect(await name(shown)).toBeUndefined();
     });
 
     it('labels, orders and Home follow too', async () => {

@@ -35,6 +35,7 @@ import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { FAILURE_REPORT_MAX_DAYS } from './failures-config';
 import type { InsightFilters } from './insights';
 import { AnalyticsRangeError, bucketKeys, type AnalyticsRange } from './range';
+import { GRANTED_NUMBERS } from './usable-channels';
 
 export interface FailureReasonRow {
   /** Meta's error code; null when none was recorded. */
@@ -80,8 +81,7 @@ const CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
  */
 export const WHATSAPP_CAMPAIGN_ACCESS_SQL = Prisma.sql`(${Prisma.raw(SESSION_ROLE_SQL)} NOT IN ('agent','viewer')
   OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
-  OR ${everyNumberSql('b', (id) => Prisma.sql`EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-    AND g.user_id = app_user_id() AND g.whatsapp_config_id = ${id})`)})`;
+  OR ${everyNumberSql('b', (id) => Prisma.sql`${id} = ANY(${GRANTED_NUMBERS})`)})`;
 
 export async function failureReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters, role: AccountRole): Promise<FailureReport> {

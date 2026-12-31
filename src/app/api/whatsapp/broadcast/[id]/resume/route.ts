@@ -16,7 +16,7 @@ import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
-import { assertStoredCampaignNumbers, limitedCampaignNumbers } from '@/lib/broadcasts/number-access'
+import { assertStoredCampaignNumbers, limitedCampaignNumbers, limitedInstagramAccounts } from '@/lib/broadcasts/number-access'
 import { notOnFilter, numbersInUse, numbersToRetry } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
@@ -66,6 +66,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       retry ? { numbers: retry.all } : { statuses: [...scopeStatuses(scope), 'held'] }))
     // The worker keeps to the member's numbers as well: another one may work again until it runs, or people may wait on it.
     const limited = retry ? await withTenant({ accountId, userId, role }, (tx) => limitedCampaignNumbers(tx, { accountId, userId, role })) : null
+    // Instagram the same: somebody on another account may fail until it runs.
+    const accounts = instagram && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => limitedInstagramAccounts(tx, { accountId, userId, role })) : null
     if (!instagram) try {
       // With several numbers: every one the people of this request have (backlog 74).
       const numbers = scope === 'failed' ? retry?.all : (await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope))))?.map((n) => n.id)
@@ -133,7 +135,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
     // In the job as well: a worker of the release before reads the header file only there.
     const header = headerMediaUrl || (instagram ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(accounts ? { allowedAccounts: accounts } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(retry?.skipped ? { number_not_working: retry.skipped } : {}), ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }

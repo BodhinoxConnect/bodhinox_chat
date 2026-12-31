@@ -23,17 +23,22 @@ export function channelUsableSql(accountId: string, channel: ReportChannel, id: 
     WHERE ${Prisma.raw(memberChannelListedSql('uc'))})`;
 }
 
+/** SQL array, read once per query: the WhatsApp numbers on the channel list of the member of this transaction. */
+export const GRANTED_NUMBERS = Prisma.raw(`ARRAY(SELECT g.whatsapp_config_id FROM member_channel_grants g
+  WHERE g.account_id=app_account_id() AND g.user_id=${SESSION_USER_SQL} AND g.whatsapp_config_id IS NOT NULL)`);
+
 /**
  * SQL boolean: the member may see the figures of the row of `broadcasts` named by its id. A campaign without a number (from
  * before numbers were kept) is for everybody. An Instagram campaign has no account of its own: its recipients' chats decide,
  * and one without any is for everybody too. One with several numbers (backlog 74) is for members who may use all of them.
+ * A member without a channel list is asked nothing per campaign: reading the people of each one is what costs.
  */
 export function campaignUsableSql(accountId: string): Prisma.Sql {
   const chat = Prisma.sql`SELECT 1 FROM broadcast_recipients cr JOIN conversations cc ON cc.account_id=cr.account_id AND cc.id=cr.conversation_id
     WHERE cr.account_id=${accountId}::uuid AND cr.broadcast_id=broadcasts.id`;
-  return Prisma.sql`(CASE WHEN broadcasts.channel='instagram'
+  return Prisma.sql`(CASE WHEN NOT ${memberLimitedSql(accountId)} THEN true WHEN broadcasts.channel='instagram'
     THEN EXISTS (${chat} AND ${Prisma.raw(memberChannelListedSql('cc'))}) OR NOT EXISTS (${chat})
-    ELSE ${everyNumberSql('broadcasts', (id) => Prisma.sql`${id} IS NULL OR ${channelUsableSql(accountId, 'whatsapp', id)}`)} END)`;
+    ELSE ${everyNumberSql('broadcasts', (id) => Prisma.sql`${id} IS NULL OR ${id} = ANY(${GRANTED_NUMBERS})`)} END)`;
 }
 
 /** SQL boolean: the campaign with this id is one whose figures the member may see. `id` names no column of a table called broadcasts. */

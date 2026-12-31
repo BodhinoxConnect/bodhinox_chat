@@ -190,6 +190,13 @@ describe('broadcast.dispatch pause and Instagram campaigns', () => {
     expect(h.unlocked).toBe(1);
   });
 
+  it('an Instagram "Retry failed" keeps to the accounts of the member who asked; no other pass does', async () => {
+    h.channel = 'instagram';
+    for (const scope of ['failed', 'pending']) await handleJob({ ...job, payload: { ...job.payload, scope, allowedAccounts: ['x'] } });
+    await handleJob({ ...job, payload: { ...job.payload, scope: 'failed' } });
+    expect(h.igCalls.map((call) => (call[3] as Record<string, unknown>).allowedAccounts)).toEqual([['x'], undefined, undefined]);
+  });
+
   it('an Instagram campaign never plans a WhatsApp template pass', async () => {
     h.channel = 'instagram';
     await handleJob(job);

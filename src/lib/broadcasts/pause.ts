@@ -38,6 +38,7 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
  * Pause a sending campaign. False when it is not (or no longer) sending, or is
  * an API campaign (those take recipients per request and have nothing queued
  * to hold back); a 404 AuthError when it is not in this workspace.
+ * Anybody with campaign rights may pause, stop and cancel (also a scheduled one: schedule.ts), whatever their channel access: an emergency stop.
  */
 export async function pauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {

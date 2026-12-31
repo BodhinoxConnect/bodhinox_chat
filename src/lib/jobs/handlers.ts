@@ -388,7 +388,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
-          const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });
+          const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline,
+            // As `allowed` above: the accounts the member who asked for this "Retry failed" may use.
+            ...(scope === 'failed' && Array.isArray(job.payload.allowedAccounts) ? { allowedAccounts: job.payload.allowedAccounts.map(String) } : {}) });
           // Paused, cancelled, or its send window closed (then the pass waits for the window to reopen).
           if (pass.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
           if (pass.remaining > 0 && scope === 'pending')

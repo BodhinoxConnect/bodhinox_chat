@@ -224,15 +224,19 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   paceMs?: number;
   /** Epoch ms. Once passed (after at least one row) the pass ends; the untried rows count as remaining. */
   deadline?: number;
+  /** The accounts a limited member who asked for this "Retry failed" may use: people in chats of another one are left as they are. */
+  allowedAccounts?: readonly string[];
 }): Promise<InstagramPassResult> {
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
+  const onAllowed = options.allowedAccounts ? Prisma.sql`AND NOT EXISTS (SELECT 1 FROM conversations a WHERE a.account_id=r.account_id AND a.id=r.conversation_id
+    AND (a.instagram_account_id = ANY(${[...options.allowedAccounts]}::uuid[])) IS NOT TRUE)` : Prisma.empty;
   const { text, name, unpaid, rows, inScope } = await tenant(accountId, async (tx) => {
     const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null; audience_filter: unknown }[]>`
       SELECT message_text, channel, name, audience_filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
     if (!b || b.channel !== 'instagram') return { text: null, name: null, unpaid: null, rows: [] as PendingRow[], inScope: 0 };
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL
-        AND error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`;
+    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients r
+      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
+        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int ${onAllowed}`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
         (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
           -- The chat may have been linked to another contact since: that contact's STOP counts too.
@@ -241,7 +245,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
               AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
-        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
+        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int ${onAllowed}
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
     return { text: b.message_text, name: b.name, unpaid: storedUnpaidSources(b.audience_filter), rows, inScope: n };
   });

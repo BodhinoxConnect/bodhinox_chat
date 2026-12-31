@@ -75,7 +75,7 @@ const products = vi.hoisted(() => ({ problem: null as string | null }));
 vi.mock('@/lib/broadcasts/campaign-products', () => ({ campaignProductsProblem: async () => products.problem }));
 vi.mock('@/lib/broadcasts/several-numbers', () => ({ numbersInUse: async () => null, numbersToRetry: async () => null, notOnFilter: () => null }));
 // The member's channel access runs on PostgreSQL in lib/broadcasts/number-access.integration.test.ts.
-vi.mock('@/lib/broadcasts/number-access', () => ({ assertStoredCampaignNumbers: async () => {}, limitedCampaignNumbers: async () => null }));
+vi.mock('@/lib/broadcasts/number-access', () => ({ assertStoredCampaignNumbers: async () => {}, limitedCampaignNumbers: async () => null, limitedInstagramAccounts: async () => null }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },

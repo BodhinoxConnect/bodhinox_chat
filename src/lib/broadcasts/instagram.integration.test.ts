@@ -231,4 +231,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pa
     await expect(createInstagramBroadcast(ctxA, { name: 'x', text: 'hi', audience: { type: 'csv', csvContacts: [{ phone: '+14155550100' }] } })).rejects.toMatchObject({ status: 400 });
     await expect(createInstagramBroadcast({ ...ctxA, role: 'viewer' }, { name: 'x', text: 'hi', audience: { type: 'all' } })).rejects.toMatchObject({ status: 403 });
   });
+
+  it('"Retry failed" of a limited member leaves the people of other accounts as they are', async () => {
+    const second = (await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
+      VALUES($1,$2,'second',$3,ARRAY['instagram_business_basic','instagram_business_manage_messages'],$4) RETURNING id::text`, [A, `83${seed}`, encrypt('test-only-ig-token'), agent])).rows[0].id;
+    await igContact(A, agent, second, 'Meera Nair', `97${seed}`, '1 hour');
+    const { id } = await createInstagramBroadcast(ctxA, { name: 'Two accounts', text: 'Hi', audience: { type: 'all' } });
+    const people = (await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1 RETURNING id", [id])).rows.length;
+    expect(people).toBeGreaterThan(1);
+    expect(await deliverInstagramBroadcast(A, id, 'failed', { assertLease: noop, paceMs: 0, allowedAccounts: [second] })).toMatchObject({ sent: 1, failed: 0, remaining: 0 });
+    expect(send.calls.map((c) => c.igsid)).toEqual([`97${seed}`]);
+    expect((await q("SELECT count(*)::int AS n FROM broadcast_recipients WHERE broadcast_id=$1 AND status='failed' AND error_message IS NULL", [id])).rows[0].n).toBe(people - 1);
+    // Without a list everybody is tried, as before.
+    await deliverInstagramBroadcast(A, id, 'failed', { assertLease: noop, paceMs: 0 });
+    expect(send.calls).toHaveLength(people);
+  });
 });
