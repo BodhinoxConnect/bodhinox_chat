@@ -248,12 +248,12 @@ export function TagManager({ variant = 'card', aiRemove = false, addOpen, onAddO
 
   async function saveTag() {
     if (!editTag || saving) return;
-    const ai = canAiRemove ? aiRemovePatch(editAi) : {};
-    if (!ai) return setWhenMissing(true);
-    if (!tools) return saveCategory(ai);
+    const ai = canAiRemove ? aiRemovePatch(editAi) : null;
+    if (canAiRemove && !ai) return setWhenMissing(true);
+    if (!tools) return saveCategory(ai ?? {});
     if (!isEmojiOrEmpty(edit.emoji)) return setFault('emoji');
     const changes = tagChanges(editTag, edit);
-    const aiChanged = 'ai_may_remove' in ai
+    const aiChanged = ai !== null
       && (ai.ai_may_remove !== (editTag.ai_may_remove === true) || ai.ai_remove_when !== (editTag.ai_remove_when ?? null));
     const changed = Object.keys(changes).length > 0;
     if (!changed && !aiChanged) return setEditTag(null);

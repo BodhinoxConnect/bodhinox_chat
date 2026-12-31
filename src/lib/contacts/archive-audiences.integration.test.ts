@@ -109,7 +109,7 @@ describe.skipIf(!fixtureDatabaseUrls())('archived contacts in audiences (A07)', 
       for (const inline of [true, false]) {
         const frozen = await freezeSegment(agent(), segment, new Date(), inline ? undefined : 0);
         expect(frozen.queued).toBe(!inline);
-        if (!inline) await handleFreezeSegmentJob(a.accountId, (await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='audience.freeze_segment' ORDER BY created_at DESC LIMIT 1", [a.accountId]))[0].payload);
+        if (!inline) await handleFreezeSegmentJob(a.accountId, (await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='audience.freeze_segment' ORDER BY created_at DESC LIMIT 1", [a.accountId]))[0].payload, { attempts: 1, maxAttempts: 5 });
         expect(await q('SELECT contact_id::text AS id FROM contact_list_members WHERE list_id=$1', [frozen.list.id])).toEqual([{ id: here }]);
         await q('DELETE FROM contact_lists WHERE id=$1', [frozen.list.id]);
       }
