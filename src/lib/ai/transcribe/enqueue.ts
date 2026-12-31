@@ -7,6 +7,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { pauseActive } from '@/lib/inbox/pause-state';
 import { conversationLaneKey } from '@/lib/jobs/lanes';
 import { logAiEvent } from '../log';
+import { checkMemberLimit } from '../member-limits';
+import { transcribeHoldTokens } from './index';
 import {
   AI_TRANSCRIBE_JOB, MAX_TRANSCRIBE_REQUESTS, STALE_PENDING_MINUTES, TRANSCRIBE_MAX_ATTEMPTS, VOICE_DEADLINE_MS, VOICE_FOLLOWUP_JOB,
   VOICE_FOLLOWUP_MAX_ATTEMPTS, voiceFollowUpKey, type VoiceFollowUpPayload,
@@ -28,7 +30,20 @@ export function enqueueTranscription(input: EnqueueInput): Promise<EnqueueResult
   return withTenant({ accountId: input.accountId, role: 'owner' }, (tx) => enqueueTranscriptionTx(tx, input), getWorkerPrisma());
 }
 
-/** The same inside the caller's worker transaction. */
+/**
+ * Before a member's request is queued: throws AiMemberLimitError when it would pass their own limit, so it uses up none of the
+ * note's requests. Checks nothing when the request would queue nothing. On the worker client: a member may not read the limits.
+ * How long the note is is only known from its audio, so the job checks again, with a hold.
+ */
+export async function requireTranscriptionRoom(accountId: string, memberId: string, messageId: string): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const [row] = await tx.$queryRaw<{ open: boolean }[]>`SELECT (tr.requests < ${MAX_TRANSCRIBE_REQUESTS}::int AND ${RETRYABLE}) AS open
+      FROM message_transcripts tr WHERE tr.account_id=${accountId}::uuid AND tr.message_id=${messageId}::uuid`;
+    if (!row || row.open) await checkMemberLimit(tx, accountId, memberId, transcribeHoldTokens(0));
+  }, getWorkerPrisma());
+}
+
+/** enqueueTranscription inside the caller's worker transaction. */
 export async function enqueueTranscriptionTx(tx: TenantTransaction, input: EnqueueInput): Promise<EnqueueResult> {
   const { accountId, messageId, requestedBy } = input;
   // FOR SHARE waits for a delete notice clearing this message, so no row is added for a message that was just deleted.

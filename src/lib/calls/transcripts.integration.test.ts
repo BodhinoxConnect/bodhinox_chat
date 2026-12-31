@@ -22,6 +22,7 @@ vi.mock('@/lib/storage/server', async (original) => ({
 }));
 
 import { createFakeTransport, setAiTransportForTests, type FakeTransport } from '@/lib/ai/providers/fake';
+import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { TranscribeError } from '@/lib/ai/transcribe';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -30,7 +31,7 @@ import type { Member } from './call-actions';
 import { listCalls, parseCallFilter } from './call-list';
 import { CallError } from './errors';
 import { auditPlayback, completeRecording, deleteRecording, finalizeRecording, saveRecordingSettings, startRecording, storeChunk, sweepCallRecordings } from './recordings';
-import { enqueueCallTranscript, handleCallTranscribeJob, readTranscript } from './transcripts';
+import { enqueueCallTranscript, handleCallTranscribeJob, readTranscript, requireCallTranscriptRoom } from './transcripts';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -243,6 +244,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
         await run(asked.id, 2);
         expect((await rowOf(asked.id)).status).toBe('ready');
         expect(await all("SELECT requested_by FROM usage_events WHERE account_id=$1 AND metric='ai_tokens' ORDER BY requested_by NULLS FIRST", [A])).toEqual([{ requested_by: null }, { requested_by: agentA }]);
+      } finally {
+        await db.query('DELETE FROM ai_member_limits WHERE account_id=$1', [A]);
+      }
+    });
+
+    it("finds a member's own limit too small for this call before anything is queued (backlog 367)", async () => {
+      const r = await ready();
+      await db.query("UPDATE whatsapp_call_transcripts SET status='failed', error_code='member_limit' WHERE recording_id=$1", [r.id]);
+      const { duration_seconds: seconds } = await one('SELECT duration_seconds FROM whatsapp_call_recordings WHERE id=$1', [r.id]);
+      expect(seconds).toBeGreaterThan(0);
+      // Exactly what the job holds for it: its audio tokens and the room for the text.
+      const needed = seconds * 32 + 2_000;
+      const room = (memberId = agentA, accountId = A) => requireCallTranscriptRoom(accountId, memberId, r.id);
+      await db.query('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,$3)', [A, agentA, needed - 1]);
+      try {
+        await expect(room()).rejects.toBeInstanceOf(AiMemberLimitError);
+        expect([(await rowOf(r.id)).requests, (await jobsOf(r.id)).length]).toEqual([1, 1]);
+        await expect(room(ownerA)).resolves.toBeUndefined();
+        await expect(room(agentA, B)).resolves.toBeUndefined();
+        await db.query('UPDATE ai_member_limits SET monthly_tokens=$2 WHERE account_id=$1', [A, needed]);
+        await expect(room()).resolves.toBeUndefined();
+        expect(await ask(r.id)).toBe('queued');
+        vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+        await run(r.id, 2);
+        expect(await rowOf(r.id)).toMatchObject({ status: 'ready', requests: 2 });
       } finally {
         await db.query('DELETE FROM ai_member_limits WHERE account_id=$1', [A]);
       }

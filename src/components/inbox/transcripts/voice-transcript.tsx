@@ -39,7 +39,7 @@ export function VoiceTranscript({ messageId }: { messageId: string }) {
   const textId = useId();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const [problem, setProblem] = useState<'limit' | 'notAvailable' | 'requestFailed' | 'translateFailed' | null>(null);
+  const [problem, setProblem] = useState<'limit' | 'memberLimit' | 'notAvailable' | 'requestFailed' | 'translateFailed' | null>(null);
   const [translation, setTranslation] = useState<string | null>(null);
   // A message still on its way in has no id on the server yet.
   if (!thread || messageId.startsWith('temp-')) return null;
@@ -58,7 +58,7 @@ export function VoiceTranscript({ messageId }: { messageId: string }) {
       {t(label)}
     </Button>
   );
-  const problemLine = problem && <p role="alert" className="text-destructive text-xs">{t(problem)}</p>;
+  const problemLine = problem && <p role="alert" className="text-destructive text-xs">{t(problem === 'memberLimit' ? 'reasons.member_limit' : problem)}</p>;
   const wrap = (children: React.ReactNode) => <div data-voice-transcript={row?.status ?? 'none'} className="mt-1 max-w-72 space-y-1">{children}</div>;
 
   if (!row) return thread.canTranscribe ? wrap(<>{askButton('transcribe')}{problemLine}</>) : null;
@@ -71,7 +71,7 @@ export function VoiceTranscript({ messageId }: { messageId: string }) {
     const reason: Reason = REASONS.find((code) => code === row.error_code) ?? 'provider_error';
     return wrap(
       <>
-        <p className="text-muted-foreground text-xs">{t(`reasons.${reason}`)}</p>
+        {problem !== 'memberLimit' && <p className="text-muted-foreground text-xs">{t(`reasons.${reason}`)}</p>}
         {thread.canTranscribe && !FINAL_REASONS.has(reason) && askButton('tryAgain')}
         {problemLine}
       </>);

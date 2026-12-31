@@ -411,9 +411,10 @@ An own limit of the workspace, not of the plan: AI tokens per India-time month f
 - Counted: the member's settled entries of the month plus their live holds (`usage_events.requested_by`).
 - Over it: `AiMemberLimitError` (402), before the provider is called, without a usage notice. The text
   is in the member's language, with `code: 'member_limit'`.
-- A transcript a member asks for counts for them (`requested_by` of the transcript row); over the limit it fails with
-  `member_limit`, one made by itself counts for nobody. A refresh of a chat's assessment is refused before it is queued
-  (402); if only the job finds the limit reached, the present assessment stays.
+- A transcript a member asks for counts for them (`requested_by` of the transcript row), one made by itself counts for
+  nobody. A transcript and a refresh of a chat's assessment are refused before they are queued (402), so a refused
+  transcript uses up none of its 5 requests. If only the job finds the limit reached, the transcript fails with
+  `member_limit` and the present assessment stays.
 - The smallest limit is 100,000 tokens (`MIN_MONTHLY_TOKEN_LIMIT`), on the screen and on the server.
 - Automatic work has no member: it is not counted for anyone and never held back by a member's limit.
 - `usage_events` and `ai_usage_log` record who asked also while the switch is off, in a transaction of its own after the

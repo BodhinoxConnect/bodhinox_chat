@@ -82,6 +82,7 @@ describe('requests', () => {
     expect(await loadTranscript('c1', false)).toBeNull();
     expect(h.fetch.mock.calls[1][0]).toBe('/api/calls/c1/transcript?state=1');
     for (const [response, problem] of [[answer('pending'), null], [Response.json({ code: 'limit' }, { status: 409 }), 'limit'],
+      [Response.json({ error: 'own limit', code: 'member_limit' }, { status: 402 }), 'memberLimit'],
       [Response.json({ code: 'not_available' }, { status: 409 }), 'notAvailable'], [new Response('', { status: 403 }), 'requestFailed']] as const) {
       h.fetch.mockResolvedValueOnce(response);
       expect(await requestTranscript('c1')).toBe(problem);

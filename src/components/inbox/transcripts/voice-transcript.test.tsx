@@ -81,10 +81,11 @@ describe('requests', () => {
 
   it('names why a request was refused', async () => {
     fetchMock.mockResolvedValueOnce(Response.json({}, { status: 202 })).mockResolvedValueOnce(Response.json({ reason: 'limit' }, { status: 409 }))
-      .mockResolvedValueOnce(Response.json({ reason: 'not_available' }, { status: 409 })).mockResolvedValueOnce(new Response('x', { status: 500 }));
+      .mockResolvedValueOnce(Response.json({ reason: 'not_available' }, { status: 409 })).mockResolvedValueOnce(new Response('x', { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ error: 'own limit', code: 'member_limit' }, { status: 402 }));
     const answers = [];
-    for (let i = 0; i < 4; i++) answers.push(await requestTranscript('m'));
-    expect(answers).toEqual([null, 'limit', 'notAvailable', 'requestFailed']);
+    for (let i = 0; i < 5; i++) answers.push(await requestTranscript('m'));
+    expect(answers).toEqual([null, 'limit', 'notAvailable', 'requestFailed', 'memberLimit']);
   });
 });
 

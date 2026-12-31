@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ requireRole: vi.fn(), requirePermission: vi.fn(), can: vi.fn(), limit: vi.fn(), list: vi.fn(), available: vi.fn(), visible: vi.fn(),
-  enqueue: vi.fn(), translate: vi.fn() }));
+  enqueue: vi.fn(), room: vi.fn(), translate: vi.fn() }));
 vi.mock('@/lib/auth/account', () => ({ requireRole: h.requireRole,
   toErrorResponse: (e: Error & { status?: number }) => new Response(null, { status: e.status ?? 500 }) }));
 vi.mock('@/lib/auth/permissions', () => ({ requirePermission: h.requirePermission, can: h.can }));
@@ -10,7 +10,7 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: h.limit, rateLimitResponse:
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/ai/settings', () => ({ isAiFeatureAvailable: async () => ({ ok: true }) }));
 vi.mock('@/lib/ai/transcribe/repo', () => ({ listConversationTranscripts: h.list, transcriptsAvailable: h.available, messageIsVisible: h.visible }));
-vi.mock('@/lib/ai/transcribe/enqueue', () => ({ enqueueTranscription: h.enqueue }));
+vi.mock('@/lib/ai/transcribe/enqueue', () => ({ enqueueTranscription: h.enqueue, requireTranscriptionRoom: h.room }));
 vi.mock('@/lib/ai/assist/translate', () => ({ DRAFT_MAX_CHARS: 4000, translateAvailability: vi.fn(), translateDraft: vi.fn(), translateIncoming: vi.fn(), translateTranscript: h.translate }));
 
 import { POST as translate } from '../../ai/assist/translate/route';
@@ -34,6 +34,7 @@ beforeEach(() => {
   h.available.mockReset().mockResolvedValue(true);
   h.visible.mockReset().mockResolvedValue(true);
   h.enqueue.mockReset().mockResolvedValue('queued');
+  h.room.mockReset().mockResolvedValue(undefined);
   h.translate.mockReset().mockResolvedValue({ ok: true, text: 'Hola', language: 'es' });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -79,6 +80,19 @@ describe('POST', () => {
       expect([res.status, await res.json()]).toEqual([status, body]);
       expect(h.enqueue).toHaveBeenCalledWith({ accountId: ctx.accountId, messageId: ID, requestedBy: ctx.userId });
     });
+
+  it("checks the member's own AI limit before it queues, only with the switch on (backlog 367)", async () => {
+    h.room.mockRejectedValue(Object.assign(new Error('own limit'), { status: 402 }));
+    expect((await post()).status).toBe(202);
+    expect(h.room).not.toHaveBeenCalled();
+    h.enqueue.mockClear();
+    vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+    expect((await post()).status).toBe(402);
+    expect(h.room).toHaveBeenCalledExactlyOnceWith(ctx.accountId, ctx.userId, ID);
+    expect(h.enqueue).not.toHaveBeenCalled();
+    h.room.mockResolvedValue(undefined);
+    expect((await post()).status).toBe(202);
+  });
 
   it('queues nothing for a hidden chat, a feature that is off, a bad id, a refused member or over the rate limit', async () => {
     h.visible.mockResolvedValueOnce(false);

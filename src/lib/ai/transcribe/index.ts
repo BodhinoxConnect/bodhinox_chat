@@ -26,6 +26,8 @@ export const MAX_TRANSCRIPT_CHARS = 20_000;
 /** Audio tokens per second, Google's published figure; used for the hold and when a provider reports no tokens. */
 const TOKENS_PER_SECOND = 32;
 const OUTPUT_TOKEN_ROOM = 2_000;
+/** The tokens held for audio of this length; 0 when it is not known yet: the least any call holds. */
+export const transcribeHoldTokens = (seconds: number): number => Math.ceil(TOKENS_PER_SECOND * seconds) + OUTPUT_TOKEN_ROOM;
 const PROVIDER_TIMEOUT_MS = 60_000;
 /** Length of a file whose frames cannot be read and whose provider reports none: a usual voice bitrate (32 kbit/s). */
 const ASSUMED_BYTES_PER_SECOND = 4_096;
@@ -95,11 +97,10 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
 
   // Held for more than the measured length where frames can be packed (audio-length.ts); what counts afterwards is the usage itself.
   const audioTokens = Math.ceil(TOKENS_PER_SECOND * length.seconds);
-  const heldAudioTokens = Math.ceil(TOKENS_PER_SECOND * length.heldSeconds);
   let reservation: AiReservation;
   try {
     reservation = await reserveAi(input.accountId, input.sourceKey,
-      { site: 'transcription', tokens: heldAudioTokens + OUTPUT_TOKEN_ROOM, workspaceCap: true, keySource: 'platform', memberId: input.memberId }, db);
+      { site: 'transcription', tokens: transcribeHoldTokens(length.heldSeconds), workspaceCap: true, keySource: 'platform', memberId: input.memberId }, db);
   } catch (error) {
     if (error instanceof AiMemberLimitError) throw new TranscribeError('member_limit');
     throw error instanceof PlanLimitError ? new TranscribeError('quota') : error;

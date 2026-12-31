@@ -169,6 +169,34 @@ describe.skipIf(!databases)('voice note transcripts (real database)', { timeout:
       }
     });
 
+    it("refuses Try again over the member's own limit before it uses up a request (backlog 367)", async () => {
+      vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+      const { POST } = await import('@/app/api/inbox/transcripts/[messageId]/route');
+      const press = async (messageId: string, user = a.users.agent) => {
+        const res = await callRoute(POST, await signedRequest(user, 'POST', `/api/inbox/transcripts/${messageId}`), { messageId });
+        return [res.status, (await res.json()).code];
+      };
+      const failed = await voice(a), fresh = await voice(a), done = await voice(a);
+      await ask(a, failed);
+      await finishTranscript(a.accountId, failed, 1, { status: 'failed', errorCode: 'member_limit' });
+      await ready(a, done);
+      await q('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,1)', [a.accountId, a.users.agent.userId]);
+      try {
+        for (let i = 0; i < 6; i++) expect(await press(failed)).toEqual([402, 'member_limit']);
+        expect(await press(fresh)).toEqual([402, 'member_limit']);
+        expect([await rowOf(failed), (await jobsOf(failed)).length]).toMatchObject([{ status: 'failed', error_code: 'member_limit', requests: 1 }, 1]);
+        expect([await rowOf(fresh), await jobsOf(fresh)]).toEqual([undefined, []]);
+        // Nothing to queue: no limit is needed. Another member has room.
+        expect(await press(done)).toEqual([200, undefined]);
+        expect(await press(fresh, a.users.admin)).toEqual([202, undefined]);
+        await q('UPDATE ai_member_limits SET monthly_tokens=1000000 WHERE account_id=$1', [a.accountId]);
+        expect(await press(failed)).toEqual([202, undefined]);
+        expect(await rowOf(failed)).toMatchObject({ status: 'pending', requests: 2 });
+      } finally {
+        await q('DELETE FROM ai_member_limits WHERE account_id=$1', [a.accountId]);
+      }
+    });
+
     it('writes one note out and charges once, also when the finished job runs again', async () => {
       const id = await voice(a);
       expect(await enqueueTranscriptionForInbound(a.accountId, id)).toBe(true);
