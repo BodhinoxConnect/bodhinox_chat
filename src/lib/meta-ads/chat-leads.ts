@@ -40,6 +40,37 @@ type Row = {
   first_at: Date; last_at: Date; last_key: string; clicks: number; is_new: boolean; conversation_id: string | null;
 };
 
+/** `from` and `to` are inclusive YYYY-MM-DD days (UTC); the caller has validated the filter (parseLeadsFilter). */
+export async function listChatLeads(
+  ctx: TenantContext,
+  filter: Omit<LeadsFilter, 'formId'>,
+): Promise<{ people: ChatLeadDto[]; nextCursor: string | null }> {
+  return withTenant(ctx, async (tx) => {
+    const mask = await loadPhoneMask(tx, ctx);
+    const rows = await chatLeadRows(tx, ctx, filter, LEADS_PAGE_SIZE + 1);
+    const page = rows.slice(0, LEADS_PAGE_SIZE);
+    const last = page[page.length - 1];
+    const deals = filter.deals && await loadLeadDeals(tx, ctx.accountId, page.map((row) => row.contact_id));
+    return {
+      people: page.map((row) => ({
+        contactId: row.contact_id,
+        name: mask && row.name ? maskPhonesInText(row.name) : row.name,
+        phone: mask && row.phone ? String(maskContactIdentifier(row.phone)) : row.phone,
+        adId: row.ad_id,
+        adName: row.ad_name,
+        firstClickAt: row.first_at.toISOString(),
+        lastClickAt: row.last_at.toISOString(),
+        clicks: row.clicks,
+        isNew: row.is_new,
+        conversationId: row.conversation_id,
+        ...(deals && { deal: deals.get(row.contact_id) ?? null }),
+      })),
+      nextCursor: rows.length > LEADS_PAGE_SIZE && last
+        ? Buffer.from(`${last.last_key}|${last.contact_id}`).toString('base64url') : null,
+    };
+  });
+}
+
 type ChatFilter = Pick<LeadsFilter, 'adId' | 'from' | 'to' | 'cursor' | 'deals'>;
 
 /** The ad clicks of the filter. Columns are always named: the app role may not read ad_referrals.ctwa_clid. */
@@ -85,37 +116,6 @@ async function chatLeadRows(tx: TenantTransaction, ctx: TenantContext, filter: C
       LEFT JOIN conversations v ON v.account_id=${ctx.accountId}::uuid AND v.id=latest.conversation_id
         AND ${Prisma.raw(conversationVisibleSql('v'))}
       ORDER BY page.last_at DESC, page.contact_id DESC`);
-}
-
-/** `from` and `to` are inclusive YYYY-MM-DD days (UTC); the caller has validated the filter (parseLeadsFilter). */
-export async function listChatLeads(
-  ctx: TenantContext,
-  filter: Omit<LeadsFilter, 'formId'>,
-): Promise<{ people: ChatLeadDto[]; nextCursor: string | null }> {
-  return withTenant(ctx, async (tx) => {
-    const mask = await loadPhoneMask(tx, ctx);
-    const rows = await chatLeadRows(tx, ctx, filter, LEADS_PAGE_SIZE + 1);
-    const page = rows.slice(0, LEADS_PAGE_SIZE);
-    const last = page[page.length - 1];
-    const deals = filter.deals && await loadLeadDeals(tx, ctx.accountId, page.map((row) => row.contact_id));
-    return {
-      people: page.map((row) => ({
-        contactId: row.contact_id,
-        name: mask && row.name ? maskPhonesInText(row.name) : row.name,
-        phone: mask && row.phone ? String(maskContactIdentifier(row.phone)) : row.phone,
-        adId: row.ad_id,
-        adName: row.ad_name,
-        firstClickAt: row.first_at.toISOString(),
-        lastClickAt: row.last_at.toISOString(),
-        clicks: row.clicks,
-        isNew: row.is_new,
-        conversationId: row.conversation_id,
-        ...(deals && { deal: deals.get(row.contact_id) ?? null }),
-      })),
-      nextCursor: rows.length > LEADS_PAGE_SIZE && last
-        ? Buffer.from(`${last.last_key}|${last.contact_id}`).toString('base64url') : null,
-    };
-  });
 }
 
 /** Every matching person as CSV, numbers unmasked (the route refuses a masked member). Audit-logged with the row count only. */
