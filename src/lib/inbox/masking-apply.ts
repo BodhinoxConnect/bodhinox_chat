@@ -93,14 +93,22 @@ export function maskIdentityRow<T>(row: T, mask: boolean): T {
 /** Addresses stored on a row; checkout keeps the phone typed for the delivery in them. */
 const EMBEDDED_ADDRESS_FIELDS = ['shipping_address', 'billing_address', 'address'] as const;
 
+/** maskContactRow for an address, and the numbers in its delivery notes: "call 98… at the gate". */
+export function maskAddress<T>(address: T): T {
+  const out = maskContactRow(address, true) as T & { instructions?: unknown };
+  if (out && typeof out === 'object' && typeof out.instructions === 'string') out.instructions = maskPhonesInText(out.instructions);
+  return out;
+}
+
 /**
- * maskContactRow for an object's nested `contact` (as fixed routes embed it) and for the phone in its stored addresses,
+ * maskContactRow for an object's nested `contact` (as fixed routes embed it) and maskAddress for its stored addresses,
  * also when the contact is gone.
  */
 export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   if (!mask || !row || typeof row !== 'object' || Array.isArray(row)) return row;
   const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
-  for (const field of ['contact', ...EMBEDDED_ADDRESS_FIELDS]) if (out[field]) out[field] = maskContactRow(out[field], true);
+  if (out.contact) out.contact = maskContactRow(out.contact, true);
+  for (const field of EMBEDDED_ADDRESS_FIELDS) if (out[field]) out[field] = maskAddress(out[field]);
   return out as T;
 }
 

@@ -3047,6 +3047,60 @@
         "tasks": "Tarefas"
       }
     },
+    "activityStats": {
+      "title": "Atividade, últimos {days} dias",
+      "period": "Últimos {days} dias",
+      "status": {
+        "active": "Ativo",
+        "inactive": "Inativo",
+        "none": "Ainda não escreveu"
+      },
+      "lastWrote": "Escreveu pela última vez",
+      "received": "Mensagens recebidas",
+      "templates": "Modelos enviados",
+      "sent": "Outras mensagens enviadas",
+      "handedOver": "Passado a uma pessoa",
+      "note": "Ativo significa que o cliente escreveu nos últimos {days} dias. Só contam as conversas que você pode ver.",
+      "failed": "Não foi possível carregar os números."
+    },
+    "addresses": {
+      "title": "Endereços de entrega",
+      "hint": "Os mesmos endereços que o cliente vê na sua loja.",
+      "none": "Ainda não há endereços salvos.",
+      "add": "Adicionar endereço",
+      "edit": "Editar endereço",
+      "editOne": "Editar endereço: {address}",
+      "deleteOne": "Excluir endereço: {address}",
+      "save": "Salvar endereço",
+      "saved": "Endereço salvo",
+      "deleted": "Endereço excluído",
+      "deleteTitle": "Excluir este endereço?",
+      "deleteText": "O cliente não o verá mais na sua loja. Os pedidos que já o têm continuam com ele.",
+      "delete": "Excluir",
+      "loadFailed": "Não foi possível carregar os endereços.",
+      "saveFailed": "Não foi possível salvar o endereço. Tente de novo.",
+      "deleteFailed": "Não foi possível excluir o endereço. Tente de novo.",
+      "limit": "Um cliente pode ter até {max} endereços salvos. Exclua um para adicionar outro.",
+      "masked": "Você não pode alterar endereços porque os números de telefone estão ocultos para você.",
+      "gone": "Este endereço não existe mais.",
+      "checkField": "Verifique este campo.",
+      "countryHint": "Duas letras, por exemplo IN.",
+      "deliverTo": "Entregar em",
+      "noAddress": "Sem endereço de entrega",
+      "deliverToHint": "O total não muda. Nenhuma taxa de entrega é adicionada.",
+      "customerHasNone": "Este cliente não tem endereços salvos. Você pode adicionar um na página do contato.",
+      "fields": {
+        "name": "Nome completo",
+        "phone": "Telefone",
+        "line1": "Endereço",
+        "line2": "Complemento, referência (opcional)",
+        "city": "Cidade",
+        "state": "Estado",
+        "postal_code": "CEP",
+        "country": "Código do país",
+        "instructions": "Instruções de entrega (opcional)"
+      }
+    },
     "shopStats": {
       "paidOrders": "Pedidos pagos",
       "netSpend": "Gasto líquido",
@@ -3078,6 +3132,62 @@
         "gone": "Esta sugestão não está mais disponível.",
         "failed": "Não foi possível salvar. Tente novamente."
       }
+    },
+    "views": {
+      "saveAsNew": "Salvar como nova visualização",
+      "kept": "Uma visualização guarda os filtros, a ordem, as colunas e o layout. Só você a vê.",
+      "searchNotKept": "O texto da busca não é salvo com a visualização.",
+      "manageHint": "Renomeie suas visualizações, mude a ordem ou exclua-as. Só você as vê.",
+      "rename": "Renomear a visualização {name}",
+      "limit": "Você pode salvar até {max} visualizações.",
+      "gone": "Esta visualização não existe mais. Você pode salvar a tabela como uma nova visualização.",
+      "edited": "Editada",
+      "notes": {
+        "segment": "O segmento desta visualização foi excluído. Agora a tabela pode mostrar mais contatos.",
+        "list": "A lista desta visualização foi excluída. Agora a tabela pode mostrar mais contatos.",
+        "tags": "Uma tag desta visualização foi excluída. Agora a tabela pode mostrar mais contatos.",
+        "lead": "No momento você não pode usar a pontuação do lead, então esta visualização funciona sem ela. A tabela pode mostrar mais contatos."
+      }
+    },
+    "archive": {
+      "archive": "Arquivar",
+      "restore": "Restaurar",
+      "view": "Arquivo",
+      "active": "Não arquivados",
+      "archived": "Contatos arquivados",
+      "exportAll": "Exportar contatos arquivados",
+      "on": "Arquivado em {date}",
+      "onBy": "Arquivado em {date} por {name}",
+      "hint": "Não aparece na lista de contatos, nas listas, nos segmentos nem em novas campanhas. Uma nova mensagem desta pessoa a traz de volta.",
+      "title": "Arquivar {count, plural, =1 {# contato} other {# contatos}}?",
+      "body": "Eles não aparecem na lista de contatos, nas listas, nos segmentos nem em novas campanhas até escreverem de novo ou você os restaurar. Conversas, pedidos e histórico são mantidos. As sequências em andamento terminam e não recomeçam ao restaurar. Uma campanha já preparada ainda é enviada.",
+      "restoreTitle": "Restaurar {count, plural, =1 {# contato} other {# contatos}}?",
+      "restoreBody": "Eles voltam à lista de contatos, às listas e aos segmentos e podem receber campanhas de novo. As sequências que terminaram não recomeçam.",
+      "done": "Contato arquivado",
+      "restored": "Contato restaurado. As sequências que terminaram não recomeçam.",
+      "failed": "Não foi possível salvar. Tente novamente."
+    },
+    "bulkSequence": {
+      "action": "Adicionar a uma sequência",
+      "body": "A sequência envia suas mensagens a todos que entram, a primeira assim que chegar a hora. Ninguém entra duas vezes na mesma sequência.",
+      "choose": "Escolha uma sequência",
+      "empty": "Ainda não há nenhuma sequência para adicionar contatos.",
+      "counting": "Contando quem vai entrar…",
+      "willJoin": "{count, plural, =0 {Ninguém vai entrar} one {# contato vai entrar} other {# contatos vão entrar}}",
+      "leftOut": "{count, plural, one {# contato fica de fora} other {# contatos ficam de fora}}",
+      "reasons": {
+        "archived": "Arquivado",
+        "blocked": "Bloqueado",
+        "opted_out": "Descadastrado",
+        "joined_before": "Está ou já esteve nesta sequência",
+        "no_address": "Não pode ser contatado no canal dela"
+      },
+      "notRunning": "Esta sequência está desativada. Eles entram agora, e as mensagens saem quando ela for ativada.",
+      "tooMany": "Uma sequência aceita no máximo {max, number} contatos por vez. Escolha menos contatos.",
+      "add": "{count, plural, =0 {Adicionar} one {Adicionar # contato} other {Adicionar # contatos}}",
+      "added": "{count, plural, one {# contato adicionado a {name}} other {# contatos adicionados a {name}}}",
+      "failed": "Não foi possível confirmar se foram adicionados. Você pode tentar de novo: ninguém entra duas vezes.",
+      "gone": "Esta sequência não existe mais. Escolha outra."
     }
   },
   "Pipelines": {
@@ -6928,7 +7038,41 @@
       "aiMayRemoveHelp": "A IA a remove quando a mensagem de um cliente mostra claramente o motivo abaixo. Ela pode errar. Remover uma tag pode iniciar automações.",
       "aiWhen": "Quando a IA deve removê-la?",
       "aiWhenPlaceholder": "ex.: O cliente diz que não quer mais isso",
-      "aiWhenRequired": "Diga quando a IA deve remover esta tag."
+      "aiWhenRequired": "Diga quando a IA deve remover esta tag.",
+      "manage": {
+        "renameHint": "Importações e ferramentas conectadas usam o novo nome a partir de agora.",
+        "nameTaken": "Outra tag já tem este nome.",
+        "emojiHint": "Aparece no lugar da cor. Um único emoji.",
+        "emojiInvalid": "Use exatamente um emoji.",
+        "descriptionHint": "Para que serve a tag. Sua equipe vê isso como dica.",
+        "editDesc": "Você verá a mudança em todos os contatos que têm esta tag.",
+        "extrasNotSaved": "A tag foi adicionada, mas sem o emoji e a descrição. Tente novamente.",
+        "gone": "Uma tag não existe mais. A lista já está atualizada.",
+        "unsure": "A resposta não chegou. A lista mostra como suas tags estão agora.",
+        "tooFast": "Muitas mudanças em pouco tempo. Aguarde um minuto e tente novamente.",
+        "barLabel": "Ações para as tags selecionadas",
+        "max": "{count} selecionadas (o máximo de uma vez)",
+        "change": "Mudar cor ou categoria",
+        "changeTitle": "{count, plural, one {Mudar # tag} other {Mudar # tags}}",
+        "changeDesc": "O que você não escolher aqui continua como está.",
+        "changeCategory": "Mudar a categoria",
+        "categoryEmpty": "Deixe vazio para remover a categoria.",
+        "changed": "{count, plural, one {# tag atualizada} other {# tags atualizadas}}",
+        "notChanged": "{count, plural, one {# tag não foi alterada} other {# tags não foram alteradas}}",
+        "deleteTitle": "{count, plural, one {Excluir # tag?} other {Excluir # tags?}}",
+        "deleteDesc": "Uma tag excluída é removida de todos os seus contatos. Isso não pode ser desfeito.",
+        "delete": "{count, plural, one {Excluir # tag} other {Excluir # tags}}",
+        "deleted": "{count, plural, one {# tag excluída} other {# tags excluídas}}",
+        "notDeleted": "{count, plural, one {# tag não foi excluída} other {# tags não foram excluídas}}",
+        "checking": "Verificando onde as tags são usadas…",
+        "usesFailed": "Não foi possível verificar onde as tags são usadas.",
+        "uses": "Onde as tags são usadas",
+        "usedNote": "O que usa uma tag excluída continua, mas a tag não corresponde mais a ninguém.",
+        "notUsed": "Não é usada em nenhum outro lugar",
+        "inboxRule": "Regra da caixa de entrada",
+        "routingRule": "Regra de distribuição",
+        "working": "Em andamento. Pode levar um minuto. Mantenha esta janela aberta."
+      }
     },
     "templates": {
       "title": "Modelos de mensagem",
@@ -13748,6 +13892,7 @@
       "saving": "Consultando o WhatsApp…",
       "confirmTitle": "Usar {username} para {name}?",
       "confirmBody": "Você pode alterar isto no máximo 2 vezes em 14 dias.",
+      "confirmBodyReserved": "Enquanto um nome de usuário está apenas reservado, você pode alterá-lo no máximo 10 vezes em 14 dias. O WhatsApp pode pedir que você exclua {username} primeiro no WhatsApp Manager.",
       "confirmOld": "O WhatsApp guarda seu nome antigo {username} para você por 60 dias.",
       "confirm": "Reservar",
       "savedReserved": "{username} está reservado",
@@ -13790,7 +13935,10 @@
         "unclear": "O WhatsApp não deu uma resposta clara. Não pedimos uma segunda vez. Volte aqui em alguns minutos antes de tentar de novo.",
         "read_failed": "Não foi possível ler o nome de usuário no WhatsApp. Tente de novo.",
         "disconnected": "Este número está desconectado. Reconecte-o primeiro.",
-        "not_found": "Este número não está conectado a este espaço de trabalho."
+        "not_found": "Este número não está conectado a este espaço de trabalho.",
+        "signed_out": "Sua sessão terminou. Entre novamente.",
+        "plan": "Seu plano não inclui isso.",
+        "failed": "Algo deu errado. Nada foi alterado. Tente novamente."
       }
     }
   },
@@ -14262,6 +14410,7 @@
           "order_not_open": "O pedido não estava mais aberto",
           "contact_missing": "Este pedido não tem contato",
           "contact_blocked": "O contato está bloqueado",
+          "contact_archived": "O contato está arquivado",
           "opted_out": "O contato cancelou a inscrição",
           "feature_unavailable": "Não está incluído no seu plano",
           "checkout_disabled": "O checkout está desativado",
@@ -29524,7 +29673,10 @@
         "unclear": "O Instagram não deu uma resposta clara. Não enviamos sua resposta uma segunda vez. Olhe de novo em alguns minutos antes de responder outra vez.",
         "read_failed": "Não foi possível ler os convites do Instagram. Tente de novo.",
         "not_found": "Esta conta não está conectada a este espaço de trabalho.",
-        "forbidden": "Só administradores podem ver e responder convites."
+        "forbidden": "Só administradores podem ver e responder convites.",
+        "signed_out": "Sua sessão terminou. Entre novamente.",
+        "plan": "Seu plano não inclui isso.",
+        "failed": "Algo deu errado. Nada foi alterado. Tente novamente."
       }
     }
   },

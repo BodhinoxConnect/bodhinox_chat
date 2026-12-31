@@ -1,9 +1,9 @@
 // A06 (112) invites to be co-author of another account's post. 404 not_available on both methods while
 // INSTAGRAM_COLLAB_INVITES_ENABLED (or Instagram) is off. Admins of the workspace the account belongs to.
-// GET: 200 { invites: [{ media_id, owner, caption, picture_url }], more }, one page of Meta's list. 20 an hour per account.
+// GET: 200 { invites: [{ media_id, owner, caption, picture_url }], more }, at most two pages of Meta's list. 20 an hour per account.
 // POST { media_id, accept }: asks Meta once, 200 { result: 'accepted'|'declined' }; 200 { result: 'gone' } after no clear answer
 //     when the invite left the list; 502 unclear { invites?, more? }: the list was read again and still has it (or could not be
-//     read); the answer is never sent a second time. 400 invalid_request. 10 an hour per account.
+//     read); the answer is never sent a second time. 400 invalid_request. 25 an hour per account.
 // Both: 403 forbidden, 404 not_found (also another workspace's account), 409 disconnected | other_login (not connected with Unified
 //     Login) | reconnect, 422 with one code for each refusal of Meta (src/lib/instagram/collab-invites.ts), 429; GET 502 read_failed.
 // Nothing is stored. The audit entry is written before Meta is asked and names the account, not the post.
@@ -28,7 +28,7 @@ type Params = { params: Promise<{ id: string }> };
 
 const HOUR = 60 * 60_000;
 const READS = { limit: 20, windowMs: HOUR };
-const ANSWERS = { limit: 10, windowMs: HOUR };
+const ANSWERS = { limit: 25, windowMs: HOUR };
 const Answer = z.object({ media_id: z.string().regex(/^\d{1,32}$/), accept: z.boolean() }).strict();
 
 const STATUS: Partial<Record<CollabError | 'not_available' | 'invalid_request', number>> = {

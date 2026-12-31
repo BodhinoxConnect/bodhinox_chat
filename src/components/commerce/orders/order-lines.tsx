@@ -37,11 +37,13 @@ export function setLineQty(lines: OrderLine[], id: string, qty: number): OrderLi
 
 export const linesTotal = (lines: OrderLine[]) => lines.reduce((sum, l) => sum + l.variant.price_minor * l.qty, 0);
 
-export function OrderLines({ lines, onLines, onCurrency, money, id, autoFocus, invalid }: {
+export function OrderLines({ lines, onLines, onCurrency, onAddresses, money, id, autoFocus, invalid }: {
   lines: OrderLine[];
   onLines: (change: (lines: OrderLine[]) => OrderLine[]) => void;
   /** The store's currency, once the products load. */
   onCurrency: (currency: string | null) => void;
+  /** The products came with the news that "Deliver to" is switched on (A07, 175). */
+  onAddresses?: (on: boolean) => void;
   money: (minor: number) => string;
   /** The search box's id, for a label. */
   id: string;
@@ -60,10 +62,11 @@ export function OrderLines({ lines, onLines, onCurrency, money, id, autoFocus, i
         if (!live) return;
         setFound({ term, variants: r?.variants ?? [] });
         if (r?.currency) onCurrency(r.currency);
+        if (r) onAddresses?.(r.contact_addresses === true);
       }).catch(() => { if (live) setFound({ term, variants: [] }); });
     }, term ? 200 : 0);
     return () => { live = false; clearTimeout(timer); };
-  }, [term, onCurrency]);
+  }, [term, onCurrency, onAddresses]);
 
   const take = (v: SellableVariant) => { onLines((prev) => addLine(prev, v)); setTerm(""); box.current?.focus(); };
   const onEnter = () => {

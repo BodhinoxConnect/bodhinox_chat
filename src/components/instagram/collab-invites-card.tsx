@@ -3,7 +3,7 @@
 // A06 (112): Instagram › Home › Collaboration invites. Other accounts can ask this one to be co-author of a post. Admins read
 // the open invites from Instagram with a click and accept or decline each after a question; nothing is loaded, answered or
 // kept by itself. After an unclear answer the list is read again, the answer is never sent again.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Image as ImageIcon, Loader2 } from 'lucide-react';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { useCan } from '@/hooks/use-can';
+import { refusedStatus } from '@/lib/api/refused-status';
 import { authFetch } from '@/lib/auth/client';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import {
@@ -25,7 +26,7 @@ import { useCollabInvitesEnabled, type InstagramAccountOption } from './use-inst
 export function failureOf(status: number, body: unknown): CollabError | null {
   const code = (body as { code?: unknown } | null)?.code;
   if ((COLLAB_ERRORS as readonly unknown[]).includes(code)) return code as CollabError;
-  return status === 429 ? 'busy' : status === 403 ? 'forbidden' : status === 404 ? 'not_found' : null;
+  return refusedStatus(status);
 }
 
 /** The open invites as Instagram lists them now, or why they could not be read. */
@@ -70,6 +71,12 @@ function AccountInvites({ account, named }: { account: InstagramAccountOption; n
   const [loading, setLoading] = useState(false);
   const [answering, setAnswering] = useState<string | null>(null);
   const [error, setError] = useState<CollabError | null>(account.connectionKind === 'unified' ? null : 'other_login');
+  // The page was left while Instagram is asked: the refusal is then a toast.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => { shown.current = false; };
+  }, []);
   const url = `/api/instagram/accounts/${encodeURIComponent(account.id)}/collaboration-invites`;
 
   async function load() {
@@ -119,7 +126,10 @@ function AccountInvites({ account, named }: { account: InstagramAccountOption; n
       toast.success(t(result));
       // The pressed button is gone: the keyboard goes on from the top of this list.
       group.current?.querySelector('button')?.focus();
-    } else setError(code);
+    } else if (code) {
+      setError(code);
+      if (!shown.current) toast.error(t(`errors.${code}`));
+    }
     setAnswering(null);
   }
 

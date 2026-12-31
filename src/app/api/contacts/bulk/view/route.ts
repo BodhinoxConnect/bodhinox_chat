@@ -1,9 +1,11 @@
 // GET /api/contacts/bulk/view?segmentId=|listId=|tagIds=a,b&search=&channel=whatsapp|instagram&subscribed=1
-//   &ownerId=<uuid>|none&consent=opted_in|opted_out&lead=hot|warm|cold&sort=created|name|city|owner|seen&dir=asc|desc&offset=&limit=
+//   &ownerId=<uuid>|none&consent=opted_in|opted_out&lead=hot|warm|cold&archived=1&sort=created|name|city|owner|seen&dir=asc|desc&offset=&limit=
 //   (any member) — one page of the contacts a bulk action on that view would reach, plus the
 //   total match count. The contacts page lists through this, so the count it shows is the
 //   count POST /api/contacts/bulk checks. 400 for an invalid view; a list or segment of
 //   another workspace is 404. `lead` is 403 without 'ai.assist' (viewers, restricted roles).
+//   archived=1 (A07, 152): only the archived contacts, which are left out otherwise; 400 while CONTACT_ARCHIVE_ENABLED is off,
+//   when every view shows them.
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount } from '@/lib/auth/account';

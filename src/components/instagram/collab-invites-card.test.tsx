@@ -77,6 +77,12 @@ it('failureOf knows the codes, and calls everything else unknown', () => {
   expect(failureOf(429, { error: 'Too many' })).toBe('busy');
   expect(failureOf(403, { error: 'x' })).toBe('forbidden');
   expect(failureOf(404, { code: 'not_available' })).toBe('not_found');
-  expect(failureOf(500, null)).toBeNull();
-  expect(failureOf(422, { code: 'constructor' })).toBeNull();
+  // Our own refusals never name Instagram and never read the list again.
+  expect(failureOf(401, { error: 'x' })).toBe('signed_out');
+  expect(failureOf(402, { code: 'plan_limit' })).toBe('plan');
+  expect(failureOf(500, null)).toBe('failed');
+  expect(failureOf(422, { code: 'constructor' })).toBe('failed');
+  for (const code of ['signed_out', 'plan', 'failed'] as const) expect(t.errors[code]).not.toMatch(/Instagram/);
+  // Nobody knows whether these reached Meta.
+  for (const status of [408, 502, 503, 504]) expect(failureOf(status, null), String(status)).toBeNull();
 });

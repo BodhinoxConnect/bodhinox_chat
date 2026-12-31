@@ -16,6 +16,7 @@ import { Prisma } from '@prisma/client';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import type { ContactActivityStats } from './activity-stats';
 import { contactShopStatsEnabled, SHOP_STATS_MAX_ORDERS, SHOP_STATS_TOP_CATEGORIES } from './shop-stats-config';
 
 export const SUMMARY_LIMIT = 3;
@@ -87,6 +88,8 @@ export interface ContactCommerceSummary {
   deals: Block<SummaryDeal> | null;
   /** Null for a viewer; absent while CONTACT_SHOP_STATS_ENABLED is off. */
   shop_stats?: ShopStats | null;
+  /** Added by the summary route (A07); null when the counts failed; absent while CONTACT_TOOLS_ENABLED is off. */
+  activity?: ContactActivityStats | null;
 }
 
 const canSeeCommerce = (ctx: TenantContext) => !!ctx.role && hasMinRole(ctx.role, 'agent');

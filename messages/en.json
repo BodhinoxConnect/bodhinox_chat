@@ -3047,6 +3047,60 @@
         "tasks": "Tasks"
       }
     },
+    "activityStats": {
+      "title": "Activity, last {days} days",
+      "period": "Last {days} days",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "none": "Has not written yet"
+      },
+      "lastWrote": "Last wrote",
+      "received": "Messages received",
+      "templates": "Templates sent",
+      "sent": "Other messages sent",
+      "handedOver": "Handed to a person",
+      "note": "Active means the customer wrote in the last {days} days. Only chats you can see are counted.",
+      "failed": "The counts could not be loaded."
+    },
+    "addresses": {
+      "title": "Delivery addresses",
+      "hint": "The same addresses the customer sees in your shop.",
+      "none": "No saved addresses yet.",
+      "add": "Add address",
+      "edit": "Edit address",
+      "editOne": "Edit address: {address}",
+      "deleteOne": "Delete address: {address}",
+      "save": "Save address",
+      "saved": "Address saved",
+      "deleted": "Address deleted",
+      "deleteTitle": "Delete this address?",
+      "deleteText": "The customer no longer sees it in your shop. Orders that have it keep it.",
+      "delete": "Delete",
+      "loadFailed": "The addresses could not be loaded.",
+      "saveFailed": "The address could not be saved. Try again.",
+      "deleteFailed": "The address could not be deleted. Try again.",
+      "limit": "A customer can have up to {max} saved addresses. Delete one to add another.",
+      "masked": "You cannot change addresses because phone numbers are hidden for you.",
+      "gone": "This address no longer exists.",
+      "checkField": "Check this field.",
+      "countryHint": "Two letters, for example IN.",
+      "deliverTo": "Deliver to",
+      "noAddress": "No delivery address",
+      "deliverToHint": "The total stays the same. No delivery charge is added.",
+      "customerHasNone": "This customer has no saved addresses. You can add one on the contact page.",
+      "fields": {
+        "name": "Full name",
+        "phone": "Phone",
+        "line1": "Address",
+        "line2": "Apartment, landmark (optional)",
+        "city": "City",
+        "state": "State",
+        "postal_code": "Postal code",
+        "country": "Country code",
+        "instructions": "Delivery instructions (optional)"
+      }
+    },
     "shopStats": {
       "paidOrders": "Paid orders",
       "netSpend": "Net spend",
@@ -3078,6 +3132,62 @@
         "gone": "This suggestion is no longer available.",
         "failed": "Could not save. Try again."
       }
+    },
+    "views": {
+      "saveAsNew": "Save as new view",
+      "kept": "A view keeps the filters, sort order, columns and layout. Only you see it.",
+      "searchNotKept": "Your search text is not saved with the view.",
+      "manageHint": "Rename your views, change their order or delete them. Only you see them.",
+      "rename": "Rename view {name}",
+      "limit": "You can save up to {max} views.",
+      "gone": "This view no longer exists. You can save the table as a new view.",
+      "edited": "Edited",
+      "notes": {
+        "segment": "The segment of this view was deleted. The table can now show more contacts.",
+        "list": "The list of this view was deleted. The table can now show more contacts.",
+        "tags": "A tag of this view was deleted. The table can now show more contacts.",
+        "lead": "You cannot use the lead score at the moment, so this view works without it. The table can now show more contacts."
+      }
+    },
+    "archive": {
+      "archive": "Archive",
+      "restore": "Restore",
+      "view": "Archive",
+      "active": "Not archived",
+      "archived": "Archived contacts",
+      "exportAll": "Export archived contacts",
+      "on": "Archived on {date}",
+      "onBy": "Archived on {date} by {name}",
+      "hint": "Hidden from the contact list, lists, segments and new campaigns. A new message from this person brings them back.",
+      "title": "Archive {count, plural, =1 {# contact} other {# contacts}}?",
+      "body": "They are hidden from the contact list, lists, segments and new campaigns until they write again or you restore them. Chats, orders and history stay. Running sequences end, and restoring does not start them again. A campaign that is already prepared still goes out.",
+      "restoreTitle": "Restore {count, plural, =1 {# contact} other {# contacts}}?",
+      "restoreBody": "They are back in the contact list, lists and segments, and can get campaigns again. Sequences that ended do not start again.",
+      "done": "Contact archived",
+      "restored": "Contact restored. Sequences that ended do not start again.",
+      "failed": "Could not save this. Try again."
+    },
+    "bulkSequence": {
+      "action": "Add to a sequence",
+      "body": "The sequence sends its messages to everybody who joins, the first one as soon as it is due. Nobody joins the same sequence twice.",
+      "choose": "Choose a sequence",
+      "empty": "There is no sequence to add contacts to yet.",
+      "counting": "Counting who will join…",
+      "willJoin": "{count, plural, =0 {Nobody will join} one {# contact will join} other {# contacts will join}}",
+      "leftOut": "{count, plural, one {# contact is left out} other {# contacts are left out}}",
+      "reasons": {
+        "archived": "Archived",
+        "blocked": "Blocked",
+        "opted_out": "Opted out",
+        "joined_before": "In this sequence now or before",
+        "no_address": "Cannot be reached on its channel"
+      },
+      "notRunning": "This sequence is switched off. They join now, and its messages go out once it is switched on.",
+      "tooMany": "A sequence takes at most {max, number} contacts at once. Choose fewer contacts.",
+      "add": "{count, plural, =0 {Add} one {Add # contact} other {Add # contacts}}",
+      "added": "{count, plural, one {# contact added to {name}} other {# contacts added to {name}}}",
+      "failed": "Could not confirm that they were added. You can try again: nobody joins twice.",
+      "gone": "This sequence is no longer there. Choose another one."
     }
   },
   "Pipelines": {
@@ -6928,7 +7038,41 @@
       "aiMayRemoveHelp": "The AI removes it when a customer’s message clearly gives the reason below. It can be wrong. Removing a tag can start automations.",
       "aiWhen": "When should the AI remove it?",
       "aiWhenPlaceholder": "e.g. The customer says they no longer want this",
-      "aiWhenRequired": "Say when the AI should remove this tag."
+      "aiWhenRequired": "Say when the AI should remove this tag.",
+      "manage": {
+        "renameHint": "Imports and connected tools use the new name from now on.",
+        "nameTaken": "Another tag already has this name.",
+        "emojiHint": "Shown instead of the colour. One emoji.",
+        "emojiInvalid": "Use exactly one emoji.",
+        "descriptionHint": "What the tag is for. Your team sees it as a hint.",
+        "editDesc": "You see the change on every contact that has this tag.",
+        "extrasNotSaved": "The tag was added, but not its emoji and description. Try again.",
+        "gone": "A tag no longer exists. The list is now up to date.",
+        "unsure": "The answer did not arrive. The list shows how your tags are now.",
+        "tooFast": "Too many changes in a short time. Wait a minute and try again.",
+        "barLabel": "Actions for the selected tags",
+        "max": "{count} selected (the most at once)",
+        "change": "Change colour or category",
+        "changeTitle": "{count, plural, one {Change # tag} other {Change # tags}}",
+        "changeDesc": "What you do not choose here stays as it is.",
+        "changeCategory": "Change the category",
+        "categoryEmpty": "Leave this empty to remove the category.",
+        "changed": "{count, plural, one {# tag updated} other {# tags updated}}",
+        "notChanged": "{count, plural, one {# tag was not changed} other {# tags were not changed}}",
+        "deleteTitle": "{count, plural, one {Delete # tag?} other {Delete # tags?}}",
+        "deleteDesc": "A deleted tag is removed from all its contacts. This cannot be undone.",
+        "delete": "{count, plural, one {Delete # tag} other {Delete # tags}}",
+        "deleted": "{count, plural, one {# tag deleted} other {# tags deleted}}",
+        "notDeleted": "{count, plural, one {# tag was not deleted} other {# tags were not deleted}}",
+        "checking": "Checking where the tags are used…",
+        "usesFailed": "Could not check where the tags are used.",
+        "uses": "Where the tags are used",
+        "usedNote": "What uses a deleted tag stays, but the tag no longer matches anyone there.",
+        "notUsed": "Not used anywhere else",
+        "inboxRule": "Inbox rule",
+        "routingRule": "Routing rule",
+        "working": "Working on it. This can take a minute. Keep this window open."
+      }
     },
     "templates": {
       "title": "Message templates",
@@ -13748,6 +13892,7 @@
       "saving": "Asking WhatsApp…",
       "confirmTitle": "Use {username} for {name}?",
       "confirmBody": "You can change this at most 2 times in 14 days.",
+      "confirmBodyReserved": "While a username is only reserved, you can change it at most 10 times in 14 days. WhatsApp may ask you to delete {username} in WhatsApp Manager first.",
       "confirmOld": "WhatsApp keeps your old name {username} for you for 60 days.",
       "confirm": "Reserve",
       "savedReserved": "{username} is reserved",
@@ -13790,7 +13935,10 @@
         "unclear": "WhatsApp gave no clear answer. We did not ask a second time. Look here again in a few minutes before you try once more.",
         "read_failed": "The username could not be read from WhatsApp. Try again.",
         "disconnected": "This number is disconnected. Reconnect it first.",
-        "not_found": "This number is not connected to this workspace."
+        "not_found": "This number is not connected to this workspace.",
+        "signed_out": "Your session has ended. Sign in again.",
+        "plan": "Your plan does not include this.",
+        "failed": "Something went wrong. Nothing was changed. Try again."
       }
     }
   },
@@ -14262,6 +14410,7 @@
           "order_not_open": "The order was no longer open",
           "contact_missing": "No contact on this order",
           "contact_blocked": "The contact is blocked",
+          "contact_archived": "The contact is archived",
           "opted_out": "The contact opted out",
           "feature_unavailable": "Not included in your plan",
           "checkout_disabled": "Checkout is turned off",
@@ -29524,7 +29673,10 @@
         "unclear": "Instagram gave no clear answer. We did not send your answer a second time. Look again in a few minutes before you answer once more.",
         "read_failed": "The invites could not be read from Instagram. Try again.",
         "not_found": "This account is not connected to this workspace.",
-        "forbidden": "Only admins can see and answer invites."
+        "forbidden": "Only admins can see and answer invites.",
+        "signed_out": "Your session has ended. Sign in again.",
+        "plan": "Your plan does not include this.",
+        "failed": "Something went wrong. Nothing was changed. Try again."
       }
     }
   },

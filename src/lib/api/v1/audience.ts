@@ -13,10 +13,11 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import type { Row } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { containsPattern } from '@/lib/search/normalise';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { errorCode } from './bulk-contacts';
 import { catalogCursor, listCatalog } from './catalog';
-import { CONTACT_SELECT, serializeContact, type ApiContact } from './contacts';
+import { CONTACT_SELECT, serializeContacts, type ApiContact } from './contacts';
 import { buildPage, parseListParams } from './pagination';
 import { slowCall } from './places';
 import { ApiError, badRequest, fail, forbidden, rateLimited, toApiErrorResponse } from './respond';
@@ -52,17 +53,16 @@ export async function limitSegmentReads(ctx: ApiKeyContext): Promise<void> {
 const owner = (ctx: ApiKeyContext) => ({ accountId: ctx.accountId, role: 'owner' }) as const;
 const missing = (what: 'List' | 'Segment') => new ApiError('not_found', `${what} not found`, 404);
 
-async function contactPage(ctx: ApiKeyContext, request: Request, filterOf: (tx: TenantTransaction) => Promise<AudienceFilter>) {
+/** `whereOf`: the condition over `contacts c`, which must hold the workspace. */
+async function contactPage(ctx: ApiKeyContext, request: Request, whereOf: (tx: TenantTransaction) => Promise<Prisma.Sql>) {
   const params = parseListParams(request), { limit } = params, cursor = catalogCursor(params.cursor);
   const rows = await withTenant(owner(ctx), async (tx) => {
     await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true)`;
-    const filter = await filterOf(tx);
-    // Refused rather than read: a filter that names a tag which is gone, or a list still being copied, finds the wrong people.
-    await assertFilterReferences(tx, ctx.accountId, filter);
+    const where = await whereOf(tx);
     // created_at as the database's own text, to the microsecond, for the cursor.
     return tx.$queryRaw<{ id: string; created_at: string }[]>(Prisma.sql`
       SELECT c.id::text AS id, to_jsonb(c.created_at) #>> '{}' AS created_at
-      FROM contacts c WHERE ${compileAudienceFilter(ctx.accountId, filter)} AND c.created_at IS NOT NULL
+      FROM contacts c WHERE ${where} AND c.created_at IS NOT NULL
         ${cursor ? Prisma.sql`AND (c.created_at, c.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)` : Prisma.empty}
       ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit + 1}`);
   }, getWorkerPrisma());
@@ -70,9 +70,36 @@ async function contactPage(ctx: ApiKeyContext, request: Request, filterOf: (tx: 
   if (!items.length) return { contacts: [] as ApiContact[], nextCursor };
   const { data, error } = await ctx.db.from('contacts').select(CONTACT_SELECT).eq('account_id', ctx.accountId).in('id', items.map((item) => item.id));
   if (error) throw new Error('Contacts could not be read');
-  const byId = new Map(((data ?? []) as Record<string, unknown>[]).map((row) => [row.id as string, serializeContact(row)]));
+  const byId = new Map((await serializeContacts(ctx.accountId, (data ?? []) as Record<string, unknown>[])).map((contact) => [contact.id, contact]));
   // A contact deleted since the first read is left out.
   return { contacts: items.flatMap((item) => byId.get(item.id) ?? []), nextCursor };
+}
+
+const audiencePage = (ctx: ApiKeyContext, request: Request, filterOf: (tx: TenantTransaction) => Promise<AudienceFilter>) =>
+  contactPage(ctx, request, async (tx) => {
+    const filter = await filterOf(tx);
+    // Refused rather than read: a filter that names a tag which is gone, or a list still being copied, finds the wrong people.
+    await assertFilterReferences(tx, ctx.accountId, filter);
+    return compileAudienceFilter(ctx.accountId, filter);
+  });
+
+/**
+ * GET /api/v1/contacts?search= while CONTACT_TOOLS_ENABLED is on (A07, 155): name and phone as without it, and the WhatsApp and
+ * Instagram usernames, with or without a leading @. `search` is not empty and holds no % or backslash (sanitizeSearch).
+ */
+export async function searchContactPage(ctx: ApiKeyContext, request: Request, search: string, tagId: string | null) {
+  const like = `%${search}%`, username = search.replace(/^@/, '').trim(), handle = containsPattern(username);
+  try {
+    return await contactPage(ctx, request, async () => Prisma.sql`c.account_id=${ctx.accountId}::uuid
+      AND (c.name ILIKE ${like} OR c.phone ILIKE ${like} ${username ? Prisma.sql`OR c.wa_username ILIKE ${handle}
+        OR EXISTS (SELECT 1 FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id
+          AND i.channel='instagram' AND i.username ILIKE ${handle})` : Prisma.empty})
+      ${tagId ? Prisma.sql`AND EXISTS (SELECT 1 FROM contact_tags ct WHERE ct.account_id=c.account_id AND ct.contact_id=c.id AND ct.tag_id=${tagId}::uuid)` : Prisma.empty}`);
+  } catch (err) {
+    if (isStatementTimeout(err)) throw new ApiError('unavailable', 'This search took over 10 seconds. Try again in a moment, with a longer search text.', 503);
+    // Only the code: a database message can carry the search text.
+    throw new Error(`Contact search failed (${errorCode(err)})`);
+  }
 }
 
 /** GET /api/v1/lists: counting the members of large lists takes long. */
@@ -81,7 +108,7 @@ export const listsPage = (ctx: ApiKeyContext, request: Request) => slowCall(ctx.
 
 export async function listContactPage(ctx: ApiKeyContext, request: Request, id: string) {
   if (!UUID.test(id)) throw missing('List');
-  return slowCall(ctx.accountId, () => contactPage(ctx, request, async (tx) => {
+  return slowCall(ctx.accountId, () => audiencePage(ctx, request, async (tx) => {
     const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contact_lists WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
     if (!found.length) throw missing('List');
     return listFilter(id);
@@ -90,7 +117,7 @@ export async function listContactPage(ctx: ApiKeyContext, request: Request, id: 
 
 export async function segmentContactPage(ctx: ApiKeyContext, request: Request, id: string) {
   if (!UUID.test(id)) throw missing('Segment');
-  return slowCall(ctx.accountId, () => contactPage(ctx, request, (tx) => loadSegmentFilter(tx, ctx.accountId, id)));
+  return slowCall(ctx.accountId, () => audiencePage(ctx, request, (tx) => loadSegmentFilter(tx, ctx.accountId, id)));
 }
 
 /** One segment with how many contacts match now and how many of them may be sent marketing. */

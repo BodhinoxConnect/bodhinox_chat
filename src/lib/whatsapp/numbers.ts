@@ -240,10 +240,17 @@ export async function listNumbers(tx: TenantTransaction, accountId: string): Pro
   });
 }
 
+/** Meta reported that the number is no longer shared with the phone app, and it was not connected again since. */
+const leftPhoneApp = (issue: AccountIssue | null): boolean => !!issue && COEXISTENCE_OFFBOARD_EVENTS.has(issue.event);
+
+/** Whether a connected number is also in the WhatsApp Business app now. */
+export const inPhoneApp = (row: Parameters<typeof accountIssue>[0] & { coexistence_onboarded_at: Date | null }): boolean =>
+  !!row.coexistence_onboarded_at && !leftPhoneApp(accountIssue(row));
+
 function coexistenceOf(row: AccountEventRow, issue: AccountIssue | null, removed: boolean): NumberCoexistence | null {
   if (!row.coexistence_onboarded_at) return null;
   const onboardedAt = new Date(row.coexistence_onboarded_at);
-  const ended = removed || (!!issue && COEXISTENCE_OFFBOARD_EVENTS.has(issue.event));
+  const ended = removed || leftPhoneApp(issue);
   const progress = row.coexistence_history_progress;
   return {
     onboarded_at: onboardedAt.toISOString(),

@@ -46,7 +46,7 @@ export interface UsernameView extends UsernameNow {
 export const USERNAME_ERRORS = [
   'invalid_username', 'taken', 'limit_too_low', 'linked_page', 'linked_instagram', 'other_number', 'phone_app', 'other_reserved',
   'too_many_changes', 'not_registered', 'no_permission', 'number_unknown', 'reconnect', 'busy', 'refused', 'unclear', 'read_failed',
-  'disconnected', 'not_found',
+  'disconnected', 'not_found', 'signed_out', 'plan', 'failed',
 ] as const;
 export type UsernameError = (typeof USERNAME_ERRORS)[number];
 
