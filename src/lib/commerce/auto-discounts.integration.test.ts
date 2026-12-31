@@ -40,7 +40,7 @@ const input = (body: Record<string, unknown>) => parseAutoDiscount({ min_subtota
 async function session(contactId: string, method: 'online' | 'cod') {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, account, sessionId, {
     expectedVersion: 1, lines: [{ variantId: variant, qty: 2 }, { variantId: cheapVariant, qty: 1 }],

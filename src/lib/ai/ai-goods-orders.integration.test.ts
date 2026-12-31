@@ -141,8 +141,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI orders for goods that sh
     await saveAddress(c.contactId);
     const inbound = inboundId();
     const before = await reserved();
+    vi.stubEnv('CLICK_DETAILS_ENABLED', 'true'); // backlog 313 c: the link's source is stored
     const summary = await confirmable(c, { inbound, qty: 2 });
     const total = 2 * PRICE + FEE, session = await goodsOrderSessionId(account, inbound);
+    expect((await db.query('SELECT source FROM storefront_sessions WHERE id=$1', [session])).rows).toEqual([{ source: 'ai' }]);
     expect(yesId(summary)).toBe(`ai:order:${session}:${total}`);
     expect(summary.text).toContain('2 × Kurta');
     expect(summary.text).toContain('₹60.00');
