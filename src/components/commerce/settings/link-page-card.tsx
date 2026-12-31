@@ -6,6 +6,7 @@
  * The page follows the shop's theme and its password or coming-soon lock.
  * fix-h, only when the GET carries it (same switch): a workspace without an address claims one here with the first save that turns the
  * page on (never renamed here), and a page public without a shop, not yet, still public once the shop is unpublished, or closed with a locked shop, says so.
+ * Backlog 307: the page's own title, description and picture for search and shared links, in the fields of a category or collection.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  */
 import { useCallback, useEffect, useState } from "react";
@@ -21,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/link-page-limits";
 import type { LinkPageView } from "@/lib/commerce/link-page";
+import { ListingArtFields, listingArtBody, listingArtValues } from "@/components/commerce/catalogue-admin/listing-art-fields";
 import { LoadFailedCard, useCardLoad } from "./card-load";
 
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
@@ -28,7 +30,7 @@ const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabl
 
 /** What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. */
 export function linkPageBody(page: LinkPageView, handle: string) {
-  return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...(choosesHandle(page) ? { handle } : {}) };
+  return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...listingArtBody(listingArtValues(page)), ...(choosesHandle(page) ? { handle } : {}) };
 }
 
 /** Before the store is set up (standaloneOnly) the card shows only when the page works without a shop: the switch is on. */
@@ -83,6 +85,8 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, 
   const setLink = (i: number, patch: Partial<PageLink>) => set({ links: page.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const linksOk = page.links.every((l) => l.label.trim() && cleanLinkUrl(l.url));
   const maxLinks = page.max_links ?? LINK_PAGE_LIMITS.links;
+  // Search engines are told not to list a page that stands without a shop.
+  const alone = page.standalone_allowed === true && page.shop_published === false && !page.shop_locked;
   // Absent (switch off) shows nothing.
   const note = page.standalone_allowed === false ? (page.shop_published ? null : "standaloneLocked")
     : !page.handle || !page.enabled ? null
@@ -149,6 +153,12 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, 
             })}
             {products.length === 0 && <span className="text-xs text-muted-foreground">{t("noProducts")}</span>}
           </div>
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{t("sharing")}</h3>
+          <p className="text-xs text-muted-foreground">{t(alone ? "sharingAlone" : "sharingHint")}</p>
+          <ListingArtFields idPrefix="lp" readOnly={!canEdit} value={listingArtValues(page)} onChange={(next) => set({
+            image: next.image || null, image_url: next.imageUrl || null, seo_title: next.seoTitle || null, seo_description: next.seoDescription || null })} />
         </div>
         {canEdit && (
           <Button onClick={onSave} disabled={busy || !linksOk}>

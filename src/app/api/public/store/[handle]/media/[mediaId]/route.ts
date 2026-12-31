@@ -2,12 +2,14 @@
 // the media library: logo, banner, a section's image or the About page image.
 // Only an id the published theme or published content names is served (never
 // the draft's), so no other library file becomes public. A visitor with a
-// preview link also gets what the draft of that link names.
+// preview link also gets what the draft of that link names. The link page's own
+// picture is served while that page is public, also when it stands without a shop.
 
 import { isUuid } from '@/lib/commerce/store-settings';
 import { isShopHandleFormat, withShownShop } from '@/lib/commerce/public-shop';
 import { readThemeSettings } from '@/lib/commerce/shop-templates';
 import { catalogueMediaIds } from '@/lib/commerce/catalogue/listing-art';
+import { linkPagePictureOwner } from '@/lib/commerce/link-page';
 import { postMediaIds } from '@/lib/commerce/public-posts';
 import { previewIn } from '@/lib/commerce/shop-preview-visit';
 import { contentMediaIds, contentOf, readShopContent } from '@/lib/commerce/shop-sections';
@@ -36,6 +38,10 @@ export async function GET(request: Request, { params }: Params) {
     // The picture of an article, a category or a collection is only for a visitor the shop lets in.
     found ??= await withShownShop(handle, async (tx, account, preview) =>
       ((await postMediaIds(tx, account, mediaId)).length || (await catalogueMediaIds(tx, account, mediaId)).length ? { account, preview } : null));
+    if (!found) {
+      const account = await linkPagePictureOwner(handle, mediaId);
+      if (account) found = { account, preview: false };
+    }
     if (!found) return notFound();
     return streamShopMedia(found.account, null, mediaId.toLowerCase(), readImageWidth(new URL(request.url).searchParams.get('w')), !found.preview);
   } catch (error) {

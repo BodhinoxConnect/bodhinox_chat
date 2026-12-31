@@ -7,6 +7,9 @@
 //   standalone_allowed. PUT takes an optional handle, claimed once by a workspace without an address, only with enabled true and a
 //   plan with link_page (ignored otherwise): 400 invalid_handle (malformed, or missing then), 409 handle_taken, 400 invalid (field handle) for another address than the one it has. A save also
 //   makes the page public without a published shop while enabled is true.
+// Backlog 307: GET adds image, image_url (for the dashboard), seo_title and seo_description. PUT takes image ('media:<id>' of a library
+//   picture of this workspace, or an https address), seo_title (70) and seo_description (160): null or '' clears, a missing field keeps
+//   its value. 400 invalid with the field.
 
 import { NextResponse } from 'next/server';
 import { getLinkPage, saveLinkPage } from '@/lib/commerce/link-page';

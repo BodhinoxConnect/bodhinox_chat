@@ -3,6 +3,8 @@
  * links with plain http(s) URLs, a few featured products) and what a visitor is shown.
  */
 import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from './link-page-limits';
+import { parseListingArt, type ListingArt } from './catalogue/listing-art';
+import { CatalogueError, has } from './catalogue/products';
 import { normaliseHandle } from './shop-templates';
 import { StoreError } from './store-settings';
 
@@ -13,7 +15,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 export interface LinkPageInput { enabled: boolean; bio: string | null; links: PageLink[]; featuredProductIds: string[];
   /** fix-h: the address a workspace without one claims with this save. */
-  handle?: string }
+  handle?: string;
+  /** Backlog 307: the page's own search and sharing title, description and picture. Only what the body names; the rest keeps its value. */
+  listing?: Partial<ListingArt> }
+
+/** A refusal of the shared listing rules as this API's own 400. */
+export const listingRefusal = (error: unknown): unknown => (error instanceof CatalogueError ? new StoreError('invalid', { field: error.field }) : error);
+
+function parseListing(b: Record<string, unknown>): Partial<ListingArt> | undefined {
+  const named = (['image', 'seo_title', 'seo_description'] as const).filter((key) => has(b, key));
+  if (!named.length) return undefined;
+  try {
+    const art = parseListingArt(b);
+    return Object.fromEntries(named.map((key) => [key, art[key]]));
+  } catch (error) { throw listingRefusal(error); }
+}
 
 /**
  * v2.4-e1, maxLinks: 12, or 100 while LINK_PAGE_V2_ENABLED is on (the plan check is in saveLinkPage).
@@ -49,7 +65,8 @@ export function parseLinkPage(body: unknown, options: LinkPageParseOptions = DEF
     if (typeof id !== 'string' || !UUID.test(id)) throw new StoreError('invalid', { field: 'featured_product_ids' });
     return id.toLowerCase();
   });
-  const input: LinkPageInput = { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)] };
+  const listing = parseListing(b);
+  const input: LinkPageInput = { enabled: b.enabled, bio, links, featuredProductIds: [...new Set(featured)], ...(listing && { listing }) };
   if (options.handle && b.handle !== undefined && b.handle !== null && b.handle !== '') {
     const handle = normaliseHandle(b.handle);
     if (!handle) throw new StoreError('invalid_handle', { field: 'handle' });

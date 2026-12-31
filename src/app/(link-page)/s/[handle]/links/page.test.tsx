@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ load: vi.fn(), alone: vi.fn(), host: vi.fn() }));
+const h = vi.hoisted(() => ({ load: vi.fn(), alone: vi.fn(), host: vi.fn(), preview: vi.fn() }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); }, useRouter: () => ({}), usePathname: () => '/' }));
 vi.mock('next-intl/server', async () => {
   const { createTranslator } = await import('next-intl');
@@ -17,6 +17,7 @@ vi.mock('@/lib/commerce/link-page', () => ({ loadPublicLinkPage: h.load }));
 vi.mock('@/components/shop-public/load', () => ({ getStandaloneLinkPage: h.alone }));
 vi.mock('@/lib/commerce/link-page-grid', () => ({ loadPublicExtrasTx: async () => ({ grid: [], formKey: null }) }));
 vi.mock('@/lib/commerce/shop-page-host', () => ({ foreignPageHost: h.host }));
+vi.mock('@/lib/commerce/shop-preview-visit', () => ({ previewVisit: h.preview }));
 vi.mock('@/components/web-forms/public-web-form', () => ({ PublicWebForm: ({ formKey }: { formKey: string }) => <form data-form={formKey} /> }));
 vi.mock('@/components/shop-public/product-card', () => ({
   buttonLabels: () => ({}), cardLabels: () => ({}),
@@ -24,6 +25,7 @@ vi.mock('@/components/shop-public/product-card', () => ({
   ProductCard: ({ product, trackedHref }: { product: { id: string }; trackedHref?: string }) => <a href={trackedHref ?? `/s/veda/p/${product.id}`}>card</a>,
 }));
 
+import type { ResolvedMetadata } from 'next';
 import { linkKey } from '@/lib/commerce/link-page-keys';
 import ShopLinksPage, { generateMetadata } from './page';
 
@@ -32,11 +34,17 @@ const base = {
   shop: { name: 'Veda', logoUrl: null, currency: 'INR', theme: { layout: {} } }, bio: null,
   links: [{ label: 'Menu', url: 'https://example.com/menu' }], products: [{ id: PRODUCT }],
 };
+const NONE = { image: null, seo_title: null, seo_description: null };
+/** What the shop's layout says, as Next hands it on. */
+const LAYOUT = { openGraph: { type: 'website', siteName: 'Veda', title: 'Veda', description: 'Teas', images: ['https://app.example.test/banner'] },
+  twitter: { card: 'summary_large_image', title: 'Veda', description: 'Teas', images: ['https://app.example.test/banner'] } };
+const metadata = (parent: object = LAYOUT) => generateMetadata({ params: Promise.resolve({ handle: 'veda' }) }, Promise.resolve(parent as unknown as ResolvedMetadata));
 const render = async () => renderToStaticMarkup(await ShopLinksPage({ params: Promise.resolve({ handle: 'veda' }) }));
 
 beforeEach(() => {
   vi.stubEnv('APP_URL', 'https://app.example.test');
   h.host.mockResolvedValue(null);
+  h.preview.mockResolvedValue(null);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
@@ -84,7 +92,7 @@ describe('/s/<handle>/links', () => {
     h.load.mockResolvedValue(null);
     h.alone.mockResolvedValue({ ...base, standalone: true });
     await expect(render()).rejects.toThrow('NOT_FOUND');
-    expect(await generateMetadata({ params: Promise.resolve({ handle: 'veda' }) })).toEqual({ title: 'Links', description: undefined });
+    expect(await metadata()).toEqual({ title: 'Links', description: undefined });
     expect(h.alone).not.toHaveBeenCalled();
   });
 
@@ -99,7 +107,7 @@ describe('/s/<handle>/links', () => {
     expect(html).not.toContain('/links/go/shop');
     expect(html).not.toContain('featured-heading');
     expect(html).not.toContain('/s/veda/p/');
-    expect(await generateMetadata({ params: Promise.resolve({ handle: 'veda' }) })).toMatchObject({ description: 'Hello' });
+    expect(await metadata()).toMatchObject({ description: 'Hello' });
     h.alone.mockResolvedValue(null);
     await expect(render()).rejects.toThrow('NOT_FOUND');
   });
@@ -110,5 +118,48 @@ describe('/s/<handle>/links', () => {
     h.alone.mockResolvedValue({ ...base, standalone: true });
     expect(await render()).toContain('href="/s/veda/links/go/shop"');
     expect(h.alone).not.toHaveBeenCalled();
+  });
+
+  it('says exactly what it did before while no own title, description or picture is set (backlog 307)', async () => {
+    h.load.mockResolvedValue({ ...base, bio: 'Hello', listing: NONE });
+    expect(await metadata()).toEqual({ title: 'Links', description: 'Hello' });
+  });
+
+  it('announces the own title, description and picture, for shared links too, and leaves robots to the layout (backlog 307)', async () => {
+    h.load.mockResolvedValue({ ...base, bio: 'Hello', listing: { image: `media:${PRODUCT}`, seo_title: 'Tea links', seo_description: 'All our teas' } });
+    const picture = `https://app.example.test/api/public/store/veda/media/${PRODUCT}`, url = 'https://app.example.test/s/veda/links';
+    const meta = await metadata();
+    expect(meta).toEqual({
+      title: { absolute: 'Tea links | Veda' }, description: 'All our teas', alternates: { canonical: url },
+      openGraph: { type: 'website', siteName: 'Veda', title: 'Tea links', description: 'All our teas', images: picture, url },
+      twitter: { card: 'summary_large_image', title: 'Tea links', description: 'All our teas', images: picture },
+    });
+    expect(meta).not.toHaveProperty('robots');
+  });
+
+  it('keeps what the shop says for every field left empty (backlog 307)', async () => {
+    h.load.mockResolvedValue({ ...base, bio: 'Hello', listing: { ...NONE, seo_title: 'Tea links' } });
+    expect(await metadata()).toMatchObject({ description: 'Hello', openGraph: { title: 'Tea links', description: 'Teas', images: LAYOUT.openGraph.images }, twitter: { title: 'Tea links', description: 'Teas' } });
+    h.load.mockResolvedValue({ ...base, bio: 'Hello', listing: { ...NONE, image: 'https://cdn.example.com/a.png' } });
+    expect(await metadata()).toMatchObject({ title: 'Links', description: 'Hello', openGraph: { title: 'Veda', images: 'https://cdn.example.com/a.png' }, twitter: { images: 'https://cdn.example.com/a.png' } });
+  });
+
+  it('a page without a shop gets a full preview of its own and never says robots (backlog 307)', async () => {
+    vi.stubEnv('LINK_PAGE_V2_ENABLED', 'true');
+    h.load.mockResolvedValue(null);
+    h.alone.mockResolvedValue({ ...base, standalone: true, listing: { ...NONE, seo_title: 'Tea links', image: `media:${PRODUCT}` } });
+    const meta = await metadata({ openGraph: null, twitter: null });
+    expect(meta).toMatchObject({ title: { absolute: 'Tea links | Veda' }, openGraph: { type: 'website', siteName: 'Veda', title: 'Tea links' }, twitter: { card: 'summary_large_image' } });
+    expect(meta).not.toHaveProperty('robots');
+  });
+
+  it('shows none of it through a preview link or when no page is open (backlog 307)', async () => {
+    const own = { image: `media:${PRODUCT}`, seo_title: 'Tea links', seo_description: 'All our teas' };
+    h.preview.mockResolvedValue({ accountId: 'a' });
+    h.load.mockResolvedValue({ ...base, listing: own });
+    expect(await metadata()).toEqual({ title: 'Links', description: undefined });
+    h.preview.mockResolvedValue(null);
+    h.load.mockResolvedValue(null);
+    expect(await metadata()).toEqual({ title: 'Links', description: undefined });
   });
 });

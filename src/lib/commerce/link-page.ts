@@ -13,16 +13,20 @@
  * save claims the address (a shop_storefronts row that stays unpublished; its UNIQUE handle settles a clash) and writes
  * shop_link_page.published. withStandaloneLinkPage decides when that page shows: only where no open or locked shop does, so a
  * live shop always owns its own page. A row saved before fix-h stays private until an admin saves it again.
+ *
+ * Backlog 307, no switch: the page's own title, description and picture for search engines and shared links (the rules of a
+ * category or collection, listing-art.ts). Empty: the page looks there as it did before.
  */
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { checkListingImage, listingImageUrls, type ListingArt } from './catalogue/listing-art';
 import { linkPageV2Enabled } from './link-page-config';
 import { postKey } from './link-page-keys';
 import type { PublicLinkPageExtras } from './link-page-grid';
 import { shopBaseUrlTx } from './shop-base-url';
-import { LINK_PAGE_LIMITS, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
+import { LINK_PAGE_LIMITS, listingRefusal, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
 import { isShopHandleFormat, isShopHidden, loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
 import { isUniqueViolation } from './returns';
 import { shopImageUrl } from './shop-images';
@@ -31,13 +35,15 @@ import { loadProductsWith } from './shop-products';
 import { suggestHandle } from './shop-templates';
 import { auditStoreChange, StoreError } from './store-settings';
 
-export interface LinkPageView {
+export interface LinkPageView extends ListingArt {
   enabled: boolean;
   bio: string | null;
   links: PageLink[];
   featured_product_ids: string[];
   /** The public address, once the shop is published. */
   url: string | null;
+  /** Backlog 307: where the dashboard shows the own picture from. */
+  image_url: string | null;
   /** v2.4-e1, only while LINK_PAGE_V2_ENABLED is on: the most links this workspace may save (12, or 100 with link_page_plus). */
   max_links?: number;
   /** fix-h, the five below only while the switch is on. The workspace's address, null until one is claimed. */
@@ -52,7 +58,7 @@ export interface LinkPageView {
   standalone_allowed?: boolean;
 }
 
-interface Row { enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
+interface Row extends ListingArt { enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
 
 /** Whether this workspace has the link page's extras (v2.4-e1): the switch and the plan key. */
 export async function linkPagePlusTx(tx: TenantTransaction, accountId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
@@ -64,17 +70,21 @@ const maxLinksFor = (plus: boolean) => (plus ? LINK_PAGE_LIMITS.linksPlus : LINK
 
 const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, LINK_PAGE_LIMITS.featured) : []);
 
+const listingOf = (row: Row | null): ListingArt => ({ image: row?.image ?? null, seo_title: row?.seo_title ?? null, seo_description: row?.seo_description ?? null });
+
 const readRowTx = async (tx: TenantTransaction, accountId: string): Promise<Row | null> =>
-  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
+  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published, image, seo_title, seo_description FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
 
 export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
   return withTenant(ctx, async (tx) => {
     const row = await readRowTx(tx, ctx.accountId);
     const [shop] = await tx.$queryRaw<{ handle: string; published: boolean; access_mode: string }[]>`SELECT handle, published, access_mode FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
     const plus = await linkPagePlusTx(tx, ctx.accountId);
+    const listing = listingOf(row);
     const view: LinkPageView = {
       enabled: row?.enabled ?? false, bio: row?.bio ?? null, links: readStoredLinks(row?.links, maxLinksFor(plus)), featured_product_ids: ids(row?.featured_product_ids),
       url: shop?.published ? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
+      ...listing, image_url: listing.image && ((await listingImageUrls(tx, ctx.accountId, [listing.image])).get(listing.image) ?? null),
     };
     if (!linkPageV2Enabled()) return view;
     const { features } = await getEntitlements(tx, ctx.accountId);
@@ -148,18 +158,28 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
       VALUES(${ctx.accountId}::uuid,${input.enabled},${input.bio},${JSON.stringify(links)}::jsonb,${JSON.stringify(input.featuredProductIds)}::jsonb)
       ON CONFLICT (account_id) DO UPDATE SET enabled=EXCLUDED.enabled, bio=EXCLUDED.bio, links=EXCLUDED.links, featured_product_ids=EXCLUDED.featured_product_ids,
         published=shop_link_page.published AND EXCLUDED.enabled`;
+    let own: ListingArt | null = null;
+    if (input.listing) {
+      // Read after the write above, which holds the row: a parallel save's fields are not lost.
+      const stored = listingOf(await readRowTx(tx, ctx.accountId));
+      own = { ...stored, ...input.listing };
+      // An unchanged picture is not checked again: a library file removed since must not block other edits.
+      if (own.image !== stored.image) await checkListingImage(tx, ctx.accountId, own.image);
+      await tx.$executeRaw`UPDATE shop_link_page SET image=${own.image}, seo_title=${own.seo_title}, seo_description=${own.seo_description} WHERE account_id=${ctx.accountId}::uuid`;
+    }
     // Counts only: the labels and addresses are the seller's own words and stay out of the audit trail.
     await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length,
-      ...(v2 ? { handle_claimed: claimed } : {}) });
+      ...(v2 ? { handle_claimed: claimed } : {}),
+      ...(own ? { own_title: own.seo_title !== null, own_description: own.seo_description !== null, own_picture: own.image !== null } : {}) });
   }).catch((error: unknown) => {
     // The only unique key this save can hit is the address.
     if (v2 && isUniqueViolation(error)) throw new StoreError('handle_taken', { field: 'handle' });
-    throw error;
+    throw listingRefusal(error);
   });
   return getLinkPage(ctx);
 }
 
-export interface PublicLinkPage { shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras;
+export interface PublicLinkPage { /** Backlog 307: what the seller chose for search and shared links; for the page's metadata only. */ listing: ListingArt; shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras;
   /** fix-h: shown without a shop, so there is no shop button, product or product link. */
   standalone?: true }
 
@@ -180,7 +200,7 @@ export function loadPublicLinkPage(handle: string, extras?: LoadExtras): Promise
     const found = wanted.length ? await loadProductsWith(tx, accountId, { productIds: wanted, limit: LINK_PAGE_LIMITS.featured }, (image) => shopImageUrl(handle, image.id)) : [];
     // The admin's order; a product that is no longer on sale is left out.
     const products = wanted.flatMap((id) => found.filter((p) => p.id === id));
-    const page: PublicLinkPage = { shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products };
+    const page: PublicLinkPage = { listing: listingOf(row), shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products };
     return extras ? { ...page, extras: await extras(tx, accountId) } : page;
   }).then((page) => page ?? null);
 }
@@ -220,6 +240,7 @@ export function loadStandaloneLinkPage(handle: string, extras?: LoadExtras): Pro
     const shop = await loadPublicShopTx(tx, accountId);
     if (!shop) return null;
     const page: PublicLinkPage = {
+      listing: listingOf(row),
       // An uploaded logo is served by the shop's media route, which answers only for a published shop.
       shop: { ...shop, logoUrl: shop.logoUrl?.startsWith('https://') ? shop.logoUrl : null },
       bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(await linkPagePlusTx(tx, accountId))), products: [], standalone: true,
@@ -228,6 +249,18 @@ export function loadStandaloneLinkPage(handle: string, extras?: LoadExtras): Pro
     const { grid, formKey } = await extras(tx, accountId);
     return { ...page, extras: { grid: grid.map((t) => (t.external ? t : { ...t, key: postKey(t.mediaId), external: true })), formKey } };
   });
+}
+
+/**
+ * Backlog 307: the workspace whose link page shows this library picture as its own, for the public media route; null unless the
+ * page itself is open to this visitor right now, as part of the shop or alone. Never through a preview link or a lock screen.
+ */
+export async function linkPagePictureOwner(handle: string, mediaId: string): Promise<string | null> {
+  const ref = `media:${mediaId.toLowerCase()}`;
+  return await withPublicShop(handle, async (tx, accountId) => {
+    const row = await readRowTx(tx, accountId);
+    return row?.enabled && row.image === ref ? accountId : null;
+  }) ?? await withStandaloneLinkPage(handle, async (_tx, accountId, row) => (row.image === ref ? accountId : null));
 }
 
 /** v2.4-e2: the page as stored, links capped as the public page shows them; null when there is no row. */

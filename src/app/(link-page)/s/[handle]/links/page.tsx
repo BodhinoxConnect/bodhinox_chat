@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, ResolvedMetadata, ResolvingMetadata } from 'next';
 import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -9,7 +9,9 @@ import { loadPublicLinkPage } from '@/lib/commerce/link-page';
 import { linkPageV2Enabled } from '@/lib/commerce/link-page-config';
 import { loadPublicExtrasTx } from '@/lib/commerce/link-page-grid';
 import { goPath, linkKey, productKey, SHOP_KEY } from '@/lib/commerce/link-page-keys';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { foreignPageHost } from '@/lib/commerce/shop-page-host';
+import { listingMetadata } from '@/lib/commerce/shop-seo';
 import { webFormUrl } from '@/lib/web-forms/service';
 import { previewVisit } from '@/lib/commerce/shop-preview-visit';
 import { buttonLabels, ProductCard, ProductGrid } from '@/components/shop-public/product-card';
@@ -20,10 +22,20 @@ export const dynamic = 'force-dynamic';
 
 type Props = { params: Promise<{ handle: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props, parent: ResolvingMetadata): Promise<Metadata> {
   const { handle } = await params;
   const page = await loadPublicLinkPage(handle) ?? (linkPageV2Enabled() ? await getStandaloneLinkPage(handle) : null);
-  return { title: (await getTranslations('ShopPublic.linkPage'))('title'), description: page?.bio ?? undefined };
+  const meta: Metadata = { title: (await getTranslations('ShopPublic.linkPage'))('title'), description: page?.bio ?? undefined };
+  const own = page?.listing;
+  // Backlog 307: the seller's own title, description and picture. Never through a preview link. robots stays the layout's.
+  if (!page || !own || !(own.seo_title || own.seo_description || own.image) || (await previewVisit(handle)) !== null) return meta;
+  const above = await parent;
+  const path = `/s/${handle}/links`;
+  return { ...meta, ...listingMetadata({ title: own.seo_title, description: own.seo_description, image: own.image }, {
+    // The layout of a page without a shop sets no openGraph to carry over.
+    handle, path, parent: { ...above, openGraph: above.openGraph ?? { type: 'website', siteName: page.shop.name } } as ResolvedMetadata,
+    name: page.shop.name, url: (await shopLinker(handle))(path),
+  }) };
 }
 
 /**

@@ -5,14 +5,30 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 // fix-h on PostgreSQL: the link page without a shop. Claiming an address and a clash, when the page shows (plan, switch, shop,
 // suspension, a row saved before fix-h), its clicks and counts, and tenancy and roles.
+// Backlog 307: the page's own search and sharing fields, and who can open its picture. Storage is not under test: a library
+// object streams a few bytes.
+const jar = vi.hoisted(() => ({ cookies: {} as Record<string, string> }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: (name: string) => (jar.cookies[name] ? { name, value: jar.cookies[name] } : undefined) }),
+  headers: async () => new Headers({ host: 'app.example.test' }),
+}));
+vi.mock('@/lib/storage/server', async (original) => ({
+  ...(await original<typeof import('@/lib/storage/server')>()),
+  getMedia: vi.fn(async () => ({ object: { Body: { transformToWebStream: () => new Blob(['img']).stream() } }, contentType: 'image/png' })),
+}));
+
+import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/route';
 import { getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getLinkPage, loadPublicLinkPage, loadStandaloneLinkPage, saveLinkPage } from './link-page';
 import { getLinkPageStats, resolveLinkPageClick } from './link-page-analytics';
 import { linkKey, productKey } from './link-page-keys';
-import type { LinkPageInput } from './link-page-rules';
+import { parseLinkPage, type LinkPageInput } from './link-page-rules';
 import { resolvePublicShop } from './public-shop';
+import { parseDraftAction, runDraftAction } from './shop-drafts';
+import { previewCookieName, previewToken } from './shop-preview-token';
+import { openPreview } from './shop-preview-visit';
 import { StoreError } from './store-settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -57,6 +73,12 @@ const storeRefusal = async (p: Promise<unknown>) => {
   return { code: (error as StoreError).code, field: (error as StoreError).detail?.field };
 };
 
+const picture = randomUUID(), logo = randomUUID(), foreignPicture = randomUUID(), pdf = randomUUID(), removed = randomUUID();
+const pictureStatus = async (id = picture, at = handle) =>
+  (await media(new Request('https://app.example.test/x'), { params: Promise.resolve({ handle: at, mediaId: id }) })).status;
+const OWN = { image: `media:${picture}`, seo_title: 'Tea links', seo_description: 'All our teas' };
+const EMPTY = { image: null, seo_title: null, seo_description: null };
+
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page without a shop, on PostgreSQL (fix-h)', { timeout: 180_000 }, () => {
   beforeAll(async () => {
     db = new pg.Client({ connectionString: ownerUrl });
@@ -72,10 +94,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     }
     await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent')", [account, admin, agent]);
     await q("INSERT INTO shop_products(id,account_id,name,status,slug,content_reviewed_at) VALUES($1,$2,'Tea','published','tea',now())", [product, account]);
+    for (const [id, workspace, name, type, deleted] of [[picture, account, 'share.png', 'image/png', null], [logo, account, 'logo.png', 'image/png', null], [pdf, account, 'list.pdf', 'application/pdf', null],
+      [removed, account, 'old.png', 'image/png', new Date()], [foreignPicture, other, 'other.png', 'image/png', null]])
+      await q(`INSERT INTO media_objects(id,account_id,uploaded_by,bucket,object_key,content_type,byte_size,deleted_at) VALUES($1,$2::uuid,$3,'chat-media','account-' || $2::text || '/library/' || $4::text,$5,3,$6)`,
+        [id, workspace, owner, name, type, deleted]);
   });
 
   beforeEach(async () => {
     vi.unstubAllEnvs();
+    jar.cookies = {};
     switchOn();
     for (const table of ['shop_link_page_clicks', 'shop_link_page', 'shop_storefronts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [all]);
     await q("UPDATE account_subscriptions SET status='active' WHERE account_id=ANY($1::uuid[])", [all]);
@@ -219,7 +246,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
   it('switch off: nothing new is read, written or shown', async () => {
     switchOff();
     const view = await saveLinkPage(asAdmin, input({ handle }));
-    expect(Object.keys(view).sort()).toEqual(['bio', 'enabled', 'featured_product_ids', 'links', 'url']);
+    expect(Object.keys(view).sort()).toEqual(['bio', 'enabled', 'featured_product_ids', 'image', 'image_url', 'links', 'seo_description', 'seo_title', 'url']);
     expect(view.url).toBeNull();
     expect(await site()).toBeNull();
     expect(await row()).toEqual({ enabled: true, published: false });
@@ -310,6 +337,125 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     // Agents read the page but cannot publish it (RLS: admins write).
     expect(await withTenant(asAgent, (tx) => tx.$executeRaw`UPDATE shop_link_page SET published=false WHERE account_id=${account}::uuid`).catch(() => 0)).toBe(0);
     expect(await row()).toEqual({ enabled: true, published: true });
+  });
+
+  it('keeps, changes and clears the own title, description and picture (backlog 307)', async () => {
+    const saved = await saveLinkPage(asAdmin, input({ handle, listing: OWN }));
+    expect(saved).toMatchObject(OWN);
+    expect(saved.image_url).toContain('share.png');
+    // Agents read them; the audit row says only which are set.
+    expect(await getLinkPage(asAgent)).toMatchObject({ ...OWN, image_url: saved.image_url });
+    const [audit] = await q<{ metadata: Record<string, unknown> }>("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='commerce.link_page_saved' ORDER BY created_at DESC LIMIT 1", [account]);
+    expect(audit.metadata).toEqual({ enabled: true, links: 1, featured: 0, handle_claimed: true, own_title: true, own_description: true, own_picture: true });
+    // A tab opened before the release sends none of the fields, with the switch on or off.
+    const old = { enabled: true, bio: 'Old tab', links: [], featured_product_ids: [] };
+    expect(await saveLinkPage(asAdmin, parseLinkPage(old))).toMatchObject({ bio: 'Old tab', ...OWN });
+    switchOff();
+    expect(await saveLinkPage(asAdmin, parseLinkPage(old))).toMatchObject(OWN);
+    expect(await saveLinkPage(asAdmin, parseLinkPage({ ...old, seo_title: 'New' }))).toMatchObject({ ...OWN, seo_title: 'New' });
+    switchOn();
+    expect(await saveLinkPage(asAdmin, parseLinkPage({ ...old, seo_title: '' }))).toMatchObject({ ...OWN, seo_title: null });
+    expect(await saveLinkPage(asAdmin, parseLinkPage({ ...old, image: null, seo_description: null }))).toMatchObject({ ...EMPTY, image_url: null });
+    expect((await loadStandaloneLinkPage(handle))?.listing).toEqual(EMPTY);
+  });
+
+  it('refuses a picture that is not a live image of this workspace, and writes nothing (backlog 307)', async () => {
+    await saveLinkPage(asAdmin, input({ handle, listing: OWN }));
+    for (const id of [foreignPicture, pdf, removed, randomUUID()])
+      expect(await storeRefusal(saveLinkPage(asAdmin, input({ bio: 'Changed', listing: { ...EMPTY, image: `media:${id}` } }))), id).toEqual({ code: 'invalid', field: 'image' });
+    expect(await getLinkPage(asAdmin)).toMatchObject({ bio: 'Hi', ...OWN });
+    // A picture removed since does not block another edit, and is not served.
+    await q('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [picture]);
+    try {
+      expect(await saveLinkPage(asAdmin, input({ listing: { ...OWN, seo_title: 'Later' } }))).toMatchObject({ seo_title: 'Later', image: OWN.image, image_url: null });
+      expect(await pictureStatus()).toBe(404);
+    } finally { await q('UPDATE media_objects SET deleted_at=NULL WHERE id=$1', [picture]); }
+    // The table holds the limits too.
+    for (const set of ["seo_title=repeat('x',71)", "seo_title=' '", "seo_description=repeat('x',161)", "image='http://x.test/a.png'"])
+      await expect(q(`UPDATE shop_link_page SET ${set} WHERE account_id=$1`, [account]), set).rejects.toThrow(/shop_link_page_listing_check/);
+  });
+
+  it('keeps the fields apart between workspaces and from agents and the worker (backlog 307)', async () => {
+    await saveLinkPage(asAdmin, input({ handle, listing: OWN }));
+    await refusal(saveLinkPage(asAgent, input({ listing: EMPTY })));
+    expect(await withTenant(asAgent, (tx) => tx.$executeRaw`UPDATE shop_link_page SET seo_title='x' WHERE account_id=${account}::uuid`).catch(() => 0)).toBe(0);
+    expect(await withTenant(asOther, (tx) => tx.$executeRaw`UPDATE shop_link_page SET seo_title='x' WHERE account_id=${account}::uuid`)).toBe(0);
+    await expect(withTenant({ accountId: account, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE shop_link_page SET seo_title='x' WHERE account_id=${account}::uuid`, getWorkerPrisma())).rejects.toThrow(/permission denied/i);
+    expect(await getLinkPage(asOther)).toMatchObject({ ...EMPTY, image_url: null });
+    expect(await getLinkPage(asAdmin)).toMatchObject(OWN);
+    // Neither workspace's page opens the other's picture, not even when a row names it.
+    await saveLinkPage(asOther, input({ handle: otherHandle }));
+    await q('UPDATE shop_link_page SET image=$2 WHERE account_id=$1', [other, OWN.image]);
+    expect(await pictureStatus(picture, otherHandle)).toBe(404);
+    expect(await pictureStatus()).toBe(200);
+  });
+
+  it('opens the picture without sign-in on a page without a shop, and nothing else (backlog 307)', async () => {
+    await saveLinkPage(asAdmin, input({ handle, listing: OWN }));
+    await q('UPDATE shop_storefronts SET theme=$2::jsonb WHERE account_id=$1', [account, JSON.stringify({ logo: `media:${logo}` })]);
+    expect((await loadStandaloneLinkPage(handle))?.listing).toEqual(OWN);
+    expect(await pictureStatus()).toBe(200);
+    for (const id of [logo, pdf, foreignPicture, removed]) expect(await pictureStatus(id), id).toBe(404);
+    const closed = async (why: string) => {
+      expect(await loadStandaloneLinkPage(handle), why).toBeNull();
+      expect(await loadPublicLinkPage(handle), why).toBeNull();
+      expect(await pictureStatus(), why).toBe(404);
+    };
+    switchOff(); await closed('switch off'); switchOn();
+    await plan({ storefront: false, link_page: false }); await closed('plan'); await plan({ storefront: false, link_page: true });
+    await q("UPDATE account_subscriptions SET status='suspended' WHERE account_id=$1", [account]); await closed('suspended');
+    await q("UPDATE account_subscriptions SET status='active' WHERE account_id=$1", [account]);
+    for (const mode of ['password', 'coming_soon']) {
+      await q('UPDATE shop_storefronts SET access_mode=$2 WHERE account_id=$1', [account, mode]); await closed(mode);
+    }
+    await q("UPDATE shop_storefronts SET access_mode='open' WHERE account_id=$1", [account]);
+    await q('UPDATE shop_link_page SET published=false WHERE account_id=$1', [account]); await closed('not published');
+    await saveLinkPage(asAdmin, input());
+    expect(await pictureStatus()).toBe(200);
+    await saveLinkPage(asAdmin, input({ enabled: false })); await closed('page off');
+    // Another picture chosen: the earlier one is private again.
+    await saveLinkPage(asAdmin, input({ listing: { image: `media:${logo}` } }));
+    expect([await pictureStatus(logo), await pictureStatus()]).toEqual([200, 404]);
+  });
+
+  it.each([['on', switchOn], ['off', switchOff]])('opens the picture on the link page of an open shop only (switch %s, backlog 307)', async (_name, set) => {
+    await plan({ storefront: true, link_page: true });
+    await q('INSERT INTO shop_storefronts(account_id,handle,published) VALUES($1,$2,true)', [account, handle]);
+    set();
+    await saveLinkPage(asAdmin, input({ listing: OWN }));
+    expect((await loadPublicLinkPage(handle))?.listing).toEqual(OWN);
+    expect(await pictureStatus()).toBe(200);
+    for (const id of [logo, pdf, foreignPicture]) expect(await pictureStatus(id), id).toBe(404);
+    const closed = async (why: string) => {
+      expect(await loadPublicLinkPage(handle), why).toBeNull();
+      expect(await pictureStatus(), why).toBe(404);
+    };
+    for (const mode of ['password', 'coming_soon']) {
+      await q('UPDATE shop_storefronts SET access_mode=$2 WHERE account_id=$1', [account, mode]); await closed(mode);
+    }
+    await q("UPDATE shop_storefronts SET access_mode='open' WHERE account_id=$1", [account]);
+    await q("UPDATE account_subscriptions SET status='suspended' WHERE account_id=$1", [account]); await closed('suspended');
+    await q("UPDATE account_subscriptions SET status='active' WHERE account_id=$1", [account]);
+    // The shop is taken offline; "alone" is not wanted here.
+    await q('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [account]);
+    await q('UPDATE shop_link_page SET published=false WHERE account_id=$1', [account]); await closed('unpublished');
+    await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+    expect(await pictureStatus()).toBe(200);
+    await saveLinkPage(asAdmin, input({ enabled: false })); await closed('page off');
+  });
+
+  it('does not open the picture of a closed page through a preview link of the shop (backlog 307)', async () => {
+    await plan({ storefront: true, link_page: true });
+    await q('INSERT INTO shop_storefronts(account_id,handle,published) VALUES($1,$2,false)', [account, handle]);
+    await saveLinkPage(asAdmin, input({ listing: OWN }));
+    await q('UPDATE shop_link_page SET published=false WHERE account_id=$1', [account]);
+    const { links: [link] } = await runDraftAction(asAdmin, parseDraftAction({ action: 'link', days: 1, label: 'Photographer' }));
+    const token = previewToken(account, link.id);
+    expect(await openPreview(handle, token)).not.toBeNull();
+    jar.cookies = { [previewCookieName(handle)]: token };
+    expect(await loadPublicLinkPage(handle)).toBeNull();
+    expect(await loadStandaloneLinkPage(handle)).toBeNull();
+    expect(await pictureStatus()).toBe(404);
   });
 
   it('is on for every plan and every earlier plan version (owner decision)', async () => {

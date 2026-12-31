@@ -38,6 +38,21 @@ describe('parseLinkPage (v2.4-e1)', () => {
     }
   });
 
+  it('takes only the search and sharing fields the body names (backlog 307)', () => {
+    const MEDIA = 'media:0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f';
+    // An older open tab sends none of them: nothing is touched.
+    expect(parseLinkPage(page())).not.toHaveProperty('listing');
+    expect(parseLinkPage(page({ seo_title: undefined }))).not.toHaveProperty('listing');
+    expect(parseLinkPage(page({ seo_title: '  Tea   and spices ' })).listing).toEqual({ seo_title: 'Tea and spices' });
+    expect(parseLinkPage(page({ image: MEDIA, seo_title: '', seo_description: null })).listing).toEqual({ image: MEDIA, seo_title: null, seo_description: null });
+    expect(parseLinkPage(page({ image: '' })).listing).toEqual({ image: null });
+    expect(parseLinkPage(page({ image: 'https://cdn.example.com/a.png', seo_title: 'x'.repeat(70), seo_description: 'y'.repeat(160) })).listing?.image).toBe('https://cdn.example.com/a.png');
+    for (const [field, bad] of [
+      ['seo_title', 'x'.repeat(71)], ['seo_title', 'a\u0007b'], ['seo_title', 7], ['seo_description', 'y'.repeat(161)], ['seo_description', 'a\u0000b'], ['seo_description', {}],
+      ['image', 'http://cdn.example.com/a.png'], ['image', 'https://user:pass@example.com/a.png'], ['image', 'javascript:alert(1)'], ['image', 'media:nope'], ['image', 7],
+    ] as const) expect(refusal(() => parseLinkPage(page({ [field]: bad }))), `${field} ${String(bad).slice(0, 20)}`).toEqual({ code: 'invalid', field });
+  });
+
   it('refuses 100 long non-Latin links as 400 links instead of tripping the database check', () => {
     // 60 Korean characters are 180 bytes; a path of them percent-encodes to nine bytes a character.
     const long = Array.from({ length: 100 }, (_, i) => ({ label: '한'.repeat(LINK_PAGE_LIMITS.label), url: `https://example.com/${i}/${'한'.repeat(150)}` }));

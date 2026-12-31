@@ -15956,7 +15956,10 @@
           "standaloneSave": "Esta página ainda não é pública. Salve para torná-la pública, mesmo sem uma loja publicada.",
           "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
           "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
-          "standaloneLocked": "Seu plano não inclui uma página de links sem loja."
+          "standaloneLocked": "Seu plano não inclui uma página de links sem loja.",
+          "sharing": "Pesquisa e partilha",
+          "sharingHint": "Como esta página aparece no Google e quando o link é partilhado. Deixe um campo vazio para usar o título, a descrição e a imagem da loja.",
+          "sharingAlone": "Os motores de busca não mostram esta página enquanto não tiver uma loja publicada. Estes campos mudam a pré-visualização que as pessoas veem quando partilha o link."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",

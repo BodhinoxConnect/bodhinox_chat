@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { LinkPageView } from "@/lib/commerce/link-page";
 
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn() }));
+vi.mock("@/components/inbox/media-library/media-picker", () => ({ MediaPicker: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.stubGlobal("window", { location: { origin: "https://app.example.test" } });
 afterAll(() => vi.unstubAllGlobals());
@@ -14,17 +15,17 @@ afterAll(() => vi.unstubAllGlobals());
 import { linkPageBody, LinkPageForm, linkPageShown } from "./link-page-card";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
-const off: LinkPageView = { enabled: false, bio: "Hi", links: [], featured_product_ids: [], url: null };
+const off: LinkPageView = { enabled: false, bio: "Hi", links: [], featured_product_ids: [], url: null, image: null, image_url: null, seo_title: null, seo_description: null };
 const fresh: LinkPageView = { ...off, max_links: 100, handle: null, handle_suggestion: "my-shop", shop_published: false, standalone_allowed: true };
-const form = (page: LinkPageView, locale = "en") => renderToStaticMarkup(
+const form = (page: LinkPageView, locale = "en", canEdit = true) => renderToStaticMarkup(
   <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">
-    <LinkPageForm page={page} products={[]} handle="my-shop" canEdit busy={false} onChange={() => {}} onHandle={() => {}} onSave={() => {}} />
+    <LinkPageForm page={page} products={[]} handle="my-shop" canEdit={canEdit} busy={false} onChange={() => {}} onHandle={() => {}} onSave={() => {}} />
   </NextIntlClientProvider>);
 const FIELD = 'id="lp-handle"';
 
 describe("link page card", () => {
   it("sends and asks for an address only when the page is being turned on", () => {
-    const saved = { enabled: false, bio: "Hi", links: [], featured_product_ids: [] };
+    const saved = { enabled: false, bio: "Hi", links: [], featured_product_ids: [], image: null, seo_title: null, seo_description: null };
     expect(linkPageBody(fresh, "my-shop")).toEqual(saved);
     expect(form(fresh)).not.toContain(FIELD);
     expect(linkPageBody({ ...fresh, enabled: true }, "my-shop")).toEqual({ ...saved, enabled: true, handle: "my-shop" });
@@ -53,5 +54,32 @@ describe("link page card", () => {
     expect(shown({ ...claimed, shop_locked: true })).toEqual(["standaloneClosed"]);
     expect(shown({ ...claimed, shop_locked: true, shop_published: true, url: "https://x.test/s/tea/links" })).toEqual(["standaloneClosed"]);
     for (const page of [fresh, { ...claimed, enabled: false }, { ...claimed, shop_published: true, standalone_allowed: false }, { ...off, enabled: true }]) expect(shown(page)).toEqual([]);
+  });
+
+  it("shows and sends the own title, description and picture; agents only read them (backlog 307)", () => {
+    const own = { ...fresh, image: "media:abc", image_url: "/signed/abc.png", seo_title: "Tea links ", seo_description: "All our teas" };
+    expect(linkPageBody(own, "my-shop")).toMatchObject({ image: "media:abc", seo_title: "Tea links", seo_description: "All our teas" });
+    expect(linkPageBody(own, "my-shop")).not.toHaveProperty("image_url");
+    const texts = messages("en").Commerce;
+    const html = form(own);
+    expect(html).toContain('src="/signed/abc.png"');
+    expect(html).toContain('value="Tea links "');
+    expect(html).toContain(texts.catalogue.art.remove);
+    const read = form(own, "en", false);
+    expect(read).toContain('value="Tea links "');
+    expect(read).not.toContain(texts.catalogue.art.remove);
+    expect(read).not.toContain(texts.catalogue.art.choose);
+  });
+
+  it.each(["en", "es", "ko", "pt", "hi", "bn", "gu", "mr", "pa", "ta", "te", "kn", "ml"])("says when search engines do not list the page (%s)", (locale) => {
+    const texts = messages(locale).Commerce.settings.marketing.linkPage as Record<string, string>;
+    // The markup escapes quotes.
+    const plain = (page: LinkPageView) => form(page, locale).replaceAll("&#x27;", "'");
+    expect(plain(fresh)).toContain(texts.sharingAlone);
+    expect(plain(fresh)).not.toContain(texts.sharingHint);
+    for (const page of [{ ...fresh, shop_published: true }, { ...fresh, shop_locked: true }, { ...fresh, standalone_allowed: false }, off]) {
+      expect(plain(page)).toContain(texts.sharingHint);
+      expect(plain(page)).not.toContain(texts.sharingAlone);
+    }
   });
 });

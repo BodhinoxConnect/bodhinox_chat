@@ -290,6 +290,20 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAdmin)))).toMatchObject({ outcome: 'remove' });
   });
 
+  it('keeps the picture of the link page until another one is chosen (backlog 307)', async () => {
+    const image = await media('link-page.png', 'image/png', adminA);
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('link-page.png')));
+    // Another workspace's page that names the id does not hold it.
+    await owner.query('INSERT INTO shop_link_page(account_id,image) VALUES($1,$2)', [accountB, `media:${image}`]);
+    expect(await refs()).toEqual([]);
+    await owner.query('INSERT INTO shop_link_page(account_id,image) VALUES($1,$2)', [accountA, `media:${image}`]);
+    expect(await refs()).toEqual(['product']);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, image, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
+    await owner.query('UPDATE shop_link_page SET image=NULL WHERE account_id=$1', [accountA]);
+    expect(await refs()).toEqual([]);
+    await owner.query('DELETE FROM shop_link_page WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
+  });
+
   it('keeps a picture a website chat widget uses until the widget is deleted', async () => {
     const image = await media('widget-launcher.png', 'image/png', adminA);
     const widget = async (account: string, appearance: object) => (await owner.query(

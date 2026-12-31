@@ -73,6 +73,18 @@ describe('PUT /api/commerce/link-page (fix-h)', () => {
     expect(await res.json()).toMatchObject({ code: 'handle_taken' });
   });
 
+  it('answers a refused title, description or picture with 400 and its field (backlog 307)', async () => {
+    h.role = 'admin';
+    for (const [field, bad] of [['seo_title', 'x'.repeat(71)], ['seo_description', 'a\u0000b'], ['image', 'http://x.test/a.png']] as const) {
+      const res = await save({ [field]: bad });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: 'invalid', field });
+    }
+    expect(h.savePage).not.toHaveBeenCalled();
+    expect((await save({ seo_title: 'Tea', image: null })).status).toBe(200);
+    expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), { ...saved, listing: { seo_title: 'Tea', image: null } });
+  });
+
   it('refuses an agent and holds the write limit', async () => {
     expect((await save({ handle: 'veda' })).status).toBe(403);
     h.role = 'admin'; h.limited = true;
