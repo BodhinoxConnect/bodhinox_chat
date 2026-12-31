@@ -21,11 +21,13 @@ import { contactOverview } from '@/lib/contacts/profile';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { recordOfflinePayment } from '@/lib/payments/offline';
+import { shippableAddress } from '@/lib/fulfilment/shipments';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type SignedRequestOptions, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { issueReceiptTx, issueTaxInvoiceTx } from './documents';
 import { editOrder } from './order-edits';
+import { loadOrderTrackingTx } from './order-tracking';
 import { listAddressesTx, saveAddressTx } from './shop-customer';
 
 const q = async (sql: string, params: unknown[] = []) => (await fixtureOwnerPool().query(sql, params)).rows;
@@ -156,18 +158,32 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] saved addresses of a c
 
   it('takes five and no sixth; with the shop at the same moment one of the two gets the last place', async () => {
     const id = await contact();
-    for (let i = 0; i < 5; i++) expect((await add(id)).status).toBe(201);
+    for (let i = 0; i < 5; i++) expect((await add(id, { ...HOME, line2: `Flat ${i}` })).status).toBe(201);
     expect(await add(id)).toMatchObject({ status: 409, body: { code: 'address_limit' } });
     await expect(shop((tx) => saveAddressTx(tx, buyer(id), { address: HOME }))).rejects.toMatchObject({ code: 'address_limit' });
 
     for (let round = 0; round < 3; round++) {
       const both = await contact();
       for (let i = 0; i < 4; i++) await seed(both);
-      const [ours, shops] = await Promise.all([add(both).then((r) => r.status === 201),
+      const [ours, shops] = await Promise.all([add(both, { ...HOME, line2: 'Flat 9' }).then((r) => r.status === 201),
         shop((tx) => saveAddressTx(tx, buyer(both), { address: HOME })).then(() => true, () => false)]);
       expect([ours, shops].filter(Boolean)).toHaveLength(1);
       expect(await stored(both)).toHaveLength(5);
     }
+  });
+
+  it('a repeated add saves and audits it once, also at the same moment and with the list full; the shop still keeps what the buyer saves', async () => {
+    const id = await contact();
+    for (let i = 0; i < 4; i++) await seed(id, `City ${i}`);
+    const twice = await Promise.all([add(id), add(id, { ...HOME, name: ' Asha Rao ', phone: '+91 98123-45678', state_code: '29' })]);
+    expect(twice.map((r) => [r.status, r.body.addresses.length])).toEqual([[201, 5], [201, 5]]);
+    expect(await add(id)).toMatchObject({ status: 201, body: { addresses: { length: 5 } } });
+    expect(await audits(id)).toHaveLength(1);
+    expect((await add(id, { ...HOME, instructions: null })).status).toBe(409);
+    // Another customer's same address is no repeat.
+    const other = await contact();
+    expect((await add(other)).status).toBe(201);
+    expect(await shop((tx) => saveAddressTx(tx, buyer(other), { address: HOME }))).toHaveLength(2);
   });
 
   it('shows all eight of a merged contact, changes any of them and adds no ninth; the shop still shows five', async () => {
@@ -196,6 +212,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] saved addresses of a c
       const made = await order(id, { address_id: saved });
       expect(made.status).toBe(201);
       expect(made.body.order.shipping_address.phone).toMatch(/•/);
+      expect(JSON.stringify(made.body)).not.toContain('9812345678');
       expect((await q('SELECT shipping_address FROM orders WHERE id=$1', [made.body.order.id]))[0].shipping_address.phone).toBe('+919812345678');
     } finally {
       await mask(false);
@@ -277,6 +294,36 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] saved addresses of a c
       await editOrder({ accountId: a.accountId, userId: agent.userId, role: 'agent' }, orderId, { expectedVersion: 0, clientRequestId: randomUUID(),
         lines: [{ variantId: variant, qty: 3 }], reason: 'One more', refundedOutside: false });
       expect((await totals(orderId))[0]).toMatchObject({ shipping_minor: '0', total_minor: '389700' });
+    });
+
+    it('an address without a state code, as both forms save a new one, prints like the shop\'s: no split, the same tax', async () => {
+      const plain = { ...HOME, state_code: null, instructions: null };
+      const ours = await contact(), shops = await contact();
+      await add(ours, plain);
+      await shop((tx) => saveAddressTx(tx, buyer(shops), { address: plain }));
+      const papers = [];
+      for (const id of [ours, shops]) {
+        const orderId = (await order(id, { address_id: (await stored(id))[0].id })).body.order.id;
+        const { paymentId } = await recordOfflinePayment({ accountId: a.accountId, userId: owner.userId, role: 'owner' }, orderId,
+          { amount: '2598.00', method: 'cash', reference: null, clientRequestId: randomUUID() });
+        const doc = await shop((tx) => issueReceiptTx(tx, a.accountId, paymentId));
+        papers.push((await q('SELECT address, total_minor::int AS total, tax_minor::int AS tax, cgst_minor::int AS cgst, sgst_minor::int AS sgst, igst_minor::int AS igst FROM commerce_documents WHERE id=$1', [doc]))[0]);
+      }
+      expect(papers[0]).toEqual(papers[1]);
+      expect(papers[0]).toMatchObject({ address: { state: 'Karnataka' }, total: 259800, cgst: 0, sgst: 0, igst: 0 });
+      expect(papers[0].tax).toBeGreaterThan(0);
+    });
+
+    it('a courier can take the parcel, and the public tracking page shows only the town and the postal code', async () => {
+      const id = await contact(), saved = await seed(id), plain = (await order(id)).body.order.id;
+      const orderId = (await order(id, { address_id: saved })).body.order.id;
+      const [row] = await q('SELECT shipping_address FROM orders WHERE id=$1', [orderId]);
+      expect(shippableAddress(row.shipping_address)).toMatchObject({ name: 'Asha Rao', line1: '12 MG Road', city: 'Bengaluru', state: 'Karnataka', postal_code: '560001', phone: '9812345678' });
+      const track = (o: string) => shop((tx) => loadOrderTrackingTx(tx, a.accountId, o));
+      const page = await track(orderId);
+      expect(page?.deliveryTo).toEqual({ city: 'Bengaluru', postalCode: '560001' });
+      expect(JSON.stringify(page)).not.toMatch(/Asha|MG Road|9812345678/);
+      expect(await track(plain)).toEqual({ ...page, deliveryTo: null, reference: expect.any(String), placedAt: expect.any(String), timeline: expect.any(Array) });
     });
 
     it('the receipt and the tax invoice show the address, with the tax split by its state and the same total', async () => {

@@ -89,9 +89,15 @@ test.describe('saved addresses of a customer', () => {
     await tabTo(page, field('line1'));
     await page.keyboard.type('12 MG Road');
     await tabTo(page, field('city'));
-    await page.keyboard.type('Bengaluru');
+    await page.keyboard.type('   ');
     await tabTo(page, field('postal_code'));
     await page.keyboard.type('!!');
+    await page.keyboard.press('Enter');
+    // Only spaces in a required field: said there, nothing is sent.
+    await expect(field('city')).toBeFocused();
+    await expect(field('city')).toHaveAccessibleDescription(t.checkField);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Bengaluru');
     await page.keyboard.press('Enter');
     await expect(window.getByRole('alert')).toHaveText(t.checkField);
     await expect(field('postal_code')).toBeFocused();

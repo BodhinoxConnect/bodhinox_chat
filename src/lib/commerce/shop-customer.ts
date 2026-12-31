@@ -231,6 +231,10 @@ export async function listAddressesTx(tx: TenantTransaction, customer: AddressOw
     ORDER BY created_at, id LIMIT ${limit}`;
 }
 
+/** One add at a time per buyer until the transaction ends, so two tabs cannot both pass the count. */
+export const lockAddressesTx = (tx: TenantTransaction, customer: AddressOwner) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shop-customer-address:${customer.accountId}:${customer.contactId}`}, 0))`;
+
 /**
  * Add an address (at most five per buyer per shop) or change one of the
  * buyer's own. The fields are the checkout address's, validated the same way. Answers its id.
@@ -245,8 +249,7 @@ export async function writeAddressTx(tx: TenantTransaction, customer: AddressOwn
     if (changed !== 1) throw new StoreError('not_found');
     return input.id;
   }
-  // One add at a time per buyer, so two tabs cannot both pass the count.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shop-customer-address:${customer.accountId}:${customer.contactId}`}, 0))`;
+  await lockAddressesTx(tx, customer);
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM shop_customer_addresses
     WHERE account_id=${customer.accountId}::uuid AND contact_id=${customer.contactId}::uuid`;
   if (n >= MAX_SAVED_ADDRESSES) throw new StoreError('address_limit');

@@ -109,7 +109,7 @@ export function ContactAddresses({ contactId, name, phone }: { contactId: string
               toast.success(t('saved'));
               return null;
             }
-            if (answer.code === 'invalid' && answer.field) return answer.field;
+            if (answer.code === 'invalid' && (FIELDS as readonly string[]).includes(answer.field ?? '')) return answer.field!;
             if (answer.code === 'not_found' || answer.code === 'address_limit') setEditing(null);
             refused(answer.code, t('saveFailed'));
             return null;
@@ -148,6 +148,13 @@ function AddressWindow({ address, name, phone, onClose, save }: {
     event.stopPropagation();
     if (busy) return;
     const value = (field: Field) => form[field].trim();
+    const show = (field: string | null) => {
+      setWrong(field);
+      if (field) document.getElementById(`ct-address-${field}`)?.focus();
+    };
+    // Only spaces pass the browser's own check of a required field.
+    const blank = FIELDS.find((field) => !OPTIONAL.has(field) && !value(field));
+    if (blank) return show(blank);
     setBusy(true);
     const field = await save({
       name: value('name'), phone: value('phone'), line1: value('line1'), line2: value('line2') || null, city: value('city'), state: value('state') || null,
@@ -156,8 +163,7 @@ function AddressWindow({ address, name, phone, onClose, save }: {
       state_code: address && value('state') === (address.state ?? '') && value('country') === address.country ? address.state_code : null,
     });
     setBusy(false);
-    setWrong(field);
-    if (field) document.getElementById(`ct-address-${field}`)?.focus();
+    show(field);
   }
 
   return (

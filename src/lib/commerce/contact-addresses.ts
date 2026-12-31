@@ -4,16 +4,16 @@
  * transaction on the worker connection, agents and above in the area Shop (the route's area, route-areas.ts).
  *
  * At most five when adding, counted together with the shop under the same lock. A merged contact can have more: members see up to 50.
+ * Adding one that is saved already, every field the same, saves nothing: a click repeated after a lost answer makes no second one.
  * A member with masked numbers reads them, without the number, and changes none. Audit rows hold ids only.
  */
 import { ForbiddenError } from '@/lib/auth/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { loadPhoneMask, maskContactRow, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
-import { maskPhonesInText } from '@/lib/inbox/masking';
+import { loadPhoneMask, maskAddress, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { assertStaff, asStaff, type StaffContext } from './order-lifecycle';
-import { listAddressesTx, writeAddressTx, type AddressOwner, type SavedAddress } from './shop-customer';
+import { listAddressesTx, lockAddressesTx, writeAddressTx, type AddressOwner, type SavedAddress } from './shop-customer';
 import { isUuid, StoreError } from './store-settings';
-import type { StorefrontAddress } from './storefront';
+import { parseAddress, type StorefrontAddress } from './storefront';
 
 /** What every route below answers. */
 export interface ContactAddresses {
@@ -26,13 +26,11 @@ const MAX_SHOWN = 50;
 
 const shown = async (tx: TenantTransaction, owner: AddressOwner, masked: boolean): Promise<ContactAddresses> => {
   const addresses = await listAddressesTx(tx, owner, MAX_SHOWN);
-  // The delivery notes too: "call 98… at the gate".
-  return { can_change: !masked, addresses: masked
-    ? addresses.map((a) => ({ ...maskContactRow(a, true), instructions: a.instructions && maskPhonesInText(a.instructions) })) : addresses };
+  return { can_change: !masked, addresses: masked ? addresses.map(maskAddress) : addresses };
 };
 
 /** `work` for this contact. An unknown contact, also one of another workspace, reads as not found. */
-function forContact(ctx: StaffContext, contactId: string, change: ((tx: TenantTransaction, owner: AddressOwner) => Promise<{ action: string; addressId: string }>) | null): Promise<ContactAddresses> {
+function forContact(ctx: StaffContext, contactId: string, change: ((tx: TenantTransaction, owner: AddressOwner) => Promise<{ action: string; addressId: string } | null>) | null): Promise<ContactAddresses> {
   assertStaff(ctx);
   if (!isUuid(contactId)) throw new StoreError('not_found');
   return asStaff(ctx, async (tx) => {
@@ -43,9 +41,9 @@ function forContact(ctx: StaffContext, contactId: string, change: ((tx: TenantTr
     const masked = await loadPhoneMask(tx, ctx);
     if (change) {
       if (masked) throw new ForbiddenError(PHONE_MASKED_MESSAGE);
-      const { action, addressId } = await change(tx, owner);
-      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-        VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${action},${contactId},${JSON.stringify({ address_id: addressId })}::jsonb)`;
+      const done = await change(tx, owner);
+      if (done) await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${done.action},${contactId},${JSON.stringify({ address_id: done.addressId })}::jsonb)`;
     }
     return shown(tx, owner, masked);
   });
@@ -54,7 +52,12 @@ function forContact(ctx: StaffContext, contactId: string, change: ((tx: TenantTr
 export const listContactAddresses = (ctx: StaffContext, contactId: string) => forContact(ctx, contactId, null);
 
 export const addContactAddress = (ctx: StaffContext, contactId: string, address: unknown) =>
-  forContact(ctx, contactId, async (tx, owner) => ({ action: 'contacts.address_added', addressId: await writeAddressTx(tx, owner, { address }) }));
+  forContact(ctx, contactId, async (tx, owner) => {
+    const fields = Object.entries(parseAddress(address)) as [keyof StorefrontAddress, string | null][];
+    await lockAddressesTx(tx, owner);
+    if ((await listAddressesTx(tx, owner, MAX_SHOWN)).some((saved) => fields.every(([key, value]) => saved[key] === value))) return null;
+    return { action: 'contacts.address_added', addressId: await writeAddressTx(tx, owner, { address }) };
+  });
 
 export function changeContactAddress(ctx: StaffContext, contactId: string, addressId: string, address: unknown): Promise<ContactAddresses> {
   if (!isUuid(addressId)) throw new StoreError('not_found');
