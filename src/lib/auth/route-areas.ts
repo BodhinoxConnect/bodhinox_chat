@@ -82,6 +82,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['ai/campaign-assistant', 'campaigns'],
   ['ai/generate-flow', 'automation'],
   ['contacts/*/payments', 'shop'],
+  ['contacts/*/addresses', 'shop'],
   ['instagram/accounts/*/comments', 'automation'],
   ['instagram/accounts/*/comment-rules', 'automation'],
   ['instagram/accounts/*/comment-actions', 'automation'],

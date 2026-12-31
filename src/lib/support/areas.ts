@@ -138,6 +138,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.profile.conversations": { crumbs: ["Contact profile", "Conversations"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.orders": { crumbs: ["Contact profile", "Orders"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.payments": { crumbs: ["Contact profile", "Payments"], files: ["src/components/contacts/contact-payments.tsx", "src/components/contacts/contact-profile.tsx"] },
+  "contacts.profile.addresses": { crumbs: ["Contact profile", "Delivery addresses"], files: ["src/components/contacts/contact-addresses.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.deals": { crumbs: ["Contact profile", "Leads"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.crm": { crumbs: ["Contact profile", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.lists": { crumbs: ["Lists"], files: ["src/components/contacts/lists-tab.tsx", "src/app/(dashboard)/contacts/lists/page.tsx"] },

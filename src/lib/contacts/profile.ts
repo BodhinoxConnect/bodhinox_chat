@@ -13,7 +13,7 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { contactBookingTimeline } from '@/lib/appointments/contact-bookings';
-import { contactArchiveEnabled, contactToolsEnabled } from '@/lib/contacts/tools-flag';
+import { contactAddressesEnabled, contactArchiveEnabled, contactToolsEnabled } from '@/lib/contacts/tools-flag';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier, maskContactRow } from '@/lib/inbox/masking-apply';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
@@ -255,6 +255,8 @@ export interface ContactOverview {
   contact_tools?: true;
   /** CONTACT_ARCHIVE_ENABLED is on: the page offers Archive and says who archived the contact. Absent while it is off. */
   contact_archive?: true;
+  /** CONTACT_ADDRESSES_ENABLED is on: the page shows the saved addresses to members of the Shop. Absent while it is off. */
+  contact_addresses?: true;
 }
 
 const TIMELINE_LIMIT = 100;
@@ -324,6 +326,7 @@ export async function contactOverview(ctx: TenantContext, contactId: string, see
       timeline: events.slice(0, TIMELINE_LIMIT),
       ...(contactToolsEnabled() && { contact_tools: true as const }),
       ...(contactArchiveEnabled() && { contact_archive: true as const }),
+      ...(contactAddressesEnabled() && { contact_addresses: true as const }),
     };
   });
 }

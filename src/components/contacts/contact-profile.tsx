@@ -65,6 +65,7 @@ import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
 import { TagMark, useTagHint } from './tag-mark';
+import { ContactAddresses } from './contact-addresses';
 import { ContactPayments } from './contact-payments';
 import { ActivityPill, ActivityStatsBlock, ActivityTitle } from './activity-stats';
 import { useContactSummary } from './contact-shop-stats';
@@ -883,6 +884,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 
           {/* Payments (agents and above, like orders) */}
           {canShop && <ContactPayments contactId={contactId} />}
+          {canShop && overview?.contact_addresses && <ContactAddresses contactId={contact.id} name={contact.name} phone={contact.phone} />}
 
           <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} contactName={contact.name} /></AreaScope>
 
