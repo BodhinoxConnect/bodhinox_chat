@@ -18,6 +18,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { instagramAccountLimit } from './account-limit';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
@@ -75,8 +76,8 @@ export class InstagramDeliveryUncertainError extends Error {
 
 /** Meta refused the message: the row is 'failed'. */
 export class InstagramSendRejectedError extends Error {
-  readonly code = 'meta_error';
-  constructor(readonly messageId: string) {
+  /** 'rate_limited': Instagram limits the account now (account-limit.ts), so the same message can go later. */
+  constructor(readonly messageId: string, readonly code: 'meta_error' | 'rate_limited' = 'meta_error') {
     super('Instagram rejected the message');
     this.name = 'InstagramSendRejectedError';
   }
@@ -262,7 +263,7 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       throw new InstagramDeliveryUncertainError(messageId);
     }
     await settle(input.accountId, messageId, 'failed', null);
-    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId);
+    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId, instagramAccountLimit(error) ? 'rate_limited' : 'meta_error');
     throw error;
   }
 

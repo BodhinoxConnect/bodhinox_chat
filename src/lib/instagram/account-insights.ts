@@ -100,8 +100,7 @@ export type InsightsErrorKind = 'token' | 'permission' | 'unsupported' | 'thrott
 /** How a failed insights call is handled (see the header). */
 export function classifyInsightsError(error: unknown): InsightsErrorKind {
   if (isMetaTokenInvalid(error)) return 'token';
-  // 80002 is Instagram's own rate limit (Meta's Instagram Platform rate-limiting reference).
-  if (isMetaThrottle(error) || (error instanceof MetaApiError && error.code === 80002)) return 'throttle';
+  if (isMetaThrottle(error)) return 'throttle';
   const code = error instanceof MetaApiError ? error.code : null;
   // Code 10 with subcode 2108006: the account is too small for this figure (permission is present).
   if (code === 10 && error instanceof MetaApiError && error.subcode === 2108006) return 'unsupported';

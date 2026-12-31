@@ -406,13 +406,15 @@ async function postApproved(accountId: string, summary: AiCommentRunSummary): Pr
     try {
       outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text,
         // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" and the catch-up gate do not apply to it.
-        { sample: false, approved: true });
+        // It stays approved while it waits for its turn (backlog 262), so it is not queued as well.
+        { sample: false, approved: true, onWait: () => {} });
     } catch (error) {
       // The next run asks again: the outbound intent decides whether Meta may be called.
       console.error('[instagram] ai comment post failed', error instanceof Error ? error.name : 'unknown');
       continue;
     }
-    if (outcome === 'disabled') return;
+    // Not its turn (backlog 262): this and the rest stay approved for the next run.
+    if (outcome === 'disabled' || outcome === 'capped_wait') return;
     const settle = async (status: 'sent' | 'unknown' | 'failed', errorCode: string | null, replyId: string | null = null) => {
       await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_ai_comment_queue SET status=${status}, error_code=${errorCode}, public_reply_id=${replyId}
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('approved','unknown')`);

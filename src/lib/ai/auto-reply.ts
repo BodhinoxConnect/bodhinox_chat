@@ -44,6 +44,7 @@ import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import { conversationSendTurn, heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { planIncludes } from '@/lib/billing/feature-gate'
 import { newRequestKey } from '@/lib/billing/usage-ledger'
@@ -96,6 +97,8 @@ interface DispatchArgs {
   requireHandoffOnUnavailable?: boolean
   /** Set by the rate-limit retry job: how many times this inbound was deferred. */
   retryAttempt?: number
+  /** Backlog 262: this retry waited for a turn on Instagram, so it takes no second place. */
+  turnReserved?: boolean
   /** The inbound's messages.id. Required to defer it: the retry job runs under
    *  that message's inbound stage checkpoint, so it is never sent twice. */
   inboundRowId?: string
@@ -597,6 +600,17 @@ export async function dispatchInboundToAiReply(
     // inbound is retried by a delayed job after the window (eligible()
     // drops it then if a newer message or a person took over); after
     // MAX_RATE_LIMIT_RETRIES it is left for a person, as before.
+    // Backlog 262: Instagram limits the account, or many messages go out at once. Before the model, so a wait costs nothing.
+    const turn = instagram ? await conversationSendTurn(accountId, conversationId, args.turnReserved === true) : null
+    if (turn) {
+      if (await deferRateLimited(args, retryAttempt, turn.getTime(), true)) {
+        await record('skipped', 'rate_limited_retry')
+        return
+      }
+      await unavailable()
+      await record('skipped', 'rate_limited')
+      return
+    }
     const acctLimit = await checkRateLimit(
       `ai-autoreply:${accountId}`,
       RATE_LIMITS.aiAutoReplyAccount,
@@ -985,6 +999,14 @@ export async function dispatchInboundToAiReply(
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
+    // Refused only because Instagram limits the account: certainly not sent, so it is tried again later (backlog 262).
+    if (!reply && heldByLimit(err)) {
+      const turn = await conversationSendTurn(accountId, conversationId).catch(() => null)
+      if (await deferRateLimited(args, retryAttempt, turn?.getTime() ?? Date.now() + RATE_PAUSE_MS, true)) {
+        await record('skipped', 'rate_limited_retry')
+        return
+      }
+    }
     // The model failed (provider down, bad key, timeout) on a chat the AI owns
     // (WhatsApp or Instagram): the customer is not left in silence. One holding
     // message (no reply was sent or started, so it never follows an uncertain
@@ -1078,7 +1100,7 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
  * retry against (no inbound ids), the retries are used up, or the enqueue
  * failed (logged as a reason code only).
  */
-async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: number): Promise<boolean> {
+async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: number, turnReserved = false): Promise<boolean> {
   if (!args.inboundMessageId || !args.inboundRowId || attempt >= MAX_RATE_LIMIT_RETRIES) return false
   const next = attempt + 1
   const delayMs = Math.max(5_000, resetAt - Date.now()) + Math.floor(Math.random() * 5_000)
@@ -1091,6 +1113,7 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
       messageId: args.inboundRowId,
       requireHandoffOnUnavailable: args.requireHandoffOnUnavailable === true,
       attempt: next,
+      ...(turnReserved ? { turnReserved: true } : {}),
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + delayMs),
@@ -1260,6 +1283,7 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
       routingChecked: true,
       requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
       retryAttempt: attempt,
+      turnReserved: payload.turnReserved === true,
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
     return recorded as AiTurn

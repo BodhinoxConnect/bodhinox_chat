@@ -29,6 +29,7 @@ import { likePrefix } from '../replay';
 import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR, SEND_FAILURE_VAR_REASON, WINDOW_PRECHECK_NODE_TYPES, sendFailureNext } from '../send-failure-port';
 import type { FlowNodeRow, FlowRunRow } from '../types';
 import { setRunVars } from './commerce';
+import { parkAfterLimit } from './limit-hold';
 import { type AdminClient, logEvent } from './run';
 
 const CODE = /^[a-z0-9_]{1,64}$/;
@@ -161,8 +162,12 @@ export async function recordedFailurePath(db: AdminClient, run: FlowRunRow, node
   return next;
 }
 
-/** The step's send threw `err`: where the run continues, or null to end it as before. */
+/**
+ * The step's send threw `err`: where the run continues, or null to end it as before. Refused only because Instagram limits the account:
+ * the step waits and is tried again (StepParkedError, caught by advanceFlow).
+ */
 export async function divertSendFailure(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, err: unknown): Promise<string | null> {
+  await parkAfterLimit(db, run, node, err);
   const code = sendFailureCode(err);
   return code ? takeSendFailurePath(db, run, node, code) : null;
 }

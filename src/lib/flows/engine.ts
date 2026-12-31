@@ -49,6 +49,7 @@ import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
+import { holdForLimit, StepParkedError } from "./engine/limit-hold";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 import { skipKnownAnswer } from "./engine/known-answer";
 import { evaluateConditionStep } from "./engine/follow-gate";
@@ -70,7 +71,17 @@ export { handleFlowTimer } from "./engine/control";
 export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startChannel, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
 export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
-export async function advanceFromNodeKey(
+export async function advanceFromNodeKey(...args: Parameters<typeof advanceSteps>): ReturnType<typeof advanceSteps> {
+  try {
+    return await advanceSteps(...args);
+  } catch (err) {
+    // Backlog 262: Instagram limits the account, so the step waits for its turn (engine/limit-hold.ts).
+    if (err instanceof StepParkedError) return err.parked;
+    throw err;
+  }
+}
+
+async function advanceSteps(
   db: AdminClient,
   run: FlowRunRow,
   startNodeKey: string,
@@ -160,6 +171,11 @@ export async function advanceFromNodeKey(
         await endRun(db, run.id, "cancelled", "window_closed");
         return { outcome: "completed" };
       }
+    }
+    // Backlog 262: Instagram limits the account, or many messages go out at once: the run waits for its turn at this step.
+    if (channel === "instagram" && (needsMessagingWindow(node.node_type) || (node.node_type === "ig_private_reply" && !commentEventOf(run)))) {
+      const parked = await holdForLimit(db, run, node, waited);
+      if (parked) return parked;
     }
     // left-e: a website visitor who left gets nothing more: a run that resumes after the visit ended (a delay, a timeout) ends here.
     if (channel === "webchat" && needsMessagingWindow(node.node_type) && run.conversation_id) {

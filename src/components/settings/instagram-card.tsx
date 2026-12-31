@@ -348,6 +348,13 @@ export function AccountRow({ account, selected, onSelect, canEdit, busy, onRecon
         </div>
         {/* Only what needs attention; the account's facts are in its summary card. */}
         {account.status === 'token_invalid' && <p className="text-destructive text-xs">{t('statusTokenInvalid')}</p>}
+        {account.sendsPausedUntil && (
+          <p className="text-destructive text-xs">{t(account.sendsPausedReason === 'blocked' ? 'sendsBlocked' : 'sendsLimited',
+            { date: formatWith(account.sendsPausedUntil, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
+        )}
+        {account.publicReplyRefusedAt && (
+          <p className="text-destructive text-xs">{t('publicReplyRefused', { date: formatWith(account.publicReplyRefusedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
+        )}
         {account.status === 'permission_missing' && featureGap && (
           <p className="text-destructive text-xs">{t('statusPermissionMissing', featureGap)}</p>
         )}

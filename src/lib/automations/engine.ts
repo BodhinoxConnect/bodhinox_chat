@@ -41,6 +41,7 @@ import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/a
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
 import type { ApiRequestNodeConfig } from '@/lib/flows/types'
 import { INSTAGRAM_OPT_OUT_WHILE_WAITING } from '@/lib/contacts/channel-consent'
+import { instagramLimitProtectionEnabled } from '@/lib/instagram/config'
 import { writeContactField } from '@/lib/contacts/field-write'
 import { getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendInteractive,
@@ -71,6 +72,8 @@ const tErr = getT('LibErrors.engine')
 // ------------------------------------------------------------
 
 export interface AutomationContext {
+  /** Backlog 262: the message step that already waited for its turn on Instagram (turnMark). */
+  ig_send_turn?: string
   /** Raw message text, for keyword_match + message_content conditions. */
   message_text?: string
   /** Conversation the event belongs to, if any. */
@@ -738,6 +741,33 @@ async function instagramWindowClosed(step: AutomationStep, args: ExecuteArgs): P
   return !open
 }
 
+const INSTAGRAM_TURN = 'waiting: Instagram limits how fast messages go out'
+/** The context field naming the step that already waited for its turn, so it takes no second place. */
+const turnMark = (step: AutomationStep, args: ExecuteArgs) => `${args.logId}:${step.id}`
+
+/** When an Instagram rule's message step may go (lib/instagram/send-limits.ts); null: now, or not such a step. */
+async function instagramSendTurn(step: AutomationStep, args: ExecuteArgs, fresh = false): Promise<Date | null> {
+  if (!instagramLimitProtectionEnabled() || automationChannel(args.automation) !== 'instagram' || !MESSAGING_STEPS.has(step.step_type)) return null
+  let conversationId: string
+  try {
+    conversationId = await resolveConversationId(args)
+  } catch {
+    return null
+  }
+  const { conversationSendTurn } = await import('@/lib/instagram/send-limits')
+  return conversationSendTurn(args.automation.account_id, conversationId, !fresh && args.context.ig_send_turn === turnMark(step, args))
+}
+
+/** The step's next turn when `error` is a limit of the Instagram account, else null. */
+async function instagramTurnAfterLimit(step: AutomationStep, args: ExecuteArgs, error: unknown): Promise<Date | null> {
+  if (!instagramLimitProtectionEnabled() || automationChannel(args.automation) !== 'instagram') return null
+  const { heldByLimit } = await import('@/lib/instagram/send-limits')
+  return heldByLimit(error) ? instagramSendTurn(step, args, true) : null
+}
+
+const parkForTurn = (step: AutomationStep, args: ExecuteArgs, until: Date) =>
+  parkUntil({ ...args, context: { ...args.context, ig_send_turn: turnMark(step, args) } }, step.position, null, until)
+
 /** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
 const templateIntentKey = (step: AutomationStep, args: ExecuteArgs) => `automation:${args.logId}:${step.id}`
 
@@ -885,6 +915,15 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         break
       }
 
+      // Backlog 262: Instagram limits the account, or many messages go out at once: the rule goes on at this same step in its turn.
+      const turn = await instagramSendTurn(step, args)
+      if (turn) {
+        const parkErr = await parkForTurn(step, args, turn)
+        if (parkErr) throw new Error(tErr('scheduleWaitFailed', { message: parkErr.message }))
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: INSTAGRAM_TURN })
+        return suspend(args, results, errorMessage)
+      }
+
       // v1.1-i: refused before the send, so the rule stops quietly: no intent, no failure alert.
       if (await consentStopsStep(step, args)) {
         results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: OPTED_OUT })
@@ -938,6 +977,12 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         errorMessage = OPTED_OUT
         dropped = true
         break
+      }
+      // Refused only because Instagram limits the account: certainly not sent, so this step is tried again later.
+      const later = await instagramTurnAfterLimit(step, args, err)
+      if (later && !(await parkForTurn(step, args, later))) {
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'success', detail: INSTAGRAM_TURN })
+        return suspend(args, results, errorMessage)
       }
       const msg = err instanceof Error ? err.message : String(err)
       results.push({

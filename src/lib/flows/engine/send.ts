@@ -1,6 +1,6 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
 import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
@@ -268,7 +268,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   }
   if (outcome === "rate_limited" || outcome === "throttled") {
     // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
-    const waiting = outcome === "rate_limited" && instagramOwnerLimitsEnabled();
+    // Nor is waiting for a limit of Instagram with the limit protection on (backlog 262).
+    const waiting = instagramLimitProtectionEnabled() || (outcome === "rate_limited" && instagramOwnerLimitsEnabled());
     // Still the same wait when the timer of a limit wait has just moved the run on by one: logged once.
     const again = waiting && run.vars?.[LIMIT_WAIT_VAR] === limitWaitMark(run.id, (run.transition_seq ?? 0) - 1);
     if (!again) await logEvent(db, run.id, waiting ? "limit_reached" : "error", node.node_key, { reason: `private_reply_${outcome}` });
