@@ -521,7 +521,7 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
     const next = pass.sent > 0 ? 1 : throttles + 1;
     // About an hour without progress. There is no next job, so it pauses and the admins are told; a member can resume it.
     if (next > MAX_THROTTLE_RETRIES) return pauseSmsCampaign(accountId, broadcastId, 'rate_limited', null);
-    await enqueueJob('broadcast.dispatch', { ...payload, throttles: next }, { tenantId: accountId, runAt: new Date(Date.now() + throttleDelayMs(next)), dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}` });
+    await enqueueJob('broadcast.dispatch', { ...payload, throttles: next }, { tenantId: accountId, runAt: new Date(Date.now() + throttleDelayMs(next)), requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}` });
     return;
   }
   // The next pass starts after this one gave the delivery lock back.

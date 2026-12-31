@@ -517,8 +517,12 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 0 });
     expect(await statuses(id)).toEqual(['pending', 'pending']);
     expect((await notices(id))[0].body).toContain('about an hour');
-    sent = []; reply = took;
     expect((await resume(id)).body).toMatchObject({ resuming: 2 });
+    // "Too many calls" once more: the resumed job has the first job's id, whose follow-up job is already done.
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'sending' });
+    expect(await waiting(id)).toHaveLength(1);
+    sent = []; reply = took;
     await run(id);
     expect(sent.length).toBe(2);
     expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 2 });
