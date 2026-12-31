@@ -65,6 +65,9 @@ export async function formReport(tx: TenantTransaction, accountId: string, formI
     WHERE account_id=${accountId}::uuid AND id=${formId}::uuid AND system_kind IS NULL`);
   if (!form) return null;
   await withoutJit(tx);
+  // Whole sets are joined, not one message looked up per send: for a workspace the table statistics do not know yet, the planner
+  // took an index on the workspace alone for each of them (40,000 sends: two minutes).
+  await tx.$queryRaw`SELECT set_config('enable_nestloop', 'off', true)`;
   const from = Prisma.sql`${range.from.toISOString()}::timestamptz`;
   const to = Prisma.sql`${range.to.toISOString()}::timestamptz`;
   const screens = form.uses_endpoint ? reportScreens(normaliseFormDefinition(form.definition)) : null;
@@ -74,15 +77,18 @@ export async function formReport(tx: TenantTransaction, accountId: string, formI
   const answered = screens?.map(({ proof }) => (proof
     ? Prisma.sql`count(*) FILTER (WHERE ok AND (done OR jsonb_exists_any(answers, ${proof}::text[])))::int` : Prisma.sql`NULL::int`)) ?? [];
   const [row] = await tx.$queryRaw<(Omit<FormReport, 'screens' | 'unlinked' | 'limited'> & { answered: (number | null)[] })[]>(Prisma.sql`
-    WITH sends AS (
-      SELECT s.contact_id, s.answers, m.status, s.completed_at IS NOT NULL AS done,
+    WITH m AS (SELECT message_id, status, conversation_id FROM messages
+      WHERE account_id=${accountId}::uuid AND message_id IS NOT NULL AND created_at >= ${from} - interval '1 day' AND created_at < ${to} + interval '1 day'),
+    sends AS (
+      -- One row per send, also if a message were stored in two chats.
+      SELECT DISTINCT ON (s.id) s.contact_id, s.answers, m.status, s.completed_at IS NOT NULL AS done,
         -- A completed form arrived, whatever a late report says.
         (s.completed_at IS NOT NULL OR m.status IS DISTINCT FROM 'failed') AS ok,
         GREATEST(EXTRACT(EPOCH FROM s.completed_at - s.sent_at), 0) AS took
       FROM whatsapp_form_sessions s
-      LEFT JOIN LATERAL (SELECT x.status, x.conversation_id FROM messages x
-        WHERE x.account_id=s.account_id AND x.message_id=s.whatsapp_message_id LIMIT 1) m ON true
-      WHERE s.account_id=${accountId}::uuid AND s.form_id=${formId}::uuid AND s.sent_at >= ${from} AND s.sent_at < ${to} ${visible})
+      LEFT JOIN m ON m.message_id=s.whatsapp_message_id
+      WHERE s.account_id=${accountId}::uuid AND s.form_id=${formId}::uuid AND s.sent_at >= ${from} AND s.sent_at < ${to} ${visible}
+      ORDER BY s.id)
     SELECT count(*) FILTER (WHERE ok)::int AS sent,
       count(*) FILTER (WHERE done OR status IN ('delivered','read'))::int AS delivered,
       count(*) FILTER (WHERE done OR status='read')::int AS read,

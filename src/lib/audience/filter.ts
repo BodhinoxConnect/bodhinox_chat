@@ -138,7 +138,7 @@ const COLUMNS = { name: Prisma.sql`c.name`, email: Prisma.sql`c.email`, company:
 const countedOrders = (accountId: string) =>
   Prisma.sql`o.account_id=${accountId}::uuid AND o.contact_id=c.id AND o.paid_at IS NOT NULL AND o.status NOT IN ('cancelled','expired')`;
 
-function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
+function compileCondition(accountId: string, c: AudienceCondition, contactId?: string): Prisma.Sql {
   switch (c.field) {
     case 'tags': {
       const tagged = Prisma.sql`EXISTS(SELECT 1 FROM contact_tags t WHERE t.account_id=${accountId}::uuid AND t.contact_id=c.id AND t.tag_id ${c.op === 'has_any' ? isOneOf(c.tagIds) : Prisma.sql`IN (${ids(c.tagIds)})`})`;
@@ -288,14 +288,18 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
     case 'form_status': {
       // Switched off: match nobody, so an audience never widens.
       if (!formReportsEnabled()) return Prisma.sql`FALSE`;
-      const session = Prisma.sql`SELECT 1 FROM whatsapp_form_sessions s WHERE s.account_id=${accountId}::uuid AND s.contact_id=c.id AND s.form_id=${c.formId}::uuid`;
-      if (c.op === 'completed') return Prisma.sql`EXISTS(${session} AND s.completed_at IS NOT NULL)`;
+      // One set of people per form, read once: IS TRUE keeps the planner from looking each contact up by itself, which takes minutes
+      // for a workspace the table statistics do not know yet. For one contact (contactInSegment) only their own rows are read.
+      const sessions = Prisma.sql`SELECT s.contact_id FROM whatsapp_form_sessions s WHERE s.account_id=${accountId}::uuid AND s.form_id=${c.formId}::uuid
+        AND ${contactId ? Prisma.sql`s.contact_id=${contactId}::uuid` : Prisma.sql`s.contact_id IS NOT NULL`}`;
+      if (c.op === 'completed') return Prisma.sql`(c.id IN (${sessions} AND s.completed_at IS NOT NULL)) IS TRUE`;
       const waited = Prisma.sql`now() - make_interval(hours => ${c.waitHours}::int)`;
       // Got it long enough ago (accepted by WhatsApp and not reported as failed), never completed one, and got none since: a
       // person who was just sent it again is left alone, also when it is not known whether that one went out.
-      return Prisma.sql`(EXISTS(${session} AND s.sent_at <= ${waited} AND NOT EXISTS(SELECT 1 FROM messages m
-          WHERE m.account_id=s.account_id AND m.message_id=s.whatsapp_message_id AND m.status='failed'))
-        AND NOT EXISTS(${session} AND (s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})))`;
+      return Prisma.sql`(c.id IN (${sessions} GROUP BY s.contact_id
+        HAVING NOT bool_or(s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})
+          AND bool_or(s.sent_at <= ${waited} AND NOT EXISTS(SELECT 1 FROM messages m
+            WHERE m.account_id=${accountId}::uuid AND m.message_id=s.whatsapp_message_id AND m.status='failed')))) IS TRUE`;
     }
   }
 }
@@ -305,12 +309,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
  * `match: 'any'` the conditions are one parenthesised OR group, still inside
  * the account scope; a filter without conditions matches every contact.
  * `archived` (A07, 152): contacts somebody archived are left out unless the caller asks for them, so an audience that forgets
- * to say is on the safe side. It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
+ * to say is on the safe side. `contactId`: the query is about this one contact only (a shortcut; the caller still names the contact). It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
  */
-export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide'): Prisma.Sql {
+export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide', contactId?: string): Prisma.Sql {
   const account = Prisma.sql`c.account_id=${accountId}::uuid`;
   const scope = archived === 'any' ? account : Prisma.sql`${account} AND c.archived_at IS ${archived === 'only' ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}`;
-  const conditions = filter.conditions.map((c) => compileCondition(accountId, c));
+  const conditions = filter.conditions.map((c) => compileCondition(accountId, c, contactId));
   if (filter.match === 'any' && conditions.length > 1)
     return Prisma.sql`${scope} AND (${Prisma.join(conditions.map((c) => Prisma.sql`(${c})`), ' OR ')})`;
   return Prisma.join([scope, ...conditions], ' AND ');
