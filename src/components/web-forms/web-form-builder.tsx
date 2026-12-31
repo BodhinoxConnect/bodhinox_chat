@@ -87,7 +87,7 @@ const EMPTY_AFTER: { [T in AfterSubmit["type"]]: Extract<AfterSubmit, { type: T 
   message: { type: "message" }, url: { type: "url", url: "" }, file: { type: "file", media_id: null, filename: null },
 };
 
-/** Backlog 189: what is wrong with the "After submitting" choice, as a message key, or null. A chosen file that left the library still saves. */
+/** Backlog 189: what is wrong with the "After submitting" choice, as a message key, or null. */
 export const afterSubmitProblem = (after: AfterSubmit): "afterUrlInvalid" | "afterFileMissing" | null =>
   after.type === "url" && !afterSubmitUrl(after.url) ? "afterUrlInvalid" : after.type === "file" && !after.media_id ? "afterFileMissing" : null;
 
@@ -124,7 +124,7 @@ export function AfterSubmitFields({ value, saved, onChange, readOnly, errors }: 
               </Button>
             )}
           </div>
-          {value.media_id && !value.filename && <p className="text-xs text-destructive">{t("afterFileGone")}</p>}
+          {value === saved && !value.filename && <p className="text-xs text-destructive">{t("afterFileGone")}</p>}
           <p id="wf-after-hint" className="text-xs text-muted-foreground">{t("afterFileHint")}</p>
           {!readOnly && (
             <MediaPicker open={picking} onOpenChange={setPicking} initialKind="all"
@@ -195,7 +195,9 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
     const extra: ApiError[] = [];
     if (!draft.name.trim()) extra.push({ path: "name", message: t("nameRequired") });
     if (draft.reminder_enabled && !draft.reminder_text.trim()) extra.push({ path: "reminder_text", message: ts("reminderTextRequired") });
-    const after = afterSubmitProblem(draft.after_submit);
+    // Checked and sent only when changed: a file that is gone never stops another change.
+    const afterChanged = draft.after_submit !== form.after_submit;
+    const after = afterChanged ? afterSubmitProblem(draft.after_submit) : null;
     if (after) extra.push({ path: "after_submit", message: t(after) });
     if (!local.ok || extra.length) {
       setErrors([...extra, ...(local.ok ? [] : local.errors)]);
@@ -211,7 +213,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
         reminder_enabled: draft.reminder_enabled,
         reminder_after_minutes: draft.reminder_after_minutes,
         reminder_text: draft.reminder_text.trim() || null,
-        after_submit: draft.after_submit,
+        ...(afterChanged && { after_submit: draft.after_submit }),
         // A chosen field the form no longer has (or that changed type) is cleared rather than refused.
         ...(emailToolsUiEnabled() ? {
           email_tool_email_field: keepField(local.definition, draft.email_tool_email_field, "email"),

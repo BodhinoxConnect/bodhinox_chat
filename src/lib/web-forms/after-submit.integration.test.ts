@@ -181,6 +181,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('after submitting a web form
     const gone = { type: 'file', media_id: file, filename: null };
     expect((await getWebForm(admin, form.id))!.after_submit).toEqual(gone);
     expect(await updateWebForm(admin, form.id, { name: 'Still saves', after_submit: { type: 'file', media_id: file } })).toMatchObject({ name: 'Still saves', after_submit: gone });
+    // Deleted for good by another way: the same.
+    await q('UPDATE media_objects SET in_library=true, deleted_at=now() WHERE id=$1', [file]);
+    expect((await getWebForm(admin, form.id))!.after_submit).toEqual(gone);
+    expect(await finish(form)).toEqual({ step: 1, finished: true });
     // The row itself gone: the form stays a form.
     await q('DELETE FROM media_objects WHERE id=$1', [file]);
     expect((await getWebForm(admin, form.id))!.after_submit).toEqual({ type: 'file', media_id: null, filename: null });

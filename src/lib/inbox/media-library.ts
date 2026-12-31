@@ -21,6 +21,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { REPLAY_WINDOW_MS } from '@/lib/flows/replay';
+import { webFormsEnabled } from '@/lib/web-forms/config';
 
 export const MEDIA_LIBRARY_BUCKET = 'chat-media';
 export const MEDIA_LIBRARY_SUBFOLDER = 'library';
@@ -76,8 +77,8 @@ export interface Viewer {
   role?: AccountRole;
 }
 
-/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat, a web form's file. */
-const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels', 'automation'];
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat, and a web form's file while web forms are on. */
+const libraryAreas = (): readonly Area[] => ['chats', 'shop', 'ai', 'channels', ...(webFormsEnabled() ? ['automation' as const] : [])];
 
 /**
  * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
@@ -86,7 +87,7 @@ const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels', 'auto
 export function forLibrary<T extends RoleHolder>(member: T): T {
   if (!member.customRole) return member;
   if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
-  const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  const roles = libraryAreas().map((area) => areaRole(member, area)).filter((role) => role !== null);
   if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
   return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }

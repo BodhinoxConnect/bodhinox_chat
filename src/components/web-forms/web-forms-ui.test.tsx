@@ -69,8 +69,8 @@ describe('after submitting (backlog 189)', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  const fields = (value: Parameters<typeof AfterSubmitFields>[0]['value'], readOnly = false, errors: string[] = []) =>
-    render(<AfterSubmitFields value={value} saved={{ type: 'message' }} readOnly={readOnly} errors={errors} onChange={() => {}} />);
+  const fields = (value: Parameters<typeof AfterSubmitFields>[0]['value'], readOnly = false, errors: string[] = [], saved = value) =>
+    render(<AfterSubmitFields value={value} saved={saved} readOnly={readOnly} errors={errors} onChange={() => {}} />);
 
   it('the editor shows only the chosen part, ties an error to it, and says when the file is gone', () => {
     const message = fields({ type: 'message' });
@@ -84,7 +84,11 @@ describe('after submitting (backlog 189)', () => {
     expect(file).toContain('a.pdf');
     expect(file).toContain('afterChangeFile');
     expect(file).not.toContain('afterFileGone');
-    expect(fields({ type: 'file', media_id: 'm', filename: null })).toContain('afterFileGone');
+    for (const media_id of ['m', null]) expect(fields({ type: 'file', media_id, filename: null })).toContain('afterFileGone');
+    // Just switched to a file: nothing is chosen yet, and nothing is gone.
+    const fresh = fields({ type: 'file', media_id: null, filename: null }, false, [], { type: 'message' });
+    expect(fresh).toContain('afterChooseFile');
+    expect(fresh).not.toContain('afterFileGone');
   });
 
   it('members only read it', () => {
@@ -93,9 +97,9 @@ describe('after submitting (backlog 189)', () => {
     expect(fields({ type: 'message' }, true)).toContain('disabled=""');
   });
 
-  it('stops a save with a wrong address or no file, not one whose file is gone', () => {
+  it('names a wrong address and a missing file', () => {
     expect([{ type: 'message' }, { type: 'url', url: 'https://example.com' }, { type: 'url', url: 'example.com' }, { type: 'file', media_id: null, filename: null },
-      { type: 'file', media_id: 'm', filename: null }].map((value) => afterSubmitProblem(value as Parameters<typeof afterSubmitProblem>[0])))
+      { type: 'file', media_id: 'm', filename: 'a.pdf' }].map((value) => afterSubmitProblem(value as Parameters<typeof afterSubmitProblem>[0])))
       .toEqual([null, null, 'afterUrlInvalid', 'afterFileMissing', null]);
   });
 });
