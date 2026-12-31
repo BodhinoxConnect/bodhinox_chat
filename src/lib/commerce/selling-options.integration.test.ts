@@ -72,7 +72,7 @@ async function session(lines: Array<{ variantId: string; qty: number }>, options
   const sessionId = id();
   await worker((tx) => issueSessionTx(tx, accountA, {
     sessionId, contactId, conversationId: conversations[contactId] ?? null, whatsappConfigId: conversations[contactId] ? number : null,
-    purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, accountA, sessionId, { expectedVersion: 1, lines }));
   let version = 2;

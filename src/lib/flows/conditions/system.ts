@@ -25,12 +25,13 @@ import { withTenant } from '@/lib/db/tenant';
 import { instagramConfig } from '@/lib/instagram/config';
 import { instagramWindow, STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import type { ConversationChannel } from '@/lib/channels/capabilities';
+import { runOpenedAt } from '@/lib/channels/sender';
 
 /** The channels with facts of their own; a website chat reads the contact's WhatsApp ones (engine/crm.ts). */
 type SystemChannel = Exclude<ConversationChannel, 'webchat'>;
 import { SYSTEM_FACTS } from '../types';
 
-interface SystemRun { account_id: string; contact_id: string | null; conversation_id: string | null; started_at?: Date | string }
+interface SystemRun { id?: string; account_id: string; contact_id: string | null; conversation_id: string | null; started_at?: Date | string }
 
 const RETURNING_AFTER_MS = 24 * 3_600_000;
 
@@ -102,6 +103,6 @@ export async function systemSubject(run: SystemRun, key: string, channel: System
     const last = row?.last_customer_at ? new Date(row.last_customer_at) : null;
     if (key === 'last_interaction_at') return day(last);
     const ad = row?.ad_referral_at ? new Date(row.ad_referral_at) : null;
-    return day(windowOpenUntil(channel, last, ad, now));
+    return day(windowOpenUntil(channel, await runOpenedAt(tx, accountId, conversationId, channel === 'instagram' ? run.id : undefined, last), ad, now));
   }, getWorkerPrisma());
 }

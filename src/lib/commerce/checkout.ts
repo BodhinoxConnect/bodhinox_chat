@@ -752,7 +752,7 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     if (session) url = storefrontUrl(deriveStorefrontToken(session.id, session.token_epoch));
     else if (!inStore) url = (await issueSessionTx(tx, accountId, {
       sessionId: seededUuid(`storefront:order:${accountId}:${orderId}`), contactId: order.contact_id,
-      conversationId: order.conversation_id, whatsappConfigId: order.whatsapp_config_id, purpose: 'order', orderId,
+      conversationId: order.conversation_id, whatsappConfigId: order.whatsapp_config_id, purpose: 'order', source: 'order', orderId,
       ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
     })).url;
 

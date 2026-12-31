@@ -44,7 +44,7 @@ async function readySession(contactId: string, opts: { variantId?: string; qty?:
   const accountId = opts.accountId ?? accountA;
   const sessionId = randomUUID();
   await tenant(accountId, (tx) => issueSessionTx(tx, accountId, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: opts.ttlHours ?? 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: opts.ttlHours ?? 24, createdBy: null,
   }));
   await tenant(accountId, (tx) => updateCartTx(tx, accountId, sessionId, { expectedVersion: 1, lines: [{ variantId: opts.variantId ?? free, qty: opts.qty ?? 1 }] }));
   await tenant(accountId, (tx) => setAddressTx(tx, accountId, sessionId, { expectedVersion: 2, address: ADDRESS }));
@@ -242,7 +242,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('V1 batch B free orders on P
   it('(f) a free digital product queues its delivery once', async () => {
     const sessionId = randomUUID();
     await tenant(accountA, (tx) => issueSessionTx(tx, accountA, {
-      sessionId, contactId: digitalBuyer, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId, contactId: digitalBuyer, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }));
     await tenant(accountA, (tx) => updateCartTx(tx, accountA, sessionId, { expectedVersion: 1, lines: [{ variantId: digital, qty: 1 }] }));
     const { orderId } = await placeOrder(accountA, sessionId, { expectedVersion: 2, expectedTotalMinor: 0, expectedPayableMinor: 0, clientRequestId: randomUUID() });

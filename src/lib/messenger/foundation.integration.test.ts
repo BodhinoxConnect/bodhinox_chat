@@ -249,6 +249,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Messenger foundation on Pos
       expect([await contactOf('contact_channel_identities', c.identity), await contactOf('conversations', c.chat)]).toEqual([c.contact, c.contact]);
     });
 
+    it('takes no STOP on Instagram along: neither linked nor undone', async () => {
+      const stopped = async (id: string) => (await q('SELECT instagram_opted_out_at IS NOT NULL AS stopped FROM contacts WHERE id=$1', [id]))[0].stopped;
+      const c = await customer(page1);
+      const target = await newContact('Target');
+      await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [c.contact]);
+      await linkIdentity(asAdmin, { contactId: c.contact, identityId: c.identity, targetContactId: target });
+      expect([await stopped(c.contact), await stopped(target)]).toEqual([true, false]);
+      await q('UPDATE contacts SET instagram_opted_out_at=CASE WHEN id=$1 THEN now() END WHERE id=ANY($2::uuid[])', [target, [target, c.contact]]);
+      await unlinkIdentity(asAdmin, { contactId: target, identityId: c.identity });
+      expect([await stopped(c.contact), await stopped(target)]).toEqual([false, true]);
+    });
+
     it('refuses a link to a contact that is already on that Page; another Page is fine and moves only its own chat', async () => {
       const [x, same, other] = [await customer(page1), await customer(page1), await customer(page2)];
       expect(await code(linkIdentity(asAdmin, { contactId: x.contact, identityId: x.identity, targetContactId: same.contact }))).toBe('identity_conflict');

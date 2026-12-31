@@ -54,7 +54,7 @@ const customerWrote = (contactId: string, ago = '1 minute') => db.query(
 async function shopSession(contactId: string, ac = account, run = worker, line = variant) {
   const sessionId = randomUUID();
   await run((tx) => issueSessionTx(tx, ac, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await run((tx) => updateCartTx(tx, ac, sessionId, { expectedVersion: 1, lines: [{ variantId: line, qty: 1 }] }));
   return sessionId;
