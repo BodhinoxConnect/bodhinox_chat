@@ -223,6 +223,10 @@ export interface PhoneMaskContext {
 const maskedCustomAdmin = ({ accountId, userId, role }: PhoneMaskContext) =>
   role === 'admin' && !!userId && isMaskedCustomMember(accountId, userId);
 
+/** Whether the membership row `m` (owners/admins aside) has masked numbers: by hand, or by a custom role without access to contacts. */
+export const MEMBER_MASK_SQL = `(m.mask_phone_numbers OR EXISTS (SELECT 1 FROM account_roles r
+      WHERE r.account_id=m.account_id AND r.id=m.custom_role_id AND r.access->>'contacts'='none'))`;
+
 /**
  * Whether this member's numbers must be masked, from the live membership row
  * inside the caller's tenant transaction. Owners/admins are never masked; a
@@ -233,8 +237,7 @@ export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMask
   if (!context.userId) return false;
   if (context.role === 'owner' || context.role === 'admin') return maskedCustomAdmin(context);
   const rows = await tx.$queryRawUnsafe<{ role: AccountRole; mask_phone_numbers: boolean }[]>(
-    `SELECT m.role::text AS role, m.mask_phone_numbers OR EXISTS (SELECT 1 FROM account_roles r
-      WHERE r.account_id=m.account_id AND r.id=m.custom_role_id AND r.access->>'contacts'='none') AS mask_phone_numbers
+    `SELECT m.role::text AS role, ${MEMBER_MASK_SQL} AS mask_phone_numbers
     FROM account_memberships m WHERE m.account_id=$1::uuid AND m.user_id=$2::uuid LIMIT 1`,
     context.accountId,
     context.userId,

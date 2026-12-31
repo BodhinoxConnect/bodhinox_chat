@@ -15,8 +15,11 @@
  * unclaimed. The digest takes any instant entry older than INSTANT_FRESH_MS, so nothing is lost and nothing
  * goes out twice. Titles and links only; nothing but a member id is logged.
  */
+import { Prisma } from '@prisma/client';
+
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { MEMBER_MASK_SQL } from '@/lib/inbox/masking-apply';
 import { INSTANT_EMAIL_HOURLY_CAP, INSTANT_FRESH_MS, instantAlertEmailEnabled } from './alert-settings';
 import {
   buildDigestEmails, DigestDeferredError, heldByQuietHours, isStagingRefusal, isUndelivered, withDigestMailer,
@@ -50,7 +53,7 @@ async function deliverInstant(accountId: string, origin: string, now: Date, send
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.title, q.link, q.created_at,
         pr.email AS address, (n.read_at IS NOT NULL) AS read,
         (COALESCE(p.email, false) OR q.forced) AS wants_email,
-        (m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers) AS mask_phones,
+        (m.role::text NOT IN ('owner','admin') AND ${Prisma.raw(MEMBER_MASK_SQL)}) AS mask_phones,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
         mp.language, a.default_language AS workspace_language,
         (SELECT count(DISTINCT s.instant_sent_at)::int FROM notification_email_queue s

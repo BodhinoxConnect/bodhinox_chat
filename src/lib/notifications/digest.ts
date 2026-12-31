@@ -24,11 +24,14 @@
  * Urgent entries marked `instant` (v1.3-a) belong to instant-email.ts for their first ten minutes; what it
  * did not send by then (quiet hours, hourly cap, SMTP down) goes out here like any other entry.
  */
+import { Prisma } from '@prisma/client';
+
 import { authEmailTransport } from '@/lib/auth/email';
 import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { maskPhonesInText } from '@/lib/inbox/masking';
+import { MEMBER_MASK_SQL } from '@/lib/inbox/masking-apply';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { INSTANT_FRESH_MS } from './alert-settings';
 import { emailDigestAvailable } from './preferences';
@@ -64,7 +67,7 @@ export interface DigestEntry {
   read: boolean;
   /** The member's current email choice for the entry's event, or the entry is forced. */
   wants_email: boolean;
-  /** The member's numbers are masked (mask_phone_numbers, or no membership any more). */
+  /** The member's numbers are masked (MEMBER_MASK_SQL, or no membership any more). */
   mask_phones?: boolean;
   /** The member's own language (member_preferences.language). */
   language?: string | null;
@@ -251,7 +254,7 @@ async function deliverDigest(accountId: string, origin: string, now: Date, send:
         pr.email AS address, (n.read_at IS NOT NULL) AS read,
         -- Only a forced entry ignores the member's email choice as it is now; a former member gets nothing from it.
         (COALESCE(p.email, false) OR (q.forced AND m.user_id IS NOT NULL)) AS wants_email,
-        COALESCE(m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers, true) AS mask_phones,
+        COALESCE(m.role::text NOT IN ('owner','admin') AND ${Prisma.raw(MEMBER_MASK_SQL)}, true) AS mask_phones,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
         mp.language, a.default_language AS workspace_language
       FROM notification_email_queue q
