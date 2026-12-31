@@ -4950,7 +4950,8 @@ model meta_ad_drafts {
   /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website'
   kind String
   name String
-  daily_budget_minor BigInt
+  /// Empty with a total budget (lifetime_budget_minor).
+  daily_budget_minor BigInt?
   currency String?
   start_time DateTime @db.Timestamptz(6)
   end_time DateTime? @db.Timestamptz(6)
@@ -4969,7 +4970,7 @@ model meta_ad_drafts {
   whatsapp_number String?
   welcome_message String?
   publish Boolean @default(false)
-  /// 'queued' | 'created' | 'failed' | 'unknown' | 'discarded'
+  /// 'queued' | 'queued_total' (being made with a total budget) | 'created' | 'failed' | 'unknown' | 'discarded'
   status String @default("queued")
   /// 'campaign' | 'adset' | 'creative' | 'ad' | 'done'
   step String @default("campaign")
@@ -5000,6 +5001,10 @@ model meta_ad_drafts {
   bid_cap_minor BigInt?
   /// The Meta ad this draft replaces (paused once this one exists)
   replaces_ad_id String?
+  /// Total budget instead of the daily one, minor units (20270425120000)
+  lifetime_budget_minor BigInt?
+  /// { days (0 = Sunday), fromHour, toHour } in the ad account's time zone; empty = all the time
+  run_times Json?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }

@@ -22,10 +22,10 @@ vi.mock('@/lib/db/tenant', () => {
       if (/^\s*INSERT/.test(sql)) h.writes.push(sql);
       if (/FROM outbound_intents/.test(sql)) return h.intent ? [{ status: h.intent }] : [];
       if (/INTO meta_ad_changes|FROM meta_ad_changes/.test(sql)) return [h.change];
-      if (/INTO meta_ad_drafts|FROM meta_ad_drafts/.test(sql)) return [h.draft];
-      if (/FROM meta_ad_accounts/.test(sql)) return [{ currency: h.currency }];
       if (/FROM meta_ad_objects/.test(sql)) return [{ level: 'campaign', object_id: '73', ad_account_id: '555', campaign_id: '73', adset_id: null, name: 'Diwali',
         status: 'ACTIVE', daily_budget_minor: BigInt(50000), lifetime_budget_minor: BigInt(90000), start_time: null, end_time: null }];
+      if (/INTO meta_ad_drafts|FROM meta_ad_drafts/.test(sql)) return [h.draft];
+      if (/FROM meta_ad_accounts/.test(sql)) return [{ currency: h.currency }];
       if (/FROM meta_ad_connections/.test(sql)) return [{ id: 'c', status: 'active', page_id: '9', scopes: ['ads_read', 'ads_management', 'pages_manage_ads'], max_daily_budget_minor: null }];
       throw new Error(`Unexpected query: ${sql}`);
     },
@@ -84,7 +84,7 @@ beforeEach(() => {
   h.settled = [];
   h.intent = null;
   h.draft = {
-    id: ID, ad_account_id: '555', page_id: '9', kind: 'whatsapp', name: 'Diwali', daily_budget_minor: BigInt(50000), currency: null, status: 'created', step: 'adset',
+    id: ID, ad_account_id: '555', page_id: '9', kind: 'whatsapp', name: 'Diwali', daily_budget_minor: BigInt(50000), lifetime_budget_minor: null, currency: null, status: 'created', step: 'adset',
     campaign_id: '1', adset_id: '2', ad_id: '4', format: 'image', start_time: new Date(), end_time: null, created_at: new Date(), countries: ['IN'], genders: [],
     placements: [], places: [], interests: [], locales: [], audience_ids: [], excluded_audience_ids: [], bid_cap_minor: null, publish: true, age_min: 18, age_max: 65,
   };

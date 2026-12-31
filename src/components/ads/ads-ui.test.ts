@@ -90,6 +90,13 @@ describe('create ad sections', () => {
     expect(adSectionsValid({ ...valid, end: 'x', endAt: tooSoon })[1]).toBe(false);
     expect(adSectionsValid({ ...valid, end: 'x', endAt: new Date(valid.startAt.getTime() + 2 * 86_400_000) })[1]).toBe(true);
     expect(adSectionsValid({ ...valid, bidCap: '900', bidCapMinor: 90000 })[1]).toBe(false);
+    // A total budget needs an end, and at least one day when it runs at set times.
+    const endAt = new Date(valid.startAt.getTime() + 2 * 86_400_000), runTimes = { days: [5], fromHour: 9, toHour: 18 };
+    expect(adSectionsValid({ ...valid, total: true })[1]).toBe(false);
+    expect(adSectionsValid({ ...valid, total: true, end: 'x', endAt, runTimes })[1]).toBe(true);
+    expect(adSectionsValid({ ...valid, total: true, end: 'x', endAt, runTimes: { ...runTimes, days: [] } })[1]).toBe(false);
+    // 10 to 12 December 2026 is Thursday to Saturday: a Tuesday is not in it.
+    expect(adSectionsValid({ ...valid, total: true, end: 'x', endAt, runTimes: { ...runTimes, days: [2] } })[1]).toBe(false);
     expect(adSectionsValid({ ...valid, kind: 'website', linkUrl: 'http://example.com' })[2]).toBe(false);
     expect(adSectionsValid({ ...valid, kind: 'website', linkUrl: 'https://example.com' })[2]).toBe(true);
     expect(adSectionsValid({ ...valid, kind: 'lead_form' })[2]).toBe(false);

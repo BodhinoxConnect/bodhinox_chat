@@ -1056,5 +1056,7 @@
   "20270423110000_broadcast_state_events": "b963ad38f606964a4370e5d460ee4fcf0ed7f803ac060e8f95a670e9e2153ae1",
   "20270423110100_broadcast_state_events_campaign_fkey": "8d5eba6aaf4ade82377f0698a415ac86f6a5a295024e57e17d17a36e43905325",
   "20270423110200_broadcast_state_events_trigger": "9b49a655e948f80922c9c5106a978dad09965589b48f854535d0ba32386a895e",
-  "20270423110300_broadcast_state_events_validate": "93d67d8650eeb9aaa82bb6d79fe55ea2677e716888aa5599e37dc2d8fbfbef6f"
+  "20270423110300_broadcast_state_events_validate": "93d67d8650eeb9aaa82bb6d79fe55ea2677e716888aa5599e37dc2d8fbfbef6f",
+  "20270425120000_meta_ad_total_budget": "bf007612748ed7c1189fdc9d693c1ca6bf66ce0fa5210ca9f474edc208938d27",
+  "20270425120100_meta_ad_total_budget_validate": "f69fd0ddea3c8cf034b9b7b4c381412c497bd263f6f3b0b9c217f27799ffc5f8"
 }

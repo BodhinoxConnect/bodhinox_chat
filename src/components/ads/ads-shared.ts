@@ -5,7 +5,8 @@
 
 import { isCurrencyCode } from '@/lib/commerce/money';
 import { canonicalAmount, canonicalInputText } from '@/lib/format/money-input';
-import { activeRegion } from '@/lib/format/region';
+import { activeRegion, weekStart } from '@/lib/format/region';
+import type { RunTimes } from '@/lib/meta-ads/graph';
 
 /**
  * Whether an ad made here can be the start of a new one. An edit or A/B variant that was not made cannot: it belongs
@@ -13,6 +14,19 @@ import { activeRegion } from '@/lib/format/region';
  */
 export const startsNewAd = (d: { status: string; variantOf: string | null; replacesAdId: string | null }) =>
   d.status === 'created' || (d.status !== 'discarded' && !d.variantOf && !d.replacesAdId);
+
+// 7 January 2024 was a Sunday (day 0).
+const clock = (locale: string, options: Intl.DateTimeFormatOptions, day: number, hour = 0) =>
+  new Intl.DateTimeFormat(activeRegion() ?? locale, { ...options, timeZone: 'UTC' }).format(Date.UTC(2024, 0, 7 + day, hour));
+/** A day of the week, 0 = Sunday. */
+export const dayName = (locale: string, day: number) => clock(locale, { weekday: 'short' }, day);
+/** A whole hour as a clock time; 24 is midnight. */
+export const hourName = (locale: string, hour: number) => clock(locale, { hour: 'numeric', minute: '2-digit' }, 0, hour);
+/** The days of the week, from this region's first one. */
+export const weekDays = (locale: string) => Array.from({ length: 7 }, (_, i) => (weekStart(activeRegion() ?? locale) + i) % 7);
+/** "Mon, Tue · 9:00 AM – 6:00 PM". */
+export const runTimesText = (locale: string, { days, fromHour, toHour }: RunTimes) =>
+  `${weekDays(locale).filter((d) => days.includes(d)).map((d) => dayName(locale, d)).join(', ')} · ${hourName(locale, fromHour)} – ${hourName(locale, toHour)}`;
 
 export type RangePreset = 'last_7d' | 'last_30d' | 'last_90d' | 'custom';
 

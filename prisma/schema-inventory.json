@@ -21932,7 +21932,7 @@
       {
         "name": "daily_budget_minor",
         "type": "bigint",
-        "nullable": false,
+        "nullable": true,
         "default": null,
         "reference": null,
         "definition": "daily_budget_minor bigint NOT NULL CHECK (daily_budget_minor > 0 AND daily_budget_minor < 1000000000000000)"
@@ -22276,6 +22276,22 @@
         "default": null,
         "reference": null,
         "definition": "replaces_ad_id text"
+      },
+      {
+        "name": "lifetime_budget_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lifetime_budget_minor bigint"
+      },
+      {
+        "name": "run_times",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "run_times jsonb"
       }
     ],
     "meta_audiences": [

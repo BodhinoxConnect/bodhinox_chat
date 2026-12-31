@@ -59,6 +59,14 @@ export function metaAdsStatusIdentityEnabled(env: Env = process.env): boolean {
   return env.META_ADS_STATUS_IDENTITY_ENABLED === 'true';
 }
 
+/**
+ * AD_TOTAL_BUDGET_ENABLED (backlog 65, exactly "true", web only; default off): a new ad may have a total budget, with
+ * days and hours, instead of a daily one. Only new ads are refused while it is off: the worker finishes accepted ones.
+ */
+export function adTotalBudgetEnabled(env: Env = process.env): boolean {
+  return env.AD_TOTAL_BUDGET_ENABLED === 'true';
+}
+
 /** Cost per qualified lead in "From ad to customer" (backlog 314, ADS_QUALIFIED_LEADS_ENABLED, exactly "true", web only). */
 export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
   return env.ADS_QUALIFIED_LEADS_ENABLED === 'true';
