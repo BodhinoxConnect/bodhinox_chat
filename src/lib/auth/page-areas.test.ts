@@ -28,6 +28,7 @@ describe('page areas', () => {
     expect(areaOfPage('/settings')).toBe('own');
     expect(areaOfPage('/settings?tab=billing')).toBe('billing');
     expect(areaOfPage('/settings?tab=whatsapp#x')).toBe('channels');
+    expect(areaOfPage('/settings?tab=sms')).toBe('channels');
     expect(settingsArea('toString')).toBe('own');
   });
 

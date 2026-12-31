@@ -81,6 +81,9 @@ ARG NEXT_PUBLIC_DM_VARIATIONS_ENABLED
 # v2.4-g: "true" shows the Mailchimp card, a web form's Send to Mailchimp section and the flow action Add to Mailchimp list;
 # the server switch EMAIL_TOOLS_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_EMAIL_TOOLS_ENABLED
+# v2.3-a: "true" shows Settings > Channels > SMS;
+# the server switch SMS_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_SMS_ENABLED
 # v3.0-h: "true" shows the Carousel tab in the inbox's Send products dialog;
 # the server switch PRODUCT_CAROUSEL_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_PRODUCT_CAROUSEL_ENABLED
