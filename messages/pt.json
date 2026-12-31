@@ -28673,6 +28673,7 @@
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
         "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
         "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
+        "cost_cap": "Esta campanha atingiu um limite de custo, por isso ainda não pode continuar. A página da campanha mostra qual é o limite e o que fazer.",
         "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante.",
         "number_not_allowed": "Você não tem acesso a um número de WhatsApp usado por esta campanha. Escolha um número do qual você possa enviar ou peça acesso a um administrador."
       },
