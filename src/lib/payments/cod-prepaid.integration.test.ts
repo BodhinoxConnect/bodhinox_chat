@@ -129,7 +129,7 @@ async function codOrder(over: Record<string, unknown> = {}, who?: Person): Promi
 /** A cash-on-delivery order placed through the shop checkout (549.00 INR with shipping). */
 async function checkoutOrder(buyer: Person): Promise<string> {
   const sessionId = randomUUID();
-  await worker((tx) => issueSessionTx(tx, A, { sessionId, contactId: buyer.id, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+  await worker((tx) => issueSessionTx(tx, A, { sessionId, contactId: buyer.id, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
   await worker((tx) => updateCartTx(tx, A, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
   await worker((tx) => setAddressTx(tx, A, sessionId, { expectedVersion: 2, address: ADDRESS }));
   await worker((tx) => setPaymentMethodTx(tx, A, sessionId, { expectedVersion: 3, paymentMethod: 'cod' }));
