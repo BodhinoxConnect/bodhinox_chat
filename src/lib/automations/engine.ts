@@ -314,6 +314,14 @@ export async function resumePendingExecution(pending: {
     return
   }
   // A lookup error throws: the automation.resume job retries the still-running row.
+  if (automationChannel(automation as Automation) === 'instagram' && pending.context?.conversation_id) {
+    // A link or unlink can move the chat to another contact while the run waits. As for an inbound message, the run
+    // acts for the contact that owns the chat now, so a STOP the person sent there counts.
+    const { data: chat, error: chatError } = await db.from('conversations').select('contact_id')
+      .eq('account_id', pending.account_id).eq('id', pending.context.conversation_id).maybeSingle()
+    if (chatError) throw new Error('Conversation contact lookup failed')
+    if (chat?.contact_id) pending = { ...pending, contact_id: chat.contact_id as string }
+  }
   const stopped = await contactStopsResume(db, pending.account_id, pending.contact_id, automationChannel(automation as Automation))
   if (stopped) {
     await markPending(pending.id, 'expired')
