@@ -145,7 +145,12 @@ test('two flows go into a file, come back as drafts, and go live only when every
     await input.setInputFiles(file);
     await shot(page, 'load-chosen');
     expect(sent).toBe(0);
+    // The answer waits for both clicks: a second click after it would land in the finished window and take the focus.
+    let clicked = () => {};
+    const bothClicks = new Promise<void>((resolve) => { clicked = resolve; });
+    await page.route('**/api/flows/import', async (route) => { await bothClicks; await route.continue(); });
     await loading.getByRole('button', { name: 'Load as drafts' }).dblclick();
+    clicked();
     await expect(page.getByTestId('flow-file-loaded')).toHaveText('2 flows added as drafts');
     await expect(page.getByTestId('flow-file-loaded')).toBeFocused();
     expect(sent).toBe(1);
