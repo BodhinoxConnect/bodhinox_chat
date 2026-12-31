@@ -255,7 +255,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       await q('UPDATE shop_product_views SET cart_seen_at=now() WHERE contact_id=$1', [marked.contactId]);
       const sessionId = randomUUID();
       await worker((tx) => issueSessionTx(tx, account, { sessionId, contactId: session.contactId, conversationId: null, whatsappConfigId: null,
-        purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+        purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
       await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
       await q("INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,status) VALUES($1,'whatsapp',$2,'INR',100,'new')", [account, ordered.contactId]);
       for (const [b, reason] of [[marked, 'has_cart'], [session, 'has_cart'], [ordered, 'order_placed']] as const) {
