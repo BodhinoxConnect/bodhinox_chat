@@ -47,7 +47,7 @@ import { ButtonClicksCard } from '@/components/broadcasts/button-clicks-card';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
-import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
+import { BroadcastActionsMenu, primaryAction, useBroadcastActions, useRefusalText } from '@/components/broadcasts/broadcast-actions';
 import { fetchSentTemplates } from '@/lib/whatsapp/sent-templates-client';
 import { CampaignLabelChips, useCampaignLabels } from '@/components/broadcasts/campaign-organise';
 import { CampaignPaymentsCard } from '@/components/broadcasts/campaign-payments';
@@ -130,6 +130,7 @@ export default function BroadcastDetailPage() {
   // "Send from" only matters when the workspace has more than one number.
   const { numbers } = useWhatsAppNumbers();
   const tnum = useTranslations('Campaigns.numbers');
+  const refusalText = useRefusalText();
   // Set after mount so the server render and the first client render match.
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
@@ -323,7 +324,7 @@ export default function BroadcastDetailPage() {
       if (!res.ok) {
         toast.error(
           t('toastResumeFailed', {
-            error: payload?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload?.error || `HTTP ${res.status}`,
+            error: refusalText(payload?.code) ?? (payload?.error || `HTTP ${res.status}`),
           }),
         );
         return;

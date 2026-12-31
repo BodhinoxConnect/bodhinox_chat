@@ -85,6 +85,12 @@ const ICONS: Record<BroadcastAction, typeof Eye> = {
   duplicate: Copy, delete: Trash2,
 };
 
+/** A refusal in the member's language, for a server `code` that has a text (Campaigns.actions.errors); null for any other. */
+export function useRefusalText(): (code: unknown) => string | null {
+  const t = useTranslations('Campaigns.actions');
+  return (code) => (typeof code === 'string' && t.has(`errors.${code}`) ? t(`errors.${code}`) : null);
+}
+
 /**
  * The action runner shared by the list rows and the campaign page: one place
  * for the confirmations (send now, delete) and the calls. `onChanged` reloads
@@ -97,6 +103,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const td = useTranslations('Broadcasts.detail');
   const tnum = useTranslations('Campaigns.numbers');
   const tl = useTranslations('Campaigns.dailyLimit');
+  const refusalText = useRefusalText();
   const canSend = useCan('send-messages');
   const organise = useOrganiseEnabled();
   const [busy, setBusy] = useState<string | null>(null);
@@ -145,9 +152,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       toast.success(typeof said === 'string' ? said : done);
       await onChanged();
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (typeof code === 'string' && t.has(`errors.${code}`)) toast.error(t(`errors.${code}`));
-      else toast.error(t('actionFailed', { error: error instanceof Error ? error.message : '' }));
+      toast.error(refusalText((error as { code?: unknown } | null)?.code) ?? t('actionFailed', { error: error instanceof Error ? error.message : '' }));
     } finally {
       setBusy(null);
     }
