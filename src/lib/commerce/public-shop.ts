@@ -1270,7 +1270,7 @@ export async function verifyOtp(handle: string, input: OtpVerifyInput): Promise<
       await assertStoreOpenTx(tx, accountId, 'shop');
       const issued = await issueSessionTx(tx, accountId, {
         sessionId, contactId: contact.id, conversationId: null, whatsappConfigId: (await loadStorefrontRow(tx, accountId))?.whatsapp_config_id ?? null,
-        purpose: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
+        purpose: 'shop', source: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
       });
       if (issued.created) await seedSessionCart(tx, accountId, sessionId, storedCart(checked.row.cart));
       await tx.$executeRaw`UPDATE shop_otp_challenges SET session_id=${sessionId}::uuid
@@ -1495,7 +1495,7 @@ export async function handleShopCartCode(input: ShopCartCodeInput,
       await assertStoreOpenTx(tx, accountId, 'shop');
       const issued = await issueSessionTx(tx, accountId, {
         sessionId, contactId: input.contactId, conversationId: input.conversationId, whatsappConfigId: input.whatsappConfigId,
-        purpose: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
+        purpose: 'shop', source: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
       });
       if (issued.created) await seedSessionCart(tx, accountId, sessionId, storedCart(hit.cart));
       await tx.$executeRaw`UPDATE shop_cart_codes SET claimed_at=COALESCE(claimed_at, now()), contact_id=${input.contactId}::uuid,

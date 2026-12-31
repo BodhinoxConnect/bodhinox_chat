@@ -32,7 +32,7 @@ const worker = <T,>(fn: (tx: TenantTransaction) => Promise<T>) => withTenant({ a
 async function readySession(contactId: string, lines: Array<{ variantId: string; qty: number }>) {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines }));
   await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 2, address: {
