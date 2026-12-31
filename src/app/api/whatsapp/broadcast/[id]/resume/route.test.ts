@@ -118,7 +118,7 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for a held campaign', () => {
 
   it('refuses a draft campaign: drafts are started by create/schedule, never resume', async () => {
     h.broadcast = { id: 'b-1', status: 'draft', scheduled_at: null, whatsapp_config_id: A };
-    for (const scope of ['pending', 'failed', 'all']) expect((await resume(scope)).status).toBe(409);
+    for (const scope of ['pending', 'failed']) expect((await resume(scope)).status).toBe(409);
     expect(h.enqueued).toEqual([]);
   });
 
@@ -293,15 +293,19 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for paused and Instagram camp
     expect(h.steps).toEqual(['unpause', 'enqueue']);
   });
 
-  it('refuses a failed or all retry on a paused campaign without unpausing or queueing anything', async () => {
-    h.broadcast = { id: 'b-1', status: 'paused', scheduled_at: null, whatsapp_config_id: A };
-    for (const scope of ['failed', 'all']) {
-      const res = await POST(new Request('http://localhost/api/whatsapp/broadcast/b-1/resume', {
-        method: 'POST', body: JSON.stringify({ scope }),
-      }), { params: Promise.resolve({ id: 'b-1' }) });
-      expect(res.status).toBe(409);
-      expect(await res.json()).toMatchObject({ code: 'resume_paused_first' });
+  it('takes pending or failed: all is refused and queues nothing', async () => {
+    for (const channel of ['whatsapp', 'instagram', 'sms']) {
+      h.broadcast = { id: 'b-1', status: 'failed', channel, scheduled_at: null, whatsapp_config_id: A };
+      expect((await resume('all')).status).toBe(400);
     }
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it('refuses a failed retry on a paused campaign without unpausing or queueing anything', async () => {
+    h.broadcast = { id: 'b-1', status: 'paused', scheduled_at: null, whatsapp_config_id: A };
+    const res = await resume('failed');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'resume_paused_first' });
     expect(h.unpaused).toEqual([]);
     expect(h.enqueued).toEqual([]);
   });

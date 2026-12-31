@@ -246,8 +246,9 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign numbers and the channel access
     }
     expect((await resume(agent, onB)).status).toBe(202);
     for (const id of [onA, onB, both]) await set(id, 'failed', 'failed');
-    for (const id of [onA, both]) for (const scope of ['failed', 'all']) {
-      expect(await resume(agent, id, scope)).toMatchObject(REFUSED);
+    for (const id of [onA, both]) {
+      expect(await resume(agent, id, 'failed')).toMatchObject(REFUSED);
+      expect((await resume(agent, id, 'all')).status).toBe(400);
       expect(await queued(id)).toBe(0);
     }
     expect((await resume(agent, onB, 'failed')).status).toBe(202);

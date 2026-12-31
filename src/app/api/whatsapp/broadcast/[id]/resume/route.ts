@@ -32,7 +32,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await requirePlanFeature({ accountId, userId, role }, 'broadcasts')
     const { id } = await params
     const body = await request.json().catch(() => ({}))
-    const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
+    if (body.scope === 'all') return NextResponse.json({ error: 'Resume takes pending or failed' }, { status: 400 })
+    const scope = body.scope === 'failed' ? 'failed' : 'pending'
     const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until,waiting_reason,send_time_mode').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
