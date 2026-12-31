@@ -26,7 +26,8 @@
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
 //     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
 //     Instagram post (v3.3-d) or its first comment (v3.3-e); "was sent" queues the job that settles it, and so does "not sent" for a first comment.
-// An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`) and a campaign
+// An inbox or public API template on Meta's marketing route (`inbox-template:<conversation>:...`), an inbox send with a
+// client_request_id (`inbox:<conversation>:<member>:<request id>`) and a campaign
 // test send on it (`campaign-test:<template>:...`) ran outside a job (fix-f): "send again" only retires the
 // intent, and staff send again from the chat or the campaign screen.
 // The intent row is locked (FOR UPDATE) and re-checked, so a second click or a concurrent one
@@ -233,7 +234,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
     -- v3.4-e: a value the AI proposed for the CRM: the key holds the proposal's id.
     LEFT JOIN ai_crm_proposals acp ON r.head = 'crm' AND r.part4 = 'ai_update' AND acp.account_id = ${accountId}::uuid AND acp.id = r.ref2
-    LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
+    LEFT JOIN conversations ic ON r.head IN ('inbox-template','inbox') AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
     LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
     LEFT JOIN indiamart_leads il ON r.head = 'indiamart-lead' AND il.account_id = ${accountId}::uuid AND il.id = r.ref1
     -- ie-f: a payment reminder's key holds the payment link id.

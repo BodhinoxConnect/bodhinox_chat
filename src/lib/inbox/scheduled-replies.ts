@@ -73,6 +73,7 @@ import {
 
 import { SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { pauseForAgentReply } from './automation-pause';
+import { sendRequestHash } from './send-requests';
 import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 import { addDays, localDay, workspaceTimezone } from '@/lib/analytics/range';
 import { isWeekend, nextRepeat, wallTimeOf, type WallTime } from './repeat-times';
@@ -91,12 +92,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PAST_SLACK_MS = 5_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Codes match Inbox.scheduled.errors.* (plus invalid_request); the client maps them to text. */
+/** Codes match Inbox.scheduled.errors.* (plus invalid_request, and request_id_reused and send_uncertain for the phone app); the client maps them to text. */
 export type ScheduledReplyErrorCode =
   | 'past' | 'tooFarWhatsapp' | 'tooFarInstagram' | 'windowClosed' | 'humanAgentOff' | 'empty'
   | 'tooLongInstagram' | 'tooLong' | 'notFound' | 'notPending' | 'invalid_request'
   // A04: going on after a pause, and repeats.
-  | 'notPaused' | 'newTimeNeeded' | 'repeatEndTooEarly' | 'repeatTooLong' | 'repeatWeekday' | 'repeatExists' | 'repeatEnded' | 'repeatNotPossible';
+  | 'notPaused' | 'newTimeNeeded' | 'repeatEndTooEarly' | 'repeatTooLong' | 'repeatWeekday' | 'repeatExists' | 'repeatEnded' | 'repeatNotPossible'
+  // The phone app's client_request_id.
+  | 'request_id_reused' | 'send_uncertain';
 
 export class ScheduledReplyError extends Error {
   /** `reason`: with repeatNotPossible, what is in the way. */
@@ -106,11 +109,21 @@ export class ScheduledReplyError extends Error {
   }
 }
 
+/** This client_request_id already made a reply: the row as it is now, for a 200 instead of a second one. */
+export class RepeatedScheduledReply extends Error {
+  constructor(readonly reply: ScheduledReply) {
+    super('repeated');
+    this.name = 'RepeatedScheduledReply';
+  }
+}
+
 export const scheduledReplyHeaders = { 'Cache-Control': 'private, no-store' };
 
 export function scheduledReplyErrorResponse(error: unknown): NextResponse {
   if (error instanceof ScheduledReplyError)
     return NextResponse.json({ error: error.code, code: error.code, ...(error.reason ? { reason: error.reason } : {}) }, { status: error.status, headers: scheduledReplyHeaders });
+  if (error instanceof RepeatedScheduledReply)
+    return NextResponse.json({ scheduled_reply: error.reply, repeated: true }, { headers: scheduledReplyHeaders });
   if (error instanceof InstagramError)
     return NextResponse.json({ error: error.code, code: error.code }, { status: error.status, headers: scheduledReplyHeaders });
   // RLS refused the write (a viewer, or a session whose role changed).
@@ -170,6 +183,17 @@ export function parseScheduleCreate(body: unknown, now: Date = new Date()): Sche
   if (!input || typeof input.conversation_id !== 'string' || !UUID.test(input.conversation_id)) throw invalid();
   const repeat = parseRepeat(input.repeat, true) as RepeatInput | undefined;
   return { conversationId: input.conversation_id, content: parseContent(input.content), sendAt: parseSendAt(input.send_at, now), ...(repeat ? { repeat } : {}) };
+}
+
+export interface ScheduleRequest { id: string; hash: string }
+
+/** The optional client_request_id with a hash of the body; null without one. An id that is no UUID is refused, not ignored: the caller counts on it. */
+export function parseScheduleRequest(body: unknown): ScheduleRequest | null {
+  const input = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+  const id = input?.client_request_id;
+  if (!input || id === undefined || id === null) return null;
+  if (typeof id !== 'string' || !UUID.test(id)) throw invalid();
+  return { id: id.toLowerCase(), hash: sendRequestHash(input) };
 }
 
 export type ScheduledReplyPatch =
@@ -277,7 +301,31 @@ function assertRepeat(repeat: RepeatInput, wall: WallTime, timeZone: string, now
 }
 const wallText = (wall: WallTime) => `${wall.date} ${wall.time}`;
 
-export async function createScheduledReply(ctx: TenantContext, input: ScheduleCreate, now: Date = new Date()): Promise<ScheduledReply> {
+/**
+ * Throws when this member's id already made a reply: RepeatedScheduledReply, request_id_reused for another body, or
+ * send_uncertain when the member can no longer see its chat. That reply may still go out, so it is never "not found".
+ */
+async function assertNewIn(tx: TenantTransaction, me: Member, request: ScheduleRequest): Promise<void> {
+  const [found] = await tx.$queryRaw<(Row & { client_request_hash: string; visible: boolean })[]>(Prisma.sql`
+    SELECT ${COLUMNS}, client_request_hash, EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=scheduled_replies.account_id
+        AND c.id=scheduled_replies.conversation_id AND ${conversationVisible('c')}) AS visible FROM scheduled_replies
+    WHERE account_id=${me.accountId}::uuid AND created_by_user_id=${me.userId}::uuid AND client_request_id=${request.id}::uuid`);
+  if (!found) return;
+  const { client_request_hash: hash, visible, ...row } = found;
+  if (hash !== request.hash) throw new ScheduledReplyError('request_id_reused', 409);
+  // Nothing is said of the chat.
+  if (!visible) throw new ScheduledReplyError('send_uncertain', 409);
+  throw new RepeatedScheduledReply(toDto(row));
+}
+
+/** Called before the limits and the checks of the time: those may only refuse a request that has not made its reply yet. */
+export async function assertNewScheduleRequest(ctx: TenantContext, request: ScheduleRequest): Promise<void> {
+  const me = member(ctx);
+  await withTenant(me, (tx) => assertNewIn(tx, me, request));
+}
+
+export async function createScheduledReply(ctx: TenantContext, input: ScheduleCreate & { request?: ScheduleRequest | null },
+  now: Date = new Date()): Promise<ScheduledReply> {
   const me = member(ctx);
   const channel = await conversationChannel(me, input.conversationId);
   const target = channel === 'instagram' ? await instagramTargetFor(me.accountId, input.conversationId) : null;
@@ -287,25 +335,35 @@ export async function createScheduledReply(ctx: TenantContext, input: ScheduleCr
   // (a trigger refuses any other); created_at stays the database's.
   return withTenant(me, async (tx) => {
     const [row] = await tx.$queryRaw<Row[]>(Prisma.sql`
-      INSERT INTO scheduled_replies(account_id, conversation_id, channel, created_by_user_id, content, send_at)
-      VALUES(${me.accountId}::uuid, ${input.conversationId}::uuid, ${channel}, ${me.userId}::uuid, ${input.content}, ${input.sendAt})
+      INSERT INTO scheduled_replies(account_id, conversation_id, channel, created_by_user_id, content, send_at, client_request_id, client_request_hash)
+      VALUES(${me.accountId}::uuid, ${input.conversationId}::uuid, ${channel}, ${me.userId}::uuid, ${input.content}, ${input.sendAt},
+        ${input.request?.id ?? null}::uuid, ${input.request?.hash ?? null})
+      ON CONFLICT (account_id, created_by_user_id, client_request_id) WHERE client_request_id IS NOT NULL DO NOTHING
       RETURNING ${COLUMNS}`);
+    // The same id at the same moment: the other request committed its row first.
+    if (!row && input.request) await assertNewIn(tx, me, input.request);
+    if (!row) throw new ScheduledReplyError('notFound', 404);
     return toDto(row);
   });
 }
 
 /** The first message of a repeat. One live repeat for each chat: the unique index decides between two members at once. */
-async function createRepeat(me: Member, channel: Channel, input: ScheduleCreate, repeat: RepeatInput, now: Date): Promise<ScheduledReply> {
+async function createRepeat(me: Member, channel: Channel, input: ScheduleCreate & { request?: ScheduleRequest | null }, repeat: RepeatInput, now: Date): Promise<ScheduledReply> {
   const { timeZone, stop } = await workerTenant(me.accountId, async (tx) => ({
     timeZone: await workspaceTimezone(tx, me.accountId), stop: await repeatStopFor(tx, me.accountId, input.conversationId, me.userId) }));
   const wall = wallTimeOf(input.sendAt, timeZone);
   assertRepeat(repeat, wall, timeZone, now);
   if (stop) throw new ScheduledReplyError('repeatNotPossible', 409, stop);
   const [row] = await withTenant(me, (tx) => tx.$queryRaw<Row[]>(Prisma.sql`
-    INSERT INTO scheduled_replies(account_id, conversation_id, channel, created_by_user_id, content, send_at, repeat_rule, repeat_until, repeat_local_at, series_id)
+    INSERT INTO scheduled_replies(account_id, conversation_id, channel, created_by_user_id, content, send_at, repeat_rule, repeat_until, repeat_local_at, series_id,
+      client_request_id, client_request_hash)
     VALUES(${me.accountId}::uuid, ${input.conversationId}::uuid, ${channel}, ${me.userId}::uuid, ${input.content}, ${input.sendAt},
-      ${repeat.rule}, ${repeat.until}::date, ${wallText(wall)}::timestamp, gen_random_uuid())
-    RETURNING ${COLUMNS}`)).catch(repeatTaken);
+      ${repeat.rule}, ${repeat.until}::date, ${wallText(wall)}::timestamp, gen_random_uuid(), ${input.request?.id ?? null}::uuid, ${input.request?.hash ?? null})
+    RETURNING ${COLUMNS}`)).catch(async (error) => {
+    // The same id at the same moment: the other request committed this repeat first.
+    if (input.request) await assertNewScheduleRequest(me, input.request);
+    return repeatTaken(error);
+  });
   return toDto(row);
 }
 

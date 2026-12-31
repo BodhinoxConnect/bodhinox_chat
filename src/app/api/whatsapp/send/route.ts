@@ -10,7 +10,9 @@ import {
   sendMessageToConversation,
   validateSendMessageParams,
   definiteMetaCode,
+  keyedRefusalStatus,
   SendMessageError,
+  type SendMessageParams,
 } from '@/lib/whatsapp/send-message'
 import { getT } from '@/lib/i18n/translate'
 import { randomUUID } from 'node:crypto'
@@ -28,6 +30,10 @@ import { teamToolsEnabled } from '@/lib/inbox/team-tools'
 import { getCustomerName } from '@/lib/settings/member-preferences'
 import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
 import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
+import {
+  claimSendRequest, findSendRequest, noteSendConversation, recordedSendAnswer, settleSendRequest,
+  type SendRequestClaim, type StoredAnswer,
+} from '@/lib/inbox/send-requests'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
 import { instagramErrorResponse, NO_STORE } from '@/lib/instagram/http'
@@ -58,7 +64,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // dashboard's internal shape: `{ error, code, meta_code? }`. `code` is our machine code;
 // `meta_code` (a number) is there only when Meta definitely refused the message, so its
 // absence on a `meta_error` means the outcome is unclear (v1.3-l).
+//
+// Optional `client_request_id` (UUID): a repeat by the same member is answered from the first
+// try and never sends again (src/lib/inbox/send-requests.ts). Without it nothing changes.
 export async function POST(request: Request) {
+  const keyed: { claim: SendRequestClaim | null } = { claim: null }
+  const response = await handleSend(request, keyed)
+  if (keyed.claim) await settleSendRequest(keyed.claim, response)
+  return response
+}
+
+/** The send itself. Sets `keyed.claim` once this request owns its client_request_id. */
+async function handleSend(request: Request, keyed: { claim: SendRequestClaim | null }) {
   try {
     // Requires the 'agent' role, matching both `canSendMessages` and the
     // `messages_modify` RLS policy (migration 017).
@@ -70,6 +87,12 @@ export async function POST(request: Request) {
     // failed to record it (surfacing as "sent to Meta but failed to save
     // to DB"). RLS can't un-send that, so the role check belongs here.
     const { db, accountId, userId, role } = await requireRole('agent')
+
+    // Before the limit and the support block, which would read as "not sent": a repeated
+    // client_request_id is answered from its first try. It sends nothing, so it uses no send budget.
+    let body = await request.json()
+    const known = await findSendRequest({ accountId, userId }, body)
+    if (known) return known.unstored ? await storeUnsavedMessage(db, { accountId, userId, role }, body, known) : known.answer
 
     // Per-user rate limit. Bucket key is scoped to this route so
     // `/broadcast` has an independent budget.
@@ -88,9 +111,14 @@ export async function POST(request: Request) {
       )
     }
 
-    let body = await request.json()
+    // Before anything is stored or sent. After the limit and the block, so those answers use up no id.
+    const claimed = await claimSendRequest({ accountId, userId }, body)
+    if (claimed && 'answer' in claimed) return claimed.answer
+    keyed.claim = claimed?.claim ?? null
+    // Also the key of the provider call's own intent; per member, so two members' ids never meet.
+    const requestKey = keyed.claim ? `${userId}:${keyed.claim.requestId}` : undefined
     // The demo workspace never sends: a text reply is only stored and shown, anything else is refused.
-    if (block === 'demo') return demoReply({ accountId, userId, role }, body)
+    if (block === 'demo') return await demoReply({ accountId, userId, role }, body)
     // A01: { conversation_id, forward_message_id } sends a stored message to another WhatsApp chat. What is sent is read
     // from that message, as this member may see it; every other field the browser gave is dropped.
     const forwarding = body?.forward_message_id !== undefined
@@ -117,13 +145,10 @@ export async function POST(request: Request) {
       message_type,
       content_text,
       media_url,
-      filename,
       template_name,
       template_language,
-      template_params,
       template_message_params,
       interactive_payload,
-      reply_to_message_id,
       // message_type 'location' (WhatsApp only): { latitude, longitude, name?, address? }
       location,
       // text on WhatsApp only: exactly `true` asks for a preview of the first link (INBOX_COMPOSER_TOOLS_ENABLED)
@@ -138,7 +163,7 @@ export async function POST(request: Request) {
     // A WhatsApp form goes to an open conversation only (it needs the
     // 24-hour window), through the shared form sender.
     if (message_type === 'form') {
-      return sendFormMessage({ accountId, userId, role, body })
+      return await sendFormMessage({ accountId, userId, role, body })
     }
 
     // A saved Instagram card/button template: only into an existing Instagram
@@ -153,7 +178,7 @@ export async function POST(request: Request) {
         .single()
       if (convError || !data) return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
       if ((data as { channel?: string | null }).channel !== 'instagram') return instagramErrorResponse('channel_not_supported')
-      return sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId: null })
+      return await sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId: null, requestKey })
     }
 
     if ((!conversationIdInput && !contact_id) || !message_type) {
@@ -236,12 +261,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'forward_target_unsupported', code: 'forward_target_unsupported' }, { status: 409 })
       // The channel comes from the conversation row, never from the client.
       if ((data as { channel?: string | null }).channel === 'instagram') {
-        return sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId })
+        return await sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId, requestKey })
       }
       // v1.2-w3: a website chat, only while the switch is on (off: it falls through to the
       // WhatsApp core, which refuses it as before).
       if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
-        return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
+        return await sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
       }
       // v2.3-f: a Messenger chat, only while the switch is on (off: the WhatsApp core refuses it, as a website chat).
       if ((data as { channel?: string | null }).channel === 'messenger' && messengerEnabled()) {
@@ -302,6 +327,7 @@ export async function POST(request: Request) {
         )
       }
       conversationId = resolved
+      if (keyed.claim) await noteSendConversation(keyed.claim, resolved)
     }
 
     if (!conversationId) {
@@ -318,22 +344,13 @@ export async function POST(request: Request) {
     try {
       const extras = await extraSendParams({ accountId, userId, role }, body)
       const result = await sendMessageToConversation(db, accountId, {
+        ...whatsappParams(body),
         conversationId,
-        messageType: message_type,
-        contentText: content_text,
-        mediaUrl: media_url,
-        filename,
-        templateName: template_name,
-        templateLanguage: template_language,
-        templateParams: template_params,
-        templateMessageParams: template_message_params,
-        interactivePayload: interactive_payload,
-        location,
         ...(link_preview === true && composerToolsEnabled() ? { linkPreview: true } : {}),
         ...extras,
-        replyToMessageId: reply_to_message_id,
         senderId: userId,
         ...(senderName ? { senderName } : {}),
+        requestKey,
       })
       // The replying member takes an unassigned conversation. Best effort:
       // the message is already sent, so a failure here must not fail the send.
@@ -371,6 +388,44 @@ export async function POST(request: Request) {
     // Class name only: provider errors can echo message text or tokens.
     console.error('Error in WhatsApp send POST:', error instanceof Error ? error.name : typeof error)
     return toErrorResponse(error)
+  }
+}
+
+/** The message fields of a send body, for the WhatsApp core. */
+function whatsappParams(body: Record<string, unknown>): Omit<SendMessageParams, 'conversationId'> {
+  return {
+    messageType: body.message_type,
+    contentText: body.content_text,
+    mediaUrl: body.media_url,
+    filename: body.filename,
+    templateName: body.template_name,
+    templateLanguage: body.template_language,
+    templateParams: body.template_params,
+    templateMessageParams: body.template_message_params,
+    interactivePayload: body.interactive_payload,
+    location: body.location,
+    replyToMessageId: body.reply_to_message_id,
+  } as Omit<SendMessageParams, 'conversationId'>
+}
+
+/**
+ * The first try reached the customer but its message was never saved: saves it from the repeated body (the same one, by
+ * its hash), so the team sees it in the chat. Sends nothing. If that fails, the answer is still "sent", without our message id.
+ */
+async function storeUnsavedMessage(db: SendDb, member: Parameters<typeof demoReply>[0], body: Record<string, unknown>, known: StoredAnswer) {
+  const { claim, conversationId, requestKey } = known.unstored!
+  try {
+    // A forwarded message: what was sent is in the message it was read from.
+    const content = body.forward_message_id === undefined ? body : { ...(await loadForwardContent(member, body.forward_message_id)) }
+    // The name above a text its member wrote, as the first try sent it.
+    const senderName = content === body && body.message_type === 'text' && teamToolsEnabled() ? (await getCustomerName(member)).sent_name : null
+    const { messageId, whatsappMessageId } = await sendMessageToConversation(db, member.accountId,
+      { ...whatsappParams(content), ...(await extraSendParams(member, content)), ...(senderName ? { senderName } : {}),
+        conversationId, senderId: member.userId, requestKey, recordOnly: true })
+    return await recordedSendAnswer(claim, messageId, whatsappMessageId)
+  } catch (error) {
+    console.error('[send] sent message not saved:', error instanceof Error ? error.name : 'unknown')
+    return known.answer
   }
 }
 
@@ -455,6 +510,7 @@ async function sendInstagramMessage(args: {
   conversationId: string
   body: Record<string, unknown>
   aiSuggestionId?: string | null
+  requestKey?: string
 }) {
   if (!instagramConfig()) return instagramErrorResponse('instagram_not_enabled')
   const { body } = args
@@ -472,6 +528,7 @@ async function sendInstagramMessage(args: {
       filename: body.filename,
       templateId: body.template_id,
       replyToMessageId: body.reply_to_message_id,
+      requestKey: args.requestKey,
     })
     await claimOnAgentReply({ accountId: args.accountId, userId: args.userId, role: args.role }, args.conversationId).catch(() =>
       console.error('[send] conversation claim failed')
@@ -487,9 +544,12 @@ async function sendInstagramMessage(args: {
     if (err instanceof InstagramDeliveryUncertainError)
       return NextResponse.json({ error: err.code, message: tIg('delivery_uncertain'), message_id: err.messageId },
         { status: 409, headers: NO_STORE })
-    if (err instanceof InstagramSendRejectedError)
-      return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId },
-        { status: 502, headers: NO_STORE })
+    if (err instanceof InstagramSendRejectedError) {
+      // With a client_request_id the answer also says that this is a certain refusal.
+      const metaCode = args.requestKey ? definiteMetaCode(err.reason) : null
+      return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId, ...(metaCode !== null ? { meta_code: metaCode } : {}) },
+        { status: args.requestKey ? keyedRefusalStatus(err.reason) : 502, headers: NO_STORE })
+    }
     throw err
   }
 }

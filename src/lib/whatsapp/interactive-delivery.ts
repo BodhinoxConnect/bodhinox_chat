@@ -26,15 +26,21 @@ export function createInteractiveDelivery(args: {
   let preludeSent = false
   let persistenceFailure: Error | undefined
   let signedMediaUrl: string | undefined
+  const signMedia = async () => {
+    const media = args.payload.media
+    if (media && media.type !== 'location' && !signedMediaUrl) signedMediaUrl = await providerMediaUrl(args.accountId, media.url)
+  }
   return {
+    /** Signs the media link ahead of send(), so a caller with an outbound intent meets a storage failure before it. */
+    prepare: signMedia,
+    /** The picture, file or place that goes before the prompt was delivered: a later failure is not "nothing was sent". */
+    partlySent: () => preludeSent,
     async send(to: string): Promise<string> {
       if (persistenceFailure) throw persistenceFailure
       const { payload, accountId, conversationId, senderType, db } = args
       const media = payload.media
       const common = { phoneNumberId: args.phoneNumberId, accessToken: args.accessToken, to, contextMessageId: args.contextMessageId }
-      if (media && media.type !== 'location' && !signedMediaUrl) {
-        signedMediaUrl = await providerMediaUrl(accountId, media.url)
-      }
+      await signMedia()
       if (media && (media.type === 'location' || payload.kind === 'list') && !preludeSent) {
         await args.beforeSend?.()
         const result = media.type === 'location'

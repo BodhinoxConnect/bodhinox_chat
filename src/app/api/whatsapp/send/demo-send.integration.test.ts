@@ -4,6 +4,7 @@
 // kind is refused with 'demo_workspace'; a normal workspace takes the normal send path; a
 // support-blocked workspace keeps its refusal; another tenant can never reach the demo path; and a
 // demo reset removes the simulated replies. Runs only against an isolated *test* database.
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import {
@@ -89,6 +90,20 @@ describe.skipIf(!databases)('Demo workspace inbox replies on PostgreSQL', { time
     expect(res.json).toEqual({ code: 'demo_workspace', error: 'This is a demo workspace, so this is not sent.' });
     expect(await counts(a.accountId)).toEqual(before);
     expect(providerCalls()).toBe(0);
+  });
+
+  it('with a client_request_id: one stored reply, and a refusal repeated with its code', async () => {
+    const { a } = pair;
+    const before = await counts(a.accountId);
+    const reply = { conversation_id: a.conversationId, message_type: 'text', content_text: 'Demo once', client_request_id: randomUUID() };
+    const first = await send(a.users.agent, reply);
+    expect(first).toMatchObject({ status: 200, json: { success: true, whatsapp_message_id: null } });
+    expect(await send(a.users.agent, reply)).toEqual({ status: 200, json: { success: true, message_id: first.json.message_id, repeated: true } });
+    const image = { conversation_id: a.conversationId, message_type: 'image', media_url: 'https://example.com/a.png', client_request_id: randomUUID() };
+    for (let i = 0; i < 2; i++) expect(await send(a.users.agent, image)).toMatchObject({ status: 403, json: { code: 'demo_workspace' } });
+    expect(await counts(a.accountId)).toEqual({ ...before, messages: before.messages + 1 });
+    expect(providerCalls()).toBe(0);
+    await fixtureOwnerPool().query('DELETE FROM messages WHERE id=$1', [first.json.message_id]);
   });
 
   it('keeps tenancy: neither side reaches the other workspace, and only the demo workspace is simulated', async () => {
