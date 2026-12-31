@@ -17,7 +17,7 @@ export function emailCodesAvailable(env: Env = process.env): boolean {
   return !!env.SMTP_URL && !!env.AUTH_EMAIL_FROM && /^[a-f0-9]{64}$/i.test(env.AUTH_MFA_ENCRYPTION_KEY ?? '');
 }
 
-/** As long as a session lives, so every session from before the rule ends inside the grace. */
+/** As long as a website session lives, so every one from before the rule ends inside the grace (phone app: saveMfaRule). */
 export const MFA_GRACE_DAYS = 7;
 export const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 /** Also the limit of the attempts check on auth_mfa_challenges. */

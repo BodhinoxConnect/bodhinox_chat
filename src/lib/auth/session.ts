@@ -13,6 +13,7 @@ import { isAccountRole, type AccountRole } from './roles';
 import { areaOfPath } from './route-areas';
 import { readRouteHeader } from './route-header';
 import { noteMaskedCustomMember, readCachedSession, sessionCacheKey, writeCachedSession } from './session-cache';
+import { sessionEndSql } from './session-lifetime';
 
 export interface AuthContext {
   userId: string;
@@ -104,14 +105,14 @@ async function resolve(
   if (cached)
     return (await addressAllowed(request, cached.value.accountId)) ? issue(await forRequest(request, cached.value), cached.csrfHash) : null;
   const rows = await getAuthPrisma().$queryRaw<SessionRow[]>`
-    SELECT s.user_id, s.account_id, s.expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role,
+    SELECT s.user_id, s.account_id, ${sessionEndSql()} AS expires_at, s.csrf_hash, s.enrollment_only, u.email, u.full_name, u.created_at, m.role,
       m.mask_phone_numbers, m.custom_role_id, r.name AS custom_role_name, r.base_role AS custom_base_role, r.access AS custom_access,
       r.restricted_permissions AS custom_restricted
     FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
     JOIN account_memberships m ON m.user_id=s.user_id AND m.account_id=s.account_id
     LEFT JOIN account_roles r ON r.account_id=m.account_id AND r.id=m.custom_role_id
     WHERE s.id=${claims.sid}::uuid AND s.user_id=${claims.sub}::uuid AND s.account_id=${claims.tenant_id}::uuid
-      AND s.revoked_at IS NULL AND s.expires_at>NOW() AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
+      AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW() AND u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL
       AND (NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.verified_at IS NOT NULL) OR s.mfa_verified_at IS NOT NULL)`;
   const row = rows[0];
   if (!row || !isAccountRole(row.role)) return null;
