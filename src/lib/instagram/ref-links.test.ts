@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { encodeQr } from '@/lib/qr/encode';
-import { IG_REF_STORED, isRefKey, normalizeInboundRef, refKeyMatches, refLinkUrl, splitRefData, toRefKey } from './ref-links';
+import { IG_REF_STORED, isRefKey, normalizeInboundRef, refKeyMatches, refLinkUrl, refTapId, refTapTime, splitRefData, toRefKey } from './ref-links';
 
 describe('data after the key (A06)', () => {
   it('reads the key and the data, and drops data it does not accept', () => {
@@ -31,6 +31,16 @@ describe('data after the key (A06)', () => {
 
   it('always fits a QR code, at the longest name, key and data', () => {
     expect(encodeQr(refLinkUrl('u'.repeat(30), 'k'.repeat(64), 'd'.repeat(64))!).length).toBeGreaterThan(20);
+  });
+});
+
+describe('the id of a tap (A06)', () => {
+  it('holds the time of the tap, and nothing else is read as one', () => {
+    const account = '11111111-1111-4111-8111-111111111111', identity = '22222222-2222-4222-8222-222222222222';
+    const id = refTapId(account, identity, 1_800_000_000_123);
+    expect(id).toBe(`flow-ref:${account}:${identity}:1800000000123`);
+    expect(refTapTime(id)).toEqual(new Date(1_800_000_000_123));
+    for (const other of [`${id}4`, `x${id}`, `flow-ref:${identity}:1800000000123`, `connect:${account}`, 'mid.abc', '', null, undefined, 1_800_000_000_123]) expect(refTapTime(other)).toBeNull();
   });
 });
 

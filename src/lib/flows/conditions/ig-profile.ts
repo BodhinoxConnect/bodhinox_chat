@@ -37,8 +37,8 @@ export function igProfileValue(facts: ProfileFacts | null, key: string): string 
 const profileReads = new WeakMap<object, Promise<ProfileFacts | null>>();
 
 /** "true" or "false": whether the customer is inside the 24-hour window right now. */
-export async function igWindowValue(accountId: string, conversationId: string, now: Date = new Date()): Promise<string> {
-  const open = await withTenant({ accountId, role: 'owner' }, (tx) => instagramAutomatedWindowOpen(tx, accountId, conversationId, now), getWorkerPrisma());
+export async function igWindowValue(accountId: string, conversationId: string, now: Date = new Date(), runId?: string): Promise<string> {
+  const open = await withTenant({ accountId, role: 'owner' }, (tx) => instagramAutomatedWindowOpen(tx, accountId, conversationId, now, runId), getWorkerPrisma());
   return String(open);
 }
 
@@ -48,12 +48,12 @@ export async function igWindowValue(accountId: string, conversationId: string, n
  * which the engine already knows.
  */
 export async function igProfileSubject(
-  run: { account_id: string; conversation_id: string | null },
+  run: { id?: string; account_id: string; conversation_id: string | null },
   key: string,
   instagram: boolean,
 ): Promise<string | undefined> {
   if (!run.conversation_id || !instagram) return undefined;
-  if (key === 'in_window') return igWindowValue(run.account_id, run.conversation_id);
+  if (key === 'in_window') return igWindowValue(run.account_id, run.conversation_id, new Date(), run.id);
   let read = profileReads.get(run);
   if (!read) {
     read = refreshProfileFacts(run.account_id, run.conversation_id);
