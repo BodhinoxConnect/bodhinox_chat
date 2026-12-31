@@ -2,7 +2,7 @@
 -- `view` holds filters, sort, columns and layout (src/lib/contacts/views.ts), ids and fixed words only, never the search text.
 -- Not for the worker: the workspace export leaves private views out, like ticket_views. A deleted workspace takes them along (cascade).
 -- Rollback: unset the switch; the table can stay. If this fails (lock timeout), nothing is applied:
--- prisma migrate resolve --rolled-back 20270415200000_contact_views, then deploy again.
+-- prisma migrate resolve --rolled-back 20270422200000_contact_views, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

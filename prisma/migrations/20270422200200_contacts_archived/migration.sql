@@ -3,7 +3,7 @@
 -- The table's row policies already cover them; the browser writes them only through /api/contacts/[id]/archive and /api/contacts/bulk
 -- (src/lib/contacts/archive.ts).
 -- Rollback: unset the switch; the columns can stay. If this fails (lock timeout), nothing is applied:
--- prisma migrate resolve --rolled-back 20270415200200_contacts_archived, then deploy again.
+-- prisma migrate resolve --rolled-back 20270422200200_contacts_archived, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE contacts ADD COLUMN archived_at timestamptz, ADD COLUMN archived_by uuid;
