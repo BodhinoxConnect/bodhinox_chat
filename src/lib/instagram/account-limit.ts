@@ -21,8 +21,8 @@ export function instagramAccountLimit(error: unknown): InstagramLimitKind | null
   if (!(error instanceof MetaApiError)) return null;
   const { code, subcode } = error;
   // 368 "temporarily blocked for policies violations" (error-handling guide); 10/1893063 "temporarily restricted from sending
-  // messages" (Messenger error codes; not yet seen on Instagram).
-  if (code === 368 || (code === 10 && subcode === 1893063)) return 'blocked';
+  // messages" and 100/2534029 "blocked from sending messages via the IG Messaging API" (Messenger error codes).
+  if (code === 368 || (code === 10 && subcode === 1893063) || (code === 100 && subcode === 2534029)) return 'blocked';
   if (code !== null && ONE_PERSON.has(`${code}:${subcode}`)) return null;
   return error.httpStatus === 429 || RATE_CODES.has(code ?? -1) ? 'rate' : null;
 }

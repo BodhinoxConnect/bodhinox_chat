@@ -4454,7 +4454,9 @@
         "backup": "WhatsApp ने यह मैसेज मना कर दिया। उसकी जगह बैकअप शुरू किया गया।",
         "followRemembered": "पिछले 30 दिनों में फ़ॉलो करते देखा गया, दोबारा नहीं पूछा गया",
         "followSentAnyway": "कोशिशें खत्म हो गईं, बिना फ़ॉलो के आगे बढ़े",
-        "followTryNotCounted": "कोशिश गिनी नहीं जा सकी, इसलिए व्यक्ति से दोबारा पूछा जाता है"
+        "followTryNotCounted": "कोशिश गिनी नहीं जा सकी, इसलिए व्यक्ति से दोबारा पूछा जाता है",
+        "blankMessage": "कुछ नहीं भेजा गया: वेरिएबल भरने के बाद मैसेज खाली था",
+        "limitWait": "इंतज़ार: Instagram ने इस अकाउंट के मैसेज सीमित कर दिए हैं"
       },
       "emptyHint": "जब भी कोई यह फ़्लो शुरू करेगा, उसका रन यहाँ दिखेगा।"
     },
@@ -9052,7 +9054,7 @@
         "sendsLimitedTitle": "{name}: Instagram ने मैसेज सीमित कर दिए हैं",
         "sendsLimitedBody": "ऑटोमैटिक मैसेज रुके हैं और लगभग {minutes} मिनट में अपने आप फिर शुरू होंगे। आप खुद जवाब दे सकते हैं।",
         "sendsBlockedTitle": "{name}: Instagram ने मैसेज कुछ समय के लिए रोक दिए हैं",
-        "sendsBlockedBody": "ऑटोमैटिक मैसेज रुके हैं और हम लगभग {hours} घंटे में फिर कोशिश करेंगे। वजह देखने के लिए Instagram ऐप में Account status खोलें।",
+        "sendsBlockedBody": "ऑटोमैटिक मैसेज रुके हैं और हम लगभग {hours, plural, one {# घंटे} other {# घंटे}} में फिर कोशिश करेंगे। वजह देखने के लिए Instagram ऐप में Account status खोलें।",
         "publicReplyRefusedTitle": "{name}: कमेंट का सार्वजनिक जवाब स्वीकार नहीं हुआ",
         "publicReplyRefusedBody": "Instagram ऐप में देखें कि पोस्ट पर कमेंट चालू हैं और अकाउंट पर कोई रोक नहीं है।",
         "postFailedTitle": "{name}: एक पोस्ट पब्लिश नहीं हुई",
@@ -9060,7 +9062,9 @@
         "postNotPublishedTitle": "{name}: एक पोस्ट देखने की ज़रूरत है",
         "postNotPublishedBody": "यह अपने समय पर पब्लिश नहीं हुई। वजह देखने के लिए पोस्ट खोलें और दोबारा कोशिश करें।",
         "postUnclearTitle": "{name}: Instagram पर एक पोस्ट जाँचें",
-        "postUnclearBody": "Instagram ने इसकी पुष्टि नहीं की। पहले Instagram पर देखें, फिर पोस्ट खोलकर बताएँ कि आपको क्या दिखता है।"
+        "postUnclearBody": "Instagram ने इसकी पुष्टि नहीं की। पहले Instagram पर देखें, फिर पोस्ट खोलकर बताएँ कि आपको क्या दिखता है।",
+        "blankMessageTitle": "{name}: खाली मैसेज नहीं भेजा गया",
+        "blankMessageBody": "वेरिएबल भरने के बाद “{step}” स्टेप में कोई टेक्स्ट नहीं बचा। हिस्ट्री खोलें और इस स्टेप के वेरिएबल जाँचें।"
       },
       "chooser": {
         "title": "Instagram कनेक्ट करें",
@@ -10083,7 +10087,8 @@
       "webhookInvalidHeader": "send_webhook: किसी हेडर की अनुमति नहीं है या उसमें नई लाइन है",
       "webhookUncertain": "send_webhook: पाने वाले सर्वर ने जवाब नहीं दिया, इसलिए हो सकता है रिक्वेस्ट पहुँची हो या न पहुँची हो; इसे दोबारा नहीं भेजा जाएगा",
       "webhookRefused": "send_webhook: रिक्वेस्ट इस पते पर नहीं भेजी जा सकी",
-      "notifyInvalid": "notify_team के लिए पाने वाले और टेक्स्ट चाहिए"
+      "notifyInvalid": "notify_team के लिए पाने वाले और टेक्स्ट चाहिए",
+      "blankMessage": "कुछ नहीं भेजा गया: वेरिएबल भरने के बाद मैसेज खाली था"
     }
   },
   "ErrorPages": {
@@ -27119,7 +27124,8 @@
         "unknown": "पुष्टि नहीं हुई",
         "failed": "असफल",
         "expired": "समय-सीमा खत्म"
-      }
+      },
+      "waitedTooLong": "पोस्ट नहीं हुआ: Instagram की सीमाओं की वजह से इसे बहुत देर रुकना पड़ा।"
     },
     "insights": {
       "title": "इनसाइट्स",

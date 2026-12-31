@@ -41,7 +41,7 @@ vi.mock('@/lib/db/tenant', () => ({
       if (sql.includes('FROM ai_configs')) return h.settings ? [h.settings] : [];
       if (sql.includes('count(*)::int AS n')) return [{ n: h.used }];
       if (sql.includes('FROM instagram_comment_events e')) return h.candidates;
-      if (sql.includes("status='approved' ORDER BY")) return h.approved;
+      if (sql.includes("q.status='approved'")) return h.approved;
       if (sql.includes('SELECT public_reply_id FROM instagram_comment_events')) return [{ public_reply_id: h.publicReplyId }];
       if (sql.includes('FROM outbound_intents')) return [{ in_flight: h.inFlight }];
       if (sql.includes('appointment_services')) return [{ has: false }];
@@ -64,7 +64,7 @@ vi.mock('@/lib/ai/log', () => ({
   logAiEvent: (e: unknown) => { h.logs.push(JSON.stringify(e)); },
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), RATE_LIMITS: { aiAutoReplyAccount: {} } }));
-vi.mock('./config', () => ({ instagramConfig: () => ({}), instagramIgnoreThreadRepliesEnabled: () => false, missingScopes: () => [] }));
+vi.mock('./config', () => ({ instagramLimitProtectionEnabled: () => false, instagramConfig: () => ({}), instagramIgnoreThreadRepliesEnabled: () => false, missingScopes: () => [] }));
 vi.mock('./health', () => ({ recordHealthTx: async () => {} }));
 vi.mock('./graph', () => ({
   onConnection: (_kind: unknown, run: () => unknown) => run(),

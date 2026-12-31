@@ -12,7 +12,9 @@ import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { flowAiTurnStarted, runFlowAiReply } from "@/lib/ai/flow-reply";
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPauseEndsAt } from "@/lib/ai/phone-app";
-import { AI_REPLY_LIMITS, aiReplyMaxTurns } from "../ai-reply-node";
+import { AI_REPLY_LIMITS, aiReplyHasGoals, aiReplyMaxTurns } from "../ai-reply-node";
+import { instagramLimitProtectionEnabled } from "@/lib/instagram/config";
+import { holdForLimit, parkIfPaused, StepStoppedError, waitedFollowUp } from "./limit-hold";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
 import { planSmartDelay } from "../nodes/smart-delay";
@@ -163,10 +165,74 @@ export async function aiReplyTurn(
     await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "no_message_yet", turn: answerNumber, waiting: true });
     return { next: null };
   }
+  // Backlog 262: certainly not sent, and the account is limited now: the step waits and answers later.
+  if (outcome.kind === "unavailable" && outcome.reason === "send_failed")
+    await parkIfPaused(db, run, node, enteringRunId ? undefined : { turns: answerNumber - 2, intentKey });
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
     ? { reason: outcome.reason, score: outcome.score, turn: answerNumber, citations: outcome.citations }
     : { reason: outcome.reason, turn: answerNumber });
   return { next: cfg.handoff_next ?? "" };
+}
+
+/**
+ * The person's message on an ai_reply step that is waiting: the step's next turn. While Instagram limits the account the run waits at the
+ * step instead, before the model is asked (backlog 262), and answerAfterLimit takes the turn.
+ */
+export async function aiFollowUp(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, nodes: Map<string, FlowNodeRow>,
+  message: Extract<ParsedInbound, { kind: "text" }>): Promise<DispatchInboundResult> {
+  const goals = aiReplyHasGoals(node.config);
+  const intentKey = goals ? goalIntentKey(run, node, message) : `flow-ai:${run.id}:${message.meta_message_id}`;
+  const waiting: DispatchInboundResult = { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+  try {
+    if (instagramLimitProtectionEnabled() && !(await flowAiTurnStarted(run.account_id, intentKey))
+      && await holdForLimit(db, run, node, { turns: run.reprompt_count, intentKey })) return waiting;
+    return await (goals ? continueGoalStep(db, run, node, nodes, message) : continueAiReplyNode(db, run, node, nodes, message.meta_message_id));
+  } catch (err) {
+    if (err instanceof StepStoppedError) return waiting;
+    throw err;
+  }
+}
+
+/** The next turn of a goal-driven AI step (Stage 5). */
+async function continueGoalStep(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, nodes: Map<string, FlowNodeRow>, message: ParsedInbound): Promise<DispatchInboundResult> {
+  // The turn is claimed first (transition_seq moves on), so two messages cannot both answer it.
+  const seq = (run.transition_seq ?? 0) + 1;
+  let claim = db.from("flow_runs").update({ transition_seq: seq, last_advanced_at: new Date().toISOString() })
+    .eq("id", run.id).eq("status", "active").eq("current_node_key", node.node_key).eq("transition_seq", run.transition_seq ?? 0);
+  if (run.flow_version_id) claim = claim.eq("flow_version_id", run.flow_version_id);
+  const claimed = await claim.select("id");
+  if (claimed.error || !Array.isArray(claimed.data) || claimed.data.length !== 1) return lostReplyRace(db, run, node.node_key);
+  run.transition_seq = seq;
+  const turn = await goalTurn(db, run, node, message);
+  if (turn.next === null) {
+    if (turn.vars) await mergeWaitingRunVars(db, run, turn.vars);
+    await scheduleReplyTimeout(db, run, node);
+    return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
+  }
+  const vars = turn.vars && Object.keys(turn.vars).length ? { ...run.vars, ...turn.vars } : null;
+  if (!(await claimReplyTransition(db, run, turn.next, vars ? { vars } : {}))) return lostReplyRace(db, run, node.node_key);
+  if (vars) run.vars = vars;
+  const outcome = await advanceFromNodeKey(db, run, turn.next, nodes);
+  return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
+}
+
+const goalIntentKey = (run: FlowRunRow, node: FlowNodeRow, message: Extract<ParsedInbound, { meta_message_id: string }>) => `flow-ai-goal:${run.id}:${node.node_key}:${message.meta_message_id}`;
+
+/** A follow-up waited for a limit: the AI step now answers what the person wrote since the bot's last message, or waits on when that is nothing. */
+async function answerAfterLimit(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, nodes: Map<string, FlowNodeRow>, turns: number): Promise<void> {
+  const { error } = await db.from("flow_runs").update({ reprompt_count: turns })
+    .eq("id", run.id).eq("status", "active").eq("transition_seq", run.transition_seq ?? 0);
+  if (error) throw new Error("Flow follow-up update failed");
+  run.reprompt_count = turns;
+  const rows = await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<{ text: string; mid: string }[]>`
+    SELECT m.content_text AS text, m.message_id AS mid FROM messages m
+    WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
+      AND m.content_type='text' AND btrim(COALESCE(m.content_text,''))<>'' AND m.message_id IS NOT NULL
+      AND m.created_at > COALESCE((SELECT max(b.created_at) FROM messages b WHERE b.account_id=m.account_id
+        AND b.conversation_id=m.conversation_id AND b.sender_type<>'customer'), '-infinity')
+    ORDER BY m.created_at, m.id`, getWorkerPrisma());
+  if (rows.length) await aiFollowUp(db, run, node, nodes, { kind: "text", text: rows.map((r) => r.text).join("\n"), meta_message_id: rows[rows.length - 1].mid });
+  else await scheduleReplyTimeout(db, run, node);
 }
 
 /**
@@ -176,7 +242,7 @@ export async function aiReplyTurn(
  * outbound intent keyed by the inbound message. The step moves on after
  * its last allowed answer, or through its handoff port.
  */
-export async function continueAiReplyNode(
+async function continueAiReplyNode(
   db: AdminClient,
   run: FlowRunRow,
   node: FlowNodeRow,
@@ -333,9 +399,10 @@ export async function scheduleDelay(
   seconds: number,
   /** Waiting for a comment DM slot or for quiet hours to end (LIMIT_WAIT_VAR), not an ordinary delay. */
   limitWait = false,
+  extraVars?: Record<string, unknown>,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;
-  const vars = limitWait ? { vars: { ...run.vars, [LIMIT_WAIT_VAR]: limitWaitMark(run.id, seq) } } : {};
+  const vars = limitWait || extraVars ? { vars: { ...run.vars, ...extraVars, ...(limitWait ? { [LIMIT_WAIT_VAR]: limitWaitMark(run.id, seq) } : {}) } } : {};
   const until = new Date(Date.now() + seconds * 1000);
   try {
     await enqueueJob("flow.timer", { runId: run.id, nodeKey: node.node_key, seq, kind: "delay" }, {
@@ -444,7 +511,9 @@ export async function handleFlowTimer(payload: {
   // A worker that died after claiming this timer but before the next step
   // finished left the run claimed and untouched since: carry on from there.
   // Re-running is safe because the sends' dispatchOnce keys repeat.
-  const claimedEarlier = seq === payload.seq + 1 && run.reprompt_count === 0 && !run.delay_until;
+  // A follow-up that waited for a limit claims its turn too, so it is one further on (backlog 262).
+  const followUp = payload.kind === "delay" ? waitedFollowUp(run, payload.seq) : null;
+  const claimedEarlier = !run.delay_until && (seq === payload.seq + 1 ? run.reprompt_count === 0 || followUp !== null : followUp !== null && seq === payload.seq + 2);
   if (!due && !claimedEarlier) return "stale";
   const { flow, nodes } = await loadRunGraph(db, run);
   const timer = nodes.get(payload.nodeKey);
@@ -520,7 +589,8 @@ export async function handleFlowTimer(payload: {
       if (!Array.isArray(claimed) || claimed.length !== 1) return "stale";
       Object.assign(run, { delay_until: null, transition_seq: payload.seq + 1 });
     }
-    await advanceFromNodeKey(db, run, payload.nodeKey, nodes, payload.nodeKey);
+    if (followUp !== null && timer?.node_type === "ai_reply") await answerAfterLimit(db, run, timer, nodes, followUp);
+    else await advanceFromNodeKey(db, run, payload.nodeKey, nodes, payload.nodeKey);
     return "fired";
   }
   if (!timeout) return "stale";
@@ -643,8 +713,11 @@ export async function goalTurn(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     case "finished":
       await logEvent(db, run.id, "ai_replied", node.node_key, { goals: true, finished: true });
       return { next: cfg.finish_next ?? "", vars: result.vars };
-    case "handoff":
     case "unavailable":
+      // Backlog 262: nothing went out and the account is limited now: the step waits and takes this turn later.
+      await parkIfPaused(db, run, node, message ? { turns: 0, intentKey: goalIntentKey(run, node, message) } : undefined);
+    // falls through
+    case "handoff":
       await logEvent(db, run.id, "ai_handoff", node.node_key, { goals: true, reason: result.outcome });
       return { next: cfg.handoff_next ?? "" };
   }

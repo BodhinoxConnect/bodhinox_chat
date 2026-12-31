@@ -16,8 +16,10 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
-import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from './auto-reply';
+import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob, handleAutoReplyRetryJob } from './auto-reply';
 import { INSTAGRAM_REPLY_RULE } from './agent-profile';
+import { dispatchInboundToFlows, handleFlowTimer, startFlowById } from '@/lib/flows/engine';
+import { withJobScope } from '@/lib/jobs/scope';
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from './providers/fake';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -162,6 +164,75 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI auto-reply on 
     expect(await burstJobs(accountB)).toHaveLength(0);
     expect(await aiMessages(convB)).toHaveLength(0);
     expect((await owner.query('SELECT count(*)::int AS n FROM usage_events WHERE account_id=$1', [accountB])).rows[0].n).toBe(0);
+  });
+
+  // Backlog 262, with the real limits module.
+  const pauseA = (ms: number | null) => owner.query('UPDATE instagram_accounts SET sends_paused_until=$2 WHERE id=$1', [igA, ms === null ? null : new Date(Date.now() + ms)]);
+  const retries = async (messageId: string) => (await owner.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='ai.auto_reply_retry' AND payload->>'messageId'=$2 ORDER BY created_at",
+    [accountA, messageId])).rows.map((r) => r.payload as Record<string, unknown>);
+  const replyCount = async () => (await owner.query('SELECT ai_reply_count AS n FROM conversations WHERE id=$1', [convA])).rows[0].n as number;
+
+  it('a pause longer than every retry loses no reply; a refused reply gives its slot back and nobody is "away"', async () => {
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true');
+    await pauseA(6 * 60 * 60_000);
+    const before = await replyCount();
+    const payload = await inbound(accountA, ownerA, convA, contactA);
+    await processInboundActions(payload);
+    await handleAutoReplyBurstJob(accountA, (await burstJobs(accountA)).find((p) => p.messageId === payload.messageId)!);
+    for (let i = 0; i < 7; i++) await handleAutoReplyRetryJob(accountA, (await retries(payload.messageId)).at(-1)!);
+    const waiting = await retries(payload.messageId);
+    expect(waiting).toHaveLength(8);
+    expect(waiting.at(-1)).toMatchObject({ attempt: 0, limitWaits: 8 });
+    expect(fakeCalls()).toHaveLength(0);
+    expect((await owner.query("SELECT 1 FROM inbound_action_steps WHERE message_id=$1 AND stage='away_message'", [payload.messageId])).rows).toHaveLength(0);
+    // The pause is over, but Instagram refuses once more: the slot goes back and the reply waits again; then it goes, once.
+    await pauseA(null);
+    fetchMock.mockImplementationOnce(async () => json(200, {})).mockImplementationOnce(async () => json(400, { error: { message: 'x', code: 80002 } }));
+    await handleAutoReplyRetryJob(accountA, waiting.at(-1)!);
+    expect(sends).toHaveLength(0);
+    expect(await replyCount()).toBe(before);
+    expect(await retries(payload.messageId)).toHaveLength(9);
+    await pauseA(null);
+    await handleAutoReplyRetryJob(accountA, (await retries(payload.messageId)).at(-1)!);
+    expect(sends).toHaveLength(1);
+    expect(await replyCount()).toBe(before + 1);
+  });
+
+  it('a follow-up on an AI step waits for the pause before the model is asked, and the answer covers what the person wrote meanwhile', async () => {
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true');
+    await pauseA(null);
+    await owner.query('UPDATE conversations SET ai_reply_count=0 WHERE id=$1', [convA]);
+    const flow = (await owner.query(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope)
+      VALUES($1,$2,'AI','draft','manual','{}','start','instagram') RETURNING id`, [accountA, ownerA])).rows[0].id as string;
+    await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+      SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
+      UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [flow, JSON.stringify([
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'ai' } },
+      { node_key: 'ai', node_type: 'ai_reply', config: { max_turns: 3, use_knowledge: false, confidence_threshold: 0, next_node_key: 'end', handoff_next: 'end' } },
+      { node_key: 'end', node_type: 'end', config: {} }])]);
+    const scoped = <R>(work: () => Promise<R>) => withJobScope({ accountId: accountA, role: 'owner' }, work);
+    const run = async () => (await owner.query('SELECT id, status, reprompt_count, transition_seq, delay_until FROM flow_runs WHERE flow_id=$1', [flow])).rows[0];
+    const first = await inbound(accountA, ownerA, convA, contactA);
+    await scoped(() => startFlowById({ accountId: accountA, flowId: flow, userId: ownerA, contactId: contactA, conversationId: convA, entryLimit: false,
+      message: { kind: 'text', text: CUSTOMER_TEXT, meta_message_id: first.metaMessageId } }));
+    expect(await run()).toMatchObject({ status: 'active', delay_until: null });
+    expect(sends).toHaveLength(1);
+    const asked = fakeCalls().length;
+    await pauseA(60 * 60_000);
+    const say = async () => {
+      const m = await inbound(accountA, ownerA, convA, contactA);
+      return scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: contactA, conversationId: convA,
+        message: { kind: 'text', text: CUSTOMER_TEXT, meta_message_id: m.metaMessageId }, isFirstInboundMessage: false }));
+    };
+    expect(await say()).toMatchObject({ consumed: true, outcome: 'waiting' });
+    expect(await say()).toMatchObject({ consumed: true, outcome: 'waiting' });
+    const waiting = await run();
+    expect(waiting).toMatchObject({ status: 'active', delay_until: expect.any(Date) });
+    expect(fakeCalls()).toHaveLength(asked);
+    await pauseA(null);
+    await scoped(() => handleFlowTimer({ accountId: accountA, runId: waiting.id, nodeKey: 'ai', seq: waiting.transition_seq, kind: 'delay' }));
+    expect(sends).toHaveLength(2);
+    expect(await run()).toMatchObject({ status: 'active', delay_until: null, reprompt_count: 1 });
   });
 
   it('a burst job for a message B owns cannot be run under A', async () => {

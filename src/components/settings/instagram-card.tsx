@@ -337,8 +337,9 @@ export function AccountRow({ account, selected, onSelect, canEdit, busy, onRecon
       data-testid="instagram-account-row"
       className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 flex-wrap items-center gap-3 px-4 py-3', selected && 'bg-primary/5')}
     >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* On a phone the lines under the name take the whole row, below the buttons, not a narrow column beside them. */}
+      <div className="min-w-0 flex-1 space-y-1 max-sm:contents max-sm:[&>*:first-child]:flex-1 max-sm:[&>*:not(:first-child)]:order-last max-sm:[&>*:not(:first-child)]:basis-full">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-foreground min-w-0 truncate text-sm font-medium" title={handle}>{handle}</span>
           <span className={cn('rounded-full border px-2 py-0.5 text-xs', account.status === 'active'
             ? 'border-emerald-500/20 text-emerald-700 dark:text-emerald-400'

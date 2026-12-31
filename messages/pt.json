@@ -4455,7 +4455,9 @@
         "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar.",
         "followRemembered": "Visto seguindo nos últimos 30 dias, não foi perguntado de novo",
         "followSentAnyway": "As tentativas acabaram, continuou sem seguir",
-        "followTryNotCounted": "Não foi possível contar a tentativa, então a pessoa é perguntada de novo"
+        "followTryNotCounted": "Não foi possível contar a tentativa, então a pessoa é perguntada de novo",
+        "blankMessage": "Nada foi enviado: a mensagem ficou vazia depois de preencher as variáveis",
+        "limitWait": "Aguardando: o Instagram limitou as mensagens desta conta"
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -9074,7 +9076,7 @@
         "sendsLimitedTitle": "{name}: o Instagram limitou as mensagens",
         "sendsLimitedBody": "As mensagens automáticas esperam e continuam sozinhas em cerca de {minutes} minutos. Você ainda pode responder manualmente.",
         "sendsBlockedTitle": "{name}: o Instagram bloqueou temporariamente as mensagens",
-        "sendsBlockedBody": "As mensagens automáticas esperam e tentamos de novo em cerca de {hours} horas. Abra Status da conta no app do Instagram para ver o motivo.",
+        "sendsBlockedBody": "As mensagens automáticas esperam e tentamos de novo em cerca de {hours, plural, one {# hora} other {# horas}}. Abra Status da conta no app do Instagram para ver o motivo.",
         "publicReplyRefusedTitle": "{name}: uma resposta pública a um comentário foi recusada",
         "publicReplyRefusedBody": "Verifique no app do Instagram se a publicação permite comentários e se a conta não está restrita.",
         "postFailedTitle": "{name}: uma publicação não foi publicada",
@@ -9082,7 +9084,9 @@
         "postNotPublishedTitle": "{name}: uma publicação precisa de atenção",
         "postNotPublishedBody": "Ela não foi publicada no horário. Abra a publicação para ver o motivo e tente de novo.",
         "postUnclearTitle": "{name}: confira uma publicação no Instagram",
-        "postUnclearBody": "O Instagram não a confirmou. Olhe primeiro no Instagram, depois abra a publicação e diga o que você vê."
+        "postUnclearBody": "O Instagram não a confirmou. Olhe primeiro no Instagram, depois abra a publicação e diga o que você vê.",
+        "blankMessageTitle": "{name}: uma mensagem vazia não foi enviada",
+        "blankMessageBody": "A etapa “{step}” ficou sem texto depois de preencher as variáveis. Abra o histórico e confira as variáveis desta etapa."
       },
       "chooser": {
         "title": "Conectar Instagram",
@@ -11107,7 +11111,8 @@
       "webhookInvalidHeader": "send_webhook: um cabeçalho não é permitido ou tem uma quebra de linha",
       "webhookUncertain": "send_webhook: o destino não respondeu, então ele pode ou não ter recebido a solicitação; ela não será enviada de novo",
       "webhookRefused": "send_webhook: não foi possível enviar a solicitação para este destino",
-      "notifyInvalid": "notify_team precisa de destinatários e de texto"
+      "notifyInvalid": "notify_team precisa de destinatários e de texto",
+      "blankMessage": "Nada foi enviado: a mensagem ficou vazia depois de preencher as variáveis"
     }
   },
   "ErrorPages": {
@@ -29024,7 +29029,8 @@
         "unknown": "Não confirmada",
         "failed": "Falhou",
         "expired": "Expirada"
-      }
+      },
+      "waitedTooLong": "Não publicado: esperou tempo demais por causa dos limites do Instagram."
     },
     "insights": {
       "title": "Insights",

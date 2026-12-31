@@ -2,15 +2,17 @@
 //
 // All state is on the account's own row (instagram_accounts), so one account never slows another one down:
 //   - sends_paused_until: Instagram limited the account (account-limit.ts). Automated sends wait for that time, then go on by
-//     themselves, spaced out. Owners and admins are told once per limit, not once per message.
-//   - send_next_at: the next free place. Each automated send takes one place with a single UPDATE, so several workers never take
-//     the same one. The first SEND_BURST go at once; from then on one every SEND_GAP_MS.
-// A send that must wait keeps the place it took: its caller parks the work as a queued job with that time and says 'reserved' when
-// it comes back, so a burst of any size runs each job about twice. A place nobody comes back for is simply not used.
+//     themselves. Owners and admins are told once per limit, not once per message.
+//   - send_next_at: the next free place of comment work only (public replies, DMs to commenters), so a viral post never holds up a
+//     chat. Each takes one place with a single UPDATE, so several workers never take the same one. The first SEND_BURST go at once;
+//     from then on one every SEND_GAP_MS. One that must wait keeps its place: its caller queues the work for that time and says
+//     'reserved' when it comes back. A place nobody comes back for is simply not used.
+// A chat's own sends (flow steps, rules, AI replies) wait only for a pause (chatPausedUntil).
 // A person's own message never asks here. With the switch off nothing here reads or writes.
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { NotDispatchedError } from '@/lib/jobs/not-dispatched';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { instagramAccountLimit } from './account-limit';
 import { instagramLimitProtectionEnabled } from './config';
 
@@ -26,13 +28,17 @@ const MINUTE_MS = 60_000;
 export const RATE_PAUSE_MS = 10 * MINUTE_MS;
 /** Limited again within this time after the last pause: wait longer. */
 export const REPEATED_RATE_PAUSE_MS = 60 * MINUTE_MS;
-export const BLOCKED_PAUSE_MS = 6 * 60 * MINUTE_MS;
+export const BLOCKED_PAUSE_MS = 60 * MINUTE_MS;
+/** Blocked again within a day after the last block. */
+export const REPEATED_BLOCKED_PAUSE_MS = 6 * 60 * MINUTE_MS;
+/** The chat sends a pause held go on spread over this time after it, not all in the same second. */
+export const RESUME_SPREAD_MS = 2 * MINUTE_MS;
 
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 /**
- * Takes the account's next place: null when the send may go now, else the time it must wait for. `reserved`: this send already
+ * Takes the account's next place for comment work: null when it may go now, else the time it must wait for. `reserved`: it already
  * waited for a place it took, so only a pause can hold it again. The caller checks the switch.
  */
 export async function takeSendTurn(tx: TenantTransaction, accountId: string, instagramAccountId: string, now: Date, reserved = false): Promise<Date | null> {
@@ -49,14 +55,16 @@ export async function takeSendTurn(tx: TenantTransaction, accountId: string, ins
   return from > now.getTime() ? new Date(from) : null;
 }
 
-/** takeSendTurn for the Instagram account of a conversation; null while the switch is off or the chat has no account. */
-export async function conversationSendTurn(accountId: string, conversationId: string, reserved = false, now: Date = new Date()): Promise<Date | null> {
+/**
+ * When an automated message in this chat may go: null now, else a time shortly after the pause of the chat's Instagram account. Always
+ * null while the switch is off and on another channel.
+ */
+export async function chatPausedUntil(accountId: string, conversationId: string, now: Date = new Date()): Promise<Date | null> {
   if (!instagramLimitProtectionEnabled()) return null;
-  return worker(accountId, async (tx) => {
-    const [chat] = await tx.$queryRaw<{ id: string | null }[]>`SELECT instagram_account_id::text AS id FROM conversations
-      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND channel='instagram'`;
-    return chat?.id ? takeSendTurn(tx, accountId, chat.id, now, reserved) : null;
-  });
+  const [chat] = await worker(accountId, (tx) => tx.$queryRaw<{ until: Date }[]>`SELECT a.sends_paused_until AS until
+    FROM conversations c JOIN instagram_accounts a ON a.account_id=c.account_id AND a.id=c.instagram_account_id
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND c.channel='instagram' AND a.sends_paused_until > ${now}::timestamptz`);
+  return chat ? new Date(new Date(chat.until).getTime() + Math.floor(Math.random() * RESUME_SPREAD_MS)) : null;
 }
 
 /** An automated send held back before Meta was asked, because the account is limited now: its intent is 'failed', never unclear. */
@@ -68,9 +76,13 @@ export class SendsPausedError extends NotDispatchedError {
 export const pauseOf = (until: Date | null | undefined): { sendsPausedUntil?: Date } =>
   (until && instagramLimitProtectionEnabled() ? { sendsPausedUntil: new Date(until) } : {});
 
-/** Whether a failed send certainly did not go because the account is limited: Meta said so, or it was held back before Meta was asked. */
+/**
+ * Whether a failed send certainly did not go because the account is limited: Meta said so, or it was held back before Meta was asked.
+ * A 5xx with a limit's code pauses the account too, but whether that message went is not certain.
+ */
 export const heldByLimit = (error: unknown): boolean => instagramLimitProtectionEnabled()
-  && (instagramAccountLimit(error) !== null || error instanceof SendsPausedError);
+  && (error instanceof SendsPausedError
+    || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500 && instagramAccountLimit(error) !== null));
 
 /**
  * Instagram refused a send: when that is a limit of the account, its automated sends pause and the team is told. Any other error does
@@ -89,8 +101,10 @@ export async function noteAccountLimit(accountId: string, instagramAccountId: st
       const last = row.until ? new Date(row.until).getTime() : 0;
       const worse = kind === 'blocked' && row.reason !== 'blocked';
       if (last > now.getTime() && !worse) return;
-      const repeated = last > now.getTime() - REPEATED_RATE_PAUSE_MS;
-      const pause = kind === 'blocked' ? BLOCKED_PAUSE_MS : repeated ? REPEATED_RATE_PAUSE_MS : RATE_PAUSE_MS;
+      const since = now.getTime() - last;
+      const repeated = since < REPEATED_RATE_PAUSE_MS;
+      const pause = kind === 'blocked' ? (row.reason === 'blocked' && since < 24 * 60 * MINUTE_MS ? REPEATED_BLOCKED_PAUSE_MS : BLOCKED_PAUSE_MS)
+        : repeated ? REPEATED_RATE_PAUSE_MS : RATE_PAUSE_MS;
       await tx.$executeRaw`UPDATE instagram_accounts SET sends_paused_until=${new Date(now.getTime() + pause)}::timestamptz, sends_paused_reason=${kind}
         WHERE account_id=${accountId}::uuid AND id=${instagramAccountId}::uuid`;
       // Limited again right after a pause is the same event: the settings page shows the new time.

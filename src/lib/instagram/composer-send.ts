@@ -18,7 +18,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { instagramAccountLimit } from './account-limit';
+import { heldByLimit } from './send-limits';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
@@ -263,7 +263,7 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       throw new InstagramDeliveryUncertainError(messageId);
     }
     await settle(input.accountId, messageId, 'failed', null);
-    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId, instagramAccountLimit(error) ? 'rate_limited' : 'meta_error');
+    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId, heldByLimit(error) ? 'rate_limited' : 'meta_error');
     throw error;
   }
 

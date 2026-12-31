@@ -56,7 +56,7 @@ import { takeNextWording, withCommenterUsername } from './public-reply-rotation'
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
 import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
 import { instagramAccountLimit } from './account-limit';
-import { noteAccountLimit, notePublicReplyRefusedTx, RATE_PAUSE_MS, SEND_GAP_MS, takeSendTurn } from './send-limits';
+import { heldByLimit, noteAccountLimit, notePublicReplyRefusedTx, RATE_PAUSE_MS, SEND_GAP_MS, takeSendTurn } from './send-limits';
 import { JobHeldError } from '@/lib/jobs/queue';
 
 export { PRIVATE_REPLY_HOURLY_GUARD };
@@ -666,7 +666,8 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
         a.status AS account_status, a.scopes, a.access_token_enc, a.connection_kind,
         a.public_reply_hourly_limit, a.public_reply_post_limit, a.public_reply_every_n, e.public_reply_variant,
         EXISTS (SELECT 1 FROM outbound_intents o WHERE o.account_id=e.account_id
-          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id AND NOT (${paced}::boolean AND o.status='failed')) AS attempted,
+          AND o.idempotency_key=${`${accountId}:ig-comment-reply:`} || e.comment_id
+          AND NOT (o.status='failed' AND COALESCE(o.last_error='Refused for a limit', false))) AS attempted,
         NOT EXISTS (SELECT 1 FROM instagram_comment_catchup_runs r WHERE r.account_id=e.account_id AND r.id=e.catchup_run_id
           AND (NOT r.public_reply OR e.comment_id = ANY(r.answered_comment_ids)
             OR EXISTS (SELECT 1 FROM instagram_comment_actions x WHERE x.account_id=e.account_id AND x.instagram_account_id=e.instagram_account_id
@@ -702,7 +703,7 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
   let replyId: string;
   try {
     ({ replyId } = await dispatchOnce(accountId, `ig-comment-reply:${target.comment_id}`, () => onConnection(target.connection_kind, () => replyToComment(target.comment_id, token, text)),
-      { retryRejected: paced }));
+      { retryLimited: heldByLimit }));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] comment reply outcome unknown');
@@ -714,7 +715,7 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const code = metaErrorCode(error);
       console.error('[instagram] comment reply rejected', { code });
-      if (paced && instagramAccountLimit(error)) {
+      if (heldByLimit(error)) {
         await noteAccountLimit(accountId, target.instagram_account_id, error, now);
         return worker(accountId, async (tx) => {
           await freeSlot(tx);
@@ -744,23 +745,35 @@ export async function postCommentPublicReply(accountId: string, eventId: string,
   return 'posted';
 }
 
+/** igp-d: a person's own reply to this comment is waiting, posted or may have been posted, so an automatic one would be a second reply. */
+export async function staffReplied(accountId: string, eventId: string): Promise<boolean> {
+  const rows = await worker(accountId, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 AS found FROM instagram_comment_events e JOIN instagram_comment_actions a
+      ON a.account_id=e.account_id AND a.instagram_account_id=e.instagram_account_id AND a.comment_id=e.comment_id
+    WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid AND a.action='reply' AND a.status IN ('queued','done','unknown') LIMIT 1`);
+  return rows.length > 0;
+}
+
 /** Our own value (Meta names none for public replies): a reply under a comment this old would look odd, so it is dropped with a reason. */
 export const PUBLIC_REPLY_MAX_WAIT_MS = 24 * HOUR_MS;
 
 /**
  * A public reply that waited for its turn (backlog 262): { eventId, publicReply, sample }. Still not its turn: the job goes back for the new
- * time without spending an attempt. What became of it is noted on the comment's flow run.
+ * time without spending an attempt. Not posted once a team member replied or the flow or rule was switched off. What became of it is noted on the comment's flow run.
  */
 async function runWaitingPublicReply(accountId: string, payload: Record<string, unknown>): Promise<void> {
   const { eventId, publicReply } = payload;
   if (typeof eventId !== 'string' || !UUID.test(eventId) || !(typeof publicReply === 'string' || (Array.isArray(publicReply) && publicReply.every((r) => typeof r === 'string'))))
     throw new Error('Invalid private reply job');
-  const [event] = await worker(accountId, (tx) => tx.$queryRaw<{ received_at: Date }[]>`SELECT received_at FROM instagram_comment_events
-    WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid`);
+  const [event] = await worker(accountId, (tx) => tx.$queryRaw<{ received_at: Date; off: boolean }[]>`SELECT e.received_at,
+      EXISTS (SELECT 1 FROM flow_runs r JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id
+        WHERE r.account_id=e.account_id AND r.id=e.flow_run_id AND f.status<>'active')
+      OR EXISTS (SELECT 1 FROM instagram_comment_rules c WHERE c.account_id=e.account_id AND c.id=e.rule_id AND NOT c.active) AS off
+    FROM instagram_comment_events e WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
   if (!event) return;
   let until: Date | null = null;
   const outcome = Date.now() - new Date(event.received_at).getTime() > PUBLIC_REPLY_MAX_WAIT_MS ? 'expired'
-    : await postCommentPublicReply(accountId, eventId, publicReply as string | string[],
+    : event.off ? 'switched_off' : await staffReplied(accountId, eventId) ? 'staff_replied' : await postCommentPublicReply(accountId, eventId, publicReply as string | string[],
       { sample: payload.sample !== false, reserved: true, onWait: (at) => { until = at; } });
   if (until) throw new JobHeldError(until);
   const posted = outcome === 'posted';

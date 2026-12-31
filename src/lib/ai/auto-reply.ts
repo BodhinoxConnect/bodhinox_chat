@@ -44,7 +44,8 @@ import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
-import { conversationSendTurn, heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits'
+import { chatPausedUntil, heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits'
+import { instagramLimitProtectionEnabled } from '@/lib/instagram/config'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { planIncludes } from '@/lib/billing/feature-gate'
 import { newRequestKey } from '@/lib/billing/usage-ledger'
@@ -97,8 +98,8 @@ interface DispatchArgs {
   requireHandoffOnUnavailable?: boolean
   /** Set by the rate-limit retry job: how many times this inbound was deferred. */
   retryAttempt?: number
-  /** Backlog 262: this retry waited for a turn on Instagram, so it takes no second place. */
-  turnReserved?: boolean
+  /** Backlog 262: how often this inbound waited for Instagram to lift a limit. Not counted as a retry; the 24-hour window ends it. */
+  limitWaits?: number
   /** The inbound's messages.id. Required to defer it: the retry job runs under
    *  that message's inbound stage checkpoint, so it is never sent twice. */
   inboundRowId?: string
@@ -247,6 +248,8 @@ export async function dispatchInboundToAiReply(
   const staleReason = async (): Promise<ReplyEventReason> =>
     phoneAppAi && await phoneAppReplyPaused(accountId, conversationId) ? 'phone_app_reply' : 'stale'
   let gatePassed = false
+  // A reply slot was taken for this message; given back when the reply waits for a limit instead (backlog 262).
+  let slotClaimed = false
   // Set when the sender's last ownership check refuses, so the catch below records 'stale'.
   let staleBeforeSend = false
   // Set once Meta accepted the reply: a later failure (saving it locally) still means the customer got it.
@@ -600,10 +603,10 @@ export async function dispatchInboundToAiReply(
     // inbound is retried by a delayed job after the window (eligible()
     // drops it then if a newer message or a person took over); after
     // MAX_RATE_LIMIT_RETRIES it is left for a person, as before.
-    // Backlog 262: Instagram limits the account, or many messages go out at once. Before the model, so a wait costs nothing.
-    const turn = instagram ? await conversationSendTurn(accountId, conversationId, args.turnReserved === true) : null
-    if (turn) {
-      if (await deferRateLimited(args, retryAttempt, turn.getTime(), true)) {
+    // Backlog 262: Instagram limits the account. Before the model, so a wait costs nothing.
+    const paused = instagram ? await chatPausedUntil(accountId, conversationId) : null
+    if (paused) {
+      if (await deferRateLimited(args, retryAttempt, paused.getTime(), true)) {
         await record('skipped', 'rate_limited_retry')
         return
       }
@@ -913,6 +916,7 @@ export async function dispatchInboundToAiReply(
     }
     // v1.5-g: the reply certainly does not go, so the order a payment link plan took is closed (closeAiOrderOfPlan).
     if (claimed !== true) { await closeAiOrderOfPlan(accountId, plan); await unavailable(); await record('skipped', 'slot_lost'); return }
+    slotClaimed = true
 
     if (!await eligible()) { await closeAiOrderOfPlan(accountId, plan); await record('skipped', await staleReason()); return }
     // The sender repeats this after credentials/recipient lookup and on retries.
@@ -1001,8 +1005,9 @@ export async function dispatchInboundToAiReply(
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
     // Refused only because Instagram limits the account: certainly not sent, so it is tried again later (backlog 262).
     if (instagram && !reply && heldByLimit(err)) {
-      const turn = await conversationSendTurn(accountId, conversationId).catch(() => null)
-      if (await deferRateLimited(args, retryAttempt, turn?.getTime() ?? Date.now() + RATE_PAUSE_MS, true)) {
+      const paused = await chatPausedUntil(accountId, conversationId).catch(() => null)
+      if (await deferRateLimited(args, retryAttempt, paused?.getTime() ?? Date.now() + RATE_PAUSE_MS, true)) {
+        if (slotClaimed) await giveBackReplySlot(accountId, conversationId)
         await record('skipped', 'rate_limited_retry')
         return
       }
@@ -1100,9 +1105,10 @@ export async function recordUnreadableInbound(args: Pick<DispatchArgs, 'accountI
  * retry against (no inbound ids), the retries are used up, or the enqueue
  * failed (logged as a reason code only).
  */
-async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: number, turnReserved = false): Promise<boolean> {
-  if (!args.inboundMessageId || !args.inboundRowId || attempt >= MAX_RATE_LIMIT_RETRIES) return false
-  const next = attempt + 1
+async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: number, limited = false): Promise<boolean> {
+  if (!args.inboundMessageId || !args.inboundRowId || (!limited && attempt >= MAX_RATE_LIMIT_RETRIES)) return false
+  const next = limited ? attempt : attempt + 1
+  const limitWaits = (args.limitWaits ?? 0) + (limited ? 1 : 0)
   const delayMs = Math.max(5_000, resetAt - Date.now()) + Math.floor(Math.random() * 5_000)
   try {
     await enqueueJob(AI_AUTO_REPLY_RETRY_JOB, {
@@ -1113,11 +1119,11 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
       messageId: args.inboundRowId,
       requireHandoffOnUnavailable: args.requireHandoffOnUnavailable === true,
       attempt: next,
-      ...(turnReserved ? { turnReserved: true } : {}),
+      ...(limitWaits ? { limitWaits } : {}),
     }, {
       tenantId: args.accountId,
       runAt: new Date(Date.now() + delayMs),
-      dedupeKey: `ai-autoreply-retry:${args.inboundRowId}:${next}`,
+      dedupeKey: `ai-autoreply-retry:${args.inboundRowId}:${next}${limitWaits ? `:${limitWaits}` : ''}`,
       maxAttempts: 3,
     })
     return true
@@ -1125,6 +1131,13 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
     logAiEvent({ feature: 'auto_reply', reason: 'retry_enqueue_failed', accountId: args.accountId, error })
     return false
   }
+}
+
+/** The reply a claimed slot was for certainly did not go and is tried again later (backlog 262), when it takes a slot again. */
+async function giveBackReplySlot(accountId: string, conversationId: string): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE conversations SET ai_reply_count=ai_reply_count-1
+    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND ai_reply_count>0`, getWorkerPrisma())
+    .catch((error: unknown) => logAiEvent({ feature: 'auto_reply', reason: 'slot_not_returned', accountId, error }))
 }
 
 /**
@@ -1198,6 +1211,8 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
   }, assertLease).catch(routeThenRethrow(accountId, ids, 'ai_reply_burst', lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
+  // Backlog 262: the answer still comes, so nobody is away.
+  if (result.reason === 'rate_limited_retry' && instagramLimitProtectionEnabled()) return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
   if (result.outcome === 'replied') {
     // Routing text is not needed: a chat the AI answered returns before any routing rule.
@@ -1271,10 +1286,11 @@ const routeThenRethrow = (accountId: string, ids: { conversationId: string; cont
  */
 export async function handleAutoReplyRetryJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}, lastAttempt = false): Promise<void> {
   const { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId } = inboundJobIds(payload, 'retry')
-  const { attempt } = payload
-  if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
+  const { attempt, limitWaits = 0 } = payload
+  if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < (limitWaits ? 0 : 1) || attempt > MAX_RATE_LIMIT_RETRIES
+    || typeof limitWaits !== 'number' || !Number.isInteger(limitWaits) || limitWaits < 0) throw new Error('Invalid AI auto-reply retry payload')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
-  const stage = `ai_reply_retry:${attempt}`
+  const stage = `ai_reply_retry:${attempt}${limitWaits ? `:${limitWaits}` : ''}`
   const result = await runInboundStage(accountId, messageId, stage, async () => {
     let recorded: AiTurn = null
     await dispatchInboundToAiReply({
@@ -1283,7 +1299,7 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
       routingChecked: true,
       requireHandoffOnUnavailable: payload.requireHandoffOnUnavailable === true,
       retryAttempt: attempt,
-      turnReserved: payload.turnReserved === true,
+      limitWaits,
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
     return recorded as AiTurn

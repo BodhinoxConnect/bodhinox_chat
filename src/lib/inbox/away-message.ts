@@ -5,6 +5,7 @@ import { flowSend } from '@/lib/flows/channel-send';
 import { engineSendText } from '@/lib/flows/meta-send';
 import { getT } from '@/lib/i18n/translate';
 import { InstagramError } from '@/lib/instagram/errors';
+import { SendsPausedError } from '@/lib/instagram/send-limits';
 import { messengerAutomationRefusal } from '@/lib/messenger/automation';
 import { MessengerError } from '@/lib/messenger/errors';
 import { checkMessengerSend, MessengerNotSentError } from '@/lib/messenger/sender';
@@ -110,13 +111,16 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     if (instagram) {
       // The Instagram account, the 24-hour window and Instagram's text limit,
       // checked before anything is claimed (the send repeats the checks).
+      const target = await loadInstagramTarget(tx, accountId, conversationId);
       try {
-        checkInstagramText(await loadInstagramTarget(tx, accountId, conversationId), text, { sender: 'automated', now });
+        checkInstagramText(target, text, { sender: 'automated', now });
       } catch (error) {
         const refused = instagramRefusal(error);
         if (refused) return { outcome: refused };
         throw error;
       }
+      // Backlog 262: Instagram limits the account. Before the claim, so a later message in this closed time still gets the text.
+      if (target.sendsPausedUntil && target.sendsPausedUntil > now) return { outcome: 'provider_rejected' as const };
       return { outcome: null, text, windowKey, instagram, messenger, contactId: conversation?.contact_id ?? '', note: false };
     }
     if (messenger) {
@@ -173,6 +177,8 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     // UncertainDispatchError propagates: the stage checkpoint records it for reconciliation.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return 'provider_rejected';
     if (isConsentSuppressed(error)) return 'opted_out';
+    // The pause began between the check and the send (backlog 262).
+    if (error instanceof SendsPausedError) return 'provider_rejected';
     const refused = plan.instagram ? instagramRefusal(error) : plan.messenger ? messengerRefusal(error) : null;
     if (refused) return refused;
     throw error;

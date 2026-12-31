@@ -13,6 +13,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { createNotification } from '@/lib/inbox/notify';
+import { getT } from '@/lib/i18n/translate';
 import { workspaceAdmins } from './emit';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,9 +67,39 @@ export async function recordFailureAlert(tx: TenantTransaction, input: FailureAl
 
 const nameOf = (raw: string | null | undefined, fallback: string) => (raw ?? '').trim().slice(0, 120) || fallback;
 
+/**
+ * Backlog 267: a step of a flow or rule had nothing to send, because its message was empty once the variables were filled in. Names the
+ * flow or rule and the kind of step, once per flow or rule and day (UTC), in the workspace app's language. Never throws.
+ */
+export async function notifyBlankMessage(input: { accountId: string; kind: 'flow' | 'automation'; sourceId: string; stepType: string }): Promise<void> {
+  const { accountId, kind, sourceId } = input;
+  try {
+    if (!UUID.test(accountId) || !UUID.test(sourceId)) return;
+    await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const rows = kind === 'flow'
+        ? await tx.$queryRaw<{ name: string | null }[]>`SELECT name FROM flows WHERE account_id=${accountId}::uuid AND id=${sourceId}::uuid`
+        : await tx.$queryRaw<{ name: string | null }[]>`SELECT name FROM automations WHERE account_id=${accountId}::uuid AND id=${sourceId}::uuid`;
+      if (!rows.length) return;
+      const t = getT('Settings.instagram.notifications');
+      const step = kind === 'flow' ? getT('Flows.builder.nodes')(`${input.stepType}.label`) : getT('Automations.builder.steps')(input.stepType);
+      await createNotification(tx, {
+        accountId, userIds: await workspaceAdmins(tx, accountId), event: 'flow_failed',
+        title: t('blankMessageTitle', { name: nameOf(rows[0].name, kind === 'flow' ? 'Flow' : 'Automation') }).slice(0, 200),
+        body: t('blankMessageBody', { step }),
+        link: kind === 'flow' ? `/flows/${sourceId}/runs` : `/automations/${sourceId}/logs`,
+        dedupeKey: `blank-message:${kind}:${sourceId}:${new Date().toISOString().slice(0, 10)}`,
+      });
+    }, getWorkerPrisma());
+  } catch {
+    console.error('[notifications] blank message alert failed', { kind, sourceId });
+  }
+}
+
 /** A flow run failed. Never throws. */
 export async function notifyFlowFailed(input: { accountId: string; flowId: string; reason: string; handedOff: boolean }): Promise<void> {
   const { accountId, flowId } = input;
+  // Told already, with the step (notifyBlankMessage).
+  if (input.reason === 'blank_message') return;
   try {
     if (!UUID.test(accountId) || !UUID.test(flowId)) return;
     const code = safeReasonCode(input.reason);

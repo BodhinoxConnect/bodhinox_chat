@@ -52,7 +52,7 @@ import { delimitUntrusted } from '@/lib/ai/safety/untrusted';
 import { logAiEvent } from '@/lib/ai/log';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { queueAutoHide } from './comment-auto-hide';
-import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
+import { instagramCommentAutoHideEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
 import { isOwnComment, ownCommentsKnown } from './own-comment';
@@ -386,7 +386,9 @@ async function draftComments(accountId: string, settings: SettingsRow, now: Date
   }
 }
 
-interface ApprovedRow { id: string; comment_event_id: string; comment_id: string; reply_text: string }
+interface ApprovedRow { id: string; comment_event_id: string; comment_id: string; reply_text: string; waited: boolean; too_old: boolean }
+/** On an approved reply that waited for its place among the account's comment replies (backlog 262): it takes no second one. */
+const WAITING_TURN = 'waiting_turn';
 
 /** An in-flight send younger than this belongs to another job of the same workspace (the sweep and an approval can overlap). */
 const IN_FLIGHT_MS = 5 * 60_000;
@@ -399,22 +401,39 @@ async function sendInFlight(accountId: string, commentId: string): Promise<boole
 
 /** Posts approved replies, one public reply per comment (the shared outbound intent). */
 async function postApproved(accountId: string, summary: AiCommentRunSummary): Promise<void> {
-  const rows = await worker(accountId, (tx) => tx.$queryRaw<ApprovedRow[]>`SELECT id::text AS id, comment_event_id::text AS comment_event_id, comment_id, reply_text
-    FROM instagram_ai_comment_queue WHERE account_id=${accountId}::uuid AND status='approved' ORDER BY updated_at, id LIMIT ${POSTS_PER_RUN}`);
+  // Backlog 262: an account Instagram limits is left out, so its replies never hold up another account's.
+  const limited = instagramLimitProtectionEnabled();
+  const rows = await worker(accountId, (tx) => tx.$queryRaw<ApprovedRow[]>`SELECT q.id::text AS id, q.comment_event_id::text AS comment_event_id, q.comment_id, q.reply_text,
+      COALESCE(q.error_code=${WAITING_TURN}, false) AS waited,
+      ${limited}::boolean AND q.created_at < now() - make_interval(hours => ${DRAFT_MAX_AGE_HOURS + 24}) AS too_old
+    FROM instagram_ai_comment_queue q WHERE q.account_id=${accountId}::uuid AND q.status='approved'
+      AND NOT (${limited}::boolean AND EXISTS (SELECT 1 FROM instagram_accounts a WHERE a.account_id=q.account_id AND a.id=q.instagram_account_id AND a.sends_paused_until > now()))
+    ORDER BY q.updated_at, q.id LIMIT ${POSTS_PER_RUN}`);
   for (const row of rows) {
+    if (row.too_old) {
+      await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_ai_comment_queue SET status='failed', error_code='waited_too_long'
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='approved'`);
+      summary.failed++;
+      continue;
+    }
     let outcome: Awaited<ReturnType<typeof postCommentPublicReply>>;
     try {
       outcome = await postCommentPublicReply(accountId, row.comment_event_id, row.reply_text,
         // Someone (or the auto-approve rule) chose this reply, so "1 in N comments" and the catch-up gate do not apply to it.
         // It stays approved while it waits for its turn (backlog 262), so it is not queued as well.
-        { sample: false, approved: true, onWait: () => {} });
+        { sample: false, approved: true, reserved: row.waited, onWait: () => {} });
     } catch (error) {
       // The next run asks again: the outbound intent decides whether Meta may be called.
       console.error('[instagram] ai comment post failed', error instanceof Error ? error.name : 'unknown');
       continue;
     }
-    // Not its turn (backlog 262): this and the rest stay approved for the next run.
-    if (outcome === 'disabled' || outcome === 'capped_wait') return;
+    if (outcome === 'disabled') return;
+    // Not its turn (backlog 262): it stays approved for the next run, with its place.
+    if (outcome === 'capped_wait') {
+      await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_ai_comment_queue SET error_code=${WAITING_TURN}
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='approved'`);
+      continue;
+    }
     const settle = async (status: 'sent' | 'unknown' | 'failed', errorCode: string | null, replyId: string | null = null) => {
       await worker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_ai_comment_queue SET status=${status}, error_code=${errorCode}, public_reply_id=${replyId}
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('approved','unknown')`);

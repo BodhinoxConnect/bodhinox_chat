@@ -10,12 +10,14 @@ import { deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { loadInstagramTarget, sendInstagramText } from '@/lib/channels/sender';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { handleFlowTimer, startFlowById } from '@/lib/flows/engine';
+import { dispatchInboundToFlows, handleFlowTimer, startFlowById } from '@/lib/flows/engine';
+import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { JobHeldError } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { runAiCommentJob } from './ai-comments';
 import { listInstagramAccounts } from './connection';
 import { handlePrivateReplyJob, postCommentPublicReply, runPrivateReply } from './private-reply';
 import { BLOCKED_PAUSE_MS, noteAccountLimit, RATE_PAUSE_MS, REPEATED_RATE_PAUSE_MS, SEND_BURST, SEND_GAP_MS, SendsPausedError, takeSendTurn } from './send-limits';
@@ -231,6 +233,114 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
     expect(posts).toHaveLength(2);
     expect(await fire(parked)).toBe('stale');
     expect(posts).toHaveLength(2);
+  });
+
+  const say = async (who: { conversation: string }, text: string) => {
+    const mid = `in.${randomUUID()}`;
+    const messageId = await id("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'customer','text',$3,$4)", [a, who.conversation, text, mid]);
+    return { mid, messageId };
+  };
+  const paused = (ms: number) => owner.query('UPDATE instagram_accounts SET sends_paused_until=$2 WHERE id=$1', [igA, new Date(Date.now() + ms)]);
+
+  it('a burst of comments never holds up a chat', async () => {
+    const posts = meta();
+    const now = new Date();
+    for (let i = 0; i < SEND_BURST + 20; i++) await turn(igA, now);
+    expect(await start(await chat())).toMatchObject({ status: 'completed' });
+    expect(posts).toHaveLength(1);
+  });
+
+  it('a flow that waits for the pause keeps the chat: the next message is its own, and nothing else answers or routes it', async () => {
+    meta();
+    await paused(HOUR);
+    const who = await chat(), parked = await start(who);
+    expect(parked).toMatchObject({ status: 'active', delay_until: expect.any(Date) });
+    const { mid, messageId } = await say(who, 'price?');
+    expect(await scoped(() => dispatchInboundToFlows({ accountId: a, userId: userA, contactId: who.contact, conversationId: who.conversation,
+      message: { kind: 'text', text: 'price?', meta_message_id: mid }, isFirstInboundMessage: false }))).toMatchObject({ consumed: true, outcome: 'waiting' });
+    expect(await scoped(() => applyInboundLifecycle({ accountId: a, conversationId: who.conversation, contactId: who.contact, messageId, text: 'price?' })))
+      .toMatchObject({ botOwned: true });
+    await paused(-1000);
+    await fire(await run(who.conversation));
+    expect(await run(who.conversation)).toMatchObject({ status: 'completed' });
+  });
+
+  it('a worker that stops between the refusal and the wait parks the step again, and it is sent once', async () => {
+    const posts = meta((call) => (call === 1 ? refusal(4) : undefined));
+    const who = await chat(), parked = await start(who);
+    await owner.query('UPDATE flow_runs SET delay_until=NULL, transition_seq=0 WHERE id=$1', [parked.id]);
+    await fire({ id: parked.id, transition_seq: -1 });
+    expect(await run(who.conversation)).toMatchObject({ status: 'active', delay_until: expect.any(Date), transition_seq: 1 });
+    expect(posts).toHaveLength(1);
+    await owner.query('UPDATE flow_runs SET delay_until=NULL, transition_seq=0 WHERE id=$1', [parked.id]);
+    await paused(-1000);
+    await fire({ id: parked.id, transition_seq: -1 });
+    expect(await run(who.conversation)).toMatchObject({ status: 'completed' });
+    expect(posts).toHaveLength(2);
+  });
+
+  it.each([[408, 0], [400, 1], [400, 2]])('an unclear refusal (HTTP %i, code %i) of a public reply is never sent again', async (status, code) => {
+    const posts = meta(() => json(status, { error: { message: 'x', code } }));
+    const eventId = await comment();
+    await postCommentPublicReply(a, eventId, 'Thanks');
+    await postCommentPublicReply(a, eventId, 'Thanks');
+    expect(posts).toHaveLength(1);
+  });
+
+  it('switched off while a refused public reply waits: it still goes out, once; not when a team member replied meanwhile', async () => {
+    const posts = meta((call) => (call === 1 ? refusal(4) : undefined));
+    const eventId = await comment(), answered = await comment();
+    expect(await postCommentPublicReply(a, eventId, 'Thanks')).toBe('capped_wait');
+    await paused(-1000);
+    expect(await postCommentPublicReply(a, answered, 'Thanks')).toBe('capped_wait');
+    vi.stubEnv(SWITCH, '');
+    await owner.query(`INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,status,reply_text,requested_by)
+      SELECT account_id,instagram_account_id,media_id,comment_id,'reply','done','Hi',$2 FROM instagram_comment_events WHERE id=$1`, [answered, userA]);
+    for (const e of [eventId, answered]) await handlePrivateReplyJob(a, (await jobs(e))[0].payload);
+    expect(posts).toHaveLength(2);
+    expect((await event(eventId)).reply).toBeTruthy();
+    expect((await event(answered)).reply).toBeNull();
+  });
+
+  it('AI comment replies: a limited account waits, the other one is posted, one that waited for days ends with a reason', async () => {
+    const posts = meta();
+    await paused(HOUR);
+    const add = async (ig: string, days = 0) => {
+      const eventId = await comment({ ig });
+      return id(`INSERT INTO instagram_ai_comment_queue(account_id,instagram_account_id,comment_event_id,comment_id,sentiment,intent,reply_text,created_at)
+        SELECT account_id,instagram_account_id,id,comment_id,'positive','praise','Thanks',$2 FROM instagram_comment_events WHERE id=$1`, [eventId, new Date(Date.now() - days * 24 * HOUR)]);
+    };
+    const held = await add(igA), free = await add(igA2), old = await add(igA2, 5);
+    await owner.query("UPDATE instagram_ai_comment_queue SET status='approved', decided_at=now() WHERE id=ANY($1::uuid[])", [[held, free, old]]);
+    await runAiCommentJob(a);
+    const state = async (row: string) => (await rows<{ s: string }>("SELECT status || ':' || COALESCE(error_code,'') AS s FROM instagram_ai_comment_queue WHERE id=$1", [row]))[0].s;
+    expect([await state(held), await state(free), await state(old)]).toEqual(['approved:', 'sent:', 'failed:waited_too_long']);
+    expect(posts).toHaveLength(1);
+  });
+
+  it('an empty message is not sent: the flow and the rule say so in their history, and the admins are told once a day', async () => {
+    const posts = meta();
+    const nodes = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'm' } }, { node_key: 'm', node_type: 'send_message', config: { text: '{{vars.nothing}}', next_node_key: 'end' } }, { node_key: 'end', node_type: 'end', config: {} }];
+    const blank = await id(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Blank','draft','manual','{}','start','instagram')`, [a, userA]);
+    await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+      SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
+      UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [blank, JSON.stringify(nodes)]);
+    for (let i = 0; i < 2; i++) {
+      const who = await chat();
+      await scoped(() => startFlowById({ accountId: a, flowId: blank, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` }, entryLimit: false }));
+      expect(await run(who.conversation)).toMatchObject({ status: 'failed', end_reason: 'blank_message' });
+    }
+    const automation = await id(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel)
+      VALUES($1,$2,'Blank rule','keyword_match','{"keywords":["empty"],"match_type":"contains"}',true,'instagram')`, [a, userA]);
+    await owner.query("INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'send_message','{\"text\":\"{{vars.nothing}}\"}',0)", [a, automation]);
+    const who = await chat();
+    await scoped(() => runAutomationsForTrigger({ accountId: a, triggerType: 'keyword_match', contactId: who.contact, channel: 'instagram', context: { message_text: 'empty', conversation_id: who.conversation } }));
+    const alerts = await rows<{ title: string; body: string }>("SELECT title, body FROM notifications WHERE account_id=$1 AND type='flow_failed' ORDER BY created_at", [a]);
+    expect(alerts.map((x) => x.title)).toEqual(['Blank: an empty message was not sent', 'Blank rule: an empty message was not sent']);
+    expect(alerts[0].body).toContain('“Send message”');
+    // Only the holding message of the failed runs, never an empty one.
+    expect(await rows("SELECT 1 FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [who.conversation])).toEqual([]);
+    expect(posts.length).toBeLessThanOrEqual(2);
   });
 
   it('a campaign stops for the pause, keeps the people left and sends each of them once', async () => {

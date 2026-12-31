@@ -4455,7 +4455,9 @@
         "backup": "WhatsApp refused this message. The backup was started instead.",
         "followRemembered": "Seen following in the last 30 days, not asked again",
         "followSentAnyway": "The tries were used up, went on without a follow",
-        "followTryNotCounted": "The try could not be counted, so the person is asked again"
+        "followTryNotCounted": "The try could not be counted, so the person is asked again",
+        "blankMessage": "Nothing was sent: the message was empty after its variables were filled in",
+        "limitWait": "Waiting: Instagram has limited messages from this account"
       },
       "emptyHint": "A run appears here each time someone starts this flow."
     },
@@ -9074,7 +9076,7 @@
         "sendsLimitedTitle": "{name}: Instagram has limited messages",
         "sendsLimitedBody": "Automated messages wait and go on by themselves in about {minutes} minutes. You can still reply by hand.",
         "sendsBlockedTitle": "{name}: Instagram has temporarily blocked messages",
-        "sendsBlockedBody": "Automated messages wait, and we try again in about {hours} hours. Open Account status in the Instagram app to see why.",
+        "sendsBlockedBody": "Automated messages wait, and we try again in about {hours, plural, one {# hour} other {# hours}}. Open Account status in the Instagram app to see why.",
         "publicReplyRefusedTitle": "{name}: a public comment reply was refused",
         "publicReplyRefusedBody": "Check in the Instagram app that the post allows comments and that the account is not restricted.",
         "postFailedTitle": "{name}: a post was not published",
@@ -9082,7 +9084,9 @@
         "postNotPublishedTitle": "{name}: a post needs a look",
         "postNotPublishedBody": "It was not published at its time. Open the post to see why and try again.",
         "postUnclearTitle": "{name}: check a post on Instagram",
-        "postUnclearBody": "Instagram did not confirm it. Look on Instagram first, then open the post and tell us what you see."
+        "postUnclearBody": "Instagram did not confirm it. Look on Instagram first, then open the post and tell us what you see.",
+        "blankMessageTitle": "{name}: an empty message was not sent",
+        "blankMessageBody": "The step “{step}” had no text left after its variables were filled in. Open the history and check the variables in this step."
       },
       "chooser": {
         "title": "Connect Instagram",
@@ -11107,7 +11111,8 @@
       "webhookInvalidHeader": "send_webhook: a header is not allowed or has a line break",
       "webhookUncertain": "send_webhook: no reply from the destination, so it may or may not have the request; it will not be sent again",
       "webhookRefused": "send_webhook: the request could not be sent to this destination",
-      "notifyInvalid": "notify_team needs an audience and text"
+      "notifyInvalid": "notify_team needs an audience and text",
+      "blankMessage": "Nothing was sent: the message was empty after its variables were filled in"
     }
   },
   "ErrorPages": {
@@ -29024,7 +29029,8 @@
         "unknown": "Not confirmed",
         "failed": "Failed",
         "expired": "Expired"
-      }
+      },
+      "waitedTooLong": "Not posted: it waited too long because of Instagram’s limits."
     },
     "insights": {
       "title": "Insights",

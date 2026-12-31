@@ -22,6 +22,7 @@ import { type PaymentLinkNodeConfig, type DispatchInboundResult, type FlowNodeRo
 import { closureForActiveRun } from "./helpers";
 import { type AdminClient, loadRunGraph, logEvent, runFallbackPolicy, storedInstagramUsername } from "./run";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleReplyTimeout, stoppedOnInstagram, textValues } from "./control";
+import { parkAfterLimit } from "./limit-hold";
 import { advanceFromNodeKey, claimReplyTransition, closeActiveRun, lostReplyRace } from "../engine";
 
 export type PaymentOutcome = "paid" | "expired" | "failed";
@@ -534,6 +535,8 @@ export async function startAppointmentStep(
     await setRunVars(db, run, { [APPOINTMENT_STATE_VAR]: prompt.state, ...linkVars });
     await sendAppointmentPrompt(db, run, node, prompt, run.reprompt_count);
   } catch (err) {
+    // Nothing is booked yet: the step may ask again after a limit of Instagram (backlog 262).
+    await parkAfterLimit(db, run, node, err);
     await logEvent(db, run.id, "error", node.node_key, { reason: "book_appointment_failed", detail: errorDetail(err) });
     await endRun(db, run.id, "failed", "book_appointment_failed");
     return { kind: "failed" };
