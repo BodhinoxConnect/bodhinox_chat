@@ -9,6 +9,8 @@
  * history and audit name them):
  * - the contact must be in this workspace; the order is tied to the
  *   contact's latest conversation (for the payment link and updates);
+ * - "Deliver to" (A07, 175): the browser names one of the contact's saved addresses and the order keeps a copy of it,
+ *   for the parcel and the tax papers; the price stays the same and no delivery charge is added;
  * - the cart is priced with priceCart (no shipping, no coupon, online
  *   payment), with the customer's wholesale price list, the discount rules
  *   that reach them and the gift rules (Phase 8), exactly as their own
@@ -39,7 +41,9 @@ import { ORDER_LIMITS } from './order-format';
 import { CART_LIMITS, normaliseCart, priceCart, type CartLine, type PricingRefusal, type Quote } from './pricing';
 import { loadBuyerPricingTx } from './price-rules-store';
 import { reserveTx, StockError } from './stock';
-import { assertStoreOpenTx, loadVariants, seededUuid } from './storefront';
+import { assertStoreOpenTx, loadVariants, seededUuid, type StorefrontAddress } from './storefront';
+import { contactAddressTx } from './contact-addresses';
+import { contactAddressesEnabled } from '@/lib/contacts/tools-flag';
 import { loadBuyerSettingsTx } from './buyer-settings';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
@@ -49,7 +53,7 @@ import { loadPricingSettings, StoreError } from './store-settings';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type ManualOrderErrorCode = 'invalid' | 'contact_not_found' | 'store_not_configured' | PricingRefusal;
+export type ManualOrderErrorCode = 'invalid' | 'contact_not_found' | 'address_not_found' | 'store_not_configured' | PricingRefusal;
 export class ManualOrderError extends Error {
   constructor(readonly code: ManualOrderErrorCode, readonly status: number, readonly variantId?: string) {
     super(code);
@@ -64,16 +68,19 @@ export interface ManualOrderInput {
   clientRequestId: string;
   /** The inbox chat the order was made in; absent when it was made elsewhere. */
   conversationId?: string;
+  /** "Deliver to" (A07, 175): one of this contact's saved addresses; the order keeps a copy. */
+  addressId?: string;
 }
 
-/** Validate the POST body: { contact_id, conversation_id?, lines: [{ variant_id, qty }], note?, client_request_id }. Prices are never accepted. */
+/** Validate the POST body: { contact_id, conversation_id?, address_id? (while CONTACT_ADDRESSES_ENABLED is on), lines: [{ variant_id, qty }], note?, client_request_id }. Prices are never accepted. */
 export function parseManualOrder(body: unknown): ManualOrderInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ManualOrderError('invalid', 400);
   const b = body as Record<string, unknown>;
-  const allowed = new Set(['contact_id', 'conversation_id', 'lines', 'note', 'client_request_id']);
+  const allowed = new Set(['contact_id', 'conversation_id', 'lines', 'note', 'client_request_id', ...(contactAddressesEnabled() ? ['address_id'] : [])]);
   if (Object.keys(b).some((k) => !allowed.has(k))) throw new ManualOrderError('invalid', 400);
   if (typeof b.contact_id !== 'string' || !UUID.test(b.contact_id)) throw new ManualOrderError('invalid', 400);
   if (b.conversation_id !== undefined && (typeof b.conversation_id !== 'string' || !UUID.test(b.conversation_id))) throw new ManualOrderError('invalid', 400);
+  if (b.address_id !== undefined && (typeof b.address_id !== 'string' || !UUID.test(b.address_id))) throw new ManualOrderError('invalid', 400);
   if (typeof b.client_request_id !== 'string' || !UUID.test(b.client_request_id)) throw new ManualOrderError('invalid', 400);
   if (!Array.isArray(b.lines) || b.lines.length === 0 || b.lines.length > CART_LIMITS.maxLines) throw new ManualOrderError('invalid', 400);
   const lines: CartLine[] = [];
@@ -94,7 +101,8 @@ export function parseManualOrder(body: unknown): ManualOrderInput {
     note = b.note.trim() || null;
   }
   return { contactId: b.contact_id.toLowerCase(), lines: merged, note, clientRequestId: b.client_request_id.toLowerCase(),
-    ...(typeof b.conversation_id === 'string' ? { conversationId: b.conversation_id.toLowerCase() } : {}) };
+    ...(typeof b.conversation_id === 'string' ? { conversationId: b.conversation_id.toLowerCase() } : {}),
+    ...(typeof b.address_id === 'string' ? { addressId: b.address_id.toLowerCase() } : {}) };
 }
 
 /** The order id for a member's click: the same request id always maps to the same order. */
@@ -128,6 +136,10 @@ export async function createManualOrder(ctx: StaffContext, input: ManualOrderInp
       ORDER BY (channel='messenger'),last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
     if (madeIn && !conversation) throw new ManualOrderError('contact_not_found', 404);
 
+    // Read here, never taken from the browser, and only this customer's. It changes no price: nothing is charged for delivery.
+    const deliverTo = input.addressId ? await contactAddressTx(tx, ctx.accountId, input.contactId, input.addressId) : null;
+    if (input.addressId && !deliverTo) throw new ManualOrderError('address_not_found', 404);
+
     const priced = await priceOrderTx(tx, ctx.accountId, input.contactId, input.lines, now);
     if (!priced.ok) throw new ManualOrderError(priced.code, 409, priced.variantId);
     const { quote } = priced;
@@ -136,10 +148,12 @@ export async function createManualOrder(ctx: StaffContext, input: ManualOrderInp
       accountId: ctx.accountId, orderId, source: 'manual', status: 'confirmed', contactId: input.contactId,
       conversation: conversation ?? null, quote, note: input.note, now, reserveUntil: null, checkoutAttempt: null,
       eventKind: 'manual_created', actorUserId: ctx.userId, eventDetail: madeIn ? MADE_IN_CHAT : null,
+      shippingAddress: deliverTo,
     });
     if (!created) return { orderId, created: false };
     await auditOrder(tx, ctx, 'order.manual_created', orderId, {
       lines: quote.lines.length, units: quote.lines.reduce((n, l) => n + l.qty, 0), total_minor: quote.totalMinor, currency: quote.currency,
+      ...(deliverTo ? { address_id: input.addressId } : {}),
     });
     return { orderId, created: true };
   });
@@ -170,6 +184,7 @@ export async function insertPricedOrderTx(tx: TenantTransaction, o: {
   accountId: string; orderId: string; source: 'manual' | 'ai'; status: 'confirmed' | 'awaiting_payment'; contactId: string;
   conversation: { id: string; whatsapp_config_id: string | null } | null; quote: Quote; note: string | null; now: Date;
   reserveUntil: Date | null; checkoutAttempt: number | null; eventKind: string; actorUserId: string | null; eventDetail?: string | null;
+  shippingAddress?: StorefrontAddress | null;
 }): Promise<boolean> {
   const { accountId, orderId, quote } = o;
   // What was applied: names and savings only, as checkout stores them.
@@ -178,11 +193,12 @@ export async function insertPricedOrderTx(tx: TenantTransaction, o: {
   // ON CONFLICT: a double click racing this one waits for it, then finds the order already made.
   const inserted = await tx.$executeRaw`INSERT INTO orders(id,account_id,source,contact_id,conversation_id,whatsapp_config_id,currency,subtotal_minor,
       discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,status,priced_at,payment_method,cod_fee_minor,note,preorder_ship_date,
-      auto_discount_minor,discount_details,reservation_expires_at,checkout_attempt)
+      auto_discount_minor,discount_details,reservation_expires_at,checkout_attempt,shipping_address)
     VALUES(${orderId}::uuid,${accountId}::uuid,${o.source},${o.contactId}::uuid,${o.conversation?.id ?? null}::uuid,
       ${o.conversation?.whatsapp_config_id ?? null}::uuid,${quote.currency},${quote.subtotalMinor},${quote.discountMinor},
       ${quote.shippingMinor},${quote.taxMinor},${quote.taxInclusive},${quote.totalMinor},${o.status},${o.now},'online',0,${o.note},
-      ${quote.preorderShipDate}::date,${quote.autoDiscountMinor},${discountDetails}::jsonb,${o.reserveUntil}::timestamptz,COALESCE(${o.checkoutAttempt}::int, 0))
+      ${quote.preorderShipDate}::date,${quote.autoDiscountMinor},${discountDetails}::jsonb,${o.reserveUntil}::timestamptz,COALESCE(${o.checkoutAttempt}::int, 0),
+      ${o.shippingAddress ? JSON.stringify(o.shippingAddress) : null}::jsonb)
     ON CONFLICT (id) DO NOTHING`;
   if (inserted === 0) return false;
   for (const line of quote.lines) {
