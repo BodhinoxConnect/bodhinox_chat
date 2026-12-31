@@ -56,6 +56,21 @@ export function splitRefData(value: unknown): { key: string; data: string | null
 }
 
 /**
+ * The id of one tap on a link by somebody who already has a chat (A06, flows/ref-start.ts): the job's key and the message id of
+ * the run it starts, `flow-ref:<instagram account>:<identity>:<Meta's time in ms>`.
+ */
+export const refTapId = (instagramAccountId: string, identityId: string, at: number): string => `flow-ref:${instagramAccountId}:${identityId}:${at}`;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const REF_TAP = new RegExp(`^flow-ref:${UUID}:${UUID}:(\\d{13})$`);
+
+/** When the tap was, or null when this is not the id of one. */
+export function refTapTime(id: unknown): Date | null {
+  const match = typeof id === 'string' ? REF_TAP.exec(id) : null;
+  return match ? new Date(Number(match[1])) : null;
+}
+
+/**
  * The link that opens a chat with `username` carrying `ref` and, when given, `data`; null when any of them is not valid.
  * The "=" before the data is written as it is: Meta names it as allowed, and nobody promises that "%3D" arrives as "=".
  */

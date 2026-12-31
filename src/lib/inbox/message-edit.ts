@@ -282,7 +282,7 @@ async function stopMissing(tx: TenantTransaction, { accountId, channel, at, cont
 export async function recordWaitingStops(accountId: string, which: Prisma.Sql): Promise<string[]> {
   const jobs = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; channel: string; contact_id: string; message_id: string; type: string;
     text: string | null; reply_id: string | null; quick_reply: boolean; at: Date }[]>`
-    SELECT j.id::text AS id, COALESCE(c.channel, j.payload->>'channel', CASE WHEN j.payload->>'whatsappConfigId' IS NOT NULL THEN 'whatsapp' ELSE 'instagram' END) AS channel,
+    SELECT j.id::text AS id, COALESCE(c.channel, j.payload->>'channel', CASE WHEN j.payload->>'whatsappConfigId' IS NOT NULL THEN 'whatsapp' WHEN j.payload->>'metaMessageId' LIKE 'wc\\_%' THEN 'webchat' ELSE 'instagram' END) AS channel,
       CASE WHEN c.channel IN ('instagram','messenger') THEN c.contact_id::text ELSE j.payload->>'contactId' END AS contact_id, j.payload->>'messageId' AS message_id,
       j.payload->>'contentType' AS type, CASE WHEN length(j.payload->>'contentText')<=${MAX_CONSENT_WORD} THEN j.payload->>'contentText' END AS text,
       j.payload->>'interactiveReplyId' AS reply_id, j.payload->>'templateQuickReply'='true' AS quick_reply, CASE WHEN m.id IS NULL THEN j.created_at ELSE ${stopSentAt} END AS at

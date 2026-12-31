@@ -19365,6 +19365,25 @@
           "row": "{ratio}, {spend} gasto",
           "unnamed": "Campanha sem nome"
         }
+      },
+      "checkoutLinks": {
+        "title": "Links de checkout",
+        "description": "Links para o checkout da sua loja criados neste período, por origem, e o que aconteceu com eles.",
+        "source": "Origem",
+        "made": "Criados",
+        "opened": "Abertos",
+        "ordered": "Com pedido",
+        "paid": "Pagos",
+        "notMeasured": "Não medido",
+        "sources": {
+          "flow": "Fluxo",
+          "ai": "IA",
+          "team": "Equipe",
+          "order": "Pedido",
+          "quote": "Orçamento",
+          "shop": "Loja"
+        },
+        "note": "Aberto significa que a página foi carregada na sua loja pelo menos uma vez. Um pedido feito pela IA no chat pode existir sem que a página seja aberta. “Pedido” é o link de pagamento de um pedido feito no chat. Links criados antes de isto ser ativado não têm origem conhecida. Links de status do pedido não são contados. Um link some quando os dados do cliente são apagados. Um link que a IA prepara para o resumo de um pedido conta como criado mesmo que o cliente nunca confirme."
       }
     },
     "counter": {
@@ -29870,6 +29889,15 @@
           "failed": "Não foi possível enviar esta versão. Tente de novo."
         }
       }
+    },
+    "buttonClicks": {
+      "title": "Cliques por botão",
+      "linkButton": "Botão de link",
+      "opened": "{people, plural, one {# pessoa abriu} other {# pessoas abriram}}",
+      "opens": "{count, plural, one {# abertura} other {# aberturas}}",
+      "tapped": "{people, plural, one {# pessoa tocou} other {# pessoas tocaram}}",
+      "note": "Uma pessoa pode tocar em vários botões, por isso as linhas não se somam.",
+      "placesNote": "Contado no primeiro clique de cada pessoa. Grupos com menos de 5 pessoas vão para Outros. O país é o da conexão, não o de residência."
     },
     "costCap": {
       "spentSoFar": "Gasto estimado até agora",
