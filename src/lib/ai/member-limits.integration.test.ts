@@ -9,7 +9,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import en from '../../../messages/en.json';
-import hi from '../../../messages/hi.json';
+import es from '../../../messages/es.json';
 import { AiWorkspaceCapError, failAi, requireAiBudget, reserveAi, settleAi } from './budget';
 import { AiMemberLimitError, readMemberLimits, recordAiMember, writeMemberLimit } from './member-limits';
 import { AiError } from './types';
@@ -88,8 +88,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI limits per team member o
     // The pre-check before knowledge search says the same.
     await expect(requireAiBudget(A, 'suggest', 101, undefined, agentA)).rejects.toBeInstanceOf(AiMemberLimitError);
     await expect(requireAiBudget(A, 'suggest', 100, undefined, agentA)).resolves.toBeUndefined();
-    await owner.query("INSERT INTO member_preferences(account_id,user_id,language) VALUES($1,$2,'hi')", [A, agentA]);
-    await expect(reserve(agentA, 101)).rejects.toMatchObject({ status: 402, message: hi.AiFallback.member_limit });
+    await owner.query("INSERT INTO member_preferences(account_id,user_id,language) VALUES($1,$2,'es')", [A, agentA]);
+    await expect(reserve(agentA, 101)).rejects.toMatchObject({ status: 402, message: es.AiFallback.member_limit });
     // Exactly up to the limit is fine, and other members and automatic work go on.
     await expect(reserve(agentA, 100)).resolves.toBeTruthy();
     await expect(reserve(ownerA, 5000)).resolves.toBeTruthy();
