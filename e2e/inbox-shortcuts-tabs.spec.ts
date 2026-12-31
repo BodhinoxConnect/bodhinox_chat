@@ -367,8 +367,11 @@ test.describe('shortcuts, chat tabs and preview', () => {
     const told: string[] = [];
     page.on('request', (request) => {
       const body = request.postData() ?? '';
-      // The inbox's own beat (every 8 seconds) names the open chat, and none is open.
-      if (request.url().endsWith('/api/presence/conversation') && JSON.parse(body).conversation_id === null) return;
+      // The member's own "online" beat says nothing about a chat.
+      if (request.url().endsWith('/presence-heartbeat')) return;
+      // The inbox's own beat (every 8 seconds) names the open chat, and none is open. Chromium now and then leaves the body out:
+      // the table is asked below.
+      if (request.url().endsWith('/api/presence/conversation') && (!body || JSON.parse(body).conversation_id === null)) return;
       if (request.method() !== 'GET' && /mark_conversation_read|unread|typing|presence/.test(request.url() + body)) told.push(request.url());
     });
     await menuItem(page, chat, t.preview.action);
@@ -426,6 +429,7 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await page.keyboard.press('Escape');
     await expect(preview(page)).toHaveCount(0);
     expect(told).toEqual([]);
+    expect(await withDb(async (db) => (await db.query('SELECT 1 FROM conversation_presence WHERE conversation_id=$1', [chat])).rowCount)).toBe(0);
     expect((await chatRow(chat)).unread_count).toBe(3);
     await expect(row(page, chat)).toHaveAttribute('data-unread', 'true');
 
