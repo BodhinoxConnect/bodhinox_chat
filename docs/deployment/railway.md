@@ -3301,7 +3301,7 @@ Template report in detail (backlog 327, `b/feat/b07-template-report`): one new w
 Stage, export and deals on ad leads (backlog 57, `b/feat/b10-ad-lead-stages`): one new web variable; no migration, job, build variable, dependency or outbound call.
 - **Turning it on:** `AD_LEAD_DEALS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
 - **Check:** in an internal workspace open **Ads > Leads**, add a test lead to a pipeline and open it from its menu; filter by that stage on both lists; download both CSV files.
-- **Watch:** slow `GET /api/meta-ads/leads?stage=` answers in workspaces with very many deals: `deals` has no index by contact, so each page reads all deals of the workspace.
+- **Watch:** slow `GET /api/meta-ads/leads` and `/referrals/people` answers in workspaces with very many deals. `deals` has no index by contact, so every page of both lists reads the workspace's deals once: measured with 100,000 leads and 100,000 deals on a local database, about 0.05 seconds more per page, and 0.2 to 0.8 seconds for a page filtered by stage. The CSV of 50,000 people from chats took about 8 seconds.
 - **Turning it off / rollback:** unset it. Deals made from leads stay ordinary deals.
 
 Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.
