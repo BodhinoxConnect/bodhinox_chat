@@ -6,7 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { parseRange } from '@/lib/analytics/range';
 import { assertFilterReferences, compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
 import { contactInSegment } from '@/lib/audience/membership';
-import { createSegment } from '@/lib/audience/segments';
+import { createSegment, previewAudience, segmentCards, segmentContacts, updateSegment } from '@/lib/audience/segments';
+import { createCampaign } from '@/lib/broadcasts/create-campaign';
+import { exportContactsCsv } from '@/lib/audience/export';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, type TenantFixture } from '@/test/tenancy/fixtures';
@@ -190,6 +192,60 @@ describe.skipIf(!fixtureDatabaseUrls())('form reports on PostgreSQL (backlog 180
     const session = await withTenant(a.context, (tx) => createFormSession(tx, { accountId: a.accountId, formId: id, contactId: waiting.contact, ttlHours: 72 }));
     await withTenant(a.context, (tx) => completeFormSession(tx, a.accountId, session.sessionId));
     expect(await inSegment()).toBe(false);
+  });
+
+  it('tells a member who may see only some chats nothing by the condition: no count, segment, people, export or campaign', async () => {
+    const id = await form(a), agent = a.users.agent;
+    const waiting = await send(a, id);
+    const filter = { conditions: [{ field: 'form_status', formId: id, op: 'not_completed', waitHours: 24 }] };
+    const plain = { conditions: [{ field: 'whatsapp', op: 'has_number' }] };
+    const segment = await createSegment(agent.context, { name: `Limited ${id}`, filter }), other = await createSegment(agent.context, { name: `Plain ${id}`, filter: plain });
+    const card = async (ctx: TenantContext) => (await segmentCards(ctx)).find((c) => c.id === segment.id);
+    const open = async (ctx: TenantContext) => {
+      expect(await previewAudience(ctx, { filter })).toEqual({ total: 1, sendable: 1 });
+      expect(await previewAudience(ctx, { segmentId: segment.id })).toEqual({ total: 1, sendable: 1 });
+      expect((await segmentContacts(ctx, segment.id, { offset: 0, limit: 10 })).contacts.map((c) => c.id)).toEqual([waiting.contact]);
+      expect(await card(ctx)).toMatchObject({ total: 1, sample: [{ id: waiting.contact }] });
+    };
+    const closed = async (ctx: TenantContext) => {
+      for (const attempt of [() => previewAudience(ctx, { filter }), () => previewAudience(ctx, { segmentId: segment.id }), () => previewAudience(ctx, { filter: { match: 'any', conditions: [...plain.conditions, ...filter.conditions] } }),
+        () => segmentContacts(ctx, segment.id, { offset: 0, limit: 10 }), () => exportContactsCsv(ctx, { segmentId: segment.id }),
+        () => createSegment(ctx, { name: `New ${id}`, filter }), () => updateSegment(ctx, other.id, { filter })])
+        await expect(attempt()).rejects.toThrow('every chat');
+      expect(await card(ctx)).toMatchObject({ total: null, sendable: null, sample: [], unavailable: true, all_chats_only: true });
+      expect((await previewAudience(ctx, { filter: plain })).total).toBeGreaterThan(0);
+    };
+    const [{ id: templateId }] = await q<{ id: string }>("INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text) VALUES($1,$2,'limited_form','en','Marketing','APPROVED','Hi') RETURNING id", [a.accountId, a.context.userId]);
+    await open(agent.context);
+    try {
+      await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [a.accountId, agent.userId]);
+      await closed(agent.context);
+      await open(a.users.admin.context);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [a.accountId]);
+      await q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned'`, [a.accountId]);
+      await closed(agent.context);
+      // They may send from the number, but not to these people.
+      await expect(createCampaign(agent.context, { name: 'X', templateId, audience: { type: 'segment', segmentId: segment.id }, variables: {} })).rejects.toThrow('every chat');
+      await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [a.accountId]);
+      await setCustomRole(agent, { base: 'admin', access: { contacts: 'admin', campaigns: 'admin', chats: 'none' } });
+      await closed({ ...agent.context, role: 'admin' });
+    } finally {
+      await setCustomRole(agent, null);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [a.accountId]);
+      await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [a.accountId]);
+    }
+    await open(agent.context);
+  });
+
+  it("knows a campaign's failed form from the campaign's person when the chat message is gone", async () => {
+    const id = await form(a);
+    const lost = await send(a, id, { status: null, ownChat: false }), arrived = await send(a, id, { status: null, ownChat: false });
+    const [{ id: campaign }] = await q<{ id: string }>("INSERT INTO broadcasts(account_id,user_id,name,template_name,status) VALUES($1,$2,'C','t','sent') RETURNING id", [a.accountId, a.context.userId]);
+    for (const [who, status] of [[lost, 'failed'], [arrived, 'replied']] as const)
+      await q('INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,whatsapp_message_id) SELECT $1,$2,$3,$4,whatsapp_message_id FROM whatsapp_form_sessions WHERE contact_id=$3 AND form_id=$5',
+        [a.accountId, campaign, who.contact, status, id]);
+    expect(await report(a.context, id)).toMatchObject({ sent: 1, delivered: 1, read: 1, failed: 1, statusUnknown: 0 });
+    expect(await members(a, { formId: id, op: 'not_completed', waitHours: 24 }, [lost.contact, arrived.contact])).toEqual([arrived.contact]);
   });
 
   it('refuses a form of another workspace, a system form, a missing waiting time and the switch off', async () => {

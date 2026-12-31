@@ -18,7 +18,8 @@ const view = (over: Partial<typeof base> = {}) => renderToStaticMarkup(
 
 it('shows sent, delivered, read and completed with their share, the median and the people', () => {
   const out = view();
-  for (const part of ['Sent 8', '100%', 'Completed 2', '25%', '3m 12s', '2 of 6 completed it', 'not whether the form was opened', 'did not complete it'].slice(0, 6)) expect(out).toContain(part);
+  for (const part of ['Sent 8', '100%', 'Completed 2', '25%', '3m 12s', '2 of 6 completed it',
+    'not limited to this period', 'only if they got it after this report was turned on', 'Forms sent by sequences and automations never count', 'did not complete it']) expect(out).toContain(part);
   expect(out).toContain('but not whether the form was opened or on which screen someone stopped');
   expect(out).not.toMatch(/not delivered and|not counted|only the forms sent in chats/);
 });

@@ -41,16 +41,18 @@ interface SegmentCard extends SegmentSummary {
   unavailable?: true;
   /** With unavailable: only agents and above may see this segment's people. */
   agents_only?: true;
+  /** With unavailable: only members who see every chat may see them (backlog 180). */
+  all_chats_only?: true;
   total: number | null;
   sendable: number | null;
   sample: { id: string; name: string | null }[];
 }
 
 /** Why a segment has no number (a segmentsTab key); null when it has one. */
-export function uncountedReason(card: Pick<SegmentCard, 'total' | 'unavailable' | 'agents_only'>): 'broken' | 'agentsOnly' | 'notCounted' | null {
+export function uncountedReason(card: Pick<SegmentCard, 'total' | 'unavailable' | 'agents_only' | 'all_chats_only'>): 'broken' | 'agentsOnly' | 'allChatsOnly' | 'notCounted' | null {
   if (card.total !== null) return null;
   if (!card.unavailable) return 'broken';
-  return card.agents_only ? 'agentsOnly' : 'notCounted';
+  return card.agents_only ? 'agentsOnly' : card.all_chats_only ? 'allChatsOnly' : 'notCounted';
 }
 
 export function SegmentsTab() {

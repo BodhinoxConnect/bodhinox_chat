@@ -12,7 +12,8 @@ import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_O
 import { audienceToolsEnabled } from './tools-flag';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
-import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
+import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
@@ -154,12 +155,12 @@ function compileCondition(accountId: string, c: AudienceCondition, contactId?: s
     case 'campaign': {
       // Switched off: match nobody, so an audience never widens.
       if (isPaymentGroup(c.op)) return campaignPaymentResultsEnabled() ? inPaymentGroup(accountId, c.broadcastId, c.op) : Prisma.sql`FALSE`;
-      // Somebody skipped because they paid (backlog 347) is stored as failed, but is no failure to follow up: not in
+      // Somebody skipped because they paid (backlog 347) or completed the form (180) is stored as failed, but is no failure to follow up: not in
       // "failed", nor in "not received" (the negation, so there they count as reached).
-      const skippedPayer = c.op === 'failed' ? Prisma.sql` AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`
-        : c.op === 'not_received' ? Prisma.sql` OR (r.status='failed' AND r.error_code=${ALREADY_PAID_SKIP_CODE}::int)` : Prisma.empty;
+      const doneSince = c.op === 'failed' ? Prisma.sql` AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])`
+        : c.op === 'not_received' ? Prisma.sql` OR (r.status='failed' AND r.error_code = ANY(${[...DONE_SINCE_SKIP_CODES]}::int[]))` : Prisma.empty;
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
-        AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${skippedPayer})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
+        AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${doneSince})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
       // A deleted campaign must match nobody, or "did not receive X" would match every contact.
       const exists = Prisma.sql`EXISTS(SELECT 1 FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${c.broadcastId}::uuid)`;
       return c.op === 'not_received' ? Prisma.sql`(${exists} AND NOT ${outcome})` : outcome;
@@ -288,18 +289,20 @@ function compileCondition(accountId: string, c: AudienceCondition, contactId?: s
     case 'form_status': {
       // Switched off: match nobody, so an audience never widens.
       if (!formReportsEnabled()) return Prisma.sql`FALSE`;
-      // One set of people per form, read once: IS TRUE keeps the planner from looking each contact up by itself, which takes minutes
-      // for a workspace the table statistics do not know yet. For one contact (contactInSegment) only their own rows are read.
-      const sessions = Prisma.sql`SELECT s.contact_id FROM whatsapp_form_sessions s WHERE s.account_id=${accountId}::uuid AND s.form_id=${c.formId}::uuid
-        AND ${contactId ? Prisma.sql`s.contact_id=${contactId}::uuid` : Prisma.sql`s.contact_id IS NOT NULL`}`;
-      if (c.op === 'completed') return Prisma.sql`(c.id IN (${sessions} AND s.completed_at IS NOT NULL)) IS TRUE`;
+      // EXISTS with IS TRUE around it: never a join, which without table statistics compared every contact with every send (minutes). The
+      // planner reads the sends as one set, or looks each contact up by index when that set is too big for memory (over about 200,000
+      // people, where IN read the whole set again for each contact). For one contact (contactInSegment) only their own rows are read.
+      const session = (what: Prisma.Sql) => Prisma.sql`EXISTS(SELECT 1 FROM whatsapp_form_sessions s WHERE s.account_id=${accountId}::uuid AND s.form_id=${c.formId}::uuid
+        AND s.contact_id=c.id${contactId ? Prisma.sql` AND s.contact_id=${contactId}::uuid` : Prisma.empty} AND ${what})`;
+      if (c.op === 'completed') return Prisma.sql`(${session(Prisma.sql`s.completed_at IS NOT NULL`)}) IS TRUE`;
       const waited = Prisma.sql`now() - make_interval(hours => ${c.waitHours}::int)`;
-      // Got it long enough ago (accepted by WhatsApp and not reported as failed), never completed one, and got none since: a
-      // person who was just sent it again is left alone, also when it is not known whether that one went out.
-      return Prisma.sql`(c.id IN (${sessions} GROUP BY s.contact_id
-        HAVING NOT bool_or(s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})
-          AND bool_or(s.sent_at <= ${waited} AND NOT EXISTS(SELECT 1 FROM messages m
-            WHERE m.account_id=${accountId}::uuid AND m.message_id=s.whatsapp_message_id AND m.status='failed')))) IS TRUE`;
+      // Got it long enough ago (accepted by WhatsApp and not reported as failed, in the chat or on the campaign's person, who stays when
+      // the chat is deleted), never completed one, and got none since: a person who was just sent it again is left alone, also when it is
+      // not known whether that one went out.
+      return Prisma.sql`(NOT ${session(Prisma.sql`(s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})`)}
+        AND ${session(Prisma.sql`s.sent_at <= ${waited} AND (
+          EXISTS(SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.message_id=s.whatsapp_message_id AND m.status='failed')
+          OR EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.whatsapp_message_id=s.whatsapp_message_id AND r.status='failed')) IS NOT TRUE`)}) IS TRUE`;
     }
   }
 }
@@ -338,6 +341,24 @@ export function assertAudienceToolsReady(filter: AudienceFilter): void {
 export function assertFormReportsReady(filter: AudienceFilter): void {
   if (!formReportsEnabled() && filter.conditions.some((c) => c.field === 'form_status'))
     throw new AudienceFilterError('Form reports are switched off');
+}
+
+/** Shown to a member who may see only some chats, for "WhatsApp form" (backlog 180). */
+export const FORM_STATUS_LIMITED_MESSAGE = 'Only members who can see every chat can use the condition "WhatsApp form"';
+
+/**
+ * Backlog 180: the member of this transaction may see only some chats and the filter says who got or completed a form. That covers the whole
+ * workspace, so its numbers and people would tell them about chats they may not see. The worker, without a member, sees everything.
+ */
+export async function formStatusHidden(tx: TenantTransaction, filter: AudienceFilter): Promise<boolean> {
+  if (!filter.conditions.some((c) => c.field === 'form_status')) return false;
+  const [row] = await tx.$queryRaw<{ everything: boolean }[]>(Prisma.sql`SELECT ${Prisma.raw(SEES_EVERY_CHAT_SQL)} AS everything`);
+  return row?.everything !== true;
+}
+
+/** Throws when formStatusHidden. */
+export async function assertFormStatusVisible(tx: TenantTransaction, filter: AudienceFilter): Promise<void> {
+  if (await formStatusHidden(tx, filter)) throw new AudienceFilterError(FORM_STATUS_LIMITED_MESSAGE);
 }
 
 /** Throws when the filter uses a payment group of a campaign (backlog 347) while they are switched off. */

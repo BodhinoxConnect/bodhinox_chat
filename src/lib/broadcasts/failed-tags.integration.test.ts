@@ -414,6 +414,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaign failure tag on Pos
     const t = await tag(), c = await contact(), payer = await contact();
     const skipped = await campaign(t), other = await campaign(t);
     expect(await apply([await recipient(skipped, payer, { code: -4703 })])).toBe(0);
+    expect(await apply([await recipient(skipped, payer, { code: -4705 })])).toBe(0);
     expect(await tagged(payer, t)).toEqual([]);
     // Failed in one campaign, skipped as a payer in the other: once the first is delivered, nothing justifies the tag.
     const failed = await recipient(other, c);

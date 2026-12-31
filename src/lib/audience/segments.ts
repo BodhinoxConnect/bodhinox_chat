@@ -11,8 +11,10 @@ import {
   AudienceFilterError,
   AudienceNotFoundError,
   assertFilterReferences,
+  assertFormStatusVisible,
   assertPaymentGroupsVisible,
   compileAudienceFilter,
+  formStatusHidden,
   parseAudienceFilter, paymentGroupsHidden, planPaymentGroups,
   type AudienceFilter,
 } from './filter';
@@ -27,9 +29,10 @@ import {
   PHONE_MASKED_MESSAGE,
 } from '@/lib/inbox/masking-apply';
 
-/** A member whose numbers are masked may not filter by a number's digits. */
+/** A member whose numbers are masked may not filter by a number's digits, and one who may see only some chats not by a form's sends. */
 async function assertFilterAllowed(tx: TenantTransaction, ctx: TenantContext, filter: AudienceFilter): Promise<void> {
   if (audienceFilterProbesPhone(filter) && (await loadPhoneMask(tx, ctx))) throw new AudienceFilterError(PHONE_MASKED_MESSAGE);
+  await assertFormStatusVisible(tx, filter);
 }
 
 export interface Segment {
@@ -127,6 +130,8 @@ export async function loadSegmentFilter(
   // A campaign build (lock) cannot use a segment archived by a plan downgrade.
   if (options.lock && rows[0].archived) throw new AudienceFilterError('This segment is archived because of your plan. Upgrade or restore it to use it in a campaign');
   const filter = parseAudienceFilter(rows[0].filter);
+  // Whoever uses a saved segment (its people, a count, an export, a campaign) reads it here.
+  await assertFormStatusVisible(tx, filter);
   await planPaymentGroups(tx, filter);
   return filter;
 }
@@ -204,6 +209,8 @@ export interface SegmentCard extends Segment {
   unavailable?: true;
   /** With unavailable: a viewer may not see this segment's people (campaign payment groups). */
   agents_only?: true;
+  /** With unavailable: a member who may see only some chats may not see this segment's people (the condition "WhatsApp form"). */
+  all_chats_only?: true;
   /** Of those, how many may receive marketing (not opted out, not blocked). */
   sendable: number | null;
   /** Up to four matching contacts (newest first) for the card's faces. */
@@ -234,6 +241,7 @@ async function segmentCard(ctx: TenantContext, segment: Segment): Promise<Segmen
   if (paymentGroupsHidden(ctx.role, filter)) return { ...uncounted, unavailable: true, agents_only: true };
   try {
     return await withTenant(ctx, async (tx) => {
+      if (await formStatusHidden(tx, filter)) return { ...uncounted, unavailable: true, all_chats_only: true };
       // A deleted tag, list, field or campaign (or retargeting no longer in the plan) makes
       // the segment unusable until it is edited; the card says so instead of a count.
       const broken = await assertFilterReferences(tx, ctx.accountId, filter).then(() => false, (error) => {

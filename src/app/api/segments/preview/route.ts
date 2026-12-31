@@ -1,6 +1,6 @@
 // POST /api/segments/preview { filter } | { segmentId } — how many contacts
 // match, and how many may receive marketing (not opted out, not blocked).
-// Any member.
+// Any member; the condition "WhatsApp form" only for one who sees every chat (400 otherwise).
 
 import { NextResponse } from 'next/server';
 

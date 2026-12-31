@@ -2501,8 +2501,8 @@
       },
       "formWaitLabel": "Tempo de espera",
       "formWait": "depois de {days, plural, one {# dia} other {# dias}}",
-      "formCompletedHint": "Pessoas que concluíram este formulário pelo menos uma vez.",
-      "formNotCompletedHint": "Pessoas que receberam o formulário há pelo menos esse tempo e nunca o concluíram. Quem o recebeu de novo depois fica de fora."
+      "formCompletedHint": "Pessoas que concluíram este formulário pelo menos uma vez. Formulários enviados por sequências e automações não contam.",
+      "formNotCompletedHint": "Pessoas que receberam o formulário há pelo menos esse tempo, depois que os relatórios de formulários foram ativados, e nunca o concluíram. Quem o recebeu de novo depois fica de fora. Formulários enviados por sequências e automações não contam."
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2822,6 +2822,7 @@
         "broken": "Uma tag, lista, campo ou campanha usada por este segmento foi excluída. Edite o segmento para usá-lo de novo.",
         "notCounted": "Não foi possível contar agora. Tente de novo mais tarde.",
         "agentsOnly": "Somente agentes ou funções superiores podem ver este segmento.",
+        "allChatsOnly": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "deletedItem": "um item excluído",
         "subscribed": "inscrito",
         "unsubscribed": "descadastrado",
@@ -13561,7 +13562,7 @@
       "screensHint": "Formulários cuja tela foi respondida. O WhatsApp não informa se um formulário foi aberto nem qual tela ficou aberta por último.",
       "screensUnknown": "O WhatsApp informa que a mensagem foi entregue e lida, mas não se o formulário foi aberto nem em que tela alguém parou. Só um formulário que confere as respostas no nosso servidor mostra as telas aqui.",
       "messageTitle": "Enviar mensagem a estas pessoas",
-      "messageHint": "Cria um segmento e inicia uma campanha com ele. Inclui todos que já receberam este formulário, não só neste período. A campanha deixa de fora quem cancelou o recebimento.",
+      "messageHint": "Cria um segmento e inicia uma campanha com ele. Não se limita a este período. Quem não concluiu o formulário só conta se o recebeu depois que este relatório foi ativado. Formulários enviados por sequências e automações nunca contam. A campanha deixa de fora quem cancelou o recebimento.",
       "messageCompleted": "Escrever para quem concluiu",
       "messageNotCompleted": "Escrever para quem não concluiu",
       "segmentCompleted": "{name}: concluído",
@@ -33947,6 +33948,10 @@
       "campaign_already_paid": {
         "title": "Já pagou ou fez um pedido",
         "advice": "Esta pessoa pagou ou fez um pedido com pagamento na entrega antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
+      },
+      "campaign_form_completed": {
+        "title": "Já concluiu o formulário",
+        "advice": "Esta pessoa concluiu o formulário antes da sua vez, por isso a mensagem não foi enviada. Não é preciso fazer nada."
       },
       "sms_refused": {
         "title": "A operadora ou a Exotel recusou este SMS",
