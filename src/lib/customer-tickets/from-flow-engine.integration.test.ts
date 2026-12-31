@@ -159,6 +159,23 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create ticket" through the flow engine
     expect(await linked(p)).toEqual([sent.messageId, null]);
   });
 
+  it('a calendar that starts an "any form" flow, which starts another: no ticket there either, and a real form that came since still opens one', async () => {
+    const p = await person(), word = `chain${seed}`;
+    const last = await flow(null, [actions('act', [TICKET])]);
+    const middle = await flow(null, [actions('act', [{ type: 'start_flow', flow_id: last }])]);
+    const first = await flow({ form: null }, [actions('act', [{ type: 'start_flow', flow_id: middle }])]);
+    await flow({ word }, [['day', 'collect_input', { prompt_text: 'Which day?', var_key: 'day', validation: 'date', date_calendar: true, next_node_key: 'end' }], ['end', 'end', {}]]);
+    await say(p, word);
+    await inbound(p, { kind: 'interactive_reply', reply_id: DATE_REPLY_IDS.pick, reply_title: 'Pick a date' });
+    const calendar = await submit(p, { [DATE_PICKER_FIELD]: addDays(todayIn('Asia/Kolkata'), 1) });
+    for (const flowId of [first, middle, last]) expect(await runsOf(flowId, p)).toMatchObject([{ status: 'completed', vars: { event_response_id: calendar.response } }]);
+    expect(await errorsOf(last, p)).toEqual([{ reason: 'action_ticket_calendar', action: 'create_ticket', index: 0 }]);
+    expect(await linked(p)).toEqual([]);
+    const sent = await submit(p, undefined, await sentByTeam(p, form));
+    expect((await runsOf(last, p))[1]).toMatchObject({ status: 'completed', vars: { event_response_id: sent.response } });
+    expect(await linked(p)).toEqual([sent.messageId]);
+  });
+
   it('"Start another automation": the started flow has the form, so both flows together open one ticket', async () => {
     const p = await person(), word = `start${seed}`;
     const child = await flow(null, [actions('act', [TICKET])]);

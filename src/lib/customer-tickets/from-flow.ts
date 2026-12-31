@@ -25,12 +25,17 @@ function formOfRun(accountId: string, run: { id: string; contact_id: string; res
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1`;
 }
 
-/** The variable that gives the run's form to a flow this run starts. Empty without a form, and while the switch is off. */
+/**
+ * The variable that gives the run's form to a flow this run starts. Without a form: the submission that started this run (a calendar),
+ * so the next flow knows it too and opens no ticket. Empty without either, and while the switch is off.
+ */
 export async function handedOverForm(run: { id: string; account_id: string; contact_id: string; vars: Readonly<Record<string, unknown>> }): Promise<{ event_response_id?: string }> {
   if (!flowTicketStepEnabled()) return {};
+  const started = run.vars.event_response_id;
   const [form] = await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
-    SELECT form.id::text AS id FROM (${formOfRun(run.account_id, { ...run, response_id: run.vars.event_response_id })}) form`, getWorkerPrisma());
-  return form ? { event_response_id: form.id } : {};
+    SELECT form.id::text AS id FROM (${formOfRun(run.account_id, { ...run, response_id: started })}) form`, getWorkerPrisma());
+  if (form) return { event_response_id: form.id };
+  return typeof started === 'string' && UUID.test(started) ? { event_response_id: started } : {};
 }
 
 /** `run` is the locked row of the run; `place` names the action in it. */
