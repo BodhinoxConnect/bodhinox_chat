@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 const h = vi.hoisted(() => ({
   on: true,
-  fetch: vi.fn<(url: string, init: { method: string }) => Promise<Response>>(),
+  fetch: vi.fn<(url: string, init: { method: string; body: string }) => Promise<Response>>(),
   buttons: [] as { children?: unknown; onClick?: () => void }[],
   confirms: [] as { title: string; body?: unknown; destructive?: boolean; onConfirm: () => Promise<void> }[],
 }));
@@ -34,10 +34,10 @@ const text = messages.Settings.templates;
 const inEnglish = (node: React.ReactNode) =>
   renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>);
 
-function open(form: Partial<TemplateFormData>) {
+function open(form: Partial<TemplateFormData>, extra: { fromAi?: boolean } = {}) {
   const html = inEnglish(
     <TemplateEditorDialog open onOpenChange={() => undefined} editingId={null} draftId={null} onRefresh={async () => []}
-      initial={{ ...emptyTemplateForm(), name: 'order_ready', category: 'Utility', ...form }} />);
+      initial={{ ...emptyTemplateForm(), name: 'order_ready', category: 'Utility', ...form }} {...extra} />);
   return {
     html,
     submit: () => h.buttons.find((b) => b.children === text.submitApproval)!.onClick!(),
@@ -81,6 +81,17 @@ describe('AI help in the template editor', () => {
     expect(html).not.toContain(text.aiTools.structureTitle);
     submit();
     expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('S9: tells the submit route that the AI writer wrote it, and only then', () => {
+    const sent = (extra: Parameters<typeof open>[1]) => {
+      h.buttons.length = 0;
+      h.fetch.mockClear();
+      open({ body_text: 'Your order is ready' }, extra).submit();
+      return JSON.parse(h.fetch.mock.calls[0][1].body);
+    };
+    expect(sent({ fromAi: true }).from_ai).toBe(true);
+    expect(sent({})).not.toHaveProperty('from_ai');
   });
 
   it('offers no rewrite for authentication or carousel templates', () => {

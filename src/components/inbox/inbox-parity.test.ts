@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, QuickReply } from '@/types';
+import { isUsableQuickReply, quickReplyPreview } from '@/lib/inbox/quick-reply-preview';
 import { matchQuickReplies, slashQuery } from './composer-extras';
 import { parseLocationForm } from './location-dialog';
 import { buildTimeline, steppedInMessages, type TimelineItem } from './message-thread';
@@ -26,6 +27,15 @@ describe('slash quick replies', () => {
     expect(matchQuickReplies(items, 'ord').map((q) => q.id)).toEqual(['2', '1']);
     expect(matchQuickReplies(items, '').map((q) => q.id)).toEqual(['1', '2', '3']);
     expect(matchQuickReplies(Array.from({ length: 12 }, (_, i) => qr(String(i), `r${i}`, 'x')), '')).toHaveLength(8);
+  });
+
+  it('finds a reply with a file by its caption or file name, and leaves out one whose file is gone (S12)', () => {
+    const media = { type: 'document' as const, url: '/api/media/object?bucket=chat-media&key=k', filename: 'price-list.pdf' };
+    const file: QuickReply = { ...qr('4', 'Prices', ''), kind: 'media', content_text: null, media };
+    expect(quickReplyPreview(file)).toBe('price-list.pdf');
+    expect(quickReplyPreview({ ...file, content_text: 'New prices' })).toBe('New prices');
+    expect(matchQuickReplies([file], 'list').map((q) => q.id)).toEqual(['4']);
+    expect([file, { ...file, media: null }, qr('5', 'a', 'b')].map(isUsableQuickReply)).toEqual([true, false, true]);
   });
 });
 

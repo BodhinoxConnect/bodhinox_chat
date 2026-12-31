@@ -15,7 +15,7 @@ const presentFiles = (qr: QuickReply) => (qr.files ?? []).filter((file) => file.
 /** The words of the row's second line, also what search reads: the text, or the names of the files when there is none. */
 export function quickReplyText(qr: QuickReply): string {
   if (qr.kind === "interactive" && qr.interactive_payload) return interactivePayloadPreviewText(qr.interactive_payload);
-  return qr.content_text || presentFiles(qr).map((file) => file.filename).join(", ");
+  return qr.content_text || qr.media?.filename || presentFiles(qr).map((file) => file.filename).join(", ");
 }
 
 /** "Only me" beside the name of a private reply; only its owner ever receives one. */

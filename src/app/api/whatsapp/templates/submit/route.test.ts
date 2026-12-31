@@ -265,6 +265,21 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(update.values).toMatchObject({ archived_at: null, archived_by: null, delete_error: null })
   })
 
+  it('S9: keeps the AI mark of a template sent without a saved draft, also when Meta refuses it', async () => {
+    await submit({ ...CAROUSEL, from_ai: true })
+    expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ created_via: 'ai' })
+    expect(JSON.stringify(meta.submit.mock.calls)).not.toContain('from_ai')
+    ops.length = 0
+    meta.submit.mockRejectedValueOnce(new Error('Invalid parameter'))
+    await submit({ ...CAROUSEL, from_ai: true })
+    expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ status: 'DRAFT', created_via: 'ai' })
+    for (const extra of [{}, { from_ai: false }, { from_ai: 'yes' }, { created_via: 'ai' }]) {
+      ops.length = 0
+      await submit({ ...CAROUSEL, ...extra })
+      expect(ops.find((o) => o.kind === 'insert')!.values, JSON.stringify(extra)).not.toHaveProperty('created_via')
+    }
+  })
+
   it('refuses agents before any Meta call', async () => {
     callerRole = 'agent'
     expect((await submit(CAROUSEL)).status).toBe(403)

@@ -17,6 +17,9 @@ import {
   resolveQuickReplyFiles,
 } from '@/lib/inbox/quick-reply-files';
 import { getT } from '@/lib/i18n/translate';
+import { saveMediaReply, withReplyMedia } from '@/lib/inbox/quick-reply-media';
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag';
+import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 
 const t = getT('Api');
 
@@ -27,18 +30,24 @@ const t = getT('Api');
 // POST takes two optional fields while INBOX_COMPOSER_TOOLS_ENABLED is on
 // (404 when it is off): file_ids, up to 5 library file ids for a text
 // reply, and private (boolean).
+//
+// QUICK_REPLY_MEDIA_ENABLED (S12): kind 'media' is { media_id, media_type, content_text? (caption) }, a file of the media
+// library; each such row also carries media: { type, url, filename }, or null once its file was deleted there, and the
+// list says media_enabled: true. Off: these rows are left out and creating one is 400.
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
+    const mediaOn = quickReplyMediaEnabled();
     // RLS scopes to the caller's account and hides others' private replies.
-    const { data, error } = await ctx.db
-      .from('quick_replies')
-      .select('*')
+    const query = ctx.db.from('quick_replies').select('*');
+    const { data, error } = await (mediaOn ? query : query.neq('kind', 'media'))
       .order('created_at', { ascending: false });
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ quick_replies: await markMissingFiles(tenantOf(ctx), data ?? []) });
+    const replies = await markMissingFiles(tenantOf(ctx), data ?? []);
+    if (!mediaOn) return NextResponse.json({ quick_replies: replies });
+    return NextResponse.json({ quick_replies: await withReplyMedia(tenantOf(ctx), replies), media_enabled: true });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -73,6 +82,16 @@ export async function POST(request: Request) {
       { error: t('quickReplies.titleRequired') },
       { status: 400 }
     );
+  }
+
+  if (body.kind === 'media') {
+    if (!quickReplyMediaEnabled())
+      return NextResponse.json({ error: t('quickReplies.kindInvalid') }, { status: 400 });
+    try {
+      return NextResponse.json({ quick_reply: await saveMediaReply(tenantOf(ctx), title, body, extras) }, { status: 201 });
+    } catch (err) {
+      return mediaLibraryErrorResponse(err);
+    }
   }
 
   let content_text: string | null = null;

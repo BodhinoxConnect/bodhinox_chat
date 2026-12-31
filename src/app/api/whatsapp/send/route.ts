@@ -34,6 +34,9 @@ import {
   claimSendRequest, findSendRequest, noteSendConversation, recordedSendAnswer, settleSendRequest,
   type SendRequestClaim, type StoredAnswer,
 } from '@/lib/inbox/send-requests'
+import { MediaLibraryError } from '@/lib/inbox/media-library'
+import { assertReplyMediaSendable } from '@/lib/inbox/quick-reply-media'
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
 import { instagramErrorResponse, NO_STORE } from '@/lib/instagram/http'
@@ -225,6 +228,16 @@ async function handleSend(request: Request, keyed: { claim: SendRequestClaim | n
     // Cards and stickers need the open chat, so they never start a conversation.
     if (!conversationIdInput && (message_type === 'contacts' || message_type === 'sticker')) {
       return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
+    }
+
+    // S12: a saved reply's file must still be in this workspace's media library.
+    if (media_url && !forwarding && quickReplyMediaEnabled()) {
+      try {
+        await assertReplyMediaSendable({ accountId, userId, role }, media_url)
+      } catch (err) {
+        if (err instanceof MediaLibraryError) return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
+        throw err
+      }
     }
 
     // v3.1-d: a template limited to other teams, or being deleted, is refused before a conversation is opened or anything is sent.

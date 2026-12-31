@@ -56,9 +56,10 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   // A picture has to be kept somewhere.
   [{ S3_BUCKET: 'bucket-test' }, ['create_image']],
   [{ CONTACT_BULK_CONSENT_ENABLED: 'true' }, ['bulk_consent']],
+  [{ QUICK_REPLY_MEDIA_ENABLED: 'true' }, ['quick_reply_media']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
-const NOT_YET: MobileFeature[] = ['import_history', 'quick_reply_media',
+const NOT_YET: MobileFeature[] = [
   'display_name', 'usage_by_day', 'badge_apply',
   'support_actions', 'google_sign_in'];
 
@@ -92,7 +93,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses', 'sign_up',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'keyed_sends', 'keyed_schedule', 'ad_request_key', 'push', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration', 'contact_source', 'bulk_consent', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'keyed_sends', 'keyed_schedule', 'ad_request_key', 'push', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration', 'contact_source', 'bulk_consent', 'import_history', 'quick_reply_media', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);

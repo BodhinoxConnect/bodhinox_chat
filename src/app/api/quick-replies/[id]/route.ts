@@ -15,6 +15,9 @@ import {
 } from '@/lib/inbox/quick-reply-files';
 import { isMediaId as isUuid } from '@/lib/inbox/media-library';
 import { getT } from '@/lib/i18n/translate';
+import { dropReplyMedia, saveMediaReply } from '@/lib/inbox/quick-reply-media';
+import { CAPTION_TOO_LONG, quickReplyMediaEnabled, REPLY_CAPTION_MAX } from '@/lib/inbox/quick-reply-media-flag';
+import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 
 const t = getT('Api');
 
@@ -59,6 +62,16 @@ export async function PATCH(
         { status: 400 }
       );
     update.title = title;
+  }
+
+  // S12: a file of the media library, checked and written in one transaction.
+  if (body.kind === 'media' && quickReplyMediaEnabled()) {
+    try {
+      const saved = await saveMediaReply(tenantOf(ctx), update.title as string | undefined, body, extras, id);
+      return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ error: t('common.notFound') }, { status: 404 });
+    } catch (err) {
+      return mediaLibraryErrorResponse(err);
+    }
   }
 
   // When `kind` is supplied (e.g. the editor flips Text ↔ Interactive), it
@@ -125,6 +138,10 @@ export async function PATCH(
         throw new QuickReplyError('files_text_only', 400, 'Only a text reply can hold files.');
       const files = !text ? [] : extras.fileIds ? await resolveQuickReplyFiles(tx, ctx, extras.fileIds, current) : current;
       const content = 'content_text' in update ? update.content_text : row.content_text;
+      // S12: a reply that became text or buttons has no file any more; the text of one that stays a media reply is its caption.
+      if (update.kind && quickReplyMediaEnabled()) await dropReplyMedia(tx, ctx.accountId, id);
+      if (!update.kind && row.kind === 'media' && typeof update.content_text === 'string' && update.content_text.length > REPLY_CAPTION_MAX)
+        throw new QuickReplyError('caption_too_long', 400, CAPTION_TOO_LONG);
       if (text && ('kind' in update || extras.fileIds) && !files.length && !(typeof content === 'string' && content.trim()))
         throw new QuickReplyError('content_required', 400, t('quickReplies.contentTextRequired'));
 

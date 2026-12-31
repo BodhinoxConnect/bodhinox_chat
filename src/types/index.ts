@@ -1286,7 +1286,7 @@ export interface AutomationLog {
 // Quick replies — reusable snippets (migration 035)
 // ============================================================
 
-export type QuickReplyKind = 'text' | 'interactive';
+export type QuickReplyKind = 'text' | 'interactive' | 'media';
 
 /** A library file in a saved reply, as stored when it was added. */
 export interface QuickReplyFile {
@@ -1308,7 +1308,7 @@ export interface QuickReply {
   user_id: string;
   title: string;
   kind: QuickReplyKind;
-  /** Set when `kind === 'text'`. */
+  /** Set when `kind === 'text'`; the caption (or null) when `kind === 'media'`. */
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
@@ -1316,6 +1316,10 @@ export interface QuickReply {
   files?: QuickReplyFile[];
   /** Set = private: only this member ever receives the row. Null = the whole team. */
   owner_user_id?: string | null;
+  /** Set when `kind === 'media'`; all null once the file was deleted from the media library. */
+  media_id?: string | null;
+  media_type?: 'image' | 'video' | 'document' | 'audio' | null;
+  media?: { type: 'image' | 'video' | 'document' | 'audio'; url: string; filename: string } | null;
   created_at: string;
   updated_at: string;
 }

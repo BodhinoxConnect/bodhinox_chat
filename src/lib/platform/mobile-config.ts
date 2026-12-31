@@ -28,6 +28,7 @@ import { whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings'
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
 import { metaAdsManageEnabled, metaAdsStatus } from '@/lib/meta-ads/config';
 import { handoffLive } from '@/lib/mobile/handoff';
@@ -127,8 +128,8 @@ const RULES = {
   bulk_consent: { role: 'agent', area: 'contacts', on: () => contactBulkConsentEnabled() },
   // Reading it; writing it follows the same rules as the contact's other fields (agent and above).
   contact_source: always('viewer', 'contacts'),
-  import_history: notYet,
-  quick_reply_media: notYet,
+  import_history: always('viewer', 'contacts'),
+  quick_reply_media: { role: 'viewer', area: 'chats', on: () => quickReplyMediaEnabled() },
   display_name: notYet,
   usage_by_day: notYet,
   badge_apply: notYet,

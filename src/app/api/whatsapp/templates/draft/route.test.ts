@@ -107,6 +107,16 @@ describe('POST /api/whatsapp/templates/draft', () => {
     )
   })
 
+  it('marks a draft of the AI writer, and leaves the mark alone otherwise (S9)', async () => {
+    expect((await save({ ...DRAFT, from_ai: true })).status).toBe(200)
+    expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ created_via: 'ai' })
+    for (const extra of [{}, { from_ai: false }, { from_ai: 'yes' }, { created_via: 'ai' }]) {
+      ops.length = 0
+      expect((await save({ ...DRAFT, ...extra })).status).toBe(200)
+      expect(ops.find((o) => o.kind === 'insert')!.values).not.toHaveProperty('created_via')
+    }
+  })
+
   it('rejects a draft without a valid identity before touching the database', async () => {
     const res = await save({ ...DRAFT, name: 'Not Valid' })
     expect(res.status).toBe(400)

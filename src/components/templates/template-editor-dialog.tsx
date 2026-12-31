@@ -111,6 +111,8 @@ export interface TemplateEditorDialogProps {
   oneTapEnabled?: boolean;
   /** Offer the product templates (backlog 75); a stored one shows its kind either way. */
   productsEnabled?: boolean;
+  /** The AI writer filled this in: a saved draft is marked as made by the AI. */
+  fromAi?: boolean;
 }
 
 /**
@@ -131,6 +133,7 @@ export function TemplateEditorDialog({
   whatsappConfigId = null,
   oneTapEnabled = false,
   productsEnabled = false,
+  fromAi = false,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -278,6 +281,7 @@ export function TemplateEditorDialog({
         body: JSON.stringify({
           ...templatePayloadFromForm(form),
           ...(draftId ? { id: draftId } : {}),
+          ...(fromAi ? { from_ai: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -309,6 +313,7 @@ export function TemplateEditorDialog({
           ...payload,
           ...(!isEdit && draftId ? { id: draftId } : {}),
           ...(!isEdit && whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}),
+          ...(!isEdit && fromAi ? { from_ai: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));

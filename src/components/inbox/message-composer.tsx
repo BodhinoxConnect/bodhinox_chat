@@ -902,13 +902,13 @@ export function MessageComposer({
   );
 
   const addDraft = useCallback(
-    (added: Omit<MediaDraft, "id" | "caption">) => {
+    (added: Omit<MediaDraft, "id" | "caption"> & { caption?: string }) => {
       // The agent moved on while it was uploaded: never into another customer's chat.
       if (conversationIdRef.current !== conversationId) {
         removeStaged(added.path);
         return;
       }
-      const next: MediaDraft = { ...added, id: String(++draftCount), caption: "" };
+      const next: MediaDraft = { caption: "", ...added, id: String(++draftCount) };
       if (!composerTools) {
         // Replacing an existing draft? GC the previous object.
         for (const d of draftsRef.current) removeStaged(d.path);
@@ -1127,7 +1127,8 @@ export function MessageComposer({
   }, [interactivePayload, t]);
 
   // A picked quick reply: text fills the composer; interactive opens the
-  // builder pre-filled so the agent can tweak before sending.
+  // builder pre-filled so the agent can tweak before sending; a file is
+  // attached with its caption.
   const handlePickQuickReply = useCallback(
     (qr: QuickReply) => {
       setQuickReplyOpen(false);
@@ -1141,7 +1142,17 @@ export function MessageComposer({
         return;
       }
       if (composerTools && qr.files?.length) addReplyFiles(qr.files);
+      const media = qr.kind === "media" ? qr.media : null;
+      if (media && !isWhatsApp) {
+        toast.error(isMessenger ? tm("notHere") : tc(isWebchat ? "notOnWebchat" : "notOnChannel"));
+        return;
+      }
       const insert = (body: string) => {
+        // A saved file waits as an attachment, like one picked from the media library.
+        if (media) {
+          if (roomFor(1) >= 1) addDraft({ kind: media.type, mediaUrl: media.url, path: "", filename: media.filename, caption: body });
+          return;
+        }
         // A reply of files only leaves the text as it is.
         if (!body) return;
         // Separate the snippet from any existing draft with a newline so the
@@ -1182,6 +1193,8 @@ export function MessageComposer({
       composerTools,
       adjustHeight,
       isMessenger,
+      roomFor,
+      addDraft,
       isWebchat,
       isWhatsApp,
       tc,

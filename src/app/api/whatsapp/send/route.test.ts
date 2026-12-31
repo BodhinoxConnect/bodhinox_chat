@@ -33,6 +33,9 @@ vi.mock('@/lib/messenger/composer-send', () => ({ sendMessengerFromComposer: mes
 vi.mock('@/lib/inbox/send-requests', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/inbox/send-requests')>()), findSendRequest: async () => null, claimSendRequest: async () => null,
 }))
+// S12: a saved reply's file; its own rules are in api/quick-replies/media.integration.test.ts.
+const replyMedia = vi.hoisted(() => vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined))
+vi.mock('@/lib/inbox/quick-reply-media', () => ({ assertReplyMediaSendable: replyMedia }))
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 // A03 (235): agent-name.integration.test.ts has the real one.
@@ -483,6 +486,26 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
     for (const link_preview of [undefined, false, 'true', 1]) expect(await sent({ link_preview })).not.toHaveProperty('linkPreview')
     expect(await sent({ link_preview: true })).toMatchObject({ text: 'See https://example.com', linkPreview: true })
     vi.unstubAllEnvs()
+  })
+
+  it('refuses a file that left the media library before anything is opened or sent, only while the switch is on (S12)', async () => {
+    callerRole = 'agent'
+    const { MediaLibraryError } = await import('@/lib/inbox/media-library')
+    const media_url = '/api/media/object?bucket=chat-media&key=account-acct-1%2Flibrary%2Fa.png'
+    replyMedia.mockRejectedValue(new MediaLibraryError('Gone', 'media_unavailable', 409))
+    try {
+      expect((await postContactTemplate({ media_url })).status).toBe(200)
+      expect(replyMedia).not.toHaveBeenCalled()
+      sendTemplateMessage.mockClear()
+      vi.stubEnv('QUICK_REPLY_MEDIA_ENABLED', 'true')
+      const res = await postContactTemplate({ media_url })
+      expect([res.status, await res.json()]).toEqual([409, { error: 'Gone', code: 'media_unavailable' }])
+      expect(replyMedia).toHaveBeenCalledWith({ accountId: 'acct-1', userId: 'user-1', role: 'agent' }, media_url)
+      expect(sendTemplateMessage).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      replyMedia.mockReset()
+    }
   })
 
   it('refuses a manual reply with 403 while a platform admin blocks manual replies, before anything is sent', async () => {

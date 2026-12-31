@@ -505,6 +505,7 @@ export const CASES: Case[] = [
   { route: 'notifications/devices/[id]', method: 'PATCH', params: (b) => ({ id: b.extra.phone }), body: () => ({ enabled: false }), env: PHONE_PUSH_ON },
   { route: 'notifications/devices/[id]', method: 'DELETE', params: (b) => ({ id: b.extra.phone }), env: PHONE_PUSH_ON },
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
+  { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: (a) => ({ kind: 'media', media_id: a.extra.media, media_type: 'image' }), env: { QUICK_REPLY_MEDIA_ENABLED: 'true' } },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
   // A06: another workspace's flow gets no place in the caller's order and no star.
   { route: 'flows/settings', method: 'PUT', params: () => ({}), body: (_a, b) => ({ flow_order: [b.ids.flows], previous_order: [] }), env: FLOW_MANAGE_ON },
@@ -869,7 +870,7 @@ const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_crm_proposals', 'ai_le
   'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
-  'account_memberships', 'quick_replies', 'message_templates', 'template_member_state', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
+  'account_memberships', 'quick_replies', 'quick_reply_media', 'contact_import_runs', 'message_templates', 'template_member_state', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
   'instagram_message_templates', 'instagram_accounts', 'custom_fields', 'contact_custom_values', 'contact_activity',
   'deal_notes', 'shop_reviews', 'shop_posts', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents', 'ai_agent_assets', 'ai_agent_files',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
