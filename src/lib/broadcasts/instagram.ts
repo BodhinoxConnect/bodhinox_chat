@@ -281,8 +281,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   const pace = options.paceMs ?? 150;
 
   for (const [index, row] of rows.entries()) {
-    if (row.instagram_account_id && limited.has(row.instagram_account_id)) { hold(row); continue; }
-    if (pace) await new Promise((resolve) => setTimeout(resolve, pace));
+    // Waits for its account's limit. Still checked first: who opted out or whose window has closed fails now, instead of waiting for nothing.
+    const waits = row.instagram_account_id !== null && limited.has(row.instagram_account_id);
+    if (pace && !waits) await new Promise((resolve) => setTimeout(resolve, pace));
     // Pause, "Cancel remaining" and the send window are read before every send, after the pacing pause.
     if (options.shouldStop && await options.shouldStop()) {
       result.stopped = true;
@@ -290,7 +291,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       return result;
     }
     // Out of time: the untried rows stay pending; the caller queues the next pass for them.
-    if (index > 0 && options.deadline !== undefined && Date.now() >= options.deadline) {
+    if (!waits && index > 0 && options.deadline !== undefined && Date.now() >= options.deadline) {
       result.remaining += rows.length - index;
       return result;
     }
@@ -331,11 +332,8 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     }
     const sendTarget = target;
     // Limited since the pass began: nobody of this account is tried now.
-    if (target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) {
-      limited.set(target.instagramAccountId, target.sendsPausedUntil);
-      hold(row);
-      continue;
-    }
+    if (target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) limited.set(target.instagramAccountId, target.sendsPausedUntil);
+    if (limited.has(target.instagramAccountId)) { hold(row); continue; }
     let mid: string | null;
     try {
       const sent = await dispatchOnce(accountId, broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation),

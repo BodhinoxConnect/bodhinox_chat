@@ -142,6 +142,26 @@ describe.skipIf(!fixtureDatabaseUrls())('Instagram campaign while an account is 
     expect(await deliverInstagramBroadcast(pair.a.accountId, id, 'pending', { assertLease: () => undefined, paceMs: 0 })).toMatchObject({ sent: 1, remaining: 2, held: a.map((p) => p.row), heldUntil: expect.any(Date) });
   });
 
+  it('window closed or opted out while the account is still limited: they fail at once and the campaign ends', async () => {
+    const until = await limit(new Date(Date.now() + 10 * MINUTE));
+    const { id, slow: a } = await create({ slow: 3, fine: 0 });
+    await work(id);
+    expect(await states(a)).toEqual(['pending', 'pending', 'pending']);
+    // Limited again at the wake-up. One window has closed and one person said STOP; the third still waits.
+    await q("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=(SELECT conversation_id FROM broadcast_recipients WHERE id=$1)", [a[0].row]);
+    await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=(SELECT contact_id FROM broadcast_recipients WHERE id=$1)', [a[1].row]);
+    const again = await limit(new Date(until!.getTime() + 60 * MINUTE));
+    await work(id, new Date(until!.getTime() + 1000));
+    expect(await states(a)).toEqual([`failed: ${IG_FAILURE.windowClosed}`, `failed: ${IG_FAILURE.optedOut}`, 'pending']);
+    expect((await campaign(id)).status).toBe('sending');
+    await q("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=(SELECT conversation_id FROM broadcast_recipients WHERE id=$1)", [a[2].row]);
+    await limit(new Date(again!.getTime() + 60 * MINUTE));
+    await work(id, new Date(again!.getTime() + 1000));
+    expect(asked).toEqual([]);
+    expect((await campaign(id)).status).not.toBe('sending');
+    expect(await waiting(id)).toEqual([]);
+  });
+
   it('a wake-up at night does not wait for the morning', async () => {
     const { id } = await create({ slow: 1, fine: 0 });
     // 23:00 in India.
