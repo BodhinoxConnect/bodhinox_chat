@@ -88,7 +88,7 @@ const line = (orderId: string, variantId: string, gift = false, ac = account) =>
 const ADDRESS = { name: 'Buyer', phone: '+919876543210', line1: '1 MG Road', city: 'Bengaluru', postal_code: '560001', country: 'IN' };
 async function shop(contactId: string, cartCode?: { referralCodeId: string }) {
   const sessionId = randomUUID();
-  await worker((tx) => issueSessionTx(tx, account, { sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+  await worker((tx) => issueSessionTx(tx, account, { sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
   if (cartCode) await db.query(`INSERT INTO shop_cart_codes(account_id,code,cart,expires_at,claimed_at,contact_id,session_id,referral_code_id)
     VALUES($1,$2,$3::jsonb,now() + interval '1 hour',now(),$4,$5,$6)`, [account, randomCode(), JSON.stringify([{ variantId: ids.v1, qty: 1 }]), contactId, sessionId, cartCode.referralCodeId]);
   const version = async () => (await worker((tx) => loadSession(tx, account, sessionId)))!.version;

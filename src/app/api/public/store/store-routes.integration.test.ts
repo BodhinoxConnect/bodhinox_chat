@@ -284,13 +284,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('public shop on PostgreSQL',
     // A code of this workspace means nothing in another one.
     expect(await handleShopCartCode({ accountId: other, contactId: buyer, conversationId: conversation, whatsappConfigId: null, code }))
       .toMatchObject({ handled: false });
-    const first = await handleShopCartCode({ accountId: account, contactId: buyer, conversationId: conversation, whatsappConfigId: number, code });
+    vi.stubEnv('CLICK_DETAILS_ENABLED', 'true'); // backlog 313 c: the link's source is stored
+    const first = await handleShopCartCode({ accountId: account, contactId: buyer, conversationId: conversation, whatsappConfigId: number, code })
+      .finally(() => vi.unstubAllEnvs());
     expect(first).toEqual({ handled: true, outcome: 'sent' });
     expect(sendText).toHaveBeenCalledTimes(1);
     expect(String((sendText.mock.calls[0][0] as { text: string }).text)).toMatch(new RegExp(`/s/${handle}/checkout/[A-Za-z0-9_-]{43}`));
-    const claimed = (await db.query(`SELECT c.contact_id, s.cart FROM shop_cart_codes c JOIN storefront_sessions s ON s.id=c.session_id
+    const claimed = (await db.query(`SELECT c.contact_id, s.cart, s.source FROM shop_cart_codes c JOIN storefront_sessions s ON s.id=c.session_id
       WHERE c.account_id=$1 AND c.code=$2`, [account, code])).rows[0];
-    expect(claimed).toMatchObject({ contact_id: buyer, cart: [{ variant_id: variant, qty: 1 }] });
+    expect(claimed).toMatchObject({ contact_id: buyer, cart: [{ variant_id: variant, qty: 1 }], source: 'shop' });
     // The same sender again (a retried job) sends nothing new; someone else gets ordinary text.
     expect(await handleShopCartCode({ accountId: account, contactId: buyer, conversationId: conversation, whatsappConfigId: number, code }))
       .toEqual({ handled: true, outcome: 'sent' });
