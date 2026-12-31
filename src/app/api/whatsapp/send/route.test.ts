@@ -29,6 +29,10 @@ vi.mock('@/lib/webchat/composer-send', () => {
 // v2.3-f: the Messenger branch sends through composer-send (mocked here; composer-send.integration.test.ts has the real one).
 const messengerSend = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/messenger/composer-send', () => ({ sendMessengerFromComposer: messengerSend }))
+// A Messenger message always has a client_request_id. Its chat is not in send_requests (safe-resend.integration.test.ts has the database).
+vi.mock('@/lib/inbox/send-requests', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/inbox/send-requests')>()), findSendRequest: async () => null, claimSendRequest: async () => null,
+}))
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
 // A03 (235): agent-name.integration.test.ts has the real one.
