@@ -12,6 +12,10 @@ const h = vi.hoisted(() => ({
   error: vi.fn(),
   payInChat: false,
   requestItems: undefined as true | undefined,
+  /** Answers to the next creates, in order; then the normal one. */
+  answers: [] as (() => Response)[],
+  /** The answer to a read of the links; null: the normal one. */
+  read: null as null | ((url: string) => Response),
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -25,20 +29,28 @@ vi.mock('react', async (importOriginal) => {
     h.ran.add(run.toString());
     run();
   };
-  return { ...actual, default: { ...actual, useEffect, useState }, useEffect, useState };
+  const useRef = (current: unknown) => ({ current });
+  const useCallback = (run: unknown) => run;
+  return { ...actual, default: { ...actual, useCallback, useEffect, useRef, useState }, useCallback, useEffect, useRef, useState };
 });
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), message: vi.fn(), error: h.error } }));
 vi.mock('next-intl', () => ({
+  useFormatter: () => ({ dateTime: () => 'date' }),
   useLocale: () => 'en',
   useTranslations: (ns: string) => (key: string, values?: Record<string, unknown>) => `${ns}.${key}${values ? `:${Object.values(values).join()}` : ''}`,
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ defaultCurrency: 'EUR' }) }));
+vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: () => true }) }));
+vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: 'Asia/Kolkata', zoneShort: 'IST' }) }));
 vi.mock('@/lib/payments/whatsapp-pay/enabled', () => ({ whatsappPayUiEnabled: () => h.payInChat }));
 vi.mock('@/lib/auth/client', () => ({
   authFetch: async (url: string, init?: { body?: string }) => {
-    if (!init?.body) return Response.json({ pay_in_chat: h.payInChat, request_items: h.requestItems });
+    if (!init?.body) return h.read?.(url) ?? Response.json({ links: [], pay_in_chat: h.payInChat, request_items: h.requestItems });
     h.sent.push({ url, body: JSON.parse(init.body) });
+    const answer = h.answers.shift();
+    if (answer) return answer();
     return Response.json({ refund_id: 'r', payment_id: 'p', link: { id: 'l', status: 'created', short_url: null }, send: { status: 'sent' } });
   },
 }));
@@ -46,7 +58,8 @@ vi.mock('@/lib/auth/client', () => ({
 import { SendPaymentLinkDialog } from '@/components/inbox/send-payment-link-dialog';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import { CreatePaymentLinkDialog, initialAmountText } from './create-payment-link-dialog';
-import type { ItemDraft } from './payment-items-fields';
+import { PaymentItemsFields, type ItemDraft } from './payment-items-fields';
+import { PaymentLinksList } from './payments-list';
 import type { CustomerPaymentItem } from './customer-payments-api';
 import { OfflinePaymentDialog } from './offline-payment-dialog';
 import { RefundDialog } from './refund-dialog';
@@ -93,7 +106,7 @@ function use(dialog: { draw: () => ReactNode; field: string; submit: string | nu
 }
 
 beforeEach(() => {
-  h.cells = []; h.next = 0; h.ran.clear(); h.sent = []; h.payInChat = false; h.requestItems = undefined;
+  h.cells = []; h.next = 0; h.ran.clear(); h.sent = []; h.payInChat = false; h.requestItems = undefined; h.answers = []; h.read = null;
 });
 afterEach(() => { off(); vi.unstubAllGlobals(); });
 
@@ -200,6 +213,49 @@ describe('item lines and an expiry date in the create dialog (backlog 332)', () 
     expect(h.sent[0].body).not.toHaveProperty('items');
   });
 
+  it('keeps a typed quantity as it is, and sends nothing for one that is not a whole number', async () => {
+    region('de-DE');
+    h.requestItems = true;
+    await start();
+    itemFields()!.onChange([line(), line({ id: 'b', price: '100,00', quantity: '1' })]);
+    const fields = () => elements(PaymentItemsFields(itemFields()!));
+    const quantity = () => fields().find((p) => p['aria-label'] === 'Payments.create.itemQuantity')!;
+    const total = () => texts(fields().find((p) => p['aria-live'] === 'polite')!).join('');
+    const type = (value: string) => (quantity().onChange as (e: unknown) => void)({ target: { value } });
+    expect(total()).toMatch(/600,00/);
+    for (const text of ['1.5', '1,5', '1e3', '0x1f', '-1', '0', 'x']) {
+      type(text);
+      expect(quantity()).toMatchObject({ value: text, 'aria-invalid': true });
+      expect(total(), text).toMatch(/\s100,00/);
+      await submit();
+    }
+    type('');
+    expect(quantity()['aria-invalid']).toBeUndefined();
+    await submit();
+    expect(h.sent).toEqual([]);
+    expect(h.error).toHaveBeenCalledTimes(8);
+    type('3');
+    expect(quantity()['aria-invalid']).toBeUndefined();
+    await submit();
+    expect(h.sent[0].body).toMatchObject({ amount: '850.00', items: [{ quantity: 3 }, { quantity: 1 }] });
+  });
+
+  it('opens again without the old lines and date', async () => {
+    h.requestItems = true;
+    let isOpen = true;
+    const redraw = () => { h.next = 0; return elements(CreatePaymentLinkDialog({ ...open, open: isOpen, initialAmount: '1234.5' })); };
+    const lines = () => redraw().find((p) => Array.isArray(p.items) && typeof p.onChange === 'function') as { items: ItemDraft[]; onChange: (items: ItemDraft[]) => void };
+    const date = () => redraw().find((p) => p.id === 'new-link-expires') as { value: string; onChange: (value: string) => void };
+    redraw();
+    await settle();
+    lines().onChange([line()]);
+    date().onChange('2027-01-05T18:30');
+    expect([lines().items.length, date().value]).toEqual([1, '2027-01-05T18:30']);
+    for (const next of [false, true]) { isOpen = next; h.ran.clear(); redraw(); await settle(); }
+    expect([lines().items, date().value]).toEqual([[], '']);
+    expect(redraw().some((p) => p.id === 'new-link-amount')).toBe(true);
+  });
+
   it('reads the expiry in the workspace time zone', async () => {
     h.requestItems = true;
     await start();
@@ -208,5 +264,73 @@ describe('item lines and an expiry date in the create dialog (backlog 332)', () 
     await submit();
     expect(h.sent[0].body.expires_at).toBe('2027-01-05T13:00:00.000Z');
     expect(h.sent[0].body).not.toHaveProperty('expire_minutes');
+  });
+});
+
+describe('the request id of the create dialog', () => {
+  const refuse = (status: number, code = 'x') => () => Response.json({ error: code, code }, { status });
+  const lost = () => { throw new Error('network'); };
+  const ids = () => h.sent.map((s) => s.body.client_request_id);
+  const help = { description: 'Payments.create.unknownHelp' };
+
+  it('is new after a first refusal: nothing was made', async () => {
+    const d = use(DIALOGS.create);
+    h.answers = [refuse(400, 'invalid_expiry'), refuse(400, 'invalid_expiry')];
+    for (let i = 0; i < 3; i++) await d.submit();
+    expect(new Set(ids()).size).toBe(3);
+    expect(h.error.mock.calls).toEqual([['invalid_expiry'], ['invalid_expiry']]);
+  });
+
+  it.each([['no answer', lost], ['a server error', refuse(503)], ['a conflict', refuse(409)], ['a limit', refuse(429)]])('stays the same after %s, also when a refusal follows', async (_name, first) => {
+    const d = use(DIALOGS.create);
+    h.answers = [first, refuse(400, 'invalid_expiry'), refuse(400, 'items_off'), refuse(409, 'reference_conflict')];
+    for (let i = 0; i < 5; i++) await d.submit();
+    expect(ids()).toHaveLength(5);
+    expect(new Set(ids()).size).toBe(1);
+    // The first link may exist: each refusal after it says where to look.
+    expect(h.error.mock.calls.slice(1)).toEqual([['invalid_expiry', help], ['items_off', help], ['reference_conflict', help]]);
+  });
+
+  it('is new when the dialog is opened again, and a refusal renews it again', async () => {
+    const d = use(DIALOGS.create);
+    h.answers = [lost, refuse(400), refuse(400)];
+    await d.submit();
+    h.ran.clear();
+    d.field(); // drawn again: the opening effect runs
+    for (let i = 0; i < 3; i++) await d.submit();
+    expect(new Set(ids()).size).toBe(4);
+    expect(h.error).toHaveBeenLastCalledWith('x');
+  });
+});
+
+describe('"Send again" for a link with item lines', () => {
+  const closed = { id: 'old', amount_minor: 50_000, currency: 'INR', description: null, items: [{ name: 'Rose soap', quantity: 2, unit_amount_minor: 25_000 }],
+    order_id: null, conversation_id: 'c', contact_id: 'k', status: 'expired', created_at: '2026-12-01T00:00:00.000Z', expires_at: null };
+  const again = async (answer: () => Response) => {
+    h.read = (url) => (url.endsWith('limit=1') ? answer() : url.includes('/stats') ? new Response('', { status: 503 }) : Response.json({ links: [closed] }));
+    const draw = () => { h.next = 0; return elements(PaymentLinksList({ createOpen: false, onCreateOpenChange: () => {} })); };
+    draw();
+    await settle();
+    (draw().find((p) => typeof p.onClick === 'function' && texts(p).includes('Sales.payments.sendAgain'))!.onClick as () => void)();
+    await settle();
+  };
+
+  it.each([
+    ['a server error', () => Response.json({ error: 'Try later' }, { status: 503 }), 'Try later'],
+    ['no answer', () => { throw new Error('network'); }, 'network'],
+    ['an answer that is not one', () => new Response('<html>'), 'Payments.list.actionFailed'],
+  ])('makes nothing and shows the error after %s', async (_name, answer, message) => {
+    await again(answer);
+    expect(h.sent).toEqual([]);
+    expect(h.error).toHaveBeenCalledExactlyOnceWith(message);
+  });
+
+  it('sends the lines while the switch is on, and the amount alone once it is off', async () => {
+    await again(() => Response.json({ links: [], request_items: true }));
+    expect(h.sent[0].body).toMatchObject({ amount: '500.00', items: closed.items, send: true });
+    h.cells = []; h.ran.clear(); h.sent = [];
+    await again(() => Response.json({ links: [] }));
+    expect(h.sent[0].body).toMatchObject({ amount: '500.00', send: true });
+    expect(h.sent[0].body).not.toHaveProperty('items');
   });
 });

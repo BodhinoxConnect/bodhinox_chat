@@ -48,14 +48,12 @@ export async function listPaymentLinks(params: { status?: string; before?: strin
   return (await json<{ links: PaymentLinkItem[] }>(res, fallback)).links;
 }
 
-/** Whether this server takes item lines and an expiry date for a new link (backlog 332); no answer means no. */
-export async function requestItemsEnabled(): Promise<boolean> {
-  try {
-    const res = await authFetch("/api/payments/links?limit=1", { cache: "no-store" });
-    return res.ok && ((await res.json()) as { request_items?: unknown }).request_items === true;
-  } catch {
-    return false;
-  }
+/** Whether this server takes item lines and an expiry date for a new link (backlog 332). Throws when it gives no clear answer. */
+export async function requestItemsEnabled(fallback: string): Promise<boolean> {
+  const res = await authFetch("/api/payments/links?limit=1", { cache: "no-store" });
+  const body = await json<{ links?: unknown; request_items?: unknown }>(res, fallback);
+  if (!Array.isArray(body.links)) throw new Error(fallback);
+  return body.request_items === true;
 }
 
 export async function paymentLinkAction(id: string, action: "reconcile" | "cancel", fallback: string): Promise<PaymentLinkItem> {

@@ -23,6 +23,16 @@ describe('parsePaymentItems', () => {
     expect(parsePaymentItems([{ ...soap, name: 'A\ud83d' }])).toEqual([{ ...soap, name: 'A' }]); // half an emoji cannot be stored
     expect(parsePaymentItems([{ ...soap, unit_amount_minor: 0 }])).not.toBeNull(); // a free extra next to paid lines
   });
+  it('drops direction marks, refuses a name that shows nothing, and keeps the joiners inside words and emoji', () => {
+    const name = (value: string) => parsePaymentItems([{ ...soap, name: value }])?.[0].name;
+    expect(name('\u200eRose\u200f \u061csoap')).toBe('Rose soap');
+    for (const blank of ['\u200b', '\u200c', '\u200d', '\u2060', '\ufeff', '\u200b \u200d\u2060', '\u200e\u200f']) expect(name(blank), escape(blank)).toBeUndefined();
+    for (const kept of ['\u0915\u094d\u200d\u0937', '\u0d28\u0d4d\u200d', '\u0995\u09cd\u200c\u09b7', '\u{1f469}\u200d\u{1f373}', '\u05e1\u05d1\u05d5\u05df']) {
+      expect(name(kept)).toBe(kept);
+      // The stored name reads the same again, so a retry is the same request.
+      expect(samePaymentItems(parsePaymentItems(parsePaymentItems([{ ...soap, name: kept }])), [{ ...soap, name: kept }])).toBe(true);
+    }
+  });
   it('refuses anything else', () => {
     const bad: unknown[] = [undefined, null, {}, 'x', [], [null], ['x'], Array(ITEM_LIMITS.lines + 1).fill(soap)];
     for (const name of [undefined, 5, '', ' \n ', 'x'.repeat(81)]) bad.push([{ ...soap, name }]);
@@ -61,21 +71,21 @@ it('compares lines by what they say, in their order', () => {
 describe('the message', () => {
   it('writes each line and the total, with the decimals of the currency', () => {
     expect(paymentLinkMessageText(text([soap, candle], 'INR', 'Hello Asha'), 'https://rzp.io/l/x')).toBe(
-      'Hello Asha\n\n• Rose soap: 2 × ₹250.00 = ₹500.00\n• Candle: ₹100.50\nTotal: ₹600.50\nhttps://rzp.io/l/x');
-    expect(text([{ ...soap, unit_amount_minor: 1500 }], 'JPY')).toBe('• Rose soap: 2 × ¥1,500 = ¥3,000\nTotal: ¥3,000');
-    expect(text([{ ...soap, unit_amount_minor: 1500 }], 'KWD').replace(/\u00a0/g, ' ')).toBe('• Rose soap: 2 × KWD 1.500 = KWD 3.000\nTotal: KWD 3.000');
+      'Hello Asha\n\n• \u2068Rose soap\u2069: 2 × ₹250.00 = ₹500.00\n• \u2068Candle\u2069: ₹100.50\nTotal: ₹600.50\nhttps://rzp.io/l/x');
+    expect(text([{ ...soap, unit_amount_minor: 1500 }], 'JPY')).toBe('• \u2068Rose soap\u2069: 2 × ¥1,500 = ¥3,000\nTotal: ¥3,000');
+    expect(text([{ ...soap, unit_amount_minor: 1500 }], 'KWD').replace(/\u00a0/g, ' ')).toBe('• \u2068Rose soap\u2069: 2 × KWD 1.500 = KWD 3.000\nTotal: KWD 3.000');
   });
   it('shows formatting characters in a name instead of obeying them', () => {
     const out = text([{ ...candle, name: '*Big* _wax_ ~old~ `code`' }]);
     expect(out).not.toMatch(/[*_~`]/);
     expect(out).toContain('∗Big∗');
-    expect(text([{ ...candle, name: '> quote' }])).toMatch(/^• > quote/);
+    expect(text([{ ...candle, name: '> quote' }])).toMatch(/^• \u2068> quote/);
   });
   it('leaves lines out from the end when it is too long, never the total', () => {
     const items = Array.from({ length: 20 }, (_, i) => ({ ...soap, name: `Item ${i + 1} ${'x'.repeat(60)}` }));
     const short = text(items, 'INR', 'Hi', (body) => charLength(body) <= 640);
     expect(charLength(short)).toBeLessThanOrEqual(640);
-    expect(short).toMatch(/^Hi\n\n• Item 1 /);
+    expect(short).toMatch(/^Hi\n\n• \u2068Item 1 /);
     expect(short).toMatch(/\n\+ 1\d more\nTotal: ₹10,000\.00$/);
     expect(text(items, 'INR', 'Hi', () => false)).toBe('Hi\n\n+ 20 more\nTotal: ₹10,000.00');
   });

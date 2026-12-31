@@ -24,8 +24,11 @@ export interface PaymentItem {
   unit_amount_minor: number;
 }
 
-/** One line of text: line breaks and other control characters become a space, text-direction marks and broken characters go. */
-const cleanName = (name: string) => name.replace(/[\u202a-\u202e\u2066-\u2069]|\p{Cs}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+/** One line of text: line breaks and other control characters become a space, text-direction marks and broken characters go. Empty when nothing of it can be seen (only zero-width characters). */
+const cleanName = (name: string) => {
+  const clean = name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\p{Cs}/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim();
+  return /[^\p{Default_Ignorable_Code_Point}\s]/u.test(clean) ? clean : '';
+};
 
 /** The lines of a request body or a stored row, in one fixed shape; null when anything about them is not right. */
 export function parsePaymentItems(value: unknown): PaymentItem[] | null {
@@ -60,7 +63,8 @@ export const samePaymentItems = (a: readonly PaymentItem[] | null, b: readonly P
 const LOOK_ALIKE: Record<string, string> = { '*': '\u2217', _: '\uff3f', '~': '\u223c', '`': '\u02cb' };
 
 const itemLine = (item: PaymentItem, currency: string) => {
-  const name = item.name.replace(/[*_~`]/g, (c) => LOOK_ALIKE[c]);
+  // Isolated, so a name written from right to left does not move the numbers after it.
+  const name = `\u2068${item.name.replace(/[*_~`]/g, (c) => LOOK_ALIKE[c])}\u2069`;
   const one = formatMoney(item.unit_amount_minor, currency);
   return item.quantity === 1 ? `\u2022 ${name}: ${one}`
     : `\u2022 ${name}: ${item.quantity} \u00d7 ${one} = ${formatMoney(paymentItemsTotal([item]), currency)}`;

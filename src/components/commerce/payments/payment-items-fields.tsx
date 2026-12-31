@@ -35,6 +35,9 @@ function minorOf(price: string, currency: string): number | undefined {
   }
 }
 
+/** undefined when the text is not a whole number from 1: "1.5" is never read as 15. */
+const quantityOf = (text: string): number | undefined => (/^0*[1-9]\d*$/.test(text.trim()) ? Number(text) : undefined);
+
 function totalOf(items: Pick<PaymentItem, "quantity" | "unit_amount_minor">[]): number | null {
   try {
     return paymentItemsTotal(items);
@@ -46,7 +49,7 @@ function totalOf(items: Pick<PaymentItem, "quantity" | "unit_amount_minor">[]): 
 
 /** The typed lines as the API takes them with their sum, or null while one of them is not complete. */
 export function readPaymentItems(drafts: readonly ItemDraft[], currency: string): { items: PaymentItem[]; total: number } | null {
-  const items = parsePaymentItems(drafts.map((d) => ({ name: d.name, quantity: Number(d.quantity), unit_amount_minor: minorOf(d.price, currency) })));
+  const items = parsePaymentItems(drafts.map((d) => ({ name: d.name, quantity: quantityOf(d.quantity), unit_amount_minor: minorOf(d.price, currency) })));
   const total = items && totalOf(items);
   return items && total !== null ? { items, total } : null;
 }
@@ -63,8 +66,8 @@ export function PaymentItemsFields({ items, currency, onChange }: {
   const edit = (id: string, change: Partial<ItemDraft>) => onChange(items.map((item) => (item.id === id ? { ...item, ...change } : item)));
   // While typing, the lines that can be read already count.
   const total = totalOf(items.flatMap((item) => {
-    const unit = minorOf(item.price, currency);
-    return unit === undefined ? [] : [{ quantity: Number(item.quantity), unit_amount_minor: unit }];
+    const quantity = quantityOf(item.quantity), unit = minorOf(item.price, currency);
+    return quantity === undefined || unit === undefined ? [] : [{ quantity, unit_amount_minor: unit }];
   }));
 
   return (
@@ -81,8 +84,9 @@ export function PaymentItemsFields({ items, currency, onChange }: {
             </Button>
           </div>
           <div className="flex items-center gap-1.5">
-            <Input inputMode="numeric" value={item.quantity} maxLength={4} aria-label={t("itemQuantity")} className="w-16 border-transparent bg-card text-center tabular-nums"
-              onChange={(e) => edit(item.id, { quantity: e.target.value.replace(/\D/g, "") })} />
+            <Input inputMode="numeric" value={item.quantity} maxLength={4} aria-label={t("itemQuantity")}
+              aria-invalid={(item.quantity.trim() !== "" && quantityOf(item.quantity) === undefined) || undefined}
+              className="w-16 border-transparent bg-card text-center tabular-nums" onChange={(e) => edit(item.id, { quantity: e.target.value })} />
             <span aria-hidden className="text-sm text-muted-foreground">&times;</span>
             <Input inputMode="decimal" value={item.price} maxLength={20} placeholder={t("itemPrice")} aria-label={t("itemPrice")}
               aria-invalid={(item.price.trim() !== "" && minorOf(item.price, currency) === undefined) || undefined}

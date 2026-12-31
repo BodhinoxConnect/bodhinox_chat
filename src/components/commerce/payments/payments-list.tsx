@@ -261,7 +261,7 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
     setWorking(link.id);
     try {
       const { link: fresh, send } = await createPaymentLinkWithSend({
-        ...sendAgainBody(link, !!link.items && await requestItemsEnabled()),
+        ...sendAgainBody(link, !!link.items && await requestItemsEnabled(t("actionFailed"))),
         client_request_id: crypto.randomUUID(),
       }, t("actionFailed"));
       setLinks((prev) => [fresh, ...prev.filter((l) => l.id !== fresh.id)]);

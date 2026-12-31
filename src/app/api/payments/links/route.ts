@@ -106,9 +106,9 @@ export async function POST(request: Request) {
     }
     let amountMinor: number;
     try {
-      if (items && input.amount === undefined && input.amount_minor === undefined) {
+      if (items && !given(input.amount) && !given(input.amount_minor)) {
         amountMinor = itemsTotal(items);
-      } else if (input.amount_minor !== undefined) {
+      } else if (items ? given(input.amount_minor) : input.amount_minor !== undefined) {
         amountMinor = typeof input.amount_minor === 'number' ? input.amount_minor : NaN;
       } else if (typeof input.amount === 'string' || typeof input.amount === 'number') {
         amountMinor = parseAmountField(input.amount, currency);
@@ -164,6 +164,7 @@ export async function POST(request: Request) {
       contactId: contactId ?? null,
       orderId: orderId ?? null,
       expireBy,
+      expireByChosen: given(input.expires_at),
       referenceId: requestPaymentReference(ctx.accountId, ctx.userId, clientRequestId),
     });
     if (created.outcome === 'rejected') {

@@ -86,6 +86,8 @@ export function CreatePaymentLinkDialog({
   const [items, setItems] = useState<ItemDraft[]>([]);
   /** A wall-clock time in the workspace time zone; empty: no chosen date. */
   const [expires, setExpires] = useState("");
+  /** An earlier attempt of this opening may have made a link: every later one keeps its request id. */
+  const [unresolved, setUnresolved] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -99,13 +101,15 @@ export function CreatePaymentLinkDialog({
     setSendNow(true);
     setItems([]);
     setExpires("");
+    setUnresolved(false);
      
   }, [open, initialAmount, initialCurrency, initialDescription, defaultCurrency]);
 
   useEffect(() => {
     if (!open) return;
     let live = true;
-    void requestItemsEnabled().then((on) => { if (live) setAllowItems(on); });
+    // No answer: the dialog without items.
+    void requestItemsEnabled("").catch(() => false).then((on) => { if (live) setAllowItems(on); });
     return () => { live = false; };
   }, [open]);
 
@@ -143,10 +147,14 @@ export function CreatePaymentLinkDialog({
       else if (willSend && send?.status === "sent") toast.success(ts("sent"));
       else if (willSend && send) toast.error(ts("sendRefused", { reason: "error" in send ? send.error : "" }));
     } catch (err) {
-      const status = (err as { status?: number }).status ?? 0;
+      const { status = 0, code } = err as { status?: number; code?: string };
       // A definite refusal created nothing; anything else keeps the id so the retry reconciles.
-      if (status >= 400 && status < 500 && status !== 409 && status !== 429) setRequestId(crypto.randomUUID());
-      toast.error(err instanceof Error ? err.message : t("failed"));
+      const refused = status >= 400 && status < 500 && status !== 409 && status !== 429;
+      if (!refused) setUnresolved(true);
+      else if (!unresolved) setRequestId(crypto.randomUUID());
+      // The link of the earlier attempt may exist, and this form cannot get past that: say where to look for it.
+      const look = unresolved && (refused || code === "reference_conflict");
+      toast.error(err instanceof Error ? err.message : t("failed"), ...(look ? [{ description: t("unknownHelp") }] : []));
     } finally {
       setBusy(false);
     }

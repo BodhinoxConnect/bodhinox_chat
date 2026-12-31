@@ -87,6 +87,8 @@ export const STALE_CREATING_MS = 2 * 60_000;
 export const MIN_EXPIRE_MINUTES = 16;
 export const MAX_EXPIRE_MINUTES = 60 * 24 * MAX_EXPIRE_DAYS;
 export const DESCRIPTION_MAX = 2048;
+/** What PayU documents for a link's description. */
+const PAYU_DESCRIPTION_MAX = 255;
 export const MESSAGE_MAX = 900;
 /** Meta's limit for a WhatsApp text message. */
 const WHATSAPP_TEXT_MAX = 4096;
@@ -317,6 +319,11 @@ export interface CreateLinkInput {
   flowRunId?: string | null;
   nodeKey?: string | null;
   expireBy?: Date | null;
+  /**
+   * The member chose expireBy as a date and time, so the same reference with another one is a conflict. Leave it out when expireBy
+   * is worked out from the current time (expire_minutes, flows, orders, bookings): a replay then always has another time.
+   */
+  expireByChosen?: boolean;
   referenceId: string;
   /** Razorpay's after-payment redirect: this app's /shop/<token>/done or /my-booking/<token> (read-only pages). */
   callbackUrl?: string | null;
@@ -600,6 +607,9 @@ async function claimReference(input: CreateLinkInput, provider: LinkProviderName
     if (!existing) throw new PaymentLinkError('reference_conflict');
     if (minorFromDb(existing.amount_minor) !== input.amountMinor || existing.currency !== input.currency
       || !samePaymentItems(parsePaymentItems(existing.items), input.items ?? null)) throw new PaymentLinkError('reference_conflict');
+    // Within a second is the same time: the provider's answer, stored after the create, is in whole seconds.
+    if (input.expireByChosen && input.expireBy
+      && !(existing.expires_at && Math.abs(new Date(existing.expires_at).getTime() - input.expireBy.getTime()) <= 1000)) throw new PaymentLinkError('reference_conflict');
     return { row: existing, inserted: false };
   }, prisma);
 }
@@ -806,7 +816,8 @@ async function createAtProvider(row: LinkRow, secrets: LinkSecrets, callbackUrl?
   try {
     result = await adapter.create(secrets, {
       amountMinor: minorFromDb(row.amount_minor) ?? 0, currency: row.currency,
-      description: providerDescription(row.description, parsePaymentItems(row.items), DESCRIPTION_MAX), referenceId: row.reference_id, expireBy: expiresAt,
+      description: providerDescription(row.description, parsePaymentItems(row.items), row.provider === 'payu' ? PAYU_DESCRIPTION_MAX : DESCRIPTION_MAX),
+      referenceId: row.reference_id, expireBy: expiresAt,
       ...(callbackUrl ? { callbackUrl } : {}),
     });
   } catch {
@@ -1212,9 +1223,13 @@ export async function sendPaymentLinkMessage(args: SendLinkArgs): Promise<{ what
       phoneNumberId: config.phone_number_id, accessTokenEnc: config.access_token };
   });
 
-  // The message, with the item lines (as many as the channel takes) and the total when the link has them.
+  // The message, with the item lines (as many as the channel takes) and the total when the link has them; the message alone when not
+  // even the total fits next to it.
   const { items, ...money } = prepared.content;
-  const body = (fits: (body: string) => boolean) => (items ? paymentItemsText(message, { items, ...money }, fits) : message);
+  const body = (fits: (body: string) => boolean) => {
+    const full = items ? paymentItemsText(message, { items, ...money }, fits) : message;
+    return fits(full) ? full : message;
+  };
   const withUrl = (value: string) => paymentLinkMessageText(value, prepared.shortUrl);
   const text = withUrl(body((value) => (prepared.channel === 'instagram' ? validInstagramText(withUrl(value)) : withUrl(value).length <= WHATSAPP_TEXT_MAX)));
   // A staff payment link is not a composer reply, so it never carries the Human Agent tag.

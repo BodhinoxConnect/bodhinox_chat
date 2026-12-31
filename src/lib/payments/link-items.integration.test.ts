@@ -20,8 +20,9 @@ vi.mock('@/lib/auth/account', async (original) => ({
 import { GET, POST } from '@/app/api/payments/links/route';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { rateLimitStorageKey } from '@/lib/rate-limit';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { reconcilePaymentLink, sendPaymentLinkMessage } from './links';
+import { createPaymentLinkRecord, reconcilePaymentLink, sendPaymentLinkMessage } from './links';
 import { savePaymentProvider } from './providers';
 
 // Backlog 332 on PostgreSQL: a payment link with item lines, from the API to the row, the provider and the chat. The network
@@ -115,6 +116,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     await q('DELETE FROM payment_links WHERE account_id=$1', [A]);
+    // The tests together make more links in a minute than one member may.
+    await q('DELETE FROM auth_rate_limits WHERE key=$1', [rateLimitStorageKey(`paymentLink:${agent}`, 60_000)]);
   });
   afterAll(async () => {
     if (db) {
@@ -133,7 +136,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     const made = await post(body);
     expect(made).toMatchObject({ status: 201, body: { outcome: 'created', send: { status: 'sent' }, link: { items, amount_minor: 60_050, expires_at: at } } });
     const url = made.body.link.short_url as string;
-    expect(whatsapp).toEqual([`• Rose soap: 2 × ₹250.00 = ₹500.00\n• Candle ∗new∗: ₹100.50\nTotal: ₹600.50\n${url}`]);
+    expect(whatsapp).toEqual([`• \u2068Rose soap\u2069: 2 × ₹250.00 = ₹500.00\n• \u2068Candle ∗new∗\u2069: ₹100.50\nTotal: ₹600.50\n${url}`]);
     expect(await q("SELECT content_text FROM messages WHERE conversation_id=$1 AND sender_type='agent'", [chat])).toEqual([{ content_text: whatsapp[0] }]);
     // Razorpay: the sum, the lines in the description, the exact end, and nothing about the customer.
     expect(asked).toEqual([expect.objectContaining({ amount: 60_050, description: 'Order 7: 2 × Rose soap, 1 × Candle *new*', expire_by: new Date(at).getTime() / 1000 })]);
@@ -195,7 +198,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     expect(asked).toHaveLength(2);
     expect(asked[1]).toEqual(asked[0]);
     await sendPaymentLinkMessage({ ...asAgent, userId: agent, role: 'agent', linkId: link.id, intentKey: `items:${link.id}` });
-    expect(whatsapp[0]).toContain('• Rose soap: 2 × ₹250.00 = ₹500.00');
+    expect(whatsapp[0]).toContain('• \u2068Rose soap\u2069: 2 × ₹250.00 = ₹500.00');
   });
 
   it('sends and stores the longest WhatsApp message whole', async () => {
@@ -211,13 +214,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     const many = Array.from({ length: 20 }, (_, i) => ({ name: `Item ${i + 1} ${'x'.repeat(60)}`, quantity: 1, unit_amount_minor: 10_000 }));
     for (const lines of [items, many]) expect(await post({ items: lines, conversation_id: igChat, send: true })).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
     const cards = instagram.map((m) => (m as { attachment: { payload: { text: string; buttons: { url: string }[] } } }).attachment.payload);
-    expect(cards[0].text).toBe('• Rose soap: 2 × ₹250.00 = ₹500.00\n• Candle ∗new∗: ₹100.50\nTotal: ₹600.50');
+    expect(cards[0].text).toBe('• \u2068Rose soap\u2069: 2 × ₹250.00 = ₹500.00\n• \u2068Candle ∗new∗\u2069: ₹100.50\nTotal: ₹600.50');
     expect(cards[1].text.length).toBeLessThanOrEqual(640);
     expect(cards[1].text).toMatch(/\n\+ 1\d more\nTotal: ₹2,000\.00$/);
     for (const card of cards) expect(card.buttons[0].url).toMatch(/^https:\/\/rzp\.io\//);
     // A message too long for the card: plain text, with the total and the whole link.
     const long = await post({ items: many, conversation_id: igChat, send: true, message: 'm'.repeat(700) });
     expect((instagram[2] as { text: string }).text).toMatch(new RegExp(`Total: ₹2,000\\.00\\n${long.body.link.short_url}$`));
+  });
+
+  it('sends the card with the message alone on Instagram when not even the total fits next to it', async () => {
+    const send = (message: string) => post({ items, conversation_id: igChat, send: true, message });
+    // 640 characters is the card, 1000 bytes the text: this Hindi message is 639 characters and 1917 bytes.
+    const hindi = '\u0928'.repeat(639);
+    expect(await send(hindi)).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
+    expect((instagram[0] as { attachment: { payload: { text: string } } }).attachment.payload.text).toBe(hindi);
+    // Too long for the card, and as a text only without the total.
+    const long = '\u00e9'.repeat(48) + 'm'.repeat(852);
+    const text = await send(long);
+    expect(text).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
+    expect((instagram[1] as { text: string }).text).toBe(`${long}\n${text.body.link.short_url}`);
+  });
+
+  it('refuses the same request id with another chosen expiry, but never for minutes from now', async () => {
+    const at = (ms: number) => new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 3 * 60 * 60_000 + ms).toISOString();
+    const chosen = { amount: '5.00', client_request_id: randomUUID(), expires_at: at(987) };
+    const made = await post(chosen);
+    expect(made.status).toBe(201);
+    // Razorpay's whole seconds are stored: the same time again is still the same.
+    expect(await post(chosen)).toMatchObject({ status: 200, body: { link: { id: made.body.link.id } } });
+    expect(await post({ ...chosen, expires_at: at(60_987) })).toMatchObject({ status: 409, body: { code: 'reference_conflict' } });
+    expect(await post({ ...chosen, expires_at: undefined, expire_minutes: 60 })).toMatchObject({ status: 200, body: { link: { id: made.body.link.id } } });
+    // A link made without a date is another one too.
+    const plain = { amount: '5.00', client_request_id: randomUUID() };
+    expect((await post(plain)).status).toBe(201);
+    expect(await post({ ...plain, expires_at: at(0) })).toMatchObject({ status: 409, body: { code: 'reference_conflict' } });
+    // The other callers work their time out again on each replay.
+    const bot = (minutes: number) => createPaymentLinkRecord({ accountId: A, actor: { kind: 'bot' }, amountMinor: 500, currency: 'INR',
+      referenceId: `fl_${plain.client_request_id.replace(/-/g, '')}`, expireBy: new Date(Date.now() + minutes * 60_000) });
+    expect((await bot(60)).outcome).toBe('created');
+    expect((await bot(120)).outcome).toBe('existing');
+    expect((await rows()).length).toBe(3);
   });
 
   it('the database takes only a list of 1 to 20 lines, and the app role cannot change them', async () => {

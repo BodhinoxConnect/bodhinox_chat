@@ -154,12 +154,13 @@ describe('item lines and an expiry date (backlog 332)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('works the amount out from the lines and refuses another one', async () => {
-    for (const amount of [{}, { amount: '600.50' }, { amount_minor: 60_050 }]) {
+    for (const amount of [{}, { amount: '600.50' }, { amount_minor: 60_050 }, { amount: null }, { amount: null, amount_minor: null }, { amount: '600.50', amount_minor: null }]) {
       h.create.mockClear();
       expect((await post({ ...base, ...amount, items })).status).toBe(201);
       expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 60_050, items });
     }
     h.create.mockClear();
+    for (const amount of [{ amount: null }, { amount: '600.50', amount_minor: null }]) await refused({ ...base, ...amount }, 'invalid_amount'); // no lines: as before
     await refused({ ...base, amount: '600.49', items }, 'items_total');
     await refused({ ...base, amount_minor: 1, items }, 'items_total');
     await refused({ ...base, items: [] }, 'invalid_items');
@@ -172,6 +173,7 @@ describe('item lines and an expiry date (backlog 332)', () => {
     const at = inMinutes(90);
     expect((await post({ ...valid, expires_at: at })).status).toBe(201);
     expect(h.create.mock.calls[0][0].expireBy.toISOString()).toBe(at);
+    expect(h.create.mock.calls[0][0].expireByChosen).toBe(true);
     h.create.mockClear();
     for (const expires_at of [inMinutes(-5), inMinutes(15), inMinutes(181 * 24 * 60), 'tomorrow', '2027-13-45T10:00:00Z', at.slice(0, 16), 5]) await refused({ ...valid, expires_at }, 'invalid_expiry');
     await refused({ ...valid, expires_at: at, expire_minutes: 60 }, 'invalid_expiry');
@@ -187,7 +189,7 @@ describe('item lines and an expiry date (backlog 332)', () => {
       await refused({ ...valid, expires_at: inMinutes(90) }, 'items_off');
     }
     expect((await post({ ...valid, expire_minutes: 60, items: null, expires_at: null })).status).toBe(201);
-    expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 49_950, items: null });
+    expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 49_950, items: null, expireByChosen: false });
   });
 
   it('keeps the role check and the limits', async () => {
