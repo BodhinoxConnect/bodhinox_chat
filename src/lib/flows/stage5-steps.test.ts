@@ -43,6 +43,7 @@ vi.mock('@/lib/analytics/conversion-log', async (importOriginal) => ({
 }));
 
 import { chooseRandomizerPath, pickVar, randomizerPaths, stickyBucket, validSplit } from './nodes/randomizer';
+import { definitionHash } from './versions';
 import { dateInstant, insideWindow, maxWaitMs, nextAllowedInstant, planSmartDelay } from './nodes/smart-delay';
 import { fillPlaceholders } from './placeholders';
 import { cursorVar, flowPhoneDigits, queuedFlowStarts, runActions, START_AFTER_VAR, type ActionsContext } from './nodes/actions';
@@ -87,6 +88,15 @@ describe('randomizer', () => {
     expect(a / 2000).toBeLessThan(0.76);
   });
 
+  it.each([7, 12])('keeps a sticky contact on one of %i paths, and uses every path (A06)', (count) => {
+    const paths = [...'ABCDEFGHIJKL'].slice(0, count).map((id, i) => ({ id, weight: i ? 8 : 100 - 8 * (count - 1), next_node_key: id }));
+    const pick = (contactId: string) => chooseRandomizerPath({ config: { sticky: true, paths }, nodeKey: 'split', contactId, vars: {} })!.path.id;
+    const contacts = Array.from({ length: 500 }, (_, i) => `${i.toString(16).padStart(8, '0')}-1111-4111-8111-111111111111`);
+    const first = contacts.map(pick);
+    expect(contacts.map(pick)).toEqual(first);
+    expect(new Set(first).size).toBe(count);
+  });
+
   it('stores a random pick and follows the stored pick on a replay', () => {
     const fresh = chooseRandomizerPath({ config, nodeKey: 'split', contactId: ACCOUNT, vars: {}, random: () => 0.9 });
     expect(fresh).toEqual({ path: expect.objectContaining({ id: 'B' }), store: true });
@@ -100,6 +110,12 @@ describe('randomizer', () => {
     expect(validSplit(randomizerPaths({ paths: [{ id: 'A', weight: 50, next_node_key: 'a' }, { id: 'B', weight: 40, next_node_key: 'b' }] }))).toBe(false);
     expect(randomizerPaths({ paths: [{ id: 'A', weight: 50 }, { id: 'A', weight: 50 }, { id: 'bad id', weight: 1 }, { id: 'C', weight: 1.5 }] })).toHaveLength(1);
   });
+});
+
+it('a random split and a pause saved before A06 keep their version hash', () => {
+  expect(definitionHash({ trigger_type: 'keyword', trigger_config: { keywords: ['price'], match_type: 'contains' }, entry_node_id: 'start', fallback_policy: {}, nodes: [
+    { node_key: 'split', node_type: 'randomizer', config: { sticky: true, paths: [{ id: 'A', weight: 50, next_node_key: 'wait' }, { id: 'B', weight: 50, next_node_key: '' }] } },
+    { node_key: 'wait', node_type: 'smart_delay', config: { mode: 'duration', amount: 1, unit: 'hours', timezone: 'Asia/Kolkata', next_node_key: '' } }] } as never)).toBe('ca6870fa493bed43dffbe519f1c6dd594efeb143e71eab0cf155a9d80b7e0ba3');
 });
 
 describe('smart delay', () => {

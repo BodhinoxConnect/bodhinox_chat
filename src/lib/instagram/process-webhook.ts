@@ -27,7 +27,9 @@
 //      click-to-Direct ad) is kept with its message (the flow engine starts
 //      ig_ref and ad_click flows from it) and its ref is saved on the
 //      contact's Instagram identity (last_ref); a referral that arrives alone,
-//      with no message, only updates an identity that already exists;
+//      with no message, only updates an identity that already exists. A06: with
+//      INSTAGRAM_REF_RETURNING_ENABLED one from a ref link also queues the start
+//      of the link's flow (flows/ref-start.ts); it stores no message;
 //   3d. v2.4-a: "Run on recent comments" (comment-catchup.ts) records an older comment through the same
 //      recordComment (recordCatchupComment): the same unique row, sender lock, repeat rule, blocked check and
 //      igpr job, offered to the one automation the admin chose only (no legacy rule, no auto-hide). The row
@@ -36,6 +38,8 @@
 //      while nothing took it (no_rule) is claimed instead. A comment that automation does not take is left as it was;
 //   3e. a DM its sender unsent clears and marks the stored message (message-unsend.ts), behind
 //      INSTAGRAM_MESSAGE_UNSEND_ENABLED; off, it is counted as in 4;
+//   3f. a DM its sender edited (message_edit) gets its new text (inbox/message-edit.ts), behind
+//      INSTAGRAM_MESSAGE_EDIT_ENABLED; off, it is counted as in 4;
 //   4. counts every other event type as "unsupported" on the account.
 // Identity (CRM-02): a sender is found ONLY by (instagram_account_id, IGSID). A
 // new IGSID always gets a new phone-less contact; no phone, name, username,
@@ -55,21 +59,21 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { queueCommentWebhookTx } from '@/lib/webhooks/comment-event';
 import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-auto-hide';
-import { igAdCommentsEnabled, igCaptionCodeEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageUnsendEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
+import { igAdCommentsEnabled, instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramMessageEditEnabled, instagramMessageUnsendEnabled, instagramRefReturningEnabled, instagramSharedPostTriggerEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
-import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
 import { applyCustomerUnsend } from './message-unsend';
-import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
+import { applyInstagramEdit } from '@/lib/inbox/message-edit';
+import type { IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
 import { isAiQuickReplyPayload } from './postback-payloads';
-import { captionCodeBinding } from './caption-codes';
+import { boundPost, commentFlowRows, triggersOfType } from './comment-flows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -101,6 +105,8 @@ export type ParsedEvent =
   | { kind: 'referral'; igsid: string; createdAt: Date; referral: Record<string, string> }
   /** The customer unsent a message. */
   | { kind: 'unsend'; igsid: string; createdAt: Date; mid: string }
+  /** The customer edited a message; `number` is Meta's num_edit (1 for the first edit). */
+  | { kind: 'edit'; igsid: string; createdAt: Date; mid: string; text: string; number: number }
   | { kind: 'unsupported' }
   | { kind: 'ignored' };
 
@@ -141,6 +147,19 @@ function eventDate(value: unknown, now: Date): Date {
   // Meta sends milliseconds; anything implausible (or in the future) is "now".
   if (!Number.isFinite(ms) || ms < 1_000_000_000_000 || ms > now.getTime() + 60_000) return now;
   return new Date(ms);
+}
+
+/** Meta's clock may be this far ahead of ours. */
+const CLOCK_DIFFERENCE_MS = 10_000;
+
+/**
+ * The time Meta gives a tap on a ref link, or null when it is missing, no time or further ahead of ours: unlike eventDate it never
+ * counts as now. It stays as Meta sent it, because it is the key of the tap; nothing counts from later than our own clock (tapOfRun).
+ */
+function tapTime(value: unknown, now: Date): Date | null {
+  const at = eventDate(value, now);
+  // The very `now` it was given back means: no usable time.
+  return at !== now && at.getTime() <= now.getTime() + CLOCK_DIFFERENCE_MS ? at : null;
 }
 
 const ATTACHMENT_TYPES: Record<string, IgContentType> = {
@@ -301,6 +320,13 @@ export function parseMessagingEvent(accountIgId: string, raw: unknown, now: Date
       items: [{ messageId: id, contentType: 'interactive', text: title ?? payload, mediaUrl: null,
         interactiveReplyId: payload ?? title, ig: { postback: { title }, ...(referral ? { referral } : {}) } }],
     };
+  }
+  const edit = obj(ev.message_edit);
+  if (edit) {
+    // One the business made in the Instagram app is only counted.
+    const id = mid(edit.mid), text = str(edit.text, MAX_TEXT), number = Number(edit.num_edit);
+    return id && text && sender && sender !== accountIgId
+      ? { kind: 'edit', igsid: sender, createdAt, mid: id, text, number: number >= 0 && number < 1000 ? Math.floor(number) : 0 } : { kind: 'unsupported' };
   }
   // A referral on its own (Stage 3: the chat of someone already known was opened from a ref link or ad).
   const referral = referralOf(ev.referral);
@@ -466,9 +492,12 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     if (event.kind === 'unsupported') unsupported++;
     else if (event.kind === 'message') await storeCustomerMessage(owner, state.auditUserId, event);
     else if (event.kind === 'echo') await storeEcho(owner, event);
-    else if (event.kind === 'referral') await storeReferralOnly(owner, event);
+    else if (event.kind === 'referral') await storeReferralOnly(owner, event, tapTime(obj(raw)?.timestamp, now));
     else if (event.kind === 'unsend') {
       if (instagramMessageUnsendEnabled()) await applyCustomerUnsend({ ...owner, igsid: event.igsid, mid: event.mid, at: event.createdAt });
+      else unsupported++;
+    } else if (event.kind === 'edit') {
+      if (instagramMessageEditEnabled()) await applyInstagramEdit({ ...owner, igsid: event.igsid, mid: event.mid, text: event.text, at: event.createdAt, number: event.number });
       else unsupported++;
     }
   }
@@ -563,14 +592,19 @@ async function saveLastRef(tx: TenantTransaction, owner: Owner, igsid: string, r
       AND (last_ref_at IS NULL OR last_ref_at <= ${at})`;
 }
 
-/** A referral with no message: only an identity that already exists is updated; nothing is created or started. */
-async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kind: 'referral' }>): Promise<void> {
+/** A referral with no message: only an identity that already exists is updated, and nothing is created. A06: `tappedAt` (tapTime) lets it queue a start. */
+async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kind: 'referral' }>, tappedAt: Date | null): Promise<void> {
   const ref = refOf(event.referral);
-  if (!ref) return;
-  await tenant(owner.accountId, async (tx) => {
+  // Loaded only when it is needed, before the transaction.
+  const queue = instagramRefReturningEnabled() ? (await import('@/lib/flows/ref-start')).queueRefStart : null;
+  if (!ref && !queue) return;
+  const skipped = await tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, event.igsid);
-    await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
+    if (ref) await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
+    return queue ? queue(tx, { ...owner, igsid: event.igsid }, event.referral, tappedAt) : null;
   });
+  // A fixed code, never the person or the link.
+  if (skipped) console.info('[ref start] not queued', { reason: skipped });
 }
 
 async function storeCustomerMessage(owner: Owner, auditUserId: string,
@@ -655,48 +689,6 @@ async function senderBlocked(tx: TenantTransaction, owner: Owner, igsid: string)
  */
 export interface CommentFlowChoice { flowId: string; check: boolean; trigger?: number }
 
-/** A flow that may take a comment: the active flows' published triggers, and drafts tested by this commenter (Stage 5). */
-interface CommentFlowRow {
-  id: string;
-  created_at: Date;
-  status: FlowRow['status'];
-  trigger_type: string;
-  trigger_config: unknown;
-  extra_triggers: unknown;
-}
-
-/**
- * The flows that listen on `triggerType`: each active flow on its published
- * version (primary trigger or one of its extra triggers, Stage 5), plus the
- * drafts whose test usernames include this commenter's stored username on
- * this account (drafts first, as for messages). This workspace only.
- */
-async function commentFlowRows(tx: TenantTransaction, owner: Owner, triggerType: 'ig_comment' | 'ig_live_comment',
-  scopes: readonly string[], igsid: string): Promise<CommentFlowRow[]> {
-  const extra = JSON.stringify([{ trigger_type: triggerType }]);
-  return tx.$queryRaw<CommentFlowRow[]>`
-    SELECT f.id::text AS id, f.created_at, f.status, v.trigger_type, v.trigger_config, v.extra_triggers
-    FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
-    WHERE f.account_id=${owner.accountId}::uuid AND f.status='active'
-      AND (v.trigger_type=${triggerType} OR v.extra_triggers @> ${extra}::jsonb)
-      AND v.channel_scope = ANY(${[...scopes]}::text[])
-    UNION ALL
-    SELECT f.id::text AS id, f.created_at, f.status, f.trigger_type, f.trigger_config, f.extra_triggers
-    FROM flows f JOIN contact_channel_identities i ON i.account_id=f.account_id
-      AND i.instagram_account_id=${owner.instagramAccountId}::uuid AND i.external_id=${igsid}
-    WHERE f.account_id=${owner.accountId}::uuid AND f.status='draft' AND f.channel_scope='instagram'
-      AND cardinality(f.test_usernames)>0 AND ltrim(lower(btrim(i.username)), '@') = ANY(f.test_usernames)
-      AND (f.trigger_type=${triggerType} OR f.extra_triggers @> ${extra}::jsonb)
-    -- status DESC: 'draft' sorts before 'active', so a tester's draft comes first.
-    ORDER BY 3 DESC, 2, 1 LIMIT 120`;
-}
-
-/** The flow's triggers of one kind, with their index in effectiveTriggers order. */
-function triggersOfType<T>(flow: CommentFlowRow, triggerType: string): Array<{ index: number; config: T }> {
-  return effectiveTriggers(flow).flatMap((trigger, index) => (trigger.trigger_type === triggerType
-    ? [{ index, config: trigger.config as unknown as T }] : []));
-}
-
 /**
  * What the live ig_comment flows make of a comment. `choices`: the flows it may
  * start, best first (comment-matching.ts). `ruleSkipped`: a flow already took an
@@ -750,23 +742,9 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     let best: (CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }) | null = null;
     for (const { index, config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
       if (repeat && config.comment_frequency !== 'every_comment') continue;
-      let resolvedNext: string | null = null;
-      if (config.post_scope === 'next' && !config.resolved_media_id && typeof config.next_after === 'string'
-        && Number.isFinite(Date.parse(config.next_after))) {
-        // The next post is the one the flow's first comment run started on (that run carries the media id).
-        const [first] = await tx.$queryRaw<{ media_id: string | null }[]>`SELECT vars->>'ig_media_id' AS media_id
-          FROM flow_runs WHERE account_id=${owner.accountId}::uuid AND flow_id=${flow.id}::uuid
-            AND started_at >= ${new Date(config.next_after)} AND vars->>'ig_media_id' IS NOT NULL
-            AND vars->>'ig_ad_id' IS NULL
-          ORDER BY started_at, id LIMIT 1`;
-        resolvedNext = first?.media_id ?? null;
-      }
-      // v2.4-d: a caption-code trigger matches only the post the worker bound it to (never while the switch is off).
-      if (config.post_scope === 'caption_code') resolvedNext = igCaptionCodeEnabled() && typeof config.caption_code === 'string'
-        ? await captionCodeBinding(tx, owner.accountId, flow.id, config.caption_code, owner.instagramAccountId) : null;
-      const match = commentMatchesTrigger(config, facts, resolvedNext);
+      const match = commentMatchesTrigger(config, facts, await boundPost(tx, owner, flow.id, config));
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
-      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };
+      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), place: flow.place, config, match, trigger: index, draft: flow.status === 'draft' };
     }
     if (best) candidates.push(best);
   }

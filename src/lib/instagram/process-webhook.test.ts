@@ -48,6 +48,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('parseMessagingEvent', () => {
+  it('reads an edited message, and only counts the business\'s own edit or a broken one (A04 249)', () => {
+    const edit = (message_edit: unknown, sender = '9001') => parseMessagingEvent(ACCOUNT_IG, { sender: { id: sender }, recipient: { id: ACCOUNT_IG }, timestamp: 1_000, message_edit }, NOW);
+    expect(edit({ mid: 'm1', text: 'new', num_edit: '2' })).toMatchObject({ kind: 'edit', igsid: '9001', mid: 'm1', text: 'new', number: 2 });
+    for (const num_edit of [undefined, -1, 'x', 1000, null]) expect(edit({ mid: 'm1', text: 'new', num_edit })).toMatchObject({ kind: 'edit', number: 0 });
+    for (const broken of [{ mid: 'm1' }, { text: 'new' }, { mid: 'm1', text: '' }, { mid: 1, text: {} }]) expect(edit(broken).kind).toBe('unsupported');
+    expect(edit({ mid: 'm1', text: 'new', num_edit: 1 }, ACCOUNT_IG).kind).toBe('unsupported');
+  });
+
   it('parses a customer text message', () => {
     const event = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm1', text: 'hello' }), NOW);
     expect(event).toMatchObject({ kind: 'message', igsid: '9001', replyToMid: null,

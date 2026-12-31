@@ -6,6 +6,7 @@ import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-
 import { buildReplyPreview } from './reply-quote';
 import { MessageActions } from './message-actions';
 import en from '../../../messages/en.json';
+import ar from '../../../messages/ar.json';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -148,6 +149,19 @@ it('maps retry-log rows to info lines: uncertain shows none, a different refusal
   expect(messageRetryFromLog({ attempts: 2, outcome: 'stopped', reason_code: 'refused' })).toEqual({ attempts: 2, outcome: 'gave_up' });
   expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'bot_paused' })).toEqual({ attempts: 1, outcome: 'stopped' });
   expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
+});
+
+it.each(['whatsapp', 'instagram'] as const)('says "Edited" as readable text on a message the customer changed: %s (A04 249)', (channel) => {
+  const show = (patch: Partial<Message>, locale = 'en', messages: typeof en = en) => renderToStaticMarkup(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <MessageBubble channel={channel} message={{ ...message, sender_type: 'customer', content_type: 'text', content_text: '3 cakes', media_url: undefined, template_name: undefined, ...patch }} />
+    </NextIntlClientProvider>);
+  const edited = { edited_by_customer_at: message.created_at };
+  expect(show(edited)).toMatch(/3 cakes[\s\S]*<span data-message-edited[^>]*>Edited<\/span>/);
+  expect(show(edited)).not.toMatch(/data-message-edited[^>]*(aria-hidden|sr-only)/);
+  expect(show(edited, 'ar', ar as typeof en)).toContain(`>${ar.Inbox.bubble.edited}<`);
+  expect(show({})).not.toContain('data-message-edited');
+  expect(show({ ...edited, deleted_by_customer_at: message.created_at })).not.toContain('data-message-edited');
 });
 
 it('shows a deleted message as a notice only, with no media, text, buttons or toolbar (v1.1-r)', () => {

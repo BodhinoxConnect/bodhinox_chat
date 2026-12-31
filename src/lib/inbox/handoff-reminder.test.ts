@@ -6,7 +6,7 @@ vi.mock('@/lib/db/prisma', () => ({
   getPrisma: () => ({ $transaction: h.transaction }),
 }));
 
-import { alertHandoffUnassigned, HANDOFF_REMINDER_JOB, parseHandoffReminderPayload } from './handoff-reminder';
+import { alertHandoffUnassigned, HANDOFF_REMINDER_JOB, parseHandoffReminderPayload, runHandoffReminder } from './handoff-reminder';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const CONVERSATION = '22222222-2222-4222-8222-222222222222';
@@ -51,5 +51,8 @@ describe('alertHandoffUnassigned', () => {
       .toBe('skipped');
     expect(log).toHaveBeenCalledWith('[notifications] handoff alert failed', { conversationId: CONVERSATION });
     log.mockRestore();
+    // The alert that waited for routing (A03) fails its job instead, which then runs again.
+    h.transaction.mockRejectedValueOnce(new Error('connection refused'));
+    await expect(runHandoffReminder(ACCOUNT, { conversationId: CONVERSATION, contactId: CONTACT, handoffAt: AT, alert: true })).rejects.toThrow('connection refused');
   });
 });

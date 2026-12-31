@@ -75,14 +75,15 @@ export function parseConsentPolicyInput(body: unknown): ConsentPolicy {
   return { opt_out_blocks: blocks as OptOutBlocks, policy_version: label };
 }
 
-async function readPolicy(tx: TenantTransaction, accountId: string): Promise<ConsentPolicy> {
+/** The defaults when never saved. */
+export async function consentPolicyTx(tx: TenantTransaction, accountId: string): Promise<ConsentPolicy> {
   const rows = await tx.$queryRaw<ConsentPolicy[]>`SELECT opt_out_blocks, policy_version FROM consent_settings WHERE account_id=${accountId}::uuid`;
   return rows[0] ?? { opt_out_blocks: 'marketing', policy_version: null };
 }
 
 /** Members read it as themselves; the defaults when never saved. */
 export function readConsentPolicy(tenant: TenantContext): Promise<ConsentPolicy> {
-  return withTenant(tenant, (tx) => readPolicy(tx, tenant.accountId));
+  return withTenant(tenant, (tx) => consentPolicyTx(tx, tenant.accountId));
 }
 
 /** Saves the two fields as the admin (RLS admin write) with one audit row; the keywords and replies stay as saved. */
@@ -94,6 +95,6 @@ export function saveConsentPolicy(tenant: TenantContext, policy: ConsentPolicy):
         updated_by=EXCLUDED.updated_by`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${tenant.accountId}::uuid, ${tenant.userId ?? null}::uuid, 'consent_policy.updated', ${tenant.accountId}, ${JSON.stringify(policy)}::jsonb)`;
-    return readPolicy(tx, tenant.accountId);
+    return consentPolicyTx(tx, tenant.accountId);
   });
 }

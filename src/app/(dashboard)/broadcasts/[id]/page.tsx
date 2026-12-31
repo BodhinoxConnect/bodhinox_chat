@@ -45,6 +45,7 @@ import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast';
 import { ButtonClicksCard } from '@/components/broadcasts/button-clicks-card';
+import { BackupSmsLine } from '@/components/broadcasts/backup-sms';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
@@ -752,6 +753,8 @@ export default function BroadcastDetailPage() {
           </div>
         ))}
       </section>}
+
+      {channel === 'whatsapp' && showFigures && <BackupSmsLine broadcastId={broadcastId} loaded={broadcast} />}
 
       <AbResultsCard results={ab} campaign={broadcast} canSend={canSend} onChanged={fetchData} />
 

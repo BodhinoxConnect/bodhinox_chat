@@ -131,10 +131,17 @@ describe.skipIf(!connectionString)('Phase 14 identity: MFA step-up and account d
     const user = await identity();
     const shared = await identity(0);
     await getAuthPrisma().$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${shared.account}::uuid,${user.id}::uuid,'agent')`;
+    // The invite they took has their address as its label; the one a colleague took keeps its own.
+    const taken = generateInviteToken(), other = generateInviteToken();
+    for (const [invite, by, label] of [[taken, user.id, user.email], [other, shared.id, 'Colleague']] as const)
+      await getAuthPrisma().$executeRaw`INSERT INTO account_invitations(id,account_id,token_hash,role,label,expires_at,accepted_at,accepted_by_user_id)
+        VALUES(${randomUUID()}::uuid,${shared.account}::uuid,${invite.hash},'agent',${label},NOW()+INTERVAL '7 days',NOW(),${by}::uuid)`;
     const session = await login({ email: user.email, password });
     const context = await requireSession(request(session.accessToken));
     const result = await deleteMyAccount(context, { password });
     expect(result).toEqual({ closedWorkspaces: 1, leftWorkspaces: 1, revokedApiKeys: 0 });
+    const labels = await getAuthPrisma().$queryRaw<{ token_hash: string; label: string | null }[]>`SELECT token_hash, label FROM account_invitations WHERE account_id=${shared.account}::uuid`;
+    expect(Object.fromEntries(labels.map((l) => [l.token_hash, l.label]))).toEqual({ [taken.hash]: null, [other.hash]: 'Colleague' });
     expect(await resolveSession(request(session.accessToken))).toBeNull();
     const row = await getAuthPrisma().$queryRaw<{ email: string; full_name: string; password_set: boolean; disabled: boolean; deleted: boolean }[]>`
       SELECT email, full_name, password_set, disabled_at IS NOT NULL AS disabled, deleted_at IS NOT NULL AS deleted FROM auth_users WHERE id=${user.id}::uuid`;

@@ -64,6 +64,17 @@ process.env.INBOX_FIND_TOOLS_ENABLED = 'true';
 // A04 closing tools and inbox rules are off by default; e2e/inbox-rules-settings.spec.ts needs them on.
 process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
 process.env.INBOX_RULES_ENABLED = 'true';
+// A03 (233, 235): the settings "Send new chats to the contact's owner" and the member's name for customers; off in every workspace until a test turns them on.
+process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
+// A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
+process.env.INVITE_EMAIL_ENABLED = 'true';
+// A04 the holding reply is off by default; its settings card needs it on.
+process.env.INBOX_WAIT_REPLY_ENABLED = 'true';
+// A04 repeated and paused scheduled messages, and the reminder's email and message, are off by default.
+process.env.INBOX_SCHEDULE_TOOLS_ENABLED = 'true';
+// A04 edited messages are off by default.
+process.env.WHATSAPP_MESSAGE_EDIT_ENABLED = 'true';
+process.env.INSTAGRAM_MESSAGE_EDIT_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
@@ -138,6 +149,12 @@ process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
 // A05 the map pin, "skip if known", "returning customer" and the entry limit are off by default; e2e/flow-extra-steps.spec.ts sets them.
 process.env.FLOW_EXTRA_STEPS_ENABLED = 'true';
 process.env.FLOW_ENTRY_LIMIT_ENABLED = 'true';
+// A06 the switch for keyword replies, the order of flows and starred flows are off by default.
+process.env.FLOW_MANAGE_TOOLS_ENABLED = 'true';
+// A06 up to 12 paths in a random split and the contact's own time zone are off by default.
+process.env.FLOW_STEP_OPTIONS_ENABLED = 'true';
+// A06 the QR code and the data of Instagram ref links are off by default.
+process.env.INSTAGRAM_REF_EXTRAS_ENABLED = 'true';
 // v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
 process.env.CUSTOM_ROLES_ENABLED = 'true';
 // v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
@@ -146,6 +163,12 @@ process.env.SMS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
 process.env.SMS_CAMPAIGNS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-d the backup SMS is off by default; e2e/sms-fallback.spec.ts needs it on. No worker runs here, so none goes out.
+process.env.SEND_FALLBACK_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
+// v2.3-e the backup email likewise.
+process.env.SEND_FALLBACK_EMAIL_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED = 'true';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';

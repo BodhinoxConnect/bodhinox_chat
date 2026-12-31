@@ -1,4 +1,4 @@
-// Randomizer step (Stage 5): splits contacts over 2 to 6 weighted paths.
+// Randomizer step (Stage 5): splits contacts over 2 to 12 weighted paths.
 //
 // `sticky` keeps a contact on one path: the pick is a hash of the contact id
 // and the node key, so it is the same in every run and on every server. A
@@ -27,7 +27,7 @@ export function randomizerPaths(config: Partial<RandomizerNodeConfig> | Record<s
   return out;
 }
 
-/** Whether the paths are a valid split: 2 to 6 of them, weights totalling exactly 100. */
+/** Whether the paths are a valid split: 2 to 12 of them, weights totalling exactly 100. */
 export function validSplit(paths: readonly RandomizerPath[]): boolean {
   return paths.length >= FLOW_STEP_LIMITS.randomizerPathsMin && paths.length <= FLOW_STEP_LIMITS.randomizerPathsMax
     && paths.reduce((sum, p) => sum + p.weight, 0) === 100;

@@ -215,6 +215,8 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
         INSERT INTO sms_messages(account_id,contact_id,template_id,source,intent_key) SELECT $1,$2,id,'campaign','sms:merge' FROM t`, [accountA, merged]);
       // v2.3-b: both have a stop link; both must keep working.
       await q("INSERT INTO sms_opt_out_links(account_id,contact_id,code) VALUES($1,$2,'mergeKeep1'),($1,$3,'mergeGone1')", [accountA, keep, merged]);
+      // v2.3-d: a backup of the merged contact that still waits: its SMS must go to the kept one.
+      await q("INSERT INTO message_fallbacks(account_id,source_kind,source_key,source_id,contact_id,rule,state) VALUES($1,'flow','flow:merge',gen_random_uuid(),$2,'{}','armed')", [accountA, merged]);
       const [low, high] = [merged, third].sort();
       await q('INSERT INTO contact_duplicate_dismissals(account_id,contact_low_id,contact_high_id) VALUES($1,$2,$3)', [accountA, low, high]);
     });
@@ -292,7 +294,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       expect(await one('SELECT value FROM contact_custom_values WHERE contact_id = $1 AND custom_field_id = $2', [keep, field]))
         .toEqual({ value: 'Gold' });
       expect((await q('SELECT code FROM sms_opt_out_links WHERE contact_id=$1 ORDER BY code', [keep])).map((r) => r.code)).toEqual(['mergeGone1', 'mergeKeep1']);
-      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads', 'sms_messages']) {
+      for (const table of ['contact_notes', 'orders', 'deals', 'appointments', 'whatsapp_form_responses', 'contact_activity', 'tasks', 'indiamart_leads', 'sms_messages', 'message_fallbacks']) {
         expect({ table, n: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE contact_id = $1`, [keep])).n })
           .toEqual({ table, n: 1 });
       }

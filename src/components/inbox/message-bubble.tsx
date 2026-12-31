@@ -46,6 +46,7 @@ import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquir
 import { ContactCardsBubble } from './contact-card-bubble';
 import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import { isStickerMessage } from '@/lib/inbox/whatsapp-extras';
+import { SentAs } from './sent-as';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -113,6 +114,8 @@ interface MessageBubbleProps {
   starred?: boolean;
   /** WhatsApp with INBOX_WHATSAPP_EXTRAS_ENABLED (A02): stickers as stickers, and "played" on voice messages. */
   extras?: boolean;
+  /** INBOX_TEAM_TOOLS_ENABLED (A03, 235): the name the customer saw, beside the time. */
+  showSentAs?: boolean;
 }
 
 /** The member's own star, beside the time. */
@@ -216,6 +219,12 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
     url: typeof url === 'string' && /^https:\/\//.test(url) ? url : undefined,
     type: typeof type === 'string' ? type : undefined,
   };
+}
+
+/** A04 249: the customer changed this message; it shows the new text. Not on one they then deleted. */
+function EditedMark({ message, label }: { message: Message; label: string }) {
+  if (!message.edited_by_customer_at || isDeletedMessage(message)) return null;
+  return <span data-message-edited className="text-muted-foreground text-[11px]">{label}</span>;
 }
 
 /** Titles of the quick replies sent under an AI answer on Instagram (flows store theirs as `buttons`). */
@@ -636,6 +645,7 @@ export function MessageBubble({
   resent,
   starred,
   extras,
+  showSentAs,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
@@ -745,7 +755,7 @@ export function MessageBubble({
             ))}
           </ul>
         )}
-        {(message.ai_generated || state || starred) && (
+        {(message.ai_generated || state || starred || message.edited_by_customer_at) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
               <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
@@ -755,6 +765,7 @@ export function MessageBubble({
               </span>
             )}
             {starred && <StarMark />}
+            <EditedMark message={message} label={t('edited')} />
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
@@ -772,7 +783,7 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('relative flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
         onClick={toggleInfo}
         className={cn(
@@ -812,8 +823,11 @@ export function MessageBubble({
         )}
         <span className="sr-only">{time}</span>
       </div>
-      <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+      {/* The card opens under this line; on a failed message under the whole message, so it never covers "Send again". */}
+      <div data-message-time className={cn(!failure && 'relative', 'flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         {starred && <StarMark />}
+        {showSentAs && <SentAs message={message} />}
+        <EditedMark message={message} label={t('edited')} />
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
           <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />

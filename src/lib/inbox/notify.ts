@@ -35,6 +35,9 @@ export const NOTIFICATION_EVENTS = [
   // first-ever message. Hidden from preferences and never raised while NOTIFY_ALL_CHATS_ENABLED is off.
   'new_message_any',
   'new_lead',
+  // A03 (236): a chat was assigned to the member (src/lib/notifications/assignment-alert.ts). Email and push only: the in-app
+  // alert is made by the trigger on_conversation_assigned. Hidden and never raised while INBOX_TEAM_TOOLS_ENABLED is off.
+  'conversation_assigned',
   'mention',
   'sla_breach',
   'campaign_finished',
@@ -77,6 +80,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   assigned_message: 'assigned_message',
   new_message_any: 'new_message_any',
   new_lead: 'new_lead',
+  conversation_assigned: 'conversation_assigned',
   mention: 'mention',
   sla_breach: 'sla_breach',
   campaign_finished: 'campaign_finished',
@@ -99,6 +103,9 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   automation_summary: 'automation_summary',
   task_due: 'task_due',
 };
+
+/** Events whose in-app alert cannot be turned off (made by a database trigger that asks no preference). */
+export const IN_APP_FIXED_EVENTS: readonly NotificationEvent[] = ['conversation_assigned'];
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
 
@@ -136,11 +143,18 @@ export interface CreateNotificationInput {
   whatsappConfigId?: string | null;
   /** Recipients who get no in-app row for this one (email and push still follow their choices). */
   skipInAppUserIds?: string[];
+  /** How many chats this one alert is about, when several (assignment alerts); the push says the number. */
+  chatCount?: number | null;
   /**
    * Email recipients whose email choice is off too. Honoured only when the instant email applies (phone-app disconnect
    * warning). The entries are marked forced, so the email choice read again at send time does not drop them.
    */
   forceEmail?: boolean;
+  /**
+   * A04 (197): these recipients asked for this one by email. It is emailed at once whatever their email choice and the workspace's
+   * list of urgent events, still within the hourly limit and quiet hours of instant-email.ts. Only where email works on the server.
+   */
+  emailNow?: boolean;
 }
 
 export interface CreateNotificationResult {
@@ -211,7 +225,9 @@ export async function createNotification(
           AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
     ORDER BY m.user_id`;
 
-  const instant = recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event);
+  const emailNow = input.emailNow === true;
+  const instant = emailNow || (recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event));
+  const forced = instant && (emailNow || input.forceEmail === true);
   let instantQueued = false;
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];
   for (const recipient of recipients) {
@@ -231,11 +247,11 @@ export async function createNotification(
       notificationId = id;
       result.inApp.push(recipient.user_id);
     }
-    if (recipient.email || (instant && input.forceEmail)) {
+    if (recipient.email || forced) {
       const queued = await tx.$executeRaw`
         INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant,forced)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,
-          ${title},${body},${link},${dedupeKey},${instant},${instant && input.forceEmail === true})
+          ${title},${body},${link},${dedupeKey},${instant},${forced})
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
       if (queued && instant) instantQueued = true;
@@ -244,9 +260,9 @@ export async function createNotification(
     // opted in, builds the alert's text at send time. Nothing here leaves the database.
     if (recipient.push) {
       await tx.$executeRaw`
-        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key,conversation_id)
+        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key,conversation_id,chat_count)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,${dedupeKey},
-          ${conversationId}::uuid)
+          ${conversationId}::uuid,${input.chatCount ?? null}::integer)
         ON CONFLICT DO NOTHING`;
     }
   }

@@ -24,6 +24,9 @@ export const SEND_FAILURE_PATH_REASON = 'send_failed_path_taken';
 /** payload.reason when last_error_code could not be stored; the run continues all the same. */
 export const SEND_FAILURE_VAR_REASON = 'send_failure_var_failed';
 
+/** payload.reason of the run's 'error' event when Meta refused a template and its backup SMS (v2.3-d) stands in: the run went on. */
+export const BACKUP_SMS_REASON = 'send_failed_backup_sms';
+
 /** Run variable holding the reason code of the latest send that took the path. */
 export const SEND_FAILURE_VAR = 'last_error_code';
 

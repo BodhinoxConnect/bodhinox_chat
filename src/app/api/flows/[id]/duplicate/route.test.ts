@@ -112,6 +112,13 @@ it('does not copy a flow with a map pin step while its switch is off, and does w
   }
 });
 
+it('keeps the backup SMS of a template step in a copy, also while its switch is off (v2.3-d)', async () => {
+  const config = { template_name: 'promo', next_node_key: 'done', fallback_rule: { steps: [{ channel: 'sms', template_id: 't1', values: { Name: { type: 'static', value: '{{vars.x}}' } } }], on_marketing_limit: false } };
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'offer', node_type: 'send_template', position_x: 5, position_y: 6, config });
+  const { flow } = await (await duplicate()).json();
+  expect(h.nodes.find((n) => n.flow_id === flow.id && n.node_key === 'offer')?.config).toEqual(config);
+});
+
 it('keeps "skip if known" and "returning customer" in a copy, also on the other channel (A05)', async () => {
   const ask = { prompt_text: 'City?', var_key: 'city', save_to: { target: 'contact_field', key: 'company' }, skip_if_known: true, next_node_key: 'done' };
   const who = { rules: [{ subject: 'system', subject_key: 'returning', operator: 'equals', value: 'true' }], true_next: 'ask', false_next: 'done' };

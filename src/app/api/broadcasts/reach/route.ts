@@ -4,6 +4,7 @@
 //   so the number shown is the number sent. Answers { count, timeZone, dailyLimit } (the workspace's time zone,
 //   for quiet hours; the optional { whatsappConfigId } number's, else the default's, daily messaging limit and
 //   the people it reached from campaigns in the last 24 hours, or null; another workspace's id reads as null).
+//   With { fallbackMax } (the most backup SMS, v2.3-d) and its switch on, also fallbackPeople: how many people may get one at most.
 //   Counts only; never phone numbers or names.
 
 import { NextResponse } from 'next/server';

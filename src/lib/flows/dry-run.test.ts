@@ -52,6 +52,24 @@ describe('parseDryRunRequest', () => {
   });
 });
 
+describe('A06: a ref link in the dry run', () => {
+  const nodes = [n('start', 'start', { next_node_key: 'm' }), n('m', 'send_message', { text: '{{vars.ig_ref}}/{{vars.ig_ref_data}}!', next_node_key: 'e' }), n('e', 'end', {})];
+  const said = (flow: Partial<DryRunGraph['flow']>) => {
+    const g = graph(nodes);
+    return simulateDryRun({ ...g, flow: { ...g.flow, channel_scope: 'instagram', ...flow } }, { inputs: [], apiPorts: {} }, { workspace, contact: null, caps: ALL_CAPABILITIES })
+      .trace.filter((m) => m.from === 'bot').map((m) => m.text);
+  };
+  it('fills the key and example data while the switch is on, also for a further trigger', () => {
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+    expect(said({ trigger_type: 'ig_ref', trigger_config: { refs: ['summer', 'b'] } })).toEqual(['summer/partner42!']);
+    expect(said({ extra_triggers: [{ trigger_type: 'ig_ref', config: { refs: ['bio'] } }] })).toEqual(['bio/partner42!']);
+    expect(said({})).toEqual(['/!']);
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', '');
+    expect(said({ trigger_type: 'ig_ref', trigger_config: { refs: ['summer'] } })).toEqual(['/!']);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('dryRunInterpolate', () => {
   it('fills workspace values, shows secrets as [secret], and never expands placeholders inside answers', () => {
     expect(dryRunInterpolate('{{workspace.shop}} {{workspace.api_token}} {{workspace.missing}}!', {}, workspace)).toBe('Acme [secret] !');
@@ -74,6 +92,20 @@ describe('dryRunCondition', () => {
     const rule = { subject: 'contact_field', subject_key: 'phone', operator: 'contains', value: '98' };
     expect(dryRunCondition(cond([rule]), {}, contact())).toBeUndefined();
     expect(dryRunCondition(cond([rule]), {}, contact({ masked: false, phone: '+919876543210' }))).toBe(true);
+  });
+
+  it("A06: reads the contact's own clock, but never for a masked member, without a contact or on website chat", () => {
+    const now = new Date('2026-12-27T05:30:00Z'); // 09:30 in Dubai, 11:00 in India
+    const step = n('c', 'condition', { rules: [{ subject: 'time', subject_key: '', operator: 'between', value: '09:00', value2: '10:00' }],
+      timezone: 'Asia/Kolkata', contact_timezone: true, true_next: 'yes', false_next: 'no' });
+    const dubai = contact({ masked: false, phone: '+971501234567' });
+    expect(dryRunCondition(step, {}, dubai, now)).toBe(false);
+    vi.stubEnv('FLOW_STEP_OPTIONS_ENABLED', 'true');
+    expect(dryRunCondition(step, {}, dubai, now)).toBe(true);
+    expect(dryRunCondition(step, {}, contact({ masked: false, phone: '+14155550100' }), now)).toBe(false);
+    expect(dryRunCondition(step, {}, dubai, now, undefined, true)).toBe(false);
+    for (const hidden of [null, contact(), contact({ phone: null })]) expect(dryRunCondition(step, {}, hidden, now)).toBeUndefined();
+    vi.unstubAllEnvs();
   });
 
   it('stops early like the engine for match any / all', () => {

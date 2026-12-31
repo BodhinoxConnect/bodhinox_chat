@@ -338,14 +338,33 @@ export async function getProfile(igsid: string, token: string, options: { facts?
  * comments on the account's Instagram Live broadcasts, only while live; needs
  * live capture (its payload is built against Meta's documented shape).
  */
-export type SubscribedField = 'messages' | 'messaging_postbacks' | 'comments' | 'live_comments';
+export type SubscribedField = 'messages' | 'messaging_postbacks' | 'comments' | 'live_comments' | 'message_edit' | 'messaging_referral';
 
-/** Subscribe this app to the account's webhook fields. */
+/**
+ * Subscribe this app to the account's webhook fields. Meta refuses the whole list for one field it does not take, and messages
+ * must arrive whatever happens to an optional one. So a refusal is answered by a try without messaging_referral (A06: it may not
+ * be ticked in the Meta app), then without message_edit (A04: only in Meta's change log), then without both.
+ */
 export async function subscribe(igUserId: string, token: string, fields: readonly SubscribedField[]): Promise<void> {
   if (fields.length === 0) throw new InstagramGraphInputError('No webhook fields');
-  const result = await call<{ success?: unknown }>('POST',
-    graph(`${assertId(igUserId)}/subscribed_apps`, { subscribed_fields: [...new Set(fields)].join(',') }), token);
-  if (result.success !== true) throw new MetaApiError('Meta API error: subscribe', { httpStatus: 502 });
+  const tries = ([[], ['messaging_referral'], ['message_edit'], ['messaging_referral', 'message_edit']] as SubscribedField[][])
+    .filter((left) => left.every((field) => fields.includes(field)));
+  const notDone = new MetaApiError('Meta API error: subscribe', { httpStatus: 502 });
+  for (const [i, left] of tries.entries()) {
+    const wanted = [...new Set(fields)].filter((field) => !left.includes(field));
+    try {
+      const result = await call<{ success?: unknown }>('POST', graph(`${assertId(igUserId)}/subscribed_apps`, { subscribed_fields: wanted.join(',') }), token);
+      if (result.success !== true) throw notDone;
+      if (left.length) console.warn(`[instagram] ${left.join(' and ')} subscription refused`);
+      return;
+    } catch (error) {
+      if (i === tries.length - 1 || !(error instanceof MetaApiError)) throw error;
+      // With which code Meta refuses a field that is not ticked is not documented, so while it is asked for any clear refusal counts.
+      const clear = error === notDone || (error.httpStatus >= 400 && error.httpStatus < 500 && !isMetaTokenInvalid(error) && !isMetaThrottle(error));
+      const refused = error.code === 100 || (clear && wanted.includes('messaging_referral'));
+      if (!refused) throw error;
+    }
+  }
 }
 
 /** Remove this app's webhook subscription (best effort on disconnect). */
@@ -1049,6 +1068,9 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 // Error classification shared with Phase 10 (same MetaApiError shape).
 import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
 export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
+
+/** Meta refused a message because the person's messaging window is closed ("outside of allowed window"). */
+export const isMetaWindowRefusal = (error: unknown): boolean => error instanceof MetaApiError && error.code === 10 && error.subcode === 2534022;
 
 // ---------------------------------------------------------------- account insights (v2.4-h)
 // GET /{ig-user-id}/insights (Meta's Instagram User Insights reference, checked 2026-12-18). Read-only; callers run it

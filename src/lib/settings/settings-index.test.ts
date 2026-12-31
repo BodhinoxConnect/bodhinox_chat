@@ -62,6 +62,9 @@ describe('settings index', () => {
       ['src', 'components', 'settings', 'inbox', 'inbox-rules-card.tsx'],
       ['src', 'components', 'settings', 'inbox', 'close-reasons-card.tsx'],
       ['src', 'components', 'settings', 'inbox', 'quiet-messages-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'agent-name-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'wait-reply-card.tsx'],
+      ['src', 'components', 'settings', 'customer-name-group.tsx'],
       ['src', 'components', 'settings', 'consent-keywords-card.tsx'],
       ['src', 'components', 'settings', 'consent-policy-section.tsx'],
       ['src', 'components', 'settings', 'send-guard-card.tsx'],
@@ -73,7 +76,7 @@ describe('settings index', () => {
   it('opens the chat-assignment cards on Chat assignment, and hours on Working hours', () => {
     const byId = new Map(SETTINGS_INDEX.map((e) => [e.id, e]));
     for (const id of ['routing', 'automation-pause', 'assignment-mode', 'visibility']) expect(byId.get(id)?.section, id).toBe('assignment');
-    for (const id of ['away-message', 'reply-target']) expect(byId.get(id)?.section, id).toBe('inbox');
+    for (const id of ['away-message', 'reply-target', 'wait-reply']) expect(byId.get(id)?.section, id).toBe('inbox');
     expect(byId.has('appearance')).toBe(false);
     expect(byId.has('channels')).toBe(false);
   });

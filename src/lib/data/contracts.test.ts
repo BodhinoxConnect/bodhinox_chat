@@ -224,6 +224,13 @@ describe('fixed CRM resource authorization', () => {
       )
     ).not.toThrow();
   });
+  it('takes the name a customer saw only with a new message from the server (A03 235)', () => {
+    const write = (browser: boolean, operation: string) => () => validateWrite('messages', { sender_name: 'Asha' }, tenant, browser, operation);
+    expect(getResource('messages', true).read).toContain('sender_name');
+    expect(getResource('messages').writable).not.toContain('sender_name');
+    expect(write(false, 'insert')()).toEqual({ sender_name: 'Asha' });
+    for (const [browser, operation] of [[true, 'insert'], [true, 'update'], [false, 'update'], [false, 'upsert']] as const) expect(write(browser, operation)).toThrow();
+  });
   it('keeps a conversation number and the AI handoff stamps out of browser writes', () => {
     const id = [{ field: 'id', op: 'eq', value: '33333333-3333-4333-8333-333333333333' }] as Filter[];
     for (const [field, value] of [
@@ -536,6 +543,8 @@ describe('fixed CRM resource authorization', () => {
       'conversation_notes',
       'routing_rules',
       'inbox_rules',
+      // A06: the switch for keyword replies and the order of flows, through /api/flows/settings.
+      'automation_settings',
       'media_objects',
       'saved_filters',
       'notification_preferences',
@@ -631,6 +640,12 @@ describe('fixed CRM resource authorization', () => {
     expect(() =>
       validateQuery('contacts', { limit: 100001 }, tenant)
     ).toThrow();
+  });
+  it("keeps the end of a flow's pause from the browser: it can tell a masked member where the contact lives (A06)", () => {
+    expect(getResource('flow_runs', true).read).not.toContain('delay_until');
+    expect(() => compileSelect(validateQuery('flow_runs', { projection: 'delay_until' }, tenant, true), tenant, true)).toThrow();
+    for (const query of [{ projection: 'id', orders: [{ field: 'delay_until', ascending: true }] }, { projection: 'id', filters: [{ field: 'delay_until', op: 'is', value: null }] }])
+      expect(() => validateQuery('flow_runs', query as never, tenant, true)).toThrow();
   });
   it('masks all WhatsApp and AI secrets from browser wildcard projections', () => {
     for (const resource of ['whatsapp_config', 'ai_configs']) {

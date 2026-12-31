@@ -195,6 +195,8 @@ const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270412110100_quick_replies_owner_fkey": ["quick_replies", "account_memberships"],
   // A deleted workspace, and a save of the shop, reach the shop first and then its SMS template.
   "20270413150350_shop_storefronts_sms_code_fkey": ["shop_storefronts", "sms_templates"],
+  // A04: a deleted chat cascades to messages first and then to conversation_reminders.
+  "20270413224700_conversation_reminders_message_fkey": ["messages", "conversation_reminders"],
 };
 
 export function checksum(sql: string): string {
@@ -310,6 +312,13 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(sql("_sms_opt_out_links_contact_fkey").slice(2)).toEqual(["LOCK TABLE contacts IN SHARE ROW EXCLUSIVE MODE",
       expect.stringMatching(/^ALTER TABLE sms_opt_out_links ADD CONSTRAINT .* REFERENCES contacts\(account_id, id\) ON DELETE CASCADE NOT VALID$/), "COMMIT"]);
     expect(lockedTables(read(names.find((name) => name.endsWith("_contacts_sms_opt_out_triggers"))!), new Set())).toEqual(["contacts"]);
+  });
+
+  it("the keys of the backups (v2.3-d) lock their parent alone and first, never together with accounts", () => {
+    const sql = (part: string) => statements(read(names.find((name) => name.startsWith("20270414") && name.endsWith(part))!));
+    expect(sql("_message_fallbacks").filter((s) => /\bREFERENCES\s+(contacts|sms_messages)\b/i.test(s))).toEqual([]);
+    for (const [part, parent] of [["_message_fallbacks_contact_fkey", "contacts"], ["_message_fallback_steps_sms_fkey", "sms_messages"]])
+      expect(sql(part).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
   });
 
   it("splits statements without breaking $$ bodies or strings", () => {

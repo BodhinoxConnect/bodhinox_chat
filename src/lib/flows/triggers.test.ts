@@ -3,6 +3,7 @@ import {
   adClickMatch, byPrecedence, igAdClickMatch, instagramFactsFrom, isTestContact, keywordTriggerMatches, liveCommentMatches, phoneDigits,
   refTriggerMatch, templateReplyMatch,
 } from "./triggers";
+import { placeIn } from "./settings";
 import type { FlowRow, ParsedInbound, ParsedInboundReferral } from "./types";
 
 const tap = (patch: Partial<Extract<ParsedInbound, { kind: "interactive_reply" }>> = {}): ParsedInbound =>
@@ -67,6 +68,19 @@ it("orders flows by trigger precedence, then testing drafts, then age", () => {
     { id: "kw-draft", trigger_type: "keyword", created_at: "2026-06-01", status: "draft" },
   ];
   expect(byPrecedence(flows).map((f) => f.id)).toEqual(["tpl", "kw-draft", "kw-old", "kw-new", "first"]);
+});
+
+it("the workspace's own order (A06) sorts only inside one kind of trigger; without one every kind is oldest first, as before", () => {
+  // Every kind a message can start, highest first.
+  const kinds: FlowRow["trigger_type"][] = ["order_received", "ad_click", "ig_ref", "template_reply", "ig_story_mention", "ig_share_to_story", "ig_shared_post", "ig_story_reply",
+    "keyword", "contact_created", "first_inbound_message", "outside_hours", "default_reply"];
+  const flows = kinds.flatMap((trigger_type) => (["old", "mid", "new", "draft"] as const).map((age, i) => (
+    { id: `${trigger_type}:${age}`, trigger_type, created_at: `2026-0${i + 1}-01`, status: (age === "draft" ? "draft" : "active") as FlowRow["status"] })));
+  const ids = (order?: string[]) => byPrecedence([...flows].reverse(), order && ((f) => placeIn(order)(f.id))).map((f) => f.id);
+  const each = (...ages: string[]) => kinds.flatMap((kind) => ages.map((age) => `${kind}:${age}`));
+  for (const none of [undefined, [], ["gone"]]) expect(ids(none)).toEqual(each("draft", "old", "mid", "new"));
+  // The lowest kinds first in the list: they still come last.
+  expect(ids([...kinds].reverse().map((kind) => `${kind}:new`))).toEqual(each("draft", "new", "old", "mid"));
 });
 
 it("lets a draft run only for its test numbers", () => {
@@ -137,6 +151,21 @@ describe("Instagram ref links, click-to-Direct ads and Live comments (Stage 3)",
     expect(refTriggerMatch(facts, { refs: ["summer-sale"], instagram_account_id: "other" }, "acc")).toBeNull();
     expect(refTriggerMatch({}, { refs: ["summer-sale"] }, "acc")).toBeNull();
     expect(refTriggerMatch(facts, undefined, "acc")).toBeNull();
+  });
+
+  it("A06: starts the key's flow from a link with data only while the switch is on, and never passes on bad data", () => {
+    const match = (ref: string, extras?: boolean) => refTriggerMatch(instagramFactsFrom(stored({ ref, source: "SHORTLINK" })), { refs: ["summer"] }, "acc", extras);
+    expect(match("Summer=partner42", true)).toEqual({ ig_ref: "Summer", ig_ref_data: "partner42" });
+    for (const bad of ["summer=", "summer=a=b", `summer=${"x".repeat(65)}`, `summer=${"x".repeat(300)}`, "summer=<b>x</b>", "summer=a b"]) {
+      expect(match(bad, true), bad).toEqual({ ig_ref: "summer" });
+      expect(match(bad), bad).toBeNull();
+    }
+    expect(match("summer=partner42")).toBeNull();
+    expect(match("winter=partner42", true)).toBeNull();
+    expect(match("summer", true)).toEqual({ ig_ref: "summer" });
+    expect(match("summer")).toEqual({ ig_ref: "summer" });
+    const tied = instagramFactsFrom(stored({ ref: "summer=x", source: "SHORTLINK" }));
+    expect(refTriggerMatch(tied, { refs: ["summer"], instagram_account_id: "other" }, "acc", true)).toBeNull();
   });
 
   it("starts an Instagram ad_click flow only from an ad message, optionally from listed ads", () => {

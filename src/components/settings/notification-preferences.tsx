@@ -32,7 +32,7 @@ type GroupKey = 'chats' | 'campaigns' | 'bookings' | 'workspace';
 /** One card per topic. An event not named here lands in the last card, so a new one is never hidden. */
 const CHANNELS: AlertChannel[] = ['in_app', 'email', 'push'];
 const GROUPS: { key: GroupKey; events: NotificationPreference['event'][] }[] = [
-  { key: 'chats', events: ['assigned_message', 'mention', 'sla_breach'] },
+  { key: 'chats', events: ['assigned_message', 'conversation_assigned', 'mention', 'sla_breach'] },
   { key: 'campaigns', events: ['campaign_finished', 'template_rejected', 'number_quality'] },
   { key: 'bookings', events: ['appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_no_show'] },
   { key: 'workspace', events: [] },
@@ -64,6 +64,8 @@ interface Loaded extends Omit<Draft, 'push_preview'> {
   instant_alerts: boolean;
   failure_summary: boolean;
   message_sound?: MessageSoundView;
+  /** A03 (236): events whose in-app alert is always on; its switch is shown on and cannot be changed. */
+  in_app_fixed?: readonly string[];
 }
 interface Answer {
   preferences: NotificationPreference[];
@@ -74,13 +76,14 @@ interface Answer {
   instant_alerts?: boolean;
   failure_summary?: boolean;
   message_sound?: MessageSoundView;
+  in_app_fixed?: string[];
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
 export const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
   email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
-  failure_summary: data.failure_summary === true, message_sound: data.message_sound,
+  failure_summary: data.failure_summary === true, message_sound: data.message_sound, in_app_fixed: data.in_app_fixed,
 });
 const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
 
@@ -344,17 +347,20 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 </div>
                 {prefs.map((pref) => {
                   const label = events(`${pref.event}.label`);
+                  const fixed = loaded.in_app_fixed?.includes(pref.event) === true;
                   return (
                     <div role="row" key={pref.event} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-14 items-center gap-2 px-4 py-3 sm:gap-3')}>
                       <div role="cell" className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-foreground">{label}</p>
                         <p className="text-xs text-muted-foreground">{events(`${pref.event}.description`)}</p>
+                        {fixed && <p id={`in-app-fixed-${pref.event}`} className="text-xs text-muted-foreground">{t('inAppAlways')}</p>}
                       </div>
                       {columns.map((channel) => (
                         <div role="cell" key={channel} className="flex w-12 shrink-0 justify-center sm:w-16">
                           <Switch
-                            checked={pref[channel]}
-                            disabled={saving || (channel === 'email' && !loaded.email_available && !pref.email)}
+                            checked={pref[channel] || (fixed && channel === 'in_app')}
+                            disabled={saving || (fixed && channel === 'in_app') || (channel === 'email' && !loaded.email_available && !pref.email)}
+                            aria-describedby={fixed && channel === 'in_app' ? `in-app-fixed-${pref.event}` : undefined}
                             aria-label={channel === 'in_app' ? t('inAppFor', { event: label }) : channel === 'email' ? t('emailFor', { event: label }) : tr('pushFor', { event: label })}
                             onCheckedChange={(value) => toggle(pref.event, channel, value)}
                           />

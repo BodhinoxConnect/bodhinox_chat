@@ -16,6 +16,7 @@ import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
 import { latePriceRefusal } from "@/lib/broadcasts/price-refusals";
 import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
+import { sendFallbackEnabled } from "@/lib/fallback/flag";
 import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { whatsappExtrasEnabled } from "@/lib/inbox/whatsapp-extras";
 import { inboxRulesEnabled } from "@/lib/inbox/resolve-flags";
@@ -70,6 +71,8 @@ export interface MessageActionsPayload {
   spam?: true;
   /** A02: contact cards. contentText is null (the names are only in the message): no keyword, flow, automation, away message or AI answers them. */
   contactCard?: true;
+  /** A06: a tap on a quick reply the AI wrote (Instagram stores it as text): no typed word while keyword replies are off. */
+  aiButtonTap?: true;
   /** A04, set only while INBOX_RULES_ENABLED is on. A rule keeps the chat closed: like spam, only a stop or start word is still handled. */
   ignored?: true;
   /** A04: an Instagram message without words of a kind the workspace keeps quiet; flows and automations still run. */
@@ -169,6 +172,7 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     isFirstInboundMessage: first[0].is_first,
     ...(spam ? { spam: true as const } : {}),
     ...(contactCard ? { contactCard: true as const } : {}),
+    ...((input.interactivePayload?.ig as { ai_quick_reply?: unknown } | undefined)?.ai_quick_reply === true ? { aiButtonTap: true as const } : {}),
     ...(silenced ? { [silenced]: true as const } : {}),
     ...(rulesOn && !spam && !silenced && (first[0].is_first || conversation[0].status === "closed") ? { opened: true as const } : {}),
   };
@@ -337,6 +341,12 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
         VALUES('inbound.actions',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`status:${row.id}:${status}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(row.conversation_id)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
     }
+    // v2.3-d: a failure may start a backup SMS, a delivery stops one, also when this report changed no row above.
+    if (sendFallbackEnabled()) {
+      const { followProviderReport } = await import("@/lib/fallback/trigger");
+      await followProviderReport(tx, accountId, { messageId: event.id, status, code: failure?.code ?? null, at: when,
+        changed: updated.length + recipients.length > 0, recipientIds: recipients.map((r) => r.id) });
+    }
     // The campaign's failure tag (v1.3-p) follows the recipient in this transaction; last, so its short lock
     // wait covers nothing else.
     if (campaignFailureTagEnabled()) {
@@ -347,6 +357,13 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
       await syncFailedTag(tx, accountId, reached.map((r) => r.id), status);
     }
   }, getWorkerPrisma());
+}
+
+/** What a completed stage of this message recorded, or undefined while it has none: for a job that ends without asking the stage again. */
+export async function completedInboundStage<T>(accountId: string, messageId: string, stage: string): Promise<{ result: T } | undefined> {
+  const rows = await withTenant({ accountId, role: "owner" }, tx => tx.$queryRaw<{ context: { result: T } }[]>`SELECT context FROM inbound_action_steps
+    WHERE account_id=${accountId}::uuid AND message_id=${messageId}::uuid AND stage=${stage} AND status='completed'`, getWorkerPrisma());
+  return rows[0]?.context;
 }
 
 /**

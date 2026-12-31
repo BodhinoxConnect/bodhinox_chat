@@ -919,11 +919,13 @@
       "windowOpen": "{time} restantes na janela de 24 horas",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Respostas rápidas (ou digite /)",
-      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar."
+      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar.",
+      "nameShown": "Os clientes veem seu nome: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Foto",
       "deletedByCustomer": "O cliente apagou esta mensagem",
+      "edited": "Editada",
       "deletedInPhoneApp": "Esta mensagem foi apagada no app WhatsApp Business",
       "video": "Vídeo",
       "audio": "Áudio",
@@ -968,7 +970,8 @@
         "seen": "Vista"
       },
       "deletedByCustomerKept": "Apagada pelo cliente",
-      "sticker": "Figurinha"
+      "sticker": "Figurinha",
+      "sentAs": "Enviado como <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -1346,14 +1349,19 @@
         "tooFar": "Um lembrete pode ser definido com até um ano de antecedência.",
         "notFound": "Este lembrete não existe mais.",
         "failed": "Não foi possível salvar o lembrete. Tente novamente.",
-        "forbidden": "Sua função não pode criar lembretes."
+        "forbidden": "Sua função não pode criar lembretes.",
+        "messageNotFound": "Esta mensagem não existe mais.",
+        "emailUnavailable": "Não é possível enviar e-mails agora. Desmarque o e-mail e salve de novo."
       },
       "changeTitle": "Alterar lembrete",
       "followUp": "Acompanhar em {when}",
       "done": "Concluído",
       "change": "Alterar",
       "woken": "Conversa reativada",
-      "cleared": "Lembrete removido"
+      "cleared": "Lembrete removido",
+      "aboutMessage": "Sobre a mensagem que você escolheu",
+      "alsoEmail": "Também por e-mail",
+      "alsoEmailHint": "Para o seu próprio endereço, sem o nome nem a mensagem do cliente."
     },
     "scheduled": {
       "title": "Respostas agendadas",
@@ -1373,14 +1381,21 @@
         "failed": "Falhou",
         "unknown": "Requer verificação",
         "cancelled": "Cancelado",
-        "skipped": "Ignorado"
+        "skipped": "Ignorado",
+        "paused": "Pausada"
       },
       "reason": {
         "window_closed": "A janela de mensagens estava fechada.",
         "conversation_closed": "A conversa estava resolvida.",
         "channel_off": "O canal estava desativado.",
         "human_agent_off": "Respostas após 24 horas não estão disponíveis.",
-        "send_failed": "Não foi possível enviar a mensagem."
+        "send_failed": "Não foi possível enviar a mensagem.",
+        "missed": "Não foi possível enviar a tempo.",
+        "creator_left": "O membro que a criou não pode mais trabalhar nesta conversa.",
+        "contact_blocked": "O contato está bloqueado.",
+        "opted_out": "O contato não quer mais receber mensagens.",
+        "spam": "A conversa está no Spam.",
+        "other": "A mensagem não foi enviada."
       },
       "reconcile": {
         "title": "Verifique esta mensagem",
@@ -1401,9 +1416,51 @@
         "notPending": "Já foi enviada ou cancelada.",
         "failed": "Não foi possível agendar a resposta. Tente novamente.",
         "forbidden": "Sua função não pode agendar respostas.",
-        "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
+        "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado.",
+        "workspace_manual_blocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
+        "notPaused": "Esta mensagem não está pausada.",
+        "newTimeNeeded": "Esse horário já passou. Escolha um novo.",
+        "repeatEndTooEarly": "O último dia não pode ser antes da primeira mensagem.",
+        "repeatTooLong": "O último dia pode ser no máximo daqui a 90 dias.",
+        "repeatWeekday": "A primeira mensagem deve ser em um dia de segunda a sexta.",
+        "repeatExists": "Esta conversa já tem uma mensagem repetida.",
+        "repeatEnded": "Esta repetição terminou.",
+        "repeatNotPossible": "Uma mensagem repetida não é possível aqui agora.",
+        "changeFailed": "Não foi possível salvar a alteração. Tente novamente."
       },
-      "message": "Mensagem"
+      "message": "Mensagem",
+      "repeatStopped": {
+        "title": "Mensagem repetida interrompida",
+        "conversation_closed": "A conversa foi encerrada, por isso sua mensagem repetida não será mais enviada.",
+        "contact_blocked": "O contato foi bloqueado, por isso sua mensagem repetida não será mais enviada.",
+        "opted_out": "O contato não quer mais receber mensagens, por isso sua mensagem repetida não será mais enviada.",
+        "spam": "A conversa está no Spam, por isso sua mensagem repetida não será mais enviada.",
+        "creator_left": "Você não pode mais trabalhar nesta conversa, por isso sua mensagem repetida não será mais enviada.",
+        "skips": "3 mensagens seguidas não puderam ser enviadas, por isso sua mensagem repetida foi interrompida.",
+        "send_failed": "A última mensagem não pôde ser enviada, por isso sua mensagem repetida foi interrompida.",
+        "unclear": "Não foi possível confirmar se a última mensagem foi enviada, por isso sua mensagem repetida foi interrompida. Verifique a conversa antes de enviar de novo.",
+        "merged": "Dois contatos foram mesclados e a conversa já tinha uma mensagem repetida, por isso a sua não será mais enviada."
+      },
+      "editTitle": "Alterar mensagem agendada",
+      "newTimeTitle": "Escolha um novo horário",
+      "save": "Salvar",
+      "edit": "Alterar",
+      "pause": "Pausar",
+      "resume": "Continuar",
+      "duplicate": "Duplicar",
+      "endRepeat": "Encerrar repetição",
+      "options": "Opções da mensagem de {when}",
+      "repeat": {
+        "label": "Repetir",
+        "none": "Não se repete",
+        "daily": "Todos os dias",
+        "weekdays": "De segunda a sexta",
+        "weekly": "Toda semana",
+        "until": "Último dia",
+        "line": "{rule}, até {until}",
+        "skipped": "Puladas seguidas: {count}",
+        "hint": "Cada mensagem só é enviada se o cliente escreveu nas últimas 24 horas. Após {count} mensagens puladas seguidas, a repetição termina."
+      }
     },
     "pause": {
       "running": "Fluxos e respostas de IA ativos",
@@ -4304,7 +4361,9 @@
         "tapped": "Tocou em “{reply}”",
         "savedAs": "Salvo como {key}",
         "reason": "Motivo: {reason}",
-        "next": "Próximo: {step}"
+        "next": "Próximo: {step}",
+        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado.",
+        "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar."
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -5537,7 +5596,9 @@
         "copied": "Link copiado.",
         "copyFailed": "Não foi possível copiar o link. Selecione e copie.",
         "chooseAccountForLinks": "Escolha uma conta do Instagram com nome de usuário para ver os links.",
-        "badAccount": "Escolha uma conta do Instagram conectada."
+        "badAccount": "Escolha uma conta do Instagram conectada.",
+        "variables": "Variáveis do link",
+        "dataHelp": "ig_ref é a chave. ig_ref_data são os dados extras de um link que termina em ={example}. Você os adiciona na página Links ref. Qualquer pessoa pode mudá-los no link, então não provam nada."
       },
       "replyDelay": {
         "label": "Esperar antes de responder",
@@ -5827,7 +5888,8 @@
         "weight": "Parcela de contatos",
         "total": "Atribuído: {total}%",
         "totalInvalid": "As parcelas devem somar 100%.",
-        "limit": "Use de 2 a 6 caminhos."
+        "limit": "Use de 2 a {max} caminhos.",
+        "pathsMove": "Mudar os caminhos ou as parcelas leva alguns contatos para outro caminho, também com \"Mesmo caminho para o mesmo contato\"."
       },
       "smartDelay": {
         "title": "Esperar",
@@ -5980,7 +6042,9 @@
       "flowVariables": "De etapas anteriores",
       "fallback": "Se estiver vazio, usar",
       "fallbackHelp": "Exibido quando o valor está faltando.",
-      "empty": "Ainda não há variáveis."
+      "empty": "Ainda não há variáveis.",
+      "linkKey": "Chave do link ref",
+      "linkData": "Dados extras do link ref"
     },
     "saveTo": {
       "label": "Salvar resposta em",
@@ -6324,6 +6388,10 @@
       "issueSavePhone": "A resposta de um visitante não pode ser salva como telefone do contato. Salve em outro campo ou não salve.",
       "issueOnSuccess": "As ações após uma resposta válida não são executadas no chat do site. Remova-as desta pergunta.",
       "issueAiGoals": "Metas de IA e tarefas que salvam respostas não funcionam no chat do site. Remova-as desta etapa."
+    },
+    "contactTimezone": {
+      "label": "Usar o fuso horário do contato",
+      "help": "Vem do país do número de telefone, só quando o país inteiro tem a mesma hora (por exemplo, Índia ou Alemanha). Nos outros casos, como EUA ou um contato sem número de telefone, vale o fuso horário desta etapa e, se não houver, o do espaço de trabalho."
     }
   },
   "Settings": {
@@ -6481,7 +6549,14 @@
       "copied": "Link do convite copiado",
       "clipboardBlocked": "Área de transferência bloqueada. Copie o link manualmente",
       "whatsappMessage": "Entre em {accountName} no Bodhinox Connect usando este link (válido por {expiresInDays} dias): {url}",
-      "createFailed": "Falha ao criar o convite"
+      "createFailed": "Falha ao criar o convite",
+      "emailLabel": "Endereço de e-mail",
+      "emailHint": "Também enviamos o link para este endereço.",
+      "dialogDescEmail": "Crie um link que funciona uma única vez. Compartilhe você mesmo ou envie por e-mail.",
+      "emailInvalid": "Digite um único endereço de e-mail correto.",
+      "emailSent": "O convite foi enviado para <bdi>{email}</bdi>.",
+      "emailNotSent": "O e-mail não foi enviado. Copie o link e compartilhe você mesmo.",
+      "emailLimit": "O e-mail não foi enviado porque o limite de e-mails de convite foi atingido. Copie o link e compartilhe você mesmo."
     },
     "tagsAndFields": {
       "title": "Campos e tags",
@@ -7163,7 +7238,11 @@
       "twoStepCode": "Código de verificação em duas etapas",
       "twoStepCodeHint": "Do seu app autenticador ou um código de recuperação.",
       "changePassword": "Alterar senha",
-      "emailPending": "Procure em {email} um link de confirmação. Seu e-mail atual continua ativo até você confirmar. Ao confirmar, todos os dispositivos são desconectados."
+      "emailPending": "Procure em {email} um link de confirmação. Seu e-mail atual continua ativo até você confirmar. Ao confirmar, todos os dispositivos são desconectados.",
+      "customerName": "Nome que os clientes veem",
+      "customerNameHint": "Aparece acima das respostas de texto do WhatsApp que você escreve. Deixe vazio para usar seu primeiro nome.",
+      "customerNameOff": "Os nomes não são mostrados aos clientes agora. Um administrador pode ativar isso em Atribuição de chats.",
+      "customerNameInvalid": "Use no máximo {max} caracteres: letras, espaços, pontos, hifens e apóstrofos. Comece com uma letra e não escreva um endereço da web."
     },
     "appearance": {
       "title": "Aparência",
@@ -9219,7 +9298,9 @@
     "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
     "unknownDetail": "Desconhecido",
     "mfaCodeSubject": "Seu código de login do Bodhinox",
-    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
+    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora.",
+    "inviteSubject": "Convite para entrar em \"{workspace}\" no Bodhinox Connect",
+    "inviteBody": "Você foi convidado para entrar no espaço de trabalho \"{workspace}\" no Bodhinox Connect.\nFunção: {role}\n\nAbra este link para entrar: {link}\nO link funciona uma única vez, até {until}. Qualquer pessoa que o tenha pode usá-lo, por isso não encaminhe este e-mail.\n\nSe você não esperava este convite, ignore este e-mail."
   },
   "Notifications": {
     "archive": {
@@ -10631,17 +10712,6 @@
       "captionTooLong": "A legenda excede {max} caracteres (limite do WhatsApp).",
       "sendMediaNeedsNext": "O nó Enviar mídia precisa apontar para um próximo nó.",
       "sendMediaMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
-      "smsNeedsTemplate": "Escolha um modelo de SMS.",
-      "smsTemplateMissing": "Este modelo de SMS não está neste espaço de trabalho. Escolha outro.",
-      "smsTemplateArchived": "Este modelo de SMS está arquivado. Escolha outro.",
-      "smsTemplateCode": "Um modelo para códigos de uso único não pode ser usado aqui. Escolha outro.",
-      "smsTemplateUntested": "Primeiro envie um SMS de teste com este modelo nas configurações de SMS.",
-      "smsNeedsValue": "Informe um valor para \"{name}\".",
-      "smsStopLinkPlace": "O link de descadastro não serve em \"{name}\". Informe um valor.",
-      "smsStopLinkHost": "O link de descadastro em \"{name}\" vai para um endereço diferente do que este modelo permite. Use um modelo que permita links para este app.",
-      "smsValueDoesNotFit": "O valor de \"{name}\" não serve neste modelo.",
-      "smsNoStopLink": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou confira se o texto aprovado diz isso.",
-      "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
       "sendLocationNeedsPoint": "Informe a latitude (-90 a 90) e a longitude (-180 a 180) do lugar.",
       "stepNotEnabled": "Esta etapa ainda não está ativada para este espaço de trabalho.",
       "settingNotEnabled": "Esta configuração ainda não está ativada para este espaço de trabalho.",
@@ -10826,7 +10896,28 @@
       "wordingEmpty": "A redação {n} está vazia.",
       "wordingTooLong": "A redação {n} passa de {max}.",
       "wordingsOff": "As redações extras são salvas, mas não enviadas: as redações de DM estão desligadas, então só o primeiro texto é enviado.",
-      "shopifyMessageAlsoOn": "A mensagem para este evento da Shopify também está ativada em Configurações. Os clientes receberiam as duas. Desative uma delas."
+      "shopifyMessageAlsoOn": "A mensagem para este evento da Shopify também está ativada em Configurações. Os clientes receberiam as duas. Desative uma delas.",
+      "smsNeedsTemplate": "Escolha um modelo de SMS.",
+      "smsTemplateMissing": "Este modelo de SMS não está neste espaço de trabalho. Escolha outro.",
+      "smsTemplateArchived": "Este modelo de SMS está arquivado. Escolha outro.",
+      "smsTemplateCode": "Um modelo para códigos de uso único não pode ser usado aqui. Escolha outro.",
+      "smsTemplateUntested": "Primeiro envie um SMS de teste com este modelo nas configurações de SMS.",
+      "smsNeedsValue": "Informe um valor para \"{name}\".",
+      "smsStopLinkPlace": "O link de descadastro não serve em \"{name}\". Informe um valor.",
+      "smsStopLinkHost": "O link de descadastro em \"{name}\" vai para um endereço diferente do que este modelo permite. Use um modelo que permita links para este app.",
+      "smsValueDoesNotFit": "O valor de \"{name}\" não serve neste modelo.",
+      "smsNoStopLink": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou confira se o texto aprovado diz isso.",
+      "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
+      "smsNotPromotional": "Esta mensagem do WhatsApp é de marketing, por isso o SMS de reserva precisa de um modelo promocional.",
+      "backupSmsInvalid": "O SMS de reserva desta etapa não está completo. Configure-o novamente.",
+      "backupSmsOff": "O SMS de reserva está desativado nesta instalação. Esta etapa não envia nenhuma reserva no momento.",
+      "emailSenderMissing": "Um e-mail de reserva precisa do nome do remetente e do endereço postal. Preencha-os primeiro nas configurações de e-mail da loja.",
+      "backupEmailInvalid": "O e-mail de reserva desta etapa não está completo. Configure-o novamente.",
+      "backupEmailOff": "O e-mail de reserva está desativado nesta instalação. Esta etapa não envia e-mail de reserva agora.",
+      "backupEmailNeedsSubject": "Digite um assunto para o e-mail.",
+      "backupEmailNeedsText": "Digite o texto do e-mail.",
+      "backupEmailTooLong": "Este texto é longo demais. Encurte-o.",
+      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -11244,7 +11335,13 @@
       "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
       "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
       "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
-      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados."
+      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados.",
+      "invalid_wait_reply": "As opções da resposta de espera devem estar ativadas ou desativadas.",
+      "invalid_wait_reply_text": "A resposta de espera pode ter de 1 a 300 caracteres. Não use chaves duplas.",
+      "invalid_wait_reply_minutes": "Escolha um tempo de espera de 5 a 720 minutos.",
+      "wait_reply_incomplete": "Escreva uma resposta de espera e escolha um tempo de espera antes de ativá-la.",
+      "invalid_route_to_contact_owner": "O envio de novos chats ao dono do contato deve estar ativado ou desativado.",
+      "invalid_show_agent_name": "Mostrar aos clientes o nome do membro da equipe deve estar ativado ou desativado."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -11451,7 +11548,8 @@
         "loadFailed": "Falha ao carregar os convites",
         "roleInvalid": "A função deve ser admin, agent ou viewer",
         "labelTooLong": "O rótulo deve ter no máximo {max} caracteres",
-        "createFailed": "Falha ao criar o convite"
+        "createFailed": "Falha ao criar o convite",
+        "emailInvalid": "Digite um único endereço de e-mail válido"
       },
       "members": {
         "loadFailed": "Falha ao carregar os membros",
@@ -11629,7 +11727,8 @@
       "idsRequired": "É necessário informar conversation_id ou contact_id, além de message_type",
       "contactNotFound": "Contato não encontrado",
       "openConversationFailed": "Falha ao abrir uma conversa com este contato",
-      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes."
+      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
+      "tooLongWithName": "Os clientes veem seu nome acima desta mensagem, por isso ela pode ter no máximo {max} caracteres. Encurte-a e envie de novo."
     },
     "templates": {
       "invalidId": "ID de modelo inválido.",
@@ -12005,7 +12104,9 @@
       "method_round_robin": "Em rodízio",
       "method_fewest_open": "O agente com menos conversas abertas",
       "ownerAuto": "Tornar o responsável dono do contato",
-      "ownerAutoHint": "Somente quando o contato ainda não tem dono. Um dono que você definiu nunca é substituído."
+      "ownerAutoHint": "Somente quando o contato ainda não tem dono. Um dono que você definiu nunca é substituído.",
+      "routeToOwner": "Enviar novos chats ao dono do contato",
+      "routeToOwnerHint": "A IA e os bots continuam respondendo primeiro. Se o dono estiver ausente ou com chats demais, suas outras configurações decidem. Com a atribuição automática desativada, só as chamadas vão primeiro ao dono."
     },
     "visibility": {
       "title": "O que os agentes podem ver",
@@ -12137,6 +12238,30 @@
         "invalid_label": "Esta etiqueta não existe mais. Escolha outra."
       },
       "more": "Mais ações para {name}"
+    },
+    "agentName": {
+      "title": "Nome do agente",
+      "label": "Mostrar aos clientes o nome do agente",
+      "description": "As respostas de texto do WhatsApp começam com o nome do membro que as escreve. Cada membro pode escolher o nome no perfil. Modelos, arquivos, bots e respostas da IA não levam nome."
+    },
+    "waitReply": {
+      "title": "Resposta de espera",
+      "description": "O cliente que espera demais por uma resposta no seu horário de trabalho recebe este único texto. Ele é enviado uma vez até uma pessoa responder, e no máximo uma vez a cada 12 horas.",
+      "limits": "Se a espera terminar depois do horário de fechamento, nada é enviado. O texto também é enviado quando o bot está pausado.",
+      "whatsapp": "Enviar no WhatsApp",
+      "instagram": "Enviar no Instagram",
+      "text": "Texto",
+      "useSuggestion": "Usar o texto sugerido",
+      "textMissing": "Escreva o texto primeiro.",
+      "textTooLong": "Este texto é longo demais. Deixe-o mais curto.",
+      "textInvalid": "Não use {marks} nem tabulações.",
+      "minutes": "Minutos de espera",
+      "minutesInvalid": "Digite um número inteiro de {min} a {max}.",
+      "offline": "Mais cedo se ninguém estiver on-line",
+      "offlineHint": "Nesse caso, é enviado após {count} minutos.",
+      "later": "Também mais tarde na conversa",
+      "laterHint": "Também depois que uma pessoa respondeu. Desativado, é enviado só antes da primeira resposta.",
+      "incomplete": "Escreva o texto e os minutos antes de ativar um canal."
     }
   },
   "Plan": {
@@ -19680,6 +19805,13 @@
       "title": "Não foi possível criar o link do Shopify",
       "body": "Pedido {reference}: {reason}. Nenhum link foi enviado ao cliente.",
       "bodyProduct": "Pedido {reference}, {product}: {reason}. Nenhum link foi enviado ao cliente."
+    },
+    "orderBackup": {
+      "title": "SMS de reserva para mensagens de pedidos",
+      "help": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS no lugar. Configure para cada mensagem.",
+      "productName": "Nome do produto",
+      "titleAny": "SMS e e-mail de reserva para mensagens de pedidos",
+      "helpAny": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS ou um e-mail no lugar. Configure para cada mensagem."
     }
   },
   "Payments": {
@@ -20424,6 +20556,11 @@
     "task_due": {
       "label": "Lembretes de tarefas",
       "description": "Chegou a hora de um lembrete que você ou um colega definiu em uma tarefa."
+    },
+    "conversation_assigned": {
+      "label": "Chats atribuídos a mim",
+      "description": "Outra pessoa, uma regra ou uma automação atribui um chat a você.",
+      "alert": "{count, plural, one {Um chat foi atribuído a você} other {# chats foram atribuídos a você}}"
     }
   },
   "TimeZonePicker": {
@@ -20494,7 +20631,8 @@
     "inAppFor": "Notificações no app para {event}",
     "emailFor": "Resumo por e-mail para {event}",
     "emailUnavailable": "Os resumos por e-mail não estão disponíveis porque este espaço de trabalho não tem envio de e-mail configurado.",
-    "digestHint": "O resumo por e-mail chega no máximo a cada 30 minutos e traz apenas títulos e links das notificações, nunca o conteúdo das mensagens."
+    "digestHint": "O resumo por e-mail chega no máximo a cada 30 minutos e traz apenas títulos e links das notificações, nunca o conteúdo das mensagens.",
+    "inAppAlways": "O alerta no app fica sempre ativado."
   },
   "InboxSearch": {
     "placeholder": "Pesquisar mensagens",
@@ -28270,7 +28408,12 @@
       "openFlow": "Abrir fluxo",
       "draft": "Rascunho: publique o fluxo para usar este link",
       "lastRef": "Último link ref",
-      "loadFailed": "Não foi possível carregar seus links ref. Tente novamente."
+      "loadFailed": "Não foi possível carregar seus links ref. Tente novamente.",
+      "extraData": "Dados extras (opcional)",
+      "extraDataHelp": "Entram em todos os links abaixo, para seu fluxo diferenciar, por exemplo, seus parceiros. Até {max} letras, números, hifens e sublinhados. Qualquer pessoa pode mudá-los no link: não coloque nomes nem números de telefone e confira antes de pagar uma comissão.",
+      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados, no máximo {max} caracteres.",
+      "qrPng": "Código QR (PNG)",
+      "qrSvg": "Código QR (SVG)"
     },
     "menu": {
       "title": "Menu",
@@ -28979,7 +29122,83 @@
     "gridView": "Visualização em grade",
     "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
     "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar.",
-    "filters": "Filtros"
+    "filters": "Filtros",
+    "manage": {
+      "order": {
+        "open": "Ordem de resposta",
+        "title": "Qual fluxo responde primeiro",
+        "desc": "Quando uma mensagem serve para vários fluxos ativos, responde o primeiro da lista. A ordem só vale dentro de um mesmo tipo de início: um clique em anúncio continua antes de uma palavra-chave, e esta antes da resposta padrão.",
+        "hint": "Um fluxo que começa de várias formas tem um só lugar para todas. Fluxos que começam por etiqueta, data ou evento não têm ordem, e nas palavras-chave por significado a IA escolhe.",
+        "commentNote": "Um fluxo para uma publicação escolhida sempre vem antes de um para todas as publicações.",
+        "up": "Mover {name} para cima",
+        "down": "Mover {name} para baixo",
+        "moved": "{name} agora é o número {position} de {total}",
+        "isFirst": "{name} já é o primeiro",
+        "isLast": "{name} já é o último",
+        "channel": "Canal",
+        "empty": "Ainda não há fluxos ativos aqui. Ative um fluxo primeiro e depois escolha o lugar dele.",
+        "loading": "Carregando fluxos…",
+        "loadError": "Não foi possível carregar a ordem.",
+        "save": "Salvar ordem",
+        "saved": "Ordem salva. Vale a partir da próxima mensagem.",
+        "cancel": "Cancelar",
+        "discardTitle": "Descartar a nova ordem?",
+        "discard": "Descartar",
+        "sameWord": "A mesma palavra em {count, plural, one {mais #} other {mais #}}",
+        "sameWordHint": "A mesma palavra também está em: {names}"
+      },
+      "favourites": {
+        "label": "Favoritos",
+        "star": "Favorito: {name}",
+        "empty": "Ainda não há favoritos. Toque na estrela de um fluxo para encontrá-lo aqui."
+      },
+      "keywords": {
+        "title": "Respostas por palavra-chave nos chats",
+        "onHelp": "Fluxos e regras respondem quando uma mensagem do chat contém a palavra-chave deles.",
+        "offHelp": "Nenhum fluxo e nenhuma regra começa por causa de uma palavra em uma mensagem do chat. A mensagem segue para o próximo gatilho, a resposta padrão, a IA ou sua equipe.",
+        "untouched": "Comentários, respostas a stories, botões, palavras de descadastro, palavras que passam o chat a uma pessoa e fluxos em andamento continuam como sempre.",
+        "offBy": "Desativadas por {name} em {date}",
+        "onBy": "Ativadas por {name} em {date}",
+        "offAt": "Desativadas em {date}",
+        "onAt": "Ativadas em {date}",
+        "stateOn": "Ativadas",
+        "stateOff": "Desativadas",
+        "confirmTitle": "Parar todas as respostas por palavra-chave?",
+        "confirm": "Parar respostas",
+        "turnedOff": "As respostas por palavra-chave estão desativadas",
+        "turnedOn": "As respostas por palavra-chave estão ativas de novo",
+        "barTitle": "As respostas por palavra-chave nos chats estão desativadas.",
+        "barBody": "Nenhum fluxo e nenhuma regra responde a uma palavra em uma mensagem do chat.",
+        "openKeywords": "Abrir Palavras-chave",
+        "turnOn": "Ativar de novo",
+        "loadError": "Não foi possível carregar o controle das respostas por palavra-chave. Elas podem estar desativadas."
+      },
+      "post": {
+        "searching": "Procurando esta publicação no Instagram…",
+        "chosen": "Fluxos para esta publicação",
+        "every": "Começa em todas as publicações",
+        "none": "Nenhum fluxo ativo ou parado está definido para esta publicação nem para todas as publicações.",
+        "notFound": "Esta publicação não está entre as 400 mais recentes das suas contas conectadas.",
+        "accountFailed": "Não foi possível pesquisar em {account}. Verifique a conexão em Configurações ou tente de novo em um minuto.",
+        "noAccount": "Conecte primeiro uma conta do Instagram para pesquisar pelo link de uma publicação.",
+        "tip": "Você também pode colar o link de uma publicação do Instagram.",
+        "busy": "Muitas pesquisas em pouco tempo, então nem todas as contas foram pesquisadas. Tente de novo em um minuto.",
+        "accountsFailed": "Não foi possível carregar suas contas do Instagram, então nada foi pesquisado.",
+        "found": "{count, plural, one {# fluxo encontrado} other {# fluxos encontrados}}"
+      },
+      "errors": {
+        "invalid_settings": "Algo nesta alteração não é válido. Recarregue a página e tente de novo.",
+        "order_too_long": "Só é possível definir os primeiros 500 lugares.",
+        "flow_not_found": "Este fluxo não existe mais.",
+        "order_changed": "A ordem foi alterada nesse meio-tempo. Esta é a nova lista; faça sua alteração de novo.",
+        "favourites_limit": "Você pode ter até 100 favoritos. Tire antes a estrela de outro fluxo.",
+        "too_large": "A lista é longa demais para salvar. Recarregue a página e tente de novo.",
+        "not_available": "Este recurso está desativado no seu espaço de trabalho no momento.",
+        "busy": "Muitas alterações em pouco tempo. Espere um minuto e tente de novo.",
+        "forbidden": "Você não tem permissão para alterar isto. Peça a um administrador.",
+        "failed": "Não foi possível salvar. Verifique sua conexão e tente de novo."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -31720,7 +31939,8 @@
       "crm": "Contato enviado ao seu CRM",
       "sms": "SMS",
       "other": "Mensagem",
-      "shopify_cancel": "Cancelamento de pedido na Shopify"
+      "shopify_cancel": "Cancelamento de pedido na Shopify",
+      "email": "E-mail de reserva"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
@@ -31806,7 +32026,11 @@
       "roles": "Funções",
       "inbox-rules": "Regras da caixa de entrada",
       "close-reasons": "Motivos de encerramento",
-      "quiet-messages": "Mensagens silenciosas do Instagram"
+      "quiet-messages": "Mensagens silenciosas do Instagram",
+      "route-to-owner": "Enviar novos chats ao dono do contato",
+      "agent-name": "Nome do agente",
+      "customer-name": "Nome que os clientes veem",
+      "wait-reply": "Resposta de espera"
     }
   },
   "Workspaces": {
@@ -35173,20 +35397,69 @@
       "staging_refused": "Este sistema de teste não pode enviar para este número.",
       "outcome_unknown": "Sem resposta clara da Exotel. O SMS talvez tenha chegado: não envie de novo antes de verificar.",
       "number_removed": "O número de teste foi excluído junto com os dados de um contato.",
+      "internal_error": "Algo deu errado do nosso lado antes do envio.",
       "waited_too_long": "Esperou tempo demais, então não foi enviado.",
       "notice_stopped": "O aviso da loja foi interrompido antes do envio do SMS, por exemplo porque o pedido foi feito ou a regra mudou.",
-      "internal_error": "Algo deu errado do nosso lado antes do envio.",
       "contact_blocked": "O contato está bloqueado.",
       "no_consent": "A pessoa não aceitou SMS promocionais."
+    },
+    "backup": {
+      "title": "Se o WhatsApp não conseguir entregar, enviar um SMS",
+      "hint": "O SMS sai cerca de 2 minutos depois que o WhatsApp informa que não conseguiu entregar. Em casos raros, a pessoa recebe as duas mensagens.",
+      "marketingLimit": "Também quando o limite de marketing da Meta barrou a mensagem",
+      "marketingLimitHint": "A Meta limita quantas mensagens de marketing uma pessoa recebe de todas as empresas. Com isto ativado, quem passar desse limite recebe o SMS no lugar.",
+      "max": "Máximo de SMS a enviar",
+      "maxHint": "Depois deste número, nenhum outro SMS de reserva é enviado. Seu provedor de SMS cobra por eles, e eles não contam no limite de custo desta campanha.",
+      "maxError": "Digite um número inteiro de 1 a {max, number}.",
+      "noPromoTitle": "Nenhum modelo de SMS promocional está pronto",
+      "noAccess": "Um SMS de reserva precisa de um modelo de SMS, e sua função não tem acesso aos modelos. Peça a um administrador para permitir.",
+      "templateGone": "Este modelo de SMS não pode mais ser usado. Escolha outro.",
+      "valueGone": "Este valor não pode ser usado aqui. Escolha outro.",
+      "emptyValue": "Uma pessoa sem este valor não recebe SMS.",
+      "stopAskAdmin": "Se o texto aprovado já explica como parar de receber, um administrador precisa confirmar isso e salvar.",
+      "switchedOff": "O SMS de reserva não está disponível agora. Desative-o aqui para continuar.",
+      "incomplete": "O SMS de reserva não está completo. Verifique ou desative-o aqui.",
+      "people": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um SMS da sua própria conta de SMS.",
+      "line": "SMS de reserva: {parts}",
+      "none": "nenhum ainda",
+      "counts": {
+        "waiting": "{count, number} aguardando",
+        "sent": "{count, number} enviados",
+        "delivered": "{count, number} entregues",
+        "failed": "{count, number} com falha",
+        "needs_review": "{count, plural, one {# para revisar} other {# para revisar}}",
+        "not_sent": "{count, number} não enviados"
+      },
+      "noTap": "O SMS não tem botões de resposta, então o fluxo termina para quem o recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
+      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado.",
+      "emailTitle": "Se o SMS também falhar, enviar um e-mail",
+      "emailTitleAlone": "Se o WhatsApp não conseguir entregar, enviar um e-mail",
+      "emailHint": "O e-mail só sai quando é certo que o SMS falhou ou não podia ir para esta pessoa.",
+      "emailHintAlone": "O e-mail sai cerca de 2 minutos depois que o WhatsApp informa que não conseguiu entregar. Em casos raros, a pessoa recebe as duas mensagens.",
+      "emailService": "Escreva só sobre o pedido ou a solicitação, sem propaganda.",
+      "emailMarketing": "Vai só para quem aceitou receber e-mails. Nós incluímos seu endereço postal e um link para cancelar a inscrição.",
+      "emailSubject": "Assunto",
+      "emailText": "Texto do e-mail",
+      "insertValue": "Inserir valor",
+      "insertInSubject": "Inserir valor no assunto",
+      "insertInText": "Inserir valor no texto do e-mail",
+      "emailEmptyValue": "Uma pessoa sem algum destes valores não recebe e-mail.",
+      "emailPreview": "Prévia do e-mail",
+      "unsubscribeLink": "Link para cancelar a inscrição",
+      "senderMissing": "Um e-mail de reserva precisa do seu nome de remetente e do seu endereço postal.",
+      "senderMissingAsk": "Um e-mail de reserva precisa de um nome de remetente e de um endereço postal. Peça a um administrador para preencher.",
+      "openEmailSettings": "Abrir configurações de e-mail",
+      "emailSwitchedOff": "O e-mail de reserva não está disponível agora. Desative-o aqui para continuar.",
+      "backupIncomplete": "A mensagem de reserva não está completa. Verifique ou desative-a aqui.",
+      "marketingLimitHintAny": "A Meta limita quantas mensagens de marketing uma pessoa recebe de todas as empresas. Com isto ativado, quem passar desse limite recebe a mensagem de reserva no lugar.",
+      "maxAny": "Máximo de pessoas com mensagem de reserva",
+      "maxHintAny": "Depois deste número de pessoas, nenhuma outra mensagem de reserva é enviada, nem por SMS nem por e-mail. Seu provedor de SMS cobra pelos SMS, e eles não contam no limite de custo desta campanha.",
+      "peopleEmail": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um e-mail.",
+      "peopleBoth": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um SMS da sua própria conta de SMS, ou um e-mail.",
+      "lineEmail": "E-mail de reserva: {parts}",
+      "noTapAny": "A mensagem de reserva não tem botões de resposta, então o fluxo termina para quem a recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
+      "failedPathAny": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez da mensagem de reserva. Se a falha for informada depois, a mensagem de reserva é enviada."
     }
-  },
-  "SmsStop": {
-    "title": "Parar SMS promocionais",
-    "help": "Toque no botão e a empresa que enviou este link para de mandar SMS promocionais para você. SMS sobre seus pedidos ainda podem chegar.",
-    "button": "Parar SMS",
-    "done": "Pronto. A empresa que enviou este link não vai mais mandar SMS promocionais para você.",
-    "error": "Algo deu errado. Tente novamente.",
-    "tooMany": "Muitas pessoas estão fazendo isso no momento. Tente novamente em um minuto."
   },
   "ChatTools": {
     "messageOptions": "Opções da mensagem",
@@ -35289,6 +35562,9 @@
     "failed": "Não foi possível reproduzir esta mensagem de voz. Tente novamente.",
     "offline": "Você está offline. Conecte-se à internet e tente novamente."
   },
+  "InboxWaitReply": {
+    "suggestion": "Obrigado pela sua mensagem. Nossa equipe responderá o mais rápido possível."
+  },
   "FindTools": {
     "views": {
       "onlyMe": "Só eu",
@@ -35381,5 +35657,13 @@
       "openChat": "Abrir conversa",
       "tooLong": "Esta mensagem é longa demais."
     }
+  },
+  "SmsStop": {
+    "title": "Parar SMS promocionais",
+    "help": "Toque no botão e a empresa que enviou este link para de mandar SMS promocionais para você. SMS sobre seus pedidos ainda podem chegar.",
+    "button": "Parar SMS",
+    "done": "Pronto. A empresa que enviou este link não vai mais mandar SMS promocionais para você.",
+    "error": "Algo deu errado. Tente novamente.",
+    "tooMany": "Muitas pessoas estão fazendo isso no momento. Tente novamente em um minuto."
   }
 }

@@ -76,6 +76,7 @@ import { useChatClosing } from '@/components/inbox/close-reason-dialog';
 import { archiveConversation, closeConversation, leavesArchiveList, saveConversation } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
+import { forgetLinkMessage, useLinkJump } from '@/components/inbox/search/use-link-jump';
 import {
   jumpRequestFor,
   type JumpRequest,
@@ -138,6 +139,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // A01: a copied link may name a message too (&m=); the thread then jumps to it.
   const chatToolsOn = workspaceChannels?.chatTools === true;
   const deepLinkMessageId = searchParams.get('m');
+  // spam-a: which optional parts are on, from the list's first page.
+  const [features, setFeatures] = useState<InboxFeatures | null>(null);
+  // A04: the alert of a reminder about one message leads to it too.
+  const linksOn = chatToolsOn || features?.schedule_tools === true;
   // The linked chat that could not be opened, and whether it was the request that failed.
   const [deepLinkMissing, setDeepLinkMissing] = useState<{ id: string; failed: boolean } | null>(null);
 
@@ -251,15 +256,18 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // back to the deep-linked conversation if they've already clicked
   // elsewhere.
   const autoSelectedForDeepLinkRef = useRef<string | null>(null);
+  // The chat the address names, until the member opens or closes a chat: the address follows only after the server
+  // answers, and a list read again meanwhile, or a late answer about the old link, must not bring the old chat back.
+  const liveDeepLinkRef = useRef(deepLinkConvId);
+  useEffect(() => {
+    liveDeepLinkRef.current = deepLinkConvId;
+  }, [deepLinkConvId]);
   /** The chat whose opening added a step to the browser history (phones). */
   const pushedForRef = useRef<string | null>(null);
   // Search-hit jump for the open thread (see handleOpenSearchResult).
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const jumpNonceRef = useRef(0);
-  // The link's message, while its chat is the open one (jumpRequestFor checks that); a search hit picked later wins.
-  const linkJump: JumpRequest | null = chatToolsOn && deepLinkConvId && deepLinkMessageId
-    ? { conversationId: deepLinkConvId, messageId: deepLinkMessageId, nonce: 0 } : null;
-
+  const wantedJump = useLinkJump(linksOn, deepLinkConvId, deepLinkMessageId, jumpRequest, setJumpRequest);
 
   /**
    * Conversations of another channel seen by this channel inbox's realtime
@@ -330,8 +338,6 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const handleListState = useCallback((state: { params: string; order: ListOrder; hasMore: boolean }) => {
     listStateRef.current = state;
   }, []);
-  // spam-a: which optional parts are on, from the list's first page.
-  const [features, setFeatures] = useState<InboxFeatures | null>(null);
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => {
     activeIdRef.current = activeConversation?.id ?? null;
@@ -548,6 +554,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   useEffect(() => {
     for (const id of [...typedTexts.keys()]) if (id !== activeConversationId && !tabIds.includes(id)) typedTexts.delete(id);
   }, [typedTexts, activeConversationId, tabIds]);
+  // Nothing reads it once the inbox is left: a refused scheduled message must not be put there.
+  useEffect(() => () => typedTexts.clear(), [typedTexts]);
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
@@ -624,6 +632,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           voice?.messageGone(newMsg.id);
           if (newMsg.conversation_id === activeConversation?.id) setGoneRevision((n) => n + 1);
         }
+        // A04: the starred list quotes the text, so it is read again after an edit.
+        if (newMsg.conversation_id === activeConversation?.id && newMsg.edited_by_customer_at !== event.old?.edited_by_customer_at) setGoneRevision((n) => n + 1);
         // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
         // their copy (the event no longer carries its content, so the merge keeps what they already have).
         if (isHiddenMessage(newMsg) && accountRole !== 'owner' && accountRole !== 'admin') {
@@ -778,6 +788,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // user back to the deep-linked thread after they've navigated.
       if (
         deepLinkConvId &&
+        liveDeepLinkRef.current === deepLinkConvId &&
         autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
         loaded.length > 0
       ) {
@@ -819,14 +830,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const deepLinkFetchRef = useRef<string | null>(null);
   const resolveDeepLinkOrFetch = useCallback(
     (loaded: Conversation[]) => {
-      if (deepLinkConvId && !loaded.some((c) => c.id === deepLinkConvId) && deepLinkFetchRef.current !== deepLinkConvId
+      if (deepLinkConvId && liveDeepLinkRef.current === deepLinkConvId && !loaded.some((c) => c.id === deepLinkConvId) && deepLinkFetchRef.current !== deepLinkConvId
         && autoSelectedForDeepLinkRef.current !== deepLinkConvId) {
         deepLinkFetchRef.current = deepLinkConvId;
         let query = createClient().from('conversations').select(CONVERSATION_SELECT).eq('id', deepLinkConvId);
         if (scope !== 'all') query = query.eq('channel', scope);
         void query.maybeSingle().then(({ data, error }) => {
           if (data) resolveDeepLink([normalizeConversation(data)]);
-          else setDeepLinkMissing({ id: deepLinkConvId, failed: !!error });
+          else if (liveDeepLinkRef.current === deepLinkConvId) setDeepLinkMissing({ id: deepLinkConvId, failed: !!error });
         });
         return;
       }
@@ -837,8 +848,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   // Said once the channel state is known, which may come after the chat's own answer.
   useEffect(() => {
-    if (chatToolsOn && deepLinkMissing) toast.error(deepLinkMissing.failed ? t('openConversationFailed') : tTools('chatUnavailable'));
-  }, [chatToolsOn, deepLinkMissing, t, tTools]);
+    if (linksOn && deepLinkMissing) toast.error(deepLinkMissing.failed ? t('openConversationFailed') : tTools('chatUnavailable'));
+  }, [linksOn, deepLinkMissing, t, tTools]);
 
   // The first page of the list's filter replaces the rows; the open thread stays.
   const handleConversationsLoaded = useCallback(
@@ -916,6 +927,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // sees `ref !== deepLinkConvId`, fires a second time, and
       // clobbers the messages MessageThread just fetched.
       autoSelectedForDeepLinkRef.current = conv.id;
+      liveDeepLinkRef.current = null;
       // Reflect the selection in the URL so a refresh lands the user
       // back in the same thread, and so copy-paste links work. Use
       // replace() to avoid polluting browser history with every click.
@@ -952,6 +964,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
+    liveDeepLinkRef.current = null;
     pushedForRef.current = null;
   }, []);
   const handleCloseConversation = useCallback(() => {
@@ -1473,7 +1486,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             resyncToken={resyncToken}
             contactPanelOpen={panelShown}
             onToggleContactPanel={handleToggleContactPanel}
-            jumpRequest={jumpRequestFor(jumpRequest ?? linkJump, activeConversation?.id)}
+            jumpRequest={jumpRequestFor(wantedJump, activeConversation?.id)}
+            onJump={forgetLinkMessage}
             instagramHumanAgent={instagramHumanAgent}
             onMarkedUnread={handleMarkedUnread}
             muted={activeConversation ? mutedIds.has(activeConversation.id) : false}

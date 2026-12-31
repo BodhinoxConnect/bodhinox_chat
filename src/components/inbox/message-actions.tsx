@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, EyeOff, Forward, Link2, ListTodo, MoreHorizontal, SmilePlus, Star, StarOff, Ticket } from "lucide-react";
+import { BellRing, CornerUpLeft, Copy, EyeOff, Forward, Link2, ListTodo, MoreHorizontal, SmilePlus, Star, StarOff, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -24,13 +24,15 @@ import { useTranslations } from "next-intl";
 // set keeps the affordance familiar without pulling in a 300KB emoji library.
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
-/** A01: the message's own menu (star, copy link, forward). */
+/** A01: the message's own menu (star, copy link, forward, and A04: remind me). */
 export interface MessageTools {
   /** Both omitted while the chat tools are off. */
   star?: { on: boolean; onToggle: () => void };
   onCopyLink?: () => void;
   /** Starts choosing messages with this one; omitted when it cannot be forwarded. */
   onForward?: () => void;
+  /** A04 (197): a reminder about this message; omitted while the schedule tools are off or the member cannot write. */
+  onRemind?: () => void;
 }
 
 /** A01: while messages are chosen for a forward, each row is one checkbox. */
@@ -86,6 +88,7 @@ export function MessageActions({
   const t = useTranslations("Inbox.actions");
   const tTickets = useTranslations("CustomerTickets");
   const tTools = useTranslations("ChatTools");
+  const tReminders = useTranslations("Inbox.reminders");
 
   // Touch devices have no hover. Long-press fires `contextmenu`; we capture
   // it, suppress the native menu, and pin the toolbar open until the user
@@ -210,7 +213,7 @@ export function MessageActions({
     </button>
   ) : null;
   const star = tools?.star;
-  const toolsButton = tools && (star || tools.onCopyLink || tools.onForward) ? (
+  const toolsButton = tools && (star || tools.onCopyLink || tools.onForward || tools.onRemind) ? (
     <DropdownMenu key="tools" open={toolsOpen} onOpenChange={setToolsOpen}>
       <DropdownMenuTrigger data-message-more className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={tTools("messageOptions")} title={tTools("messageOptions")}>
         <MoreHorizontal className="size-4" />
@@ -232,6 +235,12 @@ export function MessageActions({
           <DropdownMenuItem onClick={tools.onForward}>
             <Forward aria-hidden className="rtl:-scale-x-100" />
             {tTools("forward.action")}
+          </DropdownMenuItem>
+        )}
+        {tools.onRemind && (
+          <DropdownMenuItem onClick={tools.onRemind} data-message-remind>
+            <BellRing aria-hidden />
+            {tReminders("add")}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

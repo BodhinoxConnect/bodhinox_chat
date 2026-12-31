@@ -5,7 +5,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { loadAlertSettings, readInstantEvents, saveAlertSettings, URGENT_ALERT_EVENTS } from './alert-settings';
+import { loadAlertSettings, DEFAULT_INSTANT_EVENTS, readInstantEvents, saveAlertSettings, URGENT_ALERT_EVENTS } from './alert-settings';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -38,7 +38,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('alert settings on PostgreSQ
   });
 
   it('reads as every urgent event until saved', async () => {
-    expect(await loadAlertSettings(as(A, 'viewer'))).toEqual([...URGENT_ALERT_EVENTS]);
+    expect(await loadAlertSettings(as(A, 'viewer'))).toEqual([...DEFAULT_INSTANT_EVENTS]);
   });
 
   it('lets an admin and an owner save, keeps the event that cannot be chosen yet, and audits names only', async () => {
@@ -65,7 +65,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('alert settings on PostgreSQ
     await saveAlertSettings(as(A, 'owner'), ['usage_limit'], selectable);
     const asB = as(B, 'owner', userB);
     expect(await withTenant(asB, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM workspace_alert_settings`)).toEqual([]);
-    expect(await withTenant(asB, (tx) => readInstantEvents(tx, A))).toEqual([...URGENT_ALERT_EVENTS]);
+    expect(await withTenant(asB, (tx) => readInstantEvents(tx, A))).toEqual([...DEFAULT_INSTANT_EVENTS]);
     expect(await withTenant(asB, (tx) => tx.$executeRaw`UPDATE workspace_alert_settings SET instant_events='{}'`)).toBe(0);
     await expect(withTenant(asB, (tx) => tx.$executeRaw`INSERT INTO workspace_alert_settings(account_id) VALUES(${A}::uuid)`)).rejects.toThrow();
   });

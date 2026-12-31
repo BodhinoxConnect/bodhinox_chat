@@ -916,11 +916,13 @@
       "windowOpen": "{time} restant dans la fenêtre de 24 heures",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Réponses rapides (ou tapez /)",
-      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi."
+      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi.",
+      "nameShown": "Les clients voient votre nom : <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
       "deletedByCustomer": "Le client a supprimé ce message",
+      "edited": "Modifié",
       "deletedInPhoneApp": "Ce message a été supprimé dans l’application WhatsApp Business",
       "video": "Vidéo",
       "audio": "Audio",
@@ -965,7 +967,8 @@
         "seen": "Vu"
       },
       "deletedByCustomerKept": "Supprimé par le client",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Envoyé en tant que <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -1343,14 +1346,19 @@
         "tooFar": "Un rappel peut être fixé jusqu’à un an à l’avance.",
         "notFound": "Ce rappel n’existe plus.",
         "failed": "Impossible d’enregistrer le rappel. Réessayez.",
-        "forbidden": "Votre rôle ne permet pas de définir des rappels."
+        "forbidden": "Votre rôle ne permet pas de définir des rappels.",
+        "messageNotFound": "Ce message n’existe plus.",
+        "emailUnavailable": "Impossible d’envoyer des e-mails pour le moment. Décochez l’e-mail et enregistrez à nouveau."
       },
       "changeTitle": "Modifier le rappel",
       "followUp": "Relancer {when}",
       "done": "Terminé",
       "change": "Modifier",
       "woken": "Conversation réactivée",
-      "cleared": "Rappel effacé"
+      "cleared": "Rappel effacé",
+      "aboutMessage": "À propos du message choisi",
+      "alsoEmail": "Aussi par e-mail",
+      "alsoEmailHint": "À votre propre adresse, sans le nom ni le message du client."
     },
     "scheduled": {
       "title": "Réponses planifiées",
@@ -1370,14 +1378,21 @@
         "failed": "Échec",
         "unknown": "À vérifier",
         "cancelled": "Annulée",
-        "skipped": "Ignorée"
+        "skipped": "Ignorée",
+        "paused": "En pause"
       },
       "reason": {
         "window_closed": "La fenêtre de messagerie était fermée.",
         "conversation_closed": "La conversation a été résolue.",
         "channel_off": "Le canal a été désactivé.",
         "human_agent_off": "Les réponses après 24 heures ne sont pas disponibles.",
-        "send_failed": "Le message n’a pas pu être envoyé."
+        "send_failed": "Le message n’a pas pu être envoyé.",
+        "missed": "Il n’a pas pu partir à temps.",
+        "creator_left": "Le membre qui l’a créé ne peut plus travailler dans cette discussion.",
+        "contact_blocked": "Le contact est bloqué.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages.",
+        "spam": "La discussion est dans les spams.",
+        "other": "Le message n’est pas parti."
       },
       "reconcile": {
         "title": "Vérifiez ce message",
@@ -1398,9 +1413,51 @@
         "notPending": "Elle a déjà été envoyée ou annulée.",
         "failed": "Impossible de planifier la réponse. Réessayez.",
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
-        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé."
+        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé.",
+        "workspace_manual_blocked": "Le support Bodhinox a suspendu les réponses de cet espace de travail. Contactez le support Bodhinox pour en savoir plus.",
+        "notPaused": "Ce message n’est pas en pause.",
+        "newTimeNeeded": "Cette heure est passée. Choisissez-en une nouvelle.",
+        "repeatEndTooEarly": "Le dernier jour ne peut pas précéder le premier message.",
+        "repeatTooLong": "Le dernier jour peut être au plus à 90 jours d’aujourd’hui.",
+        "repeatWeekday": "Le premier message doit partir un jour du lundi au vendredi.",
+        "repeatExists": "Cette discussion a déjà un message répété.",
+        "repeatEnded": "Cette répétition est terminée.",
+        "repeatNotPossible": "Un message répété n’est pas possible ici pour le moment.",
+        "changeFailed": "Impossible d’enregistrer la modification. Réessayez."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Message répété arrêté",
+        "conversation_closed": "La discussion a été fermée, votre message répété ne sera donc plus envoyé.",
+        "contact_blocked": "Le contact a été bloqué, votre message répété ne sera donc plus envoyé.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages, votre message répété ne sera donc plus envoyé.",
+        "spam": "La discussion est dans les spams, votre message répété ne sera donc plus envoyé.",
+        "creator_left": "Vous ne pouvez plus travailler dans cette discussion, votre message répété ne sera donc plus envoyé.",
+        "skips": "3 messages de suite n’ont pas pu partir, votre message répété s’est donc arrêté.",
+        "send_failed": "Le dernier message n’a pas pu être envoyé, votre message répété s’est donc arrêté.",
+        "unclear": "Nous n’avons pas pu confirmer l’envoi du dernier message, votre message répété s’est donc arrêté. Vérifiez la discussion avant de le renvoyer.",
+        "merged": "Deux contacts ont été fusionnés et la discussion avait déjà un message répété, le vôtre ne sera donc plus envoyé."
+      },
+      "editTitle": "Modifier le message planifié",
+      "newTimeTitle": "Choisir une nouvelle heure",
+      "save": "Enregistrer",
+      "edit": "Modifier",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "duplicate": "Dupliquer",
+      "endRepeat": "Arrêter la répétition",
+      "options": "Options du message du {when}",
+      "repeat": {
+        "label": "Répéter",
+        "none": "Ne se répète pas",
+        "daily": "Chaque jour",
+        "weekdays": "Du lundi au vendredi",
+        "weekly": "Chaque semaine",
+        "until": "Dernier jour",
+        "line": "{rule}, jusqu’au {until}",
+        "skipped": "Ignorés de suite : {count}",
+        "hint": "Chaque message ne part que si le client a écrit dans les dernières 24 heures. Après {count} messages ignorés de suite, la répétition s’arrête."
+      }
     },
     "pause": {
       "running": "Les flux et les réponses de l’IA sont activés",
@@ -3169,7 +3226,11 @@
       "twoStepCode": "Code de validation en deux étapes",
       "twoStepCodeHint": "Depuis votre application d’authentification, ou un code de récupération.",
       "changePassword": "Changer le mot de passe",
-      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils."
+      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils.",
+      "customerName": "Nom vu par les clients",
+      "customerNameHint": "Affiché au-dessus des réponses texte WhatsApp que vous écrivez. Laissez vide pour utiliser votre prénom.",
+      "customerNameOff": "Les noms ne sont pas montrés aux clients pour le moment. Un administrateur peut l’activer dans l’attribution des discussions.",
+      "customerNameInvalid": "Utilisez au maximum {max} caractères : lettres, espaces, points, traits d’union et apostrophes. Commencez par une lettre et n’écrivez pas d’adresse web."
     },
     "appearance": {
       "title": "Apparence",
@@ -3432,6 +3493,15 @@
       "sumWithin": "pendant les heures d’ouverture",
       "sumOutside": "en dehors des heures d’ouverture",
       "unnamedNumber": "Numéro {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "Adresse e-mail",
+      "emailHint": "Nous envoyons aussi le lien à cette adresse.",
+      "dialogDescEmail": "Créez un lien qui fonctionne une seule fois. Partagez-le vous-même ou envoyez-le par e-mail.",
+      "emailInvalid": "Saisissez une seule adresse e-mail correcte.",
+      "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
+      "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
+      "emailLimit": "L’e-mail n’a pas été envoyé, car la limite d’e-mails d’invitation est atteinte. Copiez le lien et partagez-le vous-même."
     }
   },
   "SignupPage": {
@@ -3744,7 +3814,9 @@
       "method_round_robin": "À tour de rôle",
       "method_fewest_open": "L’agent qui a le moins de discussions ouvertes",
       "ownerAuto": "Faire de la personne attribuée le responsable du contact",
-      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé."
+      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé.",
+      "routeToOwner": "Envoyer les nouvelles discussions au responsable du contact",
+      "routeToOwnerHint": "L’IA et les bots répondent toujours en premier. Si le responsable est absent ou a trop de discussions, vos autres réglages décident. Quand l’attribution automatique est désactivée, seuls les appels vont d’abord au responsable."
     },
     "visibility": {
       "title": "Ce que les agents peuvent voir",
@@ -3875,6 +3947,30 @@
         "invalid_label": "Ce libellé n’existe plus. Choisissez-en un autre."
       },
       "more": "Plus d’actions pour {name}"
+    },
+    "agentName": {
+      "title": "Nom de l’agent",
+      "label": "Montrer aux clients le nom de l’agent",
+      "description": "Les réponses texte WhatsApp commencent par le nom du membre qui les écrit. Chaque membre peut choisir ce nom dans son profil. Les modèles, les fichiers, les bots et les réponses de l’IA n’ont pas de nom."
+    },
+    "waitReply": {
+      "title": "Réponse d’attente",
+      "description": "Un client qui attend trop longtemps une réponse pendant vos heures de travail reçoit ce seul texte. Il part une fois jusqu’à ce qu’une personne réponde, et au plus une fois en 12 heures.",
+      "limits": "Si l’attente se termine après la fermeture, rien n’est envoyé. Le texte part aussi quand le bot est en pause.",
+      "whatsapp": "Envoyer sur WhatsApp",
+      "instagram": "Envoyer sur Instagram",
+      "text": "Texte",
+      "useSuggestion": "Utiliser le texte proposé",
+      "textMissing": "Écrivez d’abord le texte.",
+      "textTooLong": "Ce texte est trop long. Raccourcissez-le.",
+      "textInvalid": "N’utilisez ni {marks} ni tabulations.",
+      "minutes": "Minutes d’attente",
+      "minutesInvalid": "Saisissez un nombre entier de {min} à {max}.",
+      "offline": "Plus tôt si personne n’est en ligne",
+      "offlineHint": "Il part alors après {count} minutes.",
+      "later": "Aussi plus tard dans la discussion",
+      "laterHint": "Aussi après la réponse d’une personne. Désactivé, il part seulement avant la première réponse.",
+      "incomplete": "Écrivez le texte et les minutes avant d’activer un canal."
     }
   },
   "Templates": {
@@ -3999,6 +4095,11 @@
     "task_due": {
       "label": "Rappels de tâches",
       "description": "Un rappel que vous ou un membre de l’équipe avez défini sur une tâche arrive à échéance."
+    },
+    "conversation_assigned": {
+      "label": "Discussions qui me sont attribuées",
+      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
+      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
     }
   },
   "TimeZonePicker": {
@@ -4028,7 +4129,8 @@
     "inAppFor": "Notifications dans l’application pour {event}",
     "emailFor": "Récapitulatif par e-mail pour {event}",
     "emailUnavailable": "Les récapitulatifs par e-mail ne sont pas disponibles, car l’envoi d’e-mails n’est pas configuré pour cet espace de travail.",
-    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages."
+    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages.",
+    "inAppAlways": "L’alerte dans l’application est toujours activée."
   },
   "InboxSearch": {
     "placeholder": "Rechercher des messages",
@@ -4573,7 +4675,11 @@
       "sms": "SMS",
       "inbox-rules": "Règles de la boîte de réception",
       "close-reasons": "Motifs de clôture",
-      "quiet-messages": "Messages Instagram discrets"
+      "quiet-messages": "Messages Instagram discrets",
+      "route-to-owner": "Envoyer les nouvelles discussions au responsable du contact",
+      "agent-name": "Nom de l’agent",
+      "customer-name": "Nom vu par les clients",
+      "wait-reply": "Réponse d’attente"
     }
   },
   "Workspaces": {
@@ -4862,7 +4968,9 @@
     "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
     "unknownDetail": "Inconnu",
     "mfaCodeSubject": "Votre code de connexion Bodhinox",
-    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant."
+    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant.",
+    "inviteSubject": "Invitation à rejoindre « {workspace} » sur Bodhinox Connect",
+    "inviteBody": "Vous êtes invité à rejoindre l'espace de travail « {workspace} » sur Bodhinox Connect.\nRôle : {role}\n\nOuvrez ce lien pour le rejoindre : {link}\nLe lien fonctionne une seule fois, jusqu'au {until}. Toute personne qui le possède peut l'utiliser, ne transférez donc pas cet e-mail.\n\nSi vous n'attendiez pas cette invitation, ignorez cet e-mail."
   },
   "MfaPage": {
     "title": "Sécurité du compte",
@@ -5988,6 +6096,9 @@
       "members": {
         "customRoleNotFound": "Rôle introuvable",
         "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      },
+      "invitations": {
+        "emailInvalid": "Saisissez une seule adresse e-mail valide"
       }
     },
     "templates": {
@@ -5996,6 +6107,9 @@
         "notPaused": "Ce modèle n'est pas en pause. Rechargez la page pour voir son statut.",
         "notConfigured": "Connectez d'abord le numéro WhatsApp de ce modèle."
       }
+    },
+    "send": {
+      "tooLongWithName": "Les clients voient votre nom au-dessus de ce message, il peut donc contenir au maximum {max} caractères. Raccourcissez-le et renvoyez-le."
     }
   },
   "Platform": {
@@ -6331,11 +6445,20 @@
       "productsInvalid": "Choisissez jusqu’à 30 produits dans 10 sections au maximum, chaque produit une seule fois et des titres de section de 24 caractères au plus."
     },
     "inboxSettings": {
-      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés."
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_wait_reply": "Les options de la réponse d'attente doivent être activées ou désactivées.",
+      "invalid_wait_reply_text": "La réponse d'attente peut contenir de 1 à 300 caractères. N'utilisez pas d'accolades doubles.",
+      "invalid_wait_reply_minutes": "Choisissez un délai d'attente de 5 à 720 minutes.",
+      "wait_reply_incomplete": "Rédigez une réponse d'attente et choisissez un délai avant de l'activer.",
+      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé.",
+      "invalid_show_agent_name": "L'affichage du nom du membre de l'équipe aux clients doit être activé ou désactivé."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "Merci pour votre message. Notre équipe vous répondra dès que possible."
   },
   "FindTools": {
     "views": {
