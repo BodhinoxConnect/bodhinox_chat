@@ -140,7 +140,7 @@ export function loadWorkspaceLists(
   return pending;
 }
 
-/** Test hook: forget every cached list. */
+/** Forgets every cached list, after the tags were changed on another screen. */
 export function clearWorkspaceListsCache() {
   listsCache.clear();
 }
