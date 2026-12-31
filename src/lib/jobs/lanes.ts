@@ -84,6 +84,8 @@ export const BULK_JOB_TYPES = [
   'sms.send', 'sms.report',
   // v2.3-d: one backup SMS (a wait for the provider's pace, then a call of up to 15 s); a campaign can bring a thousand.
   'fallback.run',
+  // Alerts for the phone app: calls to Firebase of up to 5 s each. One runs at a time over all workspaces (lane_key phone-push).
+  'inbox.notification_phone_push',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
@@ -154,8 +156,9 @@ export const TIMER_JOB_TYPES = [
  * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push, v2.3-a's sms.send, v2.3-d's fallback.run) waits on someone else's server and an inbox.chat_delete
  * pass (A01 225) takes about 20 s in the bulk lane, and v3.4-c's ai.translate_message waits on the AI provider, so they run without one: the claim still takes one job per connection at a
  * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
+ * The phone app's alerts (inbox.notification_phone_push) wait on someone else's server too; each is claimed before it is sent.
  */
-const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run', 'ai.translate_message']);
+const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run', 'ai.translate_message', 'inbox.notification_phone_push']);
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
   (NO_RUN_LOCK.has(job.type) ? null : job.lane_key ?? null);
 

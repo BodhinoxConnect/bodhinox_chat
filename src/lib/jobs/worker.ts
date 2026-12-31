@@ -4,6 +4,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { runWorkerLoop } from './worker-loop'
 import { createOpsAlerter } from '@/lib/ops/alerts'
 import { assertEnvironmentAtBoot } from '@/lib/runtime/boot-guard'
+import { reportUnusablePhonePush } from '@/lib/notifications/fcm'
 import { flushErrorReports, initErrorReporting, reportError } from '@/lib/ops/error-report'
 
 // SIGTERM/SIGINT: stop claiming, let the in-flight job finish within WORKER_DRAIN_MS (default 25 s),
@@ -20,6 +21,7 @@ async function main() {
   // Staging refuses to start unless its database is marked staging; production only stamps the marker.
   try { await assertEnvironmentAtBoot() } catch (error) { console.error('[boot] refused'); throw error }
   console.info('[worker] ready')
+  await reportUnusablePhonePush()
   // Optional OPS_ALERT_WEBHOOK_URL; unset = no-op (no database read either).
   const alerts = createOpsAlerter()
   const result = await runWorkerLoop({ signal: controller.signal, afterSchedule: () => alerts.tick() })

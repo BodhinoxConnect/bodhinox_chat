@@ -84,7 +84,7 @@ export async function registerPhone(member: PhoneMember, phone: PhoneInput): Pro
     await claimSession(tx, member, tokenHash);
     return tx.$queryRaw<Row[]>`
       UPDATE push_devices SET session_id=${member.sessionId}::uuid, platform=${phone.platform}, name=${phone.deviceName},
-        app_version=${phone.appVersion}, enabled=true, last_seen_at=now()
+        app_version=${phone.appVersion}, enabled=true, last_seen_at=now(), last_error_code=NULL, failed_at=NULL
       WHERE token_hash=${tokenHash} AND account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid
       RETURNING id, session_id, platform, name, enabled, last_seen_at`;
   });
