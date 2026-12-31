@@ -6095,7 +6095,8 @@
           "shopify_cart_too_long": "Le panier contient trop de produits pour un seul lien",
           "payment_open": "Le client peut déjà payer ce panier ici",
           "no_cart_link": "Les paniers WhatsApp ne reçoivent pas de lien (paramètres de la boutique)",
-          "shopify_link_off": "Les liens vers Shopify sont désactivés"
+          "shopify_link_off": "Les liens vers Shopify sont désactivés",
+          "contact_archived": "Le contact est archivé"
         }
       },
       "finished": {

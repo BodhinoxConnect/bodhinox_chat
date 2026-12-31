@@ -14370,6 +14370,7 @@
           "order_not_open": "O pedido não estava mais aberto",
           "contact_missing": "Este pedido não tem contato",
           "contact_blocked": "O contato está bloqueado",
+          "contact_archived": "O contato está arquivado",
           "opted_out": "O contato cancelou a inscrição",
           "feature_unavailable": "Não está incluído no seu plano",
           "checkout_disabled": "O checkout está desativado",

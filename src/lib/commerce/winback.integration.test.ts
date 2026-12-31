@@ -291,6 +291,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.contactId]);
       await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [out.contactId]);
       expect([await run(blocked.orderId), await run(out.orderId)]).toEqual(['contact_blocked', 'opted_out']);
+      // A07: archived after the scan queued them.
+      const away = await buyer(61, { optIn: true });
+      await q('UPDATE contacts SET archived_at=now() WHERE id=$1', [away.contactId]);
+      expect(await run(away.orderId)).toBe('contact_archived');
       expect(sent()).toBe(2);
     });
 

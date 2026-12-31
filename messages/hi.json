@@ -12940,6 +12940,7 @@
           "order_not_open": "ऑर्डर अब खुला नहीं था",
           "contact_missing": "इस ऑर्डर में कोई संपर्क नहीं है",
           "contact_blocked": "संपर्क ब्लॉक है",
+          "contact_archived": "संपर्क आर्काइव किया हुआ है",
           "opted_out": "संपर्क ने ऑप्ट-आउट किया है",
           "feature_unavailable": "आपके प्लान में शामिल नहीं है",
           "checkout_disabled": "चेकआउट बंद है",

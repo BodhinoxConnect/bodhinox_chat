@@ -12695,6 +12695,7 @@
           "order_not_open": "ઓર્ડર હવે ખુલ્લો ન હતો",
           "contact_missing": "આ ઓર્ડર પર કોઈ કોન્ટેક્ટ નથી",
           "contact_blocked": "કોન્ટેક્ટ બ્લોક છે",
+          "contact_archived": "કોન્ટેક્ટ આર્કાઇવ કરેલો છે",
           "opted_out": "કોન્ટેક્ટે ઑપ્ટ-આઉટ કર્યું",
           "feature_unavailable": "તમારા પ્લાનમાં સામેલ નથી",
           "checkout_disabled": "ચેકઆઉટ બંધ છે",

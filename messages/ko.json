@@ -14370,6 +14370,7 @@
           "order_not_open": "주문이 더 이상 진행 중이 아님",
           "contact_missing": "이 주문에 연락처가 없음",
           "contact_blocked": "차단된 연락처",
+          "contact_archived": "보관된 연락처",
           "opted_out": "연락처가 수신을 거부함",
           "feature_unavailable": "현재 요금제에 포함되지 않음",
           "checkout_disabled": "결제 기능이 꺼져 있음",
