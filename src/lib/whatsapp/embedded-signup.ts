@@ -45,7 +45,7 @@ export type EmbeddedSignupEvent =
  * Source: Meta's page "Embedded Signup Flow Errors", read 1 January 2027.
  */
 const POPUP_ERRORS = {
-  2494064: 'registered', 3441070: 'registered',
+  2494064: 'registered', 3441070: 'inUse', 3441069: 'onWhatsApp', 3441093: 'disconnecting',
   3441067: 'otherPortfolio', 3441074: 'managed', 3441090: 'ownAccount', 3441091: 'billed',
   3441075: 'twoStepOn',
   3441045: 'notEligible', 3441077: 'notEligible',

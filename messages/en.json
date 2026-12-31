@@ -8372,7 +8372,7 @@
       "noNumberPicked": "Facebook did not return a phone number. Finish every step in the Facebook window and try again.",
       "bizAppUnsupported": "This number is in use on the WhatsApp Business app. Connecting a WhatsApp Business app number is not supported yet; use a number that is not on the app.",
       "pinTitle": "Save your two-step PIN",
-      "pinDescription": "We set this 6-digit two-step verification PIN on the number. It is shown only once; keep it somewhere safe. You need it to move the number later.",
+      "pinDescription": "We sent Meta this 6-digit two-step verification PIN for the number. It is shown only once; keep it somewhere safe, you may need it later. If the number already had a PIN, that one stays in force.",
       "pinDone": "I have saved it",
       "existingPinTitle": "Two-step verification PIN",
       "existingPinDescription": "If this number already has a two-step verification PIN, enter it so Meta can register the number. Leave it empty if there is none: we will set a new PIN and show it to you once.",
@@ -8387,11 +8387,14 @@
       "bizAppDescription": "You keep using the WhatsApp Business app on your phone, and you can also reply from Bodhinox Connect. In the Facebook window, enter the number and follow the steps it shows on your phone.",
       "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies.",
       "popup": {
-        "registered": "This number is already registered on WhatsApp. Disconnect it there or delete its WhatsApp account, wait a few minutes and try again.",
+        "registered": "This number is already registered on WhatsApp. Use another number, or disconnect it there, wait a few minutes and try again.",
+        "inUse": "This number is in use on WhatsApp. Use another number. Or delete its WhatsApp account first: that removes the account and its chats for good.",
+        "onWhatsApp": "This number is on WhatsApp, not on the WhatsApp Business app. Move it to the WhatsApp Business app on your phone and try again, or use another number.",
+        "disconnecting": "This number is still being disconnected from an earlier connection. That takes from a few minutes to more than a day. Try again later, or use another number.",
         "otherPortfolio": "This number is in a business portfolio you don't manage. Ask an admin of that portfolio for admin access or to remove the number, then try again.",
         "managed": "Another provider manages this number's account. Ask them to remove the number from it, then try again.",
         "ownAccount": "This number is on another WhatsApp Business account in your business portfolio. Remove it there in WhatsApp Manager, then try again.",
-        "billed": "This number is billed through another provider, so it can't be connected here. Ask that provider, or use another number.",
+        "billed": "This number is billed through another provider. Use another number. Or back up its chats, disconnect it from that provider in the WhatsApp Business app, then connect it again here.",
         "twoStepOn": "Two-step verification is on for this number. Turn it off in WhatsApp Manager, then try again.",
         "notEligible": "This number can't be connected yet. Keep using it in the WhatsApp Business app and try again later, or use another number."
       }
@@ -12445,7 +12448,7 @@
       "notVerified": "This number is not verified. Verify it with a code by SMS or call in WhatsApp Manager, then use Connect with Facebook again.",
       "recentlyDeleted": "This number was deleted from its old account a moment ago. Wait 5 minutes, then use Connect with Facebook again.",
       "tooManyTries": "This number was registered too many times. Meta blocks new tries for up to 72 hours. Wait, then try once.",
-      "releaseUnfinished": "The number was not fully released by its old account. Ask your old provider to deregister it again, then try again."
+      "releaseUnfinished": "An earlier release of this number did not finish. It must be released once more by whoever did it: with “Disconnect and release number” here, or by the old provider. Then try again."
     },
     "businessProfile": {
       "readFailed": "Could not load the business profile from WhatsApp. Try again.",
@@ -13573,10 +13576,13 @@
         "title": "My number is with another provider",
         "help": "What to do first, and what comes with the number.",
         "stays": "Your number, its display name and its quality rating stay the same.",
-        "who": "An admin of the Meta business portfolio that holds the number must do this. If your provider holds it, ask them for admin access or to remove the number.",
+        "access": "If the number is in a Meta business portfolio you don't manage, first ask its admin for admin access.",
         "twoStep": "Open the number's settings in WhatsApp Manager. If you see Two-step verification, turn it off; Meta emails you a link to confirm.",
-        "together": "You don't have to leave your old provider first. Turn off its automatic replies: by default, both providers get every message.",
-        "leaves": "Approved templates stay with your old provider, so create them again here. Old chats are not copied.",
+        "both": "You don't have to leave your old provider first. By default, both get every message.",
+        "routing": "Conversation Routing in Meta Business Suite can change who gets messages. Check it before you turn off automatic replies anywhere.",
+        "release": "Don't release or deregister the number at either provider: that can take it offline for both.",
+        "leaves": "Approved templates stay with your old provider, so create them again here. Old chats don't appear here.",
+        "next": "Next",
         "back": "Back"
       },
       "manual": {

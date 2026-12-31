@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import en from '../../../messages/en.json';
+
 type Row = {
   id: string; account_id: string; user_id: string; phone_number_id: string; waba_id: string | null; access_token: string;
   display_name: string | null; quality_rating: string | null; status: string; is_default: boolean;
@@ -134,7 +136,12 @@ describe('origin and message helpers', () => {
     expect(parseEmbeddedSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'x' } })).toEqual({ kind: 'error', message: 'x' });
     for (const error_code of [3441075, '3441075'])
       expect(parseEmbeddedSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'x', error_code } })).toEqual({ kind: 'error', message: 'x', code: 3441075 });
-    expect([3441075, 3441067, 2494064, 3441077, 524126, undefined].map(signupPopupError)).toEqual(['twoStepOn', 'otherPortfolio', 'registered', 'notEligible', null, null]);
+    // Every code of Meta's "Embedded Signup Flow Errors" that we have words for.
+    const codes = { 2494064: 'registered', 3441070: 'inUse', 3441069: 'onWhatsApp', 3441093: 'disconnecting', 3441067: 'otherPortfolio', 3441074: 'managed',
+      3441090: 'ownAccount', 3441091: 'billed', 3441075: 'twoStepOn', 3441045: 'notEligible', 3441077: 'notEligible' };
+    expect(Object.keys(codes).map((code) => signupPopupError(Number(code)))).toEqual(Object.values(codes));
+    expect(Object.keys(en.Settings.embeddedSignup.popup).sort()).toEqual([...new Set(Object.values(codes))].sort());
+    expect([524126, undefined].map(signupPopupError)).toEqual([null, null]);
   });
 
   it('parses the v5 session info (messaging_account_ids) and refuses an ambiguous or biz-app finish', () => {

@@ -8372,7 +8372,7 @@
       "noNumberPicked": "Facebook no devolvió ningún número. Completa todos los pasos en la ventana de Facebook e inténtalo de nuevo.",
       "bizAppUnsupported": "Este número se usa en la app WhatsApp Business. Aún no se admite conectar un número de la app WhatsApp Business; usa un número que no esté en la app.",
       "pinTitle": "Guarda tu PIN de dos pasos",
-      "pinDescription": "Hemos configurado este PIN de verificación en dos pasos de 6 dígitos en el número. Solo se muestra una vez; guárdalo en un lugar seguro. Lo necesitarás para trasladar el número más adelante.",
+      "pinDescription": "Enviamos a Meta este PIN de verificación en dos pasos de 6 dígitos para el número. Solo se muestra una vez; guárdalo en un lugar seguro, quizá lo necesites después. Si el número ya tenía un PIN, ese sigue vigente.",
       "pinDone": "Ya lo guardé",
       "existingPinTitle": "PIN de verificación en dos pasos",
       "existingPinDescription": "Si este número ya tiene un PIN de verificación en dos pasos, introdúcelo para que Meta pueda registrar el número. Déjalo vacío si no tiene: estableceremos un PIN nuevo y te lo mostraremos una sola vez.",
@@ -8387,11 +8387,14 @@
       "bizAppDescription": "Sigues usando la app WhatsApp Business en tu teléfono y también puedes responder desde Bodhinox Connect. En la ventana de Facebook, introduce el número y sigue los pasos que aparecen en tu teléfono.",
       "bizAppKeepOpen": "Mantén la app abierta hasta que terminemos. Si lo aceptas en la app, importamos tus contactos y hasta 6 meses de chats; los chats importados nunca inician automatizaciones ni respuestas de IA.",
       "popup": {
-        "registered": "Este número ya está registrado en WhatsApp. Desconéctalo allí o elimina su cuenta de WhatsApp, espera unos minutos y vuelve a intentarlo.",
+        "registered": "Este número ya está registrado en WhatsApp. Usa otro número, o desconéctalo allí, espera unos minutos y vuelve a intentarlo.",
+        "inUse": "Este número se usa en WhatsApp. Usa otro número. O elimina antes su cuenta de WhatsApp: eso borra la cuenta y sus chats para siempre.",
+        "onWhatsApp": "Este número está en WhatsApp, no en la app WhatsApp Business. Pásalo a la app WhatsApp Business en tu teléfono y vuelve a intentarlo, o usa otro número.",
+        "disconnecting": "Este número aún se está desconectando de una conexión anterior. Tarda desde unos minutos hasta más de un día. Inténtalo más tarde o usa otro número.",
         "otherPortfolio": "Este número está en un portafolio comercial que no administras. Pide a un administrador acceso de administrador o que quite el número y vuelve a intentarlo.",
         "managed": "Otro proveedor administra la cuenta de este número. Pídele que quite el número y vuelve a intentarlo.",
         "ownAccount": "Este número está en otra cuenta de WhatsApp Business de tu portafolio comercial. Quítalo de ella en WhatsApp Manager y vuelve a intentarlo.",
-        "billed": "Este número se factura a través de otro proveedor, así que no se puede conectar aquí. Consulta a ese proveedor o usa otro número.",
+        "billed": "Este número se factura a través de otro proveedor. Usa otro número. O haz una copia de sus chats, desconéctalo de ese proveedor en la app WhatsApp Business y vuelve a conectarlo aquí.",
         "twoStepOn": "La verificación en dos pasos está activada en este número. Desactívala en WhatsApp Manager y vuelve a intentarlo.",
         "notEligible": "Este número aún no se puede conectar. Sigue usándolo en la app WhatsApp Business e inténtalo más tarde, o usa otro número."
       }
@@ -12445,7 +12448,7 @@
       "notVerified": "Este número no está verificado. Verifícalo con un código por SMS o llamada en WhatsApp Manager y conéctalo de nuevo con Facebook.",
       "recentlyDeleted": "Este número se acaba de eliminar de su cuenta anterior. Espera 5 minutos y conéctalo de nuevo con Facebook.",
       "tooManyTries": "Este número se registró demasiadas veces. Meta bloquea nuevos intentos hasta 72 horas. Espera e inténtalo una sola vez.",
-      "releaseUnfinished": "La cuenta anterior no liberó el número por completo. Pide a tu proveedor anterior que anule su registro otra vez y vuelve a intentarlo."
+      "releaseUnfinished": "Una liberación anterior de este número no terminó. Debe liberarlo otra vez quien lo hizo: con «Desconectar y liberar número» aquí, o el proveedor anterior. Luego vuelve a intentarlo."
     },
     "businessProfile": {
       "readFailed": "No se pudo cargar el perfil de empresa desde WhatsApp. Inténtalo de nuevo.",
@@ -13573,10 +13576,13 @@
         "title": "Mi número está con otro proveedor",
         "help": "Qué hacer primero y qué viene con el número.",
         "stays": "Tu número, su nombre visible y su calificación de calidad siguen igual.",
-        "who": "Debe hacerlo un administrador del portafolio comercial de Meta que tiene el número. Si es de tu proveedor, pídele acceso de administrador o que quite el número.",
+        "access": "Si el número está en un portafolio comercial de Meta que no administras, pide antes acceso de administrador a su administrador.",
         "twoStep": "Abre la configuración del número en WhatsApp Manager. Si ves Verificación en dos pasos, desactívala; Meta te envía por correo un enlace para confirmar.",
-        "together": "No tienes que dejar antes a tu proveedor anterior. Desactiva sus respuestas automáticas: por defecto, ambos proveedores reciben cada mensaje.",
-        "leaves": "Las plantillas aprobadas se quedan con tu proveedor anterior: créalas de nuevo aquí. Los chats antiguos no se copian.",
+        "both": "No tienes que dejar antes a tu proveedor anterior. Por defecto, ambos reciben cada mensaje.",
+        "routing": "Conversation Routing en Meta Business Suite puede cambiar quién recibe los mensajes. Revísalo antes de desactivar respuestas automáticas en cualquier lugar.",
+        "release": "No liberes ni anules el registro del número en ningún proveedor: puede quedar sin conexión en ambos.",
+        "leaves": "Las plantillas aprobadas se quedan con tu proveedor anterior: créalas de nuevo aquí. Los chats antiguos no aparecen aquí.",
+        "next": "Siguiente",
         "back": "Atrás"
       },
       "manual": {

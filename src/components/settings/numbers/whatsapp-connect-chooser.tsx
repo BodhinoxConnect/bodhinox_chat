@@ -12,9 +12,10 @@
  * offered to workspace owners and platform admins, behind a small "Advanced"
  * disclosure. Nothing here talks to a server.
  * With `moveGuide` (NUMBER_MOVE_GUIDE_ENABLED) and Embedded Signup configured, "My number
- * is with another provider" shows what to do first in the same dialog, then starts the same
- * Embedded Signup. Its statements follow Meta's "Updates to WhatsApp Business accounts",
- * "Embedded Signup Flow Errors" and "Business phone numbers" (read 1 January 2027).
+ * is with another provider" shows what to do first in the same dialog, on two pages so that it never
+ * scrolls on a small phone, then starts the same Embedded Signup. Its statements follow Meta's "Updates
+ * to WhatsApp Business accounts", "Embedded Signup Flow Errors", "Business phone numbers" and
+ * "Conversation Routing" (read 1 January 2027).
  */
 
 import { useRef, useState } from 'react';
@@ -69,7 +70,8 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
   const t = useTranslations('whatsappNumbers.chooser');
   const tSignup = useTranslations('Settings.embeddedSignup');
   const [open, setOpen] = useState(false);
-  const [guide, setGuide] = useState(false);
+  /** The page of the guide that is open; 0: the choices. */
+  const [guide, setGuide] = useState<0 | 1 | 2>(0);
   // Embedded Signup lives outside the dialog, so its popup answer and the PIN shown once survive the dialog closing.
   const startSignup = useRef<(() => void) | null>(null);
   const startBizApp = useRef<(() => void) | null>(null);
@@ -78,7 +80,7 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
   // Coexistence on and Embedded Signup configured: a WhatsApp Business app number can be connected.
   const bizApp = signupConfigured && coexistencePublicEnabled();
   const choose = (choice: WhatsAppChoice) => {
-    if (choice === 'provider') return setGuide(true);
+    if (choice === 'provider') return setGuide(1);
     const close = runWhatsAppChoice(choice, {
       startSignup: () => startSignup.current?.(),
       addManually: onAddManually,
@@ -89,22 +91,22 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
 
   return (
     <>
-      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => { setGuide(false); setOpen(true); }}>{label ?? t('title')}</Button>
+      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => { setGuide(0); setOpen(true); }}>{label ?? t('title')}</Button>
       <EmbeddedSignupButton canEdit onConnected={onConnected} onPin={onPin} openRef={startSignup} openBizAppRef={startBizApp} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
           {guide ? <>
             <DialogHeader>
               <DialogTitle>{t('provider.title')}</DialogTitle>
-              <DialogDescription>{t('provider.stays')}</DialogDescription>
+              <DialogDescription>{t(guide === 1 ? 'provider.stays' : 'provider.both')}</DialogDescription>
             </DialogHeader>
-            <ol className="list-decimal space-y-2 ps-5 text-sm">
-              {(['who', 'twoStep', 'together'] as const).map((step) => <li key={step}>{t(`provider.${step}`)}</li>)}
+            <ol start={guide === 1 ? 1 : 3} className="list-decimal space-y-2 ps-5 text-sm">
+              {(guide === 1 ? ['access', 'twoStep'] as const : ['routing', 'release', 'leaves'] as const).map((step) => <li key={step}>{t(`provider.${step}`)}</li>)}
             </ol>
-            <p className="text-sm">{t('provider.leaves')}</p>
             <DialogFooter className="flex-row justify-end">
-              <Button type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={t('provider.back')} onClick={() => setGuide(false)}><ChevronLeft aria-hidden /></Button>
-              <Button type="button" autoFocus className="min-w-0 max-sm:h-auto max-sm:min-h-11 max-sm:flex-1 max-sm:whitespace-normal" onClick={() => choose('signup')}>{tSignup('continue')}</Button>
+              <Button type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={t('provider.back')} onClick={() => setGuide(guide === 1 ? 0 : 1)}><ChevronLeft aria-hidden /></Button>
+              <Button key={guide} type="button" autoFocus className="min-w-0 max-sm:h-auto max-sm:min-h-11 max-sm:flex-1 max-sm:whitespace-normal"
+                onClick={() => (guide === 1 ? setGuide(2) : choose('signup'))}>{guide === 1 ? t('provider.next') : tSignup('continue')}</Button>
             </DialogFooter>
           </> : <>
           <DialogHeader>
