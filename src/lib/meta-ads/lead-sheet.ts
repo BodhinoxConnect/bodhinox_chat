@@ -20,6 +20,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import {
   buildAppendRequest, buildColumnReadRequest, buildReadRequest, buildUpdateRequest, isSheetName, isSpreadsheetId, rowFor, sheetsCall, SheetsHttpError,
 } from '@/lib/integrations/google-sheets/api';
+import { googleSheetsConfig } from '@/lib/integrations/google-sheets/config';
 import { forgetAccessToken, sheetsAccessToken } from '@/lib/integrations/google-sheets/connection';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { notifyAdsAlert } from '@/lib/notifications/emit';
@@ -197,7 +198,7 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
   const unclear = intent === 'unknown' || intent === 'dispatching';
   const stop = (status: 'skipped' | 'failed', reason: LeadSheetReason) => (unclear ? settle('unclear', 'outcome_unknown') : settle(status, reason));
 
-  if (!adLeadSheetEnabled()) return stop('skipped', 'disabled');
+  if (!adLeadSheetEnabled() || !googleSheetsConfig()) return stop('skipped', 'disabled');
   const [lead] = await tx.$queryRaw<LeadRow[]>`
     SELECT l.status, l.leadgen_id, l.form_id, f.name AS form_name, f.questions, l.ad_name, l.campaign_name, l.field_data, l.lead_created_at,
       r.enabled, r.spreadsheet_id, r.sheet, ${CONNECTED(accountId)} AS connected

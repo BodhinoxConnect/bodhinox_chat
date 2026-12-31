@@ -182,10 +182,15 @@ describe.skipIf(!fixtureDatabaseUrls())('ad leads to a Google Sheet (real databa
   it('switched off while a lead waits: nothing goes to Google', async () => {
     await on();
     const { id } = await arrive();
+    const google = await arrive();
     vi.stubEnv('AD_LEAD_SHEET_ENABLED', '');
     bodies = [];
     await run(id);
-    expect([await state(id), bodies]).toEqual([{ status: 'skipped', reason: 'disabled' }, []]);
+    vi.stubEnv('AD_LEAD_SHEET_ENABLED', 'true');
+    vi.stubEnv('GOOGLE_SHEETS_ENABLED', '');
+    await run(google.id);
+    for (const lead of [id, google.id]) expect(await state(lead)).toEqual({ status: 'skipped', reason: 'disabled' });
+    expect([bodies, await alerts()]).toEqual([[], []]);
   });
 
   it('writes the column names once and saves only a sheet Google shows', async () => {
@@ -200,7 +205,7 @@ describe.skipIf(!fixtureDatabaseUrls())('ad leads to a Google Sheet (real databa
     expect(audit.m).not.toContain(SHEET);
 
     await q('DELETE FROM meta_lead_sheet_rules WHERE account_id=$1', [pair.a.accountId]);
-    const refused = async (patch: object = {}) => { const r = await put(pair.a.users.admin, patch); return [r.status, (await r.json()).error]; };
+    const refused = async (patch: object = {}) => { const r = await put(pair.a.users.admin, patch); const b = await r.json(); expect(b.message).toMatch(/^[A-Z]/); return [r.status, b.error]; };
     expect(await refused({ sheet: 'Other' })).toEqual([400, 'tab_not_found']);
     expect(await refused({ spreadsheetId: 'x'.repeat(30) })).toEqual([400, 'sheet_not_found']);
     expect(await refused({ formId: '1' })).toEqual([404, 'form_not_found']);

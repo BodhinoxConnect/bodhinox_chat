@@ -29,7 +29,8 @@ function refused(code: LeadSheetRuleError['code'] | 'invalid_rule'): NextRespons
   const message = code === 'invalid_rule' ? getT('Api.metaAds')('invalidRequest')
     : code === 'form_not_found' ? getT('Api.metaAds')('followupFormNotFound') : getT('Ads.leads.sheet.reason')(code);
   const status = code === 'form_not_found' ? 404 : code === 'google_unavailable' ? 502 : 400;
-  return NextResponse.json({ error: code, message }, { status, headers: NO_STORE });
+  // The reasons are written to follow a colon; alone they start with a capital.
+  return NextResponse.json({ error: code, message: message.charAt(0).toUpperCase() + message.slice(1) }, { status, headers: NO_STORE });
 }
 
 async function admin() {
