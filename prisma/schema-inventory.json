@@ -27461,6 +27461,64 @@
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
       }
+    ],
+    "broadcast_state_events": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "account_id uuid NOT NULL"
+      },
+      {
+        "name": "broadcast_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "broadcast_id uuid NOT NULL"
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "state text NOT NULL"
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reason text"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "user_id uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "clock_timestamp()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT clock_timestamp()"
+      }
     ]
   }
 }

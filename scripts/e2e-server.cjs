@@ -110,6 +110,7 @@ process.env.SALES_REPORTS_ENABLED = 'true';
 // Backlog 316: two versions of a flow side by side (e2e/flow-versions.spec.ts).
 process.env.FLOW_REPORTS_ENABLED = 'true';
 process.env.INBOX_REPORTS_ENABLED = 'true';
+process.env.CAMPAIGN_REPORTS_ENABLED = 'true';
 process.env.TEAM_REPORTS_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
 // queued note stays pending and the made-up key is never used.

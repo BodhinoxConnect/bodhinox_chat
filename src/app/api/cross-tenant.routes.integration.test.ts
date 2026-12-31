@@ -1268,6 +1268,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['analytics/template-details', 'GET', `preset=30d&templateId=${a.ids.message_templates}`],
       // Backlog 313 c: checkout links per source (CLICK_DETAILS_ENABLED set below).
       ['analytics/shop-checkout-links', 'GET', 'preset=30d'],
+      // Backlog 312: a campaign's pauses, reactions and opt-outs, and messages by tag (CAMPAIGN_REPORTS_ENABLED set below).
+      ['analytics/campaign-details', 'GET', `campaignId=${a.ids.broadcasts}`], ['analytics/messages-by-tag', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
       ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
       // v2.3-a: SMS (SMS_ENABLED set below).
@@ -1280,7 +1282,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true', ...CLICK_DETAILS_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', CAMPAIGN_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true', ...CLICK_DETAILS_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {

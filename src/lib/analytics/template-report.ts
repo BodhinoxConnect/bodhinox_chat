@@ -16,7 +16,7 @@ import { Prisma } from '@prisma/client';
 
 import { AuthError } from '@/lib/auth/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { memberChannelListedSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
+import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
 import { MESSAGE_SOURCE_SQL } from '@/lib/reports/message-log';
 import { failureReasonFor, type FailureReasonId } from '@/lib/whatsapp/failure-reasons';
 import {
@@ -27,7 +27,7 @@ import type { MessageKind } from './inbox-reports';
 import { AnalyticsInputError, templateSendsCte, withoutJit } from './queries';
 import { AnalyticsRangeError, type AnalyticsRange } from './range';
 import { listRateCards, type RateCard } from './rate-card';
-import { campaignUsableSql } from './usable-channels';
+import { campaignUsableSql, memberLimitedSql } from './usable-channels';
 
 /** The template of the window and up to four beside it. */
 export const TEMPLATES_COMPARED = 5;
@@ -121,8 +121,7 @@ export async function templateReport(tx: TenantTransaction, accountId: string, r
     WHERE account_id=${acc} AND name <> ${names[0]} AND (archived_at IS NULL OR name = ANY(${names}::text[]))
     ORDER BY name, (id = ANY(${ids}::uuid[])) DESC, id LIMIT ${CHOICE_LIMIT + 1}`);
 
-  const [{ limited }] = await tx.$queryRaw<{ limited: boolean }[]>(Prisma.sql`SELECT ${Prisma.raw(SESSION_ROLE_SQL)} IN ('agent','viewer')
-    AND EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id=${acc} AND s.user_id=${Prisma.raw(SESSION_USER_SQL)}) AS limited`);
+  const [{ limited }] = await tx.$queryRaw<{ limited: boolean }[]>(Prisma.sql`SELECT ${memberLimitedSql(accountId)} AS limited`);
   const campaigns = Prisma.sql`(SELECT id FROM broadcasts WHERE account_id=${acc} AND ${campaignUsableSql(accountId)})`;
 
   await withoutJit(tx);

@@ -47,6 +47,7 @@ import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast
 import { ButtonClicksCard } from '@/components/broadcasts/button-clicks-card';
 import { BackupSmsLine } from '@/components/broadcasts/backup-sms';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
+import { CampaignReportCard } from '@/components/broadcasts/campaign-report-card';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
@@ -171,6 +172,8 @@ export default function BroadcastDetailPage() {
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   // Messages Meta holds to check the reactions; none with the switch off.
   const [metaHeld, setMetaHeld] = useState<{ count: number; since: string | null }>({ count: 0, since: null });
+  // CAMPAIGN_REPORTS_ENABLED, learned from the same call (backlog 312).
+  const [reports, setReports] = useState(false);
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   // ie-a: marketing sends wait for the workspace's quiet hours to end.
   const sendGuard = useSendGuard();
@@ -231,7 +234,8 @@ export default function BroadcastDetailPage() {
       setUncertainUnread(!unc?.ok);
       // An extra: a failed read leaves the line out rather than failing the page.
       const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
-      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
+      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number; reports?: true } | null) : null;
+      if (retryBody) setReports(retryBody.reports === true);
       setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setMetaHeld(await heldByMeta(broadcastId));
       setSelectedUncertain(new Set());
@@ -846,6 +850,7 @@ export default function BroadcastDetailPage() {
         />
       )}
       {!sms && <CampaignCostCard broadcastId={broadcast.id} />}
+      {reports && <CampaignReportCard campaignId={broadcast.id} status={broadcast.status} sms={sms} />}
       </div>
 
       <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" />

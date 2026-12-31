@@ -257,6 +257,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "campaigns.new-broadcast.preview": { crumbs: ["New broadcast", "Preview"], files: ["src/app/(dashboard)/broadcasts/new/page.tsx"] },
   "campaigns.broadcast-detail": { crumbs: ["Broadcast details"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.header": { crumbs: ["Broadcast details", "Header"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx", "src/components/broadcasts/broadcast-actions.tsx"] },
+  "campaigns.broadcast-detail.reactions": { crumbs: ["Broadcast details", "Reactions, opt-outs and pauses"], files: ["src/components/broadcasts/campaign-report-card.tsx"] },
   "campaigns.broadcast-detail.funnel": { crumbs: ["Broadcast details", "Delivery funnel"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.sales": { crumbs: ["Broadcast details", "Sales"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.clicks": { crumbs: ["Broadcast details", "Link clicks"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx", "src/components/broadcasts/button-clicks-card.tsx"] },
