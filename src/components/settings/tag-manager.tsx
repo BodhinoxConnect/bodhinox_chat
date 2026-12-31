@@ -597,7 +597,7 @@ function TagFields({ id, form, onChange, fault, disabled, nameMax, extras, renam
       {extras && (
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-description`}>{tProfile('descriptionField')}</Label>
-          <Textarea id={`${id}-description`} rows={2} value={form.description} maxLength={200} disabled={disabled} aria-describedby={`${id}-description-hint`}
+          <Textarea id={`${id}-description`} rows={2} dir="auto" value={form.description} maxLength={200} disabled={disabled} aria-describedby={`${id}-description-hint`}
             onChange={(e) => onChange({ ...form, description: e.target.value })} />
           {hint(false, '', t('manage.descriptionHint'), 'description')}
         </div>
