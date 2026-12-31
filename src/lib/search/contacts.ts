@@ -65,7 +65,8 @@ export const CREATED_AT_TEXT = Prisma.sql`to_char(c.created_at AT TIME ZONE 'UTC
 export async function contactRows(tx: Prisma.TransactionClient, accountId: string, input: {
   term: string; maskPhones: boolean; limit: number; channel?: SearchChannel; cursor?: string | null;
 }): Promise<ContactRow[]> {
-  const scope = compileAudienceFilter(accountId, channelFilter({ channel: input.channel, subscribedOnly: false }));
+  // Search finds archived contacts too (A07, 152).
+  const scope = compileAudienceFilter(accountId, channelFilter({ channel: input.channel, subscribedOnly: false }), 'any');
   const cursor = input.cursor ? decodeCursor(input.cursor) : null;
   // DESC puts NULL created_at first, so rows after a NULL position are the
   // NULL rows with a smaller id and every dated row.

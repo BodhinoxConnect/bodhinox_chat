@@ -1093,9 +1093,9 @@ export const isMetaThrottle = (error: unknown): boolean => isMetaThrottleCode(er
 const COLLAB_PAGE_SIZE = 25;
 
 /** One page of the open invites. An answer without a list throws: "no invites" must never be a guess. */
-export async function listCollabInvites(igUserId: string, token: string): Promise<CollabInvitePage> {
-  const result = await call<{ data?: unknown; paging?: { next?: unknown } } | null>('GET',
-    graph(`${assertId(igUserId)}/collaboration_invites`, { limit: COLLAB_PAGE_SIZE }), token);
+async function collabInvitesPage(igUserId: string, token: string, after?: string): Promise<CollabInvitePage & { after: string | null }> {
+  const result = await call<{ data?: unknown; paging?: { next?: unknown; cursors?: { after?: unknown } } } | null>('GET',
+    graph(`${assertId(igUserId)}/collaboration_invites`, { limit: COLLAB_PAGE_SIZE, after }), token);
   if (!Array.isArray(result?.data)) throw new MetaApiError('Meta API error: collaboration invites', { httpStatus: 502 });
   const invites = result.data.slice(0, COLLAB_PAGE_SIZE).flatMap((raw: unknown) => {
     const row = (raw ?? {}) as Record<string, unknown>;
@@ -1109,7 +1109,19 @@ export async function listCollabInvites(igUserId: string, token: string): Promis
       picture_url: picture && !/\.(mp4|mov|m4v)$/i.test(new URL(picture).pathname) ? picture : null,
     }] : [];
   });
-  return { invites, more: typeof result.paging?.next === 'string' || result.data.length >= COLLAB_PAGE_SIZE };
+  return {
+    invites, more: typeof result.paging?.next === 'string' || result.data.length >= COLLAB_PAGE_SIZE,
+    after: str(result.paging?.cursors?.after, 1024),
+  };
+}
+
+/** The open invites: Meta's first page and, when there is one, the next. A second page that fails leaves the first, with `more`. */
+export async function listCollabInvites(igUserId: string, token: string): Promise<CollabInvitePage> {
+  const first = await collabInvitesPage(igUserId, token);
+  const second = first.more && first.after ? await collabInvitesPage(igUserId, token, first.after).catch(() => null) : null;
+  if (!second) return { invites: first.invites, more: first.more };
+  const seen = new Set(first.invites.map((invite) => invite.media_id));
+  return { invites: [...first.invites, ...second.invites.filter((invite) => !seen.has(invite.media_id))], more: second.more };
 }
 
 /** Accept or decline one invite. True only when Meta says it is done; anything else is no clear answer. */

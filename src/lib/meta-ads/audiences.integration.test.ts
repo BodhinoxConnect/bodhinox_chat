@@ -81,7 +81,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta custom audiences on Po
     await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Audience test', 'test-only-hash' FROM unnest($1::uuid[]) x", [[adminA, viewerA, adminB]]);
     await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Aud A',$2),($3,'Aud B',$4)", [accountA, adminA, accountB, adminB]);
     await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'viewer'),($4,$5,'admin')", [accountA, adminA, viewerA, accountB, adminB]);
-    // Segment members: reachable by phone, reachable by email only, blocked, opted out; one non-member; one in another workspace.
+    // Segment members: reachable by phone, reachable by email only, blocked, opted out, archived; one non-member; one in another workspace.
     await owner.query(`INSERT INTO contacts(account_id,user_id,name,phone,email,company,blocked_at,opted_out_at) VALUES
       ($1,$2,'Phone',$4,NULL,$5,NULL,NULL),
       ($1,$2,'Email','+9177${seed}1','Mail@Example.COM',$5,NULL,NULL),
@@ -90,6 +90,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta custom audiences on Po
       ($1,$2,'Not in segment',$8,NULL,'Other',NULL,NULL),
       ($3,$2,'Other workspace',$9,NULL,$5,NULL,NULL)`,
     [accountA, adminA, accountB, `+9171${seed}`, company, `+9172${seed}`, `+9173${seed}`, `+9174${seed}`, `+9175${seed}`]);
+    await owner.query("INSERT INTO contacts(account_id,user_id,name,phone,company,archived_at) VALUES($1,$2,'Archived',$3,$4,now())", [accountA, adminA, `+9176${seed}`, company]);
     // The email-only member above also has a phone; give one contact neither so it is skipped.
     await owner.query("INSERT INTO contacts(account_id,user_id,name,phone,company) VALUES($1,$2,'No phone',NULL,$3)", [accountA, adminA, company])
       .catch(() => {});

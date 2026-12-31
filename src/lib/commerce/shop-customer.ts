@@ -220,18 +220,26 @@ export interface SavedAddress extends StorefrontAddress { id: string }
 
 interface AddressRow extends StorefrontAddress { id: string }
 
-export async function listAddressesTx(tx: TenantTransaction, customer: Customer): Promise<SavedAddress[]> {
+/** Whose addresses: the signed-in buyer here, or the contact a member has open (contact-addresses.ts). */
+export type AddressOwner = Pick<Customer, 'accountId' | 'contactId'>;
+
+/** The oldest five; a merged contact can have more (`limit`, for the staff page). */
+export async function listAddressesTx(tx: TenantTransaction, customer: AddressOwner, limit = MAX_SAVED_ADDRESSES): Promise<SavedAddress[]> {
   return tx.$queryRaw<AddressRow[]>`
     SELECT id::text AS id, name, phone, line1, line2, city, state, state_code, postal_code, country, instructions
     FROM shop_customer_addresses WHERE account_id=${customer.accountId}::uuid AND contact_id=${customer.contactId}::uuid
-    ORDER BY created_at, id LIMIT ${MAX_SAVED_ADDRESSES}`;
+    ORDER BY created_at, id LIMIT ${limit}`;
 }
+
+/** One add at a time per buyer until the transaction ends, so two tabs cannot both pass the count. */
+export const lockAddressesTx = (tx: TenantTransaction, customer: AddressOwner) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shop-customer-address:${customer.accountId}:${customer.contactId}`}, 0))`;
 
 /**
  * Add an address (at most five per buyer per shop) or change one of the
- * buyer's own. The fields are the checkout address's, validated the same way.
+ * buyer's own. The fields are the checkout address's, validated the same way. Answers its id.
  */
-export async function saveAddressTx(tx: TenantTransaction, customer: Customer, input: { id?: unknown; address: unknown }): Promise<SavedAddress[]> {
+export async function writeAddressTx(tx: TenantTransaction, customer: AddressOwner, input: { id?: unknown; address: unknown }): Promise<string> {
   const a = parseAddress(input.address);
   if (input.id !== undefined && input.id !== null) {
     if (!isUuid(input.id)) throw new StoreError('invalid', { field: 'id' });
@@ -239,16 +247,21 @@ export async function saveAddressTx(tx: TenantTransaction, customer: Customer, i
       city=${a.city}, state=${a.state}, state_code=${a.state_code}, postal_code=${a.postal_code}, country=${a.country}, instructions=${a.instructions}
       WHERE account_id=${customer.accountId}::uuid AND id=${input.id}::uuid AND contact_id=${customer.contactId}::uuid`;
     if (changed !== 1) throw new StoreError('not_found');
-    return listAddressesTx(tx, customer);
+    return input.id;
   }
-  // One add at a time per buyer, so two tabs cannot both pass the count.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shop-customer-address:${customer.accountId}:${customer.contactId}`}, 0))`;
+  await lockAddressesTx(tx, customer);
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM shop_customer_addresses
     WHERE account_id=${customer.accountId}::uuid AND contact_id=${customer.contactId}::uuid`;
   if (n >= MAX_SAVED_ADDRESSES) throw new StoreError('address_limit');
-  await tx.$executeRaw`INSERT INTO shop_customer_addresses(account_id,contact_id,name,phone,line1,line2,city,state,state_code,postal_code,country,instructions)
+  const [{ id }] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO shop_customer_addresses(account_id,contact_id,name,phone,line1,line2,city,state,state_code,postal_code,country,instructions)
     VALUES(${customer.accountId}::uuid,${customer.contactId}::uuid,${a.name},${a.phone},${a.line1},${a.line2},${a.city},${a.state},${a.state_code},
-      ${a.postal_code},${a.country},${a.instructions})`;
+      ${a.postal_code},${a.country},${a.instructions}) RETURNING id::text AS id`;
+  return id;
+}
+
+/** writeAddressTx for the shop's page: answers the fresh list. */
+export async function saveAddressTx(tx: TenantTransaction, customer: Customer, input: { id?: unknown; address: unknown }): Promise<SavedAddress[]> {
+  await writeAddressTx(tx, customer, input);
   return listAddressesTx(tx, customer);
 }
 

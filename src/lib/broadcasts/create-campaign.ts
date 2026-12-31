@@ -267,12 +267,13 @@ export function recentlyMessagedSql(accountId:string,days:number):Prisma.Sql{
 }
 
 /**
- * The rules every audience shares over `contacts c`: consent, a channel address, excluded tags and the frequency cap.
+ * The rules every audience shares over `contacts c`: not archived, consent, a channel address, excluded tags and the frequency cap.
  * For 'sms' without consent and address: lib/broadcasts/sms adds its own (smsRefusalSql), which depend on the template's category.
  */
 export function sendableConditions(accountId:string,audience:Pick<CampaignInput['audience'],'excludeTagIds'|'skipRecentDays'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp'):Prisma.Sql[]{
   // Opted-out and blocked contacts never receive campaigns (lib/contacts/consent).
-  const conditions=channel==='sms'?[]:[Prisma.sql`c.opted_out_at IS NULL AND c.blocked_at IS NULL`];
+  const conditions=[Prisma.sql`c.archived_at IS NULL`];
+  if(channel!=='sms')conditions.push(Prisma.sql`c.opted_out_at IS NULL AND c.blocked_at IS NULL`);
   if(channel==='instagram'){
     // An Instagram campaign needs an Instagram conversation and the Instagram subscription (lib/broadcasts/instagram).
     conditions.push(Prisma.sql`c.instagram_opted_out_at IS NULL`);

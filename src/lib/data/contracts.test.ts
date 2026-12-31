@@ -615,6 +615,19 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateQuery('tags', { projection: 'id,name,archived_at', filters: [{ field: 'archived_at', op: 'is', value: null }] }, tenant, true)).not.toThrow();
     expect(() => validateWrite('tags', { archived_at: '2026-12-24T00:00:00Z' }, { ...tenant, role: 'owner' }, true, 'update')).toThrow(/server-managed/);
   });
+  it('lets a browser read the emoji and description of a tag, and change them only through /api/tags (A07)', () => {
+    const admin = { ...tenant, role: 'owner' as const };
+    expect(compileSelect(validateQuery('tags', { projection: 'id,emoji,description' }, tenant, true), tenant, true).text).toMatch(/emoji[\s\S]*description/);
+    for (const field of ['emoji', 'description']) for (const operation of ['insert', 'update', 'upsert'] as const)
+      expect(() => validateWrite('tags', { [field]: 'x' }, admin, true, operation)).toThrow(/server-managed/);
+    expect(() => validateWrite('tags', { name: 'x', color: '#112233', category: null }, admin, true, 'update')).not.toThrow();
+  });
+  it('lets a browser read when and by whom a contact was archived, and never write either (A07)', () => {
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['archived_at', 'archived_by']));
+    for (const [field, value] of [['archived_at', '2026-12-27T00:00:00Z'], ['archived_at', null], ['archived_by', tenant.userId], ['archived_by', null]] as const)
+      for (const operation of ['insert', 'update', 'upsert'] as const)
+        expect(() => validateWrite('contacts', { [field]: value }, { ...tenant, role: 'owner' }, true, operation)).toThrow(/server-managed/);
+  });
   it('rejects arbitrary resources and injected filter identifiers', () => {
     expect(() =>
       validateQuery('auth_users', { filters: [] }, tenant)

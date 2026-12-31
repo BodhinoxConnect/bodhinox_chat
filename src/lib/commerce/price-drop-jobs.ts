@@ -5,7 +5,7 @@
  * One run handles one drop: it records the drop (found again on a replay by the job's key), then for each contact who saved the
  * variant before the drop decides, sends or refuses. A contact is never messaged when: the shop has the nudges off, the drop is
  * under 5% or no longer holds (the price went back up), the variant is not on sale or has no published shop link, the contact is
- * blocked or has opted out (consentRefusal, any time), an agent has taken over the chat (agentHoldRefusal), the contact was nudged
+ * blocked, archived or has opted out (consentRefusal, any time), an agent has taken over the chat (agentHoldRefusal), the contact was nudged
  * about this variant in the last 7 days, or no free text (inside the 23 h customer window) and no approved MARKETING template of
  * the 'price_drop' notice kind (outside it) can carry the message. Every refusal is decided before dispatchOnce and recorded on the
  * contact's nudge row for this drop (one row per drop and contact is the dedupe). The send goes through dispatchOnce with the stable
@@ -68,13 +68,15 @@ function plan(accountId: string, dropId: string, contactId: string, variantId: s
     if (intent?.status === 'accepted') return { kind: 'sent' };
     if (intent?.status === 'failed') return { kind: 'close', reason: 'provider_rejected' };
     if (intent) return { kind: 'close', reason: 'outcome_unknown' };
-    const [contact] = await tx.$queryRaw<ContactRow[]>`
-      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
+    const [contact] = await tx.$queryRaw<(ContactRow & { archived_at: Date | null })[]>`
+      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at, archived_at FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact) return { kind: 'close', reason: 'contact_missing' };
     // A marketing message: a block, and an opt-out at any time, refuse it for good.
     const consent = consentRefusal(contact, new Date(0));
     if (consent) return { kind: 'close', reason: consent };
+    // A07 (152): everybody who saved the product is an audience, so an archived contact is left out.
+    if (contact.archived_at) return { kind: 'close', reason: 'contact_archived' };
     const [recent] = await tx.$queryRaw<{ at: Date | null }[]>`
       SELECT max(created_at) AS at FROM shop_price_nudges WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
         AND variant_id=${variantId}::uuid AND drop_id<>${dropId}::uuid AND status IN ('pending','sent')`;
