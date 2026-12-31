@@ -16,7 +16,8 @@ import { createAdminClient } from '@/lib/data/admin';
 import { pauseBroadcast, unpauseBroadcast } from '@/lib/broadcasts/pause';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign';
+import { enqueueJob, finishJob, type Job } from '@/lib/jobs/queue';
+import { campaignWaitsForQuietHours, retryStillWaits, WORK_DONE } from '@/lib/send-guard/campaign';
 import { broadcastGuardKey, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -197,12 +198,13 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     at(NIGHT);
     // In Dubai it is still evening: tried at once, and refused.
     meta.send.mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
-    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    await pass(c.id, { scope: 'failed', retryId: randomUUID(), [WORK_DONE]: randomUUID() });
     expect(meta.send).toHaveBeenCalledOnce();
     const held = (await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=ANY($2::uuid[])', [c.id, c.contacts.slice(1)])).map((r) => r.id).sort();
     const [wakeUp, ...others] = await queued(c.id);
     expect(others).toEqual([]);
     expect([...wakeUp.payload.recipientIds].sort()).toEqual(held);
+    expect(wakeUp.payload).not.toHaveProperty(WORK_DONE);
     at(OPEN);
     await pass(c.id, wakeUp.payload);
     expect(meta.send).toHaveBeenCalledTimes(3);
@@ -256,6 +258,66 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     expect([await status(c.id), meta.finished]).toEqual(['sent', ['sent', 'sent']]);
   });
 
+  describe('two passes of "Retry failed" that end together', () => {
+    const start = async (template = 'notice') => {
+      const c = await campaign(template, [india()]);
+      await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [c.id]);
+      await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+      await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [c.id]);
+      for (let i = 0; i < 2; i++) await enqueueJob('broadcast.dispatch', { broadcastId: c.id, scope: 'failed', retryId: randomUUID() }, { tenantId: accountId });
+      meta.finished.length = 0;
+      meta.send.mockClear();
+      return c.id;
+    };
+    /** As the worker claims them, each under its own lease. */
+    const claim = (id: string): Promise<Job[]> => q(`UPDATE jobs SET status='running', attempts=attempts+1, lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds'
+      WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING *`, [id]);
+    const result = async (id: string) => [await status(id), meta.finished, meta.send.mock.calls.length];
+
+    it('end the campaign once: the second one does all its work before the first one\'s job is closed', async () => {
+      const active = await start();
+      for (const job of await claim(active)) await handleJob(job);
+      expect(await result(active)).toEqual(['sent', ['sent'], 1]);
+
+      // The same for the pass a held one queued.
+      const held = await start('promo');
+      await q("DELETE FROM jobs WHERE id=(SELECT id FROM jobs WHERE payload->>'broadcastId'=$1 LIMIT 1)", [held]);
+      for (const time of [NIGHT, OPEN]) {
+        at(time);
+        for (const job of await claim(held)) await handleJob(job);
+      }
+      expect(await result(held)).toEqual(['sent', ['sent'], 1]);
+    });
+
+    it('end the campaign once while the workspace is suspended', async () => {
+      await q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason) VALUES($1,'admin_suspended',now(),'test')", [accountId]);
+      try {
+        for (let round = 0; round < 4; round++) {
+          const held = await start();
+          await Promise.all((await claim(held)).map((job) => handleJob(job)));
+          expect(await result(held)).toEqual(['failed', ['failed'], 0]);
+        }
+      } finally { await q('DELETE FROM account_lifecycle WHERE account_id=$1', [accountId]); }
+    });
+
+    it('one that fails after its work, or whose worker died then, runs again: it is waited for like any other', async () => {
+      for (const again of [(job: Job) => finishJob(job, new Error('x')), (job: Job) => q("UPDATE jobs SET lease_until=now() - interval '1 second' WHERE id=$1", [job.id])]) {
+        const id = await start();
+        const [first, second] = await claim(id);
+        expect(await retryStillWaits(accountId, id, first)).toBe(true);
+        await again(first);
+        await handleJob(second);
+        await finishJob(second);
+        expect(await result(id)).toEqual(['sending', [], 1]);
+        await q("UPDATE jobs SET status='pending' WHERE id=$1", [first.id]);
+        const [rerun] = await claim(id);
+        expect(await retryStillWaits(accountId, id, second)).toBe(true);
+        await handleJob(rerun);
+        expect(await result(id)).toEqual(['sent', ['sent'], 1]);
+      }
+    });
+  });
+
   it('a "Retry failed" held overnight and paused goes on after Resume: once per person, and the campaign completes once', async () => {
     const scope = { accountId, userId, role: 'owner' as const };
     const start = async () => {
@@ -271,10 +333,10 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     };
     /** Runs the campaign's waiting jobs as the worker does. */
     const work = async (id: string) => {
-      const jobs = await q("UPDATE jobs SET status='running', attempts=attempts+1, lease_until=now() + interval '90 seconds' WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING *", [id]);
+      const jobs = await q("UPDATE jobs SET status='running', attempts=attempts+1, lease_token=gen_random_uuid(), lease_until=now() + interval '90 seconds' WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING *", [id]);
       for (const job of jobs) {
         await handleJob(job);
-        await q("UPDATE jobs SET status='done', updated_at=clock_timestamp() WHERE id=$1", [job.id]);
+        await finishJob(job);
       }
       return jobs.length;
     };

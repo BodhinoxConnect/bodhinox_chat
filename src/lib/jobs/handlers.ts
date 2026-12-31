@@ -61,7 +61,7 @@ import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
-import { heldRecipientIds, queueCampaignWakeUp, retryStillWaits } from '@/lib/send-guard/campaign';
+import { heldRecipientIds, markWorkDone, queueCampaignWakeUp, retryStillWaits, WORK_DONE } from '@/lib/send-guard/campaign';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -320,6 +320,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await retryProviderStatus(accountId, job.payload);
     } else if (job.type === 'broadcast.dispatch') {
       const broadcastId = uuid(job.payload.broadcastId);
+      // Left by an earlier run of this job; the jobs queued below copy the payload.
+      delete job.payload[WORK_DONE];
       let scope: ResumeScope =
         job.payload.scope === 'failed' || job.payload.scope === 'all'
           ? job.payload.scope
@@ -328,7 +330,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const throttles = Number.isInteger(job.payload.throttles) ? (job.payload.throttles as number) : 0;
       // A campaign ends once: not while a pass of "Retry failed" is still to come.
       const settle = async (onlySending = false) => {
-        if (!(await retryStillWaits(accountId, broadcastId, job.id))) await finalizeBroadcastStatus(db, broadcastId, onlySending);
+        if (!(await retryStillWaits(accountId, broadcastId, job))) await finalizeBroadcastStatus(db, broadcastId, onlySending);
       };
       // A cancelled campaign, or one scheduled for later, sends nothing.
       if (!(await broadcastDispatchable(accountId, broadcastId))) {
@@ -647,6 +649,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         }
         throw error;
       } finally {
+        // Also when it ended without settling the campaign: the next pass may end before this job is closed. Without the mark it only waits.
+        if (scope !== 'pending' && !failed) await markWorkDone(accountId, job).catch(() => {});
         await unlockBroadcastDelivery(accountId, broadcastId, lock);
         // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
         if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
