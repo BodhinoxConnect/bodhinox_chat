@@ -1,6 +1,6 @@
 // GET /api/whatsapp/forms/[id]/responses/export?format=csv|xlsx&from=&to= — every response, or those of the
-// chosen days (as in the list), as CSV (the default) or Excel, one column per question. 400 for another format or
-// a bad day. Admin only (bulk personal data), rate limited and audit-logged
+// chosen days (as in the list), as CSV (the default) or Excel, one column per question. 400 for another format, a
+// bad day, or Excel while REPORT_XLSX_ENABLED is off. 413 for too many rows; Excel takes fewer than CSV. Admin only (bulk personal data), rate limited and audit-logged
 // like the contact export; cells are formula-safe. Like the contact and Meta-leads
 // exports it needs the contacts.export permission (403) and the contact_export
 // plan feature (402).

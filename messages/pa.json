@@ -10975,6 +10975,7 @@
       "invalidDates": "ਸਹੀ ਤਾਰੀਖਾਂ ਚੁਣੋ। ਸ਼ੁਰੂ ਤਾਰੀਖ ਅੰਤ ਤਾਰੀਖ ਤੋਂ ਬਾਅਦ ਨਹੀਂ ਹੋ ਸਕਦੀ।",
       "invalidFormat": "CSV ਜਾਂ Excel ਚੁਣੋ।",
       "exportTooLarge": "ਐਕਸਪੋਰਟ {max, number} ਜਵਾਬਾਂ ਤੱਕ ਸੀਮਤ ਹੈ।",
+      "excelTooLarge": "ਇਸ ਫਾਰਮ ਦੀ Excel ਫਾਈਲ ਵਿੱਚ {max, number} ਤੱਕ ਜਵਾਬ ਆ ਸਕਦੇ ਹਨ। ਘੱਟ ਦਿਨ ਚੁਣੋ, ਜਾਂ CSV ਚੁਣੋ।",
       "csvSubmittedAt": "ਜਮ੍ਹਾਂ ਕਰਨ ਦਾ ਸਮਾਂ",
       "csvContactName": "ਸੰਪਰਕ ਦਾ ਨਾਮ",
       "csvPhone": "ਫ਼ੋਨ",

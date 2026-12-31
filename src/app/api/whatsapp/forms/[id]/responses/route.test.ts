@@ -46,6 +46,15 @@ it('lists responses to any member, like the inbox, passing cursor and limit', as
   expect(h.listResponses).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'viewer' }, FORM, { cursor: 'abc', limit: 20 });
 });
 
+it('says that Excel is on only while its switch is', async () => {
+  vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
+  try {
+    expect(await (await get()).json()).toEqual({ responses: [], next_cursor: null, excel: true });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('passes the chosen days, and refuses a day that does not exist or a start after the end', async () => {
   expect((await get('?from=2026-11-01&to=2026-11-01')).status).toBe(200);
   expect(h.listResponses).toHaveBeenLastCalledWith(expect.anything(), FORM, { cursor: null, limit: null, from: '2026-11-01', to: '2026-11-01' });

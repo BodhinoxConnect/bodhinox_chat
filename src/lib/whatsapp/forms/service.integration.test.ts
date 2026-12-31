@@ -385,7 +385,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp forms service on P
       await owner.query(`INSERT INTO whatsapp_form_responses(account_id,form_id,message_id,response,created_at)
         SELECT $1,$2::uuid,'wamid.many-'||$2::uuid||'-'||n,'{}'::jsonb,'2026-10-01T06:00:00Z' FROM generate_series(1,50000) n`, [accountA, id]);
       expect((await refusal(exportResponses(asAdmin, id))).status).toBe(413);
-      expect((await refusal(exportResponses(asAdmin, id, { format: 'xlsx', from: '2026-10-01', to: '2026-11-10' }))).status).toBe(413);
+      // 50,000 rows fit in a CSV; in Excel 100,000 cells do, so 20,000 rows of these five columns.
+      const october = { from: '2026-10-01', to: '2026-10-31' };
+      expect((await exportResponses(asAdmin, id, october)).rows).toBe(50_000);
+      expect(await refusal(exportResponses(asAdmin, id, { format: 'xlsx', ...october }))).toMatchObject({ status: 413, message: expect.stringContaining('20,000') });
       expect((await exportResponses(asAdmin, id, { format: 'xlsx', from: '2026-11-10' })).rows).toBe(1);
     });
   });

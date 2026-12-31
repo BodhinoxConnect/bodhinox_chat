@@ -10975,6 +10975,7 @@
       "invalidDates": "ಮಾನ್ಯ ದಿನಾಂಕಗಳನ್ನು ಆರಿಸಿ. ಆರಂಭ ದಿನಾಂಕ ಅಂತ್ಯ ದಿನಾಂಕದ ನಂತರ ಇರಬಾರದು.",
       "invalidFormat": "CSV ಅಥವಾ Excel ಆರಿಸಿ.",
       "exportTooLarge": "ಎಕ್ಸ್‌ಪೋರ್ಟ್‌ಗಳು {max, number} ಉತ್ತರಗಳಿಗೆ ಸೀಮಿತ.",
+      "excelTooLarge": "ಈ ಫಾರ್ಮ್‌ನ Excel ಫೈಲ್‌ನಲ್ಲಿ {max, number} ಉತ್ತರಗಳವರೆಗೆ ಮಾತ್ರ ಹಿಡಿಯುತ್ತವೆ. ಕಡಿಮೆ ದಿನಗಳನ್ನು ಆರಿಸಿ, ಅಥವಾ CSV ಆರಿಸಿ.",
       "csvSubmittedAt": "ಸಲ್ಲಿಸಿದ ಸಮಯ",
       "csvContactName": "ಸಂಪರ್ಕದ ಹೆಸರು",
       "csvPhone": "ಫೋನ್",

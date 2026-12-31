@@ -10975,6 +10975,7 @@
       "invalidDates": "योग्य तारखा निवडा. सुरुवातीची तारीख शेवटच्या तारखेनंतरची असू शकत नाही.",
       "invalidFormat": "CSV किंवा Excel निवडा.",
       "exportTooLarge": "एक्सपोर्टची मर्यादा {max, number} उत्तरे आहे.",
+      "excelTooLarge": "या फॉर्मच्या Excel फाइलमध्ये {max, number} पर्यंत उत्तरे बसतात. कमी दिवस निवडा, किंवा CSV निवडा.",
       "csvSubmittedAt": "सबमिट केल्याची वेळ",
       "csvContactName": "संपर्काचे नाव",
       "csvPhone": "फोन",

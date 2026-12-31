@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -55,8 +55,11 @@ import { GET } from './route';
 
 const get = (query = '') => GET(new Request(`http://localhost/e${query}`), { params: Promise.resolve({ id: FORM }) });
 
+afterEach(() => { vi.unstubAllEnvs(); });
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('REPORT_XLSX_ENABLED', 'true');
   h.role = 'admin';
   h.restricted = false;
   h.masked = false;
@@ -86,6 +89,13 @@ it('downloads an Excel file of the chosen days', async () => {
   expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="form-responses-\d{4}-\d{2}-\d{2}\.xlsx"$/);
   expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([80, 75, 3, 4]);
   expect(h.exportResponses).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, FORM, { format: 'xlsx', from: '2026-11-01', to: '2026-11-30' });
+});
+
+it('refuses Excel like an unknown format while its switch is off, and still gives CSV', async () => {
+  vi.stubEnv('REPORT_XLSX_ENABLED', '');
+  expect((await get('?format=xlsx')).status).toBe(400);
+  expect(h.exportResponses).not.toHaveBeenCalled();
+  expect((await get('?format=csv')).status).toBe(200);
 });
 
 it('refuses other formats and bad days with 400', async () => {

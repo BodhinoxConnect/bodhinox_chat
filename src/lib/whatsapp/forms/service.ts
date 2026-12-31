@@ -23,6 +23,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { requireItemRoom } from '@/lib/billing/limits';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { reportXlsxEnabled } from '@/lib/analytics/report-switches';
 import { getT } from '@/lib/i18n/translate';
 import { csvCell } from '@/lib/audience/export';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -69,6 +70,8 @@ export const RESPONSES_PAGE_DEFAULT = 50;
 export const RESPONSES_PAGE_MAX = 100;
 // shortcut: built in memory like the contact export; stream it if forms outgrow this cap.
 export const MAX_RESPONSE_EXPORT_ROWS = 50_000;
+// Building an Excel file holds up the web process for about a second per 100,000 cells; CSV is far lighter.
+export const MAX_RESPONSE_EXCEL_CELLS = 100_000;
 
 /** Statuses whose Flow is live (or was) on Meta: its definition is frozen. */
 const LOCKED_STATUSES: ReadonlySet<string> = new Set(['published', 'deprecated', 'blocked', 'throttled']);
@@ -750,10 +753,10 @@ export function parseResponseDates(query: URLSearchParams): ResponseDates {
 }
 
 export type ResponseFileFormat = 'csv' | 'xlsx';
-/** `format` of a download; CSV when it is not given. */
+/** `format` of a download; CSV when it is not given. Excel only while REPORT_XLSX_ENABLED is on. */
 export function parseResponseFormat(query: URLSearchParams): ResponseFileFormat {
   const format = query.get('format') ?? 'csv';
-  if (format !== 'csv' && format !== 'xlsx') throw new FormServiceError(400, t('forms.invalidFormat'));
+  if (format !== 'csv' && !(format === 'xlsx' && reportXlsxEnabled())) throw new FormServiceError(400, t('forms.invalidFormat'));
   return format;
 }
 
@@ -835,6 +838,11 @@ export async function exportResponses(
       throw new FormServiceError(413, t('forms.exportTooLarge', { max: MAX_RESPONSE_EXPORT_ROWS }));
     }
     const { ids, labels, options } = formLabels(form.definition);
+    const columns = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
+    const maxExcelRows = Math.floor(MAX_RESPONSE_EXCEL_CELLS / columns.length);
+    if (format === 'xlsx' && count > maxExcelRows) {
+      throw new FormServiceError(413, t('forms.excelTooLarge', { max: maxExcelRows }));
+    }
     const rows = await tx.whatsapp_form_responses.findMany({
       where,
       select: { created_at: true, contact_id: true, response: true },
@@ -850,7 +858,6 @@ export async function exportResponses(
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'whatsapp_forms.responses_export',${form.id},${JSON.stringify({ rows: rows.length, format, ...dates })}::jsonb)`;
 
-    const columns = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
     const table = rows.map((r) => {
       const contact = r.contact_id ? byId.get(r.contact_id) : undefined;
       const answers = answersOf(r.response, ids);

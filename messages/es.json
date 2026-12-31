@@ -12266,6 +12266,7 @@
       "invalidDates": "Elige fechas válidas. La fecha de inicio no puede ser posterior a la de fin.",
       "invalidFormat": "Elige CSV o Excel.",
       "exportTooLarge": "Las exportaciones están limitadas a {max, number} respuestas.",
+      "excelTooLarge": "Un archivo Excel de este formulario admite hasta {max, number} respuestas. Elige menos días, o CSV.",
       "csvSubmittedAt": "Enviado el",
       "csvContactName": "Nombre del contacto",
       "csvPhone": "Teléfono",

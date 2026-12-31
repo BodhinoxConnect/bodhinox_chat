@@ -10975,6 +10975,7 @@
       "invalidDates": "માન્ય તારીખો પસંદ કરો. શરૂઆતની તારીખ અંતની તારીખ પછીની ન હોઈ શકે.",
       "invalidFormat": "CSV કે Excel પસંદ કરો.",
       "exportTooLarge": "એક્સપોર્ટ {max, number} જવાબો સુધી મર્યાદિત છે.",
+      "excelTooLarge": "આ ફોર્મની Excel ફાઇલમાં {max, number} સુધી જવાબો આવી શકે છે. ઓછા દિવસો પસંદ કરો, અથવા CSV પસંદ કરો.",
       "csvSubmittedAt": "સબમિટ કર્યાનો સમય",
       "csvContactName": "કોન્ટેક્ટનું નામ",
       "csvPhone": "ફોન",

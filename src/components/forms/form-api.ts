@@ -118,7 +118,7 @@ export async function listResponses(
   cursor: string | null,
   limit: number,
   dates: ResponseRange,
-): Promise<{ responses: FormResponseRow[]; next_cursor: string | null }> {
+): Promise<{ responses: FormResponseRow[]; next_cursor: string | null; excel: boolean }> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
   addDates(params, dates);
@@ -128,20 +128,25 @@ export async function listResponses(
   return {
     responses: (json.responses as FormResponseRow[] | undefined) ?? [],
     next_cursor: (json.next_cursor as string | null | undefined) ?? null,
+    excel: json.excel === true,
   };
 }
 
-/** Downloads the responses of those days as a file; resolves false when the server refused it. */
-export async function exportResponses(id: string, format: "csv" | "xlsx", dates: ResponseRange): Promise<boolean> {
+/** Downloads the responses of those days as a file. When it was refused, `reason` tells what the person can do about it. */
+export async function exportResponses(id: string, format: "csv" | "xlsx", dates: ResponseRange): Promise<{ ok: boolean; reason?: string }> {
   const params = new URLSearchParams({ format });
   addDates(params, dates);
   const res = await authFetch(`/api/whatsapp/forms/${id}/responses/export?${params}`);
-  if (!res.ok) return false;
+  if (!res.ok) {
+    // Too many rows: the server says how many fit.
+    const reason = res.status === 413 ? (await readJson(res)).error : undefined;
+    return { ok: false, ...(typeof reason === "string" && { reason }) };
+  }
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement("a");
   link.href = url;
   link.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `form-responses.${format}`;
   link.click();
   URL.revokeObjectURL(url);
-  return true;
+  return { ok: true };
 }

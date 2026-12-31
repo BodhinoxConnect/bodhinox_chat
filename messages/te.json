@@ -10975,6 +10975,7 @@
       "invalidDates": "సరైన తేదీలు ఎంచుకోండి. ప్రారంభ తేదీ ముగింపు తేదీ తర్వాత ఉండకూడదు.",
       "invalidFormat": "CSV లేదా Excel ఎంచుకోండి.",
       "exportTooLarge": "ఎక్స్‌పోర్ట్‌లు {max, number} జవాబులకు పరిమితం.",
+      "excelTooLarge": "ఈ ఫారమ్ Excel ఫైల్‌లో {max, number} జవాబుల వరకు మాత్రమే పడతాయి. తక్కువ రోజులు ఎంచుకోండి, లేదా CSV ఎంచుకోండి.",
       "csvSubmittedAt": "సమర్పించిన సమయం",
       "csvContactName": "కాంటాక్ట్ పేరు",
       "csvPhone": "ఫోన్",

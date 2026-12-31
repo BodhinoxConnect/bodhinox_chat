@@ -10975,6 +10975,7 @@
       "invalidDates": "সঠিক তারিখ বাছুন। শুরুর তারিখ শেষের তারিখের পরে হতে পারে না।",
       "invalidFormat": "CSV বা Excel বাছুন।",
       "exportTooLarge": "এক্সপোর্টে সর্বোচ্চ {max, number}টি উত্তর নেওয়া যায়।",
+      "excelTooLarge": "এই ফর্মের Excel ফাইলে সর্বোচ্চ {max, number}টি উত্তর নেওয়া যায়। কম দিন বাছুন, অথবা CSV বাছুন।",
       "csvSubmittedAt": "জমার সময়",
       "csvContactName": "কনট্যাক্টের নাম",
       "csvPhone": "ফোন",

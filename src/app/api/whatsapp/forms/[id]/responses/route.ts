@@ -3,10 +3,12 @@
 // Any member: answers are conversation content, and every member can read the
 // inbox (conversations and messages are readable to viewers too).
 // 200 { responses: [{ id, created_at, contact: { id, name, phone } | null,
-//   answers: { field_id: value }, labels: { field_id: label } }], next_cursor }
+//   answers: { field_id: value }, labels: { field_id: label } }], next_cursor,
+//   excel: true while the Excel download is on (REPORT_XLSX_ENABLED) }
 
 import { NextResponse } from 'next/server';
 
+import { reportXlsxEnabled } from '@/lib/analytics/report-switches';
 import { requireRole } from '@/lib/auth/account';
 import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
@@ -26,7 +28,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       ...parseResponseDates(query),
     });
     const mask = await resolvePhoneMask(tenantOf(ctx));
-    return NextResponse.json(mask ? { ...page, responses: page.responses.map((r) => maskEmbeddedContact(r, true)) } : page);
+    return NextResponse.json({
+      ...page,
+      ...(mask && { responses: page.responses.map((r) => maskEmbeddedContact(r, true)) }),
+      ...(reportXlsxEnabled() && { excel: true }),
+    });
   } catch (error) {
     return formErrorResponse(error);
   }

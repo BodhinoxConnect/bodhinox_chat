@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Download, Inbox, Loader2 } from "lucide-react";
@@ -26,6 +26,7 @@ interface Loaded {
   range: ResponseRange;
   rows: FormResponseRow[];
   cursor: string | null;
+  excel: boolean;
   failed: boolean;
 }
 
@@ -48,15 +49,18 @@ export function FormResponses({
   const format = useFormatter();
   const [range, setRange] = useState(ANY_DATE);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  // The dates whose next page is on its way; other dates chosen meanwhile do not wait for it.
+  const [loadingMore, setLoadingMore] = useState<ResponseRange | null>(null);
+  const latestRange = useRef(range);
   const [exporting, setExporting] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    latestRange.current = range;
     listResponses(formId, null, PAGE_SIZE, range)
-      .then((page) => ({ range, rows: page.responses, cursor: page.next_cursor, failed: false }))
-      .catch(() => ({ range, rows: [], cursor: null, failed: true }))
+      .then((page) => ({ range, rows: page.responses, cursor: page.next_cursor, excel: page.excel, failed: false }))
+      .catch(() => ({ range, rows: [], cursor: null, excel: false, failed: true }))
       // An answer for dates that were changed meanwhile is dropped.
       .then((next) => !cancelled && setLoaded(next));
     return () => {
@@ -82,22 +86,23 @@ export function FormResponses({
   }, [rows, query]);
 
   async function loadMore() {
-    setLoadingMore(true);
+    setLoadingMore(range);
     try {
       const page = await listResponses(formId, cursor, PAGE_SIZE, range);
       // Only onto the list it continues, never onto one for other dates.
       setLoaded((now) => (now && now === loaded ? { ...now, rows: [...now.rows, ...page.responses], cursor: page.next_cursor } : now));
     } catch {
-      toast.error(t("loadError"));
+      if (latestRange.current === range) toast.error(t("loadError"));
     } finally {
-      setLoadingMore(false);
+      setLoadingMore((now) => (now === range ? null : now));
     }
   }
 
   async function handleExport(fileFormat: "csv" | "xlsx") {
     setExporting(true);
     try {
-      if (!(await exportResponses(formId, fileFormat, range))) toast.error(t("exportError"));
+      const { ok, reason } = await exportResponses(formId, fileFormat, range);
+      if (!ok) toast.error(reason ?? t("exportError"));
     } catch {
       toast.error(t("exportError"));
     } finally {
@@ -117,6 +122,8 @@ export function FormResponses({
   const noneInDates = Boolean(loaded.range.from || loaded.range.to);
   // The count, dates and search stay for an empty range and while the list reloads, so nothing moves or blinks.
   const tools = rows.length > 0 || filtered || reloading || loaded.failed;
+  const exportOff = exporting || reloading || rows.length === 0;
+  const exportIcon = exporting ? <Loader2 className="animate-spin" /> : <Download />;
 
   return (
     <div data-support-area="forms.builder.responses" className="space-y-3">
@@ -145,10 +152,16 @@ export function FormResponses({
           {tools && (
             <SearchField ariaLabel={tc("forms.searchResponses")} placeholder={tc("forms.searchResponses")} value={query} onChange={setQuery} className="sm:w-56" />
           )}
-          {canExport && (
+          {canExport && !loaded.excel && (
+            <Button variant="outline" size="sm" onClick={() => void handleExport("csv")} disabled={exportOff}>
+              {exportIcon}
+              {t("export")}
+            </Button>
+          )}
+          {canExport && loaded.excel && (
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={exporting || reloading || rows.length === 0} />}>
-                {exporting ? <Loader2 className="animate-spin" /> : <Download />}
+              <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={exportOff} />}>
+                {exportIcon}
                 {te("export")}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -218,8 +231,8 @@ export function FormResponses({
 
       {cursor && (
         <div className="flex justify-center">
-          <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore && <Loader2 className="animate-spin" />}
+          <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore === range}>
+            {loadingMore === range && <Loader2 className="animate-spin" />}
             {t("loadMore")}
           </Button>
         </div>

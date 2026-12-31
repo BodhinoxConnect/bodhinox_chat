@@ -19,7 +19,7 @@ const definition: FormDefinition = {
   screens: [{ id: "S", title: "S", button_label: "Send", fields: [{ id: "name", type: "short_text", label: "Name" }] }],
 };
 const answer = (id: string) => ({ id, created_at: "2026-11-10T06:00:00Z", contact: null, answers: { name: id }, labels: {} });
-const page = (ids: string[], next_cursor: string | null = null) => ({ responses: ids.map(answer), next_cursor });
+const page = (ids: string[], next_cursor: string | null = null) => ({ responses: ids.map(answer), next_cursor, excel: true });
 const ANY = { from: "", to: "" };
 
 function screen() {
@@ -39,7 +39,7 @@ const button = (label: string) => (e: Drawn) => typeof e.props.onClick === "func
 
 beforeEach(() => {
   for (const fn of Object.values(h)) fn.mockReset();
-  h.exportFile.mockResolvedValue(true);
+  h.exportFile.mockResolvedValue({ ok: true });
 });
 
 it("asks for the chosen dates from the first page and goes on with them", async () => {
@@ -145,9 +145,47 @@ it("downloads CSV and Excel of the chosen dates, and says so when it is refused"
   s.click(button("export"));
   await s.settle();
   expect(h.exportFile).toHaveBeenLastCalledWith("f1", "csv", { from: "2026-11-10", to: "" });
-  h.exportFile.mockResolvedValueOnce(false);
+  h.exportFile.mockResolvedValueOnce({ ok: false });
   s.click(button("exportXlsx"));
   await s.settle();
   expect(h.exportFile).toHaveBeenLastCalledWith("f1", "xlsx", { from: "2026-11-10", to: "" });
-  expect(h.toast).toHaveBeenCalledWith("exportError");
+  expect(h.toast).toHaveBeenLastCalledWith("exportError");
+  h.exportFile.mockResolvedValueOnce({ ok: false, reason: "Choose fewer days" });
+  s.click(button("exportXlsx"));
+  await s.settle();
+  expect(h.toast).toHaveBeenLastCalledWith("Choose fewer days");
+});
+
+it("offers only the CSV button while Excel is off", async () => {
+  h.list.mockResolvedValue({ ...page(["a"]), excel: false });
+  const s = screen();
+  await s.settle();
+  expect(s.drawn().some(button("exportXlsx"))).toBe(false);
+  s.click(button("export"));
+  await s.settle();
+  expect(h.exportFile).toHaveBeenLastCalledWith("f1", "csv", ANY);
+});
+
+it("a next page of earlier dates neither blocks the new list nor reports its failure there", async () => {
+  h.list.mockResolvedValueOnce(page(["a"], "c1"));
+  const s = screen();
+  await s.settle();
+  let fail!: (error: Error) => void;
+  h.list.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  s.click(button("loadMore"));
+  s.rerender();
+  expect(s.drawn().find(button("loadMore"))!.props.disabled).toBe(true);
+  h.list.mockResolvedValueOnce(page(["b"], "c2"));
+  s.pick("from", "2026-11-10");
+  await s.settle();
+  expect(s.rows()).toEqual(["b"]);
+  expect(s.drawn().find(button("loadMore"))!.props.disabled).toBe(false);
+  fail(new Error("late"));
+  await s.settle();
+  expect(h.toast).not.toHaveBeenCalled();
+  h.list.mockRejectedValueOnce(new Error("503"));
+  s.click(button("loadMore"));
+  await s.settle();
+  expect(h.toast).toHaveBeenCalledWith("loadError");
+  expect(s.drawn().find(button("loadMore"))!.props.disabled).toBe(false);
 });

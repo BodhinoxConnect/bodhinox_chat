@@ -11216,6 +11216,7 @@
       "invalidDates": "सही तारीखें चुनें। शुरू की तारीख खत्म होने की तारीख के बाद नहीं हो सकती।",
       "invalidFormat": "CSV या Excel चुनें।",
       "exportTooLarge": "एक्सपोर्ट {max, number} जवाबों तक सीमित है।",
+      "excelTooLarge": "इस फ़ॉर्म की Excel फ़ाइल में {max, number} तक जवाब आ सकते हैं। कम दिन चुनें, या CSV चुनें।",
       "csvSubmittedAt": "सबमिट करने का समय",
       "csvContactName": "संपर्क का नाम",
       "csvPhone": "फ़ोन",
