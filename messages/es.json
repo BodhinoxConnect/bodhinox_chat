@@ -18762,6 +18762,25 @@
           "row": "{ratio}, {spend} gastado",
           "unnamed": "Campaña sin nombre"
         }
+      },
+      "checkoutLinks": {
+        "title": "Enlaces de pago",
+        "description": "Enlaces al pago de tu tienda creados en este período, según su origen, y qué pasó con ellos.",
+        "source": "Origen",
+        "made": "Creados",
+        "opened": "Abiertos",
+        "ordered": "Con pedido",
+        "paid": "Pagados",
+        "notMeasured": "Sin medir",
+        "sources": {
+          "flow": "Flujo",
+          "ai": "IA",
+          "team": "Equipo",
+          "order": "Pedido",
+          "quote": "Presupuesto",
+          "shop": "Tienda"
+        },
+        "note": "Abierto significa que la página se cargó en tu tienda al menos una vez. Un pedido que la IA hace en el chat puede existir sin que se abra la página. «Pedido» es el enlace de pago de un pedido hecho en el chat. Los enlaces creados antes de activar esto no tienen un origen conocido. Los enlaces de estado del pedido no se cuentan. Un enlace desaparece cuando se borran los datos de su cliente. Un enlace que la IA prepara para el resumen de un pedido cuenta como creado aunque el cliente nunca confirme."
       }
     },
     "counter": {
@@ -29125,6 +29144,15 @@
           "failed": "No se pudo enviar esta versión. Inténtalo de nuevo."
         }
       }
+    },
+    "buttonClicks": {
+      "title": "Clics por botón",
+      "linkButton": "Botón de enlace",
+      "opened": "{people, plural, one {# persona lo abrió} other {# personas lo abrieron}}",
+      "opens": "{count, plural, one {# apertura} other {# aperturas}}",
+      "tapped": "{people, plural, one {# persona lo pulsó} other {# personas lo pulsaron}}",
+      "note": "Una persona puede pulsar varios botones, así que las filas no se suman.",
+      "placesNote": "Se cuenta en el primer clic de cada persona. Los grupos de menos de 5 personas van a Otros. El país es el de la conexión, no el de residencia."
     },
     "costCap": {
       "spentSoFar": "Gasto estimado hasta ahora",
