@@ -14,7 +14,7 @@
 --
 -- Rollback: DROP TRIGGER broadcast_state_event_insert ON broadcasts; DROP TRIGGER broadcast_state_event_update ON broadcasts; the
 -- function and the table can stay. If this fails, nothing is applied:
--- prisma migrate resolve --rolled-back 20270411070200_broadcast_state_events_trigger, then deploy again.
+-- prisma migrate resolve --rolled-back 20270423110200_broadcast_state_events_trigger, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

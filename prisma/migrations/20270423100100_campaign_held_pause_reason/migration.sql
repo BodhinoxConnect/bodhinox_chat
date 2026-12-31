@@ -1,6 +1,6 @@
 -- Backlog 70 b: a campaign may also be paused because Meta dropped held messages of the whole business ('held_dropped').
--- Every reason from before stays. NOT VALID: no scan here, 20270411093100 validates it.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270411093050_campaign_held_pause_reason.
+-- Every reason from before stays. NOT VALID: no scan here, 20270423100200 validates it.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270423100100_campaign_held_pause_reason.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

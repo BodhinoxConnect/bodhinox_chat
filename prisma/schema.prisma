@@ -567,7 +567,7 @@ model broadcasts {
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
 
-/// Backlog 312 (20270411070000): when a campaign was paused, went on or was cancelled. Only the triggers of 20270411070200 write it.
+/// Backlog 312 (20270423110000): when a campaign was paused, went on or was cancelled. Only the triggers of 20270423110200 write it.
 /// (account_id, broadcast_id) references broadcasts and goes with it.
 model broadcast_state_events {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
@@ -692,7 +692,7 @@ model broadcast_recipients {
   send_after DateTime? @db.Timestamptz(6)
   /// 20270411054100: the number this person is sent to from (lib/broadcasts/several-numbers; no foreign key); NULL = the campaign's.
   whatsapp_config_id String? @db.Uuid
-  /// 20270411093000: since when Meta holds this person's message to check the reactions (lib/broadcasts/held-messages); NULL = not held.
+  /// 20270423100000: since when Meta holds this person's message to check the reactions (lib/broadcasts/held-messages); NULL = not held.
   held_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }

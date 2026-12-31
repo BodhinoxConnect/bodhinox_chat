@@ -1,13 +1,13 @@
 -- Backlog 312 (campaign reports): when a campaign was paused, went on or was cancelled.
 --
--- broadcast_state_events  one line per change; only the triggers of 20270411070200 write it, no role may insert or change a line.
+-- broadcast_state_events  one line per change; only the triggers of 20270423110200 write it, no role may insert or change a line.
 --   state    the campaign's new status: paused, cancelled, or what a paused one became (sending, sent, ...)
 --   reason   broadcasts.pause_reason at that moment, free text: a new reason needs no change here. Empty: a person pressed Pause.
 --   user_id  the member whose request changed it; empty when it was the system
 -- Every member reads the lines of their workspace; the worker deletes those older than 400 days (data-retention.ts).
 -- broadcast_state_history_since()  when this migration ran: nothing older was recorded, and the page says so.
--- The key to the campaign, which also removes the lines of a deleted one, comes in 20270411070100.
--- If this fails, nothing is applied: prisma migrate resolve --rolled-back 20270411070000_broadcast_state_events, then deploy again.
+-- The key to the campaign, which also removes the lines of a deleted one, comes in 20270423110100.
+-- If this fails, nothing is applied: prisma migrate resolve --rolled-back 20270423110000_broadcast_state_events, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
