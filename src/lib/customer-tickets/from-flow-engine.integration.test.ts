@@ -66,10 +66,10 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create ticket" through the flow engine
     await disconnectDatabases();
   }, 60_000);
 
-  /** A live flow; `trigger` is a keyword, or the id of the form whose submission starts it. */
-  const flow = async (trigger: { word: string } | { form: string } | null, nodes: Node[]) => {
+  /** A live flow; `trigger` is a keyword, or the id of the form whose submission starts it (null: any form). */
+  const flow = async (trigger: { word: string } | { form: string | null } | null, nodes: Node[]) => {
     const type = !trigger ? 'manual' : 'word' in trigger ? 'keyword' : 'form_submitted';
-    const config = JSON.stringify(!trigger ? {} : 'word' in trigger ? { keywords: [trigger.word] } : { form_id: trigger.form });
+    const config = JSON.stringify(!trigger ? {} : 'word' in trigger ? { keywords: [trigger.word] } : trigger.form ? { form_id: trigger.form } : {});
     const all: Node[] = [['start', 'start', { next_node_key: nodes[0][0] }], ...nodes];
     const flowId = await id(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Repairs',$3,$4,'start','whatsapp')`, [A(), user(), type, config]);
     for (const [key, kind, cfg] of all) await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A(), flowId, key, kind, JSON.stringify(cfg)]);
@@ -129,6 +129,34 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create ticket" through the flow engine
     expect(await runsOf(second, p)).toMatchObject([{ status: 'completed', vars: { event_response_id: again.response } }]);
     expect(await errorsOf(second, p)).toEqual([EXISTS]);
     expect(await linked(p)).toEqual([sent.messageId]);
+  });
+
+  it('a calendar starts "any form" flows and rules, which open no ticket for it; with a form of their own, or without any, they do', async () => {
+    const p = await person(), word = `day${seed}`;
+    const plain = await flow({ form: null }, [actions('act', [TICKET])]), byRule = await flow(null, [actions('act', [TICKET])]);
+    const rule = await id(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel) VALUES($1,$2,'Any form','form_submitted','{}',true,'whatsapp')`, [A(), user()]);
+    await q("INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'start_flow',$3,0)", [A(), rule, JSON.stringify({ flow_id: byRule })]);
+    await flow({ word }, [['day', 'collect_input', { prompt_text: 'Which day?', var_key: 'day', validation: 'date', date_calendar: true, next_node_key: 'end' }], ['end', 'end', {}]]);
+    await say(p, word);
+    await inbound(p, { kind: 'interactive_reply', reply_id: DATE_REPLY_IDS.pick, reply_title: 'Pick a date' });
+    const [{ flow_token: token }] = await q<{ flow_token: string }>('SELECT flow_token FROM whatsapp_form_sessions WHERE contact_id=$1', [p.contact]);
+    const CALENDAR = { reason: 'action_ticket_calendar', action: 'create_ticket', index: 0 };
+    for (const [times, day] of [[1, 1], [2, 2]]) {
+      const { response } = await submit(p, { [DATE_PICKER_FIELD]: addDays(todayIn('Asia/Kolkata'), day) }, token);
+      for (const flowId of [plain, byRule]) {
+        const runs = await runsOf(flowId, p);
+        expect(runs).toHaveLength(times);
+        expect(runs[times - 1]).toMatchObject({ status: 'completed', vars: { event_response_id: response } });
+        expect(await errorsOf(flowId, p)).toEqual(Array(times).fill(CALENDAR));
+      }
+    }
+    expect(await linked(p)).toEqual([]);
+    // A real form opens its one ticket in both, and a run without any form its own.
+    const sent = await submit(p, undefined, await sentByTeam(p, form));
+    expect(await linked(p)).toEqual([sent.messageId]);
+    await flow({ word: `none${seed}` }, [actions('act', [TICKET])]);
+    await say(p, `none${seed}`);
+    expect(await linked(p)).toEqual([sent.messageId, null]);
   });
 
   it('"Start another automation": the started flow has the form, so both flows together open one ticket', async () => {

@@ -4,7 +4,7 @@
  * repeats ask for it; two forms sent separately give two. Without a form: one for each run and action.
  *
  * The form is the last one this customer submitted that this run sent, or that started this run (event_response_id); never the
- * calendar of a Date question. A run that starts another flow passes its form on (handedOverForm). The ticket keeps only links: the answers stay in the form's chat message (core.ts getTicket). Nobody is its creator. Nothing is logged.
+ * calendar of a Date question: a run that only a calendar started ("any form") opens no ticket. A run that starts another flow passes its form on (handedOverForm). The ticket keeps only links: the answers stay in the form's chat message (core.ts getTicket). Nobody is its creator. Nothing is logged.
  */
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -35,7 +35,7 @@ export async function handedOverForm(run: { id: string; account_id: string; cont
 
 /** `run` is the locked row of the run; `place` names the action in it. */
 export async function openFlowTicketTx(tx: TenantTransaction, accountId: string, action: FlowTicketAction,
-  run: { id: string; contact_id: string | null; conversation_id: string | null; response_id: string | null }, place: string): Promise<'opened' | 'exists' | 'no_chat'> {
+  run: { id: string; contact_id: string | null; conversation_id: string | null; response_id: string | null }, place: string): Promise<'opened' | 'exists' | 'no_chat' | 'calendar'> {
   // `sent`: the form as it was sent (its session), so a second submission of it counts as the same. The first submission is linked.
   const [form] = run.contact_id ? await tx.$queryRaw<{ sent: string; message_id: string | null }[]>`
     WITH form AS (${formOfRun(accountId, { ...run, contact_id: run.contact_id })})
@@ -45,6 +45,12 @@ export async function openFlowTicketTx(tx: TenantTransaction, accountId: string,
       WHERE r.account_id=${accountId}::uuid AND r.contact_id=${run.contact_id}::uuid AND (r.id=form.id OR r.session_id=form.session_id)
       ORDER BY r.created_at, r.id LIMIT 1) AS message_id
     FROM form` : [];
+  // Started by the answer of the app's own calendar, and no form since: there is nothing to open a ticket for.
+  if (!form && run.contact_id && run.response_id && UUID.test(run.response_id)) {
+    const calendar = await tx.$queryRaw<unknown[]>`SELECT 1 FROM whatsapp_form_responses r JOIN whatsapp_forms f ON f.account_id=r.account_id AND f.id=r.form_id
+      WHERE r.account_id=${accountId}::uuid AND r.contact_id=${run.contact_id}::uuid AND r.id=${run.response_id}::uuid AND f.system_kind IS NOT NULL`;
+    if (calendar.length) return 'calendar';
+  }
   const key = form ? `form:${form.sent}:${run.contact_id}` : `run:${run.id}:${place}`;
   // Two workers, or two flows on one form, wait for each other here; the unique index is the last guard.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flow-ticket:${accountId}:${key}`}, 0))`;
