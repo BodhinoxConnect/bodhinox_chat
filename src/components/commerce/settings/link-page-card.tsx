@@ -8,6 +8,7 @@
  * page on (never renamed here), and a page public without a shop, not yet, still public once the shop is unpublished, or closed with a locked shop, says so.
  * Backlog 307: the page's own title, description and picture for search and shared links, in the fields of a category or collection.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
+ * Backlog 302, only when the GET carries it (LINK_PAGE_GALLERY_ENABLED on): the page's own gallery.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -24,13 +25,15 @@ import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/li
 import type { LinkPageView } from "@/lib/commerce/link-page";
 import { ListingArtFields, listingArtBody, listingArtValues } from "@/components/commerce/catalogue-admin/listing-art-fields";
 import { LoadFailedCard, useCardLoad } from "./card-load";
+import { LinkPageGalleryFields } from "./link-page-gallery-fields";
 
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
 const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
 
 /** What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. */
 export function linkPageBody(page: LinkPageView, handle: string) {
-  return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...listingArtBody(listingArtValues(page)), ...(choosesHandle(page) ? { handle } : {}) };
+  return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...listingArtBody(listingArtValues(page)),
+    ...(page.gallery ? { gallery: page.gallery.map(({ id, alt }) => ({ id, alt })) } : {}), ...(choosesHandle(page) ? { handle } : {}) };
 }
 
 /** Before the store is set up (standaloneOnly) the card shows only when the page works without a shop: the switch is on. */
@@ -137,6 +140,7 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, 
           )}
           {!linksOk && <p className="text-xs text-red-700">{t("linkInvalid")}</p>}
         </div>
+        {page.gallery && <LinkPageGalleryFields items={page.gallery} canEdit={canEdit} onChange={(gallery) => set({ gallery })} />}
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("featured", { max: LINK_PAGE_LIMITS.featured })}</h3>
           <div className="flex flex-wrap gap-1">

@@ -12,6 +12,7 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.stubGlobal("window", { location: { origin: "https://app.example.test" } });
 afterAll(() => vi.unstubAllGlobals());
 
+import { addToGallery } from "./link-page-gallery-fields";
 import { linkPageBody, LinkPageForm, linkPageShown } from "./link-page-card";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
@@ -69,6 +70,32 @@ describe("link page card", () => {
     expect(read).toContain('value="Tea links "');
     expect(read).not.toContain(texts.catalogue.art.remove);
     expect(read).not.toContain(texts.catalogue.art.choose);
+  });
+
+  it("shows and sends the gallery only when the server gives one; agents only read it (backlog 302)", () => {
+    const texts = messages("en").Commerce.settings.marketing.linkPage as Record<string, string>;
+    expect(linkPageBody(fresh, "x")).not.toHaveProperty("gallery");
+    expect(form(fresh)).not.toContain(texts.galleryAdd);
+    const gallery = [{ id: "b", alt: "Brewing", kind: "video" as const, filename: "brew.mp4", url: "/v" }, { id: "a", alt: null, kind: "image" as const, filename: "tea.png", url: "/a.png" }];
+    const page = { ...fresh, gallery };
+    expect(linkPageBody(page, "x").gallery).toEqual([{ id: "b", alt: "Brewing" }, { id: "a", alt: null }]);
+    expect(linkPageBody({ ...fresh, gallery: [] }, "x").gallery).toEqual([]);
+    const html = form(page);
+    for (const text of [texts.galleryAdd, 'aria-label="Caption for brew.mp4"', 'value="Brewing"', 'src="/a.png"', 'aria-label="Move tea.png up"', 'aria-label="Remove tea.png"']) expect(html).toContain(text);
+    const read = form(page, "en", false);
+    expect(read).toContain("tea.png");
+    for (const text of [texts.galleryAdd, "Move tea.png up", "Remove tea.png"]) expect(read).not.toContain(text);
+  });
+
+  it("adds only a picture or MP4 that is not there yet, up to 6 videos (backlog 302)", () => {
+    const file = (id: string, content_type: string) => ({ id, url: `/${id}`, kind: "image" as const, filename: id, content_type });
+    const add = (items: Parameters<typeof addToGallery>[0], id: string, type: string) => addToGallery(items, file(id, type));
+    expect(add([], "a", "image/png")).toEqual([{ id: "a", alt: null, kind: "image", filename: "a", url: "/a" }]);
+    for (const type of ["application/pdf", "video/webm", "image/svg+xml", "audio/mpeg"]) expect(add([], "a", type)).toBe("galleryType");
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `v${i}`, alt: null, kind: "video" as const, filename: "v", url: "/v" }));
+    expect(add(six, "v1", "video/mp4")).toBe("galleryTwice");
+    expect(add(six, "new", "video/mp4")).toBe("galleryVideosFull");
+    expect(add(six, "new", "image/webp")).toHaveLength(7);
   });
 
   it.each(["en", "es", "ko", "pt", "hi", "bn", "gu", "mr", "pa", "ta", "te", "kn", "ml"])("says when search engines do not list the page (%s)", (locale) => {

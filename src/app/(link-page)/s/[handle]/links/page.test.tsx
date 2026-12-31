@@ -120,6 +120,25 @@ describe('/s/<handle>/links', () => {
     expect(h.alone).not.toHaveBeenCalled();
   });
 
+  it('shows the gallery in its order, pictures lazily and videos without starting them (backlog 302)', async () => {
+    const url = (n: number) => `/api/public/store/veda/media/0b6f8a3e-1d2c-4b5a-9e8f-00000000000${n}`;
+    const item = (n: number, kind: string, alt: string | null = null) => ({ id: `0b6f8a3e-1d2c-4b5a-9e8f-00000000000${n}`, kind, alt, url: url(n) });
+    h.load.mockResolvedValue({ ...base, gallery: [item(1, 'image', 'Red <b>tea</b>'), item(2, 'image'), item(3, 'image'), item(4, 'video', 'Brewing'), item(5, 'video')] });
+    const html = await render();
+    expect(html).toContain('id="gallery-heading"');
+    expect([...html.matchAll(/<li class="(col-span-2)"|<li><figure>/g)].map((m) => m[1] ?? 'half')).toEqual(['half', 'half', 'col-span-2', 'col-span-2', 'col-span-2']);
+    expect([1, 2, 3, 4, 5].map((n) => html.indexOf(`src="${url(n)}`))).toEqual([1, 2, 3, 4, 5].map((n) => html.indexOf(`src="${url(n)}`)).sort((a, b) => a - b));
+    expect(html).toContain('alt="Red &lt;b&gt;tea&lt;/b&gt;"');
+    expect(html).toContain('alt="Picture 2"');
+    expect(html.match(/<img [^>]*loading="lazy"/g)).toHaveLength(3);
+    const videos = html.match(/<video[^>]*>/g)!;
+    expect(videos).toHaveLength(2);
+    for (const v of videos) { expect(v).toMatch(/controls/); expect(v).toMatch(/playsinline/i); expect(v).toContain('preload="metadata"'); expect(v).not.toMatch(/autoplay/i); }
+    expect(videos[0]).toContain('aria-label="Brewing"');
+    expect(videos[1]).toContain('aria-label="Video 5"');
+    for (const gallery of [undefined, []]) { h.load.mockResolvedValue({ ...base, gallery }); expect(await render()).not.toContain('gallery-heading'); }
+  });
+
   it('says exactly what it did before while no own title, description or picture is set (backlog 307)', async () => {
     h.load.mockResolvedValue({ ...base, bio: 'Hello', listing: NONE });
     expect(await metadata()).toEqual({ title: 'Links', description: 'Hello' });

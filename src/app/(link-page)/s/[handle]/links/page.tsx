@@ -3,6 +3,7 @@ import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
+import { LinkPageGallery } from '@/components/shop-public/link-page-gallery';
 import { getStandaloneLinkPage } from '@/components/shop-public/load';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
@@ -46,6 +47,7 @@ export async function generateMetadata({ params }: Props, parent: ResolvingMetad
  * fix-h, same switch: where no shop is open or locked, the page a workspace published by itself (no Visit shop, no products). It sits
  * in the (link-page) route group so its own layout, not the shop's, decides the frame.
  * Switch off: the page exactly as before.
+ * Backlog 302: the page's own gallery under the links, only while the loader gives one (LINK_PAGE_GALLERY_ENABLED).
  */
 export default async function ShopLinksPage({ params }: Props) {
   const { handle } = await params;
@@ -90,6 +92,7 @@ export default async function ShopLinksPage({ params }: Props) {
               </Link>}
         </li>}
       </ul>
+      <LinkPageGallery items={page.gallery ?? []} labels={{ heading: t('galleryHeading'), picture: (n) => t('galleryPicture', { n }), video: (n) => t('galleryVideo', { n }) }} />
       {extras && extras.grid.length > 0 && (
         <section className="w-full" aria-labelledby="grid-heading">
           <h2 id="grid-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('gridHeading')}</h2>
