@@ -42,13 +42,14 @@ import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateRe
 import { storeOrderMarketingRefused } from "@/lib/commerce/store-order-marketing";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
-import { aiReplyTurn, channelFailurePort, continueAiReplyNode, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
+import { aiFollowUp, aiReplyTurn, channelFailurePort, endRun, goalTurn, handOffUnavailable, interpolateVars, planSmartDelayFor, runActionsNode, runConversionEvent, scheduleDelay, scheduleReplyTimeout, textValues } from "./engine/control";
 import { isLimitWait } from "./limit-wait";
 import { COMMENT_DELAY_VAR, holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
+import { holdForLimit, parkIfPaused, StepStoppedError } from "./engine/limit-hold";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 import { skipKnownAnswer } from "./engine/known-answer";
 import { evaluateConditionStep } from "./engine/follow-gate";
@@ -70,7 +71,17 @@ export { handleFlowTimer } from "./engine/control";
 export { commentReplyDelaySeconds, handleFlowReplay, replayRun, startChannel, startCommentFlow, startEventRun, startFlowById, startTagAddedFlows } from "./engine/start";
 export type { CommentFlowStart, EventRunStart, TagAddedFlowStart } from "./engine/start";
 
-export async function advanceFromNodeKey(
+export async function advanceFromNodeKey(...args: Parameters<typeof advanceSteps>): ReturnType<typeof advanceSteps> {
+  try {
+    return await advanceSteps(...args);
+  } catch (err) {
+    // Backlog 262 and 267: the step waits for a limit of Instagram, or had nothing to send (engine/limit-hold.ts).
+    if (err instanceof StepStoppedError) return err.stopped;
+    throw err;
+  }
+}
+
+async function advanceSteps(
   db: AdminClient,
   run: FlowRunRow,
   startNodeKey: string,
@@ -160,6 +171,11 @@ export async function advanceFromNodeKey(
         await endRun(db, run.id, "cancelled", "window_closed");
         return { outcome: "completed" };
       }
+    }
+    // Backlog 262: Instagram limits the account: the run waits at this step.
+    if (channel === "instagram" && (needsMessagingWindow(node.node_type) || (node.node_type === "ig_private_reply" && !commentEventOf(run)))) {
+      const held = await holdForLimit(db, run, node);
+      if (held) return held;
     }
     // left-e: a website visitor who left gets nothing more: a run that resumes after the visit ended (a delay, a timeout) ends here.
     if (channel === "webchat" && needsMessagingWindow(node.node_type) && run.conversation_id) {
@@ -685,6 +701,7 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key || null;
         continue;
       }
+      if (!result.uncertain) await parkIfPaused(db, run, node);
       await logEvent(db, run.id, "error", node.node_key, { reason: `storefront_link_${result.reason}` });
       // A send whose outcome is unknown may have reached the customer: carry on rather than offer a second link.
       if (result.uncertain) {
@@ -1383,29 +1400,11 @@ async function handleReplyForActiveRun(
   // Stage 5: a goal-driven AI step takes the person's next message as its next turn.
   if (currentNode.node_type === "ai_reply" && aiReplyHasGoals(currentNode.config)) {
     if (message.kind !== "text" || !message.text.trim()) return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
-    // The turn is claimed first (transition_seq moves on), so two messages cannot both answer it.
-    const seq = (run.transition_seq ?? 0) + 1;
-    let claim = db.from("flow_runs").update({ transition_seq: seq, last_advanced_at: new Date().toISOString() })
-      .eq("id", run.id).eq("status", "active").eq("current_node_key", currentNode.node_key).eq("transition_seq", run.transition_seq ?? 0);
-    if (run.flow_version_id) claim = claim.eq("flow_version_id", run.flow_version_id);
-    const claimed = await claim.select("id");
-    if (claimed.error || !Array.isArray(claimed.data) || claimed.data.length !== 1) return lostReplyRace(db, run, currentNode.node_key);
-    run.transition_seq = seq;
-    const turn = await goalTurn(db, run, currentNode, message);
-    if (turn.next === null) {
-      if (turn.vars) await mergeWaitingRunVars(db, run, turn.vars);
-      await scheduleReplyTimeout(db, run, currentNode);
-      return { consumed: true, flow_run_id: run.id, outcome: "waiting" };
-    }
-    const vars = turn.vars && Object.keys(turn.vars).length ? { ...run.vars, ...turn.vars } : null;
-    if (!(await claimReplyTransition(db, run, turn.next, vars ? { vars } : {}))) return lostReplyRace(db, run, currentNode.node_key);
-    if (vars) run.vars = vars;
-    const outcome = await advanceFromNodeKey(db, run, turn.next, nodes);
-    return { consumed: true, flow_run_id: run.id, outcome: outcome.outcome };
+    return aiFollowUp(db, run, currentNode, nodes, message);
   }
   // A typed follow-up on a waiting AI reply step is answered by the AI.
   if (currentNode.node_type === "ai_reply" && message.kind === "text" && message.text.trim()) {
-    return continueAiReplyNode(db, run, currentNode, nodes, message.meta_message_id);
+    return aiFollowUp(db, run, currentNode, nodes, message);
   }
   // Anything else on a waiting AI reply step (a photo, a sticker, an old
   // button tap, empty text) is not a question: it must not use up an AI

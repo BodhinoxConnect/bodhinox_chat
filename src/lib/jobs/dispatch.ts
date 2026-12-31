@@ -27,10 +27,12 @@ export function refusedBeforeProvider(error: unknown): boolean {
 
 /** `last_error` of a failed intent whose send never reached the provider (refusedBeforeProvider). */
 export const REFUSED_BEFORE_SENDING = 'Refused before sending';
+/** `last_error` of a failed intent the caller's `retryLimited` named: only a limit held it back, so the same send may go later. */
+export const REFUSED_FOR_LIMIT = 'Refused for a limit';
 
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */
 export async function dispatchOnce<T>(accountId: string, key: string, send: () => Promise<T>,
-  options: { retryRejected?: boolean } = {}): Promise<T> {
+  options: { retryRejected?: boolean; /** Which refusals are only a limit: such an intent may be used again, any other refusal not. */ retryLimited?: (error: unknown) => boolean } = {}): Promise<T> {
   // Before the intent is claimed: a dry run neither records nor sends anything.
   assertLiveEffects('dispatch');
   const context = { accountId, role: 'owner' as const };
@@ -42,7 +44,7 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   const claim = await withTenant(context, tx => tx.$queryRaw<{ id: string }[]>`
     INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,variant_index) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid,${variant}::smallint)
     ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id,variant_index=COALESCE(outbound_intents.variant_index,EXCLUDED.variant_index)
-      WHERE outbound_intents.status='failed' AND ${options.retryRejected === true}
+      WHERE outbound_intents.status='failed' AND ((${options.retryLimited !== undefined} AND outbound_intents.last_error=${REFUSED_FOR_LIMIT}) OR ${options.retryRejected === true})
     RETURNING id`, getWorkerPrisma());
   if (!claim.length) {
     const existing = await withTenant(context, tx => tx.$queryRaw<{ status: string; result: T }[]>`SELECT status,result FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${idempotencyKey}`, getWorkerPrisma());
@@ -56,7 +58,7 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
     return result;
   } catch (error) {
     const rejected = (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || refusedBeforeProvider(error);
-    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (refusedBeforeProvider(error) ? REFUSED_BEFORE_SENDING : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
+    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (options.retryLimited?.(error) ? REFUSED_FOR_LIMIT : refusedBeforeProvider(error) ? REFUSED_BEFORE_SENDING : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
     if (!rejected) throw new UncertainDispatchError();
     throw error;
   }

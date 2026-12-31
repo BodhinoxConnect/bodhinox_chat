@@ -4515,7 +4515,9 @@
         "next": "पुढे: {step}",
         "followRemembered": "गेल्या 30 दिवसांत फॉलो करताना दिसले, पुन्हा विचारले नाही",
         "followSentAnyway": "प्रयत्न संपले, फॉलो न करता पुढे गेले",
-        "followTryNotCounted": "प्रयत्न मोजता आला नाही, म्हणून व्यक्तीला पुन्हा विचारले जाते"
+        "followTryNotCounted": "प्रयत्न मोजता आला नाही, म्हणून व्यक्तीला पुन्हा विचारले जाते",
+        "blankMessage": "काहीही पाठवले नाही: व्हेरिएबल भरल्यानंतर मेसेज रिकामा होता",
+        "limitWait": "थांबले आहे: Instagram ने या अकाउंटचे मेसेज मर्यादित केले आहेत"
       },
       "emptyHint": "कोणी हा फ्लो सुरू केला की प्रत्येक वेळी इथे एक रन दिसतो."
     },
@@ -8953,6 +8955,9 @@
       "checkNow": "आता तपासा",
       "statusActive": "कनेक्ट आहे",
       "statusTokenInvalid": "अ‍ॅक्सेसची मुदत संपली. उत्तर देत राहण्यासाठी पुन्हा कनेक्ट करा.",
+      "sendsLimited": "Instagram ने या खात्याचे मेसेज मर्यादित केले आहेत. ऑटोमॅटिक मेसेज थांबले आहेत आणि साधारण {date} ला आपोआप पुन्हा सुरू होतील. तुम्ही स्वतः उत्तर देऊ शकता.",
+      "sendsBlocked": "Instagram ने या खात्याचे मेसेज तात्पुरते बंद केले आहेत. ऑटोमॅटिक मेसेज थांबले आहेत आणि आम्ही साधारण {date} ला पुन्हा प्रयत्न करू. कारण पाहण्यासाठी Instagram ॲपमध्ये Account status उघडा.",
+      "publicReplyRefused": "Instagram ने {date} ला कमेंटचे एक सार्वजनिक उत्तर नाकारले. पोस्टवर कमेंट सुरू आहेत आणि खात्यावर निर्बंध नाहीत हे Instagram ॲपमध्ये तपासा.",
       "statusPermissionMissing": "परवानगी नाही: {feature} साठी {scopes} लागतात",
       "statusDisconnected": "डिस्कनेक्ट आहे",
       "neverReceived": "अजून मेसेज मिळाले नाहीत",
@@ -9038,12 +9043,20 @@
         "token_invalidBody": "मेसेजना उत्तर देत राहण्यासाठी सेटिंग्ज → Instagram मध्ये अकाउंट पुन्हा कनेक्ट करा.",
         "permission_missingTitle": "{name}: Instagram परवानगी नाही",
         "permission_missingBody": "सेटिंग्ज → Instagram मध्ये अकाउंट पुन्हा कनेक्ट करा आणि मेसेजिंग परवानगी द्या.",
+        "sendsLimitedTitle": "{name}: Instagram ने मेसेज मर्यादित केले आहेत",
+        "sendsLimitedBody": "ऑटोमॅटिक मेसेज थांबले आहेत आणि साधारण {minutes} मिनिटांत आपोआप पुन्हा सुरू होतील. तुम्ही स्वतः उत्तर देऊ शकता.",
+        "sendsBlockedTitle": "{name}: Instagram ने मेसेज तात्पुरते बंद केले आहेत",
+        "sendsBlockedBody": "ऑटोमॅटिक मेसेज थांबले आहेत आणि आम्ही साधारण {hours, plural, one {# तासात} other {# तासांत}} पुन्हा प्रयत्न करू. कारण पाहण्यासाठी Instagram ॲपमध्ये Account status उघडा.",
+        "publicReplyRefusedTitle": "{name}: कमेंटचे सार्वजनिक उत्तर नाकारले गेले",
+        "publicReplyRefusedBody": "पोस्टवर कमेंट सुरू आहेत आणि खात्यावर निर्बंध नाहीत हे Instagram ॲपमध्ये तपासा.",
         "postFailedTitle": "{name}: एक पोस्ट पब्लिश झाली नाही",
         "postFailedBody": "Instagram ने ती स्वीकारली नाही. कारण पाहण्यासाठी पोस्ट उघडा.",
         "postNotPublishedTitle": "{name}: एक पोस्ट पाहायला हवी",
         "postNotPublishedBody": "ती वेळेवर पब्लिश झाली नाही. कारण पाहून पुन्हा प्रयत्न करण्यासाठी पोस्ट उघडा.",
         "postUnclearTitle": "{name}: Instagram वर एक पोस्ट तपासा",
-        "postUnclearBody": "Instagram ने तिची खात्री दिली नाही. आधी Instagram वर पाहा, मग पोस्ट उघडून तुम्हाला काय दिसले ते सांगा."
+        "postUnclearBody": "Instagram ने तिची खात्री दिली नाही. आधी Instagram वर पाहा, मग पोस्ट उघडून तुम्हाला काय दिसले ते सांगा.",
+        "blankMessageTitle": "{name}: रिकामा मेसेज पाठवला नाही",
+        "blankMessageBody": "व्हेरिएबल भरल्यानंतर “{step}” स्टेपमध्ये काहीही मजकूर उरला नाही. हिस्ट्री उघडा आणि या स्टेपमधील व्हेरिएबल तपासा."
       },
       "chooser": {
         "title": "Instagram कनेक्ट करा",
@@ -10006,7 +10019,8 @@
       "webhookInvalidHeader": "send_webhook: एखाद्या हेडरला परवानगी नाही किंवा त्यात लाइन ब्रेक आहे",
       "webhookUncertain": "send_webhook: पाठवलेल्या ठिकाणाहून उत्तर आले नाही, त्यामुळे विनंती पोहोचली असेल किंवा नसेलही; ती पुन्हा पाठवली जाणार नाही",
       "webhookRefused": "send_webhook: या ठिकाणी विनंती पाठवता आली नाही",
-      "notifyInvalid": "notify_team साठी ऑडियन्स आणि मजकूर आवश्यक आहे"
+      "notifyInvalid": "notify_team साठी ऑडियन्स आणि मजकूर आवश्यक आहे",
+      "blankMessage": "काहीही पाठवले नाही: व्हेरिएबल भरल्यानंतर मेसेज रिकामा होता"
     }
   },
   "ErrorPages": {
@@ -27054,7 +27068,8 @@
         "unknown": "पुष्टी नाही",
         "failed": "अयशस्वी",
         "expired": "मुदत संपली"
-      }
+      },
+      "waitedTooLong": "पोस्ट झाले नाही: Instagram च्या मर्यादांमुळे त्याला खूप वेळ थांबावे लागले."
     },
     "insights": {
       "title": "इनसाइट्स",

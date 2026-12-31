@@ -64,7 +64,7 @@ export async function prepareInstagramAiReply(accountId: string, conversationId:
   options: { now?: Date; quickReplies?: readonly string[] } = {}): Promise<PreparedInstagramAiReply> {
   const target = await withTenant({ accountId, role: 'owner' },
     (tx) => loadInstagramTarget(tx, accountId, conversationId), getWorkerPrisma());
-  const ctx: InstagramSendContext = { sender: 'automated', now: options.now ?? new Date() };
+  const ctx: InstagramSendContext = { sender: 'automated', now: options.now ?? new Date(), pausable: true };
   const choices = aiQuickReplies(options.quickReplies);
   if (choices.length) checkInstagramChoices(target, text, choices, ctx);
   else checkInstagramText(target, text, ctx);

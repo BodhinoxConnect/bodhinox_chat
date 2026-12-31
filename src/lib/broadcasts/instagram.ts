@@ -40,6 +40,7 @@ import {
 } from '@/lib/channels/sender';
 import { InstagramError } from '@/lib/instagram/errors';
 import { instagramConfig } from '@/lib/instagram/config';
+import { heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
 import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
@@ -206,6 +207,8 @@ export interface InstagramPassResult {
   remaining: number;
   /** A member paused the campaign mid-pass. */
   stopped: boolean;
+  /** Backlog 262: Instagram limits the account; the people left (in `remaining`) go on at this time. */
+  heldUntil?: Date;
 }
 
 const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
@@ -308,6 +311,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       continue;
     }
     const sendTarget = target;
+    // Backlog 262: Instagram limits the account, so nobody left in this pass is tried now.
+    const hold = (until: Date) => ({ ...result, remaining: result.remaining + rows.length - index, heldUntil: until });
+    if (scope === 'pending' && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) return hold(target.sendsPausedUntil);
     let mid: string | null;
     try {
       const sent = await dispatchOnce(accountId, broadcastIntentKey(broadcastId, row.id, 'ig', row.retry_generation),
@@ -316,6 +322,8 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       mid = sent?.messageId ?? null;
     } catch (error) {
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
+      // Refused for the limit only: certainly not sent, so this person stays pending too (the intent is claimed again).
+      if (scope === 'pending' && heldByLimit(error)) return hold(new Date(Date.now() + RATE_PAUSE_MS));
       // Meta refused it (4xx), a local check refused it before Meta, or staging refused an unlisted
       // recipient (APP_ENV=staging only): nothing went out, so fail this row and carry on.
       if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'))) {

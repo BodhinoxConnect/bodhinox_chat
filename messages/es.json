@@ -4570,7 +4570,9 @@
         "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo.",
         "followRemembered": "Se vio que te seguía en los últimos 30 días, no se le volvió a preguntar",
         "followSentAnyway": "Se agotaron los intentos, continuó sin seguirte",
-        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona"
+        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona",
+        "blankMessage": "No se envió nada: el mensaje quedó vacío al rellenar sus variables",
+        "limitWait": "En espera: Instagram ha limitado los mensajes de esta cuenta"
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -9132,6 +9134,9 @@
       "checkNow": "Comprobar ahora",
       "statusActive": "Conectada",
       "statusTokenInvalid": "El acceso caducó. Vuelve a conectar para seguir respondiendo.",
+      "sendsLimited": "Instagram ha limitado los mensajes de esta cuenta. Los mensajes automáticos esperan y siguen solos hacia el {date}. Puedes seguir respondiendo a mano.",
+      "sendsBlocked": "Instagram ha bloqueado temporalmente los mensajes de esta cuenta. Los mensajes automáticos esperan y lo intentamos de nuevo hacia el {date}. Abre Estado de la cuenta en la app de Instagram para ver el motivo.",
+      "publicReplyRefused": "Instagram rechazó una respuesta pública a un comentario el {date}. Comprueba en la app de Instagram que la publicación admite comentarios y que la cuenta no está restringida.",
       "statusPermissionMissing": "Falta un permiso: {feature} necesita {scopes}",
       "statusDisconnected": "Desconectada",
       "neverReceived": "Aún no se han recibido mensajes",
@@ -9217,12 +9222,20 @@
         "token_invalidBody": "Vuelve a conectar la cuenta en Configuración → Instagram para seguir respondiendo.",
         "permission_missingTitle": "{name}: falta un permiso de Instagram",
         "permission_missingBody": "Vuelve a conectar la cuenta en Configuración → Instagram y concede el permiso de mensajes.",
+        "sendsLimitedTitle": "{name}: Instagram ha limitado los mensajes",
+        "sendsLimitedBody": "Los mensajes automáticos esperan y siguen solos en unos {minutes} minutos. Puedes seguir respondiendo a mano.",
+        "sendsBlockedTitle": "{name}: Instagram ha bloqueado temporalmente los mensajes",
+        "sendsBlockedBody": "Los mensajes automáticos esperan y lo intentamos de nuevo en {hours, plural, one {una hora} other {unas # horas}}. Abre Estado de la cuenta en la app de Instagram para ver el motivo.",
+        "publicReplyRefusedTitle": "{name}: se rechazó una respuesta pública a un comentario",
+        "publicReplyRefusedBody": "Comprueba en la app de Instagram que la publicación admite comentarios y que la cuenta no está restringida.",
         "postFailedTitle": "{name}: no se publicó una publicación",
         "postFailedBody": "Instagram no la aceptó. Abre la publicación para ver el motivo.",
         "postNotPublishedTitle": "{name}: revisa una publicación",
         "postNotPublishedBody": "No se publicó a su hora. Abre la publicación para ver el motivo y vuelve a intentarlo.",
         "postUnclearTitle": "{name}: revisa una publicación en Instagram",
-        "postUnclearBody": "Instagram no la confirmó. Mira primero en Instagram, luego abre la publicación y dinos qué ves."
+        "postUnclearBody": "Instagram no la confirmó. Mira primero en Instagram, luego abre la publicación y dinos qué ves.",
+        "blankMessageTitle": "{name}: no se envió un mensaje vacío",
+        "blankMessageBody": "El paso “{step}” se quedó sin texto al rellenar sus variables. Abre el historial y revisa las variables de este paso."
       },
       "chooser": {
         "title": "Conectar Instagram",
@@ -11247,7 +11260,8 @@
       "webhookInvalidHeader": "send_webhook: un encabezado no está permitido o tiene un salto de línea",
       "webhookUncertain": "send_webhook: el destino no respondió, así que puede o no tener la solicitud; no se volverá a enviar",
       "webhookRefused": "send_webhook: no se pudo enviar la solicitud a este destino",
-      "notifyInvalid": "notify_team necesita destinatarios y texto"
+      "notifyInvalid": "notify_team necesita destinatarios y texto",
+      "blankMessage": "No se envió nada: el mensaje quedó vacío al rellenar sus variables"
     }
   },
   "ErrorPages": {
@@ -29244,7 +29258,8 @@
         "unknown": "Sin confirmar",
         "failed": "Fallida",
         "expired": "Caducada"
-      }
+      },
+      "waitedTooLong": "No publicado: esperó demasiado por los límites de Instagram."
     },
     "insights": {
       "title": "Estadísticas",

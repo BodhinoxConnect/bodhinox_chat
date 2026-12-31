@@ -1081,8 +1081,11 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 }
 
 // Error classification shared with Phase 10 (same MetaApiError shape).
-import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
-export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
+import { isMetaDmRefusal, isMetaThrottle as isMetaThrottleCode, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
+import { instagramAccountLimit } from './account-limit';
+export { isMetaDmRefusal, isMetaTokenInvalid, metaErrorCode };
+/** Retry later: the shared codes and Instagram's own rate limits (account-limit.ts). A temporary block (368) is not one: it needs a longer wait. */
+export const isMetaThrottle = (error: unknown): boolean => isMetaThrottleCode(error) || instagramAccountLimit(error) === 'rate';
 
 // ---------------------------------------------------------------- collaboration invites (A06 112)
 // GET and POST /{ig-user-id}/collaboration_invites (Meta's IG User Collaboration reference, checked 2026-12-27): on

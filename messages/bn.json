@@ -4515,7 +4515,9 @@
         "next": "পরে: {step}",
         "followRemembered": "গত 30 দিনে ফলো করতে দেখা গেছে, আবার জিজ্ঞেস করা হয়নি",
         "followSentAnyway": "চেষ্টা শেষ হয়ে গেছে, ফলো ছাড়াই এগিয়েছে",
-        "followTryNotCounted": "চেষ্টাটি গোনা যায়নি, তাই ব্যক্তিকে আবার জিজ্ঞেস করা হয়"
+        "followTryNotCounted": "চেষ্টাটি গোনা যায়নি, তাই ব্যক্তিকে আবার জিজ্ঞেস করা হয়",
+        "blankMessage": "কিছু পাঠানো হয়নি: ভেরিয়েবল বসানোর পরে মেসেজটি খালি ছিল",
+        "limitWait": "অপেক্ষা করছে: Instagram এই অ্যাকাউন্টের মেসেজ সীমিত করেছে"
       },
       "emptyHint": "কেউ এই ফ্লো শুরু করলেই এখানে একটি রান দেখা যাবে।"
     },
@@ -8953,6 +8955,9 @@
       "checkNow": "এখনই দেখুন",
       "statusActive": "কানেক্ট আছে",
       "statusTokenInvalid": "অ্যাক্সেসের মেয়াদ শেষ। রিপ্লাই চালিয়ে যেতে আবার কানেক্ট করুন।",
+      "sendsLimited": "Instagram এই অ্যাকাউন্টের মেসেজ সীমিত করেছে। স্বয়ংক্রিয় মেসেজ অপেক্ষা করছে এবং প্রায় {date}-এ নিজে থেকেই আবার চালু হবে। আপনি নিজে উত্তর দিতে পারেন।",
+      "sendsBlocked": "Instagram এই অ্যাকাউন্টের মেসেজ সাময়িকভাবে বন্ধ করেছে। স্বয়ংক্রিয় মেসেজ অপেক্ষা করছে এবং আমরা প্রায় {date}-এ আবার চেষ্টা করব। কারণ দেখতে Instagram অ্যাপে Account status খুলুন।",
+      "publicReplyRefused": "Instagram {date}-এ কমেন্টের একটি প্রকাশ্য উত্তর গ্রহণ করেনি। Instagram অ্যাপে দেখুন পোস্টে কমেন্ট চালু আছে এবং অ্যাকাউন্টে কোনো বিধিনিষেধ নেই।",
       "statusPermissionMissing": "অনুমতি নেই: {feature}-এর {scopes} লাগে",
       "statusDisconnected": "ডিসকানেক্ট",
       "neverReceived": "এখনও কোনো মেসেজ আসেনি",
@@ -9038,12 +9043,20 @@
         "token_invalidBody": "মেসেজের রিপ্লাই চালিয়ে যেতে সেটিংস → Instagram-এ অ্যাকাউন্ট আবার কানেক্ট করুন।",
         "permission_missingTitle": "{name}: Instagram অনুমতি নেই",
         "permission_missingBody": "সেটিংস → Instagram-এ অ্যাকাউন্ট আবার কানেক্ট করে মেসেজিং অনুমতি দিন।",
+        "sendsLimitedTitle": "{name}: Instagram মেসেজ সীমিত করেছে",
+        "sendsLimitedBody": "স্বয়ংক্রিয় মেসেজ অপেক্ষা করছে এবং প্রায় {minutes} মিনিটে নিজে থেকেই আবার চালু হবে। আপনি নিজে উত্তর দিতে পারেন।",
+        "sendsBlockedTitle": "{name}: Instagram মেসেজ সাময়িকভাবে বন্ধ করেছে",
+        "sendsBlockedBody": "স্বয়ংক্রিয় মেসেজ অপেক্ষা করছে এবং আমরা প্রায় {hours, plural, one {# ঘণ্টায়} other {# ঘণ্টায়}} আবার চেষ্টা করব। কারণ দেখতে Instagram অ্যাপে Account status খুলুন।",
+        "publicReplyRefusedTitle": "{name}: কমেন্টের প্রকাশ্য উত্তর গ্রহণ করা হয়নি",
+        "publicReplyRefusedBody": "Instagram অ্যাপে দেখুন পোস্টে কমেন্ট চালু আছে এবং অ্যাকাউন্টে কোনো বিধিনিষেধ নেই।",
         "postFailedTitle": "{name}: একটি পোস্ট পাবলিশ হয়নি",
         "postFailedBody": "Instagram এটি গ্রহণ করেনি। কারণ দেখতে পোস্টটি খুলুন।",
         "postNotPublishedTitle": "{name}: একটি পোস্ট দেখা দরকার",
         "postNotPublishedBody": "এটি সময়মতো পাবলিশ হয়নি। কারণ দেখে আবার চেষ্টা করতে পোস্টটি খুলুন।",
         "postUnclearTitle": "{name}: Instagram-এ একটি পোস্ট দেখে নিন",
-        "postUnclearBody": "Instagram এটি নিশ্চিত করেনি। আগে Instagram-এ দেখুন, তারপর পোস্টটি খুলে কী দেখলেন জানান।"
+        "postUnclearBody": "Instagram এটি নিশ্চিত করেনি। আগে Instagram-এ দেখুন, তারপর পোস্টটি খুলে কী দেখলেন জানান।",
+        "blankMessageTitle": "{name}: খালি মেসেজ পাঠানো হয়নি",
+        "blankMessageBody": "ভেরিয়েবল বসানোর পরে “{step}” ধাপে কোনও লেখা ছিল না। হিস্ট্রি খুলে এই ধাপের ভেরিয়েবলগুলি দেখুন।"
       },
       "chooser": {
         "title": "Instagram কানেক্ট করুন",
@@ -10006,7 +10019,8 @@
       "webhookInvalidHeader": "send_webhook: একটি হেডার অনুমোদিত নয় বা তাতে লাইন ব্রেক আছে",
       "webhookUncertain": "send_webhook: গন্তব্য থেকে কোনো উত্তর আসেনি, তাই অনুরোধটি পৌঁছেছে কি না বলা যাচ্ছে না; এটি আর পাঠানো হবে না",
       "webhookRefused": "send_webhook: এই গন্তব্যে অনুরোধ পাঠানো যায়নি",
-      "notifyInvalid": "notify_team-এর জন্য অডিয়েন্স ও লেখা দরকার"
+      "notifyInvalid": "notify_team-এর জন্য অডিয়েন্স ও লেখা দরকার",
+      "blankMessage": "কিছু পাঠানো হয়নি: ভেরিয়েবল বসানোর পরে মেসেজটি খালি ছিল"
     }
   },
   "ErrorPages": {
@@ -27054,7 +27068,8 @@
         "unknown": "নিশ্চিত নয়",
         "failed": "ব্যর্থ",
         "expired": "মেয়াদ শেষ"
-      }
+      },
+      "waitedTooLong": "পোস্ট হয়নি: Instagram-এর সীমার কারণে এটি অনেকক্ষণ আটকে ছিল।"
     },
     "insights": {
       "title": "ইনসাইটস",

@@ -4515,7 +4515,9 @@
         "next": "ਅੱਗੇ: {step}",
         "followRemembered": "ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਫਾਲੋ ਕਰਦੇ ਦੇਖਿਆ ਗਿਆ, ਦੁਬਾਰਾ ਨਹੀਂ ਪੁੱਛਿਆ",
         "followSentAnyway": "ਕੋਸ਼ਿਸ਼ਾਂ ਖਤਮ ਹੋ ਗਈਆਂ, ਬਿਨਾਂ ਫਾਲੋ ਦੇ ਅੱਗੇ ਵਧੇ",
-        "followTryNotCounted": "ਕੋਸ਼ਿਸ਼ ਗਿਣੀ ਨਹੀਂ ਜਾ ਸਕੀ, ਇਸ ਲਈ ਵਿਅਕਤੀ ਨੂੰ ਦੁਬਾਰਾ ਪੁੱਛਿਆ ਜਾਂਦਾ ਹੈ"
+        "followTryNotCounted": "ਕੋਸ਼ਿਸ਼ ਗਿਣੀ ਨਹੀਂ ਜਾ ਸਕੀ, ਇਸ ਲਈ ਵਿਅਕਤੀ ਨੂੰ ਦੁਬਾਰਾ ਪੁੱਛਿਆ ਜਾਂਦਾ ਹੈ",
+        "blankMessage": "ਕੁਝ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ: ਵੇਰੀਏਬਲ ਭਰਨ ਤੋਂ ਬਾਅਦ ਮੈਸੇਜ ਖਾਲੀ ਸੀ",
+        "limitWait": "ਉਡੀਕ: Instagram ਨੇ ਇਸ ਅਕਾਊਂਟ ਦੇ ਮੈਸੇਜ ਸੀਮਤ ਕਰ ਦਿੱਤੇ ਹਨ"
       },
       "emptyHint": "ਜਦੋਂ ਵੀ ਕੋਈ ਇਹ ਫਲੋ ਸ਼ੁਰੂ ਕਰਦਾ ਹੈ, ਇੱਥੇ ਇੱਕ ਰਨ ਦਿਖਦਾ ਹੈ।"
     },
@@ -8953,6 +8955,9 @@
       "checkNow": "ਹੁਣੇ ਜਾਂਚੋ",
       "statusActive": "ਕਨੈਕਟ ਹੈ",
       "statusTokenInvalid": "ਪਹੁੰਚ ਦੀ ਮਿਆਦ ਖਤਮ ਹੋ ਗਈ। ਜਵਾਬ ਦਿੰਦੇ ਰਹਿਣ ਲਈ ਦੁਬਾਰਾ ਕਨੈਕਟ ਕਰੋ।",
+      "sendsLimited": "Instagram ਨੇ ਇਸ ਖਾਤੇ ਦੇ ਮੈਸੇਜ ਸੀਮਤ ਕਰ ਦਿੱਤੇ ਹਨ। ਆਟੋਮੈਟਿਕ ਮੈਸੇਜ ਰੁਕੇ ਹਨ ਅਤੇ ਲਗਭਗ {date} ਨੂੰ ਆਪਣੇ ਆਪ ਮੁੜ ਸ਼ੁਰੂ ਹੋਣਗੇ। ਤੁਸੀਂ ਖੁਦ ਜਵਾਬ ਦੇ ਸਕਦੇ ਹੋ।",
+      "sendsBlocked": "Instagram ਨੇ ਇਸ ਖਾਤੇ ਦੇ ਮੈਸੇਜ ਕੁਝ ਸਮੇਂ ਲਈ ਰੋਕ ਦਿੱਤੇ ਹਨ। ਆਟੋਮੈਟਿਕ ਮੈਸੇਜ ਰੁਕੇ ਹਨ ਅਤੇ ਅਸੀਂ ਲਗਭਗ {date} ਨੂੰ ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰਾਂਗੇ। ਕਾਰਨ ਦੇਖਣ ਲਈ Instagram ਐਪ ਵਿੱਚ Account status ਖੋਲ੍ਹੋ।",
+      "publicReplyRefused": "Instagram ਨੇ {date} ਨੂੰ ਕਮੈਂਟ ਦਾ ਇੱਕ ਜਨਤਕ ਜਵਾਬ ਰੱਦ ਕਰ ਦਿੱਤਾ। Instagram ਐਪ ਵਿੱਚ ਦੇਖੋ ਕਿ ਪੋਸਟ 'ਤੇ ਕਮੈਂਟ ਚਾਲੂ ਹਨ ਅਤੇ ਖਾਤੇ 'ਤੇ ਕੋਈ ਪਾਬੰਦੀ ਨਹੀਂ ਹੈ।",
       "statusPermissionMissing": "ਇਜਾਜ਼ਤ ਗੁੰਮ ਹੈ: {feature} ਲਈ {scopes} ਚਾਹੀਦੀਆਂ ਹਨ",
       "statusDisconnected": "ਡਿਸਕਨੈਕਟ ਹੈ",
       "neverReceived": "ਅਜੇ ਕੋਈ ਮੈਸੇਜ ਨਹੀਂ ਮਿਲਿਆ",
@@ -9038,12 +9043,20 @@
         "token_invalidBody": "ਮੈਸੇਜਾਂ ਦੇ ਜਵਾਬ ਦਿੰਦੇ ਰਹਿਣ ਲਈ ਸੈਟਿੰਗਾਂ → Instagram ਵਿੱਚ ਖਾਤਾ ਦੁਬਾਰਾ ਕਨੈਕਟ ਕਰੋ।",
         "permission_missingTitle": "{name}: Instagram ਇਜਾਜ਼ਤ ਗੁੰਮ",
         "permission_missingBody": "ਸੈਟਿੰਗਾਂ → Instagram ਵਿੱਚ ਖਾਤਾ ਦੁਬਾਰਾ ਕਨੈਕਟ ਕਰੋ ਅਤੇ ਮੈਸੇਜਿੰਗ ਇਜਾਜ਼ਤ ਦਿਓ।",
+        "sendsLimitedTitle": "{name}: Instagram ਨੇ ਮੈਸੇਜ ਸੀਮਤ ਕਰ ਦਿੱਤੇ ਹਨ",
+        "sendsLimitedBody": "ਆਟੋਮੈਟਿਕ ਮੈਸੇਜ ਰੁਕੇ ਹਨ ਅਤੇ ਲਗਭਗ {minutes} ਮਿੰਟਾਂ ਵਿੱਚ ਆਪਣੇ ਆਪ ਮੁੜ ਸ਼ੁਰੂ ਹੋਣਗੇ। ਤੁਸੀਂ ਖੁਦ ਜਵਾਬ ਦੇ ਸਕਦੇ ਹੋ।",
+        "sendsBlockedTitle": "{name}: Instagram ਨੇ ਮੈਸੇਜ ਕੁਝ ਸਮੇਂ ਲਈ ਰੋਕ ਦਿੱਤੇ ਹਨ",
+        "sendsBlockedBody": "ਆਟੋਮੈਟਿਕ ਮੈਸੇਜ ਰੁਕੇ ਹਨ ਅਤੇ ਅਸੀਂ ਲਗਭਗ {hours, plural, one {# ਘੰਟੇ ਵਿੱਚ} other {# ਘੰਟਿਆਂ ਵਿੱਚ}} ਮੁੜ ਕੋਸ਼ਿਸ਼ ਕਰਾਂਗੇ। ਕਾਰਨ ਦੇਖਣ ਲਈ Instagram ਐਪ ਵਿੱਚ Account status ਖੋਲ੍ਹੋ।",
+        "publicReplyRefusedTitle": "{name}: ਕਮੈਂਟ ਦਾ ਜਨਤਕ ਜਵਾਬ ਰੱਦ ਹੋ ਗਿਆ",
+        "publicReplyRefusedBody": "Instagram ਐਪ ਵਿੱਚ ਦੇਖੋ ਕਿ ਪੋਸਟ 'ਤੇ ਕਮੈਂਟ ਚਾਲੂ ਹਨ ਅਤੇ ਖਾਤੇ 'ਤੇ ਕੋਈ ਪਾਬੰਦੀ ਨਹੀਂ ਹੈ।",
         "postFailedTitle": "{name}: ਇੱਕ ਪੋਸਟ ਪਬਲਿਸ਼ ਨਹੀਂ ਹੋਈ",
         "postFailedBody": "Instagram ਨੇ ਇਹ ਸਵੀਕਾਰ ਨਹੀਂ ਕੀਤੀ। ਕਾਰਨ ਦੇਖਣ ਲਈ ਪੋਸਟ ਖੋਲ੍ਹੋ।",
         "postNotPublishedTitle": "{name}: ਇੱਕ ਪੋਸਟ ਦੇਖਣ ਦੀ ਲੋੜ ਹੈ",
         "postNotPublishedBody": "ਇਹ ਸਮੇਂ ਸਿਰ ਪਬਲਿਸ਼ ਨਹੀਂ ਹੋਈ। ਕਾਰਨ ਦੇਖ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਪੋਸਟ ਖੋਲ੍ਹੋ।",
         "postUnclearTitle": "{name}: Instagram 'ਤੇ ਇੱਕ ਪੋਸਟ ਜਾਂਚੋ",
-        "postUnclearBody": "Instagram ਨੇ ਇਸ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਕੀਤੀ। ਪਹਿਲਾਂ Instagram 'ਤੇ ਦੇਖੋ, ਫਿਰ ਪੋਸਟ ਖੋਲ੍ਹ ਕੇ ਦੱਸੋ ਕਿ ਤੁਹਾਨੂੰ ਕੀ ਦਿਸਿਆ।"
+        "postUnclearBody": "Instagram ਨੇ ਇਸ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਕੀਤੀ। ਪਹਿਲਾਂ Instagram 'ਤੇ ਦੇਖੋ, ਫਿਰ ਪੋਸਟ ਖੋਲ੍ਹ ਕੇ ਦੱਸੋ ਕਿ ਤੁਹਾਨੂੰ ਕੀ ਦਿਸਿਆ।",
+        "blankMessageTitle": "{name}: ਖਾਲੀ ਮੈਸੇਜ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ",
+        "blankMessageBody": "ਵੇਰੀਏਬਲ ਭਰਨ ਤੋਂ ਬਾਅਦ “{step}” ਸਟੈੱਪ ਵਿੱਚ ਕੋਈ ਟੈਕਸਟ ਨਹੀਂ ਬਚਿਆ। ਹਿਸਟਰੀ ਖੋਲ੍ਹੋ ਅਤੇ ਇਸ ਸਟੈੱਪ ਦੇ ਵੇਰੀਏਬਲ ਜਾਂਚੋ।"
       },
       "chooser": {
         "title": "Instagram ਕਨੈਕਟ ਕਰੋ",
@@ -10006,7 +10019,8 @@
       "webhookInvalidHeader": "send_webhook: ਕਿਸੇ ਹੈਡਰ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਜਾਂ ਉਸ ਵਿੱਚ ਲਾਈਨ ਬ੍ਰੇਕ ਹੈ",
       "webhookUncertain": "send_webhook: ਮੰਜ਼ਿਲ ਤੋਂ ਕੋਈ ਜਵਾਬ ਨਹੀਂ, ਇਸ ਲਈ ਹੋ ਸਕਦਾ ਹੈ ਉਸ ਕੋਲ ਬੇਨਤੀ ਪਹੁੰਚੀ ਹੋਵੇ ਜਾਂ ਨਾ; ਇਹ ਦੁਬਾਰਾ ਨਹੀਂ ਭੇਜੀ ਜਾਵੇਗੀ",
       "webhookRefused": "send_webhook: ਬੇਨਤੀ ਇਸ ਮੰਜ਼ਿਲ 'ਤੇ ਨਹੀਂ ਭੇਜੀ ਜਾ ਸਕੀ",
-      "notifyInvalid": "notify_team ਲਈ ਔਡੀਅੰਸ ਅਤੇ ਟੈਕਸਟ ਲੋੜੀਂਦੇ ਹਨ"
+      "notifyInvalid": "notify_team ਲਈ ਔਡੀਅੰਸ ਅਤੇ ਟੈਕਸਟ ਲੋੜੀਂਦੇ ਹਨ",
+      "blankMessage": "ਕੁਝ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ: ਵੇਰੀਏਬਲ ਭਰਨ ਤੋਂ ਬਾਅਦ ਮੈਸੇਜ ਖਾਲੀ ਸੀ"
     }
   },
   "ErrorPages": {
@@ -27054,7 +27068,8 @@
         "unknown": "ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋਈ",
         "failed": "ਅਸਫਲ",
         "expired": "ਮਿਆਦ ਖਤਮ"
-      }
+      },
+      "waitedTooLong": "ਪੋਸਟ ਨਹੀਂ ਹੋਇਆ: Instagram ਦੀਆਂ ਸੀਮਾਵਾਂ ਕਰਕੇ ਇਸਨੂੰ ਬਹੁਤ ਦੇਰ ਉਡੀਕ ਕਰਨੀ ਪਈ।"
     },
     "insights": {
       "title": "ਇਨਸਾਈਟਸ",

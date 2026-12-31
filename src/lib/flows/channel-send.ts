@@ -67,7 +67,9 @@ import { checkMessengerSend, sendMessengerMessage, type MessengerSend } from '@/
 import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import { isMetaWindowRefusal, type IgGenericCard, type IgTemplateButton, type QuickReply, type SentMessage } from '@/lib/instagram/graph';
-import { InstagramError } from '@/lib/instagram/errors';
+import { instagramLimitProtectionEnabled } from '@/lib/instagram/config';
+import { BlankMessageError, InstagramError } from '@/lib/instagram/errors';
+import { heldByLimit } from '@/lib/instagram/send-limits';
 import type { WebchatFlowContent } from '@/lib/webchat/flow-send';
 import { paymentCard, paymentCardPayload } from '@/lib/payments/payment-card';
 import { databaseAdmin } from './admin-client';
@@ -401,7 +403,9 @@ async function tapWindowRefused(accountId: string, conversationId: string, runId
 export async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
   const { accountId, conversationId } = send.args;
   await assertBotRepliesEnabled(accountId, conversationId);
-  const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
+  const words = 'bodyText' in send.args ? send.args.bodyText : 'text' in send.args ? send.args.text : null;
+  if (typeof words === 'string' && !words.trim() && instagramLimitProtectionEnabled()) throw new BlankMessageError();
+  const ctx: InstagramSendContext = { sender: 'automated', now: new Date(), pausable: true };
   // Worker role: the app role cannot read the token.
   const target = await withTenant({ accountId, role: 'owner' },
     (tx) => loadInstagramTarget(tx, accountId, conversationId, runId), getWorkerPrisma());
@@ -412,7 +416,8 @@ export async function instagramFlowSend(key: string, send: FlowSend, runId?: str
     const sent = await prepared.deliver(ctx);
     await persist(accountId, conversationId, sent, prepared.row, prepared.preview);
     return { whatsapp_message_id: sent.messageId, provider_message_id: sent.messageId };
-  }).catch(async (error: unknown) => {
+    // A rule that waited for a limit sends its step again under the same intent.
+  }, { retryLimited: heldByLimit }).catch(async (error: unknown) => {
     throw isMetaWindowRefusal(error) && await tapWindowRefused(accountId, conversationId, runId) ? new InstagramError('instagram_window_closed') : error;
   });
 

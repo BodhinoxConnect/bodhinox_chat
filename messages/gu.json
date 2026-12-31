@@ -4515,7 +4515,9 @@
         "next": "આગળ: {step}",
         "followRemembered": "છેલ્લા 30 દિવસમાં ફોલો કરતા દેખાયા, ફરી પૂછ્યું નહીં",
         "followSentAnyway": "પ્રયાસ પૂરા થયા, ફોલો વિના આગળ વધ્યા",
-        "followTryNotCounted": "પ્રયાસ ગણી શકાયો નહીં, તેથી વ્યક્તિને ફરી પૂછવામાં આવે છે"
+        "followTryNotCounted": "પ્રયાસ ગણી શકાયો નહીં, તેથી વ્યક્તિને ફરી પૂછવામાં આવે છે",
+        "blankMessage": "કંઈ મોકલાયું નથી: વેરિએબલ ભર્યા પછી મેસેજ ખાલી હતો",
+        "limitWait": "રાહ જુએ છે: Instagram એ આ અકાઉન્ટના મેસેજ મર્યાદિત કર્યા છે"
       },
       "emptyHint": "કોઈ આ ફ્લો શરૂ કરે ત્યારે દરેક વખતે અહીં રન દેખાય છે."
     },
@@ -8953,6 +8955,9 @@
       "checkNow": "હમણાં તપાસો",
       "statusActive": "કનેક્ટ છે",
       "statusTokenInvalid": "એક્સેસની સમયસીમા પૂરી થઈ. જવાબ આપતા રહેવા ફરી કનેક્ટ કરો.",
+      "sendsLimited": "Instagram એ આ અકાઉન્ટના મેસેજ મર્યાદિત કર્યા છે. ઑટોમેટિક મેસેજ રોકાયા છે અને લગભગ {date} એ આપમેળે ફરી શરૂ થશે. તમે જાતે જવાબ આપી શકો છો.",
+      "sendsBlocked": "Instagram એ આ અકાઉન્ટના મેસેજ થોડા સમય માટે બંધ કર્યા છે. ઑટોમેટિક મેસેજ રોકાયા છે અને અમે લગભગ {date} એ ફરી પ્રયાસ કરીશું. કારણ જોવા Instagram ઍપમાં Account status ખોલો.",
+      "publicReplyRefused": "Instagram એ {date} એ કમેન્ટનો એક જાહેર જવાબ નકાર્યો. પોસ્ટ પર કમેન્ટ ચાલુ છે અને અકાઉન્ટ પર પ્રતિબંધ નથી તે Instagram ઍપમાં તપાસો.",
       "statusPermissionMissing": "પરવાનગી ખૂટે છે: {feature}ને {scopes} જોઈએ",
       "statusDisconnected": "ડિસ્કનેક્ટ છે",
       "neverReceived": "હજી કોઈ મેસેજ મળ્યો નથી",
@@ -9038,12 +9043,20 @@
         "token_invalidBody": "મેસેજના જવાબ આપતા રહેવા સેટિંગ્સ → Instagramમાં અકાઉન્ટ ફરી કનેક્ટ કરો.",
         "permission_missingTitle": "{name}: Instagram પરવાનગી ખૂટે છે",
         "permission_missingBody": "સેટિંગ્સ → Instagramમાં અકાઉન્ટ ફરી કનેક્ટ કરો અને મેસેજિંગ પરવાનગી આપો.",
+        "sendsLimitedTitle": "{name}: Instagram એ મેસેજ મર્યાદિત કર્યા છે",
+        "sendsLimitedBody": "ઑટોમેટિક મેસેજ રોકાયા છે અને લગભગ {minutes} મિનિટમાં આપમેળે ફરી શરૂ થશે. તમે જાતે જવાબ આપી શકો છો.",
+        "sendsBlockedTitle": "{name}: Instagram એ મેસેજ થોડા સમય માટે બંધ કર્યા છે",
+        "sendsBlockedBody": "ઑટોમેટિક મેસેજ રોકાયા છે અને અમે લગભગ {hours, plural, one {# કલાકમાં} other {# કલાકમાં}} ફરી પ્રયાસ કરીશું. કારણ જોવા Instagram ઍપમાં Account status ખોલો.",
+        "publicReplyRefusedTitle": "{name}: કમેન્ટનો જાહેર જવાબ નકારાયો",
+        "publicReplyRefusedBody": "પોસ્ટ પર કમેન્ટ ચાલુ છે અને અકાઉન્ટ પર પ્રતિબંધ નથી તે Instagram ઍપમાં તપાસો.",
         "postFailedTitle": "{name}: એક પોસ્ટ પબ્લિશ ન થઈ",
         "postFailedBody": "Instagram એ તે સ્વીકારી નહીં. કારણ જોવા પોસ્ટ ખોલો.",
         "postNotPublishedTitle": "{name}: એક પોસ્ટ જોવાની જરૂર છે",
         "postNotPublishedBody": "તે સમયસર પબ્લિશ ન થઈ. કારણ જોઈને ફરી પ્રયાસ કરવા પોસ્ટ ખોલો.",
         "postUnclearTitle": "{name}: Instagram પર એક પોસ્ટ તપાસો",
-        "postUnclearBody": "Instagram એ તેની પુષ્ટિ કરી નથી. પહેલાં Instagram પર જુઓ, પછી પોસ્ટ ખોલીને તમને શું દેખાયું તે જણાવો."
+        "postUnclearBody": "Instagram એ તેની પુષ્ટિ કરી નથી. પહેલાં Instagram પર જુઓ, પછી પોસ્ટ ખોલીને તમને શું દેખાયું તે જણાવો.",
+        "blankMessageTitle": "{name}: ખાલી મેસેજ મોકલાયો નથી",
+        "blankMessageBody": "વેરિએબલ ભર્યા પછી “{step}” સ્ટેપમાં કોઈ ટેક્સ્ટ બાકી ન હતી. હિસ્ટ્રી ખોલો અને આ સ્ટેપના વેરિએબલ તપાસો."
       },
       "chooser": {
         "title": "Instagram કનેક્ટ કરો",
@@ -10006,7 +10019,8 @@
       "webhookInvalidHeader": "send_webhook: એક હેડરની છૂટ નથી અથવા તેમાં લાઇન બ્રેક છે",
       "webhookUncertain": "send_webhook: સામેથી કોઈ જવાબ ન આવ્યો, તેથી રિક્વેસ્ટ પહોંચી હોય કે ન પણ હોય; તે ફરી મોકલાશે નહીં",
       "webhookRefused": "send_webhook: આ સરનામે રિક્વેસ્ટ મોકલી શકાઈ નહીં",
-      "notifyInvalid": "notify_team માટે ઓડિયન્સ અને લખાણ જોઈએ"
+      "notifyInvalid": "notify_team માટે ઓડિયન્સ અને લખાણ જોઈએ",
+      "blankMessage": "કંઈ મોકલાયું નથી: વેરિએબલ ભર્યા પછી મેસેજ ખાલી હતો"
     }
   },
   "ErrorPages": {
@@ -27054,7 +27068,8 @@
         "unknown": "કન્ફર્મ નથી",
         "failed": "નિષ્ફળ",
         "expired": "સમયસીમા પૂરી"
-      }
+      },
+      "waitedTooLong": "પોસ્ટ થયું નથી: Instagram ની મર્યાદાને કારણે તેને બહુ લાંબી રાહ જોવી પડી."
     },
     "insights": {
       "title": "ઇનસાઇટ્સ",
