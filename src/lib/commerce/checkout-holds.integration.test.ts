@@ -35,7 +35,7 @@ const ADDRESS = {
 async function readySession(contactId: string, qty: number) {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty }] }));
   await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 2, address: ADDRESS }));
@@ -52,7 +52,7 @@ async function readyCart(contactId: string) {
     order: { catalog_id: null, currency: 'INR', subtotal_minor: 1, note: null, items: [{ retailer_id: 'TRI-100', name: null, quantity: 1, unit_price_minor: 1 }] },
   }));
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: conversation, whatsappConfigId: null, purpose: 'order', orderId, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: conversation, whatsappConfigId: null, purpose: 'order', source: 'order', orderId, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 1, address: ADDRESS }));
   const quote = await worker(async (tx) => (await quoteSessionTx(tx, account, (await loadSession(tx, account, sessionId))!)).result);

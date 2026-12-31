@@ -377,7 +377,8 @@ test.describe('website chat widget (v1.2-w4)', () => {
       await page.evaluate(() => localStorage.clear());
       const teaser = host.getByRole('button', { name: 'Questions? Chat with us.' });
       await expect(async () => {
-        await page.goto(`http://${webchat.host}/`);
+        // Wait for the widget's settings: a reload drops a request that a busy server has not answered yet, so none would ever arrive.
+        await Promise.all([page.waitForResponse((r) => r.url().includes(`/webchat/${key}/config`)), page.goto(`http://${webchat.host}/`)]);
         await expect(teaser).toBeVisible({ timeout: 2_000 });
       }).toPass({ timeout: 45_000 });
       const round = host.locator('button.l');

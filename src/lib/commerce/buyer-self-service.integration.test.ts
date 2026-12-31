@@ -95,7 +95,7 @@ const orderItem = (id: string, orderId: string, variantId: string, qty: number, 
 async function session(contactId: string, over: { orderId?: string | null; purpose?: 'shop' | 'status'; ac?: string } = {}) {
   const ac = over.ac ?? account;
   const issued = await worker((tx) => issueSessionTx(tx, ac, {
-    sessionId: randomUUID(), contactId, conversationId: null, whatsappConfigId: null, purpose: over.purpose ?? 'status', orderId: over.orderId ?? null, ttlHours: 24, createdBy: null,
+    sessionId: randomUUID(), contactId, conversationId: null, whatsappConfigId: null, purpose: over.purpose ?? 'status', source: 'shop', orderId: over.orderId ?? null, ttlHours: 24, createdBy: null,
   }), ac);
   return { id: issued.sessionId, token: issued.url.split('/shop/')[1] };
 }
