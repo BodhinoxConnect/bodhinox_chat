@@ -150,9 +150,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('form alerts on PostgreSQL',
   it('keeps the message when the alert fails', async () => {
     await save({ on: true, ratingField: null, ratingMax: null });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const failing = vi.spyOn(notify, 'createNotification').mockRejectedValueOnce(new Error('private words'));
+    // Only the form's own alert fails: the alert about the new message, which comes first, is none of it.
+    const real = notify.createNotification;
+    const failing = vi.spyOn(notify, 'createNotification').mockImplementation(async (tx, input) => {
+      if (input.event === 'automation_notice') throw new Error('private words');
+      return real(tx, input);
+    });
     expect((await submit({ score: '1' })).first.inserted).toBe(true);
-    expect(failing).toHaveBeenCalledTimes(1);
+    expect(failing.mock.calls.filter(([, input]) => input.event === 'automation_notice')).toHaveLength(1);
     expect(log).toHaveBeenCalledWith('[forms] alert not stored', { accountId: A, category: 'Error' });
     expect(await alerts()).toEqual([]);
     failing.mockRestore();
