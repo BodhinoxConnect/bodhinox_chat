@@ -4,6 +4,7 @@
 // use wherever there is one, so the shapes cannot drift; the others copy the dispatch site named beside them.
 import type { AppointmentRow } from '@/lib/appointments/types';
 import type { ApiContact } from '@/lib/api/v1/contacts';
+import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
 import type { CallEventType } from '@/lib/events/types';
 import { ticketWebhookData, type TicketWebhookRow } from '@/lib/customer-tickets/webhook-events';
 import { callWebhookData } from '@/lib/whatsapp/calling/call-events';
@@ -149,8 +150,14 @@ export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> 
 
 /** v3.2-d: added to these two while WEBHOOK_SOURCE_ENABLED is on, as real deliveries do (source.ts). */
 const SAMPLE_SOURCE: WebhookSource = { ad_id: '120200000000000001', ad_name: 'Sample ad', product_id: 'SKU-SAMPLE-1', chat_link_id: id(31) };
-const sampleData = (event: WebhookEvent) => webhookSourceEnabled() && (event === 'message.received' || event === 'conversation.created')
-  ? { ...WEBHOOK_SAMPLE_DATA[event], source: SAMPLE_SOURCE } : WEBHOOK_SAMPLE_DATA[event];
+/** A07: added to the contact of the contact.* events while CONTACT_TOOLS_ENABLED is on, as real deliveries do (serializeContacts). */
+const SAMPLE_USERNAMES = { wa_username: 'asha.sample', instagram_usernames: ['asha_sample'] } satisfies Partial<ApiContact>;
+const sampleData = (event: WebhookEvent) => {
+  const data = WEBHOOK_SAMPLE_DATA[event];
+  if (webhookSourceEnabled() && (event === 'message.received' || event === 'conversation.created')) return { ...data, source: SAMPLE_SOURCE };
+  if (contactToolsEnabled() && event.startsWith('contact.')) return { ...data, contact: { ...(data.contact as ApiContact), ...SAMPLE_USERNAMES } };
+  return data;
+};
 const sampleChannel = (event: WebhookEvent) => {
   const scope = WEBHOOK_EVENT_SCOPE[event];
   return scope === 'workspace' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';

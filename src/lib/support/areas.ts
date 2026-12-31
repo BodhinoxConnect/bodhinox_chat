@@ -108,6 +108,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.tickets": { crumbs: ["Conversation", "Contact sidebar", "Tickets"], files: ["src/components/customer-tickets/contact-tickets.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.activity": { crumbs: ["Conversation", "Contact sidebar", "Activity counts"], files: ["src/components/inbox/sidebar-commerce.tsx", "src/components/contacts/activity-stats.tsx"] },
   "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/crm-proposals.tsx", "src/components/inbox/contact-sidebar.tsx"] },
 
   // Contacts
@@ -127,6 +128,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.profile.notes": { crumbs: ["Contact profile", "Notes"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.timeline": { crumbs: ["Contact profile", "Timeline"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.activity": { crumbs: ["Contact profile", "Activity"], files: ["src/components/contacts/contact-timeline.tsx", "src/components/contacts/contact-profile.tsx"] },
+  "contacts.profile.activity-stats": { crumbs: ["Contact profile", "Activity counts"], files: ["src/components/contacts/activity-stats.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.sidebar": { crumbs: ["Contact profile", "Sidebar"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.labels": { crumbs: ["Contact profile", "Tags"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.messaging": { crumbs: ["Contact profile", "Messaging"], files: ["src/components/contacts/contact-profile.tsx"] },

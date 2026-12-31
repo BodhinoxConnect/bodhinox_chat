@@ -7,6 +7,7 @@
 // webhook and send path use), and one tag-sync routine.
 // ============================================================
 
+import { Prisma } from '@prisma/client';
 import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -16,6 +17,8 @@ import { findExistingContact, isUniqueViolation, pickBestPhoneMatch } from '@/li
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { ContactTagWriteError, removeContactTag } from '@/lib/contacts/tag-write';
+import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
+import { INSTAGRAM_USERNAMES } from '@/lib/contacts/usernames';
 import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 /** Row select that embeds the contact's tags for serialization. */
@@ -31,6 +34,9 @@ export interface ApiContact {
   tags: { id: string; name: string; color: string }[];
   created_at: string;
   updated_at: string;
+  /** These two only while CONTACT_TOOLS_ENABLED is on (serializeContacts). */
+  wa_username?: string | null;
+  instagram_usernames?: string[];
 }
 
 /** Thrown by the helpers below; routes map `.status`/`.message`. */
@@ -48,7 +54,7 @@ export const CONTACT_PHONE_ERROR =
 
 type RawTagJoin = { tags: { id: string; name: string; color: string } | null };
 
-/** Flatten a `CONTACT_SELECT` row into the public contact shape. */
+/** Flatten a `CONTACT_SELECT` row into the public contact shape, without the usernames: answers and webhooks use serializeContacts. */
 export function serializeContact(row: Record<string, unknown>): ApiContact {
   const joins = (row.contact_tags as RawTagJoin[] | undefined) ?? [];
   return {
@@ -65,6 +71,22 @@ export function serializeContact(row: Record<string, unknown>): ApiContact {
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
   };
+}
+
+/**
+ * `CONTACT_SELECT` rows of one workspace as the public API and the contact webhooks show them. While CONTACT_TOOLS_ENABLED
+ * is on, each also carries its usernames, read with one query for all rows. SQL because the data client does not offer the
+ * identities table.
+ */
+export async function serializeContacts(accountId: string, rows: Record<string, unknown>[]): Promise<ApiContact[]> {
+  if (!contactToolsEnabled() || !rows.length) return rows.map(serializeContact);
+  const found = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string; names: string[] }[]>(Prisma.sql`
+    SELECT c.id::text AS id, ${INSTAGRAM_USERNAMES} AS names FROM contacts c
+    WHERE c.account_id=${accountId}::uuid AND c.id = ANY(${rows.map((row) => row.id)}::uuid[])`), getWorkerPrisma());
+  const names = new Map(found.map((row) => [row.id, row.names]));
+  return rows.map((row) => ({
+    ...serializeContact(row), wa_username: (row.wa_username as string | null) || null, instagram_usernames: names.get(row.id as string) ?? [],
+  }));
 }
 
 /**
@@ -358,5 +380,5 @@ export async function getContactById(
     .eq('account_id', accountId)
     .maybeSingle();
   if (error || !data) return null;
-  return serializeContact(data as Record<string, unknown>);
+  return (await serializeContacts(accountId, [data as Record<string, unknown>]))[0];
 }

@@ -56,11 +56,12 @@ export async function unsubscribeInTx(tx: TenantTransaction, accountId: string, 
   return ended > 0;
 }
 
-/** Ends every running subscription of the contact (Instagram opt-out, block). Returns how many ended. */
-export async function endSequencesForContact(tx: TenantTransaction, accountId: string, contactId: string): Promise<number> {
+/** Ends every running subscription of the contact, or of several (Instagram opt-out, block, archive). Returns how many ended. */
+export async function endSequencesForContact(tx: TenantTransaction, accountId: string, contactId: string | readonly string[]): Promise<number> {
   return tx.$executeRaw`UPDATE sequence_subscriptions
     SET status = 'unsubscribed', ended_at = now(), next_due_at = NULL, claimed_at = NULL
-    WHERE account_id = ${accountId}::uuid AND contact_id = ${contactId}::uuid AND status IN ('active','sending')`;
+    WHERE account_id = ${accountId}::uuid AND contact_id = ANY(${typeof contactId === 'string' ? [contactId] : contactId}::uuid[])
+      AND status IN ('active','sending')`;
 }
 
 /** What happened to the contact, as the event paths name it ('bought' is stored as exit_reason 'purchased'). */

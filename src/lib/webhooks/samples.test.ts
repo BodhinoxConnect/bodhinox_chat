@@ -42,6 +42,18 @@ describe('webhook samples', () => {
     expect(verifySignatureHeader(buildSignatureHeader(text, 'whsec_test', now), text, 'whsec_test', now)).toBe(true);
   });
 
+  it('the contact events show usernames only while CONTACT_TOOLS_ENABLED is on (A07)', () => {
+    for (const event of ['contact.created', 'contact.updated', 'contact.tag_added', 'contact.tag_removed'] as const) {
+      vi.stubEnv('CONTACT_TOOLS_ENABLED', '');
+      const before = buildSampleEnvelope(event, ACCOUNT).data as { contact: object };
+      expect(before).toBe(WEBHOOK_SAMPLE_DATA[event]);
+      expect(before.contact).not.toHaveProperty('wa_username');
+      vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
+      expect(buildSampleEnvelope(event, ACCOUNT).data).toEqual({ ...before, contact: { ...before.contact, wa_username: 'asha.sample', instagram_usernames: ['asha_sample'] } });
+    }
+    expect(buildSampleEnvelope('deal.created', ACCOUNT).data).not.toHaveProperty('contact');
+  });
+
   it('message.received and conversation.created show a source only while WEBHOOK_SOURCE_ENABLED is on (v3.2-d)', () => {
     const today = {
       'message.received': '{"conversation_id":"00000000-0000-4000-8000-000000000002","contact_id":"00000000-0000-4000-8000-000000000001","whatsapp_message_id":"wamid.SAMPLE","content_type":"text","content_text":"Hello, this is a sample message"}',

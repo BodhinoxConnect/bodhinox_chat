@@ -3047,6 +3047,22 @@
         "tasks": "Tareas"
       }
     },
+    "activityStats": {
+      "title": "Actividad, últimos {days} días",
+      "period": "Últimos {days} días",
+      "status": {
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "none": "Aún no ha escrito"
+      },
+      "lastWrote": "Escribió por última vez",
+      "received": "Mensajes recibidos",
+      "templates": "Plantillas enviadas",
+      "sent": "Otros mensajes enviados",
+      "handedOver": "Pasado a una persona",
+      "note": "Activo significa que el cliente escribió en los últimos {days} días. Solo se cuentan los chats que puedes ver.",
+      "failed": "No se pudieron cargar las cifras."
+    },
     "shopStats": {
       "paidOrders": "Pedidos pagados",
       "netSpend": "Gasto neto",

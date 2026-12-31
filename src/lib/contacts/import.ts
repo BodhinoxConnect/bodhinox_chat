@@ -16,6 +16,7 @@ import { audienceToolsEnabled } from '@/lib/audience/tools-flag';
 import { requireContactRoom } from '@/lib/billing/limits';
 import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
+import { auditArchive } from './archive';
 import { consentStatusV2Enabled, setConsentSource } from './consent-events';
 import { MAX_CUSTOM_VALUE, normalizeFieldValue } from './custom-field-types';
 
@@ -66,7 +67,7 @@ export function smsConsentTimes(cell: string | undefined, now = new Date()): { s
 export interface ImportBatchResult {
   /** New contacts created. */
   imported: number;
-  /** Existing contacts whose name, email, company, opt-out or block changed (updateExisting). */
+  /** Existing contacts whose name, email, company, opt-out or block changed, or that came back from the archive (updateExisting). */
   updated: number;
   /** Rows matching an existing contact (or repeated in the batch) that were left as they are. */
   skipped: number;
@@ -107,8 +108,8 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
     await setConsentSource(tx, 'import');
 
     const phones = JSON.stringify(rows.map((row) => row.phone));
-    const existing = await tx.$queryRaw<{ id: string; phone_normalized: string }[]>`
-      SELECT id::text, phone_normalized FROM contacts
+    const existing = await tx.$queryRaw<{ id: string; phone_normalized: string; archived: boolean }[]>`
+      SELECT id::text, phone_normalized, archived_at IS NOT NULL AS archived FROM contacts
       WHERE account_id=${ctx.accountId}::uuid
         AND phone_normalized IN (SELECT value FROM jsonb_array_elements_text(${phones}::jsonb))`;
     const idByPhone = new Map(existing.map((row) => [row.phone_normalized, row.id]));
@@ -144,8 +145,10 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
       // update. An opt-out or block is added when the contact has none; an
       // import never clears one (SET expressions read the row's old values). An SMS opt-in is added only when
       // nothing is recorded for SMS, so an import never reverses an SMS opt-out either.
+      // A07 (152): an archived contact comes back, also when nothing else changes.
+      const archived = new Set(existing.filter((row) => row.archived).map((row) => row.phone_normalized));
       const changes = others.filter((row) => row.name || row.email || row.company || row.city || row.optedOutAt || row.blockedAt
-        || row.smsOptInAt || row.smsOptOutAt);
+        || row.smsOptInAt || row.smsOptOutAt || archived.has(row.phone));
       if (changes.length > 0)
         updated = await tx.$executeRaw`
           UPDATE contacts c SET
@@ -156,7 +159,7 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
             blocked_at=COALESCE(c.blocked_at, x."blockedAt"),
             sms_opted_out_at=COALESCE(c.sms_opted_out_at, x."smsOptOutAt"),
             sms_opted_in_at=CASE WHEN c.sms_opted_out_at IS NULL THEN COALESCE(c.sms_opted_in_at, x."smsOptInAt") ELSE c.sms_opted_in_at END,
-            updated_at=now()
+            archived_at=NULL, archived_by=NULL, updated_at=now()
           FROM jsonb_to_recordset(${JSON.stringify(changes)}::jsonb)
             AS x(phone text, name text, email text, company text, city text, "optedOutAt" timestamptz, "blockedAt" timestamptz,
               "smsOptInAt" timestamptz, "smsOptOutAt" timestamptz)
@@ -164,7 +167,9 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
             AND (c.name IS DISTINCT FROM COALESCE(x.name, c.name) OR c.email IS DISTINCT FROM COALESCE(x.email, c.email)
               OR c.company IS DISTINCT FROM COALESCE(x.company, c.company) OR c.city IS DISTINCT FROM COALESCE(x.city, c.city)
               OR (c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL) OR (c.blocked_at IS NULL AND x."blockedAt" IS NOT NULL)
-              OR (c.sms_opted_out_at IS NULL AND (x."smsOptOutAt" IS NOT NULL OR (c.sms_opted_in_at IS NULL AND x."smsOptInAt" IS NOT NULL))))`;
+              OR (c.sms_opted_out_at IS NULL AND (x."smsOptOutAt" IS NOT NULL OR (c.sms_opted_in_at IS NULL AND x."smsOptInAt" IS NOT NULL)))
+              OR c.archived_at IS NOT NULL)`;
+      if (archived.size) await auditArchive(tx, ctx, false, null, { contacts: archived.size, by_import: true });
     }
     skipped += others.length - updated;
 

@@ -2992,6 +2992,22 @@
         "tasks": "Tâches"
       }
     },
+    "activityStats": {
+      "title": "Activité, {days} derniers jours",
+      "period": "{days} derniers jours",
+      "status": {
+        "active": "Actif",
+        "inactive": "Inactif",
+        "none": "N’a pas encore écrit"
+      },
+      "lastWrote": "Dernier message écrit",
+      "received": "Messages reçus",
+      "templates": "Modèles envoyés",
+      "sent": "Autres messages envoyés",
+      "handedOver": "Transféré à une personne",
+      "note": "Actif signifie que le client a écrit au cours des {days} derniers jours. Seules les discussions que vous pouvez voir sont comptées.",
+      "failed": "Les chiffres n’ont pas pu être chargés."
+    },
     "shopStats": {
       "paidOrders": "Commandes payées",
       "netSpend": "Dépenses nettes",

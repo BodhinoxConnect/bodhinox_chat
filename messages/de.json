@@ -2992,6 +2992,22 @@
         "tasks": "Aufgaben"
       }
     },
+    "activityStats": {
+      "title": "Aktivität, letzte {days} Tage",
+      "period": "Letzte {days} Tage",
+      "status": {
+        "active": "Aktiv",
+        "inactive": "Inaktiv",
+        "none": "Hat noch nicht geschrieben"
+      },
+      "lastWrote": "Zuletzt geschrieben",
+      "received": "Empfangene Nachrichten",
+      "templates": "Gesendete Vorlagen",
+      "sent": "Andere gesendete Nachrichten",
+      "handedOver": "An eine Person übergeben",
+      "note": "Aktiv heißt, der Kunde hat in den letzten {days} Tagen geschrieben. Gezählt werden nur Chats, die Sie sehen können.",
+      "failed": "Die Zahlen konnten nicht geladen werden."
+    },
     "shopStats": {
       "paidOrders": "Bezahlte Bestellungen",
       "netSpend": "Nettoausgaben",

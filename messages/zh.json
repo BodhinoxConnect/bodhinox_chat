@@ -2992,6 +2992,22 @@
         "tasks": "任务"
       }
     },
+    "activityStats": {
+      "title": "动态，最近 {days} 天",
+      "period": "最近 {days} 天",
+      "status": {
+        "active": "活跃",
+        "inactive": "不活跃",
+        "none": "尚未发过消息"
+      },
+      "lastWrote": "最近发消息",
+      "received": "收到的消息",
+      "templates": "已发送的模板",
+      "sent": "已发送的其他消息",
+      "handedOver": "转交给人工",
+      "note": "活跃表示客户在最近 {days} 天内发过消息。只统计你能看到的对话。",
+      "failed": "无法加载统计数字。"
+    },
     "shopStats": {
       "paidOrders": "已付款订单",
       "netSpend": "净消费",

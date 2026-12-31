@@ -622,6 +622,12 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('tags', { [field]: 'x' }, admin, true, operation)).toThrow(/server-managed/);
     expect(() => validateWrite('tags', { name: 'x', color: '#112233', category: null }, admin, true, 'update')).not.toThrow();
   });
+  it('lets a browser read when and by whom a contact was archived, and never write either (A07)', () => {
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['archived_at', 'archived_by']));
+    for (const [field, value] of [['archived_at', '2026-12-27T00:00:00Z'], ['archived_at', null], ['archived_by', tenant.userId], ['archived_by', null]] as const)
+      for (const operation of ['insert', 'update', 'upsert'] as const)
+        expect(() => validateWrite('contacts', { [field]: value }, { ...tenant, role: 'owner' }, true, operation)).toThrow(/server-managed/);
+  });
   it('rejects arbitrary resources and injected filter identifiers', () => {
     expect(() =>
       validateQuery('auth_users', { filters: [] }, tenant)

@@ -150,6 +150,7 @@ const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
 // Customer tickets (v2.2-d): likewise.
 const TICKETS_ON = { CUSTOMER_TICKETS_ENABLED: 'true' };
 const CONTACT_TOOLS_ON = { CONTACT_TOOLS_ENABLED: 'true' };
+const CONTACT_ARCHIVE_ON = { CONTACT_ARCHIVE_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
@@ -206,6 +207,9 @@ export const CASES: Case[] = [
   // The consent history answers 404 to everyone while its switch is off, so the case runs with it on.
   { route: 'contacts/[id]/consent/events', method: 'GET', params: id('contactId'), env: { CONSENT_STATUS_V2_ENABLED: 'true' } },
   // Contact profile: another workspace's contact is not found, its fields, owner and values stay as they are.
+  // Archive (A07): another workspace's contact is not found and stays where it is.
+  { route: 'contacts/[id]/archive', method: 'POST', params: id('contactId'), body: () => ({ archived: true }), env: CONTACT_ARCHIVE_ON, as: 'agent' },
+  { route: 'contacts/[id]/archive', method: 'POST', params: id('contactId'), body: () => ({ archived: false }), env: CONTACT_ARCHIVE_ON, as: 'agent' },
   { route: 'contacts/[id]', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'city', value: 'p15 taken over' }), as: 'agent' },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'blocked', value: true }) },
@@ -286,6 +290,7 @@ export const CASES: Case[] = [
   { route: 'pipelines/[id]/ai-moves', method: 'GET', params: rid('pipelines') },
   { route: 'pipelines/[id]/ai-moves', method: 'PUT', params: rid('pipelines'), body: () => ({ moves: [] }), env: DEAL_STEPS_ON },
   { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId') },
+  { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId'), env: CONTACT_TOOLS_ON, as: 'agent' },
   { route: 'contacts/[id]/payments', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]/timeline', method: 'GET', params: id('contactId') },
   // Needs review: another workspace's uncertain send can be neither marked sent nor sent again.
