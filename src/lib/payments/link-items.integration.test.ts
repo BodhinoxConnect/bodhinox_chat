@@ -198,6 +198,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     expect(whatsapp[0]).toContain('• Rose soap: 2 × ₹250.00 = ₹500.00');
   });
 
+  it('sends and stores the longest WhatsApp message whole', async () => {
+    const longest = Array.from({ length: 20 }, (_, i) => ({ name: String(i + 1).padEnd(80, 'x'), quantity: 9999, unit_amount_minor: 4_000_000_000 }));
+    const made = await post({ items: longest, conversation_id: chat, send: true, message: 'm'.repeat(900) });
+    expect(made).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
+    expect(whatsapp[0].length).toBeLessThanOrEqual(4096);
+    expect(whatsapp[0].match(/^• /gm)).toHaveLength(20);
+    expect(await q('SELECT content_text FROM messages WHERE id=$1', [made.body.send.message_id])).toEqual([{ content_text: whatsapp[0] }]);
+  });
+
   it('sends the Pay now card on Instagram, shortened to its limit with the total kept', async () => {
     const many = Array.from({ length: 20 }, (_, i) => ({ name: `Item ${i + 1} ${'x'.repeat(60)}`, quantity: 1, unit_amount_minor: 10_000 }));
     for (const lines of [items, many]) expect(await post({ items: lines, conversation_id: igChat, send: true })).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
