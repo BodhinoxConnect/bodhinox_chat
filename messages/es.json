@@ -24684,6 +24684,7 @@
       "scopeUser": "Solo se reciben las reservas del miembro que creó el token.",
       "templateHint": "Los clientes que no han escrito en las últimas 24 horas reciben la plantilla de confirmación elegida arriba.",
       "remove": "Quitar",
+      "editFor": "Editar {name}",
       "removeFor": "Quitar {name}",
       "removeConfirm": "¿Quitar {name}?",
       "removeCalendly": "Dejarán de llegar reservas nuevas. Calendly deja de enviar por sí solo después de la próxima reserva. Las reservas ya guardadas se conservan y sus recordatorios se siguen enviando, pero los cambios posteriores ya no llegan: cancélelas aquí.",

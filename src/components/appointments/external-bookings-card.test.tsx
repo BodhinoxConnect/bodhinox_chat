@@ -5,13 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn(async () => new Response('{}', { status: 200 })) }));
 vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
+vi.mock('@/components/ui/sheet', () => {
+  const pass = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return { Sheet: pass, SheetContent: pass, SheetDescription: pass, SheetFooter: pass, SheetHeader: pass, SheetTitle: pass };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 import en from '../../../messages/en.json';
 import { CONNECTION_ERRORS, PROBLEMS } from '@/lib/integrations/external-bookings/config';
 import type { BookingConnection } from '@/lib/integrations/external-bookings/store';
 import { SheetActions } from './appointment-sheet';
-import { cardLoad, ConnectionList, delugeSnippet, ZohoSetup } from './external-bookings-card';
+import { cardLoad, ConnectForm, ConnectionList, delugeSnippet, ZohoSetup } from './external-bookings-card';
 import type { Abilities, AppointmentConfig } from './shared';
 import { WeekGrid } from './week-grid';
 
@@ -34,10 +38,32 @@ describe('booking apps card', () => {
   });
 
   it('lists a connection with its service, location, scope and last problem, never its token prefix', () => {
-    const html = render(<ConnectionList connections={[row]} config={config} busy={false} onToggle={noop} onRemove={noop} />);
+    const html = render(<ConnectionList connections={[row]} config={config} busy={false} onToggle={noop} onEdit={noop} onRemove={noop} />);
     for (const text of ['Sales calls', 'Calendly · Consultation · Main office', t.neverReceived, t.scopeUser, t.problems.no_phone]) expect(html).toContain(text);
     expect(html).not.toContain('bhk_');
-    expect(render(<ConnectionList connections={[]} config={config} busy={false} onToggle={noop} onRemove={noop} />)).toContain(t.empty);
+    expect(render(<ConnectionList connections={[]} config={config} busy={false} onToggle={noop} onEdit={noop} onRemove={noop} />)).toContain(t.empty);
+  });
+
+  it('edits a connection in the connect form: its own settings, never the app or a token', () => {
+    expect(render(<ConnectionList connections={[row]} config={config} busy={false} onToggle={noop} onEdit={noop} onRemove={noop} />)).toContain('aria-label="Edit Sales calls"');
+    const form = (over: Partial<BookingConnection> = {}, c = config) => <ConnectForm config={c} busy={false} connection={{ ...row, ...over }} onSubmit={noop} />;
+    const html = render(form({ default_country_code: '91', phone_field: 'Your number' }));
+    for (const text of ['Edit Sales calls', 'value="Sales calls"', 'value="91"', 'value="Your number"', en.Appointments.sheet.save]) expect(html).toContain(text);
+    for (const text of [t.token, t.connect + '<', 'role="radio"', t.errors.service_not_found]) expect(html).not.toContain(text);
+    // Submitting sends the settings only: no app and no token.
+    let sent: Record<string, unknown> | undefined;
+    const Submit = () => {
+      const node = ConnectForm({ config, busy: false, connection: row, onSubmit: (body) => { sent = body; } });
+      (node.props as { onSubmit: (e: unknown) => void }).onSubmit({ preventDefault: noop });
+      return null;
+    };
+    render(<Submit />);
+    expect(sent).toEqual({ name: 'Sales calls', service_id: 's1', location_id: 'l1', default_country_code: null, phone_field: null });
+    // An archived service is never swapped for another one without a word.
+    const archived = { ...config, services: [{ id: 's1', name: 'Consultation', archived_at: '2027-03-01' }, { id: 's2', name: 'Other' }] } as unknown as AppointmentConfig;
+    const gone = render(form({}, archived));
+    expect(gone).toContain(t.errors.service_not_found);
+    expect(gone).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
   });
 
   it('shows the Zoho address with one script for each event', () => {

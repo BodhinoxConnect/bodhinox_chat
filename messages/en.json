@@ -24684,6 +24684,7 @@
       "scopeUser": "Only the bookings of the member who made the token are received.",
       "templateHint": "Customers who have not written in the last 24 hours get the confirmation template chosen above.",
       "remove": "Remove",
+      "editFor": "Edit {name}",
       "removeFor": "Remove {name}",
       "removeConfirm": "Remove {name}?",
       "removeCalendly": "New bookings stop arriving here. Calendly stops sending on its own after the next booking. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",

@@ -24684,6 +24684,7 @@
       "scopeUser": "Só são recebidos os agendamentos do membro que criou o token.",
       "templateHint": "Clientes que não escreveram nas últimas 24 horas recebem o modelo de confirmação escolhido acima.",
       "remove": "Remover",
+      "editFor": "Editar {name}",
       "removeFor": "Remover {name}",
       "removeConfirm": "Remover {name}?",
       "removeCalendly": "Novos agendamentos deixam de chegar aqui. O Calendly para de enviar sozinho após o próximo agendamento. Os agendamentos já salvos permanecem e seus lembretes continuam sendo enviados, mas alterações posteriores não chegam mais: cancele-os aqui.",
