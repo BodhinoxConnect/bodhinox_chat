@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Prisma } from '@prisma/client';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { usagePeriod } from '@/lib/billing/usage';
 import { loadUsageAlertSettings, runSpendAlert } from '@/lib/billing/usage-alert-settings';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -316,7 +317,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     for (let d = 0; d < 30; d++) meta.sent.push({ waba, phone: '911000000031', day: ago(d), volume: 10, cost: 10 });
     await sync(one);
     const card = async () => (await as(one, 'owner', (tx) => messageCostSummary(tx, one.id, LAST_30()))).totals;
-    const thisMonth = (from: number) => 10 * Array.from({ length: 30 - from }, (_, i) => ago(from + i)).filter((day) => day.slice(0, 7) === today.slice(0, 7)).length;
+    // The alert's month is the billing month, in India: on the first of a month it is ahead of the UTC days until 05:30.
+    const thisMonth = (from: number) => 10 * Array.from({ length: 30 - from }, (_, i) => ago(from + i)).filter((day) => day.slice(0, 7) === usagePeriod()).length;
     const stored = async () => (await q('SELECT sum(cost)::int AS n FROM whatsapp_message_costs WHERE account_id=$1', [one.id])).rows[0].n;
     const month = async () => (await loadUsageAlertSettings({ accountId: one.id, userId: one.admin, role: 'admin' })).spend.month_to_date;
     const before = await card(), alert = await month();
