@@ -72,10 +72,10 @@ export async function formReport(tx: TenantTransaction, accountId: string, formI
   const [row] = await tx.$queryRaw<(Omit<FormReport, 'screens' | 'unlinked' | 'limited'> & { answered: (number | null)[] })[]>(Prisma.sql`
     WITH m AS (SELECT message_id, status, conversation_id FROM messages
       WHERE account_id=${accountId}::uuid AND message_id IS NOT NULL AND created_at >= ${from} - interval '1 day' AND created_at < ${to} + interval '1 day'),
-    -- A campaign's person has a status of their own, also when the chat is deleted. Found by an array, not a join (see above).
+    -- A campaign's person has a status of their own, also when the chat is deleted.
     r AS (SELECT whatsapp_message_id, CASE status WHEN 'replied' THEN 'read' ELSE status END AS status FROM broadcast_recipients
-      WHERE account_id=${accountId}::uuid AND whatsapp_message_id = ANY(ARRAY(SELECT x.whatsapp_message_id FROM whatsapp_form_sessions x
-        WHERE x.account_id=${accountId}::uuid AND x.form_id=${formId}::uuid AND x.sent_at >= ${from} AND x.sent_at < ${to}))),
+      WHERE account_id=${accountId}::uuid AND whatsapp_message_id IS NOT NULL
+        AND (sent_at IS NULL OR (sent_at >= ${from} - interval '1 day' AND sent_at < ${to} + interval '1 day'))),
     sends AS (
       -- One row per send, also if a message were stored in two chats.
       SELECT DISTINCT ON (s.id) s.contact_id, s.answers, CASE WHEN r.status='failed' THEN 'failed' ELSE COALESCE(m.status, r.status) END AS status, s.completed_at IS NOT NULL AS done,
