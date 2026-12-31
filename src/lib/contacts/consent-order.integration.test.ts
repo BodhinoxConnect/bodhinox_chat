@@ -1,6 +1,5 @@
 // A customer's STOP and START count in the order they were sent (consent-order.ts), on PostgreSQL. Messages come in through the real webhook
 // processing of both channels and their jobs run in the order the real queue gives them. Meta is never called (fetch is stubbed).
-import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { config } from 'dotenv';
