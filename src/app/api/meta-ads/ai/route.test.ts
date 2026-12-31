@@ -82,7 +82,7 @@ it('writes copy under one metered request', async () => {
 
 it('answers a code the screens know when the member is over their own AI limit, before the picture is made (backlog 367)', async () => {
   h.overLimit = true;
-  const res = await post({ action: 'image', adAccountId: 'act_1', prompt: 'lamps' });
+  const res = await post({ action: 'image', adAccountId: '555', prompt: 'lamps' });
   expect([res.status, await res.json()]).toEqual([402, { error: 'member_limit' }]);
   expect(h.calls).toEqual([['finish', true]]);
 });
