@@ -541,7 +541,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
-          return await afterStop(rest);
+          await afterStop(rest);
+          // A "Retry failed" stopped by the check before each person (its number was disconnected): no other job would settle the campaign.
+          if (scope !== 'pending') await settle(true);
+          return;
         }
         // Backlog 79: the campaign goes on tomorrow.
         // The wake-up of a "Retry failed" that would have gone on with the pending people does so once it is done.
@@ -634,8 +637,14 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         }
         // The queue tries a failed job again, but never one with an unclear send.
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
-        // A pass of "Retry failed" that will not run again leaves nobody to settle the campaign. The error itself still counts.
-        if (scope !== 'pending' && (!failed || job.attempts >= job.max_attempts)) await settle(true).catch(() => {});
+        // A pass of "Retry failed" that will not run again leaves nobody to go on with the pending people who waited for it, or to
+        // settle the campaign. The error itself still counts.
+        if (scope !== 'pending' && (!failed || job.attempts >= job.max_attempts)) {
+          const notDone = (step: string) => (e: unknown) => console.error('[worker] broadcast retry ended without its last step',
+            { broadcastId, step, error: e instanceof Error ? e.name : 'unknown' });
+          if (pendingAfter && !timed) await queuePendingPass().catch(notDone('pending_pass'));
+          await settle(true).catch(notDone('settle'));
+        }
         throw error;
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId, lock);

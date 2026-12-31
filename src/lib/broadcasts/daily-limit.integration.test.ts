@@ -303,6 +303,26 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     expect((await campaign(id)).status).toBe('sent');
   });
 
+  it.each([
+    ['its number was disconnected: the campaign ends, once', () => q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE id=$1", [number]), 'sent', 1],
+    ['a member paused it: it stays paused', (id: string) => pauseBroadcast(pair.a.users.owner.context, id), 'paused', 0],
+  ] as const)('a "Retry failed" stopped between two people because %s', async (_why, stop, status, ended) => {
+    const { id } = await create(3);
+    answer = () => refuse(131000);
+    await work(id);
+    const finished = async () => (await q("SELECT DISTINCT dedupe_key FROM notifications WHERE account_id=$1 AND link=$2 AND dedupe_key LIKE 'campaign-finished:%'", [pair.a.accountId, `/broadcasts/${id}`])).length;
+    const before = await finished();
+    expect((await resume(id, 'failed')).status).toBe(202);
+    answer = async () => { await stop(id); return accept(); };
+    try {
+      await work(id, new Date(Date.now() + 1000));
+    } finally {
+      await q("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE id=$1", [number, encrypt('test-only-token')]);
+    }
+    expect(accepted.length).toBeGreaterThan(0);
+    expect([(await campaign(id)).status, await jobs(id), await finished() - before]).toEqual([status, [], ended]);
+  });
+
   it('cancelled while waiting: everyone left is cancelled, the job is removed and nothing goes out', async () => {
     await limit(1);
     const { id } = await create(3);

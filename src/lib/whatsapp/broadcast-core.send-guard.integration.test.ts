@@ -230,6 +230,31 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     expect([await status(c.id), meta.finished, meta.send.mock.calls.length]).toEqual(['sent', ['sent'], 2]);
   });
 
+  it('another pass does not end the campaign while the wake-up of a "Retry failed" runs, only once that one can run no more', async () => {
+    const c = await campaign('promo', [india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+    await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [c.id]);
+    meta.finished.length = 0;
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    const [wakeUp] = await q("UPDATE jobs SET status='running', attempts=1, lease_until=now() + interval '90 seconds' WHERE dedupe_key LIKE $1 RETURNING *", [`broadcast:${c.id}:guard:%`]);
+    await pass(c.id);
+    // Its worker died, but it has attempts left.
+    await q("UPDATE jobs SET lease_until=now() - interval '1 second' WHERE id=$1", [wakeUp.id]);
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sending', []]);
+    // It never holds up itself.
+    at(OPEN);
+    await handleJob(wakeUp);
+    expect([await status(c.id), meta.finished, meta.send.mock.calls.length]).toEqual(['sent', ['sent'], 1]);
+    // Dead on its last attempt: it is not waited for.
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [c.id]);
+    await q('UPDATE jobs SET attempts=max_attempts WHERE id=$1', [wakeUp.id]);
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sent', ['sent', 'sent']]);
+  });
+
   it('"Retry failed" over 1,000 people, all held, still goes on with the pending people in the morning', async () => {
     const c = await campaign('promo', [india(), india()]);
     await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);

@@ -49,10 +49,14 @@ export async function queueCampaignWakeUp(input: {
   }
 }
 
-/** Whether another pass of "Retry failed" (links left, quiet hours, the next day, Meta's rate limit) is still to come: it settles the campaign, once. */
+/**
+ * Whether another pass of "Retry failed" (links left, quiet hours, the next day, Meta's rate limit) is still to come or at work: it
+ * settles the campaign, once. One whose worker died on its last attempt never runs again, so it does not count.
+ */
 export async function retryStillWaits(accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
   const waiting = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
-    SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
+    SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND id<>${jobId}::uuid
+      AND (status='pending' OR (status='running' AND (lease_until >= now() OR attempts < max_attempts)))
       AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IN ('failed','all') LIMIT 1`, getWorkerPrisma());
   return waiting.length > 0;
 }
