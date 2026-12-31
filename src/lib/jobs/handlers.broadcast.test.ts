@@ -398,6 +398,16 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     expect(h.planOnly).toEqual([undefined, left]);
   });
 
+  it('settles the campaign when a "Retry failed" pass fails for the last time, and only then', async () => {
+    h.planError = new Error('database away');
+    const run = (attempts: number, scope: string) => handleJob({ ...job, attempts, max_attempts: 5, payload: { broadcastId: BROADCAST, scope } } as unknown as Job);
+    await expect(run(1, 'failed')).rejects.toThrow('database away');
+    await expect(run(5, 'pending')).rejects.toThrow('database away');
+    expect(h.finalized).toBe(0);
+    await expect(run(5, 'failed')).rejects.toThrow('database away');
+    expect(h.finalized).toBe(1);
+  });
+
   it('queues the pass of pending people only after the last links pass, so the campaign settles once', async () => {
     const left = ['33333333-3333-4333-8333-333333333333'];
     const run = (payload: unknown) => { h.enqueued = []; return handleJob({ ...job, payload } as unknown as Job); };

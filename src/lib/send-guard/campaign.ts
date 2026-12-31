@@ -53,7 +53,7 @@ export async function queueCampaignWakeUp(input: {
 export async function retryStillWaits(accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
   const waiting = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
     SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
-      AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope'='failed' LIMIT 1`, getWorkerPrisma());
+      AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IN ('failed','all') LIMIT 1`, getWorkerPrisma());
   return waiting.length > 0;
 }
 

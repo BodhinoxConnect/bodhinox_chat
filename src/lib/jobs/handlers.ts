@@ -335,7 +335,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // The workspace or its plan holds it: a campaign with a time per person asks again by itself.
         await tryAgainLater(accountId, broadcastId, job.payload, job.id);
         // A later pass of "Retry failed" that is held (the workspace is suspended): nobody else would settle the campaign.
-        if (scope === 'failed') await settle(true);
+        if (scope !== 'pending') await settle(true);
         return;
       }
       // The last attempt of this job: the next one is queued before it, so that not even a worker that dies here ends such a campaign.
@@ -629,11 +629,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // retry is burnt and nothing moves to another number. Resume once reconnected.
           console.warn('[worker] broadcast held', { broadcastId, reason: NUMBER_DISCONNECTED_REASON });
           // Except for a later pass of "Retry failed": the campaign is sending already, and nobody else would settle it.
-          if (scope === 'failed') await settle(true);
+          if (scope !== 'pending') await settle(true);
           return;
         }
         // The queue tries a failed job again, but never one with an unclear send.
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
+        // A pass of "Retry failed" that will not run again leaves nobody to settle the campaign. The error itself still counts.
+        if (scope !== 'pending' && (!failed || job.attempts >= job.max_attempts)) await settle(true).catch(() => {});
         throw error;
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId, lock);
