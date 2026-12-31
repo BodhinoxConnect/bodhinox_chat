@@ -48,13 +48,16 @@ export function LinkPageGalleryFields({ items, canEdit, onChange }: { items: Lin
                 // eslint-disable-next-line @next/next/no-img-element -- the workspace's own library file
                 ? <img src={item.url} alt="" loading="lazy" className="size-11 shrink-0 rounded-lg object-cover" />
                 : <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-hidden><Film className="size-5" /></span>}
-              <span className="min-w-0 flex-1 space-y-1">
-                <span className="block truncate text-xs text-muted-foreground">{item.filename}</span>
-                <Input aria-label={t("galleryAlt", { name: item.filename })} placeholder={t("galleryCaption")} maxLength={LINK_PAGE_LIMITS.galleryAlt} disabled={!canEdit}
-                  value={item.alt ?? ""} onChange={(e) => onChange(items.map((i) => (i.id === item.id ? { ...i, alt: e.target.value || null } : i)))} />
-              </span>
+              <span className="min-w-0 flex-1 truncate text-sm">{item.filename}</span>
               {canEdit && <Button type="button" variant="ghost" size="icon-sm" aria-label={t("galleryRemove", { name: item.filename })} onClick={() => remove(item.id)}><Trash2 className="size-4" aria-hidden /></Button>}
             </>
+          )}
+          // Under the row, so a phone has the whole width for it.
+          after={(item) => (
+            <div className="px-2 pb-3">
+              <Input aria-label={t("galleryAlt", { name: item.filename })} placeholder={t("galleryCaption")} maxLength={LINK_PAGE_LIMITS.galleryAlt} disabled={!canEdit}
+                value={item.alt ?? ""} onChange={(e) => onChange(items.map((i) => (i.id === item.id ? { ...i, alt: e.target.value || null } : i)))} />
+            </div>
           )} />
       )}
       {canEdit && (

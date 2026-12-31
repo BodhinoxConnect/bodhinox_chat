@@ -4,14 +4,14 @@ import { imageSrcSet } from '@/lib/commerce/shop-images';
 /** Backlog 302: the link page's own pictures and videos. Two pictures a row; a video, or a picture left alone, takes the whole row. */
 export function LinkPageGallery({ items, labels }: { items: PublicGalleryItem[]; labels: { heading: string; picture: (n: number) => string; video: (n: number) => string } }) {
   if (!items.length) return null;
-  let paired = false;
   return (
     <section className="w-full" aria-labelledby="gallery-heading">
       <h2 id="gallery-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{labels.heading}</h2>
       <ul className="grid grid-cols-2 gap-2">
         {items.map((item, i) => {
-          const wide = item.kind === 'video' || (!paired && items[i + 1]?.kind !== 'image');
-          paired = item.kind === 'image' && !paired && !wide;
+          // Pictures right before this one, back to the last video.
+          const before = i - 1 - items.slice(0, i).map((x) => x.kind).lastIndexOf('video');
+          const wide = item.kind === 'video' || (before % 2 === 0 && items[i + 1]?.kind !== 'image');
           const box = 'block w-full overflow-hidden rounded-[var(--shop-radius)]';
           return (
             <li key={item.id} className={wide ? 'col-span-2' : undefined}>

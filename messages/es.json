@@ -16108,7 +16108,7 @@
           "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda.",
           "sharing": "Búsqueda y enlaces compartidos",
           "gallery": "Galería",
-          "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, de ellos {videos} vídeos.",
+          "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, con un máximo de {videos} vídeos.",
           "galleryAdd": "Añadir imagen o vídeo",
           "galleryCaption": "Pie de foto (opcional)",
           "galleryAlt": "Pie de foto de {name}",

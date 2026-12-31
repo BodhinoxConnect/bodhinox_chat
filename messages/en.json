@@ -16108,7 +16108,7 @@
           "standaloneLocked": "Your plan does not include a link page without a shop.",
           "sharing": "Search and sharing",
           "gallery": "Gallery",
-          "galleryHint": "Pictures and MP4 videos from your media library, shown on the page in this order. Up to {max} files, {videos} of them videos.",
+          "galleryHint": "Pictures and MP4 videos from your media library, shown on the page in this order. Up to {max} files, including up to {videos} videos.",
           "galleryAdd": "Add picture or video",
           "galleryCaption": "Caption (optional)",
           "galleryAlt": "Caption for {name}",
