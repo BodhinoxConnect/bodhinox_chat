@@ -2,7 +2,7 @@
  * Meta send refusals with a meaning of their own (lib/whatsapp/send-refusals explains each). No imports,
  * so the campaign page can use the codes too.
  */
-export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending';
+export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | 'held_dropped';
 
 export const SPAM_LIMIT_CODE = 131048;
 export const PAYMENT_ISSUE_CODE = 131042;
@@ -39,9 +39,16 @@ export const PRICE_COUNTRY_CODE = -131065;
 export const PRICE_NOT_DELIVERED_CODE = -131066;
 /** The SMS provider, the operator or our own check before the call refused this person's SMS (v2.3-b): final for the campaign. */
 export const SMS_PROVIDER_REFUSED_CODE = -4704;
+/**
+ * Backlog 70 b (lib/broadcasts/held-messages): a message Meta held to check the reactions and then dropped, stored on the campaign's
+ * person as the negative of Meta's code. Without the hold, both codes keep their usual meaning and are stored as they are.
+ * The first may be retried once the template can be sent again; the second is about the whole business and is final.
+ */
+export const HELD_TEMPLATE_DROPPED_CODE = -132015;
+export const HELD_BUSINESS_DROPPED_CODE = -135000;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE,
-  PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE, SMS_PROVIDER_REFUSED_CODE]);
+  PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE, SMS_PROVIDER_REFUSED_CODE, HELD_BUSINESS_DROPPED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */

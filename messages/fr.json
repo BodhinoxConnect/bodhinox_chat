@@ -3029,6 +3029,7 @@
         "products_missing": "En pause, car aucun produit adapté au modèle de cette campagne n’a été choisi. Dupliquez la campagne et choisissez les produits, ou utilisez un autre modèle.",
         "products_unavailable": "En pause, car un produit de cette campagne est masqué ou n’est plus dans le catalogue de son numéro. Affichez-le de nouveau et cliquez sur Reprendre, ou dupliquez la campagne avec d’autres produits.",
         "max_price": "En pause, car Meta a refusé le modèle : il a un prix maximum défini chez Meta (131061). Supprimez le prix maximum dans WhatsApp Manager, ou activez la diffusion marketing optimisée pour ce numéro dans Paramètres, WhatsApp, si vous la voyez. Reprenez ensuite, ou dupliquez la campagne avec un autre modèle.",
+        "held_dropped": "En pause, car Meta a retenu des messages de votre entreprise puis les a abandonnés à cause des réactions (135000). Ils ne sont pas renvoyés. Consultez l’examen de Meta dans WhatsApp Manager avant de reprendre.",
         "offer_ended": "En pause, car l'offre limitée a pris fin avant que tout le monde ait reçu le message. Dupliquez la campagne avec une nouvelle fin d'offre pour les personnes encore en attente, ou annulez le reste.",
         "plan_limit": "En pause, car un nouveau mois a commencé et le forfait n'a plus de place pour les personnes encore en attente. Passez à un forfait supérieur et reprenez, ou annulez le reste."
       }
@@ -4921,6 +4922,14 @@
       "campaign_price_country": {
         "title": "Prix maximum impossible dans ce pays",
         "advice": "Meta n’envoie pas de modèles avec un prix maximum dans le pays de cette personne. Utilisez pour elle un modèle sans prix maximum."
+      },
+      "campaign_held_template": {
+        "title": "Abandonné par Meta : mauvaises réactions au modèle",
+        "advice": "Meta a retenu ce message puis l’a abandonné à cause des mauvaises réactions au modèle. Améliorez le modèle ou utilisez-en un autre avant de réessayer."
+      },
+      "campaign_held_business": {
+        "title": "Abandonné par Meta : réactions à votre entreprise",
+        "advice": "Meta a retenu ce message puis l’a abandonné à cause des réactions aux messages de votre entreprise. Il n’est pas renvoyé dans cette campagne. Consultez WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Non distribué à cause du prix ou de la qualité",

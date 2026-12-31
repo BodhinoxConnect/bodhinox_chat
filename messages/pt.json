@@ -3345,6 +3345,9 @@
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
+      "heldByMetaTitle": "A Meta está retendo {count, plural, one {# mensagem} other {# mensagens}} para verificar as reações.",
+      "heldByMetaHint": "A própria Meta as envia ou descarta. A primeira está retida desde {date}.",
+      "heldByMeta": "Retida pela Meta",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
@@ -3421,6 +3424,7 @@
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
+        "held_dropped": "Pausada porque a Meta reteve mensagens da sua empresa e depois as descartou por causa das reações (135000). Elas não são enviadas de novo. Veja a análise da Meta no WhatsApp Manager antes de retomar.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -29974,6 +29978,7 @@
       "cancelRemaining": "Cancelar o restante",
       "cancelRemainingTitle": "Cancelar o restante desta campanha?",
       "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. As mensagens que estão sendo enviadas agora ainda podem chegar. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingHeld": "As mensagens que a Meta está retendo ainda podem chegar.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
       "createSegment": "Adicionar segmento",
@@ -33539,6 +33544,14 @@
       "campaign_price_country": {
         "title": "Preço máximo indisponível neste país",
         "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_held_template": {
+        "title": "Descartada pela Meta: reações ruins ao modelo",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações ruins ao modelo. Melhore o modelo ou use outro antes de tentar de novo."
+      },
+      "campaign_held_business": {
+        "title": "Descartada pela Meta: reações à sua empresa",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações às mensagens da sua empresa. Ela não é enviada de novo nesta campanha. Veja no WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Não entregue por preço ou qualidade",

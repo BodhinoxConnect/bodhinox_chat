@@ -10,6 +10,10 @@
  *   131061  the template has a maximum price and cannot go out on the normal route (backlog 95, only with its switch on):
  *           this campaign pauses as 'max_price'. When it means one person instead: lib/broadcasts/price-refusals.
  *
+ *   135000  only as a later status of a message Meta held ('held_dropped', backlog 70 b): Meta dropped the held messages of the
+ *           business and stops its templates for a review. Every campaign sending from a number of that WABA pauses, in this
+ *           workspace. Without the hold it is a general error of one person.
+ *
  * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, or that has none for its template,
  * before a batch (jobs/handlers).
  *
@@ -51,6 +55,13 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
       body: 'Meta refused messages because of a payment problem on your WhatsApp Business Account (code 131042). ' +
         'Meta bills you directly: fix the payment method in WhatsApp Manager, Payment settings. ' +
         (names.length ? `${campaigns} paused. ${pending}` : 'Campaigns from this account pause until it is fixed.'),
+    };
+  if (reason === 'held_dropped')
+    return {
+      title: names.length ? 'Campaigns paused: Meta dropped held messages' : 'Meta dropped held messages',
+      body: 'Meta held campaign messages to check the reactions and then dropped them (code 135000). They are not sent again. ' +
+        (names.length ? `${campaigns} paused. ${pending} ` : '') +
+        'Meta can stop templates of your business while it reviews the account: look in WhatsApp Manager before you send more.',
     };
   if (reason === 'products_unavailable' && productsMissing)
     return {
@@ -103,6 +114,8 @@ export interface HaltTarget {
   whatsappConfigId?: string | null;
   /** The answer came later as a status: a campaign with several numbers pauses only if somebody still waits on that number. */
   late?: boolean;
+  /** held_dropped: when Meta reported it. Hundreds of reports follow each other; one from before Resume never pauses a campaign again. */
+  reportedAt?: Date;
   reason: CampaignHaltReason;
   /** template_unavailable: every sending campaign using this template pauses. */
   templateName?: string;
@@ -128,10 +141,11 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
     : [];
   let numberIds: string[] = [];
   if (reason === 'spam_limit' && origin?.whatsapp_config_id) numberIds = [origin.whatsapp_config_id];
-  if (reason === 'payment_issue' && origin?.waba_id) {
+  const wholeAccount = reason === 'payment_issue' || reason === 'held_dropped';
+  if (wholeAccount && origin?.waba_id) {
     numberIds = (await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM whatsapp_config WHERE account_id=${accountId}::uuid AND waba_id=${origin.waba_id}`).map((row) => row.id);
-  } else if (reason === 'payment_issue' && origin?.whatsapp_config_id) numberIds = [origin.whatsapp_config_id];
+  } else if (wholeAccount && origin?.whatsapp_config_id) numberIds = [origin.whatsapp_config_id];
   const template = reason === 'template_unavailable' && target.templateName ? target.templateName : null;
 
   const paused = await tx.$queryRaw<{ id: string; name: string | null; paused_at: Date }[]>`
@@ -145,6 +159,8 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
       OR (${template}::text IS NOT NULL AND EXISTS (SELECT 1 FROM broadcast_variants v
         WHERE v.account_id=broadcasts.account_id AND v.broadcast_id=broadcasts.id AND v.template_name=${template}
           AND v.template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text AND ${versionStillNeeded})))
+      AND (${target.reportedAt ?? null}::timestamptz IS NULL OR NOT EXISTS (SELECT 1 FROM audit_logs a WHERE a.account_id=${accountId}::uuid
+        AND a.action='campaigns.resumed' AND a.resource_id=broadcasts.id::text AND a.created_at > ${target.reportedAt ?? null}::timestamptz))
     RETURNING id::text AS id, name, paused_at`;
   for (const row of paused)
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
@@ -160,7 +176,12 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
         AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(numberIds)}::jsonb))
         AND (meta_account_event IS NULL OR (meta_account_until IS NOT NULL AND meta_account_until <= now()))`;
 
-  if (!paused.length && !flagged) return [];
+  // Often every message was accepted before Meta drops the held ones, so nothing is left to pause: the admins still hear it, once.
+  const onlyTell = reason === 'held_dropped' && !paused.length && numberIds.length > 0 && !(await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM audit_logs a JOIN broadcasts b ON b.account_id=a.account_id AND b.id::text=a.resource_id
+    WHERE a.account_id=${accountId}::uuid AND a.action='campaigns.paused_by_meta' AND a.metadata->>'reason'='held_dropped'
+      AND a.created_at > now() - interval '1 day' AND b.whatsapp_config_id = ANY(${numberIds}::uuid[]) LIMIT 1`).length;
+  if (!paused.length && !flagged && !onlyTell) return [];
   const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
     origin?.display_name?.trim() || 'your WhatsApp number', target.productsMissing);
   const first = paused[0];
@@ -171,9 +192,10 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
     event: reason === 'plan_limit' ? 'usage_limit' : aboutTemplate ? 'template_rejected' : 'number_quality',
     title,
     body,
-    link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
+    link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first || onlyTell ? `/broadcasts/${first?.id ?? broadcastId}` : '/broadcasts',
     // One alert per real transition: a pause happens once per campaign until it is resumed.
-    dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
+    dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}`
+      : onlyTell ? `campaign-halt:${reason}:${[...numberIds].sort()[0]}:${new Date().toISOString().slice(0, 10)}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
     whatsappConfigId: aboutTemplate || reason === 'plan_limit' ? null : origin?.whatsapp_config_id ?? null,
   });
   return paused.map((row) => row.id);

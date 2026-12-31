@@ -3345,6 +3345,9 @@
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
+      "heldByMetaTitle": "Meta is holding {count, plural, one {# message} other {# messages}} to check the reactions.",
+      "heldByMetaHint": "Meta sends or drops them itself. The first one has been held since {date}.",
+      "heldByMeta": "Held by Meta",
       "toastResumeStarted": "Sending {count} recipients in the background.",
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
@@ -3421,6 +3424,7 @@
         "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
         "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "max_price": "Paused because Meta refused the template: it has a maximum price set at Meta (131061). Remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. Then resume, or duplicate the campaign with another template.",
+        "held_dropped": "Paused because Meta held messages of your business and then dropped them because of the reactions (135000). They are not sent again. Look in WhatsApp Manager for Meta's review before you resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -29974,6 +29978,7 @@
       "cancelRemaining": "Cancel remaining",
       "cancelRemainingTitle": "Cancel the rest of this campaign?",
       "cancelRemainingBody": "No more messages from \"{name}\" will be sent. Messages being sent right now can still arrive. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingHeld": "Messages Meta is holding can still arrive.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",
       "createSegment": "Add segment",
@@ -33539,6 +33544,14 @@
       "campaign_price_country": {
         "title": "Maximum price not possible in this country",
         "advice": "Meta does not send templates with a maximum price to this person's country. Use a template without a maximum price for them."
+      },
+      "campaign_held_template": {
+        "title": "Dropped by Meta: poor reactions to the template",
+        "advice": "Meta held this message, then dropped it because of poor reactions to the template. Improve the template or use another one before you try again."
+      },
+      "campaign_held_business": {
+        "title": "Dropped by Meta: reactions to your business",
+        "advice": "Meta held this message, then dropped it because of the reactions to messages of your business. It is not sent again in this campaign. Look in WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Not delivered because of price or quality",

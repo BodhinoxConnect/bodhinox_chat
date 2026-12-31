@@ -17,6 +17,7 @@ import { startCampaignFallbacks } from '@/lib/fallback/trigger';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { ALREADY_PAID_SKIP_CODE, CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { heldDrop } from './held-messages';
 
 /**
  * The codes of "Only numbers that cannot receive WhatsApp messages". Meta uses 131026 for a number that is not on
@@ -170,15 +171,18 @@ export async function recordFailedRecipient(input: {
  * Records an accepted campaign send while the backup SMS is on (v2.3-d). Same values as the plain update it stands in for, but Meta's "failed" report
  * can be faster than this: it finds the message in the chat and no person with it yet. Then the person fails here, as that report would have
  * done. The message is locked first, as a report does: one that is being recorded is waited for, and a later one finds the person.
+ * `heldAt`: since when Meta holds the message (backlog 70 b).
  */
-export async function recordSentRecipient(accountId: string, recipientId: string, messageId: string): Promise<void> {
+export async function recordSentRecipient(accountId: string, recipientId: string, messageId: string, heldAt: string | null = null): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const [message] = await tx.$queryRaw<{ status: string | null; code: number | null; reason: string | null }[]>`SELECT status, error_code AS code,
         '[' || error_code || '] ' || COALESCE(error_title, '') || COALESCE(': ' || NULLIF(error_details, ''), '') AS reason
       FROM messages WHERE account_id=${accountId}::uuid AND message_id=${messageId} ORDER BY id LIMIT 1 FOR SHARE`;
     const failed = message?.status === 'failed';
+    const drop = failed && heldAt ? heldDrop(message.code) : null;
     await tx.$executeRaw`UPDATE broadcast_recipients SET status=${failed ? 'failed' : 'sent'}, sent_at=${new Date()}, whatsapp_message_id=${messageId},
-        error_message=${failed ? message.reason : null}, error_code=${failed ? message.code : null}::int, outcome_uncertain_at=NULL
+        error_message=${failed ? drop?.message ?? message.reason : null}, error_code=${failed ? drop?.code ?? message.code : null}::int, outcome_uncertain_at=NULL,
+        held_at=${failed ? null : heldAt}::timestamptz
       WHERE account_id=${accountId}::uuid AND id=${recipientId}::uuid`;
     if (!failed) return;
     await startCampaignFallbacks(tx, accountId, [recipientId]);

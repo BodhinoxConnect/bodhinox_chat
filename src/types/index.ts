@@ -901,7 +901,7 @@ export interface Broadcast {
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
    * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | 'held_dropped' | null;
   /** Backlog 79: a sending campaign goes on by itself then; past or null = not waiting. */
   waiting_until?: string | null;
   /** Its number reached its own daily limit, or (backlog 92) the next people's own time has not come, or it could not send and tries again. */
@@ -968,8 +968,10 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
-  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip, or an answer about a maximum price (backlog 95). */
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip, an answer about a maximum price (backlog 95), or a held message Meta dropped (backlog 70 b). */
   error_code?: number | null;
+  /** Backlog 70 b: since when Meta holds this person's message to check the reactions; null = not held. Not the status "held". */
+  held_at?: string | null;
   /** v3.1-a: this person's own header picture or file. */
   header_media_url?: string | null;
   /** The A/B version this person gets (v1.4-l); null without a test, and while this person is held back (v1.4-m). */

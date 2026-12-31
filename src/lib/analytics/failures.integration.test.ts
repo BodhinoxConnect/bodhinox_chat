@@ -133,6 +133,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report on Po
     expect(r.series.reduce((n, p) => n + p.chat + p.campaign, 0)).toBe(r.total);
   });
 
+  it("names a dropped held message by the person's code, not Meta's general one in the chat (backlog 70 b)", async () => {
+    // Other days, so the counts of the other tests stay.
+    const november = parseRange({ from: '2026-11-10', to: '2026-11-12' }, 'UTC', new Date('2026-12-15T00:00:00Z'));
+    for (const [id, code] of [['held-b', 135000], ['held-t', 132015], ['general', 135000]] as const) {
+      const at = '2026-11-11T10:00:00Z';
+      await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,error_code,message_id,created_at,interactive_payload)
+        VALUES($1,$2,'bot','template','x','failed',$3,$4,$5,jsonb_build_object('broadcast_id',$6::text))`, [A, conv1, code, wamid(id), at, b1]);
+      await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,error_code,whatsapp_message_id,sent_at)
+        VALUES($1,$2,$3,'failed',$4,$5,$6)`, [A, b1, k1, id === 'general' ? code : -code, wamid(id), at]);
+    }
+    const r = await withTenant({ accountId: A, userId: owner, role: 'owner' }, (tx) => failureReport(tx, A, november, {}, 'owner'));
+    expect(counts(r)).toEqual({ 'none:campaign_held_business': [0, 1], 'none:campaign_held_template': [0, 1], '135000:invalid_request': [0, 1] });
+  });
+
   it('never returns Meta text, content or names', async () => {
     const text = JSON.stringify(await report(owner, 'owner'));
     expect(text).not.toMatch(/SECRET|error_title|error_details|error_message|content|phone/);

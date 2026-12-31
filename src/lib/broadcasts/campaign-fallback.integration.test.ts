@@ -208,7 +208,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of a campaign (v2.3-d, real 
       }
       vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { body?: string }) => {
         const answer = answers[people.findIndex((who) => (init?.body ?? '').includes(who.phone))];
-        const [status, body] = answer ? [answer[0], { error: { message: 'refused', type: 'OAuthException', code: answer[1] } }] : [200, { messages: [{ id: `wamid.${randomUUID()}` }] }];
+        const [status, body] = answer ? [answer[0], { error: { message: 'refused', type: 'OAuthException', code: answer[1] } }] : [200, { messages: [{ id: `wamid.${randomUUID()}`, ...(process.env.CAMPAIGN_HELD_ENABLED ? { message_status: 'held_for_quality_assessment' } : {}) }] }];
         return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
       }));
       const plan = { accountId: a.accountId, broadcastId, phoneNumberId: 'p15-pass', whatsappConfigId: a.whatsappConfigId, accessToken: 'test-only-token', templateName: 'promo', templateLanguage: 'en_US', templateRow: null,
@@ -281,6 +281,15 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of a campaign (v2.3-d, real 
       const other = await pass([null]);
       expect(await persons(other.broadcastId)).toMatchObject([{ status: 'failed', error_code: 131000 }]);
       expect(await backups(other.broadcastId)).toEqual([]);
+    });
+
+    it('Meta held the message (backlog 70 b) and its drop is that fast: the person fails as dropped, without a backup', async () => {
+      vi.stubEnv('CAMPAIGN_HELD_ENABLED', 'true');
+      h.stored = (id) => report(id, 132015);
+      const { broadcastId } = await pass([null]);
+      expect(await persons(broadcastId)).toMatchObject([{ status: 'failed', error_code: -132015 }]);
+      expect(await backups(broadcastId)).toEqual([]);
+      expect(await q('SELECT held_at FROM broadcast_recipients WHERE broadcast_id=$1', [broadcastId])).toEqual([{ held_at: null }]);
     });
 
     it('the same report while it is still being recorded is waited for', async () => {
