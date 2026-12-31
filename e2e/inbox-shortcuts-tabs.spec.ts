@@ -33,6 +33,12 @@ const seedChats = (names: string[], retry: number, { hoursAgo = 0, unread = 0 } 
   }
   return ids;
 });
+/** What seedChats made: its unread chats change the name of the Inbox link, and its contacts fill the first page of Contacts for later specs. */
+const removeChats = () => withDb(async (db) => {
+  const { accountA } = fixtures();
+  await db.query("DELETE FROM conversations USING contacts c WHERE conversations.contact_id=c.id AND c.account_id=$1 AND c.phone LIKE '9173________'", [accountA]);
+  await db.query("DELETE FROM contacts WHERE account_id=$1 AND phone LIKE '9173________'", [accountA]);
+});
 const chatRow = (id: string) => withDb(async (db) => (await db.query('SELECT status, assigned_agent_id, unread_count FROM conversations WHERE id=$1', [id])).rows[0]);
 const openInbox = async (page: Page, query = '') => {
   await page.goto(`/whatsapp/inbox${query}`);
@@ -72,7 +78,7 @@ const letGo = (page: Page) => page.evaluate(() => (document.activeElement as HTM
 test.describe('shortcuts, chat tabs and preview', () => {
   test.use({ actionTimeout: 60_000, viewport: wide });
   test.beforeEach(() => setShortcuts(false));
-  test.afterEach(() => setShortcuts(false));
+  test.afterEach(async () => { await setShortcuts(false); await removeChats(); });
 
   test('each shortcut does what its button does, and none while typing or with a window open', async ({ page }, info) => {
     test.slow();
@@ -361,8 +367,11 @@ test.describe('shortcuts, chat tabs and preview', () => {
     const told: string[] = [];
     page.on('request', (request) => {
       const body = request.postData() ?? '';
-      // The inbox's own beat (every 8 seconds) names the open chat, and none is open.
-      if (request.url().endsWith('/api/presence/conversation') && JSON.parse(body).conversation_id === null) return;
+      // The member's own "online" beat says nothing about a chat.
+      if (request.url().endsWith('/presence-heartbeat')) return;
+      // The inbox's own beat (every 8 seconds) names the open chat, and none is open. Chromium now and then leaves the body out:
+      // the table is asked below.
+      if (request.url().endsWith('/api/presence/conversation') && (!body || JSON.parse(body).conversation_id === null)) return;
       if (request.method() !== 'GET' && /mark_conversation_read|unread|typing|presence/.test(request.url() + body)) told.push(request.url());
     });
     await menuItem(page, chat, t.preview.action);
@@ -420,6 +429,7 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await page.keyboard.press('Escape');
     await expect(preview(page)).toHaveCount(0);
     expect(told).toEqual([]);
+    expect(await withDb(async (db) => (await db.query('SELECT 1 FROM conversation_presence WHERE conversation_id=$1', [chat])).rowCount)).toBe(0);
     expect((await chatRow(chat)).unread_count).toBe(3);
     await expect(row(page, chat)).toHaveAttribute('data-unread', 'true');
 

@@ -163,6 +163,8 @@ test.describe('saved addresses of a customer', () => {
     const pick = window.getByRole('combobox', { name: t.deliverTo });
     await expect(pick).toContainText(t.noAddress);
     await expect(pick).toHaveAccessibleDescription(t.deliverToHint);
+    // Same words while the addresses load; a field that is off takes no focus.
+    await expect(pick).toBeEnabled();
     await pick.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('option')).toHaveCount(3);
