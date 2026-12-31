@@ -85,6 +85,7 @@ const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const DAILY_LIMIT_ON = { CAMPAIGN_DAILY_LIMIT_ENABLED: 'true' };
 const MULTI_NUMBER_ON = { CAMPAIGN_MULTI_NUMBER_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
+const CLICK_DETAILS_ON = { CLICK_DETAILS_ENABLED: 'true' };
 const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
@@ -369,6 +370,8 @@ export const CASES: Case[] = [
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/[id]/fallback', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
+  // Backlog 313 b: clicks per button of another workspace's campaign.
+  { route: 'broadcasts/[id]/button-clicks', method: 'GET', params: id('broadcastId'), env: CLICK_DETAILS_ON },
   { route: 'broadcasts/[id]/ab-release', method: 'POST', params: id('broadcastId'), body: () => ({ version: 'A' }), env: AB_TEST_ON },
   { route: 'broadcasts/[id]/cost-cap', method: 'GET', params: id('broadcastId'), env: COST_CAP_ON },
   { route: 'broadcasts/[id]/cost-cap', method: 'PATCH', params: id('broadcastId'), body: () => ({ capMinor: 100000 }), env: COST_CAP_ON },
@@ -1180,6 +1183,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['analytics/flow-versions', 'GET', `preset=30d&flow=${a.ids.flows}`],
       // Backlog 327: a template, its figures and the names to compare with (TEMPLATE_REPORTS_ENABLED set below).
       ['analytics/template-details', 'GET', `preset=30d&templateId=${a.ids.message_templates}`],
+      // Backlog 313 c: checkout links per source (CLICK_DETAILS_ENABLED set below).
+      ['analytics/shop-checkout-links', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
       ['integrations/email-tools', 'GET'], ['integrations/email-tools/pushes', 'GET'],
       // v2.3-a: SMS (SMS_ENABLED set below).
@@ -1192,7 +1197,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true' };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', TEMPLATE_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true', ...CLICK_DETAILS_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {
