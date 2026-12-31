@@ -12545,6 +12545,7 @@
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
       "nameTaken": "An audience with this name already exists in this ad account.",
+      "allChatsOnly": "Only members who can see every chat can see this segment.",
       "limitReached": "This workspace has reached its audience limit. Remove one first.",
       "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
       "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
@@ -15801,6 +15802,7 @@
         "campaign_locked": "This campaign was already queued or cancelled and can no longer change.",
         "no_recipients": "Nobody in this audience can be emailed yet. They need an email address and recorded consent.",
         "too_many_recipients": "This audience is larger than 5,000 people. Narrow it with a segment.",
+        "all_chats_only": "Only members who can see every chat can see this segment.",
         "sender_details_required": "Add your postal address under Marketing settings first. Every marketing email must carry it.",
         "affiliate_limit": "You can have at most 200 affiliates.",
         "redirect_invalid_from": "The old address must be a path inside your shop, such as /old-oil.",
@@ -24826,6 +24828,7 @@
         "origin_missing": "The source audience is missing.",
         "attempts_exhausted": "Meta did not answer after several tries.",
         "name_taken": "An audience with this name already exists.",
+        "all_chats_only": "Only members who can see every chat can see this segment.",
         "limit_reached": "You have reached the audience limit (50).",
         "generic": "Meta refused it (code {code})."
       },

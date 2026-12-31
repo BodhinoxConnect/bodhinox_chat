@@ -13,7 +13,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { compileAudienceFilter } from '@/lib/audience/filter';
+import { compileAudienceFilter, FormStatusLimitedError } from '@/lib/audience/filter';
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { type CampaignInput, EMAIL_LIMITS } from './email-rules';
 import { emailConnected } from './email-send';
@@ -117,7 +117,11 @@ export async function updateCampaign(ctx: Staff, id: string, input: CampaignInpu
 
 /** Contacts of the audience (a segment's filter, or everyone; never an archived one) as a SQL condition over `contacts c`. */
 async function audienceWhere(tx: TenantTransaction, accountId: string, segmentId: string | null): Promise<Prisma.Sql> {
-  return compileAudienceFilter(accountId, segmentId ? await loadSegmentFilter(tx, accountId, segmentId) : { conditions: [] });
+  if (!segmentId) return compileAudienceFilter(accountId, { conditions: [] });
+  const filter = await loadSegmentFilter(tx, accountId, segmentId).catch((error) => {
+    throw error instanceof FormStatusLimitedError ? new StoreError('all_chats_only') : error;
+  });
+  return compileAudienceFilter(accountId, filter);
 }
 
 const EMAIL_SQL = Prisma.sql`c.email ~ '^[^[:space:]@<>",;]{1,64}@[^[:space:]@<>",;]{1,255}$'`;

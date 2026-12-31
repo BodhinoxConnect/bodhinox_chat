@@ -12545,6 +12545,7 @@
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
+      "allChatsOnly": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
       "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
       "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
       "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
@@ -15801,6 +15802,7 @@
         "campaign_locked": "Esta campaña ya está en cola o cancelada y no se puede cambiar.",
         "no_recipients": "Nadie de esta audiencia puede recibir correo todavía. Necesitan una dirección de correo y un consentimiento registrado.",
         "too_many_recipients": "Esta audiencia supera las 5.000 personas. Redúcela con un segmento.",
+        "all_chats_only": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
         "sender_details_required": "Primero añade tu dirección postal en los ajustes de marketing. Todo correo de marketing debe incluirla.",
         "affiliate_limit": "Puedes tener como máximo 200 afiliados.",
         "redirect_invalid_from": "La dirección antigua debe ser una ruta dentro de tu tienda, como /aceite-viejo.",
@@ -24826,6 +24828,7 @@
         "origin_missing": "Falta la audiencia de origen.",
         "attempts_exhausted": "Meta no respondió tras varios intentos.",
         "name_taken": "Ya existe una audiencia con este nombre.",
+        "all_chats_only": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
         "limit_reached": "Llegaste al límite de audiencias (50).",
         "generic": "Meta lo rechazó (código {code})."
       },

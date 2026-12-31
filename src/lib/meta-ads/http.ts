@@ -32,6 +32,7 @@ const MESSAGE: Record<MetaAdsErrorCode, string> = {
   not_found: 'notFound',
   name_taken: 'nameTaken',
   limit_reached: 'limitReached',
+  all_chats_only: 'allChatsOnly',
 };
 
 export function metaAdsErrorResponse(code: MetaAdsErrorCode): NextResponse {

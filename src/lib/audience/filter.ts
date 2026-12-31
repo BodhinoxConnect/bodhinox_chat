@@ -358,7 +358,7 @@ export async function formStatusHidden(tx: TenantTransaction, filter: AudienceFi
 
 /** Throws when formStatusHidden. */
 export async function assertFormStatusVisible(tx: TenantTransaction, filter: AudienceFilter): Promise<void> {
-  if (await formStatusHidden(tx, filter)) throw new AudienceFilterError(FORM_STATUS_LIMITED_MESSAGE);
+  if (await formStatusHidden(tx, filter)) throw new FormStatusLimitedError(FORM_STATUS_LIMITED_MESSAGE);
 }
 
 /** Throws when the filter uses a payment group of a campaign (backlog 347) while they are switched off. */
@@ -483,6 +483,9 @@ export class AudienceFilterError extends Error {}
 
 /** The named segment is not in this workspace (or does not exist); routes answer 404. */
 export class AudienceNotFoundError extends AudienceFilterError {}
+
+/** formStatusHidden: screens with fixed codes or translated texts name it apart from other filter errors. */
+export class FormStatusLimitedError extends AudienceFilterError {}
 
 export function parseAudienceFilter(input: unknown): AudienceFilter {
   const parsed = audienceFilterSchema.safeParse(input);

@@ -12545,6 +12545,7 @@
       "changePending": "이 항목에 대한 변경이 이미 Meta로 전송 중입니다. 완료될 때까지 기다려 주세요.",
       "overBudgetCap": "워크스페이스의 일일 예산 한도보다 하루에 더 많이 지출하게 됩니다.",
       "nameTaken": "이 광고 계정에 같은 이름의 타겟이 이미 있습니다.",
+      "allChatsOnly": "모든 채팅을 볼 수 있는 멤버만 이 세그먼트를 볼 수 있습니다.",
       "limitReached": "이 워크스페이스의 타겟 수가 한도에 도달했습니다. 먼저 하나를 삭제하세요.",
       "followupConsentRequired": "켜기 전에 양식이 WhatsApp 메시지를 안내하는지 확인해 주세요",
       "followupTemplateRefused": "텍스트 값만 필요한 이 번호의 승인된 템플릿을 선택하세요",
@@ -15801,6 +15802,7 @@
         "campaign_locked": "이 캠페인은 이미 대기열에 있거나 취소되어 더 이상 변경할 수 없습니다.",
         "no_recipients": "이 대상 중 아직 이메일을 받을 수 있는 사람이 없습니다. 이메일 주소와 기록된 수신 동의가 필요합니다.",
         "too_many_recipients": "이 대상은 5,000명을 넘습니다. 세그먼트로 범위를 좁혀 주세요.",
+        "all_chats_only": "모든 채팅을 볼 수 있는 멤버만 이 세그먼트를 볼 수 있습니다.",
         "sender_details_required": "먼저 마케팅 설정에 우편 주소를 입력하세요. 모든 마케팅 이메일에 주소가 포함되어야 합니다.",
         "affiliate_limit": "제휴 파트너는 최대 200명까지 둘 수 있습니다.",
         "redirect_invalid_from": "이전 주소는 /old-oil처럼 쇼핑몰 안의 경로여야 합니다.",
@@ -24826,6 +24828,7 @@
         "origin_missing": "원본 타겟이 없습니다.",
         "attempts_exhausted": "여러 번 시도했지만 Meta가 응답하지 않았습니다.",
         "name_taken": "같은 이름의 타겟이 이미 있습니다.",
+        "all_chats_only": "모든 채팅을 볼 수 있는 멤버만 이 세그먼트를 볼 수 있습니다.",
         "limit_reached": "타겟 한도(50개)에 도달했습니다.",
         "generic": "Meta가 거부했습니다(코드 {code})."
       },

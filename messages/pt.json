@@ -12545,6 +12545,7 @@
       "changePending": "Já há uma alteração a caminho da Meta. Aguarde até terminar.",
       "overBudgetCap": "Isso gastaria por dia mais do que o limite de orçamento diário do seu espaço de trabalho permite.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",
+      "allChatsOnly": "Somente membros que podem ver todas as conversas podem ver este segmento.",
       "limitReached": "Este espaço atingiu o limite de públicos. Remova um primeiro.",
       "followupConsentRequired": "Confirme que o formulário avisa sobre as mensagens do WhatsApp antes de ligar",
       "followupTemplateRefused": "Escolha um modelo aprovado deste número que precise só de valores de texto",
@@ -15801,6 +15802,7 @@
         "campaign_locked": "Esta campanha já está na fila ou foi cancelada e não pode mais ser alterada.",
         "no_recipients": "Ninguém desta audiência pode receber e-mail ainda. É preciso ter um endereço de e-mail e consentimento registrado.",
         "too_many_recipients": "Esta audiência tem mais de 5.000 pessoas. Reduza com um segmento.",
+        "all_chats_only": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "sender_details_required": "Primeiro adicione seu endereço postal nas configurações de marketing. Todo e-mail de marketing deve incluí-lo.",
         "affiliate_limit": "Você pode ter no máximo 200 afiliados.",
         "redirect_invalid_from": "O endereço antigo deve ser um caminho dentro da sua loja, como /oleo-antigo.",
@@ -24826,6 +24828,7 @@
         "origin_missing": "O público de origem está faltando.",
         "attempts_exhausted": "A Meta não respondeu após várias tentativas.",
         "name_taken": "Já existe um público com esse nome.",
+        "all_chats_only": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "limit_reached": "Você atingiu o limite de públicos (50).",
         "generic": "A Meta recusou (código {code})."
       },

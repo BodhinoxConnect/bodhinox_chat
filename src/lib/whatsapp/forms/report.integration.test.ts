@@ -9,8 +9,12 @@ import { contactInSegment } from '@/lib/audience/membership';
 import { createSegment, previewAudience, segmentCards, segmentContacts, updateSegment } from '@/lib/audience/segments';
 import { createCampaign } from '@/lib/broadcasts/create-campaign';
 import { exportContactsCsv } from '@/lib/audience/export';
+import { previewCampaignAudience, recordEmailConsent } from '@/lib/commerce/email-campaigns';
+import { storeErrorResponse } from '@/lib/commerce/store-settings';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { ALL_CAPABILITIES } from '@/lib/flows/node-registry';
+import { publishFlow } from '@/lib/flows/versions';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { formReport } from './report';
 import { linkFormSends, templateFlowTokens } from './send';
@@ -235,6 +239,45 @@ describe.skipIf(!fixtureDatabaseUrls())('form reports on PostgreSQL (backlog 180
       await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [a.accountId]);
     }
     await open(agent.context);
+  });
+
+  it('refuses that member a scheduled flow and an email campaign to such a segment too, with a reason; other segments and members are not refused', async () => {
+    const id = await form(a), agent = a.users.agent;
+    await send(a, id);
+    const segment = await createSegment(a.context, { name: `Waiting ${id}`, filter: { conditions: [{ field: 'form_status', formId: id, op: 'not_completed', waitHours: 24 }] } });
+    const plain = await createSegment(a.context, { name: `Everyone ${id}`, filter: { conditions: [{ field: 'whatsapp', op: 'has_number' }] } });
+    const theirs = await createSegment(b.context, { name: 'Theirs', filter: { conditions: [{ field: 'whatsapp', op: 'has_number' }] } });
+    const publish = async (ctx: TenantContext, segmentId: string) => {
+      const [flow] = await q<{ id: string }>(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Morning','schedule',$3,'start','whatsapp') RETURNING id`,
+        [a.accountId, a.context.userId, JSON.stringify({ schedule: '0 9 * * *', timezone: 'UTC', audience: { type: 'segment', segmentId } })]);
+      for (const [key, type, config] of [['start', 'start', { next_node_key: 'hello' }], ['hello', 'send_template', { template_name: 'morning', language: 'en', next_node_key: 'end' }], ['end', 'end', {}]] as const)
+        await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, flow.id, key, type, JSON.stringify(config)]);
+      const result = await withTenant(ctx, (tx) => publishFlow(tx, { accountId: a.accountId, flowId: flow.id, userId: ctx.userId!, role: ctx.role, caps: ALL_CAPABILITIES }))
+        .then(() => 'published', (error) => (error.detail?.issues as { severity: string; field: string; message: string }[]).filter((i) => i.severity === 'error').map((i) => [i.field, i.message]));
+      const [{ status }] = await q<{ status: string }>('SELECT status FROM flows WHERE id=$1', [flow.id]);
+      expect(status).toBe(result === 'published' ? 'active' : 'draft');
+      return result;
+    };
+    const REASON = 'Only members who can see every chat can see this segment.';
+    expect(await publish(agent.context, segment.id)).toBe('published');
+    try {
+      await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [a.accountId, agent.userId]);
+      expect(await publish(agent.context, segment.id)).toEqual([['trigger_config.audience', REASON]]);
+      expect(await publish(agent.context, plain.id)).toBe('published');
+      expect(await publish(agent.context, theirs.id)).toEqual([['trigger_config.audience', 'The chosen segment is not available in this workspace.']]);
+      expect(await publish(a.users.admin.context, segment.id)).toBe('published');
+      await setCustomRole(agent, { base: 'admin', access: { contacts: 'admin', campaigns: 'admin', shop: 'admin', chats: 'none' } });
+      const limited = { ...agent.context, userId: agent.userId, role: 'admin' as const };
+      for (const attempt of [() => previewCampaignAudience(limited, segment.id), () => recordEmailConsent(limited, segment.id)]) {
+        const response = storeErrorResponse(await attempt().then(() => null, (error: unknown) => error));
+        expect([response.status, await response.json()]).toEqual([400, { error: REASON, code: 'all_chats_only' }]);
+      }
+      expect((await previewCampaignAudience(limited, plain.id)).audience).toBeGreaterThan(0);
+    } finally {
+      await setCustomRole(agent, null);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [a.accountId]);
+    }
+    expect((await previewCampaignAudience(agent.context, segment.id)).audience).toBe(1);
   });
 
   it("knows a campaign's failed form from the campaign's person when the chat message is gone", async () => {

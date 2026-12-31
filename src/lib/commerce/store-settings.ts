@@ -50,7 +50,7 @@ export type StoreErrorCode =
   | 'extras_invalid' | 'returns_unavailable' | 'return_window_closed' | 'return_line_open' | 'return_quantity' | 'exchange_unavailable'
   | 'wishlist_full' | 'repeat_unavailable'
   // Shop marketing (store plan Phase 8, batch 6)
-  | 'email_not_connected' | 'campaign_locked' | 'no_recipients' | 'too_many_recipients' | 'sender_details_required' | 'affiliate_limit'
+  | 'email_not_connected' | 'all_chats_only' | 'campaign_locked' | 'no_recipients' | 'too_many_recipients' | 'sender_details_required' | 'affiliate_limit'
   // Shop insights (store plan Phase 8, batch 7)
   | 'redirect_invalid_from' | 'redirect_invalid_to' | 'redirect_same' | 'redirect_loop' | 'redirect_duplicate' | 'redirect_limit'
   // The shop's own web address (v1.4-f)
