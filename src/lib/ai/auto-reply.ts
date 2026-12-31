@@ -13,6 +13,7 @@ import { recordUnanswered } from './unanswered'
 import { buildHandoffSummary, HANDOFF_INTERRUPTED_SUMMARY, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import { logAiEvent } from './log'
 import { deliverExactAnswer, findExactAnswers, quotedWithExact } from './exact-answers'
+import { giveBackReplySlot } from './reply-slot'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { resolveHoldingMessage } from './holding-message'
 import { classifySensitive, hasUncoveredScript } from './safety/sensitive'
@@ -668,6 +669,7 @@ export async function dispatchInboundToAiReply(
         maxReplies: config.autoReplyMaxPerConversation, db, instagramSend, messengerSend, reservation, eligible,
         refuseWhileFlowRuns: webchatFlowGuard,
         onStale: () => { staleBeforeSend = true },
+        onSlotClaimed: () => { slotClaimed = true },
         onSent: (sent) => { sentReply = { text: sent, reason: 'exact_answer' } },
       })
       if (result.kind === 'sent') {
@@ -1133,13 +1135,6 @@ async function deferRateLimited(args: DispatchArgs, attempt: number, resetAt: nu
   }
 }
 
-/** The reply a claimed slot was for certainly did not go and is tried again later (backlog 262), when it takes a slot again. */
-async function giveBackReplySlot(accountId: string, conversationId: string): Promise<void> {
-  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE conversations SET ai_reply_count=ai_reply_count-1
-    WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND ai_reply_count>0`, getWorkerPrisma())
-    .catch((error: unknown) => logAiEvent({ feature: 'auto_reply', reason: 'slot_not_returned', accountId, error }))
-}
-
 /**
  * Queue the burst wait: the same dispatch, AI_BURST_WAIT_MS from now, keyed by
  * our own message row id (as deferRateLimited). True when
@@ -1211,8 +1206,8 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
   }, assertLease).catch(routeThenRethrow(accountId, ids, 'ai_reply_burst', lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
-  // Backlog 262: the answer still comes, so nobody is away.
-  if (result.reason === 'rate_limited_retry' && instagramLimitProtectionEnabled()) return
+  // Backlog 262: on Instagram the answer still comes, so nobody is away.
+  if (result.reason === 'rate_limited_retry' && instagramLimitProtectionEnabled() && await onInstagram(accountId, ids.conversationId)) return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
   if (result.outcome === 'replied') {
     // Routing text is not needed: a chat the AI answered returns before any routing rule.
@@ -1224,6 +1219,9 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
   const { sendAwayMessage } = await import('@/lib/inbox/away-message')
   await runInboundStage(accountId, ids.messageId, 'away_message', () => sendAwayMessage({ ...input, userId: ids.configOwnerUserId }), assertLease)
 }
+
+const onInstagram = async (accountId: string, conversationId: string): Promise<boolean> => (await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
+  SELECT 1 FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND channel='instagram'`, getWorkerPrisma())).length > 0
 
 type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason; messaged?: true } | null
 

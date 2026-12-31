@@ -20,6 +20,7 @@ import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob, handleAutoReplyRetryJ
 import { INSTAGRAM_REPLY_RULE } from './agent-profile';
 import { dispatchInboundToFlows, handleFlowTimer, startFlowById } from '@/lib/flows/engine';
 import { withJobScope } from '@/lib/jobs/scope';
+import { createSource } from './knowledge-sources';
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from './providers/fake';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -44,6 +45,8 @@ const CUSTOMER_TEXT = 'When do you open tomorrow?';
 let owner: pg.Client;
 let igA = '', igB = '', contactA = '', contactB = '', convA = '', convB = '';
 let sends: string[] = [];
+/** Instagram itself refuses this many of the next messages for a limit. */
+let refusals = 0;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -51,6 +54,7 @@ const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) 
   if (!/graph\.(instagram|facebook)\.com/.test(href)) throw new Error('network disabled in this test');
   // The "typing..." sender action (Phase 3) is not a message: only sends are counted.
   if (typeof init?.body === 'string' && init.body.includes('"sender_action"')) return json(200, { recipient_id: `96${seed}` });
+  if (refusals > 0) { refusals--; return json(400, { error: { message: 'x', code: 4 } }); }
   const mid = `mid.out-${randomUUID()}`;
   sends.push(mid);
   return json(200, { recipient_id: `96${seed}`, message_id: mid });
@@ -81,10 +85,10 @@ async function addWorkspace(accountId: string, userId: string, igUserId: string,
   return { ig, contact, conv };
 }
 
-async function inbound(accountId: string, userId: string, conversationId: string, contactId: string): Promise<MessageActionsPayload> {
+async function inbound(accountId: string, userId: string, conversationId: string, contactId: string, contentType = 'text'): Promise<MessageActionsPayload> {
   const metaMessageId = `mid.in-${randomUUID()}`;
   const messageId = (await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id)
-    VALUES($1,$2,'customer','text',$3,$4) RETURNING id`, [accountId, conversationId, CUSTOMER_TEXT, metaMessageId])).rows[0].id as string;
+    VALUES($1,$2,'customer',$5,$3,$4) RETURNING id`, [accountId, conversationId, CUSTOMER_TEXT, metaMessageId, contentType])).rows[0].id as string;
   return {
     kind: 'message', accountId, conversationId, contactId, userId, messageId, metaMessageId,
     interactiveReplyId: null, contentType: 'text', contentText: CUSTOMER_TEXT,
@@ -115,6 +119,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI auto-reply on 
     setAiTransportForTests(createFakeTransport());
     resetFakeCalls();
     sends = [];
+    refusals = 0;
   });
   afterEach(() => { setAiTransportForTests(null); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   afterAll(async () => {
@@ -187,7 +192,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI auto-reply on 
     expect((await owner.query("SELECT 1 FROM inbound_action_steps WHERE message_id=$1 AND stage='away_message'", [payload.messageId])).rows).toHaveLength(0);
     // The pause is over, but Instagram refuses once more: the slot goes back and the reply waits again; then it goes, once.
     await pauseA(null);
-    fetchMock.mockImplementationOnce(async () => json(200, {})).mockImplementationOnce(async () => json(400, { error: { message: 'x', code: 80002 } }));
+    refusals = 1;
     await handleAutoReplyRetryJob(accountA, waiting.at(-1)!);
     expect(sends).toHaveLength(0);
     expect(await replyCount()).toBe(before);
@@ -198,41 +203,138 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI auto-reply on 
     expect(await replyCount()).toBe(before + 1);
   });
 
-  it('a follow-up on an AI step waits for the pause before the model is asked, and the answer covers what the person wrote meanwhile', async () => {
+  /** No flow and no person has A's chat, and no reply is counted yet. */
+  const freeChat = async () => {
+    await owner.query("UPDATE flow_runs SET status='completed', ended_at=now() WHERE conversation_id=$1 AND status='active'", [convA]);
+    await owner.query("UPDATE conversations SET ai_reply_count=0, bot_paused=false, ai_autoreply_disabled=false, assigned_agent_id=NULL, status='open' WHERE id=$1", [convA]);
+  };
+  /** A live flow with one AI step, started in A's chat: its first answer went out, and the limit protection is on. */
+  async function aiStep(config: Record<string, unknown>) {
     vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true');
     await pauseA(null);
-    await owner.query('UPDATE conversations SET ai_reply_count=0 WHERE id=$1', [convA]);
+    await freeChat();
+    // Room for every turn: the reply cap is not what these tests are about.
+    await owner.query('UPDATE ai_configs SET auto_reply_max_per_conversation=10 WHERE account_id=$1', [accountA]);
     const flow = (await owner.query(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope)
       VALUES($1,$2,'AI','draft','manual','{}','start','instagram') RETURNING id`, [accountA, ownerA])).rows[0].id as string;
     await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
       SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
       UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [flow, JSON.stringify([
       { node_key: 'start', node_type: 'start', config: { next_node_key: 'ai' } },
-      { node_key: 'ai', node_type: 'ai_reply', config: { max_turns: 3, use_knowledge: false, confidence_threshold: 0, next_node_key: 'end', handoff_next: 'end' } },
+      { node_key: 'ai', node_type: 'ai_reply', config: { use_knowledge: false, confidence_threshold: 0, next_node_key: 'end', handoff_next: 'staff', finish_next: 'end', ...config } },
+      { node_key: 'staff', node_type: 'handoff', config: {} },
       { node_key: 'end', node_type: 'end', config: {} }])]);
     const scoped = <R>(work: () => Promise<R>) => withJobScope({ accountId: accountA, role: 'owner' }, work);
-    const run = async () => (await owner.query('SELECT id, status, reprompt_count, transition_seq, delay_until FROM flow_runs WHERE flow_id=$1', [flow])).rows[0];
-    const first = await inbound(accountA, ownerA, convA, contactA);
-    await scoped(() => startFlowById({ accountId: accountA, flowId: flow, userId: ownerA, contactId: contactA, conversationId: convA, entryLimit: false,
-      message: { kind: 'text', text: CUSTOMER_TEXT, meta_message_id: first.metaMessageId } }));
-    expect(await run()).toMatchObject({ status: 'active', delay_until: null });
-    expect(sends).toHaveLength(1);
-    const asked = fakeCalls().length;
-    await pauseA(60 * 60_000);
-    const say = async () => {
-      const m = await inbound(accountA, ownerA, convA, contactA);
+    const run = async () => (await owner.query('SELECT id, status, reprompt_count, transition_seq, delay_until, vars FROM flow_runs WHERE flow_id=$1', [flow])).rows[0];
+    const say = async (type = 'text') => {
+      const m = await inbound(accountA, ownerA, convA, contactA, type);
       return scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: contactA, conversationId: convA,
         message: { kind: 'text', text: CUSTOMER_TEXT, meta_message_id: m.metaMessageId }, isFirstInboundMessage: false }));
     };
-    expect(await say()).toMatchObject({ consumed: true, outcome: 'waiting' });
-    expect(await say()).toMatchObject({ consumed: true, outcome: 'waiting' });
-    const waiting = await run();
-    expect(waiting).toMatchObject({ status: 'active', delay_until: expect.any(Date) });
+    /** The pause is over and the run's timer comes. */
+    const resume = async () => {
+      await pauseA(null);
+      const { id, transition_seq: seq } = await run();
+      await scoped(() => handleFlowTimer({ accountId: accountA, runId: id, nodeKey: 'ai', seq, kind: 'delay' }));
+    };
+    const first = await inbound(accountA, ownerA, convA, contactA);
+    await scoped(() => startFlowById({ accountId: accountA, flowId: flow, userId: ownerA, contactId: contactA, conversationId: convA, entryLimit: false,
+      message: { kind: 'text', text: CUSTOMER_TEXT, meta_message_id: first.metaMessageId } }));
+    return { run, say, resume };
+  }
+  const WAITING = { status: 'active', delay_until: expect.any(Date) };
+
+  it('a follow-up on an AI step waits for the pause before the model is asked, and the answer covers what the person wrote meanwhile', async () => {
+    const step = await aiStep({ max_turns: 3 });
+    expect(await step.run()).toMatchObject({ status: 'active', delay_until: null });
+    const asked = fakeCalls().length;
+    await pauseA(60 * 60_000);
+    // A typed reply to a story is a message too.
+    expect(await step.say('story_reply')).toMatchObject({ consumed: true, outcome: 'waiting' });
+    expect(await step.run()).toMatchObject(WAITING);
     expect(fakeCalls()).toHaveLength(asked);
-    await pauseA(null);
-    await scoped(() => handleFlowTimer({ accountId: accountA, runId: waiting.id, nodeKey: 'ai', seq: waiting.transition_seq, kind: 'delay' }));
+    await step.resume();
     expect(sends).toHaveLength(2);
-    expect(await run()).toMatchObject({ status: 'active', delay_until: null, reprompt_count: 1 });
+    expect(await step.run()).toMatchObject({ status: 'active', delay_until: null, reprompt_count: 1 });
+  });
+
+  it('a follow-up Instagram itself refuses for a limit, twice, is answered once with the stored answer, and the step gives no answer too many', async () => {
+    const step = await aiStep({ max_turns: 3 });
+    const asked = fakeCalls().length;
+    refusals = 2;
+    expect(await step.say()).toMatchObject({ consumed: true, outcome: 'waiting' });
+    expect(await step.run()).toMatchObject(WAITING);
+    expect(await replyCount()).toBe(1);
+    await step.resume();
+    expect(await step.run()).toMatchObject(WAITING);
+    expect(await replyCount()).toBe(1);
+    await step.resume();
+    expect(sends).toHaveLength(2);
+    expect(fakeCalls()).toHaveLength(asked + 1);
+    expect(await replyCount()).toBe(2);
+    expect(await step.run()).toMatchObject({ status: 'active', delay_until: null, reprompt_count: 1 });
+    // The third and last answer moves on.
+    await step.say();
+    expect(sends).toHaveLength(3);
+    expect(await step.run()).toMatchObject({ status: 'completed' });
+  });
+
+  it('a first answer refused for a limit takes one reply slot in the end', async () => {
+    refusals = 1;
+    const step = await aiStep({ max_turns: 3 });
+    expect(await step.run()).toMatchObject(WAITING);
+    expect(await replyCount()).toBe(0);
+    await step.resume();
+    expect(sends).toHaveLength(1);
+    expect(await replyCount()).toBe(1);
+    expect(await step.run()).toMatchObject({ status: 'active', delay_until: null });
+  });
+
+  it('a goal step refused for a limit answers once after the pause and counts the turn once', async () => {
+    const step = await aiStep({ goals: [{ type: 'capture_lead', fields: ['email'], on_refusal: 'continue' }] });
+    const turns = async () => JSON.stringify((await step.run()).vars).match(/"[^"]*turns[^"]*":"?(\d+)/)?.[1];
+    expect(sends).toHaveLength(1);
+    expect(await turns()).toBe('1');
+    refusals = 1;
+    expect(await step.say()).toMatchObject({ consumed: true, outcome: 'waiting' });
+    expect(await step.run()).toMatchObject(WAITING);
+    expect(await turns()).toBe('1');
+    await step.resume();
+    expect(sends).toHaveLength(2);
+    expect(await turns()).toBe('2');
+    expect(await replyCount()).toBe(2);
+    expect(await step.run()).toMatchObject({ status: 'active', delay_until: null });
+  });
+
+  // Before the refusals below: a ready-made answer needs a chat without other unanswered messages.
+  it('a ready-made answer refused for a limit gives its slot back and goes once later', async () => {
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true');
+    vi.stubEnv('AI_EXACT_ANSWERS_ENABLED', 'true');
+    await pauseA(null);
+    await freeChat();
+    await createSource({ accountId: accountA, userId: ownerA, role: 'owner' }, { kind: 'qa', question: CUSTOMER_TEXT, answer: 'At nine.', exact: true });
+    const before = await replyCount();
+    const payload = await inbound(accountA, ownerA, convA, contactA);
+    await processInboundActions(payload);
+    refusals = 1;
+    await handleAutoReplyBurstJob(accountA, (await burstJobs(accountA)).find((p) => p.messageId === payload.messageId)!);
+    expect(await replyCount()).toBe(before);
+    await pauseA(null);
+    await handleAutoReplyRetryJob(accountA, (await retries(payload.messageId)).at(-1)!);
+    expect(sends).toHaveLength(1);
+    expect(await aiMessages(convA)).toContain('At nine.');
+    expect(await replyCount()).toBe(before + 1);
+  });
+
+  it.each([1, 2])('a follow-up refused with the unclear code %i goes to a person and is never sent again', async (code) => {
+    const step = await aiStep({ max_turns: 3 });
+    const before = fetchMock.getMockImplementation()!;
+    let tries = 0;
+    fetchMock.mockImplementation(async (url, init) => (typeof init?.body === 'string' && !init.body.includes('"sender_action"')
+      ? (tries++, json(400, { error: { message: 'x', code } })) : before(url, init)));
+    try { await step.say(); } finally { fetchMock.mockImplementation(before); }
+    expect(await step.run()).toMatchObject({ status: 'handed_off' });
+    expect(tries).toBe(1);
   });
 
   it('a burst job for a message B owns cannot be run under A', async () => {

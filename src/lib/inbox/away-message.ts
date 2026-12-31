@@ -111,16 +111,16 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     if (instagram) {
       // The Instagram account, the 24-hour window and Instagram's text limit,
       // checked before anything is claimed (the send repeats the checks).
-      const target = await loadInstagramTarget(tx, accountId, conversationId);
       try {
+        const target = await loadInstagramTarget(tx, accountId, conversationId);
         checkInstagramText(target, text, { sender: 'automated', now });
+        // Backlog 262: Instagram limits the account. Before the claim, so a later message in this closed time still gets the text.
+        if (target.sendsPausedUntil && target.sendsPausedUntil > now) return { outcome: 'provider_rejected' as const };
       } catch (error) {
         const refused = instagramRefusal(error);
         if (refused) return { outcome: refused };
         throw error;
       }
-      // Backlog 262: Instagram limits the account. Before the claim, so a later message in this closed time still gets the text.
-      if (target.sendsPausedUntil && target.sendsPausedUntil > now) return { outcome: 'provider_rejected' as const };
       return { outcome: null, text, windowKey, instagram, messenger, contactId: conversation?.contact_id ?? '', note: false };
     }
     if (messenger) {

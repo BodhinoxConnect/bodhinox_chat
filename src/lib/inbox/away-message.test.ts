@@ -162,6 +162,19 @@ describe('sendAwayMessage on Instagram (Stage 2)', () => {
     expect(ig.flowSend).not.toHaveBeenCalled();
   });
 
+  it.each(['false', 'true'])('skips when the account cannot be loaded (limit protection: %s)', async (on) => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', on);
+    try {
+      for (const code of ['instagram_account_disconnected', 'instagram_token_invalid'] as const) {
+        ig.load.mockRejectedValueOnce(new InstagramError(code));
+        expect(await sendAwayMessage(input, now)).toBe('account_unavailable');
+      }
+    } finally { vi.unstubAllEnvs(); }
+    expect(h.claims).toHaveLength(0);
+    expect(ig.flowSend).not.toHaveBeenCalled();
+  });
+
   it('skips a message older than the 24-hour window without loading the account', async () => {
     h.receivedAt = new Date('2026-11-01T19:00:00Z');
     expect(await sendAwayMessage(input, now)).toBe('window_closed');

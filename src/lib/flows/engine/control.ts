@@ -14,6 +14,7 @@ import { flowAiTurnStarted, runFlowAiReply } from "@/lib/ai/flow-reply";
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPauseEndsAt } from "@/lib/ai/phone-app";
 import { AI_REPLY_LIMITS, aiReplyHasGoals, aiReplyMaxTurns } from "../ai-reply-node";
 import { instagramLimitProtectionEnabled } from "@/lib/instagram/config";
+import { instagramAiReadable } from "@/lib/instagram/ai-readable";
 import { holdForLimit, parkIfPaused, StepStoppedError, waitedFollowUp } from "./limit-hold";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
@@ -179,14 +180,14 @@ export async function aiReplyTurn(
  * step instead, before the model is asked (backlog 262), and answerAfterLimit takes the turn.
  */
 export async function aiFollowUp(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, nodes: Map<string, FlowNodeRow>,
-  message: Extract<ParsedInbound, { kind: "text" }>): Promise<DispatchInboundResult> {
+  message: Extract<ParsedInbound, { kind: "text" }>, /** Taken up again after a limit: the turn was not counted yet. */ resumed = false): Promise<DispatchInboundResult> {
   const goals = aiReplyHasGoals(node.config);
   const intentKey = goals ? goalIntentKey(run, node, message) : `flow-ai:${run.id}:${message.meta_message_id}`;
   const waiting: DispatchInboundResult = { consumed: true, flow_run_id: run.id, outcome: "waiting" };
   try {
     if (instagramLimitProtectionEnabled() && !(await flowAiTurnStarted(run.account_id, intentKey))
       && await holdForLimit(db, run, node, { turns: run.reprompt_count, intentKey })) return waiting;
-    return await (goals ? continueGoalStep(db, run, node, nodes, message) : continueAiReplyNode(db, run, node, nodes, message.meta_message_id));
+    return await (goals ? continueGoalStep(db, run, node, nodes, message) : continueAiReplyNode(db, run, node, nodes, message.meta_message_id, resumed));
   } catch (err) {
     if (err instanceof StepStoppedError) return waiting;
     throw err;
@@ -220,18 +221,21 @@ const goalIntentKey = (run: FlowRunRow, node: FlowNodeRow, message: Extract<Pars
 
 /** A follow-up waited for a limit: the AI step now answers what the person wrote since the bot's last message, or waits on when that is nothing. */
 async function answerAfterLimit(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, nodes: Map<string, FlowNodeRow>, turns: number): Promise<void> {
-  const { error } = await db.from("flow_runs").update({ reprompt_count: turns })
-    .eq("id", run.id).eq("status", "active").eq("transition_seq", run.transition_seq ?? 0);
-  if (error) throw new Error("Flow follow-up update failed");
-  run.reprompt_count = turns;
-  const rows = await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<{ text: string; mid: string }[]>`
-    SELECT m.content_text AS text, m.message_id AS mid FROM messages m
+  const rows = (await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<{ type: string; text: string | null; mid: string }[]>`
+    SELECT m.content_type AS type, m.content_text AS text, m.message_id AS mid FROM messages m
     WHERE m.account_id=${run.account_id}::uuid AND m.conversation_id=${run.conversation_id}::uuid AND m.sender_type='customer'
-      AND m.content_type='text' AND btrim(COALESCE(m.content_text,''))<>'' AND m.message_id IS NOT NULL
+      AND m.message_id IS NOT NULL
       AND m.created_at > COALESCE((SELECT max(b.created_at) FROM messages b WHERE b.account_id=m.account_id
         AND b.conversation_id=m.conversation_id AND b.sender_type<>'customer'), '-infinity')
-    ORDER BY m.created_at, m.id`, getWorkerPrisma());
-  if (rows.length) await aiFollowUp(db, run, node, nodes, { kind: "text", text: rows.map((r) => r.text).join("\n"), meta_message_id: rows[rows.length - 1].mid });
+    ORDER BY m.created_at, m.id`, getWorkerPrisma())).filter((r) => instagramAiReadable(r.type, r.text));
+  // The wait set the count to 0. A worker that stopped after this turn was answered finds nothing to answer, and the count is right already.
+  if (rows.length || run.reprompt_count === 0) {
+    const { error } = await db.from("flow_runs").update({ reprompt_count: turns })
+      .eq("id", run.id).eq("status", "active").eq("transition_seq", run.transition_seq ?? 0);
+    if (error) throw new Error("Flow follow-up update failed");
+    run.reprompt_count = turns;
+  }
+  if (rows.length) await aiFollowUp(db, run, node, nodes, { kind: "text", text: rows.map((r) => r.text).join("\n"), meta_message_id: rows[rows.length - 1].mid }, true);
   else await scheduleReplyTimeout(db, run, node);
 }
 
@@ -248,13 +252,14 @@ async function continueAiReplyNode(
   node: FlowNodeRow,
   nodes: Map<string, FlowNodeRow>,
   inboundMessageId: string,
+  resumed: boolean,
 ): Promise<DispatchInboundResult> {
   const intentKey = `flow-ai:${run.id}:${inboundMessageId}`;
   // A retry of this inbound (the worker stopped after the turn began)
   // already claimed and counted it: replay that turn instead of claiming
   // another, so the turn counter does not skip and the AI is not re-run.
   let turns = run.reprompt_count;
-  if (!(await flowAiTurnStarted(run.account_id, intentKey))) {
+  if (resumed || !(await flowAiTurnStarted(run.account_id, intentKey))) {
     const seq = (run.transition_seq ?? 0) + 1;
     turns = run.reprompt_count + 1;
     const { data, error } = await db

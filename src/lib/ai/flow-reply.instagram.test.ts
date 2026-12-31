@@ -36,7 +36,7 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: (_ctx: unknown, fn: (tx: unknown
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
 vi.mock('./budget', () => ({ reserveAi: async () => ({}), settleAi: async () => {}, failAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.engineSendText, conversationNumberDisconnected: h.conversationNumberDisconnected }))
-vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: h.dispatchOnce }))
+vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: h.dispatchOnce, REFUSED_FOR_LIMIT: 'Refused for a limit' }))
 vi.mock('./instagram-send', () => ({
   assertInstagramAiReady: h.ready,
   prepareInstagramAiReply: h.prepare,
@@ -82,7 +82,7 @@ describe('runFlowAiReply on Instagram', () => {
     expect(outcome).toMatchObject({ kind: 'answered', text: 'Yes, in 3 days.', whatsappMessageId: 'mid.ai' })
     expect(h.prepare).toHaveBeenCalledWith(ACCOUNT, 'cv-1', 'Yes, in 3 days.')
     expect(h.send).toHaveBeenCalledWith({ text: 'Yes, in 3 days.' }, { beforeSend: expect.any(Function) })
-    expect(h.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.any(Function))
+    expect(h.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.any(Function), { retryLimited: expect.any(Function) })
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.conversationNumberDisconnected).not.toHaveBeenCalled()
   })

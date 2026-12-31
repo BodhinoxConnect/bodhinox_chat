@@ -71,6 +71,9 @@ vi.mock('./budget', async () => {
   return { reserveAi: h.reserveAi, settleAi: h.settleAi, failAi: h.failAi, chatTokenEstimate: () => 100, AiWorkspaceCapError }
 })
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }))
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_context: unknown, op: (tx: unknown) => unknown) => op({
+  $queryRaw: async () => (h.state.conv?.channel === 'instagram' ? [{}] : []), $executeRaw: async () => 1,
+}) }))
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueueJob }))
 // The burst job's follow-ups (loaded on demand by handleAutoReplyBurstJob).
 const burst = vi.hoisted(() => ({ applyInboundLifecycle: vi.fn(), sendAwayMessage: vi.fn() }))
@@ -1227,6 +1230,17 @@ describe('burst wait', () => {
       h.stages.set(`${ROW_ID}:ai_reply_retry:2`, { outcome: 'replied', reason: 'answered' })
       await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 2 })
       expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it.each([['whatsapp', 1], ['webchat', 1], ['instagram', 0]])('backlog 262: a reply that waits for a limit keeps the away message on %s (%i sent)', async (channel, sent) => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true')
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true')
+    Object.assign(h.state.conv!, { channel })
+    h.stages.set(`${ROW_ID}:ai_reply_burst`, { outcome: 'skipped', reason: 'rate_limited_retry' })
+    try {
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.sendAwayMessage).toHaveBeenCalledTimes(sent)
     } finally { vi.unstubAllEnvs() }
   })
 
