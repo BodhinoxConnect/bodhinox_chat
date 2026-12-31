@@ -6015,7 +6015,15 @@
         "optInTooLong": "Keep the button text under {max} characters.",
         "onlyOne": "A comment gets one private reply. Use this step once on each path.",
         "noDmWithoutOptIn": "Instagram doesn’t let more messages through until the person answers. Add an opening button to the private reply.",
-        "bytesLeft": "{count, plural, one {# byte left} other {# bytes left}}"
+        "bytesLeft": "{count, plural, one {# byte left} other {# bytes left}}",
+        "opener": "Opening message",
+        "openerText": "Text",
+        "openerCard": "Picture card",
+        "cardNote": "After a comment people get the text above, because Instagram documents only text for the first message to a commenter. The card goes to people who start this flow with a message.",
+        "cardNeedsButton": "A picture card needs an opening button.",
+        "skipOpen": "Skip this message when the chat is already open",
+        "skipOpenHelp": "People who wrote to you in the last 24 hours get the next step right away. If their 24 hours end before anything is sent, they get this message after all.",
+        "sellingOff": "These choices are not switched on yet. The text is sent to everybody."
       },
       "card": {
         "title": "Title",

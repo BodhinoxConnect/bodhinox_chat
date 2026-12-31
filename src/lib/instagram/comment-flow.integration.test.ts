@@ -77,13 +77,13 @@ const NODES = [
   { node_key: 'done', node_type: 'end', config: {} },
 ];
 
-async function addFlow(accountId: string, userId: string, triggerConfig: Record<string, unknown>, nodes: unknown[] = NODES): Promise<string> {
+async function addFlow(accountId: string, userId: string, triggerConfig: Record<string, unknown>, nodes: unknown[] = NODES, trigger = 'ig_comment'): Promise<string> {
   const flow = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,entry_node_id,channel_scope)
-    VALUES($1,$2,'Comment flow','ig_comment',$3,'start','instagram') RETURNING id`, [accountId, userId, triggerConfig])).rows[0].id as string;
+    VALUES($1,$2,'Comment flow',$4,$3,'start','instagram') RETURNING id`, [accountId, userId, triggerConfig, trigger])).rows[0].id as string;
   const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,
       fallback_policy,channel_scope,nodes,published_by)
-    VALUES($1,$2,1,'ig_comment',$3,'start','{}'::jsonb,'instagram',$4,$5) RETURNING id`,
-    [accountId, flow, triggerConfig, JSON.stringify(nodes), userId])).rows[0].id as string;
+    VALUES($1,$2,1,$6,$3,'start','{}'::jsonb,'instagram',$4,$5) RETURNING id`,
+    [accountId, flow, triggerConfig, JSON.stringify(nodes), userId, trigger])).rows[0].id as string;
   await owner.query("UPDATE flows SET status='active', published_version_id=$1 WHERE id=$2", [version, flow]);
   return flow;
 }
@@ -707,5 +707,110 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     expect(run.flow_id).toBe(flowB);
     expect((await owner.query('SELECT count(*)::int AS n FROM flow_runs WHERE flow_id=$1 AND id=$2', [flowA, run.id])).rows[0].n).toBe(0);
     expect(igB).toBeTruthy();
+  });
+
+  // ------------------------------------------------------------ Backlog 254 (IG_COMMENT_SELLING_ENABLED)
+  describe('the opening message in an open chat', () => {
+    const scoped = <T>(work: () => Promise<T>) => withJobScope({ accountId: accountA, role: 'owner' }, work);
+    const OPENER = { text: 'Want the link?', opt_in_label: 'Send it', next_node_key: 'wait', skip_when_open: true,
+      opener: 'card', card: { title: 'Summer sale', subtitle: 'Today only', image_url: 'https://shop.example/a.jpg' } };
+    /** Opener, a tag-like wait, two messages. `wait` false: straight to the first message. */
+    const nodes = (wait: boolean) => [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'pr' } },
+      { node_key: 'pr', node_type: 'ig_private_reply', config: { ...OPENER, next_node_key: wait ? 'wait' : 'link' } },
+      { node_key: 'wait', node_type: 'smart_delay', config: { mode: 'duration', amount: 30, unit: 'minutes', next_node_key: 'link' } },
+      { node_key: 'link', node_type: 'send_message', config: { text: 'https://shop.example/x', next_node_key: 'done' } },
+      { node_key: 'done', node_type: 'end', config: {} }];
+    const say = (commenter: string, text = 'hi') => deliver({ object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{
+      sender: { id: commenter }, recipient: { id: igUserA }, timestamp: Date.now() - 1000, message: { mid: `mid-${next('9')}`, text } }] }] });
+    const closeWindow = (conversationId: string) => owner.query("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=$1 AND sender_type='customer'", [conversationId]);
+    const flows: string[] = [];
+    /** Delivers a comment that starts a flow of its own and runs its job. */
+    const start = async (wait: boolean, open: boolean) => {
+      const word = `skip${next('')}`;
+      flows.push(await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: [word] }, nodes(wait)));
+      const commenter = next('7'), commentId = next('18');
+      if (open) await say(commenter);
+      await deliver(comment(igUserA, { id: commentId, text: word, media: { id: next('17') }, from: { id: commenter } }));
+      const payload = (await jobPayload((await eventOf(commentId))!.id))!;
+      await runJob(accountA, payload);
+      return { commenter, commentId, payload, run: await runOf((await eventOf(commentId))!.flow_run_id!) };
+    };
+    const timer = async (runId: string) => {
+      const { transition_seq: seq } = await runOf(runId);
+      return scoped(() => handleFlowTimer({ accountId: accountA, runId, nodeKey: 'wait', seq, kind: 'delay' }));
+    };
+    let fetchMock: ReturnType<typeof graphStub>;
+    beforeEach(() => { vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true'); fetchMock = graphStub(); vi.stubGlobal('fetch', fetchMock); });
+    afterEach(async () => { await owner.query("UPDATE flows SET status='paused' WHERE id=ANY($1::uuid[])", [flows]); });
+    const TEXT = (commentId: string, runId: string) => ({ recipient: { comment_id: commentId },
+      message: { text: 'Want the link?', quick_replies: [{ content_type: 'text', title: 'Send it', payload: `optin:${runId}:pr` }] } });
+    const LINK = (commenter: string) => ({ recipient: { id: commenter }, message: { text: 'https://shop.example/x' } });
+
+    it('open: the content goes at once and once, and the comment needs no private reply', async () => {
+      const { commenter, commentId, payload, run } = await start(false, true);
+      expect(calls(fetchMock, '/messages')).toEqual([LINK(commenter)]);
+      expect(run).toMatchObject({ status: 'completed' });
+      expect((await eventOf(commentId))!.status).toBe('no_rule');
+      // The job again, and a rule's job for the same comment.
+      await runJob(accountA, payload);
+      await runJob(accountA, { eventId: (await eventOf(commentId))!.id });
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+    });
+
+    it('not open, or switched off: the opener goes as one private reply, always as text', async () => {
+      const closed = await start(false, false);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(closed.commentId, closed.run.id)]);
+      vi.stubEnv('IG_COMMENT_SELLING_ENABLED', '');
+      const off = await start(false, true);
+      expect(calls(fetchMock, '/messages').slice(1)).toEqual([TEXT(off.commentId, off.run.id)]);
+      expect(off.run).toMatchObject({ status: 'active', current_node_key: 'pr' });
+    });
+
+    it('the window closes before anything went out: the opener goes after all, once, and the tap continues at the message', async () => {
+      const { commenter, commentId, run } = await start(true, true);
+      expect(run).toMatchObject({ status: 'active' });
+      expect(calls(fetchMock, '/messages')).toEqual([]);
+      await closeWindow(run.conversation_id);
+      expect(await timer(run.id)).toBe('fired');
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+      expect((await eventOf(commentId))!.status).toBe('sent');
+      expect(await runOf(run.id)).toMatchObject({ status: 'active', current_node_key: 'pr' });
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+      await say(commenter, 'yes');
+      const mid = `mid-${next('9')}`;
+      await scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: run.contact_id, conversationId: run.conversation_id,
+        message: { kind: 'interactive_reply', reply_id: `optin:${run.id}:pr`, reply_title: 'Send it', meta_message_id: mid }, isFirstInboundMessage: false }));
+      // Not the 30 minutes again: straight to the message that could not go.
+      expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
+      expect((await runOf(run.id)).status).toBe('completed');
+    });
+
+    it('a message of the run may have gone out: no way back to the opener', async () => {
+      const { commentId, run } = await start(true, true);
+      await owner.query(`INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')`, [accountA, `${accountA}:flow:${run.id}:other:1:0`]);
+      await closeWindow(run.conversation_id);
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toEqual([]);
+      expect(await runOf(run.id)).toMatchObject({ status: 'cancelled', end_reason: 'window_closed' });
+      expect((await eventOf(commentId))!.status).toBe('no_rule');
+    });
+
+    it('started by a message, the opener is the picture card with the opening button, and the tap continues', async () => {
+      const word = `card${next('')}`, commenter = next('7');
+      const list = nodes(false);
+      list[1] = { ...list[1], config: { ...list[1].config, skip_when_open: undefined } as never };
+      flows.push(await addFlow(accountA, ownerA, { keywords: [word], match_type: 'contains' }, list, 'keyword'));
+      await say(commenter, word);
+      const [chat] = (await owner.query(`SELECT c.id, c.contact_id FROM conversations c JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
+        WHERE c.account_id=$1 AND i.external_id=$2`, [accountA, commenter])).rows;
+      const send = (message: Record<string, unknown>) => scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: chat.contact_id, conversationId: chat.id,
+        message: { ...message, meta_message_id: `mid-${next('9')}` } as never, isFirstInboundMessage: false }));
+      const { flow_run_id: runId } = await send({ kind: 'text', text: word });
+      expect(calls(fetchMock, '/messages')).toEqual([{ recipient: { id: commenter }, message: { attachment: { type: 'template', payload: { template_type: 'generic', elements: [{
+        title: 'Summer sale', subtitle: 'Today only', image_url: 'https://shop.example/a.jpg', buttons: [{ type: 'postback', title: 'Send it', payload: `optin:${runId}:pr` }] }] } } } }]);
+      await send({ kind: 'interactive_reply', reply_id: `optin:${runId}:pr`, reply_title: 'Send it' });
+      expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
+    });
   });
 });

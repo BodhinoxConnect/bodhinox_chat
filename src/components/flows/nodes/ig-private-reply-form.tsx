@@ -19,6 +19,7 @@ import { NextNodeRow } from "../forms/fields";
 import { WordingsFieldWithStats } from "../forms/wordings-field";
 import { insertAtCursor, VariablePicker } from "../forms/variable-picker";
 import type { BuilderNode } from "../shared";
+import { IgOpenerFields } from "./ig-opener-fields";
 import { bytesLeft, clipBytes, clipChars } from "./ig-node-config";
 
 type Patch = (patch: Record<string, unknown>) => void;
@@ -73,6 +74,7 @@ export function IgPrivateReplyForm({ node, allNodes, onUpdateConfig, notice, t }
           }} />
         <p className={help}>{tn("optInHelp")}</p>
       </div>
+      <IgOpenerFields node={node} waits={waits} onUpdateConfig={onUpdateConfig} t={t} />
       <NextNodeRow value={typeof cfg.next_node_key === "string" ? cfg.next_node_key : ""} allNodes={allNodes} currentKey={key}
         onChange={(v) => onUpdateConfig({ next_node_key: v })} label={t("advancesTo")} />
       {waits && (

@@ -6015,7 +6015,15 @@
         "optInTooLong": "El texto del botón debe tener menos de {max} caracteres.",
         "onlyOne": "Un comentario recibe una sola respuesta privada. Usa este paso una vez en cada camino.",
         "noDmWithoutOptIn": "Instagram no deja pasar más mensajes hasta que la persona responda. Agrega un botón de apertura a la respuesta privada.",
-        "bytesLeft": "{count, plural, one {Queda # byte} other {Quedan # bytes}}"
+        "bytesLeft": "{count, plural, one {Queda # byte} other {Quedan # bytes}}",
+        "opener": "Mensaje de apertura",
+        "openerText": "Texto",
+        "openerCard": "Tarjeta con imagen",
+        "cardNote": "Tras un comentario se envía el texto de arriba, porque Instagram solo documenta texto para el primer mensaje a quien comenta. La tarjeta llega a quienes inician este flujo con un mensaje.",
+        "cardNeedsButton": "Una tarjeta con imagen necesita un botón de apertura.",
+        "skipOpen": "Omitir este mensaje si el chat ya está abierto",
+        "skipOpenHelp": "Quienes te escribieron en las últimas 24 horas reciben el siguiente paso al momento. Si sus 24 horas terminan antes de enviar algo, reciben este mensaje.",
+        "sellingOff": "Estas opciones aún no están activadas. Todos reciben el texto."
       },
       "card": {
         "title": "Título",

@@ -16,7 +16,7 @@ vi.mock("next-intl", async (original) => ({
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(async () => new Response("{}", { status: 503 })) }));
 const backupSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
 const adSwitch = vi.hoisted(() => ({ on: false as boolean | null }));
-const v33 = vi.hoisted(() => ({ match: false as boolean | null, reply: false as boolean | null, admin: true }));
+const v33 = vi.hoisted(() => ({ match: false as boolean | null, reply: false as boolean | null, admin: true, selling: false }));
 vi.mock("@/hooks/use-can", () => ({ useCan: () => v33.admin }));
 vi.mock("../triggers/ig-post-picker", async (original) => ({
   ...(await original<typeof import("../triggers/ig-post-picker")>()),
@@ -24,6 +24,7 @@ vi.mock("../triggers/ig-post-picker", async (original) => ({
   useAdCommentsEnabled: () => adSwitch.on,
   useCommentMatchV2Enabled: () => v33.match,
   usePublicReplyV2Enabled: () => v33.reply,
+  useCommentSellingEnabled: () => v33.selling,
 }));
 
 import { IgCardForm } from "./ig-card-form";
@@ -40,7 +41,28 @@ const button = (i: number) => ({ type: "postback", title: `B${i}`, reply_id: `bt
 const card = (buttons = 0) => ({ title: "Card", buttons: Array.from({ length: buttons }, (_, i) => button(i + 1)) });
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
-beforeEach(() => { v33.match = false; v33.reply = false; v33.admin = true; });
+beforeEach(() => { v33.match = false; v33.reply = false; v33.admin = true; v33.selling = false; });
+
+describe("the opening message (backlog 254)", () => {
+  const html = (config: Record<string, unknown>) => renderToStaticMarkup(<IgPrivateReplyForm node={node("ig_private_reply", { text: "Hi", ...config })} allNodes={[]} onUpdateConfig={noop} t={t} />);
+  const ns = "Flows.nodes.igPrivateReply.";
+
+  it("shows nothing new while the switch is off, except what is saved", () => {
+    expect(html({ opt_in_label: "Go" })).not.toContain(`${ns}opener`);
+    const saved = html({ opt_in_label: "Go", skip_when_open: true });
+    expect(saved).toContain(`${ns}sellingOff`);
+    expect(saved).toContain(`${ns}skipOpen`);
+  });
+
+  it("offers the card with its note, and skipping only with an opening button", () => {
+    v33.selling = true;
+    expect(html({})).not.toContain(`${ns}skipOpen`);
+    expect(html({ opt_in_label: "Go" })).toContain(`${ns}skipOpen`);
+    const card = html({ opener: "card", card: { title: "" } });
+    for (const part of [`${ns}cardNote`, `${ns}cardNeedsButton`, "Flows.nodes.card.titleRequired", "form.clickToUpload"]) expect(card).toContain(part);
+    expect(html({ opener: "card", card: { title: "A", image_url: "https://x.test/a.png" } })).toContain('src="https://x.test/a.png"');
+  });
+});
 
 describe("card and gallery editors", () => {
   it("offers another button until a card has 3", () => {

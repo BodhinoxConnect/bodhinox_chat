@@ -61,6 +61,11 @@ export function useCaptionCodeEnabled(): boolean {
   return useInstagramSwitch("captionCodeEnabled") === true;
 }
 
+/** Backlog 254 and 270: opener card and skip, a post by its link, the line for the next posts (IG_COMMENT_SELLING_ENABLED). False while loading. */
+export function useCommentSellingEnabled(): boolean {
+  return useInstagramSwitch("commentSellingEnabled") === true;
+}
+
 /**
  * v2.4-c: whether a comment trigger may listen to any of the account's ads (IG_AD_COMMENTS_ENABLED).
  * Null while loading and on failure.
@@ -93,7 +98,7 @@ export function useFollowGateV2Enabled(): boolean | null {
 }
 
 function useInstagramSwitch(
-  name: "defaultReplyV2Enabled" | "followGateV2Enabled" | "commentMatchV2Enabled" | "publicReplyV2Enabled" | "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
+  name: "defaultReplyV2Enabled" | "followGateV2Enabled" | "commentMatchV2Enabled" | "publicReplyV2Enabled" | "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "commentSellingEnabled" | "sharedPostTriggerEnabled",
 ): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {

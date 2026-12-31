@@ -362,6 +362,13 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>, co
       const label = cfg.opt_in_label;
       if (label !== undefined && label !== "" && (typeof label !== "string" || charLength(label.trim()) > INSTAGRAM_LIMITS.quickReplyTitleChars))
         at("opt_in_label", tNodes("igPrivateReply.optInTooLong", { max: INSTAGRAM_LIMITS.quickReplyTitleChars }));
+      // Backlog 254. A card's button is the opening button, so its own buttons are not read.
+      if (cfg.opener !== undefined && cfg.opener !== "text" && cfg.opener !== "card") at("opener", tNodes("igPrivateReply.sellingOff"));
+      if (cfg.opener === "card") {
+        issues.push(...cardIssues({ ...node, node_type: "send_card", config: { card: { ...(cfg.card as object | undefined), buttons: undefined } } }, knownKeys));
+        if (!privateReplyWaits(cfg)) at("opt_in_label", tNodes("igPrivateReply.cardNeedsButton"));
+      }
+      if (cfg.skip_when_open !== undefined && typeof cfg.skip_when_open !== "boolean") at("skip_when_open", tNodes("igPrivateReply.sellingOff"));
       // No typing delay before the private reply (Meta: one message, sent as the reply to the comment).
       if (cfg.delay_seconds !== undefined && cfg.delay_seconds !== null) at("delay_seconds", tNodes("igPrivateReply.noInput"));
       issues.push(...nextIssues(node, knownKeys, "next_node_key", privateReplyWaits(cfg)));

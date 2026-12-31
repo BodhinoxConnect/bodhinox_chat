@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentSellingEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
 } from './config';
 
 const FULL = {
@@ -235,6 +235,11 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramCollabInvitesEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, collabInvitesEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('collabInvitesEnabled');
+  });
+  it('the opener choices, post links and the line for next posts need IG_COMMENT_SELLING_ENABLED and INSTAGRAM_ENABLED (backlog 254, 270)', () => {
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_COMMENT_SELLING_ENABLED: 'true' }, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_SELLING_ENABLED: '1' }])
+      expect(igCommentSellingEnabled(env)).toBe(false);
+    expect(igCommentSellingEnabled({ INSTAGRAM_ENABLED: 'true', IG_COMMENT_SELLING_ENABLED: 'true' })).toBe(true);
   });
   it('caption codes need IG_CAPTION_CODE_ENABLED and INSTAGRAM_ENABLED (v2.4-d)', () => {
     const on = { INSTAGRAM_ENABLED: 'true', IG_CAPTION_CODE_ENABLED: 'true' };
