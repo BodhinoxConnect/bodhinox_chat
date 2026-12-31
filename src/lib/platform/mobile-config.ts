@@ -125,7 +125,8 @@ const RULES = {
   handoff_integration: notYet,
   ad_request_key: notYet,
   support_actions: notYet,
-  sign_up: notYet,
+  // Reported to a signed-in member only; the sign-in page reads GET /api/auth/app-options.
+  sign_up: { role: 'viewer', area: 'own', on: () => process.env.TOKEN_SIGNUP_ENABLED === 'true' },
   google_sign_in: notYet,
 } satisfies Record<string, Rule>;
 

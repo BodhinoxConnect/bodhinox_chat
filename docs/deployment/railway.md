@@ -2498,6 +2498,17 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Phone app sign-up, off by default
+
+Lets the phone app create an account and ask for a password reset or a new verification email. No migration, job, dependency or build variable.
+
+- **One new variable (Bodhinox-Web only):** `TOKEN_SIGNUP_ENABLED=true` (exactly), read at run time: a restart is enough. Off, the three routes answer 404 `not_enabled`. It uses the settings the website's sign-up already has: outgoing email, `TERMS_VERSION` and `NEW_WORKSPACE_PLAN`.
+- **Limits:** the app uses the same limits, and the same budget, as the website's sign-up. With `TERMS_VERSION` set, each app sign-up makes two requests, and both count.
+- **Before turning it on (Bodhinox-Web):** give the web service about 45 seconds to finish when it is replaced (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS=45`), because accounts and emails are finished after the app has its answer. Have `RATE_LIMIT_REAL_IP_ENABLED=true` first, after its own check has passed.
+- **Check:** send the test email from Settings first, because a failed email is not shown to the person in the app. Then sign up in the app with a new address: the emailed link opens the website, asks for the password and says to go back to the app. Sign up again with the same address: the same answer in the app, and an email that says the account exists.
+- **Watch:** `Phone app sign-up or email request failed after its answer` and `Authentication email delivery failed` in the web log. The app has already said that an email is on its way, so these lines are the only sign. A wrong `NEW_WORKSPACE_PLAN` shows here too: the website's sign-up fails with 503, the app's only with this line.
+- **Rollback:** unset the variable. Links already emailed keep working.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

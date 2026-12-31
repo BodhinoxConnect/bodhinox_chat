@@ -54,6 +54,7 @@
     "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
     "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
     "sendNewCode": "Send a new code",
+    "backToApp": "All done. Go back to the app and sign in.",
     "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner.",
     "whatsappCodeSent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes. You can also use a recovery code.",
     "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute.",

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { codeNoteKey } from '@/lib/auth/code-note';
 import { createClient } from '@/lib/data/client';
-import { postLoginPath } from '@/lib/auth/callback';
+import { PHONE_APP_NEXT_PATH, postLoginPath } from '@/lib/auth/callback';
 import { workspaceLinkSlug } from '@/lib/account/slug';
 import { GoogleSignIn } from '@/components/auth/google-sign-in';
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,11 @@ function LoginPageInner() {
   const linkSlug = inviteToken
     ? null
     : workspaceLinkSlug(searchParams.get('next'));
+
+  // The email was just verified from a link the phone app asked for.
+  const backToApp =
+    searchParams.get('verified') === '1' &&
+    searchParams.get('next') === PHONE_APP_NEXT_PATH;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -140,6 +145,11 @@ function LoginPageInner() {
       </header>
       <GoogleSignIn />
       <form onSubmit={handleLogin} className="flex flex-col gap-4">
+        {backToApp && !error && (
+          <p role="status" className="bg-primary/10 rounded-lg px-4 py-3 text-sm">
+            {t('backToApp')}
+          </p>
+        )}
         {linkErrorMessage && !error && (
           <div
             role="alert"

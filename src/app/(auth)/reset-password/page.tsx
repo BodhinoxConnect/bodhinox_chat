@@ -138,7 +138,10 @@ export default function ResetPasswordPage() {
     return (
       <>
         <AuthHeader icon={CheckCircle} title={t('successTitle')}>
-          {t('successDesc')}
+          {/* Reached only by a click in the browser, so the address can be read here. */}
+          {new URLSearchParams(window.location.search).get('from') === 'app'
+            ? tLogin('backToApp')
+            : t('successDesc')}
         </AuthHeader>
         <div>
           <Button

@@ -54,6 +54,7 @@
     "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
     "sendNewCode": "Enviar um novo código",
+    "backToApp": "Tudo pronto. Volte ao aplicativo e entre.",
     "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho.",
     "whatsappCodeSent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
