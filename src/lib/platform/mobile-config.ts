@@ -27,7 +27,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
-import { metaAdsStatus } from '@/lib/meta-ads/config';
+import { metaAdsManageEnabled, metaAdsStatus } from '@/lib/meta-ads/config';
 import { khagaSupportEnabled } from '@/lib/support/enabled';
 
 /** The workspace's AI setup, as far as the features below need it. */
@@ -126,7 +126,8 @@ const RULES = {
   handoff_meta_ads: notYet,
   handoff_whatsapp_signup: notYet,
   handoff_integration: notYet,
-  ad_request_key: notYet,
+  // Creating ads, with a clientRequestId so a repeated request never makes a second ad.
+  ad_request_key: { role: 'admin', area: 'ads', plan: 'meta_ads', on: () => metaAdsManageEnabled() },
   support_actions: notYet,
   // Reported to a signed-in member only; the sign-in page reads GET /api/auth/app-options.
   sign_up: { role: 'viewer', area: 'own', on: () => process.env.TOKEN_SIGNUP_ENABLED === 'true' },

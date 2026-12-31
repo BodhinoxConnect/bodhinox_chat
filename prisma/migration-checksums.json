@@ -1047,5 +1047,6 @@
   "20270422100310_validate_ai_usage_crm_proposals_mode": "0ffc086a715e3d2d3e608384e0873ab8e9b755e15c03a6b8fd5d60e915fc39c7",
   "20270424100000_send_requests": "295c26113b42d6368750828d23af557553118e9bedf4e2a8cf7e20eb6d0862bc",
   "20270424100001_scheduled_reply_request_key": "d2e66bf6b84e4daf5981c6fc4335a26ffbffb80c55d3d6bd5171d76fd00cb5f4",
-  "20270424100002_scheduled_replies_request_key_idx": "95a973ea1e4a76dcb51c011c9af2a7644fc6ed9f883fc8cc673ad46d5eff5d77"
+  "20270424100002_scheduled_replies_request_key_idx": "95a973ea1e4a76dcb51c011c9af2a7644fc6ed9f883fc8cc673ad46d5eff5d77",
+  "20270424110000_ad_request_key": "f1a88a290fc08392aac938412e6bf25befa7794f22338744d9ab93acf8ed1927"
 }

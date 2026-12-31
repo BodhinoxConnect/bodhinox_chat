@@ -1,6 +1,6 @@
 // Ad creation input checks (the route's only gate before the database) and the image sniffing.
 import { describe, expect, it } from 'vitest';
-import { isAdImage, missingCreateScopes, parseAdCreateInput } from './create';
+import { isAdImage, missingCreateScopes, parseAdCreateInput, parseAdRequestKey } from './create';
 
 const NOW = Date.parse('2026-11-20T10:00:00Z');
 const base = {
@@ -53,6 +53,25 @@ describe('parseAdCreateInput', () => {
     expect(parse({ whatsappNumber: '+91-(987)-654' })!.whatsappNumber).toBe('+91987654');
     expect(parse({ whatsappNumber: '+12' })).toBeNull();
     expect(parse({ whatsappNumber: 'call me' })).toBeNull();
+  });
+});
+
+describe('parseAdRequestKey', () => {
+  const id = '3F1C2D3E-0000-4000-8000-0000000000aa';
+  const hash = (body: Record<string, unknown>) => parseAdRequestKey({ clientRequestId: id, ...body })!.hash;
+
+  it('is absent without an id and null for anything but a UUID', () => {
+    expect(parseAdRequestKey({ action: 'create' })).toBeUndefined();
+    expect(parseAdRequestKey({ clientRequestId: null })).toBeUndefined();
+    for (const clientRequestId of ['', 'x', 7, [id]]) expect(parseAdRequestKey({ clientRequestId })).toBeNull();
+    expect(parseAdRequestKey({ clientRequestId: id })!.id).toBe(id.toLowerCase());
+  });
+
+  it('hashes the whole body but the id, whatever the order of its fields', () => {
+    const body = { action: 'create', name: 'A', cards: [{ headline: 'x', link: 'y' }] };
+    expect(hash({ cards: [{ link: 'y', headline: 'x' }], name: 'A', action: 'create' })).toBe(hash(body));
+    expect(hash({ ...body, clientRequestId: '3f1c2d3e-0000-4000-8000-0000000000bb' })).toBe(hash(body));
+    for (const other of [{ name: 'B' }, { action: 'duplicate' }, { publish: true }, { cards: [] }]) expect(hash({ ...body, ...other })).not.toBe(hash(body));
   });
 });
 

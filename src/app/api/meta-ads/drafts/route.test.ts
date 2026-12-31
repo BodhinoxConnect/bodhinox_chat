@@ -5,7 +5,7 @@ vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async (
 vi.mock('@/lib/billing/entitlements', async (original) => ({
   ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
 }));
-const h = vi.hoisted(() => ({ enabled: true, mutationOk: true, sessions: 0, calls: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ enabled: true, mutationOk: true, sessions: 0, calls: [] as unknown[][], repeated: false }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -19,6 +19,10 @@ vi.mock('@/lib/auth/session', () => ({
 vi.mock('@/lib/meta-ads/config', () => ({ metaAdsConfig: () => (h.enabled ? { appId: '1' } : null), metaAdsManageEnabled: () => true }));
 vi.mock('@/lib/meta-ads/create', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/create')>()),
+  assertNewAdRequest: async (_actor: unknown, key: { id: string }) => {
+    h.calls.push(['key', key.id]);
+    if (h.repeated) throw new (await original<typeof import('@/lib/meta-ads/create')>()).RepeatedAdRequest({ id: 'first' } as never);
+  },
   listAdDrafts: async () => [{ id: 'd1' }],
   getAdDraftSetup: async (...args: unknown[]) => { h.calls.push(['setup', args[1]]); return { kind: 'whatsapp' }; },
   requestAdCreate: async (...args: unknown[]) => {
@@ -48,7 +52,7 @@ const valid = {
 const ID = '33333333-3333-4333-8333-333333333333';
 
 beforeEach(() => {
-  Object.assign(h, { enabled: true, mutationOk: true, sessions: 0, calls: [] });
+  Object.assign(h, { enabled: true, mutationOk: true, sessions: 0, calls: [], repeated: false });
   __resetRateLimitForTests();
 });
 
@@ -93,6 +97,29 @@ it('routes re-check and discard by id; a malformed id never reaches the library'
   const res = await post({ action: 'discard', id: ID });
   expect(await res.json()).toEqual({ draft: { id: ID, status: 'discarded' } });
   expect(h.calls.map((c) => c[0])).toEqual(['recheck', 'discard']);
+});
+
+it('looks a clientRequestId up before the limits; a repeat answers 200 with the first ad and queues nothing', async () => {
+  const keyed = { ...valid, clientRequestId: ID };
+  expect((await post(keyed)).status).toBe(202);
+  expect(h.calls.map((c) => c[0])).toEqual(['key', 'create']);
+  expect(h.calls[1][3]).toEqual({ id: ID, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  // One creation is counted; the other 19 of the hour use the limit up.
+  for (let i = 0; i < 19; i++) await post(valid);
+  expect((await post(keyed)).status).toBe(429);
+  Object.assign(h, { repeated: true, calls: [] });
+  for (const body of [keyed, { action: 'duplicate', id: ID, clientRequestId: ID }, { action: 'variant', sourceId: ID, clientRequestId: ID }]) {
+    const res = await post(body);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ draft: { id: 'first' } });
+  }
+  expect(h.calls.map((c) => c[0])).toEqual(['key', 'key', 'key']);
+});
+
+it('refuses a clientRequestId that is not a UUID, and ignores one on the other actions', async () => {
+  for (const clientRequestId of ['', 'x', 5, {}, `${ID} `]) expect((await post({ ...valid, clientRequestId })).status).toBe(400);
+  expect(h.calls).toEqual([]);
+  expect((await post({ action: 'discard', id: ID, clientRequestId: 'x' })).status).toBe(200);
 });
 
 it('queues a duplicate or an A/B variant (202), validating the source first', async () => {

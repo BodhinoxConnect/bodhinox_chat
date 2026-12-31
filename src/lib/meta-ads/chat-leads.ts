@@ -36,7 +36,7 @@ type Row = {
 /** `from` and `to` are inclusive YYYY-MM-DD days (UTC); the caller has validated the filter (parseLeadsFilter). */
 export async function listChatLeads(
   ctx: TenantContext,
-  filter: Omit<LeadsFilter, 'formId'>,
+  filter: Omit<LeadsFilter, 'formId' | 'contactId'>,
 ): Promise<{ people: ChatLeadDto[]; nextCursor: string | null }> {
   // Columns are always named: the app role may not read ad_referrals.ctwa_clid.
   const clicksOf = (alias: 'r' | 'x') => {

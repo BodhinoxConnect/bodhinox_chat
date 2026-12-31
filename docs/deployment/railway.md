@@ -2649,6 +2649,14 @@ Lets the phone app create an account and ask for a password reset or a new verif
 - **Watch:** `Phone app sign-up or email request failed after its answer` and `Authentication email delivery failed` in the web log. The app has already said that an email is on its way, so these lines are the only sign. A wrong `NEW_WORKSPACE_PLAN` shows here too: the website's sign-up fails with 503, the app's only with this line.
 - **Rollback:** unset the variable. Links already emailed keep working.
 
+### Request key on ad creation (clientRequestId)
+
+- **Migration (additive, one):** `20270424110000_ad_request_key` adds two nullable columns and a partial unique index to `meta_ad_drafts` (a small table) under `lock_timeout = '5s'`. If it aborts, nothing is applied: `prisma migrate resolve --rolled-back 20270424110000_ad_request_key`, then deploy again.
+- **Deploy order:** the migration must be in before web: every new ad writes the columns, so without them Create ad, Duplicate and variants fail with 500 and make nothing. The worker does not read them.
+- **No switch, variable, job type or dependency.** Nothing changes for a request without `clientRequestId`.
+- **Check:** as an admin, `ad_request_key` is true in `/api/account/mobile-config` when `META_ADS_MANAGE_ENABLED=true` and the plan has Meta ads; as an agent it is false.
+- **Rollback:** roll the code back and leave the migration in place. The previous release ignores the field, so while it runs a repeated request makes a second ad; it also reports `ad_request_key` false.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

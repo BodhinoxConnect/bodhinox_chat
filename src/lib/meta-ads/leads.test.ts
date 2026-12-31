@@ -102,7 +102,8 @@ describe('answers', () => {
 describe('parseLeadsFilter', () => {
   it('accepts Meta ids and dates, rejects anything else', () => {
     expect(parseLeadsFilter(new URLSearchParams('formId=555&from=2026-11-01'))).toMatchObject({ formId: '555', from: '2026-11-01', adId: null });
-    for (const qs of ['formId=act_1', 'adId=1%27%20OR', 'from=2026-13-45x', 'cursor=bad'])
+    expect(parseLeadsFilter(new URLSearchParams(`contactId=${ACCOUNT}`))).toMatchObject({ contactId: ACCOUNT, formId: null });
+    for (const qs of ['contactId=5', 'formId=act_1', 'adId=1%27%20OR', 'from=2026-13-45x', 'cursor=bad'])
       expect(() => parseLeadsFilter(new URLSearchParams(qs))).toThrow(LeadsInputError);
   });
 });

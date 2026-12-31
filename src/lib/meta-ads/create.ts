@@ -5,7 +5,8 @@
 // checks. In one worker transaction it re-checks the connection, the ad
 // account, the permissions and the workspace's daily budget cap, records the
 // draft and queues its meta.ad_create job, so nothing is acknowledged before it
-// is durable.
+// is durable. A request may carry a clientRequestId: a repeat of it is answered
+// with the first draft (RepeatedAdRequest) and never makes a second ad.
 //
 // Create: the job makes the campaign, ad set, creative and ad in that order,
 // each through its own outbound intent (adcreate:<draft>:<step>), storing each
@@ -16,11 +17,13 @@
 // several leave the draft 'unknown' until an admin re-checks or discards it.
 // A rejected step settles the draft 'failed' with Meta's code[:subcode] only.
 // Tokens never leave the worker; Meta's error text is never kept.
+import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
+import { canonicalJson } from '@/lib/flows/api-request';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
@@ -379,6 +382,44 @@ function requireCreator(actor: MetaAdsActor): void {
   if (!hasMinRole(actor.role, 'admin')) throw new MetaAdsError('forbidden');
 }
 
+/** A create, duplicate or variant request's own id, and a hash of everything else in its body. */
+export interface AdRequestKey { id: string; hash: string }
+
+/** The request repeats an earlier one: `draft` is the ad that one made, and nothing new is recorded or queued. */
+export class RepeatedAdRequest extends Error {
+  constructor(readonly draft: AdDraftDto) {
+    super('Meta ads: repeated ad request');
+    this.name = 'RepeatedAdRequest';
+  }
+}
+
+/** undefined without a clientRequestId; null when it is not a UUID (400). The order of the body's fields does not matter. */
+export function parseAdRequestKey(body: Record<string, unknown>): AdRequestKey | null | undefined {
+  const { clientRequestId, ...rest } = body;
+  if (clientRequestId === undefined || clientRequestId === null) return undefined;
+  if (typeof clientRequestId !== 'string' || !UUID.test(clientRequestId)) return null;
+  return { id: clientRequestId.toLowerCase(), hash: createHash('sha256').update(canonicalJson(rest)).digest('hex') };
+}
+
+/** Throws RepeatedAdRequest when this workspace already used the id for this request, request_id_reused when for another. */
+async function assertNewRequestTx(tx: TenantTransaction, accountId: string, key: AdRequestKey): Promise<void> {
+  const [first] = await tx.$queryRaw<(DraftRow & { client_request_hash: string })[]>`SELECT ${raw(DRAFT_COLUMNS)}, client_request_hash
+    FROM meta_ad_drafts WHERE account_id=${accountId}::uuid AND client_request_id=${key.id}::uuid`;
+  if (!first) return;
+  if (first.client_request_hash !== key.hash) throw new MetaAdsError('request_id_reused');
+  throw new RepeatedAdRequest(draftDto(first));
+}
+
+/**
+ * The route's first step for a request with a key (admin, a read): before the rate limits and every other check, so a
+ * repeat of a request that worked is never refused for something that changed since.
+ */
+export async function assertNewAdRequest(actor: MetaAdsActor, key: AdRequestKey): Promise<void> {
+  if (!hasMinRole(actor.role, 'admin')) throw new MetaAdsError('forbidden');
+  await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role },
+    (tx) => assertNewRequestTx(tx, actor.accountId, key));
+}
+
 /** Bodhinox audience ids to Meta ids: each must be ready in the same ad account, or the request is refused. */
 async function resolveAudiencesTx(tx: TenantTransaction, accountId: string, adAccountId: string, include: string[],
   exclude: string[]): Promise<{ include: string[]; exclude: string[] }> {
@@ -397,17 +438,11 @@ const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, dra
   moneyMatchesMeta((await adAccountCurrencyTx(tx, accountId, draft.ad_account_id)) ?? draft.currency);
 
 /** Records the draft and queues its creation (admin). */
-export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput): Promise<AdDraftDto> {
+export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput, key?: AdRequestKey): Promise<AdDraftDto> {
   requireCreator(actor);
   const pageId = input.pageId ? await checkedPage(actor, input.pageId, input.kind) : null;
   return worker(actor.accountId, async (tx) => {
-    const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
-      SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor FROM meta_ad_connections
-      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1 FOR UPDATE`;
-    if (!conn) throw new MetaAdsError('not_connected');
-    if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
-    if (conn.status !== 'active' || !conn.page_id) throw new MetaAdsError('not_connected');
-    if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
+    const conn = await lockCreatorConnectionTx(tx, actor.accountId, key);
     const [account] = await tx.$queryRaw<{ currency: string | null }[]>`SELECT currency FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
@@ -419,7 +454,7 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor, client_request_id, client_request_hash)
       VALUES(${actor.accountId}::uuid, ${conn.id}::uuid, ${input.adAccountId}, ${pageId ?? conn.page_id}, ${input.kind}, ${input.name},
         ${input.dailyBudgetMinor}, ${account.currency}, ${input.startTime}::timestamptz, ${input.endTime}::timestamptz,
         ${input.countries}::text[], ${input.ageMin}, ${input.ageMax}, ${input.genders}::int[], ${input.primaryText},
@@ -427,7 +462,8 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
         ${input.imageUrl}, ${input.whatsappNumber}, ${input.welcomeMessage}, ${input.publish}, ${actor.userId}::uuid,
         ${audiences.include}::text[], ${audiences.exclude}::text[], ${input.format}, ${input.videoId},
         ${input.cards ? JSON.stringify(input.cards) : null}::jsonb, ${input.placements}::text[], ${JSON.stringify(input.interests)}::jsonb,
-        ${JSON.stringify(input.places)}::jsonb, ${input.locales}::int[], ${input.bidCapMinor}::bigint)
+        ${JSON.stringify(input.places)}::jsonb, ${input.locales}::int[], ${input.bidCapMinor}::bigint,
+        ${key?.id ?? null}::uuid, ${key?.hash ?? null})
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
       VALUES(${AD_CREATE_JOB},${actor.accountId}::uuid,${JSON.stringify({ draftId: row.id })}::jsonb,${`adcreate:${row.id}`},
@@ -868,16 +904,21 @@ export async function estimateAdReach(actor: MetaAdsActor, input: AdReachInput):
 // ---------------------------------------------------------------------------
 // Duplicate and A/B variant (admin)
 
-/** The connection checks every new ad needs, inside the caller's worker transaction. */
-async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string): Promise<{ id: string; max_daily_budget_minor: bigint | null }> {
+/**
+ * The connection checks every new ad needs, inside the caller's worker transaction. The locked row makes the workspace's
+ * new ads wait for each other, so the second of two requests with one key finds the first one's draft here.
+ */
+async function lockCreatorConnectionTx(tx: TenantTransaction, accountId: string,
+  key?: AdRequestKey): Promise<{ id: string; page_id: string; max_daily_budget_minor: bigint | null }> {
   const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
     SELECT id::text AS id, status, page_id, scopes, max_daily_budget_minor FROM meta_ad_connections
     WHERE account_id=${accountId}::uuid AND status<>'disconnected' LIMIT 1 FOR UPDATE`;
+  if (key) await assertNewRequestTx(tx, accountId, key);
   if (!conn) throw new MetaAdsError('not_connected');
   if (conn.status === 'token_invalid') throw new MetaAdsError('token_invalid');
   if (conn.status !== 'active' || !conn.page_id) throw new MetaAdsError('not_connected');
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
-  return conn;
+  return { ...conn, page_id: conn.page_id };
 }
 
 const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string) =>
@@ -889,11 +930,11 @@ const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string
  * audience, budget, cost cap and creative). A start in the past starts now; an end less
  * than a day away is dropped. The workspace budget cap still applies.
  */
-export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): Promise<AdDraftDto> {
+export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string, key?: AdRequestKey): Promise<AdDraftDto> {
   requireCreator(actor);
   if (!UUID.test(sourceId)) throw new MetaAdsError('not_found');
   return worker(actor.accountId, async (tx) => {
-    const conn = await lockCreatorConnectionTx(tx, actor.accountId);
+    const conn = await lockCreatorConnectionTx(tx, actor.accountId, key);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
@@ -905,12 +946,12 @@ export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): P
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor, client_request_id, client_request_hash)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
         greatest(start_time, now()), CASE WHEN end_time > greatest(start_time, now()) + interval '1 day' THEN end_time END,
         countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id, cta_type, image_hash,
         image_url, whatsapp_number, welcome_message, false, ${actor.userId}::uuid, audience_ids, excluded_audience_ids, format,
-        video_id, cards, placements, interests, places, locales, bid_cap_minor
+        video_id, cards, placements, interests, places, locales, bid_cap_minor, ${key?.id ?? null}::uuid, ${key?.hash ?? null}
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);
@@ -952,10 +993,10 @@ export function parseAdVariantInput(body: unknown): AdVariantInput | null {
  * ads and favours the better one. It starts at the creative step. Only from an
  * image ad: the copy carries one image, so a video or carousel would be lost.
  */
-export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInput): Promise<AdDraftDto> {
+export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInput, key?: AdRequestKey): Promise<AdDraftDto> {
   requireCreator(actor);
   return worker(actor.accountId, async (tx) => {
-    const conn = await lockCreatorConnectionTx(tx, actor.accountId);
+    const conn = await lockCreatorConnectionTx(tx, actor.accountId, key);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
@@ -970,12 +1011,14 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, variant_of, campaign_id, adset_id, step, bid_cap_minor, replaces_ad_id)
+        format, video_id, cards, placements, interests, places, locales, variant_of, campaign_id, adset_id, step, bid_cap_minor, replaces_ad_id,
+        client_request_id, client_request_hash)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, ${input.primaryText}, ${input.headline}, ${input.description},
         link_url, lead_form_id, cta_type, ${input.imageHash}, ${input.imageUrl}, whatsapp_number, welcome_message, publish,
         ${actor.userId}::uuid, audience_ids, excluded_audience_ids, 'image', NULL, NULL, placements, interests, places, locales,
-        id, campaign_id, adset_id, 'creative', bid_cap_minor, ${input.replace ? source.ad_id : null}
+        id, campaign_id, adset_id, 'creative', bid_cap_minor, ${input.replace ? source.ad_id : null},
+        ${key?.id ?? null}::uuid, ${key?.hash ?? null}
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);
