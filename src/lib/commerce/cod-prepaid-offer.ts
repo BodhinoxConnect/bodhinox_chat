@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { formatMoney } from '@/lib/format/money';
 import { getT } from '@/lib/i18n/translate';
-import { UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import {
   codPrepaidReference, codShipmentExistsTx, COD_PREPAID_OFFER_JOB, computeCodPrepaidOffer,
 } from '@/lib/payments/cod-prepaid-rules';
@@ -255,7 +255,15 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
     }, (send) => {
       const watched = watchSend(send);
       stopped = watched.stopped;
-      return watched.send;
+      return async () => {
+        try {
+          return await watched.send();
+        } catch (error) {
+          // Refused, not unclear: stopped by the sender's own checks. An opt-out is a refusal already.
+          if (stopped() && !isConsentSuppressed(error)) throw new NotDispatchedError((error as Error).name);
+          throw error;
+        }
+      };
     });
   } catch (error) {
     if (reserved) {
@@ -269,6 +277,11 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
       await settleOffer(accountId, orderId, 'outcome_unknown', 'uncertain', now);
       if (!lastAttempt) throw error;
       return 'outcome_unknown';
+    }
+    if (stopped() && error instanceof NotDispatchedError) {
+      const code = error.message === 'WorkspaceSuspendedError' ? 'workspace_suspended' : 'bot_paused';
+      await settleOffer(accountId, orderId, 'skipped', code, now);
+      return code;
     }
     if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
     const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
