@@ -40,6 +40,9 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import {
+  Archive,
+  ArchiveRestore,
+  ListPlus,
   Search,
   Plus,
   Upload,
@@ -96,7 +99,9 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { downloadContactsCsv, useContactMembers, useCustomFields } from '@/components/contacts/contacts-client';
 import { ContactProfile } from '@/components/contacts/contact-profile';
 import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
-import { CONTACT_COLUMNS, CONTACT_SORT_KEYS, toggleContactColumn, useContactColumns, useContactOrder, useContactsLayout, useContactTools, type ContactColumn, type ContactsLayout } from '@/components/contacts/contact-columns';
+import { CONTACT_COLUMNS, CONTACT_SORT_KEYS, toggleContactColumn, useContactArchive, useContactBulkSequence, useContactColumns, useContactOrder, useContactsLayout, useContactTools, type ContactColumn, type ContactsLayout } from '@/components/contacts/contact-columns';
+import { useArchiveContact } from '@/components/contacts/archive-contact';
+import { BulkSequenceDialog, type BulkSequenceRequest } from '@/components/contacts/bulk-sequence-dialog';
 import { ContactViewNotes, ContactViewsMenu, type OpenContactView } from '@/components/contacts/contact-views-menu';
 import { contactInitials, contactLabel, formatDay, formatLastSeen } from '@/components/contacts/format';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -173,7 +178,8 @@ type Stage5BulkAction =
   | { type: 'unsubscribe_instagram' }
   | { type: 'pause_automations'; minutes: number | null }
   | { type: 'set_field'; fieldId: string; value: string }
-  | { type: 'assign_owner'; ownerId: string | null };
+  | { type: 'assign_owner'; ownerId: string | null }
+  | { type: 'archive' | 'restore' };
 
 const TH = 'h-11 text-xs font-medium text-muted-foreground';
 const defaultDir = (sort: ContactSort): 'asc' | 'desc' => (sort === 'created' || sort === 'seen' ? 'desc' : 'asc');
@@ -205,12 +211,19 @@ function ContactsPeople() {
   const tv = useTranslations('Contacts.views');
   const tGate = useTranslations('GatedButton');
   const tDup = useTranslations('Contacts.duplicates');
+  const tTags = useTranslations('Settings.tagsAndFields.manage');
   const router = useRouter();
   const searchParams = useSearchParams();
   const isWide = useIsWide();
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const contactTools = useContactTools();
+  // A07 (152, 172): the server's switches. Off, the page has no button for either.
+  const archiveOn = useContactArchive();
+  const bulkSequenceOn = useContactBulkSequence();
+  const tArchive = useTranslations('Contacts.archive');
+  const tSequence = useTranslations('Contacts.bulkSequence');
+  const archiveContact = useArchiveContact();
   // A07 (176): the open saved view. Its columns and layout stand in for the member's usual ones, which stay as they are.
   const [openView, setOpenView] = useState<OpenContactView | null>(null);
   const [usualLayout, setUsualLayout] = useContactsLayout();
@@ -227,6 +240,7 @@ function ContactsPeople() {
   const db = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
+  const canUseSequences = useCan('send-messages', 'automation');
   const canExport = planAllows(usePlan(), 'contact_export');
   // Taken away from a custom role: no export button at all, and no upgrade hint for it.
   const showsExport = useFeature('contacts.export') && canEditSettings;
@@ -281,6 +295,8 @@ function ContactsPeople() {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('');
   const [consentFilter, setConsentFilter] = useState<ConsentFilter>('');
   const [leadFilter, setLeadFilter] = useState<'' | LeadTemperature>('');
+  // A07 (152): the archived contacts instead of the others. Not part of a saved view.
+  const [archivedView, setArchivedView] = useState(false);
   const tAssess = useTranslations('AiAssessment');
   const { sort, ready: sortReady, pick: pickSort, show: showSort } = useContactOrder();
 
@@ -301,6 +317,8 @@ function ContactsPeople() {
   const selecting = selectMode || selected.size > 0;
   const [allMatching, setAllMatching] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkSequence, setBulkSequence] = useState<BulkSequenceRequest | null>(null);
+  const listRef = useRef<HTMLElement>(null);
 
   // Stage 5: channel filter, "subscribed only" and the Instagram status, offered
   // only while Instagram is on (a WhatsApp-only workspace sees the page it had).
@@ -371,6 +389,7 @@ function ContactsPeople() {
     if (ownerFilter) query.set('ownerId', ownerFilter);
     if (consentFilter) query.set('consent', consentFilter);
     if (leadFilter) query.set('lead', leadFilter);
+    if (archivedView) query.set('archived', '1');
     const res = await authFetch(`/api/contacts/bulk/view?${query}`, { cache: 'no-store' }).catch(() => null);
     if (seq !== fetchSeq.current) return;
     const payload = res?.ok
@@ -411,7 +430,7 @@ function ContactsPeople() {
       tags: (tagsByContact[c.id] ?? []).map((tid) => tagsMap[tid]).filter(Boolean),
     })));
     setLoading(false);
-  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, leadFilter, sort]);
+  }, [db, page, searchTerm, selectedTagIds, segmentId, listId, tagsMap, channelView, subscribedOnly, ownerFilter, consentFilter, leadFilter, archivedView, sort]);
 
   // Stage 5: the Instagram status of the rows on screen, read from stored state.
   const contactIdsKey = contacts.map((c) => c.id).join(',');
@@ -485,7 +504,7 @@ function ContactsPeople() {
   /** The current view as a bulk scope (POST /api/contacts/bulk). */
   function viewScope() {
     // The term the visible rows were fetched for, so a bulk action matches what is on screen.
-    return { ...viewFilters(), ...(searchTerm ? { search: searchTerm.slice(0, 200) } : {}) };
+    return { ...viewFilters(), ...(archivedView ? { archived: true as const } : {}), ...(searchTerm ? { search: searchTerm.slice(0, 200) } : {}) };
   }
 
   /** Opens a saved view; null goes back to every contact and the member's usual table. The search box is emptied: no view holds its text. */
@@ -502,6 +521,7 @@ function ContactsPeople() {
     setOwnerFilter(rest.ownerId ?? '');
     setConsentFilter(rest.consent ?? '');
     setLeadFilter(filters === rest ? '' : lead ?? '');
+    setArchivedView(false);
     showSort(saved?.view.sort ?? null);
     setPage(0);
     setOpenView(saved && {
@@ -549,7 +569,7 @@ function ContactsPeople() {
       fetchContacts();
       return null;
     }
-    if (!res?.ok) throw new Error(payload?.error || undefined);
+    if (!res?.ok) throw new Error((res?.status === 429 ? tTags('tooFast') : payload?.error) || undefined);
     return { matched: payload?.matched ?? totalCount, changed: payload?.changed ?? 0 };
   }
 
@@ -634,6 +654,14 @@ function ContactsPeople() {
     next.delete('c');
     const query = next.toString();
     router.replace(query ? `/contacts?${query}` : '/contacts', { scroll: false });
+  }
+
+  async function setArchived(contact: Contact, on: boolean) {
+    if (!(await archiveContact(contact.id, on))) return;
+    closePanelIf([contact.id]);
+    // The last row of a page is gone, so that page is empty now.
+    if (contacts.length === 1 && page > 0) setPage(page - 1);
+    else fetchContacts();
   }
 
   async function handleDelete() {
@@ -791,6 +819,18 @@ function ContactsPeople() {
     }
   }
 
+  /** Puts the selection away or brings it back; the question says what happens to sequences and campaigns. */
+  async function archiveSelected(on: boolean) {
+    const open = selectedId;
+    const touched = open !== null && (allMatching || selected.has(open));
+    if (!(await confirm(on
+      ? { title: tArchive('title', { count: selectionCount }), body: tArchive('body'), confirmLabel: tArchive('archive') }
+      : { title: tArchive('restoreTitle', { count: selectionCount }), body: tArchive('restoreBody'), confirmLabel: tArchive('restore') }))) return;
+    if (!(await runStage5Bulk({ type: on ? 'archive' : 'restore' }, true))) return;
+    if (touched) closePanelIf([open]);
+    setPage(0); // They left this view, so the page can be gone.
+  }
+
   function openSetField() {
     setBulkFieldId('');
     setBulkFieldValue('');
@@ -807,7 +847,7 @@ function ContactsPeople() {
   );
   const tagGroups = groupTagsByCategory(allTags);
   const filtersOn = selectedTagIds.length > 0 || segmentId !== '' || listId !== ''
-    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '' || leadFilter !== '';
+    || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '' || leadFilter !== '' || archivedView;
   const hasActiveFilters = search.trim().length > 0 || filtersOn;
   const showChannelFilters = instagramOn || channelView !== '' || subscribedOnly;
 
@@ -823,7 +863,7 @@ function ContactsPeople() {
   /** Every filter in use from the Filters panel (segment and list included); each shows as a chip. */
   const filterCount =
     (segmentId ? 1 : 0) + (listId ? 1 : 0)
-    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (leadFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
+    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (leadFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0) + (archivedView ? 1 : 0);
   // A segment or list already decides who is shown, so tags apply only to everyone.
   const tagsLocked = segmentId !== '' || listId !== '';
 
@@ -836,6 +876,7 @@ function ContactsPeople() {
     setOwnerFilter('');
     setConsentFilter('');
     setLeadFilter('');
+    setArchivedView(false);
     setPage(0);
   }
 
@@ -962,10 +1003,23 @@ function ContactsPeople() {
           },
         ]
       : []),
+    ...(archiveOn
+      ? [
+          {
+            id: 'archived',
+            label: tArchive('view'),
+            icon: <Archive />,
+            options: [
+              { id: 'active', label: tArchive('active'), reset: true, selected: !archivedView, onSelect: () => resetPage(setArchivedView)(false) },
+              { id: 'archived', label: tArchive('archived'), selected: archivedView, onSelect: () => resetPage(setArchivedView)(true) },
+            ],
+          },
+        ]
+      : []),
   ];
 
-  // "Save as segment": only when every filter in use is a segment condition (owner and search are not).
-  const segmentConditions = filtersAsSegmentConditions({
+  // "Save as segment": only when every filter in use is a segment condition (owner, search and the archive are not).
+  const segmentConditions = archivedView ? null : filtersAsSegmentConditions({
     tagIds: selectedTagIds,
     owner: ownerFilter,
     consent: consentFilter,
@@ -1025,7 +1079,7 @@ function ContactsPeople() {
     else router.push(`/contacts/${id}`);
   }
 
-  const exportQuery = segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
+  const exportQuery = archivedView ? 'archived=1' : segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
 
   return (
     <div data-support-area="contacts.page" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
@@ -1061,7 +1115,8 @@ function ContactsPeople() {
             save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
 
-          {contactTools && (
+          {/* No view keeps "archived", so none is saved or changed while it is on. */}
+          {contactTools && !archivedView && (
             <ContactViewsMenu
               open={openView}
               setOpen={setOpenView}
@@ -1180,7 +1235,7 @@ function ContactsPeople() {
               { label: t('importBtn'), icon: Upload, disabled: !canEdit, onSelect: () => setImportOpen(true) },
               ...(showsExport
                 ? [{
-                    label: segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
+                    label: archivedView ? tArchive('exportAll') : segmentId ? t('segments.exportSegment') : listId ? t('lists.exportList') : t('segments.exportAll'),
                     icon: Download,
                     disabled: exporting || !canExport,
                     onSelect: () => exportCsv(exportQuery),
@@ -1246,6 +1301,9 @@ function ContactsPeople() {
             {subscribedOnly && (
               <FilterChip label={tc('subscribedOnly')} onRemove={() => { setSubscribedOnly(false); setPage(0); }} removeLabel={tr('filters.clear')} />
             )}
+            {archivedView && (
+              <FilterChip label={tArchive('archived')} onRemove={() => { setArchivedView(false); setPage(0); }} removeLabel={tr('filters.clear')} />
+            )}
             {selectedTagIds.map((id) => {
               const tag = tagsMap[id];
               if (!tag) return null;
@@ -1273,6 +1331,7 @@ function ContactsPeople() {
 
       <div className="flex min-h-0 flex-1">
         <section
+          ref={listRef}
           aria-label={tr('title')}
           data-contact-list
           className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !tableMode && 'xl:w-[380px] xl:flex-none xl:border-e xl:border-border')}
@@ -1356,6 +1415,12 @@ function ContactsPeople() {
                 {tr('bulk.export')}
               </Button>
             )}
+            {canEdit && archivedView && (
+              <Button variant="outline" size="sm" disabled={listBusy} onClick={() => void archiveSelected(false)}>
+                <ArchiveRestore className="size-4" />
+                {tArchive('restore')}
+              </Button>
+            )}
             {canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} aria-label={tr('bulk.moreLabel')} />}>
@@ -1418,6 +1483,19 @@ function ContactsPeople() {
                     <DropdownMenuItem onClick={() => void runStage5Bulk({ type: 'unsubscribe_instagram' })}>
                       <BellOff className="size-4" />
                       {tb('unsubscribeInstagram')}
+                    </DropdownMenuItem>
+                  )}
+                  {/* No archived contact can join one. */}
+                  {bulkSequenceOn && canUseSequences && !archivedView && (
+                    <DropdownMenuItem onClick={() => setBulkSequence({ scope: allMatching ? viewScope() : { contactIds: [...selected] }, count: selectionCount })}>
+                      <ListPlus className="size-4" />
+                      {tSequence('action')}
+                    </DropdownMenuItem>
+                  )}
+                  {archiveOn && !archivedView && (
+                    <DropdownMenuItem onClick={() => void archiveSelected(true)}>
+                      <Archive className="size-4" />
+                      {tArchive('archive')}
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -1690,6 +1768,12 @@ function ContactsPeople() {
                                 {t('editAction')}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator className="bg-border" />
+                              {archiveOn && canEdit && (
+                                <DropdownMenuItem onClick={() => void setArchived(contact, !contact.archived_at)}>
+                                  {contact.archived_at ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                                  {contact.archived_at ? tArchive('restore') : tArchive('archive')}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem variant="destructive" onClick={() => confirmDelete(contact)}>
                                 <Trash2 className="size-4" />
                                 {t('deleteAction')}
@@ -1824,6 +1908,12 @@ function ContactsPeople() {
                   {t('editAction')}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator className="bg-border" />
+                    {archiveOn && canEdit && (
+                      <DropdownMenuItem onClick={() => void setArchived(contact, !contact.archived_at)}>
+                        {contact.archived_at ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                        {contact.archived_at ? tArchive('restore') : tArchive('archive')}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                   variant="destructive"
                   onClick={() => confirmDelete(contact)}
@@ -2026,6 +2116,10 @@ function ContactsPeople() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <BulkSequenceDialog request={bulkSequence} focusAfter={listRef} onClose={() => setBulkSequence(null)}
+        onDone={() => { setBulkSequence(null); setSelected(new Set()); setAllMatching(false); }}
+        onStale={() => { setBulkSequence(null); fetchContacts(); }} />
 
       {/* Bulk Delete Confirmation */}
       <ConfirmDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen} destructive title={t('deleteBulkTitle')}

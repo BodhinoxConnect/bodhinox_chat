@@ -3034,6 +3034,46 @@
         "tags": "Un tag de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
         "lead": "Vous ne pouvez pas utiliser le score des leads pour le moment ; cette vue fonctionne donc sans lui. Le tableau peut afficher plus de contacts."
       }
+    },
+    "archive": {
+      "archive": "Archiver",
+      "restore": "Restaurer",
+      "view": "Archives",
+      "active": "Non archivés",
+      "archived": "Contacts archivés",
+      "exportAll": "Exporter les contacts archivés",
+      "on": "Archivé le {date}",
+      "onBy": "Archivé le {date} par {name}",
+      "hint": "Masqué dans la liste des contacts, les listes, les segments et les nouvelles campagnes. Un nouveau message de cette personne la fait revenir.",
+      "title": "Archiver {count, plural, =1 {# contact} other {# contacts}} ?",
+      "body": "Ils sont masqués dans la liste des contacts, les listes, les segments et les nouvelles campagnes jusqu’à ce qu’ils écrivent de nouveau ou que vous les restauriez. Les discussions, les commandes et l’historique restent. Les séquences en cours s’arrêtent et ne reprennent pas après une restauration. Une campagne déjà préparée est tout de même envoyée.",
+      "restoreTitle": "Restaurer {count, plural, =1 {# contact} other {# contacts}} ?",
+      "restoreBody": "Ils reviennent dans la liste des contacts, les listes et les segments, et peuvent de nouveau recevoir des campagnes. Les séquences arrêtées ne reprennent pas.",
+      "done": "Contact archivé",
+      "restored": "Contact restauré. Les séquences arrêtées ne reprennent pas.",
+      "failed": "Impossible d’enregistrer. Réessayez."
+    },
+    "bulkSequence": {
+      "action": "Ajouter à une séquence",
+      "body": "La séquence envoie ses messages à tous ceux qui la rejoignent, le premier dès qu’il est prévu. Personne ne rejoint deux fois la même séquence.",
+      "choose": "Choisir une séquence",
+      "empty": "Il n’y a pas encore de séquence à laquelle ajouter des contacts.",
+      "counting": "Calcul des contacts qui vont rejoindre la séquence…",
+      "willJoin": "{count, plural, =0 {Personne ne va la rejoindre} one {# contact va la rejoindre} other {# contacts vont la rejoindre}}",
+      "leftOut": "{count, plural, one {# contact est laissé de côté} other {# contacts sont laissés de côté}}",
+      "reasons": {
+        "archived": "Archivé",
+        "blocked": "Bloqué",
+        "opted_out": "Désinscrit",
+        "joined_before": "Dans cette séquence, maintenant ou avant",
+        "no_address": "Injoignable sur son canal"
+      },
+      "notRunning": "Cette séquence est désactivée. Ils la rejoignent maintenant et ses messages partiront quand elle sera activée.",
+      "tooMany": "Une séquence accepte au plus {max, number} contacts à la fois. Choisissez moins de contacts.",
+      "add": "{count, plural, =0 {Ajouter} one {Ajouter # contact} other {Ajouter # contacts}}",
+      "added": "{count, plural, one {# contact ajouté à {name}} other {# contacts ajoutés à {name}}}",
+      "failed": "Impossible de confirmer l’ajout. Vous pouvez réessayer : personne ne la rejoint deux fois.",
+      "gone": "Cette séquence n’existe plus. Choisissez-en une autre."
     }
   },
   "Broadcasts": {
@@ -3580,6 +3620,11 @@
         "violet": "Violet",
         "pink": "Rose"
       },
+      "aiMayRemove": "L’IA peut retirer ce tag",
+      "aiMayRemoveHelp": "L’IA le retire lorsque le message d’un client donne clairement la raison ci-dessous. Elle peut se tromper. Retirer un tag peut lancer des automatisations.",
+      "aiWhen": "Quand l’IA doit-elle le retirer ?",
+      "aiWhenPlaceholder": "Ex. : le client dit qu’il n’en veut plus",
+      "aiWhenRequired": "Indiquez quand l’IA doit retirer ce tag.",
       "manage": {
         "renameHint": "Les importations et les outils connectés utilisent désormais le nouveau nom.",
         "nameTaken": "Un autre tag porte déjà ce nom.",

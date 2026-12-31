@@ -33,12 +33,10 @@ import { setConsentSource } from './consent-events';
 import { normalizeFieldValue } from './custom-field-types';
 import { isWorkspaceMember } from './profile';
 import { contactSearchTerm } from './search-term';
-import { contactArchiveEnabled, contactBulkSequenceEnabled, shownArchived } from './tools-flag';
+import { contactArchiveEnabled, contactBulkSequenceEnabled, MAX_BULK_SEQUENCE, shownArchived } from './tools-flag';
 
 /** One statement per action; past this, narrow the filter first. */
 export const MAX_BULK_CONTACTS = 50_000;
-/** Fewer for a sequence, which sends to them. */
-export const MAX_BULK_SEQUENCE = 5_000;
 
 /** Longest custom field value a bulk action writes. */
 export const MAX_BULK_FIELD_VALUE = 1000;

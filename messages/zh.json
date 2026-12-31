@@ -3034,6 +3034,46 @@
         "tags": "此视图的一个标签已被删除。表格现在可能会显示更多联系人。",
         "lead": "您目前无法使用线索评分，因此此视图不按评分筛选。表格可能会显示更多联系人。"
       }
+    },
+    "archive": {
+      "archive": "归档",
+      "restore": "恢复",
+      "view": "归档",
+      "active": "未归档",
+      "archived": "已归档的联系人",
+      "exportAll": "导出已归档的联系人",
+      "on": "归档于 {date}",
+      "onBy": "{name} 于 {date} 归档",
+      "hint": "不会出现在联系人列表、名单、分群和新的营销活动中。此人发来新消息后会自动恢复。",
+      "title": "归档 {count, plural, other {# 位联系人}}？",
+      "body": "在他们再次发来消息或您恢复之前，他们不会出现在联系人列表、名单、分群和新的营销活动中。聊天、订单和历史记录会保留。正在运行的序列会结束，恢复后不会重新开始。已准备好的营销活动仍会发送。",
+      "restoreTitle": "恢复 {count, plural, other {# 位联系人}}？",
+      "restoreBody": "他们会重新出现在联系人列表、名单和分群中，并可再次收到营销活动。已结束的序列不会重新开始。",
+      "done": "联系人已归档",
+      "restored": "联系人已恢复。已结束的序列不会重新开始。",
+      "failed": "无法保存。请重试。"
+    },
+    "bulkSequence": {
+      "action": "添加到序列",
+      "body": "序列会向所有加入的人发送消息，第一条到时间即发送。没有人会两次加入同一个序列。",
+      "choose": "选择序列",
+      "empty": "还没有可以添加联系人的序列。",
+      "counting": "正在统计将加入的人数…",
+      "willJoin": "{count, plural, =0 {没有人会加入} other {# 位联系人将加入}}",
+      "leftOut": "{count, plural, other {# 位联系人不会加入}}",
+      "reasons": {
+        "archived": "已归档",
+        "blocked": "已屏蔽",
+        "opted_out": "已退订",
+        "joined_before": "现在或以前在此序列中",
+        "no_address": "无法通过其渠道联系"
+      },
+      "notRunning": "此序列已关闭。他们现在加入，序列开启后才会发送消息。",
+      "tooMany": "一个序列一次最多可添加 {max, number} 位联系人。请减少选择的联系人。",
+      "add": "{count, plural, =0 {添加} other {添加 # 位联系人}}",
+      "added": "{count, plural, other {已将 # 位联系人添加到 {name}}}",
+      "failed": "无法确认是否已添加。您可以重试：没有人会加入两次。",
+      "gone": "此序列已不存在。请选择其他序列。"
     }
   },
   "Broadcasts": {
@@ -3580,6 +3620,11 @@
         "violet": "紫色",
         "pink": "粉色"
       },
+      "aiMayRemove": "AI 可以移除此标签",
+      "aiMayRemoveHelp": "当客户的消息明确说明下方原因时，AI 会移除此标签。它可能出错。移除标签可能会启动自动化。",
+      "aiWhen": "AI 应在什么时候移除它？",
+      "aiWhenPlaceholder": "例如：客户说不再需要",
+      "aiWhenRequired": "请说明 AI 应在什么时候移除此标签。",
       "manage": {
         "renameHint": "从现在起，导入和已连接的工具将使用新名称。",
         "nameTaken": "已有其他标签使用此名称。",

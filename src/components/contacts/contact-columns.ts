@@ -4,6 +4,7 @@
 // The choice is the member's own, saved on the server (GET/PUT /api/account/preferences/contacts-columns),
 // so it follows them to every device; every column reads a field GET /api/contacts/bulk/view already returns.
 // The same answer says whether the contact table tools (A07) are on: only then is the last sort remembered in this browser.
+// Likewise whether contacts can be archived (152) and many put into a sequence at once (172).
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { authFetch } from '@/lib/auth/client';
 import {
@@ -99,6 +100,12 @@ function learnTools(on: boolean) {
   notify();
 }
 export const currentContactTools = () => tools;
+
+/** CONTACT_ARCHIVE_ENABLED and CONTACT_BULK_SEQUENCE_ENABLED, as the server says them; false until it has answered. */
+let archive = false;
+let bulkSequence = false;
+export const currentContactArchive = () => archive;
+export const currentContactBulkSequence = () => bulkSequence;
 export const currentContactOrder = () => firstOrder;
 /** Whether the table may be read: with a sort in this browser it waits for the switch, so the rows never change their order on screen. */
 export const contactOrderReady = () => tools !== null || readStored(ORDER_KEY) === null;
@@ -115,6 +122,11 @@ export function rememberContactOrder(order: ContactOrder) {
 export const useContactToolsState = (): boolean | null => useSyncExternalStore(subscribe, currentContactTools, () => null);
 /** Whether the contact table tools (saved views, the remembered sort, managing tags) are on. */
 export const useContactTools = (): boolean => useContactToolsState() === true;
+
+/** Whether contacts can be archived and restored. A page without the contact table asks first (askContactTools). */
+export const useContactArchive = (): boolean => useSyncExternalStore(subscribe, currentContactArchive, () => false);
+/** Whether many contacts can be put into a sequence at once. */
+export const useContactBulkSequence = (): boolean => useSyncExternalStore(subscribe, currentContactBulkSequence, () => false);
 
 let asking: Promise<void> | null = null;
 /** The switch for a page without the contact table: asked once, unless the table has already learned it. */
@@ -140,8 +152,12 @@ export async function loadContactColumns() {
   const started = ++generation;
   try {
     const res = await authFetch(ENDPOINT);
-    const body = res.ok ? ((await res.json()) as { columns?: unknown; contact_tools?: unknown }) : null;
-    if (body) learnTools(body.contact_tools === true);
+    const body = res.ok ? ((await res.json()) as { columns?: unknown; contact_tools?: unknown; contact_archive?: unknown; contact_bulk_sequence?: unknown }) : null;
+    if (body) {
+      archive = body.contact_archive === true;
+      bulkSequence = body.contact_bulk_sequence === true;
+      learnTools(body.contact_tools === true);
+    }
     if (body && started === generation) publish(visibleContactColumns(body.columns));
   } catch {
     // Unreadable: the table keeps the columns it shows.
@@ -178,6 +194,8 @@ export async function saveContactColumn(column: ContactColumn, on: boolean): Pro
 export function resetContactColumnsForTest() {
   current = DEFAULTS;
   tools = null;
+  archive = false;
+  bulkSequence = false;
   asking = null;
   firstOrder = null;
   generation = 0;

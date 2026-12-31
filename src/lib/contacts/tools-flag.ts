@@ -24,6 +24,8 @@ export const shownArchived = (only = false): 'hide' | 'only' | 'any' => (contact
 export function contactBulkSequenceEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CONTACT_BULK_SEQUENCE_ENABLED === 'true';
 }
+/** The most contacts one press puts into a sequence, which sends to them. */
+export const MAX_BULK_SEQUENCE = 5_000;
 
 /** CONTACT_ADDRESSES_ENABLED (web): the buyer's saved addresses on the contact and "Deliver to" on a new order. Off, the routes answer 404. */
 export function contactAddressesEnabled(env: Record<string, string | undefined> = process.env): boolean {

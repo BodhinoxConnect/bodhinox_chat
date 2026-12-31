@@ -3110,6 +3110,46 @@
         "tags": "Uma tag desta visualização foi excluída. Agora a tabela pode mostrar mais contatos.",
         "lead": "No momento você não pode usar a pontuação do lead, então esta visualização funciona sem ela. A tabela pode mostrar mais contatos."
       }
+    },
+    "archive": {
+      "archive": "Arquivar",
+      "restore": "Restaurar",
+      "view": "Arquivo",
+      "active": "Não arquivados",
+      "archived": "Contatos arquivados",
+      "exportAll": "Exportar contatos arquivados",
+      "on": "Arquivado em {date}",
+      "onBy": "Arquivado em {date} por {name}",
+      "hint": "Não aparece na lista de contatos, nas listas, nos segmentos nem em novas campanhas. Uma nova mensagem desta pessoa a traz de volta.",
+      "title": "Arquivar {count, plural, =1 {# contato} other {# contatos}}?",
+      "body": "Eles não aparecem na lista de contatos, nas listas, nos segmentos nem em novas campanhas até escreverem de novo ou você os restaurar. Conversas, pedidos e histórico são mantidos. As sequências em andamento terminam e não recomeçam ao restaurar. Uma campanha já preparada ainda é enviada.",
+      "restoreTitle": "Restaurar {count, plural, =1 {# contato} other {# contatos}}?",
+      "restoreBody": "Eles voltam à lista de contatos, às listas e aos segmentos e podem receber campanhas de novo. As sequências que terminaram não recomeçam.",
+      "done": "Contato arquivado",
+      "restored": "Contato restaurado. As sequências que terminaram não recomeçam.",
+      "failed": "Não foi possível salvar. Tente novamente."
+    },
+    "bulkSequence": {
+      "action": "Adicionar a uma sequência",
+      "body": "A sequência envia suas mensagens a todos que entram, a primeira assim que chegar a hora. Ninguém entra duas vezes na mesma sequência.",
+      "choose": "Escolha uma sequência",
+      "empty": "Ainda não há nenhuma sequência para adicionar contatos.",
+      "counting": "Contando quem vai entrar…",
+      "willJoin": "{count, plural, =0 {Ninguém vai entrar} one {# contato vai entrar} other {# contatos vão entrar}}",
+      "leftOut": "{count, plural, one {# contato fica de fora} other {# contatos ficam de fora}}",
+      "reasons": {
+        "archived": "Arquivado",
+        "blocked": "Bloqueado",
+        "opted_out": "Descadastrado",
+        "joined_before": "Está ou já esteve nesta sequência",
+        "no_address": "Não pode ser contatado no canal dela"
+      },
+      "notRunning": "Esta sequência está desativada. Eles entram agora, e as mensagens saem quando ela for ativada.",
+      "tooMany": "Uma sequência aceita no máximo {max, number} contatos por vez. Escolha menos contatos.",
+      "add": "{count, plural, =0 {Adicionar} one {Adicionar # contato} other {Adicionar # contatos}}",
+      "added": "{count, plural, one {# contato adicionado a {name}} other {# contatos adicionados a {name}}}",
+      "failed": "Não foi possível confirmar se foram adicionados. Você pode tentar de novo: ninguém entra duas vezes.",
+      "gone": "Esta sequência não existe mais. Escolha outra."
     }
   },
   "Pipelines": {

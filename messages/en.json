@@ -3110,6 +3110,46 @@
         "tags": "A tag of this view was deleted. The table can now show more contacts.",
         "lead": "You cannot use the lead score at the moment, so this view works without it. The table can now show more contacts."
       }
+    },
+    "archive": {
+      "archive": "Archive",
+      "restore": "Restore",
+      "view": "Archive",
+      "active": "Not archived",
+      "archived": "Archived contacts",
+      "exportAll": "Export archived contacts",
+      "on": "Archived on {date}",
+      "onBy": "Archived on {date} by {name}",
+      "hint": "Hidden from the contact list, lists, segments and new campaigns. A new message from this person brings them back.",
+      "title": "Archive {count, plural, =1 {# contact} other {# contacts}}?",
+      "body": "They are hidden from the contact list, lists, segments and new campaigns until they write again or you restore them. Chats, orders and history stay. Running sequences end, and restoring does not start them again. A campaign that is already prepared still goes out.",
+      "restoreTitle": "Restore {count, plural, =1 {# contact} other {# contacts}}?",
+      "restoreBody": "They are back in the contact list, lists and segments, and can get campaigns again. Sequences that ended do not start again.",
+      "done": "Contact archived",
+      "restored": "Contact restored. Sequences that ended do not start again.",
+      "failed": "Could not save this. Try again."
+    },
+    "bulkSequence": {
+      "action": "Add to a sequence",
+      "body": "The sequence sends its messages to everybody who joins, the first one as soon as it is due. Nobody joins the same sequence twice.",
+      "choose": "Choose a sequence",
+      "empty": "There is no sequence to add contacts to yet.",
+      "counting": "Counting who will join…",
+      "willJoin": "{count, plural, =0 {Nobody will join} one {# contact will join} other {# contacts will join}}",
+      "leftOut": "{count, plural, one {# contact is left out} other {# contacts are left out}}",
+      "reasons": {
+        "archived": "Archived",
+        "blocked": "Blocked",
+        "opted_out": "Opted out",
+        "joined_before": "In this sequence now or before",
+        "no_address": "Cannot be reached on its channel"
+      },
+      "notRunning": "This sequence is switched off. They join now, and its messages go out once it is switched on.",
+      "tooMany": "A sequence takes at most {max, number} contacts at once. Choose fewer contacts.",
+      "add": "{count, plural, =0 {Add} one {Add # contact} other {Add # contacts}}",
+      "added": "{count, plural, one {# contact added to {name}} other {# contacts added to {name}}}",
+      "failed": "Could not confirm that they were added. You can try again: nobody joins twice.",
+      "gone": "This sequence is no longer there. Choose another one."
     }
   },
   "Pipelines": {

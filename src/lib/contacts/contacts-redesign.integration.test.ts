@@ -156,8 +156,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contacts redesign', { timeo
     expect(await contactOverview(asViewer, other)).toBeNull();
     // A07: the page asks for the activity details only when it is told so.
     expect(overview).not.toHaveProperty('contact_tools');
+    expect(overview).not.toHaveProperty('contact_archive');
     vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
-    expect((await contactOverview(asViewer, zed))?.contact_tools).toBe(true);
+    vi.stubEnv('CONTACT_ARCHIVE_ENABLED', 'true');
+    expect(await contactOverview(asViewer, zed)).toMatchObject({ contact_tools: true, contact_archive: true });
     vi.unstubAllEnvs();
     expect(await setInstagramConsentByMember(asAgent, zed, 'opted_out')).toBe('no_identity');
     expect(await setInstagramConsentByMember(asAgent, other, 'opted_out')).toBe('not_found');

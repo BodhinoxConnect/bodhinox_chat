@@ -3110,6 +3110,46 @@
         "tags": "Se eliminó una etiqueta de esta vista. Ahora la tabla puede mostrar más contactos.",
         "lead": "Ahora no puedes usar la puntuación del cliente potencial, así que esta vista funciona sin ella. La tabla puede mostrar más contactos."
       }
+    },
+    "archive": {
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "view": "Archivo",
+      "active": "Sin archivar",
+      "archived": "Contactos archivados",
+      "exportAll": "Exportar contactos archivados",
+      "on": "Archivado el {date}",
+      "onBy": "Archivado el {date} por {name}",
+      "hint": "No aparece en la lista de contactos, las listas, los segmentos ni las campañas nuevas. Un mensaje nuevo de esta persona lo trae de vuelta.",
+      "title": "¿Archivar {count, plural, =1 {# contacto} other {# contactos}}?",
+      "body": "No aparecerán en la lista de contactos, las listas, los segmentos ni las campañas nuevas hasta que vuelvan a escribir o los restaures. Los chats, los pedidos y el historial se conservan. Las secuencias en curso terminan y no se reinician al restaurar. Una campaña ya preparada se envía igualmente.",
+      "restoreTitle": "¿Restaurar {count, plural, =1 {# contacto} other {# contactos}}?",
+      "restoreBody": "Vuelven a la lista de contactos, las listas y los segmentos, y pueden recibir campañas de nuevo. Las secuencias que terminaron no se reinician.",
+      "done": "Contacto archivado",
+      "restored": "Contacto restaurado. Las secuencias que terminaron no se reinician.",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "bulkSequence": {
+      "action": "Añadir a una secuencia",
+      "body": "La secuencia envía sus mensajes a todos los que se unen, el primero en cuanto toque. Nadie se une dos veces a la misma secuencia.",
+      "choose": "Elige una secuencia",
+      "empty": "Todavía no hay ninguna secuencia a la que añadir contactos.",
+      "counting": "Contando quién se unirá…",
+      "willJoin": "{count, plural, =0 {Nadie se unirá} one {Se unirá # contacto} other {Se unirán # contactos}}",
+      "leftOut": "{count, plural, one {# contacto queda fuera} other {# contactos quedan fuera}}",
+      "reasons": {
+        "archived": "Archivado",
+        "blocked": "Bloqueado",
+        "opted_out": "Dado de baja",
+        "joined_before": "Está o estuvo en esta secuencia",
+        "no_address": "No se le puede contactar en su canal"
+      },
+      "notRunning": "Esta secuencia está desactivada. Se unen ahora y los mensajes saldrán cuando se active.",
+      "tooMany": "Una secuencia admite como máximo {max, number} contactos a la vez. Elige menos contactos.",
+      "add": "{count, plural, =0 {Añadir} one {Añadir # contacto} other {Añadir # contactos}}",
+      "added": "{count, plural, one {# contacto añadido a {name}} other {# contactos añadidos a {name}}}",
+      "failed": "No se pudo confirmar que se añadieron. Puedes intentarlo de nuevo: nadie se une dos veces.",
+      "gone": "Esta secuencia ya no existe. Elige otra."
     }
   },
   "Pipelines": {

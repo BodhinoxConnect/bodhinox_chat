@@ -3034,6 +3034,46 @@
         "tags": "Ein Tag dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
         "lead": "Sie können die Lead-Bewertung zurzeit nicht nutzen, daher arbeitet diese Ansicht ohne sie. Die Tabelle kann mehr Kontakte zeigen."
       }
+    },
+    "archive": {
+      "archive": "Archivieren",
+      "restore": "Wiederherstellen",
+      "view": "Archiv",
+      "active": "Nicht archiviert",
+      "archived": "Archivierte Kontakte",
+      "exportAll": "Archivierte Kontakte exportieren",
+      "on": "Archiviert am {date}",
+      "onBy": "Archiviert am {date} von {name}",
+      "hint": "Nicht in der Kontaktliste, in Listen, Segmenten und neuen Kampagnen. Eine neue Nachricht dieser Person holt sie zurück.",
+      "title": "{count, plural, =1 {# Kontakt} other {# Kontakte}} archivieren?",
+      "body": "Sie fehlen in der Kontaktliste, in Listen, Segmenten und neuen Kampagnen, bis sie wieder schreiben oder Sie sie wiederherstellen. Chats, Bestellungen und Verlauf bleiben. Laufende Sequenzen enden und starten beim Wiederherstellen nicht neu. Eine schon vorbereitete Kampagne wird noch gesendet.",
+      "restoreTitle": "{count, plural, =1 {# Kontakt} other {# Kontakte}} wiederherstellen?",
+      "restoreBody": "Sie sind wieder in der Kontaktliste, in Listen und Segmenten und können wieder Kampagnen erhalten. Beendete Sequenzen starten nicht neu.",
+      "done": "Kontakt archiviert",
+      "restored": "Kontakt wiederhergestellt. Beendete Sequenzen starten nicht neu.",
+      "failed": "Das konnte nicht gespeichert werden. Bitte noch einmal versuchen."
+    },
+    "bulkSequence": {
+      "action": "Zu einer Sequenz hinzufügen",
+      "body": "Die Sequenz sendet ihre Nachrichten an alle, die beitreten, die erste, sobald sie fällig ist. Niemand tritt derselben Sequenz zweimal bei.",
+      "choose": "Sequenz auswählen",
+      "empty": "Es gibt noch keine Sequenz, zu der Kontakte hinzugefügt werden können.",
+      "counting": "Es wird gezählt, wer beitritt …",
+      "willJoin": "{count, plural, =0 {Niemand tritt bei} one {# Kontakt tritt bei} other {# Kontakte treten bei}}",
+      "leftOut": "{count, plural, one {# Kontakt wird ausgelassen} other {# Kontakte werden ausgelassen}}",
+      "reasons": {
+        "archived": "Archiviert",
+        "blocked": "Blockiert",
+        "opted_out": "Abgemeldet",
+        "joined_before": "Jetzt oder früher in dieser Sequenz",
+        "no_address": "Auf ihrem Kanal nicht erreichbar"
+      },
+      "notRunning": "Diese Sequenz ist ausgeschaltet. Die Kontakte treten jetzt bei, die Nachrichten gehen erst nach dem Einschalten hinaus.",
+      "tooMany": "Eine Sequenz nimmt höchstens {max, number} Kontakte auf einmal auf. Wählen Sie weniger Kontakte aus.",
+      "add": "{count, plural, =0 {Hinzufügen} one {# Kontakt hinzufügen} other {# Kontakte hinzufügen}}",
+      "added": "{count, plural, one {# Kontakt zu {name} hinzugefügt} other {# Kontakte zu {name} hinzugefügt}}",
+      "failed": "Es ist nicht sicher, ob sie hinzugefügt wurden. Sie können es noch einmal versuchen: Niemand tritt zweimal bei.",
+      "gone": "Diese Sequenz gibt es nicht mehr. Wählen Sie eine andere."
     }
   },
   "Broadcasts": {
@@ -3580,6 +3620,11 @@
         "violet": "Violett",
         "pink": "Rosa"
       },
+      "aiMayRemove": "Die KI darf dieses Tag entfernen",
+      "aiMayRemoveHelp": "Die KI entfernt es, wenn die Nachricht eines Kunden den unten genannten Grund klar enthält. Sie kann sich irren. Das Entfernen eines Tags kann Automatisierungen starten.",
+      "aiWhen": "Wann soll die KI es entfernen?",
+      "aiWhenPlaceholder": "z. B. Der Kunde sagt, dass er das nicht mehr möchte",
+      "aiWhenRequired": "Geben Sie an, wann die KI dieses Tag entfernen soll.",
       "manage": {
         "renameHint": "Importe und verbundene Tools verwenden ab jetzt den neuen Namen.",
         "nameTaken": "Ein anderes Tag hat bereits diesen Namen.",

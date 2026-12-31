@@ -118,6 +118,9 @@ export interface Contact {
   opt_in_source?: 'keyword' | 'agent' | 'api' | 'import' | null;
   /** Set when the workspace blocked the contact: no automated messages. */
   blocked_at?: string | null;
+  /** A07 (152): put away, by whom; changed only through POST /api/contacts/[id]/archive and the bulk route. */
+  archived_at?: string | null;
+  archived_by?: string | null;
   name?: string;
   email?: string;
   company?: string;

@@ -16,7 +16,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFeature } from '@/hooks/use-feature';
 import {
-  ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
+  Archive, ArchiveRestore, ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays, GitBranch,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -60,6 +60,7 @@ import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
 import CrmSection from '@/components/inbox/crm-section';
 import { AiSuggestionsCard } from './ai-suggestions-card';
+import { ArchivedBar, useArchiveContact } from './archive-contact';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
@@ -100,6 +101,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tArchive = useTranslations('Contacts.archive');
   const tMoves = useTranslations('Pipelines.aiMoves');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
@@ -111,6 +113,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const searchParams = useSearchParams();
   const db = createClient();
   const { accountId, defaultCurrency } = useAuth();
+  const archiveContact = useArchiveContact();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
   const tagHint = useTagHint();
@@ -291,6 +294,14 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     const row = saved.data.contact as Partial<Contact>;
     setContact((prev) => (prev ? { ...prev, blocked_at: row.blocked_at ?? null } : prev));
     toast.success(on ? t('profile.blockedToast', { name: firstName }) : t('profile.unblockedToast', { name: firstName }));
+    refreshAfterChange();
+  }
+
+  async function setArchived(on: boolean) {
+    if (!contact) return;
+    const row = await archiveContact(contact.id, on);
+    if (!row) return;
+    setContact((prev) => (prev ? { ...prev, ...row } : prev));
     refreshAfterChange();
   }
 
@@ -535,6 +546,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         {t('profile.backToPeople')}
       </Link>}
 
+      {overview?.contact_archive && contact.archived_at && (
+        <ArchivedBar date={formatDay(contact.archived_at, locale, timeZone)}
+          by={contact.archived_by && members.length > 0 ? memberName(members, contact.archived_by) ?? (members.some((m) => m.user_id === contact.archived_by) ? t('owner.unnamedMember') : t('owner.formerMember')) : null}
+          blocked={!!contact.blocked_at} onRestore={canEdit ? () => void setArchived(false) : undefined} />
+      )}
+
       {/* Header: who this is and their labels, then what to do. Centred where it is narrow, like a contact card on a phone. */}
       <header className="flex flex-col items-center gap-4 text-center @2xl:flex-row @2xl:gap-5 @2xl:text-start" data-support-area="contacts.profile.header">
         {picture('size-20 text-[28px]')}
@@ -617,6 +634,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
               {canEdit && (
                 <>
                   <DropdownMenuSeparator />
+                  {overview?.contact_archive && (
+                    <DropdownMenuItem onClick={() => void setArchived(!contact.archived_at)}>
+                      {contact.archived_at ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                      {contact.archived_at ? tArchive('restore') : tArchive('archive')}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
                     <Trash2 className="size-4" />
                     {tp('deleteAction')}

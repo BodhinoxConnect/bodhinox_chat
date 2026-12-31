@@ -5,6 +5,8 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: (...args: unknown[]) => authFet
 
 import {
   askContactTools,
+  currentContactArchive,
+  currentContactBulkSequence,
   DEFAULT_CONTACT_COLUMNS,
   contactOrderReady,
   currentContactColumns,
@@ -90,6 +92,18 @@ describe('contact columns', () => {
     expect(shown()).toContain('created');
     expect(shown()).not.toEqual(['email']);
   });
+});
+
+it('offers archiving and many into a sequence only while the server says so (A07, 152 and 172)', async () => {
+  const learned = async (body: object) => {
+    authFetch.mockResolvedValueOnce(json({ columns: null, ...body }));
+    await loadContactColumns();
+    return [currentContactArchive(), currentContactBulkSequence()];
+  };
+  expect([currentContactArchive(), currentContactBulkSequence()]).toEqual([false, false]);
+  expect(await learned({ contact_archive: true })).toEqual([true, false]);
+  expect(await learned({ contact_bulk_sequence: true })).toEqual([false, true]);
+  expect(await learned({ contact_archive: 'true', contact_bulk_sequence: 1 })).toEqual([false, false]);
 });
 
 describe('the remembered sort (A07, 176)', () => {
