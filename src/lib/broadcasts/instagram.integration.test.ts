@@ -62,7 +62,7 @@ async function igContact(account: string, user: string, ig: string, name: string
 }
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pause on PostgreSQL', { timeout: 120_000 }, () => {
-  let open1 = '', optedOut = '';
+  let open1 = '', optedOut = '', stopped = '';
   beforeAll(async () => {
     owner = new pg.Client({ connectionString: ownerUrl });
     await owner.connect();
@@ -85,6 +85,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pa
     await igContact(A, agent, igA, 'Never Wrote', `94${seed}`, null);
     optedOut = await igContact(A, agent, igA, 'Opted Out', `95${seed}`, '1 hour');
     await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [optedOut]);
+    stopped = (await q("INSERT INTO contacts(account_id,user_id,phone,name,instagram_opted_out_at) VALUES($1,$2,'','Stopped',now()) RETURNING id", [A, agent])).rows[0].id;
     await igContact(B, outsider, igB, 'Other Workspace', `96${seed}`, '1 hour');
   });
   beforeEach(() => { send.calls = []; send.mode = 'ok'; send.refuse = ''; });
@@ -137,6 +138,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram broadcasts and pa
     // A second pass sends nothing: nobody is pending.
     expect(await deliverInstagramBroadcast(A, id, 'pending', { assertLease: noop, paceMs: 0 })).toMatchObject({ sent: 0, failed: 0 });
     expect(send.calls).toHaveLength(1);
+  });
+
+  it('a chat linked to another contact since: that contact\'s STOP counts', async () => {
+    const { id } = await createInstagramBroadcast(ctxA, { name: 'Linked', text: 'Hi', audience: { type: 'all' } });
+    const move = async (from: string, to: string) => {
+      for (const table of ['conversations', 'contact_channel_identities']) await q(`UPDATE ${table} SET contact_id=$2 WHERE contact_id=$1`, [from, to]);
+    };
+    await move(open1, stopped);
+    const pass = await deliverInstagramBroadcast(A, id, 'pending', { assertLease: noop, paceMs: 0 });
+    await move(stopped, open1);
+    expect(pass).toMatchObject({ sent: 1, failed: 1 });
+    expect(send.calls.map((c) => c.igsid)).toEqual([`92${seed}`]);
   });
 
   it('staging: a recipient off the allow-list fails as rejected and the pass carries on to the next one', async () => {

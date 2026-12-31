@@ -31,6 +31,7 @@ import type { LiveView } from "@/lib/commerce/shop-live";
 import type { SalesDayRow, SalesReport, StockValueReport, TaxReport } from "@/lib/commerce/shop-reports";
 import { LIVE_WINDOW_MINUTES } from "@/lib/commerce/shop-insights-rules";
 import { AutomationsPanel } from "./automations-panel";
+import { CheckoutLinksPanel } from "./checkout-links-panel";
 import { GrowthBlocks } from "./growth-blocks";
 
 const LIVE_POLL_MS = 15_000;
@@ -65,8 +66,8 @@ export function mainCurrency(byDay: Pick<SalesDayRow, "currency" | "orders">[], 
   return currencies.reduce((best, code) => (orders(code) > orders(best) ? code : best), currencies[0] ?? "");
 }
 
-/** `automations`: the page read SHOP_AUTOMATION_RESULTS_ENABLED. Off, the Automations report is not mounted and asks for nothing. */
-export function InsightsPanel({ automations = false }: { automations?: boolean }) {
+/** The page read the switches: `automations` SHOP_AUTOMATION_RESULTS_ENABLED, `checkoutLinks` CLICK_DETAILS_ENABLED. Off, that report is not mounted and asks for nothing. */
+export function InsightsPanel({ automations = false, checkoutLinks = false }: { automations?: boolean; checkoutLinks?: boolean }) {
   const t = useTranslations("Commerce.insights");
   const { profileLoading } = useAuth();
   const canView = useCan("edit-settings");
@@ -74,12 +75,12 @@ export function InsightsPanel({ automations = false }: { automations?: boolean }
   if (!canView) return <p className="text-sm text-muted-foreground">{t("adminOnly")}</p>;
   return (
     <AnalyticsFiltersProvider>
-      <StoreInsights automations={automations} />
+      <StoreInsights automations={automations} checkoutLinks={checkoutLinks} />
     </AnalyticsFiltersProvider>
   );
 }
 
-function StoreInsights({ automations }: { automations: boolean }) {
+function StoreInsights({ automations, checkoutLinks }: { automations: boolean; checkoutLinks: boolean }) {
   const t = useTranslations("Commerce.insights");
   const tk = useTranslations("Analytics.kit");
   const { rangeQuery: query, setShown } = useAnalyticsFilters();
@@ -107,6 +108,7 @@ function StoreInsights({ automations }: { automations: boolean }) {
         <SalesFigures data={data} currency={currency} loading={report.loading} refreshing={report.refreshing} error={report.error} onRetry={report.retry} />
         <GrowthBlocks />
         {automations && <AutomationsPanel query={query} />}
+        {checkoutLinks && <CheckoutLinksPanel query={query} />}
         <TaxPanel query={query} />
         <StockPanel />
       </div>

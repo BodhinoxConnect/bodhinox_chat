@@ -18804,6 +18804,25 @@
           "row": "{ratio}, {spend} spent",
           "unnamed": "Unnamed campaign"
         }
+      },
+      "checkoutLinks": {
+        "title": "Checkout links",
+        "description": "Links to your shop's checkout made in this period, by where they came from, and what became of them.",
+        "source": "Source",
+        "made": "Made",
+        "opened": "Opened",
+        "ordered": "Ordered",
+        "paid": "Paid",
+        "notMeasured": "Not measured",
+        "sources": {
+          "flow": "Flow",
+          "ai": "AI",
+          "team": "Team",
+          "order": "Order",
+          "quote": "Quote",
+          "shop": "Shop"
+        },
+        "note": "Opened means that the page was loaded in your shop at least once. An order the AI places in the chat can be there without the page being opened. “Order” is the payment link of an order that was made in the chat. Links made before this was turned on have no known source. Order status links are not counted. A link goes when its customer is erased. A link the AI prepares for an order summary counts as made even if the customer never confirms."
       }
     },
     "counter": {
@@ -29185,6 +29204,15 @@
           "failed": "Could not send this version. Try again."
         }
       }
+    },
+    "buttonClicks": {
+      "title": "Clicks per button",
+      "linkButton": "Link button",
+      "opened": "{people, plural, one {# person opened it} other {# people opened it}}",
+      "opens": "{count, plural, one {# open} other {# opens}}",
+      "tapped": "{people, plural, one {# person tapped it} other {# people tapped it}}",
+      "note": "One person can tap several buttons, so the rows do not add up.",
+      "placesNote": "Counted at a person's first click. Fewer than 5 people go into Other. The country is where the connection is, not where the person lives."
     },
     "costCap": {
       "spentSoFar": "Estimated spend so far",
