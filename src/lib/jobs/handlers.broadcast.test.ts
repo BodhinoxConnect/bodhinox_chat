@@ -54,7 +54,7 @@ vi.mock('@/lib/broadcasts/schedule', () => ({
   prepareFailedRetry: async (_account: string, _broadcast: string, retryId: string) => { h.steps.push(`prepare:${retryId}`); return 1; },
 }));
 vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true }) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true, $queryRaw: async () => [] }) }));
 vi.mock('@/lib/whatsapp/send-refusals', () => ({ haltCampaigns: async (...args: unknown[]) => { h.halts.push(args); return []; } }));
 vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unknown[]) => { h.paced.push(args); } }));
 const claim = async () => 1;
@@ -301,14 +301,14 @@ describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
     h.haltedTemplate = { name: 'promo_b', language: 'es' };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await handleJob(job);
-    expect(h.halts).toEqual([[{ tx: true }, ACCOUNT, { broadcastId: BROADCAST, reason: 'template_unavailable', templateName: 'promo_b', templateLanguage: 'es' }]]);
+    expect(h.halts).toEqual([[expect.objectContaining({ tx: true }), ACCOUNT, { broadcastId: BROADCAST, reason: 'template_unavailable', templateName: 'promo_b', templateLanguage: 'es' }]]);
   });
 
   it('pauses the campaigns the refusal affects, queues no follow-up pass and does not finalize', async () => {
     h.halted = 'spam_limit';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(handleJob(job)).resolves.toBeUndefined();
-    expect(h.halts).toEqual([[{ tx: true }, ACCOUNT, { broadcastId: BROADCAST, reason: 'spam_limit', templateName: 'promo', templateLanguage: 'en_US' }]]);
+    expect(h.halts).toEqual([[expect.objectContaining({ tx: true }), ACCOUNT, { broadcastId: BROADCAST, reason: 'spam_limit', templateName: 'promo', templateLanguage: 'en_US' }]]);
     expect(h.enqueued).toEqual([]);
     expect(h.finalized).toBe(0);
     expect(h.unlocked).toBe(1);
@@ -419,6 +419,12 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     h.planError = new BroadcastError('nothing_to_resume', 'Nobody left', 400);
     await run(links);
     expect(queued()).toEqual([pending]);
+    // Meta's rate limit stopped it for an hour: the pending people still get their own pass.
+    h.planError = null;
+    h.throttled = true;
+    await run({ ...links, throttles: 6 });
+    expect(queued()).toEqual([pending]);
+    h.throttled = false;
     // Without links left the pass is queued as before, with the same payload.
     h.planError = null;
     h.remaining = 5;

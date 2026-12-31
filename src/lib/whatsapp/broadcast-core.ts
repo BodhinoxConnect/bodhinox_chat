@@ -525,6 +525,8 @@ interface DeliverOptions {
    * message takes. Omitted (switch off and no limit), `shouldStop` alone decides.
    */
   control?: CampaignControl;
+  /** Ends the campaign when nobody is left; finalizeBroadcastStatus when left out. */
+  settle?: () => Promise<void>;
   /** Backlog 81 (lib/broadcasts/parallel-sends): how many messages may be under way at once; 1 when left out. */
   parallel?: number;
 }
@@ -842,7 +844,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
   if (linksLeft.length) return finish({ throttled: false, linksLeft, ...(dayFull.length ? { dayFull } : {}) });
   if (dayFull.length) return finish({ throttled: false, dayFull });
   const result = await finish();
-  if (!result.throttled && !result.halted) await finalizeBroadcastStatus(db, plan.broadcastId);
+  // People held for quiet hours still get their pass, which settles the campaign: it completes once.
+  if (!result.throttled && !result.halted && !guardHeldUntil) await (options?.settle ?? (() => finalizeBroadcastStatus(db, plan.broadcastId)))();
   return result;
 
   /** One person's message: the call to Meta (their phone number written in each possible way) and saving the answer. Returns why the pass must end. */
@@ -1095,11 +1098,19 @@ export function throttleDelayMs(n: number): number {
  *
  * Per-status counts stay trigger-owned (migrations 003/005) — only the
  * terminal `status` is written here.
+ *
+ * `onlySending`: for a pass that did not run; a paused, scheduled or finished campaign stays as it is.
  */
 export async function finalizeBroadcastStatus(
   db: DataClient,
-  broadcastId: string
+  broadcastId: string,
+  onlySending = false
 ): Promise<void> {
+  if (onlySending) {
+    const { data, error } = await db.from('broadcasts').select('status').eq('id', broadcastId).maybeSingle();
+    if (error) throw new Error('Broadcast status read failed');
+    if (data?.status !== 'sending') return;
+  }
   const countWhere = async (status: string): Promise<number> => {
     const { count, error } = await db
       .from('broadcast_recipients')
@@ -1135,13 +1146,14 @@ export async function finalizeBroadcastStatus(
   const status = failed > 0 && failed === (total ?? 0) ? 'failed' : 'sent';
   // Only a real transition returns a row, so the completion event fires
   // once per finished pass; a failed enqueue fails the job, which retries.
-  const final = await db
+  const settled = db
     .from('broadcasts')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', broadcastId)
     .neq('status', status)
     // "Cancel remaining" is final: a later settle never turns it into sent or failed.
-    .neq('status', 'cancelled')
+    .neq('status', 'cancelled');
+  const final = await (onlySending ? settled.eq('status', 'sending') : settled)
     .select('id,account_id,name,status,kind,total_recipients,sent_count,delivered_count,read_count,replied_count,failed_count');
   if (final.error) throw new Error('Broadcast completion persistence failed');
   const row = (final.data as Record<string, unknown>[] | null)?.[0];

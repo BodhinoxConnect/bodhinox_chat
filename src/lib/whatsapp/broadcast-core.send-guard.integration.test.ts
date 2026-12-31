@@ -4,7 +4,10 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const meta = vi.hoisted(() => ({ send: vi.fn() }));
+const meta = vi.hoisted(() => ({ send: vi.fn(), finished: [] as string[] }));
+vi.mock('@/lib/notifications/emit', async (original) => ({
+  ...(await original<typeof import('@/lib/notifications/emit')>()), notifyCampaignFinished: async (row: { status: string }) => { meta.finished.push(row.status); },
+}));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: meta.send,
 }));
@@ -46,6 +49,7 @@ const pass = (broadcastId: string, payload: Record<string, unknown> = {}) => han
   payload: { broadcastId, ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
 const people = (id: string) => q('SELECT r.status, r.error_message FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1 ORDER BY c.phone', [id]);
 const intents = async (id: string) => (await q('SELECT status FROM outbound_intents WHERE idempotency_key LIKE $1', [`${accountId}:broadcast:${id}:%`])).map((r) => r.status);
+const status = async (id: string) => (await q('SELECT status FROM broadcasts WHERE id=$1', [id]))[0].status;
 const ledger = async (contacts: string[]) => (await q('SELECT 1 FROM send_guard_ledger WHERE contact_id=ANY($1::uuid[])', [contacts])).length;
 /** Jobs queued by a pass (not the campaign's first one). */
 const queued = (id: string) => q("SELECT payload, run_at FROM jobs WHERE dedupe_key LIKE $1 AND dedupe_key NOT LIKE '%:initial' ORDER BY run_at", [`broadcast:${id}:%`]);
@@ -207,6 +211,45 @@ describe.skipIf(!ownerUrl || !workerUrl)('campaign send guard on PostgreSQL (ie-
     at(new Date(OPEN.getTime() + 4 * 3_600_000));
     await pass(c.id, { scope: 'failed', retryId: randomUUID() });
     expect((await people(c.id)).map((r) => r.status)).toEqual(['sent', 'sent', 'sent']);
+  });
+
+  it('"Retry failed" during quiet hours completes the campaign once, after its wake-ups', async () => {
+    const c = await campaign('promo', [dubai(), india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [c.id]);
+    await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [c.id]);
+    meta.finished.length = 0;
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    // A pass of pending people that finds nobody does not end it either.
+    await pass(c.id);
+    expect([await status(c.id), meta.finished]).toEqual(['sending', []]);
+    at(OPEN);
+    const [wakeUp] = await q("UPDATE jobs SET status='done' WHERE dedupe_key LIKE $1 AND status='pending' RETURNING payload", [`broadcast:${c.id}:guard:%`]);
+    await pass(c.id, wakeUp.payload);
+    expect([await status(c.id), meta.finished, meta.send.mock.calls.length]).toEqual(['sent', ['sent'], 2]);
+  });
+
+  it('"Retry failed" over 1,000 people, all held, still goes on with the pending people in the morning', async () => {
+    const c = await campaign('promo', [india(), india()]);
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1 AND contact_id=$2", [c.id, c.contacts[0]]);
+    // One person 1,001 times: enough to be over the cap of a pass.
+    await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,created_at)
+      SELECT $1,$2,$3,'failed',now() - interval '1 hour' FROM generate_series(1,1000)`, [accountId, c.id, c.contacts[0]]);
+    at(NIGHT);
+    await pass(c.id, { scope: 'failed', retryId: randomUUID() });
+    expect(meta.send).not.toHaveBeenCalled();
+    const [wakeUp, ...others] = await q("SELECT payload FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1", [c.id]);
+    expect(others).toEqual([]);
+    // Only one of them now, to keep the test short.
+    await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [c.id]);
+    at(OPEN);
+    await pass(c.id, { ...wakeUp.payload, recipientIds: wakeUp.payload.recipientIds.slice(0, 1) });
+    const [pending] = await q("UPDATE jobs SET status='done' WHERE status='pending' AND payload->>'broadcastId'=$1 RETURNING payload", [c.id]);
+    expect(pending.payload.scope).toBe('pending');
+    await pass(c.id, pending.payload);
+    expect([await status(c.id), meta.send.mock.calls.length]).toEqual(['sent', 2]);
   });
 
   it('knows when a pass would only hold people', async () => {

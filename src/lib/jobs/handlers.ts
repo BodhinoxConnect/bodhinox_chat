@@ -61,7 +61,7 @@ import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
-import { heldRecipientIds, queueCampaignWakeUp } from '@/lib/send-guard/campaign';
+import { heldRecipientIds, queueCampaignWakeUp, retryStillWaits } from '@/lib/send-guard/campaign';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -326,10 +326,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           : 'pending';
       // Consecutive throttled passes so far; drives backoff and the retry cap.
       const throttles = Number.isInteger(job.payload.throttles) ? (job.payload.throttles as number) : 0;
+      // A campaign ends once: not while a pass of "Retry failed" is still to come.
+      const settle = async (onlySending = false) => {
+        if (!(await retryStillWaits(accountId, broadcastId, job.id))) await finalizeBroadcastStatus(db, broadcastId, onlySending);
+      };
       // A cancelled campaign, or one scheduled for later, sends nothing.
       if (!(await broadcastDispatchable(accountId, broadcastId))) {
         // The workspace or its plan holds it: a campaign with a time per person asks again by itself.
         await tryAgainLater(accountId, broadcastId, job.payload, job.id);
+        // A later pass of "Retry failed" that is held (the workspace is suspended): nobody else would settle the campaign.
+        if (scope === 'failed') await settle(true);
         return;
       }
       // The last attempt of this job: the next one is queued before it, so that not even a worker that dies here ends such a campaign.
@@ -398,7 +404,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
               requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             });
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           return;
         }
         timed = await timedCampaign(accountId, broadcastId);
@@ -411,10 +417,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
         several = await numbersOfPass(accountId, broadcastId, scope, allowed);
         // The job comes first, so a crash in between never leaves the campaign waiting without one.
-        const waitForNextDay = async (held: string[], goesOn = false) => {
+        const waitForNextDay = async (held: string[], goesOn = false, payload = job.payload) => {
           const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);
           if (!timed || scope === 'failed')
-            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held });
+            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload, jobId: job.id, until, held });
           // Others still wait on numbers with room: only the people held here wait, and the campaign goes on.
           if (goesOn) return;
           if (timed && (await nextTime(accountId, broadcastId)) !== null) await queueWaiting(accountId, broadcastId, job.payload, job.id, until);
@@ -428,7 +434,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (timed && scope === 'pending') {
           only = await dueRecipients(accountId, broadcastId, timed, { deadline: deadline!, assertLease, full: several?.full });
           if (!only.length) {
-            if ((await nextTime(accountId, broadcastId)) === null) await finalizeBroadcastStatus(db, broadcastId);
+            if ((await nextTime(accountId, broadcastId)) === null) await settle();
             // Started, though nobody's time has come: it shows as sending and waits. Not when it was paused or cancelled.
             else if (await claimBroadcastStart(accountId, broadcastId)) await queueNextTime(accountId, broadcastId, job.payload, job.id, undefined, several?.full);
             return;
@@ -465,7 +471,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           const pending = scope !== 'failed' || pendingAfter;
           const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
           if (!ended) return;
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           if (ended.left && pending) await queuePendingPass();
           return;
         }
@@ -513,6 +519,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
           parallel: parallelSends(),
+          settle,
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
         if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;
@@ -537,7 +544,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           return await afterStop(rest);
         }
         // Backlog 79: the campaign goes on tomorrow.
-        if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
+        // The wake-up of a "Retry failed" that would have gone on with the pending people does so once it is done.
+        const heldPayload = scope === 'failed' && remaining > 0 ? { ...job.payload, pendingAfter: true } : job.payload;
+        if (result.dayFull && !several) return await waitForNextDay(result.dayFull, false, heldPayload);
         // Backlog 74: only the full numbers' people wait. The failed ones of this retry have their own job tomorrow; the pending
         // ones are left out by the next pass, which goes on with the others or waits when nobody else is left.
         if (result.dayFull && scope !== 'pending') await waitForNextDay(result.dayFull, await othersHaveRoom(accountId, broadcastId));
@@ -548,7 +557,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (next > MAX_THROTTLE_RETRIES) {
             console.error('[worker] broadcast paused after repeated throttling', { broadcastId });
             // Stays 'sending' while recipients are pending (shown as stalled); otherwise settles.
-            await finalizeBroadcastStatus(db, broadcastId);
+            await settle();
+            // The pending people who waited for this "Retry failed" still get their own pass.
+            if (pendingAfter && !timed) await queuePendingPass();
             return;
           }
           // This request's retry generation is already applied: the follow-up pass must not
@@ -591,7 +602,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         else if (result.guardHeldUntil) {
           const { pendingAfter: _queued, ...payload } = job.payload;
           void _queued;
-          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : job.payload, jobId: job.id,
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : heldPayload, jobId: job.id,
             until: result.guardHeldUntil, held: result.guardHeld ?? [] });
         }
         // Every pass of such a campaign ends with a job for whoever is next, or nobody waits any more.
@@ -601,7 +612,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           error instanceof BroadcastError &&
           error.code === 'nothing_to_resume'
         ) {
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           // A links pass whose people were all handled meanwhile still hands over to the pending people.
           // A minute later: nobody of this pass could be sent to, so the next one must not follow at once for ever.
           if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, 60_000);
@@ -617,6 +628,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // start claim, so the status is unchanged and no recipient was touched; no
           // retry is burnt and nothing moves to another number. Resume once reconnected.
           console.warn('[worker] broadcast held', { broadcastId, reason: NUMBER_DISCONNECTED_REASON });
+          // Except for a later pass of "Retry failed": the campaign is sending already, and nobody else would settle it.
+          if (scope === 'failed') await settle(true);
           return;
         }
         // The queue tries a failed job again, but never one with an unclear send.

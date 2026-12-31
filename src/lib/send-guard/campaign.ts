@@ -49,6 +49,14 @@ export async function queueCampaignWakeUp(input: {
   }
 }
 
+/** Whether another pass of "Retry failed" (links left, quiet hours, the next day, Meta's rate limit) is still to come: it settles the campaign, once. */
+export async function retryStillWaits(accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
+  const waiting = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
+      AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope'='failed' LIMIT 1`, getWorkerPrisma());
+  return waiting.length > 0;
+}
+
 type RecipientContact = { phone?: string | null; wa_user_id?: string | null } & ConsentState;
 
 /**
