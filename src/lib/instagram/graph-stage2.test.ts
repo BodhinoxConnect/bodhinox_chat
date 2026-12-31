@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('documented limits', () => {
-  it('quick replies: at most 11, titles at most 20 characters', () => {
+  it('quick replies: at most 13, titles at most 20 characters', () => {
     const replies = (n: number, title = 'Yes') => Array.from({ length: n }, (_, i) => ({ title, payload: `p${i}` }));
     expect(INSTAGRAM_LIMITS.quickReplies).toBe(13);
     expect(quickRepliesFit(replies(13))).toBe(true);
