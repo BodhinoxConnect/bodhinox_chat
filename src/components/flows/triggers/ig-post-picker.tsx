@@ -5,18 +5,21 @@
  * reels (GET /api/instagram/accounts/{id}/media, agent and up), ticked to
  * listen on. Posts load when the picker opens, not on every render; "Load
  * more" reads the next page; reels carry a badge and an All / Posts / Reels
- * filter. A failure offers a retry and keeps the ids already chosen.
+ * filter. A failure offers a retry and keeps the ids already chosen. Backlog 270 (IG_COMMENT_SELLING_ENABLED): a post can
+ * also be chosen by pasting its link; only the server looks it up, among this account's posts.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, Clapperboard, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { loadInstagramStatus, useInstagramAccounts as useWorkspaceInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 import type { InstagramMedia } from "@/lib/instagram/graph";
+import { postLinkCode } from "@/lib/instagram/post-link";
 
 /** A connected Instagram account as the trigger editors list it (from GET /api/instagram/status). */
 /** A connected account for the trigger pickers; `username` (without @) builds ref links. */
@@ -139,6 +142,59 @@ export function mergePostPages(loaded: InstagramMedia[], page: InstagramMedia[])
   return [...loaded, ...page.filter((p) => !seen.has(p.id))];
 }
 
+export type LinkProblem = "postLinkBad" | "postLinkMissing" | "postLinkOld" | "postsLoadFailed" | "suggestWait";
+
+/** Backlog 270: the account's post a pasted link names, or the text that says why there is none. */
+export async function findPostByLink(accountId: string, link: string, fetcher: typeof authFetch = authFetch): Promise<InstagramMedia | LinkProblem> {
+  if (!postLinkCode(link)) return "postLinkBad";
+  try {
+    const res = await fetcher(`/api/instagram/accounts/${encodeURIComponent(accountId)}/media?link=${encodeURIComponent(link.trim())}`, { cache: "no-store" });
+    if (res.status === 429) return "suggestWait";
+    if (!res.ok) return "postsLoadFailed";
+    const json = (await res.json()) as { post?: InstagramMedia | null; reason?: string };
+    return json.post ?? (json.reason === "too_old" ? "postLinkOld" : "postLinkMissing");
+  } catch {
+    return "postsLoadFailed";
+  }
+}
+
+function PostLinkField({ accountId, onFound }: { accountId: string; onFound: (post: InstagramMedia) => void }) {
+  const t = useTranslations("Flows.triggers.igComment");
+  const id = useId();
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<LinkProblem | null>(null);
+  // The answer takes seconds: the parent's state may have moved on by then, or this account's picker may be gone.
+  const latest = useRef<typeof onFound | null>(null);
+  useEffect(() => { latest.current = onFound; return () => { latest.current = null; }; });
+  const add = async () => {
+    if (busy || !link.trim()) return;
+    setBusy(true);
+    setProblem(null);
+    const found = await findPostByLink(accountId, link);
+    if (!latest.current) return;
+    setBusy(false);
+    if (typeof found === "string") return setProblem(found);
+    setLink("");
+    latest.current(found);
+  };
+  return (
+    <div>
+      <label htmlFor={id} className="text-muted-foreground mb-1 block text-xs">{t("postLink")}</label>
+      <div className="flex gap-2">
+        <Input id={id} type="text" inputMode="url" autoComplete="off" value={link} placeholder="https://www.instagram.com/p/…" className="min-w-0 flex-1"
+          aria-invalid={problem !== null} aria-describedby={problem ? `${id}-problem` : undefined}
+          onChange={(e) => { setLink(e.target.value); setProblem(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+        <Button type="button" variant="outline" disabled={busy || !link.trim()} onClick={() => void add()}>
+          {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}{t("postLinkAdd")}
+        </Button>
+      </div>
+      {problem && <p id={`${id}-problem`} className="text-destructive mt-1 text-xs" role="alert">{t(problem)}</p>}
+    </div>
+  );
+}
+
 /** `onLoaded` hands every loaded post to the parent (the quick-automation preview shows the chosen one). */
 export function IgPostPicker({ accountId, selected, onToggle, onLoaded }: {
   accountId: string;
@@ -152,6 +208,7 @@ export function IgPostPicker({ accountId, selected, onToggle, onLoaded }: {
   const [attempt, setAttempt] = useState(0);
   const [kind, setKind] = useState<Kind>("all");
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  const byLink = useCommentSellingEnabled();
   useEffect(() => {
     let cancelled = false;
     void loadPosts(accountId).then((page) => {
@@ -199,8 +256,17 @@ export function IgPostPicker({ accountId, selected, onToggle, onLoaded }: {
   const older = selected.filter((id) => !known.has(id));
   if (load.posts.length === 0 && older.length === 0) return <p className="text-muted-foreground text-xs">{t("noPosts")}</p>;
   const shown = load.posts.filter((p) => kind === "all" || (kind === "reels") === p.isReel);
+  const addByLink = (post: InstagramMedia) => {
+    // Shown with its picture, also an older post that "Load more" has not reached, and never hidden by the filter.
+    const posts = mergePostPages(load.posts, [post]);
+    setLoad({ ...load, posts });
+    setKind("all");
+    onLoaded?.(posts);
+    if (!selected.includes(post.id)) onToggle(post.id);
+  };
   return (
     <div className="space-y-2">
+      {byLink && <PostLinkField accountId={accountId} onFound={addByLink} />}
       <div role="radiogroup" aria-label={t("filterLabel")} className="flex gap-1">
         {KINDS.map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}

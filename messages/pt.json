@@ -5815,7 +5815,12 @@
         },
         "reel": "Reel",
         "noReels": "Ainda não há reels aqui. Carregue mais ou publique um reel.",
-        "loadMore": "Carregar mais"
+        "loadMore": "Carregar mais",
+        "postLink": "Ou cole o link de uma publicação ou reel",
+        "postLinkAdd": "Adicionar",
+        "postLinkBad": "Este não é um link de uma publicação ou reel do Instagram. Copie o link da própria publicação.",
+        "postLinkMissing": "Esta publicação não foi encontrada nesta conta do Instagram.",
+        "postLinkOld": "Esta publicação é antiga demais para ser encontrada pelo link. Só as 400 mais recentes são pesquisadas."
       },
       "igStoryReply": {
         "help": "Começa quando alguém responde a um dos seus stories.",
