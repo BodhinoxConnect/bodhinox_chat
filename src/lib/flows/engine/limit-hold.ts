@@ -6,6 +6,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { instagramLimitProtectionEnabled } from '@/lib/instagram/config';
 import { conversationSendTurn, heldByLimit, RATE_PAUSE_MS } from '@/lib/instagram/send-limits';
+import { runChannel } from '../channel-send';
 import { LIMIT_WAIT_VAR, limitWaitMark } from '../limit-wait';
 import { likePrefix } from '../replay';
 import type { FlowNodeRow, FlowRunRow } from '../types';
@@ -48,7 +49,8 @@ export async function holdForLimit(db: AdminClient, run: FlowRunRow, node: FlowN
 
 /** After a step's send failed: throws StepParkedError when it was refused only for a limit, so the step runs again later. */
 export async function parkAfterLimit(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, error: unknown): Promise<void> {
-  if (!heldByLimit(error) || !run.conversation_id || await tried(run, node)) return;
+  // The same error class and codes also come from WhatsApp and Messenger: their steps end as before.
+  if (!heldByLimit(error) || !run.conversation_id || (await runChannel(run)) !== 'instagram' || await tried(run, node)) return;
   const until = await conversationSendTurn(run.account_id, run.conversation_id) ?? new Date(Date.now() + RATE_PAUSE_MS);
   throw new StepParkedError(await park(db, run, node, until, false));
 }

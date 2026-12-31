@@ -150,6 +150,10 @@ vi.mock('./admin-client', () => ({
 
 // The workspace's own holding message (resolveHoldingMessage) is what goes to the customer.
 const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will reply here soon.' }))
+const ig = vi.hoisted(() => ({ turn: vi.fn(async (): Promise<Date | null> => null), held: vi.fn(() => false), send: vi.fn(async () => {}) }))
+vi.mock('@/lib/instagram/send-limits', () => ({ conversationSendTurn: ig.turn, heldByLimit: ig.held, RATE_PAUSE_MS: 600_000 }))
+vi.mock('./instagram-send', () => ({ assertInstagramAiReady: async () => ({}), sendInstagramAiTyping: async () => true, instagramRefusalCode: () => null,
+  prepareInstagramAiReply: async () => ({}), sendInstagramAiReply: ig.send }))
 vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
 const AI_HOLDING_MESSAGE = holding.text
 
@@ -951,6 +955,40 @@ describe('dispatchInboundToAiReply — AI activity log', () => {
     try { await run() } finally { quiet.forEach((s) => s.mockRestore()) }
   }
   const fillLimit = async () => { for (let i = 0; i < 30; i++) await dispatchInboundToAiReply(ARGS) ; h.recordReplyEvent.mockClear(); h.engineSendText.mockClear(); h.generateReply.mockClear() }
+
+  describe('Instagram limits (backlog 262)', () => {
+    const until = new Date(Date.now() + 600_000)
+    beforeEach(() => {
+      Object.assign(h.state.conv!, { channel: 'instagram' })
+      h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: true, instagramAutoReplyEnabled: true }))
+      for (const mock of [ig.turn, ig.held, ig.send]) mock.mockClear()
+    })
+    it('waits for its turn as a queued retry, before the model is asked, and takes no second place then', async () => {
+      ig.turn.mockResolvedValueOnce(until)
+      await quietly(() => dispatchInboundToAiReply({ ...ARGS, inboundRowId: ROW_ID }) as Promise<void>)
+      expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'rate_limited_retry' })
+      expect(h.generateReply).not.toHaveBeenCalled()
+      const [type, payload, options] = h.enqueueJob.mock.calls[0] as unknown as [string, Record<string, unknown>, { runAt: Date }]
+      expect([type, payload.turnReserved, payload.attempt]).toEqual(['ai.auto_reply_retry', true, 1])
+      expect(options.runAt.getTime()).toBeGreaterThanOrEqual(until.getTime() - 1000)
+      await quietly(() => dispatchInboundToAiReply({ ...ARGS, inboundRowId: ROW_ID, retryAttempt: 1, turnReserved: true }) as Promise<void>)
+      expect(ig.turn).toHaveBeenLastCalledWith('acct-1', 'conv-1', true)
+      expect(ig.send).toHaveBeenCalledTimes(1)
+    })
+    it('a reply Instagram refused for a limit is tried again later; on WhatsApp the same error stays an error', async () => {
+      ig.held.mockReturnValue(true)
+      ig.send.mockRejectedValueOnce(new Error('limit'))
+      await quietly(() => dispatchInboundToAiReply({ ...ARGS, inboundRowId: ROW_ID }) as Promise<void>)
+      expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'rate_limited_retry' })
+      h.recordReplyEvent.mockClear(); h.enqueueJob.mockClear()
+      Object.assign(h.state.conv!, { channel: 'whatsapp' })
+      h.engineSendText.mockRejectedValueOnce(new Error('limit'))
+      await quietly(() => dispatchInboundToAiReply({ ...ARGS, inboundRowId: ROW_ID }) as Promise<void>)
+      ig.held.mockReturnValue(false)
+      expect(recorded()).toMatchObject({ outcome: 'error', reason: 'dispatch_failed' })
+      expect(h.enqueueJob).not.toHaveBeenCalled()
+    })
+  })
 
   it('defers an inbound over the account throttle to a delayed retry job, without calling the model (audit 28)', async () => {
     await quietly(async () => {

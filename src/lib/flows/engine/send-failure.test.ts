@@ -219,6 +219,13 @@ describe('takeSendFailurePath', () => {
     expect(h.vars).not.toHaveBeenCalled();
   });
 
+  it('with the Instagram limit protection on, a WhatsApp limit is never parked: it takes the path as before (backlog 262)', async () => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', 'true');
+    for (const [status, code] of [[429, 130429], [400, 368], [400, 4]] as const)
+      expect(await divertSendFailure(db, run(), wired, meta(status, code))).toBe('backup');
+  });
+
   it('logs one event with the code and stores last_error_code', async () => {
     expect(await divertSendFailure(db, run(), wired, meta(400, 131026))).toBe('backup');
     expect(h.events).toEqual([{ type: 'error', key: 'a_b', payload: { reason: 'send_failed_path_taken', code: 'meta_131026', node_type: 'send_message', to: 'backup', transition_seq: 4, reprompt_count: 0 } }]);

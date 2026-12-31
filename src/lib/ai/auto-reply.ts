@@ -1000,7 +1000,7 @@ export async function dispatchInboundToAiReply(
     console.error('[ai auto-reply] dispatch failed', { error: err instanceof Error ? err.name : 'unknown' })
     const reply = sentReply as { text: string; reason: ReplyEventReason } | null
     // Refused only because Instagram limits the account: certainly not sent, so it is tried again later (backlog 262).
-    if (!reply && heldByLimit(err)) {
+    if (instagram && !reply && heldByLimit(err)) {
       const turn = await conversationSendTurn(accountId, conversationId).catch(() => null)
       if (await deferRateLimited(args, retryAttempt, turn?.getTime() ?? Date.now() + RATE_PAUSE_MS, true)) {
         await record('skipped', 'rate_limited_retry')

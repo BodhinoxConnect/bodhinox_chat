@@ -75,7 +75,7 @@ export interface InstagramTarget {
   lastCustomerAt: Date | null;
   /** The customer's latest message from a click-to-Direct ad (referral source ADS), or null. Used only with INSTAGRAM_CTD_WINDOW_ENABLED. */
   adReferralAt: Date | null;
-  /** Instagram limits this account until then (send-limits.ts): an automated send is refused before Meta. Absent while the switch is off. */
+  /** Instagram limits this account until then (send-limits.ts): a `pausable` send is refused before Meta. Absent while the switch is off. */
   sendsPausedUntil?: Date;
 }
 
@@ -83,6 +83,11 @@ export interface InstagramSendContext {
   sender: InstagramSender;
   /** Pass the same instant to the check and to the send. */
   now: Date;
+  /**
+   * Flows, rules and AI replies: refused before Meta (SendsPausedError) while Instagram limits the account. Not taken from `sender`:
+   * a payment or shop link a person sends is 'automated' for the window, and a person's message is never held back.
+   */
+  pausable?: true;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -213,13 +218,13 @@ function checkWindow(target: InstagramTarget, ctx: InstagramSendContext): { huma
 }
 
 /**
- * One message to Meta for this account. While Instagram limits the account an automated one is refused here, before Meta (a person's own
- * always goes); a refusal because of a limit starts that pause (send-limits.ts).
+ * One message to Meta for this account. While Instagram limits the account a `pausable` one is refused here, before Meta; a refusal
+ * because of a limit starts that pause (send-limits.ts).
  */
 async function send<T>(target: InstagramTarget, ctx: InstagramSendContext, call: () => Promise<T>): Promise<T> {
-  if (ctx.sender === 'automated' && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) throw new SendsPausedError();
+  if (ctx.pausable && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) throw new SendsPausedError();
   try {
-    return await onConnection(target.connectionKind, call);
+    return await call();
   } catch (error) {
     await noteAccountLimit(target.accountId, target.instagramAccountId, error);
     throw error;
@@ -258,13 +263,13 @@ export function checkInstagramChoices(target: InstagramTarget, text: string, cho
 export async function sendInstagramText(target: InstagramTarget, text: string, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramText(target, text, ctx);
-  return send(target, ctx, () => sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid })));
 }
 
 export async function sendInstagramMedia(target: InstagramTarget, media: InstagramMedia, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramMedia(target, media, ctx);
-  return send(target, ctx, () => sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid })));
 }
 
 /** The heart reaction (Instagram's only one) inside the messaging window, or its removal. */
@@ -275,7 +280,7 @@ export function checkInstagramReaction(target: InstagramTarget, mid: string, ctx
 
 export async function sendInstagramReaction(target: InstagramTarget, mid: string, react: boolean, ctx: InstagramSendContext): Promise<void> {
   checkInstagramReaction(target, mid, ctx);
-  await send(target, ctx, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react));
+  await send(target, ctx, () => onConnection(target.connectionKind, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react)));
 }
 
 /**
@@ -298,7 +303,7 @@ export async function sendInstagramTypingOn(target: InstagramTarget, ctx: Instag
 export async function sendInstagramChoices(target: InstagramTarget, text: string, choices: readonly QuickReply[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramChoices(target, text, choices, ctx);
-  return send(target, ctx, () => sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag })));
 }
 
 /** A card or a gallery (generic template, 1–10 cards) within the limits graph.ts enforces. */
@@ -312,7 +317,7 @@ export function checkInstagramCards(target: InstagramTarget, cards: readonly IgG
 export async function sendInstagramCards(target: InstagramTarget, cards: readonly IgGenericCard[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramCards(target, cards, ctx);
-  return send(target, ctx, () => sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag })));
 }
 
 /** Text with 1–3 real buttons (links or postbacks): a button template. */
@@ -326,7 +331,7 @@ export function checkInstagramButtonTemplate(target: InstagramTarget, text: stri
 export async function sendInstagramButtonTemplate(target: InstagramTarget, text: string, buttons: readonly IgTemplateButton[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramButtonTemplate(target, text, buttons, ctx);
-  return send(target, ctx, () => sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag })));
 }
 
 /**

@@ -6,6 +6,7 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resumePendingExecution, runAutomationsForTrigger } from '@/lib/automations/engine';
+import { deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { loadInstagramTarget, sendInstagramText } from '@/lib/channels/sender';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -71,7 +72,7 @@ async function chat(hoursAgo = 0) {
 }
 const scoped = <T>(work: () => Promise<T>) => withJobScope({ accountId: a, role: 'owner' }, work);
 const start = async (who: { contact: string; conversation: string }) => {
-  await scoped(() => startFlowById({ accountId: a, flowId: flow, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` } }));
+  await scoped(() => startFlowById({ accountId: a, flowId: flow, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` }, entryLimit: false }));
   return run(who.conversation);
 };
 const run = async (conversation: string) => (await rows<{ id: string; status: string; end_reason: string | null; transition_seq: number; delay_until: Date | null }>(
@@ -232,6 +233,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
     expect(posts).toHaveLength(2);
   });
 
+  it('a campaign stops for the pause, keeps the people left and sends each of them once', async () => {
+    const posts = meta((call) => (call === 2 ? refusal(80002) : undefined));
+    const campaign = await id(`INSERT INTO broadcasts(account_id,user_id,name,template_name,channel,message_text,status) VALUES($1,$2,'Sale','','instagram','Hello','sending')`, [a, userA]);
+    for (let i = 0; i < 3; i++) {
+      const who = await chat();
+      await owner.query("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,conversation_id,status) VALUES($1,$2,$3,$4,'pending')", [a, campaign, who.contact, who.conversation]);
+    }
+    const pass = () => deliverInstagramBroadcast(a, campaign, 'pending', { assertLease: () => {}, paceMs: 0 });
+    expect(await pass()).toMatchObject({ sent: 1, failed: 0, remaining: 2, heldUntil: expect.any(Date) });
+    expect(await pass()).toMatchObject({ sent: 0, failed: 0, remaining: 2, heldUntil: (await pause()).until });
+    expect(posts).toHaveLength(2);
+    await owner.query('UPDATE instagram_accounts SET sends_paused_until=now() WHERE id=$1', [igA]);
+    expect(await pass()).toMatchObject({ sent: 2, failed: 0, remaining: 0 });
+    expect(posts).toHaveLength(4);
+  });
+
   it('a rule waits at its step and sends once when the pause is over', async () => {
     const posts = meta((call) => (call === 1 ? refusal(4) : undefined));
     const automation = await id(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel)
@@ -269,11 +286,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
     const { conversation } = await chat();
     const target = await withTenant({ accountId: a, role: 'owner' }, (tx) => loadInstagramTarget(tx, a, conversation), getWorkerPrisma());
     const key = `test:${randomUUID()}`;
-    await expect(dispatchOnce(a, key, () => sendInstagramText(target, 'Hi', { sender: 'automated', now: new Date() }))).rejects.toBeInstanceOf(SendsPausedError);
+    await expect(dispatchOnce(a, key, () => sendInstagramText(target, 'Hi', { sender: 'automated', now: new Date(), pausable: true }))).rejects.toBeInstanceOf(SendsPausedError);
     expect(await rows('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${a}:${key}`])).toEqual([{ status: 'failed' }]);
     expect(posts).toHaveLength(0);
     await sendInstagramText(target, 'Hi', { sender: 'staff', now: new Date() });
-    expect(posts).toHaveLength(1);
+    // A payment or shop link a person sends counts as automated for the window only.
+    await sendInstagramText(target, 'Your link', { sender: 'automated', now: new Date() });
+    expect(posts).toHaveLength(2);
   });
 
   it('switch off: nothing is stored, spaced or held, and a limited DM is tried again after 10 minutes as before', async () => {

@@ -402,7 +402,7 @@ async function tapWindowRefused(accountId: string, conversationId: string, runId
 export async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
   const { accountId, conversationId } = send.args;
   await assertBotRepliesEnabled(accountId, conversationId);
-  const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
+  const ctx: InstagramSendContext = { sender: 'automated', now: new Date(), pausable: true };
   // Worker role: the app role cannot read the token.
   const target = await withTenant({ accountId, role: 'owner' },
     (tx) => loadInstagramTarget(tx, accountId, conversationId, runId), getWorkerPrisma());

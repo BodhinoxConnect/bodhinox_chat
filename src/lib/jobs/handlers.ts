@@ -395,7 +395,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (pass.remaining > 0 && scope === 'pending')
             await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
-              runAt: nextPassAt(),
+              runAt: pass.heldUntil ?? nextPassAt(),
               requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             });
