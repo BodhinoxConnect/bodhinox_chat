@@ -144,6 +144,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     expect(payloads(received)).toMatchObject([{ title: 'Un cliente', body: 'Call +91 98•••••210' }]);
   });
 
+  it('masks numbers for a member whose role has no access to contacts', async () => {
+    const role = (await q(`INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,'Chats only','agent','{"chats":"agent","contacts":"none"}') RETURNING id`, [A])).rows[0].id;
+    await q('UPDATE account_memberships SET custom_role_id=$3 WHERE account_id=$1 AND user_id=$2', [A, agent, role]);
+    await alert(await chat(A, admin, 'Asha', ['Call +919876543210'], agent));
+    const { received, fetch } = pushService();
+    await sendNotificationPushes(A, { fetch });
+    await q('UPDATE account_memberships SET custom_role_id=NULL WHERE account_id=$1 AND user_id=$2', [A, agent]);
+    expect(payloads(received)).toMatchObject([{ title: 'Asha', body: 'Call +91 98•••••210' }]);
+  });
+
   it('stays one generic push per device when the switch, the member or the workspace says no', async () => {
     const id = await chat(A, admin, 'Asha', ['Hello'], agent);
     const run = async () => {
