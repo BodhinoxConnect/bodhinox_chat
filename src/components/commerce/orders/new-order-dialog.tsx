@@ -7,11 +7,12 @@
  * and answers with the stored order. With "Send a payment link" ticked, the
  * order's link is then made and sent into the customer's chat through the
  * payment links API (its durable send path and the 24-hour window rule).
+ * "Deliver to" (A07, 175) offers the customer's saved addresses: only the id of the picked one is sent.
  * In quote mode the same form pre-fills a shop cart instead: the server sends its link with the storefront
  * link sender, and the customer's checkout works the prices out again.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -21,10 +22,12 @@ import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
+import { OptionSelect } from "@/components/ui/option-select";
 import { ContactField } from "@/components/contacts/contact-field";
 import type { PickedContact } from "@/components/ui/contact-picker";
 import type { ContactOption } from "@/lib/contacts/contact-search";
 import { formatMoney } from "@/lib/format/money";
+import { addressText, contactAddresses, type SavedAddress } from "@/components/commerce/addresses-client";
 import { createManualOrder, createQuote, type OrderDetail } from "./order-api";
 import { linesTotal, OrderLines, type OrderLine } from "./order-lines";
 import { sendOrderPaymentLink } from "./order-actions";
@@ -43,6 +46,8 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
   const t = useTranslations("Sales.orders.new");
   const tOrders = useTranslations("Sales.orders");
   const tQuote = useTranslations("Commerce.orders.quote");
+  const tAddress = useTranslations("Contacts.addresses");
+  const tRetry = useTranslations("Contacts.redesign.profile");
   const quote = mode === "quote";
   const [hours, setHours] = useState("24");
   const locale = useLocale();
@@ -54,6 +59,24 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
   const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<{ contact?: string; lines?: string }>({});
+  const [canDeliverTo, setCanDeliverTo] = useState(false);
+  /** The addresses of the customer `of`: null while they load, "failed" when they could not be read. */
+  const [saved, setSaved] = useState<{ of: string; list: SavedAddress[] | "failed" | null }>({ of: "", list: null });
+  const [addressId, setAddressId] = useState("");
+  const customerId = contact?.id ?? "";
+  const asksAddress = open && !quote && canDeliverTo && customerId !== "";
+  const loadAddresses = useCallback(async (id: string) => {
+    setAddressId("");
+    setSaved({ of: id, list: null });
+    const answer = await contactAddresses(id);
+    // An answer for a customer who is no longer the picked one goes nowhere.
+    setSaved((now) => (now.of === id ? { of: id, list: answer.ok ? answer.data.addresses : "failed" } : now));
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the picked customer's addresses
+    if (asksAddress) void loadAddresses(customerId);
+  }, [asksAddress, customerId, loadAddresses]);
+  const addresses = saved.of === customerId ? saved.list : null;
   useEffect(() => {
     if (!open) return;
      
@@ -99,12 +122,14 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
         contact_id: contact.id,
         // Another customer picked here has no part in the open chat.
         ...(conversationId && contact.id === defaultContact?.id ? { conversation_id: conversationId } : {}),
+        ...(addressId && Array.isArray(addresses) ? { address_id: addressId } : {}),
         client_request_id: requestId, note: note.trim() || null,
         lines: lines.map((l) => ({ variant_id: l.variant.id, qty: l.qty })),
       });
       if (!r.ok) {
         const key = r.code && t.has(`errors.${r.code}`) ? `errors.${r.code}` : "errors.generic";
-        toast.error(t(key));
+        toast.error(r.code === "address_not_found" ? tAddress("gone") : t(key));
+        if (r.code === "address_not_found") void loadAddresses(contact.id);
         // A definite refusal made nothing; a new click may try again with a fresh id.
         if (r.status >= 400 && r.status < 500 && r.status !== 429) setRequestId(crypto.randomUUID());
         return;
@@ -147,9 +172,29 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
             {errors.contact && <p className="text-destructive px-1 pt-1.5 text-xs font-medium" role="alert">{errors.contact}</p>}
           </div>
 
+          {asksAddress && (
+            <div>
+              <label htmlFor="new-order-address" className={label}>{tAddress("deliverTo")}</label>
+              {addresses === "failed" ? (
+                <p role="alert" className="px-1 text-[13px] text-muted-foreground">
+                  {tAddress("loadFailed")}{" "}
+                  <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => void loadAddresses(customerId)}>{tRetry("retry")}</Button>
+                </p>
+              ) : (
+                <>
+                  <OptionSelect id="new-order-address" value={addressId} onValueChange={setAddressId} disabled={!addresses?.length} aria-describedby="new-order-address-hint"
+                    options={[{ value: "", label: tAddress("noAddress") }, ...(addresses ?? []).map((a) => ({ value: a.id, label: `${a.name}, ${addressText(a, locale)}` }))]} />
+                  <p id="new-order-address-hint" className="px-1 pt-1.5 text-xs text-muted-foreground">
+                    {addresses?.length === 0 ? tAddress("customerHasNone") : tAddress("deliverToHint")}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           <div>
             <label htmlFor="new-order-products" className={label}>{t("items")}</label>
-            <OrderLines id="new-order-products" lines={lines} onCurrency={setCurrency} money={money} invalid={!!errors.lines}
+            <OrderLines id="new-order-products" lines={lines} onCurrency={setCurrency} onAddresses={setCanDeliverTo} money={money} invalid={!!errors.lines}
               onLines={(change) => { setLines(change); setErrors((e) => ({ ...e, lines: undefined })); }} />
             {errors.lines && <p className="text-destructive px-1 pt-1.5 text-xs font-medium" role="alert">{errors.lines}</p>}
           </div>
