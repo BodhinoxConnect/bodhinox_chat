@@ -44,7 +44,7 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   const claim = await withTenant(context, tx => tx.$queryRaw<{ id: string }[]>`
     INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,variant_index) VALUES(${accountId}::uuid,${idempotencyKey},'dispatching',${jobId}::uuid,${variant}::smallint)
     ON CONFLICT(idempotency_key) DO UPDATE SET status='dispatching',last_error=NULL,updated_at=NOW(),job_id=EXCLUDED.job_id,variant_index=COALESCE(outbound_intents.variant_index,EXCLUDED.variant_index)
-      WHERE outbound_intents.status='failed' AND (${options.retryRejected === true} OR (${options.retryLimited !== undefined} AND outbound_intents.last_error=${REFUSED_FOR_LIMIT}))
+      WHERE outbound_intents.status='failed' AND ((${options.retryLimited !== undefined} AND outbound_intents.last_error=${REFUSED_FOR_LIMIT}) OR ${options.retryRejected === true})
     RETURNING id`, getWorkerPrisma());
   if (!claim.length) {
     const existing = await withTenant(context, tx => tx.$queryRaw<{ status: string; result: T }[]>`SELECT status,result FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${idempotencyKey}`, getWorkerPrisma());

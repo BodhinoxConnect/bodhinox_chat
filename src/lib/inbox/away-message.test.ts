@@ -128,6 +128,13 @@ describe('sendAwayMessage on Instagram (Stage 2)', () => {
     expect(h.send).not.toHaveBeenCalled();
   });
 
+  it('while Instagram limits the account nothing is claimed or sent, so a later message still gets the text (backlog 262)', async () => {
+    ig.load.mockResolvedValueOnce({ conversationId: ID, sendsPausedUntil: new Date(now.getTime() + 60_000) });
+    expect(await sendAwayMessage(input, now)).toBe('provider_rejected');
+    expect(h.claims).toEqual([]);
+    expect(ig.flowSend).not.toHaveBeenCalled();
+  });
+
   it('follows the Instagram switch, not the WhatsApp one', async () => {
     h.settings = { ...h.settings, away_message_enabled: true, instagram_away_message_enabled: false };
     expect(await sendAwayMessage(input, now)).toBe('off');

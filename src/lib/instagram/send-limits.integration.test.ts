@@ -73,8 +73,16 @@ async function chat(hoursAgo = 0) {
   return { contact, conversation };
 }
 const scoped = <T>(work: () => Promise<T>) => withJobScope({ accountId: a, role: 'owner' }, work);
-const start = async (who: { contact: string; conversation: string }) => {
-  await scoped(() => startFlowById({ accountId: a, flowId: flow, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` }, entryLimit: false }));
+/** A published Instagram flow. */
+async function liveFlow(name: string, nodes: unknown[]) {
+  const made = await id(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,$3,'draft','manual','{}','start','instagram')`, [a, userA, name]);
+  await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
+    SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
+    UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [made, JSON.stringify(nodes)]);
+  return made;
+}
+const start = async (who: { contact: string; conversation: string }, flowId = flow) => {
+  await scoped(() => startFlowById({ accountId: a, flowId, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` }, entryLimit: false }));
   return run(who.conversation);
 };
 const run = async (conversation: string) => (await rows<{ id: string; status: string; end_reason: string | null; transition_seq: number; delay_until: Date | null }>(
@@ -93,13 +101,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
       VALUES($1,$2,'shop',$3,$4,$5)`, [account, next('86'), encrypt('test-only-ig-token'), SCOPES, user]);
     igA = await add(a, userA); igA2 = await add(a, userA); igB = await add(b, userB);
     rule = await id("INSERT INTO instagram_comment_rules(account_id,instagram_account_id,keywords,reply_text,created_by_user_id) VALUES($1,$2,ARRAY['price'],'Here you go',$3)", [a, igA, userA]);
-    flow = await id(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Limits','draft','manual','{}','start','instagram')`, [a, userA]);
-    await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
-      SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
-      UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [flow, JSON.stringify([
+    flow = await liveFlow('Limits', [
       { node_key: 'start', node_type: 'start', config: { next_node_key: 'm' } },
       { node_key: 'm', node_type: 'send_message', config: { text: 'Welcome', next_node_key: 'end' } },
-      { node_key: 'end', node_type: 'end', config: {} }])]);
+      { node_key: 'end', node_type: 'end', config: {} }]);
   });
   beforeEach(async () => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
@@ -318,17 +323,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
     expect(posts).toHaveLength(1);
   });
 
+  it('a step with a Failed path waits for a limit, and takes the path only for another refusal', async () => {
+    vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+    const nodes = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'm' } }, { node_key: 'm', node_type: 'send_message', config: { text: 'Welcome', next_node_key: 'end', failure_next: 'other' } },
+      { node_key: 'other', node_type: 'end', config: {} }, { node_key: 'end', node_type: 'end', config: {} }];
+    const flowId = await liveFlow('Failed path', nodes);
+    meta((call) => (call === 1 ? refusal(368) : call === 2 ? refusal(100) : undefined));
+    const who = await chat(), parked = await start(who, flowId);
+    expect(parked).toMatchObject({ status: 'active', delay_until: expect.any(Date) });
+    expect((await pause()).reason).toBe('blocked');
+    await paused(-1000);
+    await fire(parked);
+    const taken = await rows("SELECT 1 FROM flow_run_events WHERE flow_run_id=$1 AND payload->>'reason'='send_failed_path_taken'", [parked.id]);
+    expect(taken).toHaveLength(1);
+  });
+
   it('an empty message is not sent: the flow and the rule say so in their history, and the admins are told once a day', async () => {
     const posts = meta();
     const nodes = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'm' } }, { node_key: 'm', node_type: 'send_message', config: { text: '{{vars.nothing}}', next_node_key: 'end' } }, { node_key: 'end', node_type: 'end', config: {} }];
-    const blank = await id(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id,channel_scope) VALUES($1,$2,'Blank','draft','manual','{}','start','instagram')`, [a, userA]);
-    await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes,published_by)
-      SELECT account_id,id,1,trigger_type,trigger_config,'start','{}'::jsonb,channel_scope,$2::jsonb,user_id FROM flows WHERE id=$1 RETURNING id)
-      UPDATE flows SET status='active',published_version_id=(SELECT id FROM v) WHERE id=$1`, [blank, JSON.stringify(nodes)]);
+    const blank = await liveFlow('Blank', nodes);
     for (let i = 0; i < 2; i++) {
       const who = await chat();
-      await scoped(() => startFlowById({ accountId: a, flowId: blank, userId: userA, contactId: who.contact, conversationId: who.conversation, message: { kind: 'text', text: '', meta_message_id: `test:${randomUUID()}` }, entryLimit: false }));
-      expect(await run(who.conversation)).toMatchObject({ status: 'failed', end_reason: 'blank_message' });
+      expect(await start(who, blank)).toMatchObject({ status: 'failed', end_reason: 'blank_message' });
     }
     const automation = await id(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel)
       VALUES($1,$2,'Blank rule','keyword_match','{"keywords":["empty"],"match_type":"contains"}',true,'instagram')`, [a, userA]);
