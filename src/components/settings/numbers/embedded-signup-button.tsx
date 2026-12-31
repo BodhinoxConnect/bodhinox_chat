@@ -41,7 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authFetch } from "@/lib/auth/client";
-import { coexistencePublicEnabled, embeddedSignupExtras, embeddedSignupPublicConfig, parseEmbeddedSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import { coexistencePublicEnabled, embeddedSignupExtras, embeddedSignupPublicConfig, parseEmbeddedSignupMessage, signupPopupError } from "@/lib/whatsapp/embedded-signup";
 import { WHATSAPP_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 
 const SDK_SRC = "https://connect.facebook.net/en_US/sdk.js";
@@ -260,7 +260,8 @@ export function EmbeddedSignupButton({
       } else {
         session.current = null;
         setBusy(false);
-        toast.error(t("failed"));
+        const known = signupPopupError(parsed.kind === "error" ? parsed.code : undefined);
+        toast.error(known ? t(`popup.${known}`) : t("failed"));
       }
     };
     window.addEventListener("message", onMessage);

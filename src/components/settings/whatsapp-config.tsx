@@ -142,7 +142,7 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const { numbers, reload: reloadNumbers, manualConnect } = useWhatsAppNumbers();
+  const { numbers, reload: reloadNumbers, manualConnect, moveGuide } = useWhatsAppNumbers();
   // On a narrow screen the tab bar scrolls sideways: keep the open tab in view.
   useEffect(() => {
     const list = document.querySelector<HTMLElement>('[data-wa-tabs]');
@@ -525,7 +525,7 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
       }}
       onChanged={handleNumbersChanged}
       onPin={onPin}
-      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} moveGuide={moveGuide} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
     />
   );
 

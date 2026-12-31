@@ -3435,3 +3435,9 @@ AI limits per team member (backlog 367, `b/feat/b20-member-ai-limits`): seven ad
 - **Turning it on:** only after all seven migrations, or AI calls by members fail. `MEMBER_AI_LIMITS_ENABLED=true` (exactly) on Bodhinox-Worker first (insights and refreshed assessments run there), restart, then on Bodhinox-Web. With web only, those two are not held to the limit, but still count. Use since the deploy is already counted for the current month.
 - **Check:** as an admin open Settings > AI usage: "By team member" lists everybody. Give a test member the lowest limit (100,000 tokens) and let them draft replies until the message says that their own limit is reached; an incoming customer message still gets its AI reply. Take the limit away again.
 - **Rollback:** unset the variable (web, then worker): nothing is checked and the screen part is gone; the limits stay stored. Or the previous image, which ignores the table and the columns. No migration rollback.
+
+Number with another provider (backlog 362, `b/feat/b20-member-ai-limits`): no migration, job, build variable or Meta permission. One new variable.
+- **Turning it on:** read the guide against Meta's page "Updates to WhatsApp Business accounts" once more (Meta is still changing this), then `NUMBER_MOVE_GUIDE_ENABLED=true` (exactly) on Bodhinox-Web and restart.
+- **Check:** connect one real number that another provider uses. Compare the PIN we show with WhatsApp Manager: Meta says that registering an already registered number succeeds without resetting its PIN, and names no field that tells us, so the PIN we show may not be the one in force.
+- **Without the variable:** the clearer connection errors work at once.
+- **Rollback:** unset the variable, or the previous image.

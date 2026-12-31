@@ -107,6 +107,14 @@ it("lets owners and platform admins connect with a token, not other admins or ag
   expect((await (await list()).json()).manualConnect).toBe(true);
 });
 
+it("offers the guide for a number with another provider only with NUMBER_MOVE_GUIDE_ENABLED=true exactly", async () => {
+  expect(await (await list()).json()).not.toHaveProperty("moveGuide");
+  vi.stubEnv("NUMBER_MOVE_GUIDE_ENABLED", "1");
+  expect(await (await list()).json()).not.toHaveProperty("moveGuide");
+  vi.stubEnv("NUMBER_MOVE_GUIDE_ENABLED", "true");
+  expect((await (await list()).json()).moveGuide).toBe(true);
+});
+
 it("hides a number's finish-setup checklist for admins only", async () => {
   h.listNumbers.mockResolvedValue([row({ is_default: true })]);
   expect((await patch({ dismiss_setup_checklist: true })).status).toBe(200);

@@ -11,18 +11,22 @@
  * manually" form. Once Embedded Signup is configured, API details are only
  * offered to workspace owners and platform admins, behind a small "Advanced"
  * disclosure. Nothing here talks to a server.
+ * With `moveGuide` (NUMBER_MOVE_GUIDE_ENABLED) and Embedded Signup configured, "My number
+ * is with another provider" shows what to do first in the same dialog, then starts the same
+ * Embedded Signup. Its statements follow Meta's "Updates to WhatsApp Business accounts",
+ * "Embedded Signup Flow Errors" and "Business phone numbers" (read 1 January 2027).
  */
 
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { coexistencePublicEnabled, embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 import { EmbeddedSignupButton, type EmbeddedSignupConnected } from './embedded-signup-button';
 
-export type WhatsAppChoice = 'signup' | 'businessApp' | 'manual';
+export type WhatsAppChoice = 'signup' | 'provider' | 'businessApp' | 'manual';
 
 /**
  * The choices to show, in order. With Embedded Signup configured on this build,
@@ -30,15 +34,15 @@ export type WhatsAppChoice = 'signup' | 'businessApp' | 'manual';
  * only to callers allowed to paste a token); without it, API details stay a
  * normal choice as before.
  */
-export function whatsappChoices(signupConfigured: boolean, manualAllowed = false): { choices: WhatsAppChoice[]; advanced: boolean } {
+export function whatsappChoices(signupConfigured: boolean, manualAllowed = false, moveGuide = false): { choices: WhatsAppChoice[]; advanced: boolean } {
   return signupConfigured
-    ? { choices: ['signup', 'businessApp'], advanced: manualAllowed }
+    ? { choices: moveGuide ? ['signup', 'provider', 'businessApp'] : ['signup', 'businessApp'], advanced: manualAllowed }
     : { choices: ['businessApp', 'manual'], advanced: false };
 }
 
-/** Runs a choice. Returns true when the chooser should close (the information-only choice keeps it open). */
+/** Runs a choice ('provider' only opens the guide, in the component). Returns true when the chooser should close (the information-only choice keeps it open). */
 export function runWhatsAppChoice(
-  choice: WhatsAppChoice,
+  choice: Exclude<WhatsAppChoice, 'provider'>,
   actions: { startSignup: () => void; addManually: () => void; startBizApp?: (() => void) | null }
 ): boolean {
   if (choice === 'signup') actions.startSignup();
@@ -50,25 +54,30 @@ export function runWhatsAppChoice(
   return choice !== 'businessApp';
 }
 
-export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manualAllowed = false, label }: {
+export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manualAllowed = false, moveGuide = false, label }: {
   onConnected: (number: EmbeddedSignupConnected) => void;
   onPin: (pin: string) => void;
   onAddManually: () => void;
   /** The caller may connect with an access token (owners and platform admins; GET /api/whatsapp/numbers). */
   manualAllowed?: boolean;
+  /** Offer the guide for a number with another provider (GET /api/whatsapp/numbers). */
+  moveGuide?: boolean;
   /** The button text; "Add number" once a number is connected (the dialog keeps its own title). */
   label?: string;
 }) {
   const t = useTranslations('whatsappNumbers.chooser');
+  const tSignup = useTranslations('Settings.embeddedSignup');
   const [open, setOpen] = useState(false);
+  const [guide, setGuide] = useState(false);
   // Embedded Signup lives outside the dialog, so its popup answer and the PIN shown once survive the dialog closing.
   const startSignup = useRef<(() => void) | null>(null);
   const startBizApp = useRef<(() => void) | null>(null);
   const signupConfigured = embeddedSignupPublicConfig() !== null;
-  const { choices, advanced } = whatsappChoices(signupConfigured, manualAllowed);
+  const { choices, advanced } = whatsappChoices(signupConfigured, manualAllowed, moveGuide);
   // Coexistence on and Embedded Signup configured: a WhatsApp Business app number can be connected.
   const bizApp = signupConfigured && coexistencePublicEnabled();
   const choose = (choice: WhatsAppChoice) => {
+    if (choice === 'provider') return setGuide(true);
     const close = runWhatsAppChoice(choice, {
       startSignup: () => startSignup.current?.(),
       addManually: onAddManually,
@@ -79,10 +88,24 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
 
   return (
     <>
-      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setOpen(true)}>{label ?? t('title')}</Button>
+      <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => { setGuide(false); setOpen(true); }}>{label ?? t('title')}</Button>
       <EmbeddedSignupButton canEdit onConnected={onConnected} onPin={onPin} openRef={startSignup} openBizAppRef={startBizApp} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-popover text-popover-foreground sm:max-w-md">
+          {guide ? <>
+            <DialogHeader>
+              <DialogTitle>{t('provider.title')}</DialogTitle>
+              <DialogDescription>{t('provider.stays')}</DialogDescription>
+            </DialogHeader>
+            <ol className="list-decimal space-y-2 ps-5 text-sm">
+              {(['who', 'twoStep', 'together'] as const).map((step) => <li key={step}>{t(`provider.${step}`)}</li>)}
+            </ol>
+            <p className="text-sm">{t('provider.leaves')}</p>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setGuide(false)}>{t('provider.back')}</Button>
+              <Button type="button" autoFocus onClick={() => choose('signup')}>{tSignup('continue')}</Button>
+            </DialogFooter>
+          </> : <>
           <DialogHeader>
             <DialogTitle>{t('title')}</DialogTitle>
             <DialogDescription>{t('description')}</DialogDescription>
@@ -110,6 +133,7 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
               </div>
             </details>
           )}
+          </>}
         </DialogContent>
       </Dialog>
     </>

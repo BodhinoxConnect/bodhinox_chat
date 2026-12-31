@@ -8385,7 +8385,16 @@
       "bizAppConnected": "{name} is connected. Keep the WhatsApp Business app open on your phone while we import your contacts and chats.",
       "bizAppTitle": "Connect your WhatsApp Business app number",
       "bizAppDescription": "You keep using the WhatsApp Business app on your phone, and you can also reply from Bodhinox Connect. In the Facebook window, enter the number and follow the steps it shows on your phone.",
-      "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies."
+      "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies.",
+      "popup": {
+        "registered": "This number is already registered on WhatsApp. Disconnect it there or delete its WhatsApp account, wait a few minutes and try again.",
+        "otherPortfolio": "This number is in a business portfolio you don't manage. Ask an admin of that portfolio for admin access or to remove the number, then try again.",
+        "managed": "Another provider manages this number's account. Ask them to remove the number from it, then try again.",
+        "ownAccount": "This number is on another WhatsApp Business account in your business portfolio. Remove it there in WhatsApp Manager, then try again.",
+        "billed": "This number is billed through another provider, so it can't be connected here. Ask that provider, or use another number.",
+        "twoStepOn": "Two-step verification is on for this number. Turn it off in WhatsApp Manager, then try again.",
+        "notEligible": "This number can't be connected yet. Keep using it in the WhatsApp Business app and try again later, or use another number."
+      }
     },
     "businessProfile": {
       "title": "Business profile",
@@ -12432,7 +12441,11 @@
       "pinLocked": "Meta has temporarily locked PIN attempts for this number after too many wrong PINs. Wait a while, then try again with the correct PIN.",
       "notFound": "This number is no longer saved in this workspace. Start Connect with Facebook again.",
       "coexistenceDisabled": "Connecting a number that is on the WhatsApp Business app is not available yet. Use a number that is not on the app.",
-      "notOnBusinessApp": "Meta did not report this number as connected from the WhatsApp Business app. Start again and finish every step in the app on your phone."
+      "notOnBusinessApp": "Meta did not report this number as connected from the WhatsApp Business app. Start again and finish every step in the app on your phone.",
+      "notVerified": "This number is not verified. Verify it with a code by SMS or call in WhatsApp Manager, then use Connect with Facebook again.",
+      "recentlyDeleted": "This number was deleted from its old account a moment ago. Wait 5 minutes, then use Connect with Facebook again.",
+      "tooManyTries": "This number was registered too many times. Meta blocks new tries for up to 72 hours. Wait, then try once.",
+      "releaseUnfinished": "The number was not fully released by its old account. Ask your old provider to deregister it again, then try again."
     },
     "businessProfile": {
       "readFailed": "Could not load the business profile from WhatsApp. Try again.",
@@ -13555,6 +13568,16 @@
         "title": "A number on the WhatsApp Business app",
         "help": "Not supported yet. Use another number for now.",
         "helpEnabled": "Keep using the app on your phone and reply here too. Have the phone with the app nearby."
+      },
+      "provider": {
+        "title": "My number is with another provider",
+        "help": "What to do first, and what comes with the number.",
+        "stays": "Your number, its display name and its quality rating stay the same.",
+        "who": "An admin of the Meta business portfolio that holds the number must do this. If your provider holds it, ask them for admin access or to remove the number.",
+        "twoStep": "Open the number's settings in WhatsApp Manager. If you see Two-step verification, turn it off; Meta emails you a link to confirm. If you don't see it, there is nothing to turn off.",
+        "together": "You don't have to leave your old provider first. Turn off its automatic replies: by default, both providers get every message.",
+        "leaves": "Approved templates stay with your old provider, so create them again here. Old chats are not copied.",
+        "back": "Back"
       },
       "manual": {
         "title": "I already have API details",
