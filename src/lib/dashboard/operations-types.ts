@@ -9,6 +9,6 @@ export interface DashboardOperations {
   /** Only for members with the area Deals. */
   pipelines?: { id: string; name: string; open: number; won: number; lost: number; idle: number; avgDaysToWin: number | null }[];
   campaigns: { automationRuns: number; automationFailed: number; flowFailed: number; topFailingFlow: string | null; templatesApproved: number; templatesRejected: number };
-  latestBroadcast: { id: string; name: string; delivered: number; read: number; replied: number; failed: number } | null;
+  latestBroadcast: { id: string; name: string; channel: string; delivered: number; read: number; replied: number; failed: number } | null;
   setup: { whatsapp: boolean; contacts: boolean; template: boolean; teammate: boolean; conversation: boolean };
 }

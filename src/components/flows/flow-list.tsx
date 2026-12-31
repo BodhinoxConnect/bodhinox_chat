@@ -36,6 +36,7 @@ import {
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { Button } from "@/components/ui/button";
 import { HealthLink, HealthMenuItem } from "@/components/automation/health/health-link";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -1486,7 +1487,9 @@ function AutomationRow({
   const kindLabel = tList(`kinds.${item.kind}`);
   const stateLabel = item.status === "testing" ? t("statusTesting") : tRow(`status.${STATUS_KEY[item.status]}`);
   const live = item.status === "active";
-  const switchable = canSwitch(item) && canCreate;
+  // Turning one off stays possible: only going live can be taken away from a custom role.
+  const mayPublish = { flow: useFeature("flows.publish"), rule: useFeature("automations.publish"), sequence: true }[item.kind];
+  const switchable = canSwitch(item) && canCreate && (live || mayPublish);
   const runsLabel = item.kind === "sequence" ? tList("subscribers") : tRow("runs");
   const modified = format.relativeTime(new Date(item.updatedAt), now);
   const creatorName = creator

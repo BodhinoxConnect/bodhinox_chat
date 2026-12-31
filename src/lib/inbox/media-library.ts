@@ -13,7 +13,10 @@
 
 import { Prisma } from '@prisma/client';
 
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -21,6 +24,8 @@ import { REPLAY_WINDOW_MS } from '@/lib/flows/replay';
 
 export const MEDIA_LIBRARY_BUCKET = 'chat-media';
 export const MEDIA_LIBRARY_SUBFOLDER = 'library';
+/** Files uploaded through POST /api/v1/media (src/lib/api/v1/media.ts). */
+export const API_MEDIA_SUBFOLDER = 'api';
 export const MEDIA_LIBRARY_KINDS = ['image', 'video', 'audio', 'document'] as const;
 export type MediaKind = (typeof MEDIA_LIBRARY_KINDS)[number];
 /** A message sent within this many days keeps its media from being deleted. */
@@ -69,6 +74,21 @@ export interface MediaListQuery {
 export interface Viewer {
   userId?: string;
   role?: AccountRole;
+}
+
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat. */
+const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
+
+/**
+ * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
+ * adds files with Use in one, and is an admin over other members' files only with Manage in chats. 403 without any.
+ */
+export function forLibrary<T extends RoleHolder>(member: T): T {
+  if (!member.customRole) return member;
+  if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
+  const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
+  return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }
 
 export class MediaLibraryError extends Error {
@@ -182,6 +202,18 @@ export async function listLibraryMedia(tx: TenantTransaction, accountId: string,
   };
 }
 
+/**
+ * Library items by id, for a record that is about to point at them. Files of another workspace, deleted files and files
+ * outside the library are left out. The rows stay locked against a delete until the transaction ends.
+ */
+export async function lockLibraryMedia(tx: TenantTransaction, accountId: string, ids: string[], viewer: Viewer): Promise<MediaLibraryItem[]> {
+  const rows = await tx.$queryRaw<MediaRow[]>`
+    SELECT id, bucket, object_key, content_type, byte_size, original_name, uploaded_by, created_at FROM media_objects
+    WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_LIBRARY_BUCKET} AND id = ANY(${ids}::uuid[]) AND in_library AND deleted_at IS NULL
+    ORDER BY id FOR SHARE`;
+  return rows.map((row) => toItem(row, viewer));
+}
+
 /** Marks an object this request just stored as a library item and records its display name. */
 export async function addToLibrary(tx: TenantTransaction, accountId: string, objectKey: string, filename: string, viewer: Viewer): Promise<MediaLibraryItem> {
   const rows = await tx.$queryRaw<MediaRow[]>`
@@ -208,6 +240,8 @@ export async function getStorageUsage(tx: TenantTransaction, accountId: string):
  * Which kinds of record still point at this object. A reference is any
  * stored text containing the object's proxy URL or its raw key, so an
  * absolute URL or a JSON config that embeds either one is found too.
+ * Another member's private quick reply is not seen here (row-level security):
+ * it never keeps a file, and nobody learns that it exists.
  * `messages` false leaves the (slow) scan of the messages out, for a caller that looked them up itself.
  */
 export async function findMediaReferences(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, now = new Date(), messages = true): Promise<MediaReferenceSource[]> {
@@ -233,11 +267,13 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
       AND (${has(Prisma.sql`v.nodes::text`)} OR ${has(Prisma.sql`v.fallback_policy::text`)}))
     -- The picture or video of a flow's "did not understand" message.
     UNION ALL SELECT 'flow' WHERE EXISTS (SELECT 1 FROM flows WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`fallback_policy::text`)})
-    UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages WHERE account_id=${accountId}::uuid
-      AND (${has(Prisma.sql`wa_media_url`)} OR ${has(Prisma.sql`template_params::text`)}))
+    -- A paused sequence or step can start again; an archived sequence is deleted for good.
+    UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages m JOIN sequences s ON s.account_id=m.account_id AND s.id=m.sequence_id
+      WHERE m.account_id=${accountId}::uuid AND s.status<>'archived' AND (${has(Prisma.sql`m.wa_media_url`)} OR ${has(Prisma.sql`m.template_params::text`)}))
     UNION ALL SELECT 'template' WHERE EXISTS (SELECT 1 FROM instagram_message_templates WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`payload::text`)})
     UNION ALL SELECT 'automation' WHERE EXISTS (SELECT 1 FROM automation_steps WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`step_config::text`)})
-    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`interactive_payload::text`)})
+    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid
+      AND (${has(Prisma.sql`interactive_payload::text`)} OR ${has(Prisma.sql`files::text`)}))
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM products WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`image_url`)})
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM shop_product_images i WHERE i.account_id=${accountId}::uuid AND (${has(Prisma.sql`i.url`)}
       OR EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=i.account_id AND m.id=i.media_id AND m.bucket=${bucket} AND m.object_key=${objectKey})))
@@ -269,7 +305,7 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
         AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
     -- A campaign waiting for its template keeps the chosen header file on its own row, a header per person is on the recipient, and a draft holds what was picked.
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND awaiting_header_media_url IS NOT NULL
-      AND ${has(Prisma.sql`awaiting_header_media_url`)})
+      AND status NOT IN ('sent','failed','cancelled') AND ${has(Prisma.sql`awaiting_header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.account_id=b.account_id AND r.broadcast_id=b.id
       WHERE b.account_id=${accountId}::uuid AND b.person_media_kind IS NOT NULL AND b.status IN ('scheduled','sending','paused') AND ${has(Prisma.sql`r.header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_drafts WHERE account_id=${accountId}::uuid
@@ -318,7 +354,8 @@ export async function prepareLibraryDelete(tx: TenantTransaction, accountId: str
  * object can be changed only by an admin or its uploader, only when it is not
  * a library item, not under a retention date and not referenced by anything.
  */
-export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer, now = new Date()): Promise<void> {
+export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer,
+  mode: 'write' | 'delete' = 'write', now = new Date()): Promise<void> {
   const root = `account-${accountId}/`;
   if (objectKey.startsWith(`${root}${MEDIA_LIBRARY_SUBFOLDER}/`) || objectKey.startsWith(`${root}inbound/`))
     throw new MediaLibraryError('Library and inbound media can only be changed through the media library', 'forbidden', 403);
@@ -326,6 +363,8 @@ export async function assertDirectObjectChange(tx: TenantTransaction, accountId:
     SELECT uploaded_by, in_library, retain_until FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey} AND deleted_at IS NULL FOR UPDATE`;
   const row = rows[0];
+  // Files of the public API (v3.2-e) are checked by their bytes when they come in, so this address never adds or replaces one.
+  if ((mode !== 'delete' || !row) && objectKey.startsWith(`${root}${API_MEDIA_SUBFOLDER}/`)) throw new MediaLibraryError('This folder belongs to the public API', 'forbidden', 403);
   if (!row) return;
   if (row.in_library) throw new MediaLibraryError('Library media can only be changed through the media library', 'forbidden', 403);
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can change this file', 'forbidden', 403);

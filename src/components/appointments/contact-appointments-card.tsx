@@ -18,13 +18,12 @@ import { Button } from '@/components/ui/button';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
-import { useAuth } from '@/hooks/use-auth';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import type { ContactBooking, ContactBookingsPage } from '@/lib/appointments/contact-bookings';
 import { formatDate } from '@/lib/format/date';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import { NewAppointmentDialog } from './new-appointment-dialog';
-import { abilitiesFor, apiRequest, useAppointmentConfig } from './shared';
+import { apiRequest, useAbilities, useAppointmentConfig } from './shared';
 
 export interface ContactAppointmentsCardProps {
   contactId: string;
@@ -52,7 +51,7 @@ export function cardStateFrom(result: { ok: true; data: { upcoming: ContactBooki
 }
 
 export function ContactAppointmentsCard({ contactId, compact = false, contactName = null }: ContactAppointmentsCardProps) {
-  const { accountRole } = useAuth();
+  const { manage } = useAbilities();
   const [card, setCard] = useState<CardState>({ state: 'loading' });
 
   const load = useCallback(async () => {
@@ -89,7 +88,7 @@ export function ContactAppointmentsCard({ contactId, compact = false, contactNam
 
   return (
     <>
-      <ContactAppointmentsView card={card} compact={compact} canBook={abilitiesFor(accountRole).manage && planAllows(plan, 'appointments')}
+      <ContactAppointmentsView card={card} compact={compact} canBook={manage && planAllows(plan, 'appointments')}
         onRetry={() => void load()} onNew={booking.open} onMore={(kind) => void more(kind)} />
       {booking.dialog}
     </>

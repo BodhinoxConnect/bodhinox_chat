@@ -48,8 +48,9 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['integrations/woocommerce/cart', 'outside'],
   ['integrations/woocommerce/webhook', 'outside'],
   ['integrations/zoom/webhook', 'outside'],
+  ['integrations/sms/webhook', 'outside'],
 
-  // Own account, workspace administration, and routes that check the areas themselves (events, media/object, search).
+  // Own account, workspace administration, and routes that check the areas themselves (events, media, search).
   ['account/consent-policy', 'contacts'],
   ['account/consent-settings', 'contacts'],
   ['account/workspace', 'settings'],
@@ -68,6 +69,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['invitations', 'own'],
   ['events', 'own'],
   ['media/object', 'own'],
+  ['media/library', 'own'],
   ['search', 'own'],
 
   // Parts of other features' addresses.
@@ -95,7 +97,13 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['whatsapp/media', 'chats'],
   ['whatsapp/broadcast', 'campaigns'],
   ['whatsapp/forms', 'automation'],
+  // The member's own stars and last used ones in the chat's template picker.
+  ['whatsapp/templates/state', 'chats'],
   ['whatsapp/templates', 'templates'],
+  // v2.3-a: sending an SMS and the list of sent ones; the connection and the sender names are channels, below.
+  ['sms/test', 'chats'],
+  ['sms/messages', 'chats'],
+  ['sms/templates', 'templates'],
   ['whatsapp/numbers/*/calling', 'calls'],
   ['integrations/commerce-rules', 'shop'],
   ['integrations/couriers', 'shop'],
@@ -111,7 +119,6 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['chat-links', 'chats'],
   ['chat-exports', 'chats'],
   ['needs-review', 'chats'],
-  ['media/library', 'chats'],
   ['contacts', 'contacts'],
   ['lists', 'contacts'],
   ['segments', 'contacts'],
@@ -139,6 +146,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['whatsapp', 'channels'],
   ['instagram', 'channels'],
   ['webchat', 'channels'],
+  ['sms', 'channels'],
   ['integrations', 'settings'],
   ['billing', 'billing'],
 ];

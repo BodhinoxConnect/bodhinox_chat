@@ -34,10 +34,12 @@ const linkClass = 'text-primary font-medium underline-offset-2 hover:underline';
 export const accountHandle = (account: InstagramAccountView): string =>
   account.username ? `@${account.username}` : account.name ?? account.igUserId;
 
-export function InstagramCommentAccounts({ status, failed, canEdit, onRetry }: {
+export function InstagramCommentAccounts({ status, failed, canEdit, canEditChannel = canEdit, onRetry }: {
   status: InstagramStatus | null;
   failed: boolean;
   canEdit: boolean;
+  /** The account itself (connecting it, its reply settings) belongs to channels, the rules to automation (v3.2-a). */
+  canEditChannel?: boolean;
   onRetry: () => void;
 }) {
   const t = useTranslations('Settings.instagram');
@@ -55,7 +57,7 @@ export function InstagramCommentAccounts({ status, failed, canEdit, onRetry }: {
       )}
       {status?.enabled && accounts.length === 0 && (
         <EmptyState icon={AtSign} title={t('noAccounts')}
-          action={canEdit ? <Link href={channelSettingsPath('instagram')} className={buttonVariants({ className: 'min-h-11 sm:min-h-8' })}>{t('connect')}</Link> : undefined} />
+          action={canEditChannel ? <Link href={channelSettingsPath('instagram')} className={buttonVariants({ className: 'min-h-11 sm:min-h-8' })}>{t('connect')}</Link> : undefined} />
       )}
       {status?.enabled && accounts.length > 0 && !canEdit && (
         <p className="text-muted-foreground text-xs">{t('memberReadOnly')}</p>
@@ -66,11 +68,11 @@ export function InstagramCommentAccounts({ status, failed, canEdit, onRetry }: {
         return (
           <section key={account.id} data-instagram-account={account.id} className="space-y-2" aria-label={accountHandle(account)}>
             <h3 className="text-foreground px-1 text-sm font-semibold">{accountHandle(account)}</h3>
-            {status?.enabled && (status.threadReplySettingsEnabled === true || status.ownerLimitsEnabled === true || status.commentAutoHideEnabled === true) && commentsReady && <AutomationSettingsCard accountId={account.id} canEdit={canEdit} />}
+            {status?.enabled && (status.threadReplySettingsEnabled === true || status.ownerLimitsEnabled === true || status.commentAutoHideEnabled === true) && commentsReady && <AutomationSettingsCard accountId={account.id} canEdit={canEditChannel} />}
             {!commentsReady ? (
               <p className="text-muted-foreground px-1 text-sm">
                 {t('commentsNotEnabled')}
-                {canEdit && <>{' · '}<Link href={channelSettingsPath('instagram')} className={linkClass}>{tChannels('manage')}</Link></>}
+                {canEditChannel && <>{' · '}<Link href={channelSettingsPath('instagram')} className={linkClass}>{tChannels('manage')}</Link></>}
               </p>
             ) : canEdit ? (
               <CommentRulesEditor accountId={account.id} />

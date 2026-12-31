@@ -64,10 +64,12 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     await disconnectDatabases();
   }, 60000);
 
-  it('covers all 26 v1 route files', () => {
+  it('covers all 36 v1 route files', () => {
     // Stage 5 (5G) added contacts/[id]/flows; v2.0-g the four calls routes (their own test below); v1.2-e five lists,
     // contacts/[id]/tags, contacts/lookup and webhooks/samples/[event]. v3.2-c: token (api-key-expiry.integration.test.ts).
-    expect(Object.keys(routes)).toHaveLength(26);
+    // v3.2-e: contacts/bulk and contacts/bulk/[id] (v1-bulk.integration.test.ts); media, media/[id] and messages/[id]/media (v1-media.integration.test.ts);
+    // lists, lists/[id]/contacts, segments, segments/[id] and segments/[id]/contacts (v1-lists.integration.test.ts).
+    expect(Object.keys(routes)).toHaveLength(36);
   });
 
   it("tenant A's key gets 404 for every tenant B id and B is unchanged", async () => {
@@ -133,6 +135,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     for (const [route, id] of [['contacts/[id]', a.contactId], ['conversations/[id]', a.conversationId], ['broadcasts/[id]', a.broadcastId],
       ['webhooks/[id]', a.webhookEndpointId]] as const)
       expect((await call(route, 'GET', a.apiKey, { id })).status, route).toBe(200);
+    expect(await (await call('broadcasts/[id]', 'GET', a.apiKey, { id: a.broadcastId })).json()).toMatchObject({ data: { channel: 'whatsapp' } });
   }, 60000);
 
   it('list routes and /me return only tenant A', async () => {
@@ -345,6 +348,48 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
+    }
+  }, 60000);
+
+  it("the public API additions: tenant B's ids are 404, lists show only A, a revoked key is 401 (v3.2-e)", async () => {
+    const pool = fixtureOwnerPool(), u = b.users.owner.userId;
+    const insert = async (sql: string, values: unknown[]) => (await pool.query(`${sql} RETURNING id::text AS id`, values)).rows[0].id as string;
+    const list = await insert("INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,'e list')", [b.accountId, u]);
+    await pool.query('INSERT INTO contact_list_members(account_id,list_id,contact_id) VALUES($1,$2,$3)', [b.accountId, list, b.contactId]);
+    const segment = await insert("INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,'e segment',$3)",
+      [b.accountId, u, JSON.stringify({ conditions: [{ field: 'name', op: 'contains', value: 'x' }] })]);
+    const job = await insert("INSERT INTO api_contact_jobs(account_id,api_key_id,request_hash,fingerprint,items,total) VALUES($1,$2,$3,'f','[]',1)", [b.accountId, b.apiKeyId, randomUUID()]);
+    const file = await insert(`INSERT INTO media_objects(account_id,object_key,bucket,content_type,byte_size,original_name) VALUES($1,$2,'chat-media','application/pdf',9,'e.pdf')`,
+      [b.accountId, `account-${b.accountId}/api/${randomUUID()}`]);
+    const message = await insert("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url) VALUES($1,$2,'customer','document','/api/whatsapp/media/123456')", [b.accountId, b.conversationId]);
+    const scopes = ['contacts:read', 'contacts:write', 'lists:read', 'lists:write', 'media:read', 'media:write'];
+    const key = await extraKey(a, scopes), revoked = await extraKey(a, scopes, true);
+    const theirs = async () => (await pool.query(`SELECT (SELECT count(*) FROM contact_list_members WHERE account_id=$1)::int AS members,
+      (SELECT to_jsonb(j) FROM api_contact_jobs j WHERE id=$2) AS job, (SELECT to_jsonb(m) FROM media_objects m WHERE id=$3) AS file`, [b.accountId, job, file])).rows[0];
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', 'true');
+    try {
+      const before = [await rows(b.accountId), await theirs()];
+      const cases: [string, string, string, unknown?][] = [
+        ['contacts/bulk/[id]', 'GET', job], ['lists/[id]/contacts', 'GET', list], ['lists/[id]/contacts', 'POST', list, { remove: [b.contactId] }],
+        ['segments/[id]', 'GET', segment], ['segments/[id]/contacts', 'GET', segment], ['media/[id]', 'DELETE', file], ['messages/[id]/media', 'GET', message],
+      ];
+      for (const [route, method, id, body] of cases) {
+        expect((await call(route, method, key, { id }, body)).status, `${method} ${route}`).toBe(404);
+        expect((await call(route, method, revoked, { id }, body)).status, `revoked ${method} ${route}`).toBe(401);
+      }
+      for (const [route, id] of [['lists', list], ['segments', segment]]) {
+        const response = await call(route, 'GET', key);
+        expect(response.status, route).toBe(200);
+        expect(await response.text(), route).not.toContain(id);
+        expect((await call(route, 'GET', revoked)).status, route).toBe(401);
+      }
+      for (const route of ['contacts/bulk', 'media']) expect((await call(route, 'POST', revoked, {}, {})).status, route).toBe(401);
+      expect([await rows(b.accountId), await theirs()]).toEqual(before);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      await pool.query('DELETE FROM api_contact_jobs WHERE id=$1', [job]);
+      await pool.query('DELETE FROM media_objects WHERE id=$1', [file]);
     }
   }, 60000);
 

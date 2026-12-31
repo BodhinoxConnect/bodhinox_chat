@@ -11,6 +11,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAreaAccess } from '@/hooks/use-area';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { atLeast } from '@/lib/auth/member-access';
 import { toast } from 'sonner';
@@ -118,7 +119,8 @@ export function NumbersList({ numbers, selectedId, explainedId, canEdit, onSelec
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const { limited, roleFor } = useAreaAccess();
-  const callsAdmin = !limited || atLeast(roleFor('calls'), 'admin');
+  const mayCallSettings = useFeature('calls.settings');
+  const callsAdmin = mayCallSettings && (!limited || atLeast(roleFor('calls'), 'admin'));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');

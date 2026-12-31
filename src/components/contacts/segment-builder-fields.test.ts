@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
-import { campaignOps, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
+import { CAMPAIGN_OUTCOMES, campaignOpKey } from '@/lib/audience/outcomes';
+import { campaignOps, campaignOutcomes, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
+  it('offer for an SMS campaign only the results an SMS can have', () => {
+    const campaigns = [{ id: 'a', channel: 'sms' }, { id: 'b', channel: 'instagram' }];
+    expect(campaignOutcomes(campaigns, 'a')).toEqual(['received', 'delivered', 'failed', 'not_received']);
+    expect(campaignOutcomes(campaigns, 'b')).toContain('read');
+    expect(campaignOutcomes(undefined, 'a')).toContain('read');
+    // A saved payment group (backlog 347) stays a choice for a WhatsApp campaign, never for an SMS one.
+    expect(campaignOutcomes(campaigns, 'b', 'did_not_buy')).toContain('did_not_buy');
+    expect(campaignOutcomes(campaigns, 'a', 'did_not_buy')).not.toContain('did_not_buy');
+  });
+  it('say for an SMS campaign who was sent it: whether it arrived is not known', () => {
+    expect((['received', 'delivered', 'failed', 'not_received'] as const).map((op) => campaignOpKey('sms', op)))
+      .toEqual(['campaignOpsSms.received', 'campaignOps.delivered', 'campaignOps.failed', 'campaignOpsSms.not_received']);
+    expect(campaignOpKey('whatsapp', 'received')).toBe('campaignOps.received');
+    expect(campaignOpKey(undefined, 'not_received')).toBe('campaignOps.not_received');
+  });
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
     expect(segmentFields(false)).not.toContain('consent');
     expect(segmentFields(true)).toContain('consent');

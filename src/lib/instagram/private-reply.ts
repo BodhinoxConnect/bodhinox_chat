@@ -498,6 +498,7 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
       await settle(accountId, eventId, 'rejected', now);
       return 'rejected';
     }
+    // A05: 'held' (the flow's entry limit) and 'unavailable' go on to the next flow, then the rule: nothing was sent or posted.
     if (started === 'busy' || started === 'paused') {
       // The commenter is mid-conversation with a flow or a person: no flow starts
       // (every other flow would meet the same conversation). The legacy rule still

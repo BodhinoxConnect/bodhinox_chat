@@ -44,9 +44,11 @@ export const PRICE_NOT_DELIVERED_CODE = -131066;
  */
 export const HELD_TEMPLATE_DROPPED_CODE = -132015;
 export const HELD_BUSINESS_DROPPED_CODE = -135000;
+/** The SMS provider, the operator or our own check before the call refused this person's SMS (v2.3-b): final for the campaign. */
+export const SMS_PROVIDER_REFUSED_CODE = -4704;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE,
-  PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE, HELD_BUSINESS_DROPPED_CODE]);
+  PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE, HELD_BUSINESS_DROPPED_CODE, SMS_PROVIDER_REFUSED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */

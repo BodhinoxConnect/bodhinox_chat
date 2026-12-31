@@ -7,7 +7,9 @@
  * business, plan usage and tools. Figures and charts live in Analytics.
  */
 
+import { useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BarChart3, BookOpen, LifeBuoy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -20,6 +22,7 @@ import { QuickActions } from '@/components/dashboard/quick-actions';
 import { SetupGuideButton } from '@/components/dashboard/setup-guide';
 import { HomeStatusLine, InstagramStatusRow, useWhatsAppHealth, WhatsAppHealthStripView } from '@/components/dashboard/whatsapp-health-strip';
 import { buttonVariants } from '@/components/ui/button';
+import { PageLoading } from '@/components/ui/page-loading';
 import { useAuth } from '@/hooks/use-auth';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
@@ -30,6 +33,11 @@ import { cn } from '@/lib/utils';
 export default function DashboardPage() {
   // A workspace switch starts the page afresh, so one workspace's number never shows on another.
   const { accountId } = useAuth();
+  // v3.2-b: every sign-in leads here; a role with only Plan & billing goes on to that page.
+  const router = useRouter();
+  const leave = !useAreaAccess().isOpen('/dashboard');
+  useEffect(() => { if (leave) router.replace('/settings?tab=plan'); }, [leave, router]);
+  if (leave) return <PageLoading />;
   return <Home key={accountId ?? ''} accountId={accountId} />;
 }
 

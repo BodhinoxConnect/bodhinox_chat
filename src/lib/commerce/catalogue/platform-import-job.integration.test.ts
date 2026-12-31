@@ -223,6 +223,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: import 
     expect(await count("SELECT count(*) AS n FROM shop_products WHERE account_id=$1 AND name LIKE 'Shop item%'", [accountA])).toBe(3);
   });
 
+  it('brings the products over without their stock when the member who asked may no longer adjust stock', async () => {
+    await db.query("DELETE FROM shop_products WHERE account_id=$1 AND name LIKE 'Shop item%'", [accountA]);
+    const queued = await queuePlatformImport(asAdmin, { platform: 'shopify' });
+    await db.query("INSERT INTO role_permission_restrictions(account_id,role,permission,created_by) VALUES($1,'admin','commerce.inventory',$2)", [accountA, ownerA]);
+    try {
+      await handlePlatformImportJob(accountA, { importId: queued.import_id }, attempt, () => {}, shopifyDeps().deps);
+    } finally {
+      await db.query("DELETE FROM role_permission_restrictions WHERE account_id=$1", [accountA]);
+    }
+    const done = await job(queued.import_id);
+    expect(done).toMatchObject({ status: 'done', products_seen: 3, created_count: 6, error_count: 6 });
+    expect(done.errors[0]).toEqual({ row: 1, field: 'stock', code: 'not_allowed' });
+    expect(new Set(done.errors.map((e: { field: string; code: string }) => `${e.field}:${e.code}`))).toEqual(new Set(['stock:not_allowed']));
+    expect(await count("SELECT coalesce(sum(l.on_hand),0) AS n FROM inventory_levels l JOIN shop_variants v ON v.id=l.variant_id WHERE v.account_id=$1 AND v.sku LIKE $2", [accountA, `SH-${seed}-%`])).toBe(0);
+  });
+
   it('imports WooCommerce with a key that is stored encrypted, never readable, and cleared; waits out a 429', async () => {
     const queued = await queuePlatformImport(asAdmin, { platform: 'woocommerce', storeId: wooAId, consumerKey: KEY, consumerSecret: SECRET });
     const raw = (await db.query('SELECT credentials_enc FROM shop_platform_imports WHERE id=$1', [queued.import_id])).rows[0].credentials_enc as string;

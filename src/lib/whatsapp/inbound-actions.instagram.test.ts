@@ -250,7 +250,9 @@ describe('Instagram inbound pipeline', () => {
     expect(h.flowSend).toHaveBeenCalledWith({ account_id: ID, conversation_id: ID }, `consent:${ID}:opt_out`,
       { kind: 'text', args: expect.objectContaining({ conversationId: ID, contactId: ID, text: 'You will not get automated messages here.' }) });
     expect(h.startFlow).toHaveBeenCalledTimes(1);
-    expect(h.startFlow).toHaveBeenCalledWith(expect.objectContaining({ accountId: ID, flowId: FLOW, contactId: ID, conversationId: ID }));
+    expect(h.startFlow).toHaveBeenCalledWith(expect.objectContaining({ accountId: ID, flowId: FLOW, contactId: ID, conversationId: ID,
+      // A05: the flow after STOP or START always runs, whatever its entry limit.
+      entryLimit: false }));
     for (const fn of [h.flow, h.automations, h.ai]) expect(fn).not.toHaveBeenCalled();
   });
 

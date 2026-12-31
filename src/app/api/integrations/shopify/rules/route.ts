@@ -1,5 +1,5 @@
 // PUT /api/integrations/shopify/rules { event, enabled, template_name,
-// template_language, whatsapp_config_id, delay_minutes, variable_map } — admin.
+// template_language, whatsapp_config_id, delay_minutes, variable_map, sms_template_id? } — admin.
 // Creates or replaces the Shopify rule for one event. The template must be
 // approved (and on the chosen number's WhatsApp Business account); variables map
 // to the supported event fields only.
@@ -10,7 +10,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { shopifyConfig } from '@/lib/integrations/shopify/config';
-import { stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
+import { CommerceRuleInputError, stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
 import { RuleBody, saveShopifyRule, ShopifyRuleError } from '@/lib/integrations/shopify/rules';
 
 export const runtime = 'nodejs';
@@ -29,6 +29,7 @@ export async function PUT(request: Request) {
       if (!parsed.data.enabled) await stopRemindersOfRule(ctx.accountId, 'shopify', parsed.data.event);
       return NextResponse.json({ rule }, { headers });
     } catch (error) {
+      if (error instanceof CommerceRuleInputError) return NextResponse.json({ error: error.code }, { status: 400, headers });
       if (error instanceof ShopifyRuleError) return NextResponse.json({ error: error.reason }, { status: 400, headers });
       throw error;
     }

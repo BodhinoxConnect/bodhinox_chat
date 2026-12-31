@@ -30,18 +30,20 @@ export const APP_FOLDERS: ReadonlySet<string> = new Set([
   'contact', 'contacts', 'dashboard', 'data-deletion', 'device-approval', 'f', 'flows', 'fonts', 'forgot-password', 'forms', 'help',
   'inbox', 'instagram', 'join', 'login', 'manifest.webmanifest', 'mfa', 'my-booking', 'notifications', 'pipelines', 'platform',
   'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates', 'tickets',
-  'terms', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
+  'terms', 'u', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
 ]);
 
 /**
  * 'f' (v2.4-f web forms) is the app's only while WEB_FORMS_ENABLED is on, and then only a form address (/f/<12-char key>), so
  * a seller's own redirects under /f keep working on the shop's address. 'tickets' (v2.2-e) is the app's only while
- * CUSTOMER_TICKETS_ENABLED is on, for the same reason.
+ * CUSTOMER_TICKETS_ENABLED is on, for the same reason. 'u' (v2.3-b, the stop link of an SMS) exists on the app's own address only, so it is
+ * never the app's here.
  */
 const WEB_FORM_PAGE = /^\/f\/[a-z0-9]{12}\/?$/;
 const isAppPath = (pathname: string) => {
   const folder = pathname.split('/')[1];
   if (folder === 'tickets') return customerTicketsEnabled();
+  if (folder === 'u') return false;
   return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
 };
 

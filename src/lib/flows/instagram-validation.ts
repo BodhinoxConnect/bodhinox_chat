@@ -49,6 +49,8 @@ interface NodeInput {
 const NO_DM_STEPS: ReadonlySet<string> = new Set([
   "start", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "connect_flow", "conversion_event",
   "handoff", "end", "ig_comment_reply", "ig_private_reply",
+  // An SMS goes to the phone number, whatever the chat's window (v2.3-b).
+  "send_sms",
   // Stage 5 logic steps send nothing themselves (the step after a smart delay is checked when it runs).
   "actions", "randomizer", "smart_delay", "google_sheets",
 ]);

@@ -230,6 +230,10 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign numbers and the channel access
     expect(await at()).toEqual(before);
     for (const body of [{ scheduledAt: later() }, { sendNow: true }]) expect((await call(agent, 'PATCH', '/api/broadcasts/ID/schedule', body, onB)).status).toBe(200);
     for (const id of [onA, both, old]) expect((await call(agent, 'DELETE', '/api/broadcasts/ID/schedule', undefined, id)).status).toBe(200);
+    // An SMS campaign (v2.3-b) goes out from no WhatsApp number, so the limit does not stop it.
+    const sms = await made({ scheduledAt: later() });
+    await q("UPDATE broadcasts SET channel='sms', whatsapp_config_id=NULL WHERE id=$1", [sms]);
+    for (const body of [{ scheduledAt: later() }, { sendNow: true }]) expect((await call(agent, 'PATCH', '/api/broadcasts/ID/schedule', body, sms)).status).toBe(200);
   });
 
   it('resumes and retries only with access to every number that would send; pausing and stopping stay possible', async () => {

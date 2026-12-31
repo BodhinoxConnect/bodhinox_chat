@@ -6,7 +6,7 @@
 // onOpen(conversationId, messageId); the page opens the conversation and the
 // thread jumps to the message with useJumpToMessage.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
 import {
@@ -41,14 +41,17 @@ import {
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { accountOptionLabel } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
-import { splitSnippet } from '@/lib/inbox/search-snippet';
 import { fetchSearchPage, type SearchFailure } from './search-request';
+import { RecordResults, SearchGroup, Snippet } from './record-results';
+import { useRecordSearch } from './use-record-search';
 import { DatePicker } from '@/components/ui/date-picker';
 
 export interface InboxSearchProps {
   onOpen: (conversationId: string, messageId: string) => void;
   /** Text to start with (the inbox header's search box hands it over). */
   initialQuery?: string;
+  /** A03, while `findTools` is on: also searches people, notes and tickets; a hit opens its chat with this. */
+  onOpenChat?: (conversationId: string) => void;
 }
 
 export interface InboxSearchFilterState {
@@ -197,10 +200,16 @@ export function buildInboxSearchUrl(
   return `/api/inbox/search?${params.toString()}`;
 }
 
+/** The messages get a heading only while people, notes and tickets are searched too. */
+function MessageGroup({ title, children }: { title: string | null; children: ReactNode }) {
+  return title ? <SearchGroup title={title}>{children}</SearchGroup> : children;
+}
+
 type Status = 'idle' | 'loading' | 'ready' | 'error' | 'rate_limited';
 
-export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
+export function InboxSearch({ onOpen, initialQuery = '', onOpenChat }: InboxSearchProps) {
   const t = useTranslations('InboxSearch');
+  const tFind = useTranslations('FindTools.search');
   const format = useFormatter();
   const { numbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
@@ -274,6 +283,9 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
   const filtersActive =
     JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
   const view: Status = trimmed ? status : 'idle';
+  // People, notes and tickets have no number, status or date: with a filter on, only messages are searched.
+  const records = useRecordSearch(trimmed, onOpenChat !== undefined && !filtersActive);
+  const recordsFound = records.status === 'ready' && Object.values(records.result).some((hits) => hits.length > 0);
 
   const pickDate = (preset: DatePreset) => {
     setDatePreset(preset);
@@ -443,10 +455,11 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
               <MessageSquareText className="size-5" aria-hidden />
             </span>
             <p className="text-muted-foreground max-w-xs text-sm">
-              {t('hint')}
+              {onOpenChat ? tFind('hint') : t('hint')}
             </p>
           </div>
         )}
+        {onOpenChat && <RecordResults search={records} onOpen={onOpenChat} />}
         {view === 'loading' && (
           <p className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
             {t('searching')}
@@ -462,13 +475,15 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
             {t('rateLimited')}
           </p>
         )}
-        {view === 'ready' && results.length === 0 && (
+        {view === 'ready' && results.length === 0 && recordsFound && <p className="text-muted-foreground px-3 py-2 text-xs">{t('noResults')}</p>}
+        {view === 'ready' && results.length === 0 && !recordsFound && (
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <Search className="text-muted-foreground/60 size-6" aria-hidden />
             <p className="text-muted-foreground text-sm">{t('noResults')}</p>
           </div>
         )}
         {view === 'ready' && results.length > 0 && (
+          <MessageGroup title={onOpenChat ? tFind('messages') : null}>
           <ul className="space-y-0.5">
             {results.map((hit) => (
               <li key={hit.message_id}>
@@ -499,24 +514,14 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
                       </time>
                     </span>
                     <span className="text-muted-foreground line-clamp-2 text-[13px] break-words">
-                      {splitSnippet(hit.snippet).map((part, i) =>
-                        part.match ? (
-                          <mark
-                            key={i}
-                            className="bg-primary/15 text-foreground rounded-sm px-0.5"
-                          >
-                            {part.text}
-                          </mark>
-                        ) : (
-                          <span key={i}>{part.text}</span>
-                        )
-                      )}
+                      <Snippet text={hit.snippet} />
                     </span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
+          </MessageGroup>
         )}
         {view === 'ready' && cursor && (
           <div className="flex flex-col items-center gap-2 py-3">

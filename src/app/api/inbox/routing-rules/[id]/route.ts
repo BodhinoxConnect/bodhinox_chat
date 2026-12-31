@@ -1,7 +1,7 @@
 // PUT /api/inbox/routing-rules/{id} (admins and owners) — replaces a rule's name,
 //   enabled, conditions, assign_to and reassign_after_minutes (position is kept).
 //   While ROUTING_V2_ENABLED is off, contact conditions are taken only as the rule already has them.
-//   200 { rule }; 400 { error, code }; 404 { code: 'not_found' } (also another workspace's id).
+//   200 { rule }; 400 { error, code }; 403 { code: 'conditions_masked' } (see ../route.ts); 404 { code: 'not_found' } (also another workspace's id).
 // DELETE /api/inbox/routing-rules/{id} (admins and owners) — 200 { ok: true }; 404.
 
 import { NextResponse } from 'next/server';

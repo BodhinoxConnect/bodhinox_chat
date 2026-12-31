@@ -244,7 +244,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Add to Mailchimp list flow action (v2.4
       await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, flowId, key, type, config]);
     }
     await withJobScope({ accountId: a.accountId, role: 'owner' }, () => startFlowById({ accountId: a.accountId, userId: a.users.owner.userId,
-      contactId: c.contactId, conversationId: c.conversationId, flowId, message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
+      contactId: c.contactId, conversationId: c.conversationId, flowId, entryLimit: false, message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
     const [run] = await q<{ id: string; status: string; end_reason: string | null }>(
       'SELECT id, status, end_reason FROM flow_runs WHERE account_id=$1 AND flow_id=$2', [a.accountId, flowId]);
     expect(run.status).toBe('completed');

@@ -4,6 +4,8 @@
 //   200 { labels: { id, name, color }[], links: { conversation_id, label_id }[] }.
 // POST /api/inbox/labels (agents and above) — create { name, color? }:
 //   201 { label }; 400 invalid_name | invalid_color; 409 name_taken | limit (20 per workspace).
+// A04, while INBOX_RULES_ENABLED is on (off: absent and ignored): every label carries is_topic, and an admin may send
+//   is_topic: true (400 invalid_topic; 403 forbidden for others). A chat has at most one topic; adding another replaces it.
 // CSRF/mutation origin is enforced by src/proxy.ts.
 import { NextResponse } from 'next/server';
 

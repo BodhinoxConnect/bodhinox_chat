@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { authFetch } from "@/lib/auth/client";
 import type { OrderStatus } from "@/lib/commerce/order-format";
 import { isReadyToShip } from "@/lib/commerce/order-state";
@@ -84,7 +85,8 @@ export function ShipmentCard({ orderId, orderStatus, unpaidCod = false, refunded
   const readyToShip = !refundedInFull && isReadyToShip({ status: orderStatus, unpaidCod });
   const t = useTranslations("Commerce.shipments");
   const confirm = useConfirm();
-  const canManage = useCan("edit-settings");
+  const isAdmin = useCan("edit-settings");
+  const canManage = useFeature("commerce.shipments") && isAdmin;
   const [state, setState] = useState<ShipmentState | null>(null);
   const [form, setForm] = useState<Dims | null>(null);
   /** Units of each order line that go in the new parcel (line id -> text). */

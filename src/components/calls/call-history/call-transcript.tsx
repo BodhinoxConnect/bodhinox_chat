@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { CallListItem } from '@/lib/calls/call-list';
@@ -82,8 +83,9 @@ export function watchOnScreen(element: Element | null): { onScreen: () => boolea
 
 export function CallTranscript({ call }: { call: Pick<CallListItem, 'id' | 'recording'> }) {
   const { accountRole } = useAuth();
+  const mayUse = useFeature('calls.use');
   const transcript = call.recording?.status === 'ready' ? call.recording.transcript : undefined;
-  if (!transcript || !callRecordingPublicEnabled() || !accountRole || !hasMinRole(accountRole, 'agent')) return null;
+  if (!transcript || !callRecordingPublicEnabled() || !accountRole || !hasMinRole(accountRole, 'agent') || !mayUse) return null;
   return <CallTranscriptView callId={call.id} initial={transcript} />;
 }
 

@@ -8,6 +8,9 @@ const RUN = '33333333-3333-4333-8333-333333333333'
 const h = vi.hoisted(() => ({
   claim: null as null | Record<string, string>,
   role: 'agent' as string | null,
+  /** The levels of an admin based custom role. */
+  access: null as null | Record<string, string>,
+  reader: undefined as unknown,
   allowed: true,
   settings: { insights_enabled: true },
   available: { ok: true } as { ok: true } | { ok: false; reason: string },
@@ -25,7 +28,7 @@ const tx = {
   async $queryRaw(strings: TemplateStringsArray, ...v: unknown[]) {
     const sql = sqlOf(strings)
     if (sql.includes("UPDATE ai_insight_runs SET status='running'")) return h.claim ? [h.claim] : []
-    if (sql.includes('FROM account_memberships')) return h.role ? [{ role: h.role }] : []
+    if (sql.includes('FROM account_memberships')) return h.role ? [{ role: h.role, ...(h.access && { custom_role_id: 'r', custom_base_role: 'admin', custom_access: h.access }) }] : []
     if (sql.includes('statement_timeout')) return []
     throw new Error(`unexpected query: ${sql} ${v.length}`)
   },
@@ -51,7 +54,7 @@ vi.mock('@/lib/analytics/range', async (original) => ({
 vi.mock('./registry', async (original) => ({
   ...(await original<typeof import('./registry')>()),
   accountCreatedDay: async () => '2026-01-01',
-  computeInsight: async () => { if (h.computeError) throw h.computeError; return h.computed },
+  computeInsight: async (...args: unknown[]) => { h.reader = args[4]; if (h.computeError) throw h.computeError; return h.computed },
 }))
 vi.mock('@/lib/ai/config', () => ({
   loadAiConfig: async () => ({ provider: 'openai', model: 'gpt-test', baseUrl: null, apiKey: 'k', systemPrompt: null, isActive: true }),
@@ -80,6 +83,7 @@ beforeEach(() => {
   vi.stubEnv('AI_ENABLED', 'true')
   h.claim = { insight_key: 'agent_workload', range_from: '2026-10-01', range_to: '2026-10-31', requested_by: USER }
   h.role = 'agent'
+  h.access = null
   h.allowed = true
   h.settings = { insights_enabled: true }
   h.available = { ok: true }
@@ -149,6 +153,15 @@ describe('ai.insight_run job', () => {
     expect(h.calls).toHaveLength(0)
     expect(doneSource()).toBe('template')
     expect(doneError()).toBe(reason)
+  })
+
+  it('reads the figures at the reports level of the requester, not at their AI level', async () => {
+    for (const [access, role] of [[null, 'agent'], [{ ai: 'admin', reports: 'agent' }, 'agent'], [{ ai: 'agent', reports: 'admin' }, 'admin'],
+      [{ ai: 'admin', reports: 'none' }, 'viewer']] as const) {
+      h.access = access
+      await handleInsightRunJob(ACCOUNT, { runId: RUN })
+      expect(h.reader, JSON.stringify(access)).toEqual({ userId: USER, role })
+    }
   })
 
   it('skips a requester who is no longer a member, or was demoted below agent', async () => {

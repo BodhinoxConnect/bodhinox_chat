@@ -324,7 +324,7 @@ Per day: money captured, refunds (including ones made in the Razorpay dashboard)
 ## 9d. Online meetings and courier shipping
 
 - **Settings → Integrations** is where admins connect Zoom (online appointments) and Shiprocket (courier shipping). Both are optional and off until connected.
-- Creating and cancelling courier shipments needs the **Create and cancel courier shipments** permission; connecting Zoom needs **Connect Zoom for online meetings**. Both can be taken away from admins in Settings → Team members → Feature permissions.
+- Creating and cancelling courier shipments needs the **Create and cancel courier shipments** permission; connecting Zoom needs **Connect Zoom for online meetings**. Both can be taken away from admins in Settings → Team members → Permissions (or on Settings → Roles, if your Settings has that page).
 
 ### Online meetings (Zoom)
 
@@ -360,7 +360,7 @@ Broadcasts, automations, AI auto-replies, away messages and chat order or appoin
 - **Dry run vs live test.** **Dry run** (in the version bar) shows what the flow would do for a sample contact and sends nothing, calls nothing and charges nothing. It uses the *saved* draft or a published version. The live test (flow settings, test numbers) sends real WhatsApp messages to those numbers.
 - **Run history.** Flows → a flow → **Runs** lists runs with their version; filter by status or version and open **Details** to see each step, what was sent and whether a message's delivery is uncertain.
 - **Replay a failed run (admins).** On a failed run's details, **Replay failed step** appears when it is safe. If the page says a message "may already have been delivered", check the conversation first: Bodhinox never re-sends it automatically.
-- **Permissions.** "Replay failed flow runs" (admins and owners by default) and "Publish automations" (agents and above by default) can be taken away from a role in Settings → Team members → Permissions.
+- **Permissions.** "Replay failed flow runs" (admins and owners by default) and "Publish automations" (agents and above by default) can be taken away from a role in Settings → Team members → Permissions (or on Settings → Roles, if your Settings has that page).
 
 ### Automations
 - **Avoiding loops.** Saving an active automation that would trigger itself through tags is refused, with the automations in the loop. Change one tag so the chain ends.
@@ -385,7 +385,7 @@ The assistant helps your team; it never acts on its own. Summaries, suggested re
 ### Turning it on (admins)
 - **Settings › AI behaviour** (admins and owners) has the assistant switches, including **Summaries**, **Suggested replies**, **Intent and lead assessment** and **Business insights**. All are off until you turn them on. You can also set a monthly AI token cap for the workspace (empty means only your plan's limit applies). The cap stops summaries, suggested replies, assessments and insights once reached; auto-replies, flow AI replies and Draft are counted towards it but are limited by your plan's monthly AI messages instead.
 - A switched-on feature still needs an active AI key (Settings › AI setup). The status line on the page tells you when the key is missing or AI is turned off for the whole deployment.
-- What each role can do is in Settings → Team members → Permissions: "AI summaries, suggested replies and drafts", "Refresh AI lead assessments", "Request AI business insights", "Control who can see knowledge sources" and "Manage AI assistant settings". Taking the first one away from agents also removes their ✨ Draft.
+- What each role can do is in Settings → Team members → Permissions (or on Settings → Roles, if your Settings has that page): "AI summaries, suggested replies and drafts", "Refresh AI lead assessments", "Request AI business insights", "Control who can see knowledge sources" and "Manage AI assistant settings". Taking the first one away from agents also removes their ✨ Draft.
 
 ### In the inbox
 - **Summarize with AI** shows a summary of the conversation for staff only, with open questions and next steps. Any statement about a payment, refund, appointment or delivery is replaced with "[check the order/payment/appointment record]": always check the real record.

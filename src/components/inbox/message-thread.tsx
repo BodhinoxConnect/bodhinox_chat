@@ -18,9 +18,10 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
-import { resolveWithFollowUps } from './resolve-api';
+import { PLAIN_CLOSING, type ChatClosing, type CloseResult } from './close-reason-dialog';
+import { closeConversation, saveConversation } from './resolve-api';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useAreaAccess } from '@/hooks/use-area';
@@ -50,6 +51,7 @@ import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
+import type { SendContactsPayload } from './contact-card-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import dynamic from 'next/dynamic';
@@ -119,6 +121,7 @@ function windowTimeLeft(ms: number): string {
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
@@ -156,15 +159,20 @@ import { FilesPanel } from './chat-tools/files-panel';
 import { useChatStars } from './chat-tools/use-chat-stars';
 import { chatLink, JUMP_MAX_PAGES } from './chat-tools/chat-tools-api';
 import { forwardRefusal, MAX_FORWARD_MESSAGES } from '@/lib/inbox/forward';
+import { extrasRefusalOf } from '@/lib/inbox/whatsapp-extras';
+import { contactCardsText } from '@/lib/whatsapp/contact-cards';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
 import {
   MessageComposer,
   CHAT_MEDIA_BUCKET,
+  type ComposerActions,
   type SendMediaPayload,
+  type TypedText,
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
+import { reportTemplateUsed } from './template-state';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import type { InboxFeatures } from './inbox-list-api';
@@ -256,10 +264,24 @@ interface MessageThreadProps {
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
   /** spam-a: the optional parts that are on (spam, Block on WhatsApp); null when none is. */
   features?: InboxFeatures | null;
+  /** A04 (229): closes with a reason where the workspace asks for one. */
+  closing?: ChatClosing;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
+  /** A03 (205): the typed text of the chats in tabs (message-composer.tsx). */
+  typedTexts?: Map<string, TypedText>;
+  /** A03 (205): the buttons the keyboard shortcuts press. */
+  actionsRef?: React.Ref<ThreadActions>;
+}
+
+/** The thread's own functions behind its buttons, for the inbox's keyboard shortcuts. */
+export interface ThreadActions {
+  /** Resolve or Reopen. Whatever the button asks first, the shortcut asks too. */
+  toggleResolved: () => void;
+  openAssign: () => void;
+  writeReply: (text?: string) => void;
 }
 
 /** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
@@ -409,8 +431,11 @@ export function MessageThread({
   onContactUpdated,
   onConversationPatch,
   features,
+  closing = PLAIN_CLOSING,
   onStartNew,
   folders,
+  typedTexts,
+  actionsRef,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
   const collisionOthers = collision?.others;
@@ -439,9 +464,11 @@ export function MessageThread({
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
-  const [resolving, setResolving] = useState(false);
+  /** The chats whose status is being saved: another chat can be opened, and resolved, meanwhile. */
+  const [resolvingIds, setResolvingIds] = useState<readonly string[]>([]);
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
+  const tRow = useTranslations('Inbox.rowMenu');
 
   const { user, canSendMessages, accountRole, access } = useAuth();
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
@@ -450,6 +477,7 @@ export function MessageThread({
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const workspaceChannels = useWorkspaceChannels().data;
+  const openCounts = useOpenCounts(workspaceChannels?.findTools === true && canSendMessages);
   const { isOpen } = useAreaAccess();
   const canCall = useCan('send-messages', 'calls');
   const canTask = useCan('send-messages', 'tasks');
@@ -461,6 +489,9 @@ export function MessageThread({
   const chatToolsOn = workspaceChannels?.chatTools === true;
   const forwardOn = workspaceChannels?.forwardMessages === true && canSendMessages;
   const tTools = useTranslations('ChatTools');
+  // A02: contact cards, stickers and "played" (INBOX_WHATSAPP_EXTRAS_ENABLED), WhatsApp only.
+  const extrasOn = workspaceChannels?.whatsappExtras === true && (conversation?.channel ?? 'whatsapp') === 'whatsapp';
+  const tExtras = useTranslations('Inbox.extras');
   const [searchOpen, setSearchOpen] = useState(false);
   const [toolPanel, setToolPanel] = useState<'starred' | 'files' | null>(null);
   /** The messages chosen for a forward; null while none are being chosen. */
@@ -1036,9 +1067,22 @@ export function MessageThread({
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
+  // A refused card or sticker says why in the member's language (its codes are not in the failure catalogue).
+  const extrasAnswer = useCallback((answer: Record<string, unknown>) => {
+    const refusal = extrasRefusalOf(answer);
+    return refusal ? { code: refusal, error: tExtras(`refused.${refusal}`) } : answer;
+  }, [tExtras]);
+
+  // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
+  const openChatRef = useRef(conversationId);
+  useEffect(() => {
+    openChatRef.current = conversationId;
+  }, [conversationId]);
+
+  // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string) => {
-      if (!conversation) return;
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+      if (!conversation) return false;
 
       const tempId = newTempMessageId();
 
@@ -1067,6 +1111,7 @@ export function MessageThread({
             reply_to_message_id: replyToId,
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
+            ...(linkPreview ? { link_preview: true } : {}),
           }),
         });
 
@@ -1080,26 +1125,28 @@ export function MessageThread({
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
           onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
-          return;
+          return false;
         }
 
         // Success — the realtime INSERT event will replace the temp bubble
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        return true;
       } catch (err) {
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
-    async (payload: SendMediaPayload) => {
-      if (!conversation) return;
+    async (payload: SendMediaPayload): Promise<boolean> => {
+      if (!conversation) return false;
 
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
@@ -1117,12 +1164,13 @@ export function MessageThread({
         content_type: payload.kind,
         content_text: contentText,
         media_url: payload.mediaUrl,
+        ...(payload.sticker ? { interactive_payload: { sticker: true } as unknown as Message['interactive_payload'] } : {}),
         status: 'sending',
         created_at: new Date().toISOString(),
         reply_to_message_id: payload.replyToId,
       };
-      onNewMessage(optimisticMsg);
-      setReplyTo(null);
+      // The composer has cleared the quote itself: one chosen since is for the next message.
+      if (openChatRef.current === conversation.id) onNewMessage(optimisticMsg);
 
       try {
         const res = await authFetch('/api/whatsapp/send', {
@@ -1130,7 +1178,8 @@ export function MessageThread({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             conversation_id: conversation.id,
-            message_type: payload.kind,
+            message_type: payload.sticker ? 'sticker' : payload.kind,
+            ...(payload.voice ? { voice: true } : {}),
             media_url: payload.mediaUrl,
             content_text: contentText,
             filename: payload.filename,
@@ -1138,38 +1187,38 @@ export function MessageThread({
           }),
         });
 
-        const data = await res.json().catch(() => ({}));
+        const answer = await res.json().catch(() => ({}));
+        const data = payload.sticker ? extrasAnswer(answer) : answer;
 
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
-          const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
-          // An uncertain Instagram send may have delivered the file: keep it.
-          if (uncertain) return;
+          const update = failedSendUpdate(data, res.status);
+          onUpdateMessage(tempId, update);
+          // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
+          if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
             void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
               () => {}
             );
-          return;
+          return false;
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
+        return true;
       } catch (err) {
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
+        // No answer: the message may have gone, so the file stays.
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
-        if (payload.path)
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {}
-          );
+        return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendInteractive = useCallback(
@@ -1228,39 +1277,76 @@ export function MessageThread({
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
   // trigger moves lifecycle_state (closed → resolved, reopen → requesting or
   // assigned) and stamps resolved_at / reopened_count.
-  const handleResolveToggle = useCallback(async () => {
-    if (!conversation || resolving) return;
-    const next: ConversationStatus =
-      conversation.status === 'closed' ? 'open' : 'closed';
-    setResolving(true);
-    try {
-      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
-      if (next === 'closed' && features?.resolve_actions) {
-        const patch = await resolveWithFollowUps(conversation.id);
-        if (!patch) {
-          toast.error(t('resolveFailed'));
-          return;
-        }
-        onStatusChange(conversation.id, next);
-        if (patch.handedBack) {
-          onConversationPatch?.(conversation.id, patch.conversation);
-          toast.success(tResolve('handedBack'));
-        }
-        return;
-      }
-      const { error } = await createClient()
-        .from('conversations')
-        .update({ status: next })
-        .eq('id', conversation.id);
-      if (error) {
-        toast.error(t('resolveFailed'));
-        return;
-      }
-      onStatusChange(conversation.id, next);
-    } finally {
-      setResolving(false);
+  const saveStatus = useCallback(async (id: string, next: ConversationStatus, byKey: boolean, reasonId: string | null): Promise<CloseResult> => {
+    // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+    const patch = next === 'closed' ? await closeConversation(id, reasonId, features) : null;
+    if (patch && !patch.ok && patch.result !== 'failed') return patch.result;
+    if (patch ? !patch.ok : !(await saveConversation(id, { status: next }))) {
+      toast.error(t('resolveFailed'));
+      return 'failed';
     }
-  }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
+    onStatusChange(id, next);
+    if (patch?.ok && patch.handedBack) {
+      onConversationPatch?.(id, patch.conversation);
+      toast.success(tResolve('handedBack'));
+    } else if (byKey) {
+      // The button changes under the member's hand; after the key a screen reader has only this.
+      toast.success(tRow(next === 'closed' ? 'closed' : 'reopened'));
+    }
+    return 'done';
+  }, [features, onConversationPatch, onStatusChange, t, tResolve, tRow]);
+  // Chat id -> the E key was pressed once more while its status was being saved; null while nothing is being saved yet
+  // (a closing reason is asked for), when a press means nothing.
+  const pressedAgain = useRef(new Map<string, boolean | null>());
+  const handleResolveToggle = useCallback(async (byKey = false) => {
+    if (!conversation) return;
+    const { id } = conversation;
+    const presses = pressedAgain.current;
+    if (presses.has(id)) {
+      if (byKey && presses.get(id) !== null) presses.set(id, true);
+      return;
+    }
+    presses.set(id, null);
+    let next: ConversationStatus = conversation.status === 'closed' ? 'open' : 'closed';
+    const save = async (reasonId: string | null): Promise<CloseResult> => {
+      presses.set(id, false);
+      setResolvingIds((prev) => [...prev, id]);
+      try {
+        const result = await saveStatus(id, next, byKey, reasonId);
+        if (result !== 'done') presses.set(id, null);
+        return result;
+      } finally {
+        setResolvingIds((prev) => prev.filter((one) => one !== id));
+      }
+    };
+    const change = async () => (next === 'closed'
+      ? closing.close({ chatId: id, name: contact ? safeName(contact.name) || contactHandle(contact) : undefined }, save)
+      : (await save(null)) === 'done');
+    try {
+      // The live event can show the new status before the save has ended, so a second E is kept and done after it,
+      // but only while its chat is still the open one.
+      while ((await change()) && presses.get(id) && openChatRef.current === id) next = next === 'closed' ? 'open' : 'closed';
+    } finally {
+      presses.delete(id);
+    }
+  }, [conversation, contact, closing, saveStatus]);
+
+  // A03 (205): the assign menu also opens with the A key.
+  const [assignOpen, setAssignOpen] = useState(false);
+  const loadOpenCounts = openCounts.load;
+  const changeAssignOpen = useCallback((open: boolean) => {
+    setAssignOpen(open);
+    loadOpenCounts(open);
+  }, [loadOpenCounts]);
+  const composerActions = useRef<ComposerActions>(null);
+  const shown = !!conversation && !!contact;
+  useImperativeHandle(actionsRef, () => ({
+    toggleResolved: () => void handleResolveToggle(true),
+    openAssign: () => {
+      if (shown) changeAssignOpen(true);
+    },
+    writeReply: (text) => composerActions.current?.writeReply(text),
+  }), [handleResolveToggle, shown, changeAssignOpen]);
 
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
@@ -1271,6 +1357,7 @@ export function MessageThread({
     setWindowsFor(conversationId);
     setTemplateModalOpen(false);
     setIgTemplatesOpen(false);
+    setAssignOpen(false);
     setReminderOpen(false);
     setExportOpen(false);
     setBlockOpen(false);
@@ -1394,6 +1481,7 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (workspaceChannels?.composerTools) void reportTemplateUsed(template.id);
       } catch (err) {
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
@@ -1401,7 +1489,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t, workspaceChannels?.composerTools]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1447,10 +1535,10 @@ export function MessageThread({
       setReplyTo({
         id: msg.id,
         authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote),
+        preview: buildReplyPreview(msg, tQuote, extrasOn),
       });
     },
-    [authorLabelFor, tQuote]
+    [authorLabelFor, extrasOn, tQuote]
   );
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
@@ -1540,14 +1628,7 @@ export function MessageThread({
     async (agentId: string | null) => {
       if (!conversation) return;
 
-      const db = createClient();
-      const { error } = await db
-        .from('conversations')
-        .update({ assigned_agent_id: agentId })
-        .eq('id', conversation.id);
-
-      if (error) {
-        console.error('Failed to update assignment:', error);
+      if (!(await saveConversation(conversation.id, { assigned_agent_id: agentId }))) {
         toast.error(t('assignmentUpdateFailed'));
         return;
       }
@@ -1593,6 +1674,43 @@ export function MessageThread({
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+  );
+
+  // Contact cards (A02, 244), optimistic like a place.
+  const handleSendContacts = useCallback(
+    async ({ contacts, cards }: SendContactsPayload, replyToId?: string) => {
+      if (!conversation) return;
+      const tempId = newTempMessageId();
+      onNewMessage({
+        id: tempId,
+        conversation_id: conversation.id,
+        sender_type: 'agent',
+        content_type: 'interactive',
+        content_text: contactCardsText(cards) ?? undefined,
+        interactive_payload: { contacts: cards } as unknown as Message['interactive_payload'],
+        status: 'sending',
+        created_at: new Date().toISOString(),
+        reply_to_message_id: replyToId,
+      });
+      try {
+        const res = await authFetch('/api/whatsapp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversation_id: conversation.id, message_type: 'contacts', contacts, reply_to_message_id: replyToId }),
+        });
+        const payload = extrasAnswer(await res.json().catch(() => ({})));
+        if (!res.ok) {
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? String(payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
+          return;
+        }
+        onUpdateMessage(tempId, confirmedSendUpdate(payload));
+      } catch (err) {
+        toast.error(t('sendFailed', { reason: err instanceof Error ? err.message : t('networkError') }));
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+      }
+    },
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // More menu: mark unread. An open chat reads itself, so the page closes it too.
@@ -1683,8 +1801,7 @@ export function MessageThread({
       if (error) throw new Error('block');
       onContactUpdated?.({ ...contact, blocked_at: block ? now : null });
       if (block && conversation.status !== 'closed') {
-        const closed = await db.from('conversations').update({ status: 'closed' }).eq('id', conversation.id);
-        if (!closed.error) onStatusChange(conversation.id, 'closed');
+        if (await saveConversation(conversation.id, { status: 'closed' })) onStatusChange(conversation.id, 'closed');
       }
       const name = safeName(contact.name) || contactHandle(contact);
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
@@ -1817,7 +1934,7 @@ export function MessageThread({
   };
   const refusalOf = (message: Message): string | undefined => {
     if (isTempMessage(message)) return tTools('forward.refusal.sending');
-    const refusal = forwardRefusal(message);
+    const refusal = forwardRefusal(message, extrasOn);
     return refusal ? tTools(`forward.refusal.${refusal}`) : undefined;
   };
   const toggleSelected = (messageId: string) =>
@@ -1908,7 +2025,7 @@ export function MessageThread({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
-                <DropdownMenu>
+                <DropdownMenu open={assignOpen} onOpenChange={changeAssignOpen}>
                   <DropdownMenuTrigger
                     title={t('assign')}
                     data-assignee
@@ -1960,6 +2077,8 @@ export function MessageThread({
                                 {p.user_id === user?.id && <span className="text-muted-foreground font-normal">{t('me')}</span>}
                               </span>
                               <span className="text-muted-foreground truncate text-[11px]">{seen}</span>
+                              {/* A03: how many open chats they have. */}
+                              {openCounts.textOf(p.user_id) && <span data-open-count className="text-muted-foreground truncate text-[11px]">{openCounts.textOf(p.user_id)}</span>}
                             </span>
                             {isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden />}
                           </DropdownMenuItem>
@@ -2050,7 +2169,7 @@ export function MessageThread({
             <button
               type="button"
               onClick={() => void handleResolveToggle()}
-              disabled={resolving}
+              disabled={resolvingIds.includes(conversation.id)}
               aria-label={isResolved ? t('reopen') : t('resolve')}
               title={isResolved ? t('reopen') : t('resolve')}
               className={cn(
@@ -2497,7 +2616,7 @@ export function MessageThread({
                             parent.sender_type === 'bot'
                               ? t('me')
                               : safeName(contact?.name) || contact?.phone || t('unknown'),
-                          preview: buildReplyPreview(parent, tQuote),
+                          preview: buildReplyPreview(parent, tQuote, extrasOn),
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
@@ -2575,11 +2694,11 @@ export function MessageThread({
                         tools={(chatToolsOn || forwardOn) && !isTempMessage(msg) ? {
                           star: chatToolsOn && !hidden ? { on: stars.ids.has(msg.id), onToggle: () => (stars.ids.has(msg.id) ? stars.unstar(msg.id) : stars.star(msg)) } : undefined,
                           onCopyLink: chatToolsOn ? () => void copyLink(msg.id) : undefined,
-                          onForward: forwardOn && !forwardRefusal(msg) ? () => startForward(msg) : undefined,
+                          onForward: forwardOn && !forwardRefusal(msg, extrasOn) ? () => startForward(msg) : undefined,
                         } : undefined}
                         selection={selected ? {
                           checked: selected.has(msg.id),
-                          label: tTools('forward.select', { text: buildReplyPreview(msg, tQuote).slice(0, 80) }),
+                          label: tTools('forward.select', { text: buildReplyPreview(msg, tQuote, extrasOn).slice(0, 80) }),
                           refusal: refusalOf(msg),
                           full: selected.size >= MAX_FORWARD_MESSAGES,
                           onToggle: () => toggleSelected(msg.id),
@@ -2611,6 +2730,7 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             starred={stars.ids.has(msg.id)}
+                            extras={extrasOn}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
                             resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
@@ -2682,6 +2802,7 @@ export function MessageThread({
             }}
           />}
         sessionExpired={sessionExpired}
+        composerTools={workspaceChannels?.composerTools === true}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
@@ -2695,8 +2816,12 @@ export function MessageThread({
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
+        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
+        typedTexts={typedTexts}
+        actionsRef={composerActions}
       />}
       </div>
       {notesOpen && (
@@ -2829,6 +2954,6 @@ function ThreadSkeleton() {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+export function failedSendUpdate(response: unknown, status: number): Partial<Message> {
   return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

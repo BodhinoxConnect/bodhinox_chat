@@ -6,7 +6,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { logAiEvent } from '../log';
-import { loadMessageAudio } from './fetch-audio';
+import { loadMessageMedia } from '@/lib/media/load-message-media';
 import { transcribeAudio, TranscribeError, type Transcript, type TranscribeErrorCode } from './index';
 import { parseTranscribePayload } from './job-contract';
 import { finishTranscript, transcriptsAvailable, type TranscriptOutcome } from './repo';
@@ -49,7 +49,7 @@ export async function handleTranscribeAudioJob(
 
   let result: Transcript;
   try {
-    const bytes = await loadMessageAudio(accountId, loaded.media_url);
+    const bytes = await loadMessageMedia(accountId, loaded.media_url);
     result = await transcribeAudio({ accountId, sourceKey: `task:${meta.jobId}`, bytes, conversationId: loaded.conversation_id });
   } catch (error) {
     // Anything that is not a TranscribeError is ours (a database error): worth a retry, and never shown as it is.

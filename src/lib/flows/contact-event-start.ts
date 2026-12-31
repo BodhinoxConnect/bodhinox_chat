@@ -34,6 +34,7 @@ import { isValidTimeZone } from '@/lib/automations/time-of-day';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
+import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { addCalendarDays, daysBeforeOf, flowDateDaysBeforeEnabled } from './date-days-before';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
@@ -334,7 +335,7 @@ export async function handleFlowDateSweep(accountId: string, now = new Date()): 
  * own day. Looked at here first, so a paused chat or a blocked contact cannot hide a changed setting,
  * and again by startEventRun on the very version it starts, so a publish in between changes nothing.
  */
-export async function handleFlowDateStart(accountId: string, payload: Record<string, unknown>): Promise<'started' | 'duplicate' | 'unavailable'> {
+export async function handleFlowDateStart(accountId: string, payload: Record<string, unknown>): Promise<EventRunStart> {
   if (!rulesIntoFlowsEnabled()) return 'unavailable';
   const flowId = uuid(payload.flowId);
   const contactId = uuid(payload.contactId);

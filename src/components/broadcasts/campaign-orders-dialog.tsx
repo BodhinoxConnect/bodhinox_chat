@@ -5,10 +5,10 @@
 // an order shows its total less refunds, as the campaign's revenue counts it.
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { StateBadge } from '@/components/commerce/orders/state-badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -97,9 +97,9 @@ function OrderRows({ id }: { id: string }) {
             return (
             <TableRow key={order.id}>
               <TableCell>
-                <Link href={`/commerce/orders/${order.id}`} className="rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                <AreaLink href={`/commerce/orders/${order.id}`} className="rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                   {orderRef(order)}
-                </Link>
+                </AreaLink>
               </TableCell>
               <TableCell className="max-w-48 truncate">{order.contact?.name || order.contact?.phone || tOrders('unknownCustomer')}</TableCell>
               <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(order.created_at)}</TableCell>

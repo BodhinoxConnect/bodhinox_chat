@@ -208,7 +208,7 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
       await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, flowId, key, type, JSON.stringify(cfg)]);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ recipient_id: `96${seed}`, message_id: `mid.${randomUUID()}` }), { status: 200, headers: { 'content-type': 'application/json' } })));
     await withJobScope({ accountId: a.accountId, role: 'owner' }, () => startFlowById({ accountId: a.accountId, userId: a.users.owner.userId, contactId, conversationId, flowId,
-      message: { kind: 'text', text: 'hi', meta_message_id: `mid.start.${seed}` }, channel: 'instagram' } as Parameters<typeof startFlowById>[0]));
+      message: { kind: 'text', text: 'hi', meta_message_id: `mid.start.${seed}` }, channel: 'instagram', entryLimit: false } as Parameters<typeof startFlowById>[0]));
     const [run] = await q<{ id: string; vars: Record<string, string> }>('SELECT id, vars FROM flow_runs WHERE flow_id=$1', [flowId]);
     expect(run.vars.gift).toMatch(/^[A-Z0-9]+$/);
     expect((await q("SELECT content_text FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [conversationId])).map((m) => m.content_text)).toEqual([`Your code: ${run.vars.gift}`]);

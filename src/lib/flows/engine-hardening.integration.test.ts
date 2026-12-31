@@ -200,9 +200,9 @@ describe.skipIf(!ownerUrl || !workerUrl)('flow engine hardening on PostgreSQL', 
         VALUES($1,$2,$3,$4,'connected',true) RETURNING id`, [account, user, `76${seed}`, encrypt('test-only-token')])).rows[0].id as string;
       const numberB = (await owner.query(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status)
         VALUES($1,$2,$3,$4,'connected') RETURNING id`, [account, user, `77${seed}`, encrypt('test-only-token')])).rows[0].id as string;
-      const broadcast = async (numberId: string | null) => (await owner.query(
-        "INSERT INTO broadcasts(account_id,user_id,name,template_name,status,whatsapp_config_id) VALUES($1,$2,'B','spring_sale','sent',$3) RETURNING id",
-        [account, user, numberId])).rows[0].id as string;
+      const broadcast = async (numberId: string | null, channel = 'whatsapp') => (await owner.query(
+        "INSERT INTO broadcasts(account_id,user_id,name,template_name,status,whatsapp_config_id,channel) VALUES($1,$2,'B','spring_sale','sent',$3,$4) RETURNING id",
+        [account, user, numberId, channel])).rows[0].id as string;
       const recipient = async (broadcastId: string, contact: string, hoursAgo = 1) => (await owner.query(
         "INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at) VALUES($1,$2,$3,'delivered',now()-make_interval(hours=>$4)) RETURNING id",
         [account, broadcastId, contact, hoursAgo])).rows[0].id as string;
@@ -223,6 +223,13 @@ describe.skipIf(!ownerUrl || !workerUrl)('flow engine hardening on PostgreSQL', 
       const legacyOnA = { contact: legacy.contact, conversation: await addConversation(legacy.contact, numberA) };
       await withJobScope(scope, () => inbound(legacyOnA, 'hi'));
       expect(await status(legacySend)).toBe('replied');
+
+      // An SMS campaign after the WhatsApp one has no number either, but nobody answers an SMS on WhatsApp.
+      const both = await contactWithConversation({ blocked: true, numberId: numberA });
+      const [onWhatsapp, bySms, byInstagram] = [await recipient(await broadcast(numberA), both.contact, 20), await recipient(await broadcast(null, 'sms'), both.contact, 2),
+        await recipient(await broadcast(null, 'instagram'), both.contact, 3)];
+      await withJobScope(scope, () => inbound(both, 'yes please'));
+      expect([await status(onWhatsapp), await status(bySms), await status(byInstagram)]).toEqual(['replied', 'delivered', 'delivered']);
 
       const late = await contactWithConversation({ blocked: true, numberId: numberA });
       const oldSend = await recipient(await broadcast(numberA), late.contact, 96);

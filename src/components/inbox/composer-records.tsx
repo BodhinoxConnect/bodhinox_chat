@@ -6,6 +6,7 @@
 // None of them sends a message by itself, so they stay usable when the
 // 24-hour window is closed (a quote's or order's link send is checked by the server).
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { useTranslations } from "next-intl";
 import { CalendarPlus, FileText, Handshake, ShoppingCart } from "lucide-react";
 import { useEffect } from "react";
@@ -31,9 +32,11 @@ export function ComposerRecordItems({ onOpen }: { onOpen: (record: ComposerRecor
   const t = useTranslations("Inbox.composer");
   const tb = useTranslations("Appointments.contactCard");
   // v3.2-a: each record belongs to its own area.
-  const shop = useCan("send-messages", "shop");
+  const shopFeature = useFeature("commerce.checkout");
+  const shop = useCan("send-messages", "shop") && shopFeature;
   const deals = useCan("send-messages", "deals");
-  const appointments = useCan("send-messages", "appointments");
+  const appointmentsFeature = useFeature("appointments.manage");
+  const appointments = useCan("send-messages", "appointments") && appointmentsFeature;
   if (!shop && !deals && !appointments) return null;
   return (
     <>

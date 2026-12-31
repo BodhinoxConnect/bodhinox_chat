@@ -8,7 +8,10 @@
 import { requireFeature } from '@/lib/billing/entitlements';
 import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { shopSmsCodesEnabled } from '@/lib/sms/config';
+import { listSmsCodeTemplates, smsCodeVariable } from '@/lib/sms/templates';
 import { isUniqueViolation } from './returns';
+import { shopCodeWays } from './public-shop';
 import { shopBaseUrlTx } from './shop-base-url';
 import { shopBrandingSettingTx, type ShopBrandingSetting } from './shop-branding';
 import { shopCustomDomainEnabled } from './shop-domain-config';
@@ -31,6 +34,8 @@ export interface ShopSiteSettings {
   whatsappConfigId: string | null;
   whatsappPhone: string | null;
   otpTemplateId: string | null;
+  /** v2.3-c: the template by which buyers' codes go as SMS instead of on WhatsApp; null: on WhatsApp. Absent while SHOP_SMS_CODE_ENABLED is off. */
+  otpSmsTemplateId?: string | null;
   version: number;
   url: string;
 }
@@ -43,6 +48,8 @@ export interface ShopSiteView {
   checklist: ChecklistItem[];
   numbers: Array<{ id: string; name: string | null; wabaId: string | null; connected: boolean }>;
   otpTemplates: Array<{ id: string; name: string; language: string | null; wabaId: string | null }>;
+  /** v2.3-c: the SMS templates a code can go with (marked as code, tested, one variable). Absent while SHOP_SMS_CODE_ENABLED is off. */
+  otpSmsTemplates?: Array<{ id: string; name: string; header: string }>;
   /** Store Batch 6: the shop's own caps it has reached (each a cheap count with LIMIT cap+1), shown as a notice to the seller. */
   limits: ShopLimitHit[];
   /** v1.4-g: the "Remove Bodhinox branding" setting. Absent while SHOP_WHITE_LABEL_ENABLED is off. */
@@ -70,12 +77,12 @@ async function limitsOf(tx: TenantTransaction, accountId: string): Promise<ShopL
 
 interface Row {
   handle: string; published: boolean; template: string; theme: unknown; whatsapp_config_id: string | null;
-  whatsapp_phone: string | null; otp_template_id: string | null; version: number;
+  whatsapp_phone: string | null; otp_template_id: string | null; otp_sms_template_id: string | null; version: number;
 }
 
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, published, template, theme, whatsapp_config_id::text AS whatsapp_config_id,
-    whatsapp_phone, otp_template_id::text AS otp_template_id, version FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`,
+    whatsapp_phone, otp_template_id::text AS otp_template_id, otp_sms_template_id::text AS otp_sms_template_id, version FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`,
   accountId);
   return rows[0] ?? null;
 }
@@ -85,13 +92,13 @@ async function siteOf(tx: TenantTransaction, accountId: string): Promise<ShopSit
   if (row) return {
     saved: true, handle: row.handle, published: row.published, template: isShopTemplateId(row.template) ? row.template : 'wellness',
     theme: readThemeSettings(row.theme), whatsappConfigId: row.whatsapp_config_id, whatsappPhone: row.whatsapp_phone,
-    otpTemplateId: row.otp_template_id, version: row.version, url: await shopBaseUrlTx(tx, accountId, row.handle),
+    otpTemplateId: row.otp_template_id, ...(shopSmsCodesEnabled() ? { otpSmsTemplateId: row.otp_sms_template_id } : {}), version: row.version, url: await shopBaseUrlTx(tx, accountId, row.handle),
   };
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
   const handle = suggestHandle(account?.name ?? '');
   return {
     saved: false, handle, published: false, template: 'wellness', theme: readThemeSettings({}), whatsappConfigId: null,
-    whatsappPhone: null, otpTemplateId: null, version: 0, url: `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`,
+    whatsappPhone: null, otpTemplateId: null, ...(shopSmsCodesEnabled() ? { otpSmsTemplateId: null } : {}), version: 0, url: `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`,
   };
 }
 
@@ -105,7 +112,8 @@ export async function checklistOf(tx: TenantTransaction, accountId: string, site
         AND v.price_minor IS NOT NULL)) AS product,
     EXISTS (SELECT 1 FROM shipping_rates WHERE account_id=${accountId}::uuid AND active) AS shipping`;
   const online = await onlinePaymentReady(tx, accountId);
-  const ordering = !!site.whatsappConfigId && (!!site.otpTemplateId || !!site.whatsappPhone);
+  const codes = await shopCodeWays(tx, accountId, { whatsapp_config_id: site.whatsappConfigId, otp_template_id: site.otpTemplateId, otp_sms_template_id: site.otpSmsTemplateId ?? null });
+  const ordering = codes.sms || codes.whatsapp || (!!site.whatsappConfigId && !!site.whatsappPhone);
   return [
     { key: 'settings', done: !!row?.settings, href: '/commerce/settings?section=general' },
     { key: 'product', done: !!row?.product, href: '/commerce/catalogue' },
@@ -135,6 +143,7 @@ export async function getShopSite(ctx: TenantContext): Promise<ShopSiteView> {
       site, checklist: await checklistOf(tx, ctx.accountId, site),
       numbers: numbers.map((n) => ({ id: n.id, name: n.display_name, wabaId: n.waba_id, connected: n.status !== 'disconnected' })),
       otpTemplates: templates.map((t) => ({ id: t.id, name: t.name, language: t.language, wabaId: t.waba_id })),
+      ...(shopSmsCodesEnabled() ? { otpSmsTemplates: await listSmsCodeTemplates(tx, ctx.accountId, site.otpSmsTemplateId ?? null) } : {}),
       limits: await limitsOf(tx, ctx.accountId),
       ...(branding ? { branding } : {}),
     };
@@ -151,6 +160,8 @@ export interface ShopSiteInput {
   whatsappConfigId: string | null;
   whatsappPhone: string | null;
   otpTemplateId: string | null;
+  /** Absent: unchanged. */
+  otpSmsTemplateId?: string | null;
 }
 
 /** Validate the admin form. Throws StoreError('invalid', { field }) or ('invalid_handle'). */
@@ -185,6 +196,7 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
     expectedVersion: b.expectedVersion as number, handle, published: b.published, template: b.template as ShopTemplateId | undefined, theme,
     whatsappConfigId: optionalId(b.whatsappConfigId, 'whatsappConfigId'), whatsappPhone,
     otpTemplateId: optionalId(b.otpTemplateId, 'otpTemplateId'),
+    ...(b.otpSmsTemplateId === undefined ? {} : { otpSmsTemplateId: optionalId(b.otpSmsTemplateId, 'otpSmsTemplateId') }),
   };
 }
 
@@ -217,21 +229,26 @@ export async function saveShopSite(ctx: TenantContext & { userId: string }, inpu
         if (!template || template.kind !== 'authentication' || (template.waba_id && wabaId && template.waba_id !== wabaId))
           throw new StoreError('invalid', { field: 'otpTemplateId' });
       }
+      // Checked when it changes: a template archived later does not stand in the way of other settings.
+      const smsTemplateId = input.otpSmsTemplateId === undefined ? current?.otp_sms_template_id ?? null : input.otpSmsTemplateId;
+      if (smsTemplateId && smsTemplateId !== (current?.otp_sms_template_id ?? null)
+        && !(shopSmsCodesEnabled() && (await smsCodeVariable(tx, ctx.accountId, smsTemplateId)))) throw new StoreError('invalid', { field: 'otpSmsTemplateId' });
       const template = input.template ?? (current && isShopTemplateId(current.template) ? current.template : 'wellness');
       const themeValue = input.theme ?? (current ? readThemeSettings(current.theme) : readThemeSettings({}));
       const theme = JSON.stringify(themeValue);
       if (!current)
-        await tx.$executeRaw`INSERT INTO shop_storefronts(account_id,handle,published,template,theme,whatsapp_config_id,whatsapp_phone,otp_template_id)
+        await tx.$executeRaw`INSERT INTO shop_storefronts(account_id,handle,published,template,theme,whatsapp_config_id,whatsapp_phone,otp_template_id,otp_sms_template_id)
           VALUES(${ctx.accountId}::uuid,${input.handle},${input.published},${template},${theme}::jsonb,${input.whatsappConfigId}::uuid,
-            ${input.whatsappPhone},${input.otpTemplateId}::uuid)`;
+            ${input.whatsappPhone},${input.otpTemplateId}::uuid,${smsTemplateId}::uuid)`;
       else
         await tx.$executeRaw`UPDATE shop_storefronts SET handle=${input.handle}, published=${input.published}, template=${template},
           theme=${theme}::jsonb, whatsapp_config_id=${input.whatsappConfigId}::uuid, whatsapp_phone=${input.whatsappPhone},
-          otp_template_id=${input.otpTemplateId}::uuid, version=version+1 WHERE account_id=${ctx.accountId}::uuid`;
-      const fields = !current ? ['created'] : (['handle', 'published', 'template', 'theme', 'whatsapp_config_id', 'whatsapp_phone', 'otp_template_id'] as const)
+          otp_template_id=${input.otpTemplateId}::uuid, otp_sms_template_id=${smsTemplateId}::uuid, version=version+1 WHERE account_id=${ctx.accountId}::uuid`;
+      const fields = !current ? ['created'] : (['handle', 'published', 'template', 'theme', 'whatsapp_config_id', 'whatsapp_phone', 'otp_template_id', 'otp_sms_template_id'] as const)
         .filter((k) => {
           const next = { handle: input.handle, published: input.published, template, theme: themeValue,
-            whatsapp_config_id: input.whatsappConfigId, whatsapp_phone: input.whatsappPhone, otp_template_id: input.otpTemplateId }[k];
+            whatsapp_config_id: input.whatsappConfigId, whatsapp_phone: input.whatsappPhone, otp_template_id: input.otpTemplateId,
+            otp_sms_template_id: smsTemplateId }[k];
           return JSON.stringify(next) !== JSON.stringify(k === 'theme' ? readThemeSettings(current.theme) : current[k]);
         });
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

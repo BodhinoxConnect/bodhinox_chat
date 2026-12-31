@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { compileMutation, compileSelect } from './query';
+import { closesConversations, compileMutation, compileSelect } from './query';
 
 const context = { accountId: '00000000-0000-0000-0000-000000000001', userId: '00000000-0000-0000-0000-000000000002', role: 'admin' } as never;
 
@@ -10,6 +10,14 @@ describe('compileMutation', () => {
     expect(values).toContain(null);
     expect(values).not.toContain('null');
     expect(values).toContain(JSON.stringify([{ type: 'QUICK_REPLY', text: 'Yes' }]));
+  });
+  it('A04: knows a save that closes chats, and adds the ids beside the result only when asked', () => {
+    const save = (values: unknown, resource = 'conversations') => ({ resource, operation: 'update', values, filters: [] }) as never;
+    expect(closesConversations(save({ status: 'closed' }))).toBe(true);
+    expect(closesConversations(save([{ status: 'open' }, { status: 'closed' }]))).toBe(true);
+    for (const other of [save({ status: 'open' }), save({ assigned_agent_id: null }), save({ status: 'closed' }, 'deals')]) expect(closesConversations(other)).toBe(false);
+    expect(compileMutation(save({ status: 'closed' }), context).text).toMatch(/AS result FROM changed t$/);
+    expect(compileMutation(save({ status: 'closed' }), context, true, true).text).toMatch(/AS result, t\.id::text AS id FROM changed t$/);
   });
 });
 

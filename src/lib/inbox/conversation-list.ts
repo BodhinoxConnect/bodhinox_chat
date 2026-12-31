@@ -28,7 +28,7 @@ import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
 import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { archivedSql, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from './resolve-flags';
+import { archivedSql, closeToolsEnabled, inboxRulesEnabled, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from './resolve-flags';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -367,8 +367,11 @@ function toListRow(raw: RawRow, maskPhones: boolean): ListRow {
   return { ...conversation, id: String(raw.id), contact };
 }
 
+/**
+ * The time limit, and JIT off, for this transaction only. The visibility subplans make the estimate of the counts large
+ * enough for full JIT compilation in a big workspace: 2.3 of 2.4 s for one count of 100,000 chats, against 0.1 to 0.2 s without.
+ */
 async function prepare(tx: TenantTransaction, ctx: TenantContext): Promise<boolean> {
-  // jit off: compiling these queries took ten times as long as running them (50,000 chats: 2 s instead of 0.2 s a page).
   await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true), set_config('jit', 'off', true)`;
   return loadPhoneMask(tx, ctx);
 }
@@ -395,7 +398,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true; filters_v2?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; close_reasons?: true; inbox_rules?: true; archive?: true; filters_v2?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -540,10 +543,14 @@ export async function listInboxConversations(
         ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}),
         ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}),
         // v3.0-a: a resolve has follow-ups (use POST /api/conversations/{id}/resolve), and chats can be archived.
-        ...(resolveHandbackEnabled() || resolveSummaryEnabled() ? { resolve_actions: true as const } : {}),
+        // A04: the resolve route also takes the closing reason, and /api/inbox/close-reasons has the list and the mode.
+        ...(resolveHandbackEnabled() || resolveSummaryEnabled() || closeToolsEnabled() ? { resolve_actions: true as const } : {}),
+        ...(closeToolsEnabled() ? { close_reasons: true as const } : {}),
+        // A04: labels can be topics, and /api/inbox/rules exists.
+        ...(inboxRulesEnabled() ? { inbox_rules: true as const } : {}),
         ...(inboxArchiveEnabled() ? { archive: true as const } : {}),
         ...(inboxFiltersV2Enabled() ? { filters_v2: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive || features.filters_v2) result.features = features;
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || inboxRulesEnabled() || features.archive || features.filters_v2) result.features = features;
     }
     return result;
   });

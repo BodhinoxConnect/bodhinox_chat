@@ -65,8 +65,10 @@ interface AudienceConfig {
 const SKIP_RECENT_CHOICES = [0, 1, 3, 7, 14, 30] as const;
 
 interface Step2Props {
-  /** Instagram campaigns cannot use a CSV and count only people inside their 24-hour window. */
-  channel?: 'whatsapp' | 'instagram';
+  /** Instagram campaigns cannot use a CSV and count only people inside their 24-hour window. SMS campaigns count by `reach`. */
+  channel?: 'whatsapp' | 'instagram' | 'sms';
+  /** SMS: how many of this audience would get the chosen template. Keep it stable: a new function counts again. */
+  reach?: (audience: AudienceConfig) => Promise<number>;
   audience: AudienceConfig;
   onUpdate: (audience: AudienceConfig) => void;
   /** The matching count once known (null while counting or when it failed), for the wizard's summary. */
@@ -104,6 +106,7 @@ function CountryCodeInput({ id, label, value, disabled, onChange }: { id: string
 
 export function Step2SelectAudience({
   channel = 'whatsapp',
+  reach,
   audience,
   onUpdate,
   onCountChange,
@@ -278,6 +281,10 @@ export function Step2SelectAudience({
     // Counted once it is known which number would send.
     if (channel !== 'instagram' && loadingNumbers) return;
     try {
+      if (reach) {
+        setEstimatedCount(await reach(audienceRef.current));
+        return;
+      }
       if (channel === 'instagram') {
         // Who an Instagram campaign reaches now: contacts inside their 24-hour window.
         setEstimatedCount((await estimateInstagramAudience({
@@ -313,6 +320,7 @@ export function Step2SelectAudience({
     channel,
     loadingNumbers,
     fromNumberId,
+    reach,
     audience.type,
     audience.tagIds,
     audience.customField,
@@ -737,8 +745,8 @@ export function Step2SelectAudience({
               onCheckedChange={(checked) => onUpdate({ ...audience, consentConfirmed: checked === true })}
             />
             <span>
-              {tc('sendControls.csvConsent')}
-              <span className="block text-xs text-muted-foreground">{tc('sendControls.csvConsentHint')}</span>
+              {tc(channel === 'sms' ? 'sms.csvConsent' : 'sendControls.csvConsent')}
+              <span className="block text-xs text-muted-foreground">{tc(channel === 'sms' ? 'sms.csvConsentHint' : 'sendControls.csvConsentHint')}</span>
             </span>
           </label>
           {csvCount > 0 && csvValueColumns(audience.csvContacts ?? []).length > 0 && (
@@ -820,7 +828,7 @@ export function Step2SelectAudience({
               {estimatedCount.toLocaleString()}
             </strong>
             <span className="text-sm text-muted-foreground">
-              {channel === 'instagram' ? tc('wizard.instagramReach') : t('selectAudience.estimatedRecipients')}
+              {channel === 'sms' ? tc('sms.reach') : channel === 'instagram' ? tc('wizard.instagramReach') : t('selectAudience.estimatedRecipients')}
             </span>
           </div>
         ) : isValid ? (

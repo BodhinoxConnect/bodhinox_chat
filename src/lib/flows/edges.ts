@@ -178,6 +178,8 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
       case "start":
       case "send_message":
       case "send_media":
+      case "send_location":
+      case "send_sms":
       case "collect_input":
       case "ask_media":
       case "ask_location":
@@ -393,6 +395,8 @@ function baseSlots(node: BuilderNode): OutgoingSlot[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_location":
+    case "send_sms":
     case "collect_input":
     case "ask_media":
     case "ask_location":
@@ -511,6 +515,8 @@ export function applyEdgeConnection(
     case "start":
     case "send_message":
     case "send_media":
+    case "send_location":
+    case "send_sms":
     case "collect_input":
     case "ask_media":
     case "ask_location":
@@ -660,6 +666,8 @@ function patchedConfigWithoutKey(
     case "start":
     case "send_message":
     case "send_media":
+    case "send_location":
+    case "send_sms":
     case "collect_input":
     case "ask_media":
     case "ask_location":

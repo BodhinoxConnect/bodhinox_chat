@@ -8,10 +8,10 @@
 // ratings are saved per member (PUT /api/ai/quality/ratings).
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { MessageSquare, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AreaLink } from '@/components/auth/area-link';
 import { GROUP_SURFACE, ROW_HAIRLINE, SectionHead, SplitBar } from '@/components/ai/kit/page-kit';
 import { authFetch } from '@/lib/auth/client';
 import { Badge } from '@/components/ui/badge';
@@ -262,9 +262,9 @@ export function QualityPanel({ onWriteAnswer }: { onWriteAnswer?: (question: str
             </GroupedList>
             <DialogFooter>
               {open.conversation_id && (
-                <Link href={`/inbox?c=${encodeURIComponent(open.conversation_id)}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                <AreaLink hide href={`/inbox?c=${encodeURIComponent(open.conversation_id)}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                   {t('detail.openConversation')}
-                </Link>
+                </AreaLink>
               )}
               {onWriteAnswer && open.question && (
                 <Button type="button" onClick={() => { const q = open.question ?? ''; setOpen(null); onWriteAnswer(q); }}>{t('detail.writeBetter')}</Button>

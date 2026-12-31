@@ -190,7 +190,7 @@ describe('team', () => {
     respond = () => [];
     expect(await memberDetail(tx, ACCOUNT, week, MEMBER)).toBeNull();
     expect(calls).toHaveLength(1);
-    expect(last().values).toEqual([ACCOUNT, MEMBER]);
+    expect(last().values).toEqual([ACCOUNT, MEMBER, expect.objectContaining({ sql: expect.stringContaining("agent_visibility = 'assigned'") })]);
   });
 
   it('filters one member\'s facts by member and zero-fills their series', async () => {

@@ -84,9 +84,11 @@ describe.skipIf(!databases)('plan feature locks on PostgreSQL', { timeout: 120_0
     // Every key is written explicitly (a missing key would read as off). link_page_plus and link_page came later
     // (20270303100020_link_page_plus_all_plans, 20270309300100_link_page_all_plans: on for every plan).
     for (const plan of ['free', 'basic', 'pro', 'scale', 'enterprise']) {
-      expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...LOCK_FEATURES, 'link_page_plus', 'link_page'].sort());
+      expect(Object.keys(plans[plan].features).sort(), plan).toEqual([...LOCK_FEATURES, 'link_page_plus', 'link_page', 'sms'].sort());
       expect(plans[plan].features.link_page_plus, plan).toBe(true);
       expect(plans[plan].features.link_page, plan).toBe(true);
+      // 20270412100300_plan_feature_sms: SMS follows campaigns.
+      expect(plans[plan].features.sms, plan).toBe(plans[plan].features.broadcasts);
     }
     // The feature-locks version was published for every plan (later migrations publish on top of it,
     // e.g. 20270110000000_ai_knowledge_limits, keeping its features).

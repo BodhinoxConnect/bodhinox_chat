@@ -170,11 +170,17 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
   }, getWorkerPrisma());
 }
 
-/** 'instagram' or 'whatsapp' (also for an unknown id, so the WhatsApp path keeps its own errors). */
-export async function broadcastChannel(accountId: string, broadcastId: string): Promise<'whatsapp' | 'instagram'> {
+/** The channel of a campaign. One of a later release is refused: it must never go out as WhatsApp. */
+export function knownChannel(channel: string): 'whatsapp' | 'instagram' | 'sms' {
+  if (channel === 'whatsapp' || channel === 'instagram' || channel === 'sms') return channel;
+  throw new Error('Unknown campaign channel');
+}
+
+/** 'instagram', 'sms' or 'whatsapp' (also for an unknown id, so the WhatsApp path keeps its own errors). */
+export async function broadcastChannel(accountId: string, broadcastId: string): Promise<'whatsapp' | 'instagram' | 'sms'> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ channel: string }[]>`
     SELECT channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  return rows[0]?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  return rows[0] ? knownChannel(rows[0].channel) : 'whatsapp';
 }
 
 interface PendingRow {
@@ -226,7 +232,11 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL
         AND error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
-        (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL) AS opted_out
+        (c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
+          -- The chat may have been linked to another contact since: that contact's STOP counts too.
+          OR EXISTS (SELECT 1 FROM conversations v JOIN contacts o ON o.account_id=v.account_id AND o.id=v.contact_id
+            WHERE v.account_id=r.account_id AND v.id=r.conversation_id
+              AND (o.opted_out_at IS NOT NULL OR o.instagram_opted_out_at IS NOT NULL OR o.blocked_at IS NOT NULL))) AS opted_out
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
         AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int

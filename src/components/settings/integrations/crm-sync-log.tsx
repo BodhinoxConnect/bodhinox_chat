@@ -2,10 +2,10 @@
 
 // What was sent to the CRM and how it ended, with "Try again" for what did not arrive (v2.1-d).
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
@@ -96,7 +96,7 @@ export function CrmLogItem({ row, provider, busy, onRetry }: { row: CrmLogRow; p
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
           {row.contact
-            ? <Link className="truncate text-primary hover:underline" href={`/contacts/${encodeURIComponent(row.contact.id)}`}>{row.contact.name || t('log.unnamed')}</Link>
+            ? <AreaLink className="truncate text-primary hover:underline" href={`/contacts/${encodeURIComponent(row.contact.id)}`}>{row.contact.name || t('log.unnamed')}</AreaLink>
             : <span className="truncate text-muted-foreground">{t('log.deleted')}</span>}
           <Badge variant={row.status === 'done' ? 'secondary' : 'outline'}>{t(`statuses.${row.status}`)}</Badge>
         </div>

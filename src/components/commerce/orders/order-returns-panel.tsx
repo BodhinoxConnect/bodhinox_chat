@@ -27,11 +27,13 @@ const REASONS = new Set(["wrong_item", "damaged", "not_as_described", "size_fit"
  * with restock. Money Razorpay does not hold (cash on delivery, a payment the
  * team recorded) is refunded outside the app and confirmed here to record it.
  */
-export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged }: {
+export function OrderReturnsPanel({ order, returns, canAct, canAdmin, canRefund = canAdmin, onChanged }: {
   order: OrderDetail;
   returns: OrderReturn[];
   canAct: boolean;
   canAdmin: boolean;
+  /** False when refunds were taken away from the member's custom role. */
+  canRefund?: boolean;
   onChanged: () => Promise<void>;
 }) {
   const t = useTranslations("Commerce.returns");
@@ -203,7 +205,7 @@ export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged 
             )}
             {r.status === "inspected" && (
               <div className="space-y-2">
-                {!r.refund_id && canAdmin && order.amount_paid_minor > 0 && (
+                {!r.refund_id && canRefund && order.amount_paid_minor > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Input className="w-32" inputMode="decimal" aria-label={t("refundAmount")} placeholder={t("refundAmount")}
                       value={amount[r.id] ?? ""} onChange={(e) => setAmount({ ...amount, [r.id]: e.target.value })} lang={locale} />
@@ -213,7 +215,7 @@ export function OrderReturnsPanel({ order, returns, canAct, canAdmin, onChanged 
                     </Button>
                   </div>
                 )}
-                {!r.refund_id && canAdmin && outsideNeeded[r.id] && (
+                {!r.refund_id && canRefund && outsideNeeded[r.id] && (
                   <div className="space-y-1 rounded-md bg-muted p-2 text-xs">
                     <p>{t("refundOutsideNeeded")}</p>
                     <label className="flex items-start gap-2">

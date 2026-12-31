@@ -7,8 +7,9 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSession, assertMutation } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
 import { assertDirectObjectChange, MediaLibraryError } from '@/lib/inbox/media-library';
+import { singleRange } from '@/lib/media/byte-range';
 import { authorizeObject } from '@/lib/storage/policy';
-import { getMedia, putMedia, removeMedia } from '@/lib/storage/server';
+import { getMedia, getMediaRange, putMedia, removeMedia } from '@/lib/storage/server';
 export const runtime = 'nodejs';
 function failure(error: unknown) {
   const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 400;
@@ -31,20 +32,30 @@ function forBucket(context: Context, bucket: string, mode: 'read' | 'write'): Co
 }
 // Library items, mirrored inbound customer media, retained or referenced objects and other members'
 // files keep the media library's rules here too (see assertDirectObjectChange).
-async function guardChange(context: Context, bucket: string, key: string) {
+async function guardChange(context: Context, bucket: string, key: string, mode: 'write' | 'delete') {
   authorizeObject(bucket, key, context, 'write');
   // A member's own avatar folder is already the only one they can write (authorizeObject).
   if (bucket === 'avatars') return;
-  await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, bucket, key, { userId: context.userId, role: context.role }));
+  await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, bucket, key, { userId: context.userId, role: context.role }, mode));
 }
 export async function GET(request: Request) {
   try {
     const context = await requireSession(request); const url = new URL(request.url);
     // Customers' own files, also when their message is gone.
     if (!areaRole(context, 'chats') && /\/inbound\//.test(url.searchParams.get('key') || '')) throw new Error('Media not found');
-    const { object, contentType } = await getMedia(forBucket(context, url.searchParams.get('bucket') || '', 'read'), url.searchParams.get('bucket') || '', url.searchParams.get('key') || '');
+    const bucket = url.searchParams.get('bucket') || ''; const key = url.searchParams.get('key') || '';
+    const reader = forBucket(context, bucket, 'read');
+    const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" };
+    // A player seeks with one range at a time (Safari often needs it to play at all); any other Range header gets the whole file.
+    const range = singleRange(request.headers.get('range'));
+    if (range) {
+      const { contentType, size, part } = await getMediaRange(reader, bucket, key, range);
+      if (!part) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } });
+      return new Response(part.body, { status: 206, headers: { ...headers, 'Content-Type': contentType, 'Accept-Ranges': 'bytes', 'Content-Range': part.contentRange, 'Content-Length': String(part.length) } });
+    }
+    const { object, contentType } = await getMedia(reader, bucket, key);
     if (!object.Body) return Response.json({ error: { message: 'Media not found' } }, { status: 404 });
-    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers: { 'Content-Type': contentType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers: { 'Content-Type': contentType, ...headers } });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {
@@ -58,7 +69,7 @@ export async function POST(request: Request) {
     const context = forBucket(session, String(form.get('bucket')), 'write');
     if (context.role === 'viewer') throw new ForbiddenError('Uploads require an agent role');
     // inbound/ holds mirrored customer media, which the storage limit does not count; library/ belongs to /api/media/library.
-    await guardChange(context, String(form.get('bucket')), String(form.get('key')));
+    await guardChange(context, String(form.get('bucket')), String(form.get('key')), 'write');
     await putMedia(context, String(form.get('bucket')), String(form.get('key')), new Uint8Array(await file.arrayBuffer()), file.type, form.get('upsert') === 'true');
     return Response.json({ data: { path: String(form.get('key')) } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return failure(error); }
@@ -70,7 +81,7 @@ export async function DELETE(request: Request) {
     if (typeof body.bucket !== 'string' || !Array.isArray(body.paths) || body.paths.length > 50 || body.paths.some((p: unknown) => typeof p !== 'string')) throw new Error('Invalid delete request');
     const context = forBucket(session, body.bucket, 'write');
     // Every path is checked before any is removed, so a refused path never leaves a partial delete behind.
-    for (const path of body.paths) await guardChange(context, body.bucket, path);
+    for (const path of body.paths) await guardChange(context, body.bucket, path, 'delete');
     for (const path of body.paths) await removeMedia(context, body.bucket, path);
     return Response.json({ data: { removed: body.paths.length } });
   } catch (error) { return failure(error); }

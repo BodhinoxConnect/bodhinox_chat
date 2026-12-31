@@ -49,6 +49,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   platform_workspace_notes: { reason: "Bodhinox staff's private notes about a workspace, never shown to it, so no tenant policy on purpose: owner policy only, crm_platform_note* definers (console); every role refused in console-insights.integration.test.ts", appAccess: "none" },
   platform_staff: { reason: "platform console team (staff emails and roles), owner policy only, crm_platform_staff_* definers", appAccess: "none" },
   rate_cards: { reason: "public price catalogue, read-only", appAccess: "select" },
+  sms_kept_opt_outs: { reason: "SMS opt-outs that outlive their contact (one-way code of the number and a time), owner policy only: written and read by the triggers on contacts, nobody else", appAccess: "none" },
   support_link_receipts: { reason: "Khaga Support link: inbound SOP event ids (dedupe, kept 30 days) before a workspace is resolved, worker only", appAccess: "none" },
   webhook_receipts: { reason: "provider webhook dedupe before a tenant is resolved, worker only", appAccess: "none" },
   whatsapp_unroutable_webhooks: { reason: "WhatsApp webhook entries no workspace took (Meta ids, enum names, counts; no content), owner policy only, crm_record_unroutable_webhook (worker) and crm_platform_unroutable_webhooks (console) definers", appAccess: "none" },
@@ -248,6 +249,56 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(link.rows[0].app).toBe(false);
   });
 
+  it("[TEN-01] covers private saved replies and template stars (A02): a restrictive owner policy for app and worker, own rows only, no worker access", async () => {
+    const { rows: [policy] } = await pool.query(`
+      SELECT p.polpermissive AS permissive, p.polcmd::text AS cmd, pg_get_expr(p.polqual, p.polrelid) AS using, pg_get_expr(p.polwithcheck, p.polrelid) AS checks,
+        ARRAY(SELECT rolname::text FROM pg_roles WHERE oid = ANY(p.polroles) ORDER BY 1) AS roles
+      FROM pg_policy p WHERE p.polrelid = 'quick_replies'::regclass AND p.polname = 'own_or_shared'`);
+    const own = "((owner_user_id IS NULL) OR (owner_user_id = app_user_id()))";
+    expect(policy).toEqual({ permissive: false, cmd: "*", using: own, checks: own, roles: ["bodhinox_app", "bodhinox_worker"] });
+    // No other role reaches the table around the policy.
+    const { rows: grants } = await pool.query(`SELECT DISTINCT grantee::text FROM information_schema.table_privileges
+      WHERE table_schema = 'public' AND table_name = 'quick_replies' AND grantee LIKE ANY(ARRAY['bodhinox%','PUBLIC']) ORDER BY 1`);
+    expect(grants.map((row) => row.grantee)).toEqual(["bodhinox_app", "bodhinox_worker"]);
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT array_agg(pg_get_expr(p.polqual, p.polrelid)) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT array_agg(x) FROM unnest(ARRAY['DELETE','INSERT','SELECT','UPDATE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'SELECT,INSERT,UPDATE') AS worker
+      FROM pg_class c WHERE c.oid = 'template_member_state'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, policies: ["((account_id = app_account_id()) AND (user_id = app_user_id()))"], app: ["INSERT", "SELECT"], worker: false }]);
+  });
+
+  it("[TEN-01] covers closing reasons (A04): forced RLS, tenant policies, nobody deletes one, the worker only reads", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT bool_and(pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_write_allowed(''admin''::text)%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polcmd <> 'r') AS admin_writes,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_columns,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS deletes,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE') AS worker_writes
+      FROM pg_class c WHERE c.oid = 'public.conversation_close_reasons'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, admin_writes: true, app_columns: ["archived_at", "name", "position"], deletes: false, worker_writes: false }]);
+  });
+
+  it("[TEN-01] covers inbox rules (A04): forced RLS, tenant policies, only admins read or write, never inserted as enabled, the worker only reads", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(e LIKE '%app_account_id()%' AND e LIKE '%app_write_allowed(''admin''::text)%') FROM pg_policy p,
+          LATERAL (SELECT coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) AS e) x WHERE p.polrelid = c.oid) AS scoped_admin,
+        (SELECT bool_and(pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polcmd IN ('a','w')) AS writes_scoped,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'INSERT')) AS insert_columns,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS update_columns,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS worker_writes
+      FROM pg_class c WHERE c.oid = 'public.inbox_rules'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped_admin: true, writes_scoped: true,
+      insert_columns: ["account_id", "conditions", "label_id", "name", "position", "result"],
+      update_columns: ["conditions", "enabled", "label_id", "name", "position", "result", "updated_at"], worker_writes: false }]);
+  });
+
   it("[TEN-01] covers the WhatsApp opt-out settings (v1.1-h): forced RLS, a tenant policy, read only for the worker", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
@@ -397,6 +448,18 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_column_privilege('bodhinox_app', 'account_memberships', 'custom_role_id', 'UPDATE') AS app_assigns
       FROM pg_class c WHERE c.oid = 'account_roles'::regclass`);
     expect(rows).toEqual([{ forced: true, policies: ["identity_auth", "tenant_read"], app_reads: true, app_writes: false, worker_reads: true, worker_writes: false, auth_writes: true, app_assigns: false }]);
+  });
+
+  it("[TEN-01] covers the bulk contact updates (v3.2-e): forced RLS, the worker role only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%' AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_account_id()%')
+          FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT array_agg(r ORDER BY r) FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r
+          WHERE has_any_column_privilege(r, c.oid, 'SELECT,INSERT,UPDATE') OR has_table_privilege(r, c.oid, 'DELETE,TRUNCATE')) AS can_use
+      FROM pg_class c WHERE c.oid = 'api_contact_jobs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["worker_all"], scoped: true, can_use: ["bodhinox_worker"] }]);
   });
 
   it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
@@ -623,6 +686,64 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_column_privilege('bodhinox_worker', 'email_tool_connections', column_name, 'SELECT') AS worker
       FROM unnest(ARRAY['credentials_enc','dc']) AS column_name ORDER BY 1`);
     expect(secrets.rows).toEqual(["credentials_enc", "dc"].map((name) => ({ name, app: false, worker: true })));
+  });
+
+  it("[TEN-01] covers the SMS tables (v2.3-a): forced RLS, the provider key is worker-only, only the worker resolves a connection", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(COALESCE(p.polqual, p.polwithcheck), p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p
+          WHERE p.polrelid = c.oid AND p.polname <> 'sms_connections_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['sms_connections','sms_senders','sms_templates','sms_messages']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, app_deletes: false, others_read: false };
+    const written = ["admin_insert", "admin_update", "tenant_read"];
+    expect(rows).toEqual([
+      { name: "sms_connections", ...all, policies: ["sms_connections_migration_owner", "tenant_read", "worker_all"], app_inserts: false, app_updates: [] },
+      { name: "sms_messages", ...all, policies: ["admin_mark_not_sent", "admin_mark_sent", "admin_read", "worker_all"], app_inserts: false, app_updates: ["accepted_at", "reason_code", "status"] },
+      { name: "sms_senders", ...all, policies: written, app_inserts: true, app_updates: ["archived_at", "use"] },
+      { name: "sms_templates", ...all, policies: [...written, "worker_update"], app_inserts: true, app_updates: expect.any(Array) },
+    ]);
+    const { rows: [key] } = await pool.query(`SELECT has_column_privilege('bodhinox_app', 'sms_connections', 'credentials_enc', 'SELECT') AS app,
+      has_column_privilege('bodhinox_worker', 'sms_connections', 'credentials_enc', 'SELECT') AS worker,
+      has_function_privilege('bodhinox_app', 'resolve_sms_connection(uuid)', 'EXECUTE') AS app_resolves,
+      has_function_privilege('bodhinox_worker', 'resolve_sms_connection(uuid)', 'EXECUTE') AS worker_resolves`);
+    expect(key).toEqual({ app: false, worker: true, app_resolves: false, worker_resolves: true });
+  });
+
+  it("[TEN-01] covers the SMS stop links (v2.3-b): forced RLS, no access for the app role, ids only from the resolver, the widened checks valid", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) p WHERE has_any_column_privilege(r, c.oid, p) ORDER BY 1) AS granted,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS deletes,
+        ARRAY(SELECT r FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r
+          WHERE has_function_privilege(r, 'resolve_sms_opt_out(text)', 'EXECUTE')) AS resolves,
+        (SELECT prosecdef AND proconfig = ARRAY['search_path=public, pg_temp'] AND pg_get_function_result(oid) = 'TABLE(account_id uuid, contact_id uuid)'
+          FROM pg_proc WHERE oid = 'resolve_sms_opt_out(text)'::regprocedure) AS narrow,
+        (SELECT count(*)::int FROM pg_constraint WHERE convalidated AND conname IN
+          ('broadcasts_channel_check','flow_nodes_node_type_check') AND pg_get_constraintdef(oid) ~ '''(sms|send_sms)''') AS valid
+      FROM pg_class c WHERE c.oid = 'sms_opt_out_links'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["sms_opt_out_links_migration_owner", "worker_all"],
+      granted: ["bodhinox_worker INSERT", "bodhinox_worker SELECT", "bodhinox_worker UPDATE"], deletes: false, resolves: ["bodhinox_worker"], narrow: true, valid: 2 }]);
+  });
+
+  it("[TEN-01] covers the kept SMS opt-outs (v2.3-b): forced RLS, and no role reads, writes or runs anything of it; only the triggers on contacts do", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p WHERE has_table_privilege(r, c.oid, p)
+          UNION ALL SELECT r || ' ' || f FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['sms_number_code(uuid,text)','keep_sms_opt_out()','restore_sms_opt_out()','forget_sms_opt_out()']) f WHERE has_function_privilege(r, f, 'EXECUTE')) AS granted,
+        (SELECT count(*)::int FROM pg_proc WHERE proname IN ('keep_sms_opt_out','restore_sms_opt_out','forget_sms_opt_out') AND prosecdef AND proconfig = ARRAY['search_path=public, pg_temp']) AS definers,
+        ARRAY(SELECT tgname::text FROM pg_trigger WHERE tgrelid = 'contacts'::regclass AND tgname LIKE 'contacts_sms_opt_out%' AND tgenabled = 'O' ORDER BY 1) AS triggers,
+        (SELECT convalidated FROM pg_constraint WHERE conname = 'sms_opt_out_links_contact_fkey') AS link_key_valid
+      FROM pg_class c WHERE c.oid = 'sms_kept_opt_outs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["sms_kept_opt_outs_migration_owner"], granted: [], definers: 3,
+      triggers: ["contacts_sms_opt_out_forget", "contacts_sms_opt_out_keep", "contacts_sms_opt_out_keep_number", "contacts_sms_opt_out_restore"], link_key_valid: true }]);
   });
 
   it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {

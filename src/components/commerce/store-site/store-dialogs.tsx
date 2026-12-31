@@ -6,6 +6,7 @@
  * may not edit see the same fields, read-only.
  */
 import { useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Copy, Download, Loader2 } from "lucide-react";
@@ -136,26 +137,34 @@ export function AddressDialog({ view, canEdit, onSave, onClose }: SiteDialogProp
   );
 }
 
+/** v2.3-c: the SMS template chosen for codes can not send now (changed, archived or not tested): codes go on WhatsApp if a code template is chosen there, else buyers get none. */
+export const smsCodesStopped = ({ site, otpSmsTemplates }: Pick<ShopSiteView, "site" | "otpSmsTemplates">): boolean =>
+  !!site.otpSmsTemplateId && !!otpSmsTemplates && !otpSmsTemplates.some((tpl) => tpl.id === site.otpSmsTemplateId);
+
 export function OrderingDialog({ view, canEdit, onSave, onClose }: SiteDialogProps) {
   const t = useTranslations("Commerce.storeSite");
   const [site, setSite] = useState(view.site);
   const [busy, setBusy] = useState(false);
   const number = view.numbers.find((n) => n.id === site.whatsappConfigId) ?? null;
   const templates = view.otpTemplates.filter((tpl) => !number?.wabaId || !tpl.wabaId || tpl.wabaId === number.wabaId);
+  // v2.3-c: left out while the switch is off.
+  const smsTemplates = view.otpSmsTemplates;
+  const bySms = !!smsTemplates && !!site.otpSmsTemplateId;
+  const stopped = smsCodesStopped({ site, otpSmsTemplates: smsTemplates });
   const save = async () => {
     setBusy(true);
     if (await onSave(site)) onClose();
     else setBusy(false);
   };
   return (
-    <DetailsDialog title={t("orderingTitle")} hint={t("orderingHint")} canEdit={canEdit} busy={busy} onSave={save} onClose={onClose}>
+    <DetailsDialog title={t("orderingTitle")} hint={t(smsTemplates ? "orderingHintSms" : "orderingHint")} canEdit={canEdit} busy={busy} onSave={save} onClose={onClose}>
       <div className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="shop-number">{t("number")}</Label>
           <OptionSelect fit id="shop-number" className="w-full" disabled={!canEdit || busy} value={site.whatsappConfigId ?? ""}
             onValueChange={(v) => setSite({ ...site, whatsappConfigId: v || null, otpTemplateId: null })}
             options={[
-              { value: "", label: t("noNumber") },
+              { value: "", label: t(bySms ? "noNumberSms" : "noNumber") },
               ...view.numbers.map((n) => ({ value: n.id, label: `${n.name ?? n.id.slice(0, 8)}${n.connected ? "" : ` (${t("disconnected")})`}` })),
             ]} />
         </div>
@@ -166,15 +175,33 @@ export function OrderingDialog({ view, canEdit, onSave, onClose }: SiteDialogPro
           <p id="shop-wa-phone-hint" className="text-xs text-muted-foreground">{t("whatsappPhoneHint")}</p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="shop-otp-template">{t("otpTemplate")}</Label>
+          <Label htmlFor="shop-otp-template">{t(smsTemplates ? "otpTemplateWhatsApp" : "otpTemplate")}</Label>
           <OptionSelect fit id="shop-otp-template" className="w-full" disabled={!canEdit || busy || !site.whatsappConfigId} value={site.otpTemplateId ?? ""}
             onValueChange={(v) => setSite({ ...site, otpTemplateId: v || null })}
             options={[
               { value: "", label: t("noOtp") },
               ...templates.map((tpl) => ({ value: tpl.id, label: `${tpl.name}${tpl.language ? ` (${tpl.language})` : ""}` })),
             ]} />
-          <p className="text-xs text-muted-foreground">{templates.length ? t("otpHint") : t("otpNoneHint")}</p>
+          <p className="text-xs text-muted-foreground">{t(bySms ? "otpUnusedHint" : templates.length ? "otpHint" : "otpNoneHint")}</p>
         </div>
+        {smsTemplates && (
+          <div className="space-y-1.5">
+            <Label htmlFor="shop-sms-template">{t("smsTemplate")}</Label>
+            <OptionSelect fit id="shop-sms-template" className="w-full" disabled={!canEdit || busy} value={site.otpSmsTemplateId ?? ""} invalid={stopped}
+              aria-describedby={stopped ? "shop-sms-stopped shop-sms-hint" : "shop-sms-hint"}
+              onValueChange={(v) => setSite({ ...site, otpSmsTemplateId: v || null })}
+              options={[
+                { value: "", label: t("noSms") },
+                ...(stopped ? [{ value: site.otpSmsTemplateId!, label: t("smsTemplateGone") }] : []),
+                ...smsTemplates.map((tpl) => ({ value: tpl.id, label: `${tpl.name} (${tpl.header})` })),
+              ]} />
+            {stopped && <p id="shop-sms-stopped" role="alert" className="text-xs text-destructive">{t("smsStoppedHint")}</p>}
+            <p id="shop-sms-hint" className="text-xs text-muted-foreground">
+              {t(smsTemplates.length ? "smsHint" : "smsNoneHint")}
+              {canEdit && (stopped || !smsTemplates.length) && <>{" "}<Link href="/settings?tab=sms" className="text-primary underline">{t("smsSettings")}</Link></>}
+            </p>
+          </div>
+        )}
       </div>
     </DetailsDialog>
   );

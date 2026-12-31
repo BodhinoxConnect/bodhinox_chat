@@ -42,7 +42,7 @@ import { isChatDeleteAction, type ChatDeleteAction } from './chat-delete';
 import { assertChatNotMoving, CHAT_DELETE_JOB } from './chat-delete-guard';
 import { removeChatExportsOfDeletedChats } from './chat-export-storage';
 import { HIDDEN_PREVIEW } from './hidden-message';
-import { findMediaReferences } from './media-library';
+import { API_MEDIA_SUBFOLDER, findMediaReferences } from './media-library';
 import { createNotification } from './notify';
 import { summaryNoteId } from './resolve-summary';
 import { conversationVisible } from './visibility-sql';
@@ -287,7 +287,9 @@ async function removeFiles(r: Request, messages: DoomedMessage[], cards: CardFil
     if (cards && inCards(key) && cards.names.has(cardName(key))) return true;
     const removed = await removedByRequests(tx, r);
     const [row] = await tx.$queryRaw<{ used: boolean }[]>`SELECT EXISTS (SELECT 1 FROM media_objects WHERE account_id=${accountId}::uuid
-        AND bucket=${MEDIA_BUCKET} AND object_key=${key} AND (in_library OR retain_until > now()))
+        AND bucket=${MEDIA_BUCKET} AND object_key=${key} AND (in_library OR retain_until > now()
+          -- Uploaded through the public API: kept until DELETE /api/v1/media, like a library file.
+          OR (original_name IS NOT NULL AND starts_with(object_key, ${`account-${accountId}/${API_MEDIA_SUBFOLDER}/`}))))
       OR EXISTS (SELECT 1 FROM unnest(${[...own.get(key)!]}::text[]) AS u(url) JOIN messages m ON m.account_id=${accountId}::uuid
         AND m.media_url LIKE '/api/media/object?%' AND md5(m.media_url)=md5(u.url) AND m.media_url=u.url WHERE NOT ${removed}) AS used`;
     if (row.used) return true;

@@ -74,7 +74,10 @@ describe('Stage 5A migration inventory', () => {
 
   it('widens the step type check to exactly the registered steps (plus the legacy http_fetch)', () => {
     const values = inList(sql('20261118001100_stage5_type_checks'), 'node_type');
-    expect(values.sort()).toEqual([...Object.keys(NODE_REGISTRY), 'http_fetch'].sort());
+    // A05 and v2.3-b widened it again: the newest list holds every older value, the registry, and a contact card step not built yet.
+    const latest = inList(sql(migrations.filter((name) => /ADD CONSTRAINT flow_nodes_node_type_check\b/.test(sql(name))).at(-1)!), 'node_type');
+    expect(latest).toEqual(expect.arrayContaining(values));
+    expect(latest.sort()).toEqual([...Object.keys(NODE_REGISTRY), 'http_fetch', 'send_contact'].sort());
   });
 
   it('forces RLS with a tenant read policy on every new table and grants only the app and worker roles', () => {
@@ -114,7 +117,8 @@ describe('Stage 5A migration inventory', () => {
   it('keeps the SQL values in step with the shared types', () => {
     const assignment = sql('20261118000600_inbox_assignment');
     expect(inList(assignment, 'auto_assign_mode')).toEqual([...AUTO_ASSIGN_MODES]);
-    expect(inList(assignment, 'agent_visibility')).toEqual([...AGENT_VISIBILITY_MODES]);
+    // Widened by v3.2-b.
+    expect(inList(sql('20270412200100_agent_visibility_assigned'), 'agent_visibility')).toEqual([...AGENT_VISIBILITY_MODES]);
     expect(assignment).toMatch(/auto_assign_mode text NOT NULL DEFAULT 'rules'/);
     expect(assignment).toMatch(/agent_visibility text NOT NULL DEFAULT 'all'/);
     expect(sql('20261118000300_conversation_pause_until'))
@@ -144,8 +148,8 @@ describe('Stage 5A migration inventory', () => {
       expect(columns(table).length, table).toBeGreaterThan(2);
       expect(columns(table), table).toContain('account_id');
       expect(prisma, table).toMatch(new RegExp(`^model ${table} \\{`, 'm'));
-      // Every column in the inventory is created by the migration.
-      for (const column of columns(table)) expect(all, `${table}.${column}`).toMatch(new RegExp(`\\b${column}\\b`));
+      // Every column in the inventory is created by the migration, or by a later one of its own (A04: is_topic).
+      for (const column of columns(table)) expect(all + sql('20270413210800_conversation_labels_topic'), `${table}.${column}`).toMatch(new RegExp(`\\b${column}\\b`));
     }
   });
 });

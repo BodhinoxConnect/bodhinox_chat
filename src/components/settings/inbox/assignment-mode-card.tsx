@@ -15,8 +15,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
+import { useAuth } from '@/hooks/use-auth';
 import { useAreaAccess } from '@/hooks/use-area';
 import { authFetch } from '@/lib/auth/client';
+import type { AccountRole } from '@/lib/auth/roles';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import {
   AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, OTHER_CARD_INBOX_KEYS, type AccountMember, type AutoAssignMethod, type AutoAssignMode, type InboxBehaviourSettings,
@@ -114,10 +116,15 @@ interface CapacityRow {
   draft: string;
 }
 
+/** The members whose chat limit this member may set. Only the owner limits one whose custom role is based on admin, as with an admin. */
+export const limitable = (members: AccountMember[], actor: AccountRole | null) =>
+  members.filter((m) => m.role !== 'viewer' && (actor === 'owner' || m.custom_role?.base_role !== 'admin'));
+
 export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
   // v3.2-a: each member's chat limit is workspace administration, which no custom role has.
   const { limited } = useAreaAccess();
   const canEditLimits = canEdit && !limited;
+  const { accountRole } = useAuth();
   const t = useTranslations('inboxSettings.assignment');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
   const [methodAvailable, setMethodAvailable] = useState(false);
@@ -149,7 +156,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
         const res = await authFetch('/api/account/members', { cache: 'no-store' });
         if (!res.ok) return;
         const { members } = (await res.json()) as { members: AccountMember[] };
-        const assignable = members.filter((m) => m.role !== 'viewer');
+        const assignable = limitable(members, accountRole);
         const loaded = await Promise.all(assignable.map(async (member) => {
           const r = await authFetch(`/api/account/members/${encodeURIComponent(member.user_id)}/capacity`, { cache: 'no-store' });
           const body = r.ok ? ((await r.json()) as { capacity: { max_open_conversations: number | null; open_conversations: number } }) : null;
@@ -162,7 +169,7 @@ export function AssignmentModeCard({ canEdit }: { canEdit: boolean }) {
       }
     })();
     return () => { live = false; };
-  }, [canEditLimits]);
+  }, [canEditLimits, accountRole]);
 
   const change = async <K extends 'auto_assign_mode' | 'auto_assign_method' | 'auto_contact_owner'>(key: K, value: InboxBehaviourSettings[K]) => {
     if (!settings || value === settings[key]) return;

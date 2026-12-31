@@ -4,7 +4,8 @@ export const MESSAGE_PAGE_SIZE = 50;
 export async function loadMessagePage(
   db: DataClient,
   conversationId: string,
-  before?: Pick<Message, 'id' | 'created_at'>
+  before?: Pick<Message, 'id' | 'created_at'>,
+  limit = MESSAGE_PAGE_SIZE
 ) {
   let query = db
     .from('messages')
@@ -12,7 +13,7 @@ export async function loadMessagePage(
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(MESSAGE_PAGE_SIZE);
+    .limit(limit);
   if (before)
     query = query.or(
       `created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`

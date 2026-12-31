@@ -163,7 +163,7 @@ describe('report queries', () => {
 
   it('renders a PDF of the same table, capped at PDF_MAX_ROWS', async () => {
     const row = { campaignId: R, campaign: 'Diwali', template: 'promo', status: 'sent', createdBy: 'Olu', createdAt: '2026-10-03 11:30',
-      scheduledAt: null, recipients: 4, sent: 3, delivered: 2, read: 1, replied: 1, clicked: 0, failed: 1 };
+      scheduledAt: null, recipients: 4, sent: 3, delivered: 2, read: 1, replied: 1, answerable: 2, clicked: 0, failed: 1 };
     h.respond = () => Array.from({ length: PDF_MAX_ROWS + 1 }, () => row);
     const built = await buildReport(tx as never, A, 'campaign_summary', range, 'pdf');
     expect(new TextDecoder().decode(built.bytes.slice(0, 5))).toBe('%PDF-');
@@ -181,7 +181,7 @@ describe('report queries', () => {
 
   it('renders the campaign summary with rates and local times', async () => {
     h.respond = () => [{ campaignId: R, campaign: 'Diwali', template: 'promo', status: 'sent', createdBy: 'Olu',
-      createdAt: '2026-10-03 11:30', scheduledAt: null, recipients: 4, sent: 3, delivered: 2, read: 1, replied: 1, clicked: 0, failed: 1 }];
+      createdAt: '2026-10-03 11:30', scheduledAt: null, recipients: 4, sent: 3, delivered: 2, read: 1, replied: 1, answerable: 2, clicked: 0, failed: 1 }];
     const built = await buildReport(tx as never, A, 'campaign_summary', range);
     const [header, line] = decode(built.bytes).slice(1).split('\r\n');
     expect(header).toContain('"created_at (Asia/Kolkata)"');

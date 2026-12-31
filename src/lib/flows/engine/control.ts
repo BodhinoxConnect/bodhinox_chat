@@ -2,6 +2,7 @@
 import { withoutDiscountCodes } from "../discount-code-vars";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { conversionValue, isConversionEventName } from "../conversion-node";
@@ -292,7 +293,7 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
     try {
       const started = await startFlowById({
         accountId, userId: row.user_id as string, contactId: row.contact_id,
-        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth },
+        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth }, entryLimit: false,
         message: { kind: "text", text: "", meta_message_id: `start-flow:${row.id as string}:${flowId}` },
       });
       if (started.outcome === "started") break;
@@ -393,6 +394,19 @@ export async function scheduleReplyTimeout(db: AdminClient, run: FlowRunRow, nod
 }
 
 /**
+ * Whether the person of the run's Instagram chat sent STOP there. Asked of the contact the chat is on now: a link can
+ * have moved it since the run started. False on any other channel.
+ */
+export async function stoppedOnInstagram(db: AdminClient, run: FlowRunRow): Promise<boolean> {
+  if ((await runChannel(run)) !== "instagram") return false;
+  const { data, error } = await db.from("conversations").select("contact_id")
+    .eq("account_id", run.account_id).eq("id", run.conversation_id!).maybeSingle();
+  if (error) throw new Error("Flow conversation contact lookup failed");
+  const contactId = (data as { contact_id?: string | null } | null)?.contact_id;
+  return !contactId || !(await instagramAutomationAllowed(run.account_id, contactId));
+}
+
+/**
  * Runs a due `flow.timer` job. Every check repeats here because the
  * run may have moved, ended or been taken over while the job waited.
  */
@@ -469,8 +483,7 @@ export async function handleFlowTimer(payload: {
     return "fired";
   }
   // Stage 5: unsubscribed on Instagram while the run waited (a smart delay, a reply delay): nothing more is sent.
-  if (scopeIncludes(flow?.channel_scope, "instagram") && (await runChannel(run)) === "instagram" && run.contact_id
-    && !(await instagramAutomationAllowed(run.account_id, run.contact_id))) {
+  if (scopeIncludes(flow?.channel_scope, "instagram") && (await stoppedOnInstagram(db, run))) {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "fired";
   }
@@ -626,11 +639,13 @@ export function channelFailurePort(config: Record<string, unknown>): string | nu
 /** A step this channel cannot run and no failure port: the conversation goes to a person. */
 export async function handOffUnavailable(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<{ outcome: "handed_off" }> {
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     await db
       .from("conversations")
       .update({ status: "pending", bot_paused: true, updated_at: new Date().toISOString() })
       .eq("account_id", run.account_id)
       .eq("id", run.conversation_id);
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", node.node_key, { reason: "unavailable_on_channel" });
   await endRun(db, run.id, "handed_off", "unavailable_on_channel");

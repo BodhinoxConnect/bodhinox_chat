@@ -1658,10 +1658,10 @@ function NodeInspector({
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
-          {issues.some((i) => !shownInPlace(i)) && (
+          {issues.some((i) => !shownInPlace(i, node.node_type)) && (
             <div data-support-area="automation.flow-builder.validation" data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
               hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
-              {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+              {issues.filter((i) => !shownInPlace(i, node.node_type)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}

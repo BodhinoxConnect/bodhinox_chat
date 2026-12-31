@@ -26,6 +26,9 @@ import { HandoffReminderCard } from './inbox/handoff-reminder-card';
 import { ReadReceiptsCard } from './inbox/read-receipts-card';
 import { DeletedMessagesCard } from './inbox/deleted-messages-card';
 import { ResolveCard } from './inbox/resolve-card';
+import { CloseReasonsCard } from './inbox/close-reasons-card';
+import { InboxRulesCard } from './inbox/inbox-rules-card';
+import { QuietMessagesCard } from './inbox/quiet-messages-card';
 import { SpamProtectionCard } from './inbox/spam-protection-card';
 
 /**
@@ -58,6 +61,8 @@ export function InboxAssignmentPanel() {
       <SettingsPanelHead title={t('assignmentTitle')} description={t('assignmentDescription')} />
       <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
       <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      {/* A04: renders nothing while INBOX_RULES_ENABLED is off (the same for the quiet messages below). */}
+      <InboxRulesCard canEdit={canEditSettings} />
       <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
       <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
@@ -67,6 +72,9 @@ export function InboxAssignmentPanel() {
       <DeletedMessagesCard canEdit={canEditSettings} />
       {/* v3.0-a: renders nothing while RESOLVE_HANDBACK_ENABLED and RESOLVE_SUMMARY_ENABLED are both off. */}
       <ResolveCard canEdit={canEditSettings} />
+      {/* A04: renders nothing while INBOX_CLOSE_TOOLS_ENABLED is off. */}
+      <CloseReasonsCard canEdit={canEditSettings} />
+      <QuietMessagesCard canEdit={canEditSettings} />
       {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
       {canEditSettings && <SpamProtectionCard />}
     </div>

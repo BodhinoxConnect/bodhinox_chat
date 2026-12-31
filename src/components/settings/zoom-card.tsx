@@ -15,6 +15,7 @@ import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { useFeature } from "@/hooks/use-feature";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export function ZoomCard() {
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const { accountRole } = useAuth();
-  const canEdit = !!accountRole && hasMinRole(accountRole, "admin");
+  const canEdit = useFeature("integrations.meetings") && !!accountRole && hasMinRole(accountRole, "admin");
   const searchParams = useSearchParams();
   const [state, setState] = useState<MeetingConnectionDto | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
