@@ -6105,7 +6105,8 @@
           "notify_team": "Notify the team",
           "create_deal": "Add lead",
           "move_deal_stage": "Move lead stage",
-          "add_to_email_list": "Add to Mailchimp list"
+          "add_to_email_list": "Add to Mailchimp list",
+          "create_ticket": "Create ticket"
         },
         "increment": "Add to the number",
         "set": "Set to",
@@ -6138,7 +6139,10 @@
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
         "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
         "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button.",
-        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables"
+        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables",
+        "ticketOff": "Tickets in flows are not turned on",
+        "ticketNeedsSubject": "Give the ticket a subject: plain text without variables, at most {max} characters",
+        "ticketHelp": "Opens one ticket for each WhatsApp form the customer submits and shows the answers in the ticket. Without a form: one ticket each time the flow runs."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -6819,7 +6823,8 @@
         "ad": "Ad",
         "spreadsheet": "Google sheet",
         "id": "Internal ID",
-        "text": "Text"
+        "text": "Text",
+        "team": "Team"
       }
     }
   },
@@ -35940,6 +35945,10 @@
     "notification": {
       "dueSoon": "A ticket is due soon",
       "overdue": "A ticket is overdue"
+    },
+    "formAnswers": {
+      "title": "Form answers",
+      "gone": "The answers cannot be shown: the message with the form was deleted or hidden."
     }
   },
   "InboxResolve": {

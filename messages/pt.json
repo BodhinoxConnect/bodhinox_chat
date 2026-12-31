@@ -6105,7 +6105,8 @@
           "notify_team": "Avisar a equipe",
           "create_deal": "Adicionar lead",
           "move_deal_stage": "Mover etapa do lead",
-          "add_to_email_list": "Adicionar à lista do Mailchimp"
+          "add_to_email_list": "Adicionar à lista do Mailchimp",
+          "create_ticket": "Criar ticket"
         },
         "increment": "Somar ao número",
         "set": "Definir como",
@@ -6138,7 +6139,10 @@
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
         "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
         "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão.",
-        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis"
+        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis",
+        "ticketOff": "Os tickets em fluxos não estão ativados",
+        "ticketNeedsSubject": "Dê um assunto ao ticket: texto simples sem variáveis, no máximo {max} caracteres",
+        "ticketHelp": "Abre um ticket para cada formulário do WhatsApp que o cliente envia e mostra as respostas no ticket. Sem formulário: um ticket a cada execução do fluxo."
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -6819,7 +6823,8 @@
         "ad": "Anúncio",
         "spreadsheet": "Planilha do Google",
         "id": "ID interno",
-        "text": "Texto"
+        "text": "Texto",
+        "team": "Equipe"
       }
     }
   },
@@ -35940,6 +35945,10 @@
     "notification": {
       "dueSoon": "Um ticket vence em breve",
       "overdue": "Um ticket está atrasado"
+    },
+    "formAnswers": {
+      "title": "Respostas do formulário",
+      "gone": "Não é possível mostrar as respostas: a mensagem com o formulário foi apagada ou ocultada."
     }
   },
   "InboxResolve": {

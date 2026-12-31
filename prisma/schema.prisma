@@ -7410,8 +7410,11 @@ model tickets {
   overdue_marked_at DateTime? @db.Timestamptz(6)
   /// v2.2-e: when the due-soon alert is made for a whole-day due date; null: an hour before due_at.
   due_alert_at DateTime? @db.Timestamptz(6)
+  /// Backlog 179: what a flow opened it for (ids only, see src/lib/customer-tickets/from-flow.ts); null when a member opened it.
+  source_key String?
   @@unique([account_id, id])
   @@unique([account_id, number])
+  // 20270427100300: the partial unique index tickets_source_key_idx (account_id, source_key) WHERE source_key IS NOT NULL is owned by the SQL.
   @@index([due_at], map: "tickets_due_open_idx")
   @@index([account_id, status, due_at], map: "tickets_status_idx")
   // Partial indexes (WHERE in SQL).

@@ -20,6 +20,7 @@ import {
   type FlowChannelScope,
   makesDiscountCodes,
 } from "./types";
+import { flowTicketProblem, MAX_TICKET_SUBJECT } from "@/lib/customer-tickets/types";
 import { ONE_TIME_CODE_LIMITS, readOneTimeCode } from "@/lib/flows/one-time-code-config";
 
 const tFlows = getT("Validation.flows");
@@ -78,6 +79,8 @@ export interface ConsentStepContext {
   consentV2?: boolean;
   /** Backlog 341: ONE_TIME_CODES_ENABLED. */
   oneTimeCodes?: boolean;
+  /** Backlog 179: FLOW_TICKET_STEP_ENABLED with customer tickets on. */
+  ticketStep?: boolean;
 }
 
 /** The rule an action breaks, as a message, or null when it is well formed. `flowId`: this flow (never started or stopped by itself). */
@@ -138,6 +141,12 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
       if (!readOneTimeCode(a)) return tActions("discountCodeLimits", ONE_TIME_CODE_LIMITS);
       // A name starting with "_" is the engine's own.
       return typeof a.var_key === "string" && a.var_key.length <= 100 && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(a.var_key) ? null : tActions("discountCodeNeedsName");
+    case "create_ticket": {
+      if (consent.ticketStep !== true) return tActions("ticketOff");
+      if (Object.keys(a).some((k) => !["type", "subject", "priority", "team_id"].includes(k))) return tActions("invalid");
+      const problem = flowTicketProblem(a);
+      return problem === "subject" ? tActions("ticketNeedsSubject", { max: MAX_TICKET_SUBJECT }) : problem && tActions("invalid");
+    }
     case "notify_team":
       if (a.target !== "assignee" && a.target !== "admins") return tActions("invalid");
       return a.note === undefined || (typeof a.note === "string" && a.note.length <= FLOW_STEP_LIMITS.notifyNoteChars) ? null : tActions("invalid");
@@ -278,6 +287,7 @@ export interface Stage5NodeContext {
   channelScope?: FlowChannelScope | null;
   consentV2?: boolean;
   oneTimeCodes?: boolean;
+  ticketStep?: boolean;
   /** False (FLOW_STEP_OPTIONS_ENABLED off) keeps a random split to 6 paths. */
   stepOptions?: boolean;
 }

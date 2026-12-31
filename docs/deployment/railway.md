@@ -3428,3 +3428,12 @@ Source and first load of checkout links (backlog 313 c, `b/feat/b07-checkout-sou
 - **Watch:** `[storefront] first open not stored` in the web log (kind and code of the error, no link or customer); code `55P03` means that the row was held. The page did open, and the next load writes it.
 - **Known limits:** links from before have no source and stay "Not known". A link opened only while the variable was unset counts as not opened. Erasing a customer deletes their links, so counts of past periods can get smaller.
 - **Rollback:** unset the variable, or the previous image, which ignores the columns. No migration rollback.
+
+Ticket after a WhatsApp form (backlog 179, `b/feat/b24-forms-and-alerts`), off by default:
+
+- **Migrations (additive, five):** `20270427100000_tickets_source_key` (one empty column, a check `NOT VALID`, and the worker's right to add tickets), `20270427100100_ticket_events_worker_insert`, `20270427100200_ticket_counters_worker`, `20270427100300_tickets_source_key_idx` (a unique index, built `CONCURRENTLY`) and `20270427100400_tickets_source_key_validate`. Each waits at most 5 seconds for its lock. If one gives up: `npx prisma migrate resolve --rolled-back <name>` and deploy again; for the index first `DROP INDEX CONCURRENTLY IF EXISTS tickets_source_key_idx`.
+- **Order:** migrations first, then the release on both services: the new code names the column also while the variable is unset.
+- **One new variable:** `FLOW_TICKET_STEP_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web. It counts only where `CUSTOMER_TICKETS_ENABLED=true` is set too, so turn customer tickets on on both first. Read at run time: a restart is enough. No new job type, dependency, outbound call or Meta permission.
+- **Check:** in an internal workspace make a flow: send form, then Actions > Create ticket. Submit the form from a team phone: one ticket under Sales > Tickets, whose dialog shows the answers. Replay the run or submit the same form again: still one. Send the form a second time and submit it: a second ticket.
+- **Turning it off:** unset the variable on Bodhinox-Web first, then on the worker. Live flows skip the action and go on; tickets stay.
+- **Rollback:** unset the variable, then the previous image. The older worker leaves the action out and the older builder drops it when such a flow is edited and saved. Leave the migrations in place.

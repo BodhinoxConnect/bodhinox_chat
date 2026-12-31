@@ -6105,7 +6105,8 @@
           "notify_team": "Avisar al equipo",
           "create_deal": "Añadir lead",
           "move_deal_stage": "Mover etapa del lead",
-          "add_to_email_list": "Añadir a la lista de Mailchimp"
+          "add_to_email_list": "Añadir a la lista de Mailchimp",
+          "create_ticket": "Crear ticket"
         },
         "increment": "Sumar al número",
         "set": "Definir como",
@@ -6138,7 +6139,10 @@
         "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails",
         "emailListButtonNotUnique": "El botón de consentimiento está en más de un paso: dale un id de respuesta que ningún otro botón o fila de lista de este flujo use",
         "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón.",
-        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables"
+        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables",
+        "ticketOff": "Los tickets en los flujos no están activados",
+        "ticketNeedsSubject": "Ponle un asunto al ticket: texto simple sin variables, máximo {max} caracteres",
+        "ticketHelp": "Abre un ticket por cada formulario de WhatsApp que envía el cliente y muestra las respuestas en el ticket. Sin formulario: un ticket cada vez que se ejecuta el flujo."
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -6819,7 +6823,8 @@
         "ad": "Anuncio",
         "spreadsheet": "Hoja de Google",
         "id": "ID interno",
-        "text": "Texto"
+        "text": "Texto",
+        "team": "Equipo"
       }
     }
   },
@@ -35940,6 +35945,10 @@
     "notification": {
       "dueSoon": "Un ticket vence pronto",
       "overdue": "Un ticket está vencido"
+    },
+    "formAnswers": {
+      "title": "Respuestas del formulario",
+      "gone": "No se pueden mostrar las respuestas: el mensaje con el formulario se eliminó o se ocultó."
     }
   },
   "InboxResolve": {

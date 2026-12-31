@@ -6105,7 +6105,8 @@
           "notify_team": "팀에 알림",
           "create_deal": "리드 추가",
           "move_deal_stage": "리드 단계 이동",
-          "add_to_email_list": "Mailchimp 목록에 추가"
+          "add_to_email_list": "Mailchimp 목록에 추가",
+          "create_ticket": "티켓 만들기"
         },
         "increment": "숫자에 더하기",
         "set": "다음으로 설정",
@@ -6138,7 +6139,10 @@
         "emailListNeedsButton": "고객이 이메일 수신에 동의하는 버튼을 선택하세요",
         "emailListButtonNotUnique": "동의 버튼이 여러 단계에 있습니다. 이 플로우의 다른 버튼이나 목록 행이 쓰지 않는 응답 ID를 지정하세요",
         "consentNeedsButton": "수신 동의 기록은 고객이 버튼이나 목록 옵션을 누른 직후에만 수신 동의를 저장합니다. 이 단계를 해당 버튼에 바로 연결하세요.",
-        "emailListButtonPlainTitle": "Instagram에서는 동의 버튼에 변수가 없는 일반 텍스트가 필요합니다"
+        "emailListButtonPlainTitle": "Instagram에서는 동의 버튼에 변수가 없는 일반 텍스트가 필요합니다",
+        "ticketOff": "플로우의 티켓이 켜져 있지 않습니다",
+        "ticketNeedsSubject": "티켓 제목을 입력하세요: 변수 없는 일반 텍스트, 최대 {max}자",
+        "ticketHelp": "고객이 제출한 WhatsApp 양식마다 티켓을 하나씩 열고 답변을 티켓에 표시합니다. 양식이 없으면 플로우가 실행될 때마다 티켓을 하나 엽니다."
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -6819,7 +6823,8 @@
         "ad": "광고",
         "spreadsheet": "Google 시트",
         "id": "내부 ID",
-        "text": "텍스트"
+        "text": "텍스트",
+        "team": "팀"
       }
     }
   },
@@ -35940,6 +35945,10 @@
     "notification": {
       "dueSoon": "곧 기한이 되는 티켓이 있습니다",
       "overdue": "기한이 지난 티켓이 있습니다"
+    },
+    "formAnswers": {
+      "title": "양식 답변",
+      "gone": "답변을 표시할 수 없습니다. 양식 메시지가 삭제되었거나 숨겨졌습니다."
     }
   },
   "InboxResolve": {

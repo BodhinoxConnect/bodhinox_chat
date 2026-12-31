@@ -60,6 +60,12 @@ describe('what a Messenger flow can use', () => {
     expect(groups[0].options.map((o) => o.type)).toEqual(expect.arrayContaining(['keyword', 'first_inbound_message', 'message_received', 'button_reply', 'default_reply']));
   });
 
+  it('offers "Create ticket" only while its switch is on (backlog 179)', () => {
+    const types = (tickets?: boolean) => actionPickerGroups(false, true, true, true, false, tickets).flatMap((g) => g.types);
+    expect(types()).not.toContain('create_ticket');
+    expect(types(true)).toContain('create_ticket');
+  });
+
   it('leaves out the actions publishing refuses, and nothing on the other channels', () => {
     const types = (messenger: boolean) => actionPickerGroups(false, true, true, true, messenger).flatMap((g) => g.types);
     expect(types(true).filter((type) => MESSENGER_REFUSED_ACTIONS.has(type))).toEqual([]);
