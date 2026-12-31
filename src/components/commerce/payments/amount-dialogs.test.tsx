@@ -272,9 +272,11 @@ describe('the request id of the create dialog', () => {
   const lost = () => { throw new Error('network'); };
   const ids = () => h.sent.map((s) => s.body.client_request_id);
   const help = { description: 'Payments.create.unknownHelp' };
+  const useCreate = () => { h.requestItems = true; return use(DIALOGS.create); };
 
   it('is new after a first refusal: nothing was made', async () => {
-    const d = use(DIALOGS.create);
+    const d = useCreate();
+    await settle(); // the server's answer about items
     h.answers = [refuse(400, 'invalid_expiry'), refuse(400, 'invalid_expiry')];
     for (let i = 0; i < 3; i++) await d.submit();
     expect(new Set(ids()).size).toBe(3);
@@ -282,7 +284,8 @@ describe('the request id of the create dialog', () => {
   });
 
   it.each([['no answer', lost], ['a server error', refuse(503)], ['a conflict', refuse(409)], ['a limit', refuse(429)]])('stays the same after %s, also when a refusal follows', async (_name, first) => {
-    const d = use(DIALOGS.create);
+    const d = useCreate();
+    await settle(); // the server's answer about items
     h.answers = [first, refuse(400, 'invalid_expiry'), refuse(400, 'items_off'), refuse(409, 'reference_conflict')];
     for (let i = 0; i < 5; i++) await d.submit();
     expect(ids()).toHaveLength(5);
@@ -292,7 +295,8 @@ describe('the request id of the create dialog', () => {
   });
 
   it('is new when the dialog is opened again, and a refusal renews it again', async () => {
-    const d = use(DIALOGS.create);
+    const d = useCreate();
+    await settle(); // the server's answer about items
     h.answers = [lost, refuse(400), refuse(400)];
     await d.submit();
     h.ran.clear();
@@ -301,6 +305,17 @@ describe('the request id of the create dialog', () => {
     expect(new Set(ids()).size).toBe(4);
     expect(h.error).toHaveBeenLastCalledWith('x');
   });
+});
+
+it('with the switch off a refusal renews the request id of the create dialog, as before backlog 332', async () => {
+  const d = use(DIALOGS.create);
+  await settle();
+  h.answers = [() => { throw new Error('network'); }, () => Response.json({ error: 'x' }, { status: 400 })];
+  for (let i = 0; i < 3; i++) await d.submit();
+  const [first, second, third] = h.sent.map((s) => s.body.client_request_id);
+  expect(second).toBe(first);
+  expect(third).not.toBe(first);
+  expect(h.error).toHaveBeenLastCalledWith('x');
 });
 
 describe('"Send again" for a link with item lines', () => {
