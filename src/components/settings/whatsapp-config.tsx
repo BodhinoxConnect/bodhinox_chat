@@ -32,6 +32,7 @@ import { ChannelEnableRow, useChannelEnabled } from './channel-enable-row';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
+import { NumbersCsvButton } from './numbers/numbers-csv';
 import { NumberSummaryCard } from './numbers/number-summary-card';
 import { MetaErrorDetails, type MetaErrorMeta } from './numbers/meta-error-details';
 import { TokenConnectForm, type MetaFailure, type WhatsAppHealth } from './numbers/token-connect-form';
@@ -525,7 +526,12 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
       }}
       onChanged={handleNumbersChanged}
       onPin={onPin}
-      action={canEditSettings ? <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} /> : undefined}
+      action={
+        <div className="flex flex-wrap items-center gap-2">
+          <NumbersCsvButton numbers={numbers} />
+          {canEditSettings && <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} />}
+        </div>
+      }
     />
   );
 
