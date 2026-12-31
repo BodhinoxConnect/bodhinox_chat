@@ -396,8 +396,9 @@ export async function contactRefusesTemplates(accountId: string, contactId: stri
  */
 export async function loadRichContext(ctx: TenantContext,
   agent: { id: string; rich_replies?: boolean; selling?: boolean; order_max_minor?: number | null; sales_followup_text?: string | null } | null,
-  channel: 'whatsapp' | 'instagram' | 'webchat', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
-  if (agent?.rich_replies !== true || !aiRichRepliesEnabled()) return null
+  channel: 'whatsapp' | 'instagram' | 'webchat' | 'messenger', db?: PrismaClient, contactId?: string): Promise<RichContext | null> {
+  // v2.3-g: Messenger: plain text only.
+  if (agent?.rich_replies !== true || !aiRichRepliesEnabled() || channel === 'messenger') return null
   // Instagram and (v1.5-i) website chat: buttons only; no templates, files, photos, selling or order taking.
   if (channel === 'instagram' || channel === 'webchat') return { channel, agentId: agent.id, assets: [] }
   try {

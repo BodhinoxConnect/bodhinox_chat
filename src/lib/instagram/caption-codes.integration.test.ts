@@ -302,6 +302,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram caption codes on 
     expect(graphCalls).toEqual([]);
     // The binding is kept for when the switch is on again.
     expect(await bindingsOf(flowA)).toHaveLength(1);
+    // Posting alone reads it too, live and in catch-up, but does not start the poll (v3.3-e).
+    const asOwner = { accountId: A, userId: userA, role: 'owner' as const };
+    await expect(previewCatchup(asOwner, flowA, {})).rejects.toBeDefined();
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    expect(await previewCatchup(asOwner, flowA, {})).toHaveProperty('total');
+    const seen = next('18');
+    await deliver(igUserA, { id: seen, text: 'link', media: { id: mediaA.first }, from: { id: next('7') } });
+    expect(await offered(seen)).toContain(flowA);
+    graphCalls.length = 0;
+    expect(await runCaptionCodePoll(B)).toEqual({ bound: 0 });
+    expect(graphCalls).toEqual([]);
   });
 
   it('finds a waiting extra trigger, skips drafts and inactive flows, and deletes bindings with their flow', async () => {

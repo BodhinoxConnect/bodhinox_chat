@@ -23,7 +23,7 @@ import { AiError } from '@/lib/ai/types';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { newRequestKey } from '@/lib/billing/usage-ledger';
-import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard';
+import { runsNoAutomation, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard';
 
 const t = getT('Api');
 
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       );
     }
     // Website chat has no AI drafts (v1.2-w2): refused before any provider call.
-    if (isWebchat((conversation as { channel?: string | null }).channel)) {
+    if (runsNoAutomation((conversation as { channel?: string | null }).channel)) {
       return NextResponse.json({ error: WEBCHAT_UNSUPPORTED }, { status: 409 });
     }
 

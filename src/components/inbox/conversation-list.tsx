@@ -12,7 +12,7 @@ import type { ConsentFilter } from '@/lib/contacts/consent-view';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
+import { allViewInUse, inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
 import {
   filtersInScope,
   MAX_SAVED_FILTER_NAME,
@@ -31,6 +31,7 @@ import {
   type InboxFilter,
   type InboxListQuery,
   isArchived,
+  type ListChannel,
 } from '@/lib/inbox/inbox-filters';
 import { FormattedText, WhatsAppFormatting } from '@/components/inbox/chat-tools/formatted-text';
 import { SortMenu, useListSort } from '@/components/inbox/chat-tools/list-sort';
@@ -121,6 +122,7 @@ import {
   BellOff,
   CheckCheck,
   AtSign,
+  Flag,
   Bookmark,
   ChevronDown,
   MessagesSquare,
@@ -215,6 +217,7 @@ import {
   NO_ACCOUNT,
 } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts, type InstagramAccountOption } from '@/components/instagram/use-instagram-accounts';
+import { useMessengerPages, type MessengerPageOption } from '@/components/messenger/use-messenger-pages';
 import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
@@ -375,10 +378,23 @@ export function ConversationList({
       // This inbox's own channels have the banner under the header (inbox-view.tsx).
       && !allChannels && kind !== scope
   );
-  const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  const [channelFilter, setChannelFilter] = useState<ListChannel | null>(null);
   // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
   const webchatInUse = workspaceChannels?.webchat?.inUse === true;
+  // Messenger (v2.3-f): the same, while a Page is or was connected. Two connected Pages or more: each row names its Page
+  // and the channel menu and the Filter list them. A Page is always picked together with its channel.
+  const messengerInUse = workspaceChannels?.messenger?.inUse === true;
+  const tPage = useTranslations('Inbox.messenger');
+  const messengerPages = useMessengerPages();
+  const multiPage = allChannels && messengerPages.filter((p) => p.status !== 'disconnected').length > 1;
+  const [pageFilter, setPageFilter] = useState<string | null>(null);
+  const pickPage = (id: string) => { setChannelFilter('messenger'); setNumberFilter(null); setAccountFilter(null); setPageFilter(id); };
   const activeChannelFilter = allChannels ? channelFilter : null;
+  const filterPages = useMemo(
+    () => (multiPage ? inboxFilterAccounts(messengerPages, conversations, pageFilter) : NO_PAGES),
+    [multiPage, messengerPages, conversations, pageFilter]
+  );
+  const activePage = activeChannelFilter === 'messenger' ? filterPages.find((p) => p.id === pageFilter) ?? null : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
   const filterNumbers = useMemo(
@@ -586,6 +602,7 @@ export function ConversationList({
         channel: activeChannelFilter,
         numberId: activeNumberFilter,
         instagramAccountId: activeAccountFilter,
+        ...(activePage ? { messengerPageId: activePage.id } : {}),
         agent: agentFilter.agent,
         tagIds: selectedTagIds,
         company: selectedCompany,
@@ -597,7 +614,7 @@ export function ConversationList({
       };
       return { ...query, session: listSession(query, inSavedView) };
     },
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView, sort]
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, activePage, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView, sort]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = listOrder(listQuery);
@@ -824,7 +841,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
+  const channelCounts: Record<'all' | ListChannel, number> = { webchat: 0, messenger: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -963,6 +980,7 @@ export function ConversationList({
     setSessionFilter('all');
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
     setChannelFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
@@ -995,6 +1013,8 @@ export function ConversationList({
     setSelectedCompany(next.company);
     setNumberFilter(next.numberId);
     setAccountFilter(next.instagramAccountId ?? null);
+    // Saved views keep the channel, not the Page.
+    setPageFilter(null);
     setSearch(next.search);
     setPickedV2(v2On
       ? { lastFrom: next.lastFrom ?? null, lastTo: next.lastTo ?? null, campaign: next.campaign ?? null, customField: next.customField ?? null, lastReplyBy: next.lastReplyBy ?? null }
@@ -1007,7 +1027,7 @@ export function ConversationList({
   const [started, setStarted] = useState(() => LINK_PARAMS.some((name) => searchParams.has(name)));
   const starting = findTools && !started;
   // The All view of a workspace with one channel moves on to that channel's inbox, which opens on it instead.
-  const movingOn = scope === 'all' && !webchatInUse && workspaceChannels?.enabled.length === 1;
+  const movingOn = scope === 'all' && !allViewInUse(workspaceChannels) && workspaceChannels?.enabled.length === 1;
   const touched = LINK_PARAMS.some((name) => searchParams.has(name)) || search !== '' || sessionFilter !== 'all' || selectedTagIds.length > 0
     || channelFilter !== null || agentFilter.agent !== null;
   const startKnown = starting && !movingOn && (touched || (inboxLayout.ready && savedStore.loaded));
@@ -1210,6 +1230,24 @@ export function ConversationList({
           },
         ]
       : []),
+    ...(multiPage
+      ? [
+          {
+            id: 'messengerPage',
+            label: tPage('pageFilter'),
+            icon: <Flag />,
+            options: [
+              { id: '', label: tPage('allPages'), reset: true, selected: activePage === null, onSelect: () => setPageFilter(null) },
+              ...filterPages.map((p) => ({
+                id: p.id,
+                label: accountOptionLabel(p, tAccount),
+                selected: activePage?.id === p.id,
+                onSelect: () => pickPage(p.id),
+              })),
+            ],
+          },
+        ]
+      : []),
     ...listFilterCategories({ on: v2On, value: filtersV2, choices: filterChoices, t, onChange: changeV2 }),
   ];
   const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
@@ -1223,6 +1261,7 @@ export function ConversationList({
     (selectedCompany !== null ? 1 : 0) +
     (activeNumberFilter !== null ? 1 : 0) +
     (activeAccountFilter !== null ? 1 : 0) +
+    (activePage ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
     (consentFilter !== 'any' ? 1 : 0) +
     v2Chips.length;
@@ -1370,6 +1409,12 @@ export function ConversationList({
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
+      {activePage && (
+        <button type="button" onClick={() => setPageFilter(null)} className={chip}>
+          <span className="max-w-28 truncate"><Bdi>{accountOptionLabel(activePage, tAccount)}</Bdi></span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
       {v2Chips.map(({ id, icon: Icon, label, clear }) => (
         <button type="button" key={id} data-filter-chip={id} onClick={() => changeV2(clear)} className={chip}>
           <Icon className="h-3 w-3" aria-hidden />
@@ -1390,6 +1435,7 @@ export function ConversationList({
     setSelectedCompany(null);
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
     setPickedV2(NO_FILTERS_V2);
@@ -1558,24 +1604,27 @@ export function ConversationList({
   // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
   // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
   // shows that channel and that number or account (the same filters the Filter picker sets).
-  const pickChannel = (value: ConversationChannel | null) => {
+  const pickChannel = (value: ListChannel | null) => {
     setChannelFilter(value);
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
   };
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
-  const channelSubs = (value: ConversationChannel) =>
+  const channelSubs = (value: ListChannel) =>
     value === 'webchat' ? []
+    : value === 'messenger' ? filterPages.map((p) => ({ id: p.id, label: accountOptionLabel(p, tAccount), on: activePage?.id === p.id, pick: () => pickPage(p.id) }))
     : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
       : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
   const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
-    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : false;
+    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : activePage !== null;
   const channelMenuLabel = !activeChannelFilter ? tc('all')
+    : activePage ? accountOptionLabel(activePage, tAccount)
     : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
     : tc(activeChannelFilter);
-  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
+  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) + (messengerInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
         {activeChannelFilter ? (
@@ -1587,7 +1636,7 @@ export function ConversationList({
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="border-border bg-popover w-64">
-        {(webchatInUse ? [null, 'whatsapp', 'instagram', 'webchat'] as const : [null, 'whatsapp', 'instagram'] as const).map((value) => {
+        {([null, 'whatsapp', 'instagram', ...(webchatInUse ? ['webchat'] as const : []), ...(messengerInUse ? ['messenger'] as const : [])] as const).map((value) => {
           const subs = value ? channelSubs(value) : [];
           const row = (
             <>
@@ -2249,6 +2298,7 @@ export function ConversationList({
                 now={now}
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
+                pages={multiPage ? messengerPages : NO_PAGES}
                 hiddenStage={filter === 'mine' || filter === 'lifecycle-assigned' ? 'assigned' : undefined}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
@@ -2609,9 +2659,9 @@ export function BulkBar({
   );
 }
 
-/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), else Unknown. */
+/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), Facebook user (v2.3-f), else Unknown. */
 function rowNameFallback(channel: ConversationChannel): string {
-  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
+  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : channel === 'messenger' ? 'facebookUser' : 'unknown';
 }
 
 /** The name a row shows, also used in its selection label. */
@@ -2637,6 +2687,8 @@ interface ConversationItemProps {
   numbers: WhatsAppNumberDto[];
   /** The workspace's Instagram accounts when it has two or more, else empty. */
   igAccounts: InstagramAccountOption[];
+  /** The workspace's Facebook Pages when two or more are connected, else empty. */
+  pages?: MessengerPageOption[];
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
   /** Pinned to the front of the avatar strip (stored for this member). */
@@ -2676,6 +2728,7 @@ const WINDOW_WARN_MS = 60 * 60 * 1000;
 
 const NO_NUMBERS: WhatsAppNumberDto[] = [];
 const NO_ACCOUNTS: InstagramAccountOption[] = [];
+const NO_PAGES: MessengerPageOption[] = [];
 const NO_LABELS: ConversationLabel[] = [];
 
 /** The labels of one conversation, in the workspace's label order. */
@@ -2693,6 +2746,7 @@ export function ConversationItem({
   now,
   numbers,
   igAccounts,
+  pages = NO_PAGES,
   favourite = false,
   pinned = false,
   pinnedLabel,
@@ -2878,8 +2932,8 @@ export function ConversationItem({
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />
           )}
-          {channel === 'instagram' && (
-            <ConversationAccountBadge conversation={conversation} accounts={igAccounts} className="min-w-0" />
+          {(channel === 'instagram' || channel === 'messenger') && (
+            <ConversationAccountBadge conversation={conversation} accounts={channel === 'messenger' ? pages : igAccounts} className="min-w-0" />
           )}
         </div>
       </div>

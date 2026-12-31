@@ -69,7 +69,7 @@ export async function staffNotificationRecipients(tx: TenantTransaction, account
       JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=s.user_id
       WHERE s.account_id=${accountId}::uuid AND s.id=${row.staff_id}::uuid
         AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=s.account_id AND c.id=${row.conversation_id ?? null}::uuid
-          AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
+          AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id))`;
     if (linked) return [linked.user_id];
   }
   const admins = await tx.$queryRaw<{ user_id: string }[]>`

@@ -379,6 +379,39 @@ describe('channel_scope (Phase 11)', () => {
     expect(h.writes).toEqual([]);
   });
 
+  it('[v2.3-g] never moves a flow into or out of Messenger; its flow is saved while the switch is on and refused while it is off', async () => {
+    const stored = (channel_scope: string) => {
+      h.writes = [];
+      h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'keyword', trigger_config: {},
+        entry_node_id: null, channel_scope, published_version_id: null }];
+    };
+    stored('messenger');
+    const off = await save({ name: 'New name' });
+    expect(off.status).toBe(409);
+    expect(await off.json()).toMatchObject({ code: 'channel_disabled', channel: 'messenger' });
+    expect(h.writes).toEqual([]);
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true');
+    try {
+      for (const [from, to] of [['whatsapp', 'messenger'], ['any', 'messenger'], ['webchat', 'messenger'], ['messenger', 'whatsapp'], ['messenger', 'instagram']] as const) {
+        stored(from);
+        const response = await save({ channel_scope: to });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: 'channel_locked' });
+        expect(h.flows[0].channel_scope).toBe(from);
+        expect(h.writes).toEqual([]);
+      }
+      stored('messenger');
+      expect((await save({ test_numbers: ['+919876543210'] })).status).toBe(400);
+      expect((await save({ test_usernames: ['someone'] })).status).toBe(400);
+      expect(h.writes).toEqual([]);
+      expect((await save({ channel_scope: 'messenger', name: 'New name' })).status).toBe(200);
+      expect(h.flows[0]).toMatchObject({ name: 'New name', channel_scope: 'messenger' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('re-checks the lock in the save transaction, so a publish that lands meanwhile still locks the channel', async () => {
     h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'manual', trigger_config: {},
       entry_node_id: null, channel_scope: 'whatsapp', published_version_id: null }];

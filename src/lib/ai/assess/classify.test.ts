@@ -84,4 +84,15 @@ describe('computeLeadScore', () => {
     expect(computeLeadScore({ ...buying, complaint: true }, 'complaint', facts, now)).toBe(35)
     expect(computeLeadScore(none, 'complaint', facts, now)).toBe(0)
   })
+
+  it('adds the points of the workspace\'s own rules and stays within 0..100 (v3.4-a)', () => {
+    expect(computeLeadScore(none, 'other', facts, now, 0)).toBe(computeLeadScore(none, 'other', facts, now))
+    expect(computeLeadScore(none, 'other', facts, now, 15)).toBe(25)
+    expect(computeLeadScore(none, 'other', facts, now, -30)).toBe(0)
+    const all = { ...none, asked_price: true, purchase_intent: true, booking_intent: true, timeline_mentioned: true, budget_mentioned: true, decision_maker: true }
+    const best = { openDeal: true, customerMessages: 40, lastInboundAt: new Date(now) }
+    expect(computeLeadScore(all, 'purchase', best, now, 30)).toBe(100)
+    // Taken off what the team sees, not off the sum above 100.
+    expect(computeLeadScore(all, 'purchase', best, now, -10)).toBe(90)
+  })
 })

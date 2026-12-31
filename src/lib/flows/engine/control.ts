@@ -20,6 +20,7 @@ import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { storeOrderVars } from "@/lib/commerce/store-order-marketing";
+import { messengerRunRefusal } from "@/lib/messenger/automation";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
 import { databaseAdmin } from "../admin-client";
@@ -496,6 +497,12 @@ export async function handleFlowTimer(payload: {
   // Stage 5: unsubscribed on Instagram while the run waited (a smart delay, a reply delay): nothing more is sent.
   if (scopeIncludes(flow?.channel_scope, "instagram") && (await stoppedOnInstagram(db, run))) {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
+    return "fired";
+  }
+  // v2.3-g: Messenger was switched off, left the plan, or the person sent STOP there while the run waited.
+  const refusal = scopeIncludes(flow?.channel_scope, "messenger") ? await messengerRunRefusal(run) : null;
+  if (refusal) {
+    await endRun(db, run.id, "cancelled", refusal);
     return "fired";
   }
   if (payload.kind === "delay") {

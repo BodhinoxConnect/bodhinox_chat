@@ -222,6 +222,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     }
   });
 
+  it('two automations on one account answer in turn without the same wording twice in a row, trigger and step alike (v3.3-a)', async () => {
+    const wordings = ['Sent you a DM', 'Look at your messages'];
+    const step = [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'say' } },
+      { node_key: 'say', node_type: 'ig_comment_reply', config: { replies: wordings, next_node_key: 'pr' } }, ...NODES.slice(1)];
+    const flows = [await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['turnone'], public_replies: wordings }),
+      await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['turntwo'], exclude_mode: 'contains' }, step)];
+    vi.stubEnv('IG_PUBLIC_REPLY_V2_ENABLED', 'true');
+    const fetchMock = graphStub();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      for (const word of ['turnone', 'turntwo', 'turnone', 'turntwo']) {
+        const commentId = next('18');
+        await deliver(comment(igUserA, { id: commentId, text: word, media: { id: next('17') }, from: { id: next('7') } }));
+        const payload = (await jobPayload((await eventOf(commentId))!.id))!;
+        await runJob(accountA, payload);
+        await runJob(accountA, payload);
+      }
+      const posted = calls(fetchMock, '/replies').map((body) => (body as { message: string }).message);
+      expect(posted).toEqual([wordings[0], wordings[1], wordings[0], wordings[1]]);
+    } finally {
+      await owner.query("UPDATE flows SET status='archived' WHERE id=ANY($1::uuid[])", [flows]);
+    }
+  });
+
+  it('new keyword matching starts a flow only while its switch is on (v3.3-a)', async () => {
+    const flow = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['catalogue'], include_mode: 'word', include_typos: true });
+    try {
+      const offered = async (text: string) => {
+        const commentId = next('18');
+        await deliver(comment(igUserA, { id: commentId, text, media: { id: next('17') }, from: { id: next('7') } }));
+        return ((await jobPayload((await eventOf(commentId))!.id))?.flows as { flowId: string }[] | undefined)?.map((f) => f.flowId);
+      };
+      vi.stubEnv('IG_COMMENT_MATCH_V2_ENABLED', '');
+      expect(await offered('catalogue')).toBeUndefined();
+      vi.stubEnv('IG_COMMENT_MATCH_V2_ENABLED', 'true');
+      expect(await offered('the catalogue?')).toEqual([flow]);
+      expect(await offered('the catlogue?')).toEqual([flow]);
+      expect(await offered('catalogues')).toEqual([flow]);
+      expect(await offered('cataloguing')).toBeUndefined();
+    } finally {
+      await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flow]);
+    }
+  });
+
   it('a flow set to every matching comment starts again on the same person’s next comment on a post', async () => {
     // Its own flow and keyword (a published version is immutable), so the other tests' flow is untouched.
     const flowEvery = await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: ['restock'], comment_frequency: 'every_comment' });

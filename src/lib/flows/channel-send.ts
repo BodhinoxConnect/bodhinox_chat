@@ -26,6 +26,10 @@
 // step's intent so a replay, "needs review" and the wording stats behave as on the other channels. Everything that
 // can refuse it is checked before the intent. A website chat never falls back to the WhatsApp senders.
 //
+// v2.3-g: on Messenger a send is refused before the intent like Instagram's (lib/messenger/sender.ts: Page, block, 24-hour window, limits with
+// the filled-in texts, the stored file's type and size), and only with the switch, the plan and the person's consent. The menu of a
+// buttons step is a button template; taps of a question and a list are quick replies. It is never retried and never has the Human Agent tag.
+//
 // The channel always comes from the conversation row, never from the run's
 // variables or the inbound payload. Nothing here logs customer content.
 import { dispatchOnce } from '@/lib/jobs/dispatch';
@@ -33,7 +37,7 @@ import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { assertBotRepliesEnabled, automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
-import { providerMediaUrl } from '@/lib/storage/server';
+import { ownMediaObject, providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
   checkInstagramButtonTemplate,
@@ -55,6 +59,12 @@ import {
   type InstagramTarget,
 } from '@/lib/channels/sender';
 import type { ConversationChannel } from '@/lib/channels/capabilities';
+import { messengerAutomationRefusal } from '@/lib/messenger/automation';
+import { MessengerError } from '@/lib/messenger/errors';
+import type { MessengerContent } from '@/lib/messenger/graph';
+import { messengerMediaAllowed } from '@/lib/messenger/limits';
+import { checkMessengerSend, sendMessengerMessage, type MessengerSend } from '@/lib/messenger/sender';
+import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import { isMetaWindowRefusal, type IgGenericCard, type IgTemplateButton, type QuickReply, type SentMessage } from '@/lib/instagram/graph';
 import { InstagramError } from '@/lib/instagram/errors';
@@ -82,7 +92,7 @@ interface InstagramOnlyArgs { accountId: string; conversationId: string }
  * One customer-facing flow send, in the shape the WhatsApp engine senders
  * take. `cards` (a card or gallery) and `button_template` (text with link or
  * postback buttons) exist only on Instagram: on a WhatsApp conversation they
- * are refused before any intent. `payment_link` is the payment step's message:
+ * are refused before any intent (Messenger has both). `payment_link` is the payment step's message:
  * on WhatsApp it is the text (message, then the URL); on Instagram it is a
  * card (the message with a "Pay now" URL button), or the same text when the
  * link or message cannot be a card.
@@ -92,7 +102,8 @@ export type FlowSend =
   | { kind: 'media'; args: MediaArgs }
   // A05: a map pin, WhatsApp only. Instagram and website chat refuse it before any intent.
   | { kind: 'location'; args: LocationArgs }
-  | { kind: 'buttons'; args: ButtonsArgs }
+  // `menu`: the buttons step itself, on Messenger real buttons; without it (a question's taps) quick replies.
+  | { kind: 'buttons'; args: ButtonsArgs; menu?: true }
   | { kind: 'list'; args: ListArgs }
   | { kind: 'payment_link'; args: TextArgs & { message: string; url: string } }
   | { kind: 'cards'; args: InstagramOnlyArgs & { cards: IgGenericCard[] } }
@@ -126,7 +137,7 @@ export async function conversationChannel(accountId: string, conversationId: str
     .maybeSingle();
   if (error) throw new Error('Conversation channel lookup failed');
   const channel = (data as { channel?: string | null } | null)?.channel;
-  return channel === 'instagram' || channel === 'webchat' ? channel : 'whatsapp';
+  return channel === 'instagram' || channel === 'webchat' || channel === 'messenger' ? channel : 'whatsapp';
 }
 
 /** The run's conversation channel, read once per loaded run object (a conversation never changes channel). */
@@ -153,11 +164,12 @@ function whatsappSend(send: WhatsAppSend): Promise<FlowSendResult> {
 
 /**
  * Send a flow step's message on the run's channel under the step's intent key.
- * WhatsApp: unchanged. Instagram and website chat: refused before the intent when it cannot go.
+ * WhatsApp: unchanged. Instagram, Messenger and website chat: refused before the intent when it cannot go.
  */
 export async function flowSend(run: RunRef, key: string, send: FlowSend): Promise<FlowSendResult> {
   const channel = await runChannel(run);
   if (channel === 'webchat') return webchatFlowSend(key, send);
+  if (channel === 'messenger') return messengerFlowSend(key, send);
   if (channel !== 'instagram') {
     // Instagram-only shapes never reach WhatsApp, and no intent is claimed for them.
     if (send.kind === 'cards' || send.kind === 'button_template') throw new ChannelUnavailableError('interactive');
@@ -416,6 +428,119 @@ export async function instagramFlowSend(key: string, send: FlowSend, runId?: str
       // The media already went out, so the step stands; the caption's intent records what happened.
       console.error('[flows] Instagram caption send failed');
     }
+  }
+  return result;
+}
+
+interface MessengerPrepared { content: MessengerContent; row: Prepared['row'] & { media_url?: string }; preview: string; caption?: string }
+
+const optionsPayload = (kind: 'button_template' | 'quick_replies', body: string, buttons: ({ id: string; title: string } | { url: string; title: string })[]) =>
+  ({ kind: 'buttons', body, buttons, messenger: { [kind]: true } });
+
+/** A flow send as Messenger content and our own row of it; a shape Messenger cannot carry is refused. */
+async function messengerContent(send: FlowSend): Promise<MessengerPrepared> {
+  const choices = (body: string, header: string | undefined, footer: string | undefined, options: { id: string; title: string }[], menu = false): MessengerPrepared => {
+    const text = joinText(header, body, footer);
+    return {
+      content: menu ? { text, buttons: options.map(({ id, title }) => ({ type: 'postback', title, payload: id })) }
+        : { text, quickReplies: options.map(({ id, title }) => ({ title, payload: id })) },
+      row: { content_type: 'interactive', content_text: body,
+        interactive_payload: optionsPayload(menu ? 'button_template' : 'quick_replies', body, options.map(({ id, title }) => ({ id, title }))) },
+      preview: body,
+    };
+  };
+  switch (send.kind) {
+    case 'text': {
+      const { text, request } = send.args;
+      if (request) throw new ChannelUnavailableError(request === 'location' ? 'location_request' : 'address_request');
+      return { content: { text }, row: { content_type: 'text', content_text: text }, preview: text };
+    }
+    case 'buttons': {
+      const { bodyText, headerText, footerText, buttons, media } = send.args;
+      if (media) throw new ChannelUnavailableError('media_type');
+      return choices(bodyText, headerText, footerText, buttons, send.menu);
+    }
+    case 'list': {
+      const { bodyText, headerText, footerText, sections } = send.args;
+      return choices(bodyText, headerText, footerText, sections.flatMap((section) => section.rows));
+    }
+    case 'button_template': {
+      const { text, buttons } = send.args;
+      return { content: { text, buttons }, preview: text, row: { content_type: 'interactive', content_text: text,
+        interactive_payload: optionsPayload('button_template', text,
+          buttons.map((b) => (b.type === 'postback' ? { id: b.payload, title: b.title } : { url: b.url, title: b.title }))) } };
+    }
+    case 'cards': {
+      const { cards } = send.args, title = cards[0]?.title;
+      return { content: { cards }, preview: title ?? '[card]', row: { content_type: 'interactive', content_text: title ?? null,
+        interactive_payload: { kind: 'cards', messenger: { generic_template: true },
+          cards: cards.map((card) => ({ title: card.title, subtitle: card.subtitle ?? null, image_url: card.imageUrl ?? null,
+            buttons: (card.buttons ?? []).map((b) => ({ type: b.type, title: b.title, ...(b.type === 'postback' ? { id: b.payload } : {}) })) })) } } };
+    }
+    case 'media': {
+      const { accountId, kind, link, caption, filename } = send.args;
+      // Only a file of ours: its type and size are known. Publishing saw no more than the end of its name.
+      const own = URL.canParse(link, 'https://none.invalid') ? ownMediaObject(link) : null;
+      const [file] = own ? await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ content_type: string; byte_size: bigint }[]>`
+        SELECT content_type, byte_size FROM media_objects WHERE account_id=${accountId}::uuid AND bucket=${own.bucket} AND object_key=${own.key}
+          AND deleted_at IS NULL`, getWorkerPrisma()) : [];
+      const type = MEDIA_TYPES[kind];
+      if (!type || !file || !messengerMediaAllowed(kind, file.content_type, Number(file.byte_size))) throw new MessengerError('unsupported_media');
+      return { content: { type, url: await providerMediaUrl(accountId, link) }, preview: `[${kind}]`, caption: caption?.trim() ? caption : undefined,
+        // A document's text is its name, shown in our own chat only (as in the composer).
+        row: { content_type: kind, content_text: kind === 'document' ? filename?.trim().slice(0, 255) || null : null, media_url: link } };
+    }
+    default:
+      throw new ChannelUnavailableError('interactive');
+  }
+}
+
+/** Our row of a message Meta took, inside the intent. Meta's echo may be here first, or come right now: the locks are those of composer-send.ts.
+ * `aiGenerated`: an AI reply (lib/ai/messenger-send.ts). */
+export async function persistMessenger(accountId: string, conversationId: string, mid: string, { row, preview }: Pick<MessengerPrepared, 'row' | 'preview'>,
+  aiGenerated = false): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
+    await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND message_id=${mid}
+      AND sender_type='agent' AND interactive_payload#>>'{messenger,external_echo}'='true'`;
+    await tx.$executeRaw`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,message_id,status,interactive_payload,ai_generated)
+      VALUES(${accountId}::uuid,${conversationId}::uuid,'bot',${row.content_type},${row.content_text},${row.media_url ?? null},${mid},'sent',
+        ${row.interactive_payload ? JSON.stringify(row.interactive_payload) : null}::jsonb,${aiGenerated})
+      ON CONFLICT(conversation_id,message_id) DO NOTHING`;
+    await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview}, last_message_at=now(), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+  }, getWorkerPrisma());
+}
+
+async function messengerFlowSend(key: string, send: FlowSend): Promise<FlowSendResult> {
+  const { accountId, conversationId } = send.args;
+  await assertBotRepliesEnabled(accountId, conversationId);
+  const prepared = await messengerContent(send);
+  const message = (content: MessengerContent): MessengerSend => ({ accountId, conversationId, sender: 'automated', content });
+  const contactId = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await checkMessengerSend(tx, message(prepared.content));
+    if (prepared.caption) await checkMessengerSend(tx, message({ text: prepared.caption }));
+    const [chat] = await tx.$queryRaw<{ contact_id: string }[]>`SELECT contact_id::text AS contact_id FROM conversations
+      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    return chat.contact_id;
+  }, getWorkerPrisma());
+  const refusal = await messengerAutomationRefusal(accountId, contactId);
+  if (refusal) throw refusal === 'contact_opted_out' ? new ConsentSuppressedError() : new MessengerError('channel_not_supported');
+
+  const deliver = (intent: string, what: MessengerPrepared) => dispatchOnce(accountId, intent, async (): Promise<FlowSendResult> => {
+    // Reads the Page, the person and the window once more, just before Meta is asked.
+    const { messageId } = await sendMessengerMessage(message(what.content));
+    await persistMessenger(accountId, conversationId, messageId, what);
+    return { whatsapp_message_id: messageId, provider_message_id: messageId };
+  });
+  const result = await deliver(key, prepared);
+  if (prepared.caption) {
+    const text = prepared.caption;
+    // Meta can take a minute to fetch the file: a person may have answered meanwhile, or the customer sent STOP.
+    const stopped = await automatedSendStopReason(accountId, conversationId) ?? await messengerAutomationRefusal(accountId, contactId).catch(() => 'recheck_failed');
+    // The file already went out, so the step stands; the caption's own intent records what happened.
+    if (!stopped) await deliver(`${key}:caption`, { content: { text }, row: { content_type: 'text', content_text: text }, preview: text })
+      .catch(() => console.error('[flows] Messenger caption send failed'));
   }
   return result;
 }

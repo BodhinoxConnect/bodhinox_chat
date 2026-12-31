@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Website-Chat",
           "sms": "SMS",
           "all": "Alle Kanäle"
@@ -2991,6 +2992,60 @@
         "tasks": "Aufgaben"
       }
     },
+    "activityStats": {
+      "title": "Aktivität, letzte {days} Tage",
+      "period": "Letzte {days} Tage",
+      "status": {
+        "active": "Aktiv",
+        "inactive": "Inaktiv",
+        "none": "Hat noch nicht geschrieben"
+      },
+      "lastWrote": "Zuletzt geschrieben",
+      "received": "Empfangene Nachrichten",
+      "templates": "Gesendete Vorlagen",
+      "sent": "Andere gesendete Nachrichten",
+      "handedOver": "An eine Person übergeben",
+      "note": "Aktiv heißt, der Kunde hat in den letzten {days} Tagen geschrieben. Gezählt werden nur Chats, die Sie sehen können.",
+      "failed": "Die Zahlen konnten nicht geladen werden."
+    },
+    "addresses": {
+      "title": "Lieferadressen",
+      "hint": "Dieselben Adressen, die der Kunde in deinem Shop sieht.",
+      "none": "Noch keine gespeicherten Adressen.",
+      "add": "Adresse hinzufügen",
+      "edit": "Adresse bearbeiten",
+      "editOne": "Adresse bearbeiten: {address}",
+      "deleteOne": "Adresse löschen: {address}",
+      "save": "Adresse speichern",
+      "saved": "Adresse gespeichert",
+      "deleted": "Adresse gelöscht",
+      "deleteTitle": "Diese Adresse löschen?",
+      "deleteText": "Der Kunde sieht sie nicht mehr in deinem Shop. Bestellungen mit dieser Adresse behalten sie.",
+      "delete": "Löschen",
+      "loadFailed": "Die Adressen konnten nicht geladen werden.",
+      "saveFailed": "Die Adresse konnte nicht gespeichert werden. Versuche es erneut.",
+      "deleteFailed": "Die Adresse konnte nicht gelöscht werden. Versuche es erneut.",
+      "limit": "Ein Kunde kann bis zu {max} gespeicherte Adressen haben. Lösche eine, um eine andere hinzuzufügen.",
+      "masked": "Du kannst Adressen nicht ändern, weil Telefonnummern für dich ausgeblendet sind.",
+      "gone": "Diese Adresse gibt es nicht mehr.",
+      "checkField": "Prüfe dieses Feld.",
+      "countryHint": "Zwei Buchstaben, zum Beispiel IN.",
+      "deliverTo": "Liefern an",
+      "noAddress": "Keine Lieferadresse",
+      "deliverToHint": "Der Gesamtbetrag bleibt gleich. Es kommen keine Versandkosten dazu.",
+      "customerHasNone": "Dieser Kunde hat keine gespeicherten Adressen. Du kannst auf der Kontaktseite eine hinzufügen.",
+      "fields": {
+        "name": "Vollständiger Name",
+        "phone": "Telefon",
+        "line1": "Adresse",
+        "line2": "Wohnung, Orientierungspunkt (optional)",
+        "city": "Stadt",
+        "state": "Bundesland",
+        "postal_code": "Postleitzahl",
+        "country": "Ländercode",
+        "instructions": "Lieferhinweise (optional)"
+      }
+    },
     "shopStats": {
       "paidOrders": "Bezahlte Bestellungen",
       "netSpend": "Nettoausgaben",
@@ -3001,6 +3056,62 @@
       "aboutDays": "{days, plural, =0 {Weniger als ein Tag} one {Etwa # Tag} other {Etwa # Tage}}",
       "topCategories": "Top-Kategorien",
       "capped": "Die Zahlen umfassen die neuesten {count, number} bezahlten Bestellungen."
+    },
+    "views": {
+      "saveAsNew": "Als neue Ansicht speichern",
+      "kept": "Eine Ansicht behält Filter, Sortierung, Spalten und Layout. Nur Sie sehen sie.",
+      "searchNotKept": "Ihr Suchtext wird nicht mit der Ansicht gespeichert.",
+      "manageHint": "Benennen Sie Ihre Ansichten um, ändern Sie die Reihenfolge oder löschen Sie sie. Nur Sie sehen sie.",
+      "rename": "Ansicht {name} umbenennen",
+      "limit": "Sie können bis zu {max} Ansichten speichern.",
+      "gone": "Diese Ansicht gibt es nicht mehr. Sie können die Tabelle als neue Ansicht speichern.",
+      "edited": "Geändert",
+      "notes": {
+        "segment": "Das Segment dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "list": "Die Liste dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "tags": "Ein Tag dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "lead": "Sie können die Lead-Bewertung zurzeit nicht nutzen, daher arbeitet diese Ansicht ohne sie. Die Tabelle kann mehr Kontakte zeigen."
+      }
+    },
+    "archive": {
+      "archive": "Archivieren",
+      "restore": "Wiederherstellen",
+      "view": "Archiv",
+      "active": "Nicht archiviert",
+      "archived": "Archivierte Kontakte",
+      "exportAll": "Archivierte Kontakte exportieren",
+      "on": "Archiviert am {date}",
+      "onBy": "Archiviert am {date} von {name}",
+      "hint": "Nicht in der Kontaktliste, in Listen, Segmenten und neuen Kampagnen. Eine neue Nachricht dieser Person holt sie zurück.",
+      "title": "{count, plural, =1 {# Kontakt} other {# Kontakte}} archivieren?",
+      "body": "Sie fehlen in der Kontaktliste, in Listen, Segmenten und neuen Kampagnen, bis sie wieder schreiben oder Sie sie wiederherstellen. Chats, Bestellungen und Verlauf bleiben. Laufende Sequenzen enden und starten beim Wiederherstellen nicht neu. Eine schon vorbereitete Kampagne wird noch gesendet.",
+      "restoreTitle": "{count, plural, =1 {# Kontakt} other {# Kontakte}} wiederherstellen?",
+      "restoreBody": "Sie sind wieder in der Kontaktliste, in Listen und Segmenten und können wieder Kampagnen erhalten. Beendete Sequenzen starten nicht neu.",
+      "done": "Kontakt archiviert",
+      "restored": "Kontakt wiederhergestellt. Beendete Sequenzen starten nicht neu.",
+      "failed": "Das konnte nicht gespeichert werden. Bitte noch einmal versuchen."
+    },
+    "bulkSequence": {
+      "action": "Zu einer Sequenz hinzufügen",
+      "body": "Die Sequenz sendet ihre Nachrichten an alle, die beitreten, die erste, sobald sie fällig ist. Niemand tritt derselben Sequenz zweimal bei.",
+      "choose": "Sequenz auswählen",
+      "empty": "Es gibt noch keine Sequenz, zu der Kontakte hinzugefügt werden können.",
+      "counting": "Es wird gezählt, wer beitritt …",
+      "willJoin": "{count, plural, =0 {Niemand tritt bei} one {# Kontakt tritt bei} other {# Kontakte treten bei}}",
+      "leftOut": "{count, plural, one {# Kontakt wird ausgelassen} other {# Kontakte werden ausgelassen}}",
+      "reasons": {
+        "archived": "Archiviert",
+        "blocked": "Blockiert",
+        "opted_out": "Abgemeldet",
+        "joined_before": "Jetzt oder früher in dieser Sequenz",
+        "no_address": "Auf ihrem Kanal nicht erreichbar"
+      },
+      "notRunning": "Diese Sequenz ist ausgeschaltet. Die Kontakte treten jetzt bei, die Nachrichten gehen erst nach dem Einschalten hinaus.",
+      "tooMany": "Eine Sequenz nimmt höchstens {max, number} Kontakte auf einmal auf. Wählen Sie weniger Kontakte aus.",
+      "add": "{count, plural, =0 {Hinzufügen} one {# Kontakt hinzufügen} other {# Kontakte hinzufügen}}",
+      "added": "{count, plural, one {# Kontakt zu {name} hinzugefügt} other {# Kontakte zu {name} hinzugefügt}}",
+      "failed": "Es ist nicht sicher, ob sie hinzugefügt wurden. Sie können es noch einmal versuchen: Niemand tritt zweimal bei.",
+      "gone": "Diese Sequenz gibt es nicht mehr. Wählen Sie eine andere."
     }
   },
   "Broadcasts": {
@@ -3431,7 +3542,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -3503,6 +3615,92 @@
       "emailSent": "Die Einladung wurde an <bdi>{email}</bdi> gesendet.",
       "emailNotSent": "Die E-Mail wurde nicht gesendet. Kopieren Sie den Link und teilen Sie ihn selbst.",
       "emailLimit": "Die E-Mail wurde nicht gesendet, weil das Limit für Einladungs-E-Mails erreicht ist. Kopieren Sie den Link und teilen Sie ihn selbst."
+    },
+    "tagsAndFields": {
+      "title": "Felder und Tags",
+      "description": "Tags, eigene Felder und Workspace-Attribute.",
+      "tagsTitle": "Tags",
+      "tagsDesc": "Farbige Markierungen, um Kontakte zu gruppieren und zu filtern.",
+      "failedToLoadTags": "Tags konnten nicht geladen werden",
+      "nameRequired": "Ein Tag-Name ist erforderlich",
+      "notAuthenticated": "Nicht angemeldet",
+      "tagCreated": "Tag erstellt",
+      "failedToCreateTag": "Tag konnte nicht erstellt werden",
+      "tagDeleted": "Tag gelöscht",
+      "failedToDeleteTag": "Tag konnte nicht gelöscht werden",
+      "deleteAria": "{name} löschen",
+      "noTags": "Noch keine Tags. Füge dein erstes hinzu.",
+      "placeholder": "z. B. Newsletter",
+      "useColor": "{color} verwenden",
+      "addTag": "Tag hinzufügen",
+      "deleteTag": "Tag löschen",
+      "deleteConfirm": "Tag „{name}“ löschen? Es wird von allen Kontakten entfernt und kann nicht wiederhergestellt werden.",
+      "cancel": "Abbrechen",
+      "deleting": "Wird gelöscht...",
+      "categoryLabel": "Kategorie",
+      "categoryPlaceholder": "Kategorie (optional)",
+      "uncategorized": "Sonstige",
+      "editTag": "Tag bearbeiten",
+      "editTagDesc": "Ordne „{name}“ mit verwandten Tags in eine Kategorie ein.",
+      "editAria": "{name} bearbeiten",
+      "save": "Speichern",
+      "tagUpdated": "Tag aktualisiert",
+      "failedToUpdateTag": "Tag konnte nicht aktualisiert werden",
+      "tagNameLabel": "Tag-Name",
+      "noTagsTitle": "Noch keine Tags",
+      "actionsFor": "Aktionen für {name}",
+      "colors": {
+        "red": "Rot",
+        "orange": "Orange",
+        "amber": "Bernstein",
+        "emerald": "Smaragd",
+        "cyan": "Cyan",
+        "blue": "Blau",
+        "violet": "Violett",
+        "pink": "Rosa"
+      },
+      "aiMayRemove": "Die KI darf dieses Tag entfernen",
+      "aiMayRemoveHelp": "Die KI entfernt es, wenn die Nachricht eines Kunden den unten genannten Grund klar enthält. Sie kann sich irren. Das Entfernen eines Tags kann Automatisierungen starten.",
+      "aiWhen": "Wann soll die KI es entfernen?",
+      "aiWhenPlaceholder": "z. B. Der Kunde sagt, dass er das nicht mehr möchte",
+      "aiWhenRequired": "Geben Sie an, wann die KI dieses Tag entfernen soll.",
+      "manage": {
+        "renameHint": "Importe und verbundene Tools verwenden ab jetzt den neuen Namen.",
+        "nameTaken": "Ein anderes Tag hat bereits diesen Namen.",
+        "emojiHint": "Wird anstelle der Farbe angezeigt. Ein Emoji.",
+        "emojiInvalid": "Verwende genau ein Emoji.",
+        "descriptionHint": "Wofür das Tag gedacht ist. Dein Team sieht es als Hinweis.",
+        "editDesc": "Die Änderung erscheint bei allen Kontakten mit diesem Tag.",
+        "extrasNotSaved": "Das Tag wurde hinzugefügt, aber ohne Emoji und Beschreibung. Versuche es noch einmal.",
+        "gone": "Ein Tag existiert nicht mehr. Die Liste ist jetzt aktuell.",
+        "unsure": "Die Antwort ist nicht angekommen. Die Liste zeigt den jetzigen Stand deiner Tags.",
+        "tooFast": "Zu viele Änderungen in kurzer Zeit. Warte eine Minute und versuche es noch einmal.",
+        "barLabel": "Aktionen für die ausgewählten Tags",
+        "max": "{count} ausgewählt (mehr geht nicht auf einmal)",
+        "change": "Farbe oder Kategorie ändern",
+        "changeTitle": "{count, plural, one {# Tag ändern} other {# Tags ändern}}",
+        "changeDesc": "Was du hier nicht auswählst, bleibt unverändert.",
+        "changeCategory": "Kategorie ändern",
+        "categoryEmpty": "Leer lassen, um die Kategorie zu entfernen.",
+        "changed": "{count, plural, one {# Tag aktualisiert} other {# Tags aktualisiert}}",
+        "notChanged": "{count, plural, one {# Tag wurde nicht geändert} other {# Tags wurden nicht geändert}}",
+        "deleteTitle": "{count, plural, one {# Tag löschen?} other {# Tags löschen?}}",
+        "deleteDesc": "Ein gelöschtes Tag wird von allen Kontakten entfernt. Das kann nicht rückgängig gemacht werden.",
+        "delete": "{count, plural, one {# Tag löschen} other {# Tags löschen}}",
+        "deleted": "{count, plural, one {# Tag gelöscht} other {# Tags gelöscht}}",
+        "notDeleted": "{count, plural, one {# Tag wurde nicht gelöscht} other {# Tags wurden nicht gelöscht}}",
+        "checking": "Es wird geprüft, wo die Tags verwendet werden…",
+        "usesFailed": "Es konnte nicht geprüft werden, wo die Tags verwendet werden.",
+        "uses": "Wo die Tags verwendet werden",
+        "usedNote": "Was ein gelöschtes Tag verwendet, bleibt bestehen, aber das Tag trifft dort auf niemanden mehr zu.",
+        "notUsed": "Wird sonst nirgends verwendet",
+        "inboxRule": "Posteingangsregel",
+        "routingRule": "Verteilungsregel",
+        "working": "In Arbeit. Das kann eine Minute dauern. Lass dieses Fenster offen."
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "Beschreibung"
     }
   },
   "SignupPage": {
@@ -4491,6 +4689,7 @@
       "resubscribeLabel": "Text der Schaltfläche",
       "allChannels": "STOP und START auf alle Kanäle anwenden",
       "allChannelsHelp": "Ein STOP oder START auf WhatsApp oder Instagram gilt für beide.",
+      "allChannelsMessengerHelp": "Ein STOP oder START auf WhatsApp, Instagram oder Messenger gilt für alle drei.",
       "save": "Speichern",
       "saved": "Abmeldeeinstellungen gespeichert",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
@@ -4869,6 +5068,43 @@
     "pageLogin": {
       "errors": {
         "pageRefused": "Facebook hat diese Anmeldung für die Seite abgelehnt. Starte neu mit dem Facebook-Konto, das Ads verbunden hat, und akzeptiere alle Berechtigungen."
+      }
+    },
+    "collabInvites": {
+      "title": "Einladungen zur Zusammenarbeit",
+      "intro": "Ein anderes Instagram-Konto kann dich bitten, Mitautor seines Beitrags zu sein. Deine offenen Einladungen werden erst von Instagram gelesen, wenn du sie abrufst.",
+      "show": "Einladungen anzeigen",
+      "again": "Erneut nachsehen",
+      "loading": "Instagram wird gefragt…",
+      "empty": "Keine offenen Einladungen.",
+      "count": "Offene Einladungen: {count}.",
+      "more": "Instagram hat noch mehr. Beantworte erst diese und sieh dann erneut nach.",
+      "unknownOwner": "Ein Instagram-Konto",
+      "noText": "Kein Text",
+      "accept": "Annehmen",
+      "decline": "Ablehnen",
+      "acceptTitle": "Einladung von {owner} annehmen?",
+      "acceptBody": "Der Beitrag erscheint dann auch in deinem Profil.",
+      "declineTitle": "Einladung von {owner} ablehnen?",
+      "declineBody": "Der Beitrag erscheint nicht in deinem Profil.",
+      "accepted": "Einladung angenommen. Der Beitrag erscheint auch in deinem Profil.",
+      "declined": "Einladung abgelehnt.",
+      "gone": "Instagram führt diese Einladung nicht mehr auf, sie ist also beantwortet.",
+      "openSettings": "Instagram-Einstellungen öffnen",
+      "errors": {
+        "other_login": "Instagram zeigt Einladungen nur für Konten, die mit dem Meta-Business-Login verbunden sind. Wähle in den Instagram-Einstellungen „Connect another account“ und dann dasselbe Konto.",
+        "reconnect": "Instagram nimmt die Verbindung dieses Kontos nicht mehr an. Verbinde es neu und versuche es dann erneut.",
+        "no_permission": "Instagram lässt Bodhinox Connect die Einladungen dieses Kontos nicht sehen. Verbinde es neu und erlaube alles, wonach gefragt wird.",
+        "disconnected": "Dieses Konto ist getrennt. Verbinde es zuerst neu.",
+        "busy": "Zu viele Anfragen für dieses Instagram-Konto. Versuche es später erneut.",
+        "refused": "Instagram hat das nicht angenommen. Es wurde nichts geändert. Vielleicht wurde die Einladung schon beantwortet oder zurückgezogen. Sieh erneut nach.",
+        "unclear": "Instagram hat keine klare Antwort gegeben. Wir haben deine Antwort nicht ein zweites Mal gesendet. Sieh in ein paar Minuten erneut nach, bevor du noch einmal antwortest.",
+        "read_failed": "Die Einladungen konnten nicht von Instagram gelesen werden. Versuche es erneut.",
+        "not_found": "Dieses Konto ist nicht mit diesem Arbeitsbereich verbunden.",
+        "forbidden": "Nur Admins können Einladungen sehen und beantworten.",
+        "signed_out": "Deine Sitzung ist beendet. Melde dich wieder an.",
+        "plan": "Dein Tarif enthält das nicht.",
+        "failed": "Etwas ist schiefgelaufen. Es wurde nichts geändert. Versuche es noch einmal."
       }
     }
   },
@@ -5906,7 +6142,8 @@
           "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
           "payment_open": "Der Kunde kann diesen Warenkorb bereits hier bezahlen",
           "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
-          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
+          "shopify_link_off": "Links zu Shopify sind ausgeschaltet",
+          "contact_archived": "Der Kontakt ist archiviert"
         }
       },
       "finished": {
@@ -6560,6 +6797,83 @@
       "sending": "Wird gesendet…",
       "openChat": "Chat öffnen",
       "tooLong": "Diese Nachricht ist zu lang."
+    }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "Nutzername",
+      "title": "WhatsApp-Nutzername",
+      "current": "Aktueller Nutzername",
+      "none": "Noch kein Nutzername",
+      "reserved": "Reserviert",
+      "reservedHint": "Dieser Name ist für dich reserviert. Kunden sehen ihn noch nicht.",
+      "active": "Aktiv",
+      "activeHint": "Kunden sehen diesen Namen überall dort, wo WhatsApp Nutzernamen anbietet.",
+      "phoneApp": "Diese Nummer wird auch in der WhatsApp Business App verwendet. Ändere den Nutzernamen in der App.",
+      "suggested": "Von WhatsApp vorgeschlagen",
+      "suggestedHint": "Diese nimmt WhatsApp eher an.",
+      "field": "Neuer Nutzername",
+      "rules": "3 bis 35 Zeichen: a bis z, Ziffern, Punkte und Unterstriche, mit mindestens einem Buchstaben.",
+      "same": "Das ist schon der Nutzername dieser Nummer.",
+      "save": "Nutzernamen reservieren",
+      "saving": "WhatsApp wird gefragt…",
+      "confirmTitle": "{username} für {name} verwenden?",
+      "confirmBody": "Du kannst das höchstens 2 Mal in 14 Tagen ändern.",
+      "confirmBodyReserved": "Solange ein Nutzername nur reserviert ist, kannst du ihn höchstens 10 Mal in 14 Tagen ändern. WhatsApp verlangt eventuell, dass du {username} zuerst im WhatsApp Manager löschst.",
+      "confirmOld": "WhatsApp hält deinen alten Namen {username} 60 Tage lang für dich frei.",
+      "confirm": "Reservieren",
+      "savedReserved": "{username} ist reserviert",
+      "savedActive": "{username} ist aktiv",
+      "adminsOnly": "Nur Admins können den Nutzernamen ändern.",
+      "loading": "Nutzername wird geladen…",
+      "openManager": "WhatsApp Manager öffnen",
+      "newTab": "Öffnet sich in einem neuen Tab",
+      "problems": {
+        "length": "Verwende 3 bis 35 Zeichen.",
+        "characters": "Verwende nur a bis z, Ziffern, Punkte und Unterstriche.",
+        "letter": "Verwende mindestens einen Buchstaben.",
+        "dots": "Ein Punkt darf nicht am Anfang oder Ende stehen, und zwei Punkte dürfen nicht aufeinander folgen.",
+        "www": "Ein Nutzername darf nicht mit www. beginnen.",
+        "domain": "Ein Nutzername darf nicht wie eine Webadresse enden, zum Beispiel auf .com."
+      },
+      "guide": {
+        "title": "Gut zu wissen",
+        "what": "Man kann dein Unternehmen auf WhatsApp über den Nutzernamen finden, zum Beispiel @yourshop.",
+        "number": "Deine Telefonnummer bleibt sichtbar.",
+        "each": "Jede Nummer braucht einen eigenen Nutzernamen.",
+        "old": "Nach einer Änderung hält WhatsApp den alten Namen 60 Tage lang für dich frei.",
+        "manager": "Du kannst ihn auch im WhatsApp Manager ändern oder löschen: Telefonnummern, deine Nummer, Profil, Nutzername."
+      },
+      "errors": {
+        "invalid_username": "WhatsApp nimmt einen Nutzernamen in dieser Form nicht an. Versuche einen anderen.",
+        "taken": "Dieser Nutzername ist vergeben oder nicht erlaubt. Versuche einen anderen.",
+        "limit_too_low": "Dein Unternehmen braucht ein höheres WhatsApp-Nachrichtenlimit, bevor es einen Nutzernamen haben kann.",
+        "linked_page": "Dieser Nutzername gehört zu einer Facebook-Seite. Verknüpfe diese Nummer zuerst in Meta mit der Seite und versuche es dann erneut.",
+        "linked_instagram": "Dieser Nutzername gehört zu einem Instagram-Konto. Verknüpfe diese Nummer zuerst in Meta mit dem Konto und versuche es dann erneut.",
+        "other_number": "Eine andere Nummer deines Unternehmens verwendet diesen Nutzernamen. Du kannst ihn im WhatsApp Manager verschieben.",
+        "other_reserved": "Für diese Nummer ist schon ein anderer Nutzername reserviert. Verwende diesen oder lösche ihn zuerst im WhatsApp Manager.",
+        "too_many_changes": "Diese Nummer hat alle Änderungen des Nutzernamens verbraucht. WhatsApp erlaubt die nächste 14 Tage nach der ältesten.",
+        "not_registered": "Diese Nummer ist bei WhatsApp noch nicht vollständig eingerichtet. Schließe die Einrichtung ab und versuche es dann erneut.",
+        "no_permission": "WhatsApp lässt Bodhinox Connect diese Nummer nicht verwalten. Gib in den Meta-Unternehmenseinstellungen vollen Zugriff auf das WhatsApp-Konto und versuche es dann erneut.",
+        "number_unknown": "WhatsApp findet diese Nummer mit der aktuellen Verbindung nicht. Verbinde die Nummer neu und versuche es dann erneut.",
+        "reconnect": "WhatsApp nimmt die Verbindung dieser Nummer nicht mehr an. Verbinde die Nummer neu und versuche es dann erneut.",
+        "busy": "Gerade gibt es zu viele Anfragen. Warte eine Minute und versuche es dann erneut.",
+        "refused": "WhatsApp hat das nicht angenommen. Es wurde nichts geändert.",
+        "unclear": "WhatsApp hat keine klare Antwort gegeben. Wir haben nicht ein zweites Mal gefragt. Sieh in ein paar Minuten hier nach, bevor du es noch einmal versuchst.",
+        "read_failed": "Der Nutzername konnte nicht aus WhatsApp gelesen werden. Versuche es erneut.",
+        "disconnected": "Diese Nummer ist getrennt. Verbinde sie zuerst neu.",
+        "not_found": "Diese Nummer ist nicht mit diesem Arbeitsbereich verbunden.",
+        "signed_out": "Deine Sitzung ist beendet. Melde dich wieder an.",
+        "plan": "Dein Tarif enthält das nicht.",
+        "failed": "Etwas ist schiefgelaufen. Es wurde nichts geändert. Versuche es noch einmal."
+      }
+    }
+  },
+  "AutomationList": {
+    "kinds": {
+      "flow": "Flow",
+      "rule": "Regel",
+      "sequence": "Sequenz"
     }
   }
 }

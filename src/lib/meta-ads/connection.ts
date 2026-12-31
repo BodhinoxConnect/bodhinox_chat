@@ -406,7 +406,7 @@ export async function disconnect(actor: MetaAdsActor): Promise<MetaAdConnectionD
       unsubscribeSkipped = true;
     } else {
       try {
-        await releasePageFor(actor.accountId, { pageId: current.page_id, pageToken: decrypt(current.page_token_enc) }, 'leads');
+        await releasePageFor(actor.accountId, { pageId: current.page_id, pageToken: decrypt(current.page_token_enc) }, 'leads', current.id);
       } catch (error) {
         console.error('[meta-ads] Page unsubscribe failed', metaErrorCode(error) ?? 'unknown');
         if (!isMetaTokenInvalid(error)) throw new MetaAdsError('revoke_failed');

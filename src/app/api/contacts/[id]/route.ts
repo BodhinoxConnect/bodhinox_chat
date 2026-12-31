@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { contactOverview, ProfileError, setContactCustomValue, updateContactField } from '@/lib/contacts/profile';
 
 type Params = { params: Promise<{ id: string }> };
@@ -20,7 +21,7 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const ctx = await getCurrentAccount();
     const { id } = await params;
-    const overview = await contactOverview(tenantOf(ctx), id);
+    const overview = await contactOverview(tenantOf(ctx), id, areaRole(ctx, 'deals') !== null);
     if (!overview) return NextResponse.json({ error: 'not_found' }, { status: 404 });
     return NextResponse.json(overview, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {

@@ -52,6 +52,10 @@ const toInput = (rule: RoutingRule): RoutingRuleInput => ({
   name: rule.name, enabled: rule.enabled, conditions: rule.conditions, assign_to: rule.assign_to,
   reassign_after_minutes: rule.reassign_after_minutes,
 });
+/** What is sent: the lead temperature always, null for none. The server refuses a save that only leaves out a stored one (v3.4-a). */
+const toBody = (rule: RoutingRuleInput) => JSON.stringify({
+  ...rule, conditions: { ...rule.conditions, lead_temperature: rule.conditions.lead_temperature ?? null },
+});
 
 export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.routingRules");
@@ -65,6 +69,8 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   // v3.0-d: conditions on contact fields, offered while the server says so (ROUTING_V2_ENABLED).
   const [fieldsAvailable, setFieldsAvailable] = useState(false);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
+  // v3.4-a: the condition on the lead temperature, offered while the server says so, and whether chats get a score now.
+  const [lead, setLead] = useState({ available: false, assessmentOn: true });
   const [loading, setLoading] = useState(canEdit);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,13 +85,14 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
         authFetch("/api/teams", { cache: "no-store" }),
       ]);
       if (!ruleRes.ok || !memberRes.ok) throw new Error();
-      const answer = (await ruleRes.json()) as { rules: RoutingRule[]; routing_v2_available?: boolean };
+      const answer = (await ruleRes.json()) as { rules: RoutingRule[]; routing_v2_available?: boolean; lead_condition_available?: boolean; lead_assessment_on?: boolean };
       const fieldsOn = answer.routing_v2_available === true;
       if (fieldsOn || answer.rules.some((rule) => rule.conditions.contact_fields?.length)) {
         const fieldRes = await createClient().from("custom_fields").select("id, field_name").order("field_name");
         setCustomFields((fieldRes.data ?? []) as CustomField[]);
       }
       setFieldsAvailable(fieldsOn);
+      setLead({ available: answer.lead_condition_available === true, assessmentOn: answer.lead_assessment_on !== false });
       setRules(answer.rules);
       setMembers(((await memberRes.json()) as { members: Member[] }).members.filter((m) => m.role !== "viewer"));
       setTags((tagRes.data ?? []) as Tag[]);
@@ -116,7 +123,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
 
   const toggle = (rule: RoutingRule, enabled: boolean) => run(async () => {
     const { rule: saved } = await call<{ rule: RoutingRule }>(`${ENDPOINT}/${rule.id}`,
-      { method: "PUT", headers: json, body: JSON.stringify({ ...toInput(rule), enabled }) }, t("saveFailed"));
+      { method: "PUT", headers: json, body: toBody({ ...toInput(rule), enabled }) }, t("saveFailed"));
     setRules((list) => list.map((r) => (r.id === saved.id ? saved : r)));
   });
 
@@ -194,6 +201,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
                 tags={tags}
                 fieldsAvailable={fieldsAvailable}
                 customFields={customFields}
+                lead={lead}
                 numbers={numbers}
                 describeAssignee={assigneeSummary}
                 onClose={() => setEditing(null)}
@@ -209,13 +217,14 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields, numbers, describeAssignee, onClose, onSaved }: {
+function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields, lead, numbers, describeAssignee, onClose, onSaved }: {
   rule: RoutingRule | null;
   members: Member[];
   teams: Team[];
   tags: Tag[];
   fieldsAvailable: boolean;
   customFields: CustomField[];
+  lead: { available: boolean; assessmentOn: boolean };
   numbers: ReturnType<typeof useWhatsAppNumbers>["numbers"];
   describeAssignee: (assignTo: AssignTo) => string;
   onClose: () => void;
@@ -224,7 +233,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
   const t = useTranslations("Settings.routingRules");
   const arrow = useRuleArrow();
   const [name, setName] = useState(rule?.name ?? "");
-  const editor = useRuleConditions(rule?.conditions, numbers.length);
+  const editor = useRuleConditions(rule?.conditions, numbers.length, true, true, lead.available);
   const { conditions } = editor;
   const [mode, setMode] = useState<AssignTo["mode"]>(rule?.assign_to.mode ?? "member");
   const [assignees, setAssignees] = useState<string[]>(
@@ -251,7 +260,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
         reassign_after_minutes: reassign.trim() ? Number(reassign) : null,
       };
       const { rule: saved } = await call<{ rule: RoutingRule }>(rule ? `${ENDPOINT}/${rule.id}` : ENDPOINT,
-        { method: rule ? "PUT" : "POST", headers: json, body: JSON.stringify(input) }, t("saveFailed"));
+        { method: rule ? "PUT" : "POST", headers: json, body: toBody(input) }, t("saveFailed"));
       toast.success(t("saved"));
       onSaved(saved);
     } catch (err) {
@@ -275,7 +284,8 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
         <div className="space-y-5">
           <section className="space-y-2" aria-labelledby="routing-which">
             <h3 id="routing-which" className="text-sm font-semibold text-foreground">{t("whichTitle")}</h3>
-            <RuleConditionsFields editor={editor} tags={tags} numbers={numbers} customFields={customFields} fieldsAvailable={fieldsAvailable} />
+            <RuleConditionsFields editor={editor} tags={tags} numbers={numbers} customFields={customFields} fieldsAvailable={fieldsAvailable}
+              assessmentOn={lead.assessmentOn} />
           </section>
 
           <section className="space-y-2" aria-labelledby="routing-who">

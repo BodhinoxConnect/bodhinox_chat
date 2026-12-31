@@ -50,6 +50,27 @@ export function refusalText(message: Message, reason: FailureReason): string | n
   return reason.id === 'no_code' && isTempMessage(message) ? message.error_title || null : null;
 }
 
+/** The codes a refused Messenger send answers with (v2.3-f), each with its words in Inbox.messenger.failure. */
+const MESSENGER_FAILURES = [
+  'messenger_window_closed', 'messenger_page_disconnected', 'messenger_token_invalid', 'messenger_permission_missing', 'contact_blocked',
+  'recipient_unavailable', 'channel_not_supported', 'text_too_long', 'invalid_request', 'unsupported_media', 'file_too_large',
+  'media_refused', 'rate_limited', 'meta_error', 'save_failed', 'delivery_uncertain',
+] as const;
+export type MessengerFailure = (typeof MESSENGER_FAILURES)[number];
+const messengerCode = (code: unknown): MessengerFailure | null => MESSENGER_FAILURES.find((known) => known === code) ?? null;
+
+/** The code of a refused Messenger send: `error`, `code` while the switch is off, or our own limit (429 with a sentence). Null: nothing we know. */
+export function messengerSendFailure(body: unknown, status: number): MessengerFailure | null {
+  const { error, code } = (body ?? {}) as { error?: unknown; code?: unknown };
+  return messengerCode(code) ?? messengerCode(error) ?? (status === 429 ? 'rate_limited' : null);
+}
+
+/** Why a Messenger message failed, as its row keeps it; a code this page does not know yet reads as Facebook's general refusal. */
+export function messengerFailure(message: Pick<Message, 'interactive_payload'>): MessengerFailure | null {
+  const failure = (message.interactive_payload as { messenger?: { failure?: unknown } } | null | undefined)?.messenger?.failure;
+  return failure ? messengerCode(failure) ?? 'meta_error' : null;
+}
+
 /** Why a failed message failed; null for any other status. Only WhatsApp rows carry Meta's code. */
 export function messageFailureReason(
   message: Pick<Message, 'status' | 'failure_reason' | 'error_code'>,

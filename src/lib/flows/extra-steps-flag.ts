@@ -48,6 +48,11 @@ export function instagramRefExtrasEnabled(env: Record<string, string | undefined
   return env.INSTAGRAM_REF_EXTRAS_ENABLED === 'true';
 }
 
+/** FLOW_FILES_ENABLED (A06, web only): save flows to a file and load them as drafts (flow-file.ts). Off, both routes answer 404; loaded drafts stay. */
+export function flowFilesEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.FLOW_FILES_ENABLED === 'true';
+}
+
 /** INBOX_START_AUTOMATION_ENABLED: a member starts a flow, rule or sequence from the chat. Off, the route answers 404 and queued starts end. */
 export function inboxStartAutomationEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.INBOX_START_AUTOMATION_ENABLED === 'true';

@@ -17,16 +17,19 @@
 
 import type { ReactNode } from 'react';
 import {
-  Camera, ChevronLeft, Image as ImageIcon, Mic, Phone, Plus, Sticker, Video,
+  Camera, ChevronLeft, Image as ImageIcon, Mic, Phone, Plus, Sticker, ThumbsUp, Video,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
-export type PhoneChannel = 'whatsapp' | 'instagram';
+export type PhoneChannel = 'whatsapp' | 'instagram' | 'messenger';
+
+/** The handset a flow of this scope is shown in; a website chat or legacy flow in the WhatsApp one. */
+export const phoneChannelOf = (scope: string): PhoneChannel => (scope === 'instagram' || scope === 'messenger' ? scope : 'whatsapp');
 
 /** The line under the business name, a Flows.builder.preview key. A website chat flow is previewed in the WhatsApp handset. */
 export const phoneSubtitleKey = (scope: string) =>
-  scope === 'instagram' ? 'phoneSubtitleInstagram' : scope === 'webchat' ? 'phoneSubtitleWebchat' : 'phoneSubtitleWhatsapp';
+  scope === 'instagram' ? 'phoneSubtitleInstagram' : scope === 'messenger' ? 'phoneSubtitleMessenger' : scope === 'webchat' ? 'phoneSubtitleWebchat' : 'phoneSubtitleWhatsapp';
 
 
 /** Each chat's colours, light first, then dark (the app's mode). */
@@ -66,6 +69,25 @@ export const PHONE_SKIN = {
     outgoing: 'bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white',
     outgoingTail: '',
     action: 'text-[#0b62d6] dark:text-[#4aa3ff]',
+    inset: 'bg-white text-black/55 dark:bg-white/10 dark:text-white/60',
+    hover: 'hover:bg-black/5 dark:hover:bg-white/5',
+    field: 'bg-black/[0.05] text-black placeholder:text-black/45 dark:bg-white/10 dark:text-white dark:placeholder:text-white/45',
+    dot: 'bg-black/35 dark:bg-white/50',
+    choice: 'border-black/15 text-black hover:bg-black/5 dark:border-white/20 dark:text-white dark:hover:bg-white/10',
+  },
+  messenger: {
+    screen: 'bg-white text-[#111] dark:bg-black dark:text-white',
+    bar: 'bg-white dark:bg-black',
+    muted: 'text-black/55 dark:text-white/55',
+    line: 'border-black/10 dark:border-white/10',
+    icon: 'text-[#0a7cff] dark:text-[#4aa3ff]',
+    wallpaper: 'bg-white dark:bg-black',
+    chip: 'bg-black/[0.05] text-black/55 dark:bg-white/10 dark:text-white/55',
+    incoming: 'bg-[#f0f0f0] text-[#111] dark:bg-[#303030] dark:text-white',
+    incomingTail: '',
+    outgoing: 'bg-[#0866ff] text-white',
+    outgoingTail: '',
+    action: 'text-[#0064d1] dark:text-[#4aa3ff]',
     inset: 'bg-white text-black/55 dark:bg-white/10 dark:text-white/60',
     hover: 'hover:bg-black/5 dark:hover:bg-white/5',
     field: 'bg-black/[0.05] text-black placeholder:text-black/45 dark:bg-white/10 dark:text-white dark:placeholder:text-white/45',
@@ -238,6 +260,22 @@ export function MessageBar({ channel, placeholder }: { channel: PhoneChannel; pl
       </div>
     );
   }
+  if (channel === 'messenger') {
+    return (
+      // Messenger on iPhone: more, camera, photos and voice, then the field with its stickers, and the thumb.
+      <div aria-hidden className={cn('flex shrink-0 items-center gap-2.5 px-3 py-1.5', PHONE_SKIN.messenger.bar, PHONE_SKIN.messenger.icon)}>
+        <Plus className="size-5 shrink-0" />
+        <Camera className="size-5 shrink-0" />
+        <ImageIcon className="size-5 shrink-0" />
+        <Mic className="size-5 shrink-0" />
+        <span className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-black/[0.05] pr-2 pl-3 text-black/45 dark:bg-white/10 dark:text-white/45">
+          <span className="min-w-0 flex-1 truncate text-[13px]">{placeholder}</span>
+          <Sticker className="size-4 shrink-0" />
+        </span>
+        <ThumbsUp className="size-5 shrink-0" />
+      </div>
+    );
+  }
   return (
     <div aria-hidden className="shrink-0 bg-white px-2 pt-1.5 pb-1 dark:bg-black">
       <span className="flex h-10 items-center gap-2 rounded-full bg-black/[0.05] pr-3 pl-1 text-black/55 dark:bg-white/10 dark:text-white/55">
@@ -256,7 +294,7 @@ export function PhoneAvatar({ channel, large = false, initial }: { channel: Phon
   const letter = initial?.trim().slice(0, 1).toUpperCase();
   return (
     <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-full font-semibold text-white', large ? 'size-9 text-[14px]' : 'size-7 text-[11px]',
-      channel === 'whatsapp' ? 'bg-[#6b7c85]' : 'bg-gradient-to-br from-amber-400 via-pink-500 to-violet-600')}>
+      channel === 'whatsapp' ? 'bg-[#6b7c85]' : channel === 'messenger' ? 'bg-[#0866ff]' : 'bg-gradient-to-br from-amber-400 via-pink-500 to-violet-600')}>
       {letter}
     </span>
   );

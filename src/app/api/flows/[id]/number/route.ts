@@ -33,6 +33,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         where: { account_id: ctx.accountId, id },
         data: { whatsapp_config_id: numberId },
       });
+      // Choosing a number, or every number, also answers the mark a flow file left for it (to-fill.ts).
+      await tx.$executeRaw`UPDATE flows SET fallback_policy=CASE WHEN fallback_policy->'to_fill'='{"number":true}'::jsonb THEN fallback_policy-'to_fill' ELSE fallback_policy#-'{to_fill,number}' END
+        WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid AND fallback_policy->'to_fill'->'number' IS NOT NULL`;
       return count === 1 ? ('ok' as const) : ('flow' as const);
     });
     if (outcome === 'number') return NextResponse.json({ error: t('errors.notFound') }, { status: 404 });

@@ -510,6 +510,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 5: buye
     await expect(saveNoticeTemplate(asAdmin, { kind: 'price_drop', template: { name: 'price_util', language: 'en' } })).rejects.toMatchObject({ code: 'wrong_category' });
     await saveNoticeTemplate(asAdmin, { kind: 'price_drop', template: { name: 'price_offer', language: 'en' } });
     // A second drop (30000 -> 25000) on the variant for the contact whose window is closed: the template is used.
+    // 'paused' was taken over by an agent and is archived since (A07): the first reason counts, nothing goes.
+    await db.query('UPDATE contacts SET archived_at=now() WHERE id=$1', [contacts.paused]);
     await db.query("DELETE FROM shop_price_nudges WHERE contact_id=$1", [contacts.late]);
     await setPrice(ids.small, 25000);
     const second = (await dropJobs(ids.small)).find((j) => j.toMinor === 25000)!;
@@ -524,6 +526,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 5: buye
       WHERE d.to_minor=25000`)).rows;
     expect(rows.find((r) => r.contact_id === contacts.buyer)).toMatchObject({ status: 'closed', reason: 'cooldown' });
     expect(rows.find((r) => r.contact_id === contacts.late)).toMatchObject({ status: 'sent' });
+    expect(rows.find((r) => r.contact_id === contacts.paused)).toMatchObject({ status: 'closed', reason: 'contact_archived' });
+    await db.query('UPDATE contacts SET archived_at=NULL WHERE id=$1', [contacts.paused]);
   });
 
   it('records an uncertain send for staff and never repeats it; ignores a drop that no longer holds or is under 5%', async () => {

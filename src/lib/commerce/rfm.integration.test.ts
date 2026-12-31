@@ -63,6 +63,9 @@ describe.skipIf(!configured)('best-customer groups on PostgreSQL (v1.4-i)', { ti
       .toEqual({ champions: 2, loyal: 1, new: 1, promising: 2, at_risk: 1, cant_lose: 1, lost: 1, big_spenders: 1 });
     await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [big]);
     expect((await read()).groups.filter((g) => ['champions', 'big_spenders'].includes(g.key)).map((g) => [g.total, g.sendable])).toEqual([[2, 1], [1, 0]]);
+    // A07 (152): the card counts who its segment has.
+    await q('UPDATE contacts SET archived_at=now() WHERE id=$1', [big]);
+    expect((await read()).groups.filter((g) => ['champions', 'big_spenders'].includes(g.key)).map((g) => [g.total, g.sendable])).toEqual([[1, 1], [0, 0]]);
   });
 
   it('uses the workspace\'s own fifths from 50 buyers', async () => {

@@ -2,7 +2,7 @@
 
 // Settings → Team: a member's channels (per-channel team access). "All channels"
 // is the default; "Selected" limits the chats an agent or viewer can see and
-// answer to the ticked WhatsApp numbers and Instagram accounts. Admins and
+// answer to the ticked WhatsApp numbers, Instagram accounts and Facebook Pages. Admins and
 // owners only; the server (PUT /api/account/members/:id/channels) re-checks the
 // role, keeps only this workspace's ids and audit-logs the change.
 
@@ -30,15 +30,19 @@ import { numberOptionLabel } from '@/components/settings/numbers/number-select';
 import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { accountOptionLabel } from '@/components/instagram/conversation-account';
 import type { InstagramAccountOption } from '@/components/instagram/use-instagram-accounts';
+import type { MessengerPageOption } from '@/components/messenger/use-messenger-pages';
 
-/** `webchat` (v1.2-w3): present only while website chat is switched on; true = every website chat. */
-export type MemberChannelList = { whatsapp: string[]; instagram: string[]; webchat?: boolean } | null;
+/**
+ * `webchat` (v1.2-w3): present only while website chat is switched on; true = every website chat.
+ * `messenger` (v2.3-f): the Facebook Pages (messenger_pages.id), present only while Messenger is switched on.
+ */
+export type MemberChannelList = { whatsapp: string[]; instagram: string[]; messenger?: string[]; webchat?: boolean } | null;
 
 /** How many of the workspace's channels a list still covers (removed channels drop out). */
-export function channelCount(list: MemberChannelList, numbers: { id: string }[], accounts: { id: string }[]): number | null {
+export function channelCount(list: MemberChannelList, numbers: { id: string }[], accounts: { id: string }[], pages: { id: string }[] = []): number | null {
   if (!list) return null;
-  const known = new Set([...numbers, ...accounts].map((c) => c.id.toLowerCase()));
-  return [...list.whatsapp, ...list.instagram].filter((id) => known.has(id.toLowerCase())).length;
+  const known = new Set([...numbers, ...accounts, ...pages].map((c) => c.id.toLowerCase()));
+  return [...list.whatsapp, ...list.instagram, ...(list.messenger ?? [])].filter((id) => known.has(id.toLowerCase())).length;
 }
 
 interface Props {
@@ -47,16 +51,18 @@ interface Props {
   member: { user_id: string; name: string; channels: MemberChannelList };
   numbers: WhatsAppNumberDto[];
   accounts: InstagramAccountOption[];
+  /** The workspace's Facebook Pages while Messenger is in use, else empty (v2.3-f). */
+  pages?: MessengerPageOption[];
   onSaved: (channels: MemberChannelList) => void;
 }
 
-export function MemberChannelsDialog({ open, onOpenChange, member, numbers, accounts, onSaved }: Props) {
+export function MemberChannelsDialog({ open, onOpenChange, member, numbers, accounts, pages = [], onSaved }: Props) {
   const t = useTranslations('Settings.members.channels');
   const tn = useTranslations('whatsappNumbers');
   const ti = useTranslations('Instagram.accountPicker');
   const [mode, setMode] = useState<'all' | 'selected'>(member.channels ? 'selected' : 'all');
   const [picked, setPicked] = useState<Set<string>>(
-    () => new Set([...(member.channels?.whatsapp ?? []), ...(member.channels?.instagram ?? [])].map((id) => id.toLowerCase())),
+    () => new Set([...(member.channels?.whatsapp ?? []), ...(member.channels?.instagram ?? []), ...(member.channels?.messenger ?? [])].map((id) => id.toLowerCase())),
   );
   const [saving, setSaving] = useState(false);
   // Website chat (v1.2-w3): one box for every widget's chats, shown while the switch is on.
@@ -77,13 +83,15 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
   const isPicked = (id: string) => picked.has(id.toLowerCase());
   const chosenNumbers = numbers.filter((n) => isPicked(n.id)).map((n) => n.id);
   const chosenAccounts = accounts.filter((a) => isPicked(a.id)).map((a) => a.id);
-  const none = mode === 'selected' && chosenNumbers.length + chosenAccounts.length === 0 && !(webchatShown && webchat);
+  const chosenPages = pages.filter((p) => isPicked(p.id)).map((p) => p.id);
+  const none = mode === 'selected' && chosenNumbers.length + chosenAccounts.length + chosenPages.length === 0 && !(webchatShown && webchat);
 
   async function save() {
     setSaving(true);
     try {
       const body = mode === 'all' ? { mode }
-        : { mode, whatsapp: chosenNumbers, instagram: chosenAccounts, ...(webchatShown ? { webchat } : {}) };
+        // Without a list of Pages (not in use, or not loaded) the key is left out, and the server keeps the stored ones.
+        : { mode, whatsapp: chosenNumbers, instagram: chosenAccounts, ...(pages.length ? { messenger: chosenPages } : {}), ...(webchatShown ? { webchat } : {}) };
       const res = await authFetch(`/api/account/members/${member.user_id}/channels`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -104,7 +112,7 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
     }
   }
 
-  const row = (id: string, label: string, channel: 'whatsapp' | 'instagram') => (
+  const row = (id: string, label: string, channel: 'whatsapp' | 'instagram' | 'messenger') => (
     <li key={id}>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 text-sm">
         <Checkbox checked={isPicked(id)} onCheckedChange={() => toggle(id.toLowerCase())} />
@@ -143,6 +151,12 @@ export function MemberChannelsDialog({ open, onOpenChange, member, numbers, acco
               <section>
                 <h3 className="text-xs font-medium text-muted-foreground">{t('instagram')}</h3>
                 <ul>{accounts.map((a) => row(a.id, accountOptionLabel(a, ti), 'instagram'))}</ul>
+              </section>
+            )}
+            {pages.length > 0 && (
+              <section data-member-pages>
+                <h3 className="text-xs font-medium text-muted-foreground">{t('messenger')}</h3>
+                <ul>{pages.map((p) => row(p.id, accountOptionLabel(p, ti), 'messenger'))}</ul>
               </section>
             )}
             {webchatShown && (

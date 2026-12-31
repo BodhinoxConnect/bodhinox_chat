@@ -13,7 +13,9 @@ const h = vi.hoisted(() => ({
   writes: [] as string[],
   secrets: new Set<string>(),
   failNodeInsert: false,
+  messengerPlan: true,
 }));
+vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: ['whatsapp'], messenger: { available: h.messengerPlan, automation: true } }) }));
 vi.mock('@/lib/workspace/attributes', () => ({ secretAttributeKeys: async () => h.secrets }));
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async (minimum: string) => {
@@ -201,6 +203,32 @@ it('[left-e] copies a website chat flow only to a website chat flow, and only wh
     const copy = await duplicate();
     expect(copy.status).toBe(201);
     expect((await copy.json()).flow).toMatchObject({ channel_scope: 'webchat', status: 'draft' });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('[v2.3-g] copies a Messenger flow only to a Messenger flow, while the switch is on and the plan has Messenger', async () => {
+  h.flows[0].channel_scope = 'messenger';
+  expect((await duplicate()).status).toBe(400);
+  vi.stubEnv('MESSENGER_ENABLED', 'true');
+  vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true');
+  try {
+    for (const channel_scope of ['whatsapp', 'instagram', 'webchat']) expect((await duplicateTo({ channel_scope })).status).toBe(400);
+    for (const source of ['whatsapp', 'any']) {
+      h.flows[0].channel_scope = source;
+      expect((await duplicateTo({ channel_scope: 'messenger' })).status).toBe(400);
+    }
+    h.flows[0].channel_scope = 'messenger';
+    h.messengerPlan = false;
+    const refused = await duplicate();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'channel_disabled', channel: 'messenger' });
+    expect(h.writes).toEqual([]);
+    h.messengerPlan = true;
+    const copy = await duplicate();
+    expect(copy.status).toBe(201);
+    expect((await copy.json()).flow).toMatchObject({ channel_scope: 'messenger', status: 'draft' });
   } finally {
     vi.unstubAllEnvs();
   }

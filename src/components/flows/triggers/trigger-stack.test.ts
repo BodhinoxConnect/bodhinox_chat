@@ -132,4 +132,11 @@ describe("triggerDetail", () => {
     expect(triggerDetail({ trigger_type: "ig_ref", config: { refs: ["promo"] } })).toBe("promo");
     expect(triggerDetail({ trigger_type: "manual", config: {} })).toBeNull();
   });
+
+  it("joins the two word lists of a comment trigger", () => {
+    const detail = (config: Record<string, unknown>) => triggerDetail({ trigger_type: "ig_comment", config });
+    expect(detail({ include_keywords: ["price", "cost"], include_keywords_2: ["blue"] })).toBe("price +1 & blue");
+    expect(detail({ include_keywords: [], include_keywords_2: ["blue"] })).toBe("blue");
+    expect(detail({})).toBeNull();
+  });
 });

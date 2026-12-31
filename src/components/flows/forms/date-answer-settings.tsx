@@ -24,12 +24,14 @@ function Recommended() {
   );
 }
 
-export function DateAnswerSettings({ cfg, onUpdateConfig, instagram }: {
+export function DateAnswerSettings({ cfg, onUpdateConfig, instagram, messenger = false }: {
   cfg: Record<string, unknown>;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   instagram: boolean;
+  messenger?: boolean;
 }) {
   const t = useTranslations("Flows.builder.form.dateAnswer");
+  const tMessenger = useTranslations("Flows.messenger");
   const id = useId();
   const answer = readDateAnswer(cfg);
   const toggleQuick = (quick: DateQuick, on: boolean) => {
@@ -62,7 +64,7 @@ export function DateAnswerSettings({ cfg, onUpdateConfig, instagram }: {
           <Checkbox checked={answer.calendar} onCheckedChange={(on) => onUpdateConfig({ date_calendar: !!on })} />
           {t("calendar")}<Recommended />
         </label>
-        <p className="pl-6 text-[11px] text-muted-foreground">{instagram ? t("calendarInstagram") : t("calendarHelp")}</p>
+        <p className="pl-6 text-[11px] text-muted-foreground">{messenger ? tMessenger("calendarHelp") : instagram ? t("calendarInstagram") : t("calendarHelp")}</p>
       </div>
 
       <div className="space-y-1.5">
@@ -86,7 +88,7 @@ export function DateAnswerSettings({ cfg, onUpdateConfig, instagram }: {
         </label>
       </div>
 
-      {answer.calendar && !instagram && (
+      {answer.calendar && !instagram && !messenger && (
         <p className="flex gap-1.5 rounded-lg bg-muted px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
           <Info className="mt-px size-3.5 shrink-0" aria-hidden />{t("typingFallback")}
         </p>

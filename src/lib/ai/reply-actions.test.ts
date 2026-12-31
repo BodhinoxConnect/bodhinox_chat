@@ -150,3 +150,31 @@ describe('selling (v1.5-f)', () => {
     expect(richReplyRule({ channel: 'instagram', assets: [], items })).toBe(richReplyRule({ channel: 'instagram', assets: [] }))
   })
 })
+
+describe('a deal step (v3.4-d)', () => {
+  const step = block({ type: 'deal_stage', id: 'D2' })
+  const buttons = { type: 'buttons', options: ['Yes', 'No'] }
+
+  it('stands beside the reply block, in either order, and both are stripped', () => {
+    for (const raw of [`Ok?\n${block(buttons)}${step}`, `Ok?\n${step}${block(buttons)}`])
+      expect(extractAction(raw)).toEqual({ text: 'Ok?\n', action: buttons, dealStep: 'D2', dropped: false })
+    expect(extractAction(`Ok. ${step}`)).toEqual({ text: 'Ok. ', action: null, dealStep: 'D2', dropped: false })
+  })
+
+  it('two deal blocks count as none and leave the reply its buttons', () => {
+    expect(extractAction(`Ok. ${step}${block(buttons)}${step}`)).toEqual({ text: 'Ok. ', action: buttons, dropped: true })
+  })
+
+  it.each([
+    { type: 'deal_stage' }, { type: 'deal_stage', id: 'D7' }, { type: 'deal_stage', id: 'D1', status: 'won' }, { type: 'deal_stage', id: ['D1'] },
+    { type: 'deal_stage', id: '7b0c2f5e-0000-4000-8000-000000000000' }, { type: 'deal_won', id: 'D1' },
+  ])('nothing but a short id, and the block is still stripped: %j', (bad) => {
+    const out = extractAction(`Ok. ${block(bad)}`)
+    expect(out).toEqual({ text: 'Ok. ', action: null, dropped: true })
+    expect(out).not.toHaveProperty('dealStep')
+  })
+
+  it('an unclosed one is cut to the end', () => {
+    expect(extractAction('Ok. [[ACTION {"type":"deal_stage","id":"D1"}')).toEqual({ text: 'Ok. ', action: null, dropped: true })
+  })
+})

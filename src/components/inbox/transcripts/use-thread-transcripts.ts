@@ -36,13 +36,13 @@ export async function requestTranscript(messageId: string): Promise<'limit' | 'n
 }
 
 /** Calls `read` every POLL_MS until it answers false (nothing more to wait for) or the time is up; skips hidden tabs. Returns the stop. */
-export function pollWhilePending(read: () => Promise<boolean>): () => void {
+export function pollWhilePending(read: () => Promise<boolean>, limitMs = POLL_LIMIT_MS): () => void {
   const startedAt = Date.now();
   let timer: ReturnType<typeof setTimeout>;
   let stopped = false;
   const next = () => {
     timer = setTimeout(async () => {
-      if (stopped || Date.now() - startedAt > POLL_LIMIT_MS) return;
+      if (stopped || Date.now() - startedAt > limitMs) return;
       const pending = document.visibilityState !== 'visible' || (await read());
       if (pending && !stopped) next();
     }, POLL_MS);

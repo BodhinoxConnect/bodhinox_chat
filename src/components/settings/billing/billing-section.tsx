@@ -25,7 +25,7 @@ import { DowngradeDialog, type DowngradeOverviewView } from './downgrade-dialog'
 import { InvoicesTable } from './invoices-table';
 import { openInNewTab } from './open-tab';
 import { PlanPicker } from './plan-picker';
-import { FEATURES, type PlanTermsView } from '@/lib/billing/entitlements-catalogue';
+import { planFeatureCount, type PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
@@ -220,7 +220,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
     }
   };
 
-  const features = plan ? { included: FEATURES.filter((feature) => plan.features[feature]).length, total: FEATURES.length } : undefined;
+  const features = plan ? planFeatureCount(plan.features) : undefined;
 
   if (failed)
     return (

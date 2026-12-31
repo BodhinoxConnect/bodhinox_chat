@@ -8,12 +8,15 @@
 // OpenAI-compatible stub; Meta is never called: requests to an Instagram or
 // Facebook Graph host get a fake accepted response here. Refuses any database
 // whose name does not contain "test", like e2e/drain-whatsapp.ts.
+// With `messenger` as the last argument it is a Facebook Messenger message to a Page (drainMessengerMessage, v2.3-g).
 import { randomUUID } from 'node:crypto';
 import { disconnectDatabases, getWorkerPrisma } from '../src/lib/db/prisma';
 import { handleJob } from '../src/lib/jobs/handlers';
 import { finishJob, type Job } from '../src/lib/jobs/queue';
 import { persistInstagramWebhook } from '../src/lib/instagram/webhook';
 import { processInstagramWebhookJob } from '../src/lib/instagram/process-webhook';
+import { processMessengerWebhookJob } from '../src/lib/messenger/process-webhook';
+import { persistMessengerWebhook } from '../src/lib/messenger/webhook';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIGITS = /^\d{5,30}$/;
@@ -59,18 +62,27 @@ async function runQueued(accountId: string) {
 }
 
 async function main() {
-  const [accountId, accountIgId, customerIgsid, text] = process.argv.slice(2);
+  const [accountId, accountIgId, customerIgsid, text, channel] = process.argv.slice(2);
+  const messenger = channel === 'messenger';
   if (!UUID.test(accountId ?? '') || !DIGITS.test(accountIgId ?? '') || !DIGITS.test(customerIgsid ?? '') || !text) {
-    throw new Error('drain-instagram-ai: account id, Instagram account id, customer IGSID and text required');
+    throw new Error('drain-instagram-ai: account id, Instagram account or Page id, customer id and text required');
   }
   await assertTestDatabase();
   stubGraph();
-  const body = { object: 'instagram', entry: [{ id: accountIgId, time: Date.now(), messaging: [{
+  const body = { object: messenger ? 'page' : 'instagram', entry: [{ id: accountIgId, time: Date.now(), messaging: [{
     sender: { id: customerIgsid }, recipient: { id: accountIgId }, timestamp: Date.now() - 1000,
     message: { mid: `mid.e2e-in-${randomUUID()}`, text },
   }] }] };
-  const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
-  await processInstagramWebhookJob({ receiptId });
+  if (messenger) {
+    await persistMessengerWebhook(JSON.stringify(body), body);
+    const [receipt] = await getWorkerPrisma().$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM webhook_receipts
+      WHERE provider='meta_messenger' AND payload->>'pageId'=${accountIgId} ORDER BY created_at DESC LIMIT 1`;
+    if (!receipt) throw new Error('drain-instagram-ai: no live Page with this id');
+    await processMessengerWebhookJob({ receiptId: receipt.id });
+  } else {
+    const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
+    await processInstagramWebhookJob({ receiptId });
+  }
   await runQueued(accountId);
 }
 

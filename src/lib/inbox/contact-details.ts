@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/data/client';
 import type { QueryResult } from '@/lib/data/types';
+import { isInternalRunVar } from '@/lib/flows/types';
 import type {
   Contact,
   ContactCustomValue,
@@ -140,7 +141,7 @@ export function loadWorkspaceLists(
   return pending;
 }
 
-/** Test hook: forget every cached list. */
+/** Forgets every cached list, after the tags were changed on another screen. */
 export function clearWorkspaceListsCache() {
   listsCache.clear();
 }
@@ -223,6 +224,7 @@ export function flowAnswers(
 ): Array<{ key: string; value: string }> {
   if (!vars || typeof vars !== 'object' || Array.isArray(vars)) return [];
   return Object.entries(vars).flatMap(([key, value]) => {
+    if (isInternalRunVar(key)) return [];
     if (typeof value === 'string')
       return value.trim() ? [{ key, value: value.trim() }] : [];
     if (

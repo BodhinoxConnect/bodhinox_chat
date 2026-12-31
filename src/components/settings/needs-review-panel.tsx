@@ -25,8 +25,12 @@ import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading } from './settings-row';
 
+/** v3.3-d: a post is only marked here; it is looked at and tried again under Instagram > Posts. */
+const isPost = (item: { kind: string }) => item.kind === 'instagram_post';
+
 export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const t = useTranslations('NeedsReview');
+  const tPosts = useTranslations('InstagramPosts.review');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -66,7 +70,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
     if (action === 'send_again' && !isCancel) {
       const ok = await confirm(item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
-        : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
+        : { title: t('confirmNotSentTitle'), body: isPost(item) ? tPosts('notSentBody') : t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
       if (!ok) return;
     }
     setBusy(item.id);
@@ -117,7 +121,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                 <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
                   {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
                 </div>
-                {item.contact || item.conversation_id || item.order_id || item.kind === 'instagram_comment' ? (
+                {item.contact || item.conversation_id || item.order_id || item.kind === 'instagram_comment' || isPost(item) ? (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
                     {item.contact ? (
                       <AreaLink className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
@@ -139,6 +143,9 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                       <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
                         {t('openComments')}
                       </Link>
+                    ) : null}
+                    {isPost(item) ? (
+                      <AreaLink className="text-primary hover:underline" href={channelPath('instagram', 'posts')}>{tPosts('open')}</AreaLink>
                     ) : null}
                   </div>
                 ) : null}

@@ -104,6 +104,16 @@ describe('export rows and domains', () => {
     expect(sanitizeRow({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' })).toEqual({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' });
   });
 
+  it('exports the Facebook Pages (v2.3-f) without their token', () => {
+    expect(EXPORT_DOMAINS.find((d) => d.table === 'messenger_pages')).toMatchObject({ key: ['id'] });
+    expect(sanitizeRow({ id: 'p', page_id: '1', page_token_enc: 'x' })).toEqual({ id: 'p', page_id: '1' });
+  });
+
+  it('exports the Instagram posts made here (v3.3-d) without the storage keys of their files', () => {
+    expect(EXPORT_DOMAINS.filter((d) => d.table.startsWith('instagram_scheduled_post')).map((d) => d.file)).toEqual(['instagram_posts', 'instagram_post_files']);
+    expect(sanitizeRow({ id: 'f', object_key: 'account-1/posts/f', alt_text: 'A cup' })).toEqual({ id: 'f', alt_text: 'A cup' });
+  });
+
   it('exports a fixed allowlist of tenant tables and never a secret-bearing one', () => {
     const tables = EXPORT_DOMAINS.map((d) => d.table);
     expect(new Set(tables).size).toBe(tables.length);

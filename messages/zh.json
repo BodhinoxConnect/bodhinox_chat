@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "网站聊天",
           "sms": "短信",
           "all": "所有渠道"
@@ -2991,6 +2992,60 @@
         "tasks": "任务"
       }
     },
+    "activityStats": {
+      "title": "动态，最近 {days} 天",
+      "period": "最近 {days} 天",
+      "status": {
+        "active": "活跃",
+        "inactive": "不活跃",
+        "none": "尚未发过消息"
+      },
+      "lastWrote": "最近发消息",
+      "received": "收到的消息",
+      "templates": "已发送的模板",
+      "sent": "已发送的其他消息",
+      "handedOver": "转交给人工",
+      "note": "活跃表示客户在最近 {days} 天内发过消息。只统计你能看到的对话。",
+      "failed": "无法加载统计数字。"
+    },
+    "addresses": {
+      "title": "收货地址",
+      "hint": "与客户在您店铺中看到的地址相同。",
+      "none": "还没有保存的地址。",
+      "add": "添加地址",
+      "edit": "编辑地址",
+      "editOne": "编辑地址：{address}",
+      "deleteOne": "删除地址：{address}",
+      "save": "保存地址",
+      "saved": "地址已保存",
+      "deleted": "地址已删除",
+      "deleteTitle": "要删除这个地址吗？",
+      "deleteText": "客户在您的店铺中将不再看到它。已使用该地址的订单会保留它。",
+      "delete": "删除",
+      "loadFailed": "无法加载地址。",
+      "saveFailed": "无法保存地址，请重试。",
+      "deleteFailed": "无法删除地址，请重试。",
+      "limit": "每位客户最多可保存 {max} 个地址。删除一个才能再添加。",
+      "masked": "您无法更改地址，因为电话号码对您隐藏。",
+      "gone": "该地址已不存在。",
+      "checkField": "请检查此项。",
+      "countryHint": "两个字母，例如 IN。",
+      "deliverTo": "送货至",
+      "noAddress": "不填收货地址",
+      "deliverToHint": "总额不变，不会加收运费。",
+      "customerHasNone": "该客户没有保存的地址。您可以在联系人页面添加。",
+      "fields": {
+        "name": "姓名",
+        "phone": "电话",
+        "line1": "地址",
+        "line2": "公寓、地标（选填）",
+        "city": "城市",
+        "state": "省/州",
+        "postal_code": "邮政编码",
+        "country": "国家/地区代码",
+        "instructions": "配送说明（选填）"
+      }
+    },
     "shopStats": {
       "paidOrders": "已付款订单",
       "netSpend": "净消费",
@@ -3001,6 +3056,62 @@
       "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
       "topCategories": "热门类别",
       "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
+    },
+    "views": {
+      "saveAsNew": "另存为新视图",
+      "kept": "视图会保留筛选条件、排序、列和布局。只有您能看到。",
+      "searchNotKept": "搜索文字不会随视图保存。",
+      "manageHint": "重命名视图、调整顺序或删除视图。只有您能看到它们。",
+      "rename": "重命名视图 {name}",
+      "limit": "最多可保存 {max} 个视图。",
+      "gone": "此视图已不存在。您可以将表格另存为新视图。",
+      "edited": "已修改",
+      "notes": {
+        "segment": "此视图的分群已被删除。表格现在可能会显示更多联系人。",
+        "list": "此视图的列表已被删除。表格现在可能会显示更多联系人。",
+        "tags": "此视图的一个标签已被删除。表格现在可能会显示更多联系人。",
+        "lead": "您目前无法使用线索评分，因此此视图不按评分筛选。表格可能会显示更多联系人。"
+      }
+    },
+    "archive": {
+      "archive": "归档",
+      "restore": "恢复",
+      "view": "归档",
+      "active": "未归档",
+      "archived": "已归档的联系人",
+      "exportAll": "导出已归档的联系人",
+      "on": "归档于 {date}",
+      "onBy": "{name} 于 {date} 归档",
+      "hint": "不会出现在联系人列表、名单、分群和新的营销活动中。此人发来新消息后会自动恢复。",
+      "title": "归档 {count, plural, other {# 位联系人}}？",
+      "body": "在他们再次发来消息或您恢复之前，他们不会出现在联系人列表、名单、分群和新的营销活动中。聊天、订单和历史记录会保留。正在运行的序列会结束，恢复后不会重新开始。已准备好的营销活动仍会发送。",
+      "restoreTitle": "恢复 {count, plural, other {# 位联系人}}？",
+      "restoreBody": "他们会重新出现在联系人列表、名单和分群中，并可再次收到营销活动。已结束的序列不会重新开始。",
+      "done": "联系人已归档",
+      "restored": "联系人已恢复。已结束的序列不会重新开始。",
+      "failed": "无法保存。请重试。"
+    },
+    "bulkSequence": {
+      "action": "添加到序列",
+      "body": "序列会向所有加入的人发送消息，第一条到时间即发送。没有人会两次加入同一个序列。",
+      "choose": "选择序列",
+      "empty": "还没有可以添加联系人的序列。",
+      "counting": "正在统计将加入的人数…",
+      "willJoin": "{count, plural, =0 {没有人会加入} other {# 位联系人将加入}}",
+      "leftOut": "{count, plural, other {# 位联系人不会加入}}",
+      "reasons": {
+        "archived": "已归档",
+        "blocked": "已屏蔽",
+        "opted_out": "已退订",
+        "joined_before": "现在或以前在此序列中",
+        "no_address": "无法通过其渠道联系"
+      },
+      "notRunning": "此序列已关闭。他们现在加入，序列开启后才会发送消息。",
+      "tooMany": "一个序列一次最多可添加 {max, number} 位联系人。请减少选择的联系人。",
+      "add": "{count, plural, =0 {添加} other {添加 # 位联系人}}",
+      "added": "{count, plural, other {已将 # 位联系人添加到 {name}}}",
+      "failed": "无法确认是否已添加。您可以重试：没有人会加入两次。",
+      "gone": "此序列已不存在。请选择其他序列。"
     }
   },
   "Broadcasts": {
@@ -3431,7 +3542,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -3503,6 +3615,92 @@
       "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
       "emailNotSent": "邮件未发送。请复制链接并自行分享。",
       "emailLimit": "邮件未发送，因为已达到邀请邮件的上限。请复制链接并自行分享。"
+    },
+    "tagsAndFields": {
+      "title": "字段和标签",
+      "description": "标签、自定义字段和工作区属性。",
+      "tagsTitle": "标签",
+      "tagsDesc": "用颜色标记，便于对联系人分组和筛选。",
+      "failedToLoadTags": "无法加载标签",
+      "nameRequired": "标签名称为必填项",
+      "notAuthenticated": "未登录",
+      "tagCreated": "标签已创建",
+      "failedToCreateTag": "无法创建标签",
+      "tagDeleted": "标签已删除",
+      "failedToDeleteTag": "无法删除标签",
+      "deleteAria": "删除 {name}",
+      "noTags": "还没有标签。添加您的第一个标签。",
+      "placeholder": "例如：新闻通讯",
+      "useColor": "使用{color}",
+      "addTag": "添加标签",
+      "deleteTag": "删除标签",
+      "deleteConfirm": "删除标签“{name}”？它会从所有联系人中移除，且无法撤销。",
+      "cancel": "取消",
+      "deleting": "正在删除...",
+      "categoryLabel": "类别",
+      "categoryPlaceholder": "类别（可选）",
+      "uncategorized": "其他",
+      "editTag": "编辑标签",
+      "editTagDesc": "将“{name}”与相关标签归入同一类别。",
+      "editAria": "编辑 {name}",
+      "save": "保存",
+      "tagUpdated": "标签已更新",
+      "failedToUpdateTag": "无法更新标签",
+      "tagNameLabel": "标签名称",
+      "noTagsTitle": "还没有标签",
+      "actionsFor": "{name} 的操作",
+      "colors": {
+        "red": "红色",
+        "orange": "橙色",
+        "amber": "琥珀色",
+        "emerald": "翠绿色",
+        "cyan": "青色",
+        "blue": "蓝色",
+        "violet": "紫色",
+        "pink": "粉色"
+      },
+      "aiMayRemove": "AI 可以移除此标签",
+      "aiMayRemoveHelp": "当客户的消息明确说明下方原因时，AI 会移除此标签。它可能出错。移除标签可能会启动自动化。",
+      "aiWhen": "AI 应在什么时候移除它？",
+      "aiWhenPlaceholder": "例如：客户说不再需要",
+      "aiWhenRequired": "请说明 AI 应在什么时候移除此标签。",
+      "manage": {
+        "renameHint": "从现在起，导入和已连接的工具将使用新名称。",
+        "nameTaken": "已有其他标签使用此名称。",
+        "emojiHint": "代替颜色显示。仅限一个表情符号。",
+        "emojiInvalid": "请只使用一个表情符号。",
+        "descriptionHint": "标签的用途。您的团队会看到这条提示。",
+        "editDesc": "所有带有此标签的联系人都会显示更改。",
+        "extrasNotSaved": "标签已添加，但表情符号和说明未保存。请重试。",
+        "gone": "有一个标签已不存在。列表现已更新。",
+        "unsure": "未收到回复。列表显示标签的当前状态。",
+        "tooFast": "短时间内更改过多。请等待一分钟后重试。",
+        "barLabel": "所选标签的操作",
+        "max": "已选择 {count} 个（单次上限）",
+        "change": "更改颜色或类别",
+        "changeTitle": "{count, plural, one {更改 # 个标签} other {更改 # 个标签}}",
+        "changeDesc": "此处未选择的内容保持不变。",
+        "changeCategory": "更改类别",
+        "categoryEmpty": "留空即可移除类别。",
+        "changed": "{count, plural, one {已更新 # 个标签} other {已更新 # 个标签}}",
+        "notChanged": "{count, plural, one {# 个标签未更改} other {# 个标签未更改}}",
+        "deleteTitle": "{count, plural, one {删除 # 个标签？} other {删除 # 个标签？}}",
+        "deleteDesc": "删除的标签会从其所有联系人中移除。此操作无法撤销。",
+        "delete": "{count, plural, one {删除 # 个标签} other {删除 # 个标签}}",
+        "deleted": "{count, plural, one {已删除 # 个标签} other {已删除 # 个标签}}",
+        "notDeleted": "{count, plural, one {# 个标签未删除} other {# 个标签未删除}}",
+        "checking": "正在检查标签的使用位置…",
+        "usesFailed": "无法检查标签的使用位置。",
+        "uses": "标签的使用位置",
+        "usedNote": "使用已删除标签的内容会保留，但该标签不再匹配任何人。",
+        "notUsed": "未在其他地方使用",
+        "inboxRule": "收件箱规则",
+        "routingRule": "分配规则",
+        "working": "正在处理，可能需要一分钟。请勿关闭此窗口。"
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "说明"
     }
   },
   "SignupPage": {
@@ -4491,6 +4689,7 @@
       "resubscribeLabel": "按钮文字",
       "allChannels": "将 STOP 和 START 应用到所有渠道",
       "allChannelsHelp": "在 WhatsApp 或 Instagram 上发送的 STOP 或 START 对两者均有效。",
+      "allChannelsMessengerHelp": "在 WhatsApp、Instagram 或 Messenger 上发送的 STOP 或 START 对所有渠道均有效。",
       "save": "保存",
       "saved": "退订设置已保存",
       "saveFailed": "无法保存。请重试。",
@@ -4869,6 +5068,43 @@
     "pageLogin": {
       "errors": {
         "pageRefused": "Facebook 拒绝了此主页的这次登录。请使用连接 Ads 的 Facebook 账号重新开始，并接受所有权限。"
+      }
+    },
+    "collabInvites": {
+      "title": "合作邀请",
+      "intro": "其他 Instagram 帐号可以邀请你成为其帖子的共同作者。只有在你点击查看时，才会从 Instagram 读取待处理的邀请。",
+      "show": "显示邀请",
+      "again": "重新查看",
+      "loading": "正在询问 Instagram…",
+      "empty": "没有待处理的邀请。",
+      "count": "待处理的邀请：{count}。",
+      "more": "Instagram 还有更多邀请。请先答复这些，再重新查看。",
+      "unknownOwner": "一个 Instagram 帐号",
+      "noText": "没有文字",
+      "accept": "接受",
+      "decline": "拒绝",
+      "acceptTitle": "接受 {owner} 的邀请？",
+      "acceptBody": "该帖子也会显示在你的主页上。",
+      "declineTitle": "拒绝 {owner} 的邀请？",
+      "declineBody": "该帖子不会显示在你的主页上。",
+      "accepted": "已接受邀请。该帖子也会显示在你的主页上。",
+      "declined": "已拒绝邀请。",
+      "gone": "Instagram 不再列出此邀请，说明它已得到答复。",
+      "openSettings": "打开 Instagram 设置",
+      "errors": {
+        "other_login": "Instagram 只向通过 Meta 商务登录连接的帐号提供邀请。请在 Instagram 设置中选择“Connect another account”，然后选择同一个帐号。",
+        "reconnect": "Instagram 不再接受此帐号的连接。请重新连接，然后重试。",
+        "no_permission": "Instagram 不允许 Bodhinox Connect 查看此帐号的邀请。请重新连接并允许所有请求的权限。",
+        "disconnected": "此帐号已断开连接。请先重新连接。",
+        "busy": "此 Instagram 帐号的请求过多。请稍后重试。",
+        "refused": "Instagram 没有接受。未作任何更改。该邀请可能已得到答复或被撤回。请重新查看。",
+        "unclear": "Instagram 没有给出明确答复。我们没有再次发送你的答复。请过几分钟重新查看，然后再决定是否答复。",
+        "read_failed": "无法从 Instagram 读取邀请。请重试。",
+        "not_found": "此帐号未连接到此工作区。",
+        "forbidden": "只有管理员可以查看和答复邀请。",
+        "signed_out": "您的会话已结束。请重新登录。",
+        "plan": "您的套餐不包含此功能。",
+        "failed": "出了点问题。没有任何更改。请重试。"
       }
     }
   },
@@ -5906,7 +6142,8 @@
           "shopify_cart_too_long": "购物车中的商品过多，无法放入一个链接",
           "payment_open": "客户已经可以在这里为此购物车付款",
           "no_cart_link": "WhatsApp 购物车不会收到链接（商店设置）",
-          "shopify_link_off": "Shopify 链接已关闭"
+          "shopify_link_off": "Shopify 链接已关闭",
+          "contact_archived": "联系人已归档"
         }
       },
       "finished": {
@@ -6560,6 +6797,83 @@
       "sending": "正在发送…",
       "openChat": "打开聊天",
       "tooLong": "这条消息太长了。"
+    }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "用户名",
+      "title": "WhatsApp 用户名",
+      "current": "当前用户名",
+      "none": "还没有用户名",
+      "reserved": "已保留",
+      "reservedHint": "此名称已为您保留。客户暂时看不到。",
+      "active": "已启用",
+      "activeHint": "在 WhatsApp 提供用户名功能的地区，客户会看到此名称。",
+      "phoneApp": "此号码也在 WhatsApp Business 应用中使用。请在该应用中更改用户名。",
+      "suggested": "WhatsApp 推荐",
+      "suggestedHint": "WhatsApp 更有可能接受这些名称。",
+      "field": "新用户名",
+      "rules": "3 到 35 个字符：a 到 z、数字、点和下划线，至少包含一个字母。",
+      "same": "这已经是此号码的用户名。",
+      "save": "保留用户名",
+      "saving": "正在询问 WhatsApp…",
+      "confirmTitle": "将 {username} 用于 {name}？",
+      "confirmBody": "14 天内最多可以更改 2 次。",
+      "confirmBodyReserved": "用户名仅处于保留状态时，14 天内最多可以更改 10 次。WhatsApp 可能会要求您先在 WhatsApp Manager 中删除 {username}。",
+      "confirmOld": "WhatsApp 会为您保留旧名称 {username} 60 天。",
+      "confirm": "保留",
+      "savedReserved": "{username} 已保留",
+      "savedActive": "{username} 已启用",
+      "adminsOnly": "只有管理员可以更改用户名。",
+      "loading": "正在加载用户名…",
+      "openManager": "打开 WhatsApp Manager",
+      "newTab": "在新标签页中打开",
+      "problems": {
+        "length": "请使用 3 到 35 个字符。",
+        "characters": "只能使用 a 到 z、数字、点和下划线。",
+        "letter": "请至少使用一个字母。",
+        "dots": "点不能在开头或结尾，也不能连续出现两个点。",
+        "www": "用户名不能以 www. 开头。",
+        "domain": "用户名不能像网址那样结尾，例如 .com。"
+      },
+      "guide": {
+        "title": "须知",
+        "what": "人们可以在 WhatsApp 上通过用户名找到您的商家，例如 @yourshop。",
+        "number": "您的电话号码仍然可见。",
+        "each": "每个号码都需要自己的用户名。",
+        "old": "更改后，WhatsApp 会为您保留旧名称 60 天。",
+        "manager": "您也可以在 WhatsApp Manager 中更改或删除：电话号码、您的号码、资料、用户名。"
+      },
+      "errors": {
+        "invalid_username": "WhatsApp 不接受这种格式的用户名。请换一个。",
+        "taken": "此用户名已被占用或不允许使用。请换一个。",
+        "limit_too_low": "您的商家需要更高的 WhatsApp 消息限额才能拥有用户名。",
+        "linked_page": "此用户名属于一个 Facebook 主页。请先在 Meta 中将此号码与该主页关联，然后重试。",
+        "linked_instagram": "此用户名属于一个 Instagram 账号。请先在 Meta 中将此号码与该账号关联，然后重试。",
+        "other_number": "您商家的另一个号码正在使用此用户名。您可以在 WhatsApp Manager 中转移它。",
+        "other_reserved": "此号码已保留另一个用户名。请使用该用户名，或先在 WhatsApp Manager 中将其删除。",
+        "too_many_changes": "此号码的用户名更改次数已用完。最早一次更改的 14 天后，WhatsApp 才允许再次更改。",
+        "not_registered": "此号码尚未在 WhatsApp 中完成设置。请完成设置，然后重试。",
+        "no_permission": "WhatsApp 不允许 Bodhinox Connect 管理此号码。请在 Meta 商务设置中授予对该 WhatsApp 账号的完整访问权限，然后重试。",
+        "number_unknown": "WhatsApp 通过当前连接找不到此号码。请重新连接该号码，然后重试。",
+        "reconnect": "WhatsApp 不再接受此号码的连接。请重新连接该号码，然后重试。",
+        "busy": "当前请求过多。请等待一分钟，然后重试。",
+        "refused": "WhatsApp 没有接受。未作任何更改。",
+        "unclear": "WhatsApp 没有给出明确答复。我们没有再次请求。请过几分钟再来这里查看，然后再决定是否重试。",
+        "read_failed": "无法从 WhatsApp 读取用户名。请重试。",
+        "disconnected": "此号码已断开连接。请先重新连接。",
+        "not_found": "此号码未连接到此工作区。",
+        "signed_out": "您的会话已结束。请重新登录。",
+        "plan": "您的套餐不包含此功能。",
+        "failed": "出了点问题。没有任何更改。请重试。"
+      }
+    }
+  },
+  "AutomationList": {
+    "kinds": {
+      "flow": "流程",
+      "rule": "规则",
+      "sequence": "序列"
     }
   }
 }

@@ -47,6 +47,22 @@ export interface CrmRecord {
   /** More than one record matched; this is the oldest. */
   several?: boolean;
 }
+/** v3.4-e. A field the AI may propose a value for. updateRecord takes the value as it is here. */
+export interface CrmAiField {
+  name: string;
+  label: string;
+  /** 'choice': exactly the `value` of one option. 'date': YYYY-MM-DD, a day without a time. */
+  type: 'text' | 'number' | 'choice' | 'date';
+  /** Only for 'choice', never empty. */
+  options?: { value: string; label: string }[];
+  /** The kinds of record (CrmRecord.object) that have this field. Do not propose it for a linked record of another kind. */
+  objects: string[];
+  /**
+   * A stage, status or money field as far as the CRM shows it: never "apply without asking". Missing is no proof that it is harmless, and
+   * number fields always need a person.
+   */
+  staffOnly?: 'stage' | 'money';
+}
 export type CrmAvailability = { enabled: true } | { enabled: false; reason: 'flag_off' | 'not_configured' };
 
 export interface CrmCall {
@@ -81,6 +97,8 @@ export interface CrmAdapter {
   connectWithKeys?(input: unknown): Promise<CrmGrant>;
   /** 'map' (the default): fields an admin may fill, writable text and number ones. 'display': every field that may be shown beside the chat (v2.1-h). */
   listFields(session: CrmSession, purpose?: 'map' | 'display'): Promise<CrmField[]>;
+  /** 'ai' (v3.4-e): writable fields the AI may propose. Never the core fields, owners, and read-only, calculated, hidden or multi-select ones. */
+  listFields(session: CrmSession, purpose: 'ai'): Promise<CrmAiField[]>;
   /** 'possible': only numbers without a country code fit (phoneMatch), so it may be somebody else. The caller links nobody on that. */
   findByPhone(session: CrmSession, e164: string): Promise<CrmRecord | 'possible' | null>;
   findByEmail(session: CrmSession, email: string): Promise<CrmRecord | null>;

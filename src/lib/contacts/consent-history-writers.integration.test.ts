@@ -93,9 +93,9 @@ describe.skipIf(!databases)('everyone who can change consent can write its histo
     const every = await contact(), everyChat = await chat(every, channel);
     // The v1.1-h words are WhatsApp's; Instagram keeps its own list, so it uses the built-in ones here.
     await says(every, everyChat, channel === 'whatsapp' ? 'basta' : 'STOP');
-    expect(await history(every)).toEqual(['instagram marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
+    expect(await history(every)).toEqual(['instagram', 'messenger', 'whatsapp'].map((name) => `${name} marketing opted_out keyword`));
     await says(every, everyChat, channel === 'whatsapp' ? 'volver' : 'START');
-    expect((await history(every)).slice(2)).toEqual(['instagram marketing opted_in keyword', 'whatsapp marketing opted_in keyword']);
+    expect((await history(every)).slice(3)).toEqual(['instagram', 'messenger', 'whatsapp'].map((name) => `${name} marketing opted_in keyword`));
   });
 
   it('a contact made by the public API: no history until its first STOP, then one row', async () => {

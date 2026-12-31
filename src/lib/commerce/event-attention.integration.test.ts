@@ -133,6 +133,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('commerce event consent snap
     // Settled events are not listed; other workspaces see nothing.
     expect(events.every((e) => e.status === 'failed' || e.reason === 'outcome_unknown')).toBe(true);
     expect((await listAttentionEvents(asB)).events).toEqual([]);
+
+    // A newer Messenger chat is not the one to open while the customer has another (v2.3-f).
+    const { rows: [page] } = await owner.query(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,scopes,status)
+      VALUES($1,$2,'Shop','enc-token',ARRAY['pages_messaging'],'active') RETURNING id`, [accountA, `73${seed}`]);
+    await owner.query(`INSERT INTO conversations(account_id,user_id,contact_id,channel,messenger_page_id,last_message_at)
+      VALUES($1,$2,$3,'messenger',$4,now() + interval '1 minute')`, [accountA, adminA, unknown.contactId, page.id]);
+    expect((await listAttentionEvents(asAdminA)).events.find((e) => e.id === unknown.eventId)?.conversation_id).toBe(row!.conversation_id);
   });
 
   it('records an admin resolution once, never re-sends, and keeps it from agents and other workspaces (R8)', async () => {

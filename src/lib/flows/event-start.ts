@@ -10,6 +10,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 import { databaseAdmin } from './admin-client';
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow } from './versions';
 import { effectiveTriggers } from './flow-triggers';
@@ -58,7 +59,7 @@ export async function startFlowsForEvent(input: {
   if (conversation.error || contact.error) throw new Error('Event flow ownership lookup failed');
   const row = conversation.data as { id: string; channel?: string | null; whatsapp_config_id?: string | null } | null;
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
-  const whatsappChat = row && row.channel !== 'instagram' ? row : null;
+  const whatsappChat = row && row.channel !== 'instagram' && !runsNoAutomation(row.channel) ? row : null;
   if ((!whatsappChat && !instagramChat) || !person || person.blocked_at || person.opted_out_at) return 0;
 
   const active = await db.from('flows').select('*').eq('account_id', accountId).eq('status', 'active')

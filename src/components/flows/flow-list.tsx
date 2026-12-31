@@ -16,6 +16,8 @@ import {
   Search,
   Split,
   Folder,
+  FileDown,
+  FileUp,
   FolderInput,
   Check,
   ChevronDown,
@@ -37,6 +39,7 @@ import {
 } from "lucide-react";
 
 import { FlowOrderDialog, type FlowOrderRequest } from "@/components/flows/flow-order-dialog";
+import { LoadFlowsDialog, SaveFlowsDialog } from "@/components/flows/flow-file-dialogs";
 import { usePostSearch, type PostSearch } from "@/components/flows/use-post-search";
 import { KeywordRepliesOffBar, putFlowTools, useFlowTools } from "@/components/automation/flow-tools";
 import { postLinkCode } from "@/lib/instagram/post-link";
@@ -141,6 +144,8 @@ import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/u
  * "Answer order" window for admins, a yellow bar while keyword replies are
  * off, and the search box takes the link of an Instagram post.
  *
+ * A06 (127), with `files`: "Save as file" and "Load from file" (flow-file-dialogs.tsx).
+ *
  * A single channel (`whatsapp` / `instagram`) keeps the earlier per-channel
  * flows list with folders. Deleting a flow that was ever live archives it
  * (restorable); a draft or an archived flow is deleted; a rule is deleted; a
@@ -194,8 +199,10 @@ const isKindTab = (value: string | null): value is KindTab => !!value && (KIND_T
  * `kind` makes the list one of Automation's tabs (ManyChat's layout): My Automations lists flows,
  * Sequences and Rules their own kind. Without it the list holds every kind.
  */
-export function FlowList({ channel, kind }: {
+export function FlowList({ channel, kind, files = false }: {
   channel: Channel | "all"; kind?: AutomationKind;
+  /** FLOW_FILES_ENABLED, from the page. */
+  files?: boolean;
 }) {
   const router = useRouter();
   const unified = channel === "all";
@@ -226,6 +233,7 @@ export function FlowList({ channel, kind }: {
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
   const tManage = useTranslations("AutomationList.manage");
+  const tFile = useTranslations("Flows.file");
   const tBuilder = useTranslations("Flows.builder");
   const tUi = useTranslations("UiKit");
   const headerActions = useHeaderActions();
@@ -254,6 +262,9 @@ export function FlowList({ channel, kind }: {
   // The Favourites view: what was starred when it was opened, so a star taken off by mistake can be put back. Null is off.
   const [starred, setStarred] = useState<ReadonlySet<string> | null>(null);
   const [ordering, setOrdering] = useState<FlowOrderRequest | null>(null);
+  // A06 (127): the flows ticked when "Save as file" opens (null: closed), and whether "Load from file" is open.
+  const [savingFile, setSavingFile] = useState<string[] | null>(null);
+  const [loadingFile, setLoadingFile] = useState(false);
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [sequences, setSequences] = useState<SequenceRow[]>([]);
   const [folders, setFolders] = useState<FolderRow[]>([]);
@@ -828,6 +839,8 @@ export function FlowList({ channel, kind }: {
   const moreActions = [
     ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
     ...(tools && admin && flowKind ? [{ label: tManage("order.open"), icon: ListOrdered, onSelect: () => setOrdering({ channel: folderChannel ?? undefined }) }] : []),
+    ...(files && admin && flowKind && items.some((item) => item.flow && item.status !== "archived") ? [{ label: tFile("save.open"), icon: FileDown, onSelect: () => setSavingFile([]) }] : []),
+    ...(files && canCreate && flowKind ? [{ label: tFile("load.open"), icon: FileUp, onSelect: () => setLoadingFile(true) }] : []),
     // ManyChat's Trash: deleted flows that were live wait here and can be restored.
     ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
   ];
@@ -1050,7 +1063,7 @@ export function FlowList({ channel, kind }: {
         {moreActions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label={tUi("more")}
-              className={cn(!empty && "xl:hidden", "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary")}>
+              className={cn(!empty && !(files && flowKind && canCreate) && "xl:hidden", "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary")}>
               <MoreHorizontal className="h-4 w-4" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-48">
@@ -1183,6 +1196,7 @@ export function FlowList({ channel, kind }: {
                     onDuplicate={item.kind === "sequence" ? undefined : () => void handleDuplicate(item)}
                     onSplit={item.channel === "any" ? () => void handleSplit(item) : undefined}
                     onDelete={() => setDeleting(item)}
+                    onSaveFile={files && admin && item.flow && item.status !== "archived" ? () => setSavingFile([item.id]) : undefined}
                     onRestore={item.kind === "flow" && item.status === "archived" ? () => void handleRestore(item) : undefined}
                     onMove={foldersOn && item.flow ? () => setMoving(item.flow!) : undefined}
                     onConvert={canConvert(item) ? () => void handleConvert(item) : undefined}
@@ -1229,6 +1243,11 @@ export function FlowList({ channel, kind }: {
       <CopyToFlowDialog rule={copyingRule} canTurnOff={canCreate} onClose={() => setCopyingRule(null)}
         onRuleTurnedOff={(id) => setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: false } : r)))} />
       <FlowOrderDialog request={ordering} onClose={() => setOrdering(null)} />
+      {files && flowKind && <>
+        <SaveFlowsDialog request={savingFile} onClose={() => setSavingFile(null)} onStale={() => setRetryToken((n) => n + 1)}
+          flows={items.flatMap((item) => (item.flow && item.status !== "archived" ? [{ id: item.id, name: item.name, channel: item.channel }] : []))} />
+        <LoadFlowsDialog open={loadingFile} onClose={() => setLoadingFile(false)} onLoaded={() => setRetryToken((n) => n + 1)} />
+      </>}
       <MoveDialog flow={moving} folders={folders} onCancel={() => setMoving(null)} onMove={(flow, id) => void moveFlow(flow, id)} />
       <FolderNameDialog state={folderDialog} onCancel={() => setFolderDialog(null)} onSave={(name) => void saveFolder(name)} />
     </div>
@@ -1549,7 +1568,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", favourite, onFavourite, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs, onCopyToFlow,
+  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", favourite, onFavourite, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onSaveFile, onRestore, onMove, onConvert, onLogs, onCopyToFlow,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -1573,6 +1592,8 @@ function AutomationRow({
   onDuplicate?: () => void;
   onSplit?: () => void;
   onDelete: () => void;
+  /** A06 (127): save this flow to a file (admins). */
+  onSaveFile?: () => void;
   onRestore?: () => void;
   onMove?: () => void;
   /** Copy a one-channel flow to the other channel (a draft). */
@@ -1587,6 +1608,7 @@ function AutomationRow({
   const tSection = useTranslations("Flows.channelSection");
   const tList = useTranslations("AutomationList");
   const tCopy = useTranslations("Automations.copyToFlow");
+  const tFile = useTranslations("Flows.file");
   const format = useFormatter();
   // Re-render every minute so "9 hours ago" stays current; passing now also keeps next-intl quiet.
   const now = useNow({ updateInterval: 60_000 });
@@ -1676,6 +1698,12 @@ function AutomationRow({
                     <DropdownMenuItem onClick={onConvert}>
                       <ArrowLeftRight className="h-3.5 w-3.5" />
                       {tList(item.channel === "whatsapp" ? "convertToInstagram" : "convertToWhatsapp")}
+                    </DropdownMenuItem>
+                  )}
+                  {onSaveFile && (
+                    <DropdownMenuItem onClick={onSaveFile}>
+                      <FileDown className="h-3.5 w-3.5" />
+                      {tFile("save.open")}
                     </DropdownMenuItem>
                   )}
                   {onSplit && (

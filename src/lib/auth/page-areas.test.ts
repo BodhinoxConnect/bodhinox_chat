@@ -77,7 +77,7 @@ describe('member access', () => {
   });
 
   const open = (access: MemberAccess | null) => (href: string) => !access || roleIn({ accountRole: 'viewer', access }, areaOfPage(href)) !== null;
-  const all = () => buildSections(['whatsapp', 'instagram'], { webchat: true, tasks: true, tickets: true });
+  const all = () => buildSections(['whatsapp', 'instagram'], { allView: true, tasks: true, tickets: true });
 
   it('leaves the menu as it is without a custom role', () => {
     expect(openSections(all(), open(null))).toEqual(all());

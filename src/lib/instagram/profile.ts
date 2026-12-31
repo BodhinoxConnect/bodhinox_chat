@@ -132,6 +132,23 @@ export async function refreshProfileFacts(accountId: string, conversationId: str
   return readAndStoreFacts(accountId, run, row);
 }
 
+/** "Ask to follow" with "Remember for 30 days" (v3.3-b): how long a person seen following is not asked again. */
+export const FOLLOW_MEMORY_DAYS = 30;
+
+/** Whether a live read said within FOLLOW_MEMORY_DAYS that the conversation's customer follows the account. Never asks Meta. */
+export async function seenFollowingRecently(accountId: string, conversationId: string): Promise<boolean> {
+  if (!instagramConfig() || !UUID.test(accountId) || !UUID.test(conversationId)) return false;
+  // The same identity as refreshProfileFacts reads.
+  const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ recent: boolean | null }[]>`
+    SELECT i.last_seen_following_at > now() - make_interval(days => ${FOLLOW_MEMORY_DAYS}::int) AS recent
+    FROM conversations c
+    JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
+      AND i.instagram_account_id=c.instagram_account_id
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid AND c.channel='instagram'
+    ORDER BY i.created_at, i.id LIMIT 1`, getWorkerPrisma());
+  return row?.recent === true;
+}
+
 /** The stale-profile re-check for one identity (the instagram.profile_fetch job with facts: true). */
 export async function refreshIdentityFacts(accountId: string, identityId: string): Promise<ProfileFacts | null> {
   if (!instagramConfig() || !UUID.test(accountId) || !UUID.test(identityId)) return null;
@@ -175,8 +192,10 @@ async function readAndStoreFacts(accountId: string, run: <T>(work: (tx: TenantTr
   }
   const f = profile.facts;
   if (!f) return unanswered();
+  // v3.3-b: only this live answer moves last_seen_following_at, and only when it says "follows".
   await run((tx) => tx.$executeRaw`UPDATE contact_channel_identities SET follows_business=${f.followsBusiness},
-    business_follows=${f.businessFollows}, is_verified=${f.isVerified}, ig_follower_count=${f.followerCount}, profile_checked_at=now()
+    business_follows=${f.businessFollows}, is_verified=${f.isVerified}, ig_follower_count=${f.followerCount}, profile_checked_at=now(),
+    last_seen_following_at=CASE WHEN ${f.followsBusiness === true}::boolean THEN now() ELSE last_seen_following_at END
     WHERE account_id=${accountId}::uuid AND id=${row.identity_id}::uuid`);
   await storeProfilePhoto(accountId, row.contact_id, row.identity_id, profile.photoUrl);
   return { followsBusiness: f.followsBusiness, businessFollows: f.businessFollows, isVerified: f.isVerified, followerCount: f.followerCount };

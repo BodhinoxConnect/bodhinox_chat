@@ -19,7 +19,7 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 
 function contact(over: Partial<DryRunContact> = {}): DryRunContact {
   return { id: UUID, name: 'Asha', phone: '+91******3210', email: null, company: 'Clinic', masked: true,
-    tagIds: new Set(['tag-vip']), fields: new Map([['field-city', 'Pune']]), ...over };
+    tagIds: new Set(['11111111-1111-4111-8111-111111111111']), fields: new Map([['field-city', 'Pune']]), ...over };
 }
 
 function graph(nodes: BuilderNode[], entry = 'start'): DryRunGraph {
@@ -49,6 +49,36 @@ describe('parseDryRunRequest', () => {
       { inputs: [{ text: 'x'.repeat(1001) }] }, { inputs: [{ option_id: 'a b' }] },
       { api_ports: { 'bad key': 'fallback' } }, { api_ports: { k: 'route:x' } }, { api_ports: [] },
     ]) expect(parseDryRunRequest(body)).toBeNull();
+  });
+});
+
+describe('v3.3-b: "Ask to follow" and the time and link checks in the dry run', () => {
+  const gate = (extra: Record<string, unknown>) => [
+    n('start', 'start', { next_node_key: 'check' }),
+    n('check', 'condition', { subject: 'ig_profile', subject_key: 'follows_business', operator: 'equals', value: 'true', true_next: 'link', false_next: 'ask', ...extra }),
+    n('ask', 'send_buttons', { text: 'Follow us', buttons: [{ reply_id: 'followed', title: 'I followed', next_node_key: 'check' }] }),
+    n('link', 'send_message', { text: 'The link', next_node_key: '' }),
+  ];
+  /** "Does not follow" and "I followed" again and again; how often the person is asked before the link comes, or null when it never does. */
+  const asked = (extra: Record<string, unknown>, followGateV2?: boolean) => {
+    const g = graph(gate(extra));
+    const { trace } = simulateDryRun({ ...g, flow: { ...g.flow, channel_scope: 'instagram' } }, { inputs: Array.from({ length: 9 }, (_, i) => ({ option_id: i % 2 ? 'followed' : 'false' })), apiPorts: {} },
+      { workspace, contact: null, caps: ALL_CAPABILITIES, comments: { followGateV2 } });
+    const texts = trace.filter((m) => m.from === 'bot').map((m) => m.text);
+    expect(trace.some((m) => m.note === 'follow_gate_sent_anyway')).toBe(texts.includes('The link'));
+    return texts.includes('The link') ? texts.indexOf('The link') : null;
+  };
+
+  it('sends the link after N tries, the first "does not follow" not counted, and only with the switch', () => {
+    expect([asked({ follow_max_tries: 1 }, true), asked({ follow_max_tries: 2 }, true)]).toEqual([1, 2]);
+    expect([asked({ follow_max_tries: 2 }, false), asked({ follow_max_tries: 2 }), asked({}, true), asked({ follow_max_tries: 9 }, true)]).toEqual([null, null, null, null]);
+  });
+
+  it('fills later texts with the time and link as they are stored', () => {
+    const said = (validation: string, text: string) => simulateDryRun(graph([
+      n('start', 'start', { next_node_key: 'q' }), n('q', 'collect_input', { prompt_text: '?', var_key: 'v', validation, next_node_key: 'm' }), n('m', 'send_message', { text: '{{vars.v}}', next_node_key: '' }),
+    ]), { inputs: [{ option_id: 'text', text }], apiPorts: {} }, { workspace, contact: null, caps: ALL_CAPABILITIES }).trace.filter((m) => m.from === 'bot').map((m) => m.text)[1];
+    expect([said('time', '5 pm'), said('url', 'shop.example/x'), said('any', '5 pm')]).toEqual(['17:00', 'https://shop.example/x', '5 pm']);
   });
 });
 
@@ -82,8 +112,8 @@ describe('dryRunCondition', () => {
   const cond = (rules: unknown[], match?: string) => n('c', 'condition', { rules, match, true_next: 'yes', false_next: 'no' });
   it('evaluates vars without a contact, and contact data with one', () => {
     expect(dryRunCondition(cond([{ subject: 'var', subject_key: 'city', operator: 'equals', value: 'Pune' }]), { city: 'Pune' }, null)).toBe(true);
-    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: 'tag-vip', operator: 'present' }]), {}, null)).toBeUndefined();
-    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: 'tag-vip', operator: 'present' }]), {}, contact())).toBe(true);
+    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' }]), {}, null)).toBeUndefined();
+    expect(dryRunCondition(cond([{ subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' }]), {}, contact())).toBe(true);
     expect(dryRunCondition(cond([{ subject: 'custom_field', subject_key: 'field-city', operator: 'equals', value: 'Delhi' }]), {}, contact())).toBe(false);
     expect(dryRunCondition(cond([{ subject: 'contact_field', subject_key: 'company', operator: 'contains', value: 'lin' }]), {}, contact())).toBe(true);
   });
@@ -109,7 +139,7 @@ describe('dryRunCondition', () => {
   });
 
   it('stops early like the engine for match any / all', () => {
-    const vip = { subject: 'tag', subject_key: 'tag-vip', operator: 'present' };
+    const vip = { subject: 'tag', subject_key: '11111111-1111-4111-8111-111111111111', operator: 'present' };
     const unknown = { subject: 'contact_field', subject_key: 'phone', operator: 'present' };
     expect(dryRunCondition(cond([vip, unknown], 'any'), {}, contact())).toBe(true);
     expect(dryRunCondition(cond([vip, unknown], 'all'), {}, contact())).toBeUndefined();
@@ -129,7 +159,7 @@ describe('simulateDryRun', () => {
     n('start', 'start', { next_node_key: 'hello' }),
     n('hello', 'send_message', { text: 'Welcome to {{workspace.shop}} ({{workspace.api_token}})', next_node_key: 'ask' }),
     n('ask', 'collect_input', { prompt_text: 'Your name?', var_key: 'name', validation: 'any', next_node_key: 'tag' }),
-    n('tag', 'set_tag', { mode: 'add', tag_id: 'tag-vip', next_node_key: 'api' }),
+    n('tag', 'set_tag', { mode: 'add', tag_id: '11111111-1111-4111-8111-111111111111', next_node_key: 'api' }),
     n('api', 'api_request', { method: 'POST', url: 'https://crm.example.com/leads?key={{workspace.api_token}}',
       routes: [{ status: '200', next_node_key: 'pay' }], fallback_next: 'bye' }),
     n('pay', 'payment_link', { amount: '499', currency: 'INR', message: 'Pay {{vars.name}}', paid_next: 'bye' }),

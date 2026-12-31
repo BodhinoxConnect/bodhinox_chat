@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
-import { EventLine, STATUS_META, readKey, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "../run-shared";
+import { EventLine, STATUS_META, readKey, runStatusKey, useRunReason, useRunStepNames, type EventRow, type RunRow } from "../run-shared";
 
 interface Intent {
   kind: "flow" | "flow-api" | "flow-ai" | "flow-fallback";
@@ -62,7 +62,8 @@ export default function FlowRunDetailPage() {
   const tRun = useTranslations("Flows.runDetail");
   const tEdit = useTranslations("Flows.edit");
   const { formatWith } = useWorkspaceTime();
-  const stepName = useRunStepNames(params.id);
+  const { stepName, messenger } = useRunStepNames(params.id);
+  const runReason = useRunReason(messenger);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -164,7 +165,7 @@ export default function FlowRunDetailPage() {
             </div>
             <p className="text-xs">
               {t("started", { time: formatWith(run.started_at, { dateStyle: "medium", timeStyle: "short" }) })}
-              {run.end_reason && run.end_reason !== run.status ? ` · ${tRun("endReason", { reason: readKey(run.end_reason) })}` : ""}
+              {run.end_reason && run.end_reason !== run.status ? ` · ${tRun("endReason", { reason: runReason(run.end_reason) })}` : ""}
               {detail.failed_node ? ` · ${tRun("failedAt", { node: detail.failed_node })}` : ""}
             </p>
           </div>
@@ -236,7 +237,7 @@ export default function FlowRunDetailPage() {
             {detail.events.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t("noEvents")}</p>
             ) : (
-              detail.events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} />)
+              detail.events.map((ev, ix) => <EventLine key={ix} ev={ev} stepName={stepName} messenger={messenger} />)
             )}
           </div>
         </GroupedList>

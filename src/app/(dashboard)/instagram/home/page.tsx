@@ -7,6 +7,7 @@
 //                    estimate of 30 seconds per automated message)
 //   Account defaults the always-on replies with their state and a link to each
 //   Next moves       the suggestions after the first setup, ticked from real state
+//   Collaboration invites  admins, behind INSTAGRAM_COLLAB_INVITES_ENABLED (A06)
 // Numbers come from GET /api/instagram/home (any member). The Instagram
 // section layout explains a channel that is off or not available.
 // With two or more Instagram accounts an account filter narrows the last 7 days.
@@ -18,6 +19,7 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
 import { NextMovesList } from '@/components/dashboard/onboarding-checklist';
+import { CollabInvitesCard } from '@/components/instagram/collab-invites-card';
 import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
@@ -190,6 +192,8 @@ export default function InstagramHomePage() {
           </section>
         </div>
       )}
+
+      {(summary || failed) && <CollabInvitesCard accounts={filter ? accounts.filter((a) => a.id === filter) : accounts} />}
     </div>
   );
 }

@@ -37,6 +37,8 @@ import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
 import { webchatEnabled } from '@/lib/webchat/config'
+import { messengerEnabled } from '@/lib/messenger/config'
+import { MessengerError } from '@/lib/messenger/errors'
 import { extraSendParams } from '@/lib/whatsapp/extras-send'
 import { TEMPLATE_REFUSALS, templateSendRefusalFor } from '@/lib/whatsapp/template-team-gate'
 
@@ -240,6 +242,10 @@ export async function POST(request: Request) {
       // WhatsApp core, which refuses it as before).
       if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
         return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
+      }
+      // v2.3-f: a Messenger chat, only while the switch is on (off: the WhatsApp core refuses it, as a website chat).
+      if ((data as { channel?: string | null }).channel === 'messenger' && messengerEnabled()) {
+        return sendMessengerMessage({ accountId, userId, role, conversationId: data.id, body })
       }
       const refused = await nameRefusal()
       if (refused) return refused
@@ -525,6 +531,42 @@ async function sendWebchatMessage(args: {
       return NextResponse.json({ error: err.code, message }, { status: err.status })
     }
     throw err
+  }
+}
+
+/**
+ * A Messenger chat (v2.3-f): a text, or one photo, video, audio or file of this workspace's storage, in Messenger's reply window
+ * (src/lib/messenger/composer-send.ts). `client_request_id` (a uuid per press on Send) never sends twice. Errors are
+ * { error: <code>, message_id? }: with message_id the message is stored, as failed or (delivery_uncertain) as unknown.
+ */
+async function sendMessengerMessage(args: {
+  accountId: string
+  userId: string
+  role: 'owner' | 'admin' | 'agent' | 'viewer'
+  conversationId: string
+  body: Record<string, unknown>
+}) {
+  const { conversationId, body, ...member } = args
+  // Loaded only for Messenger chats, so the WhatsApp path's module graph is unchanged.
+  const { sendMessengerFromComposer } = await import('@/lib/messenger/composer-send')
+  try {
+    const result = await sendMessengerFromComposer({
+      member,
+      conversationId,
+      messageType: body.message_type,
+      contentText: body.content_text,
+      mediaUrl: body.media_url,
+      replyToMessageId: body.reply_to_message_id,
+      requestId: body.client_request_id,
+    })
+    await claimOnAgentReply(member, conversationId).catch(() => console.error('[send] conversation claim failed'))
+    return NextResponse.json({ success: true, message_id: result.messageId, provider_message_id: result.providerMessageId })
+  } catch (err) {
+    if (!(err instanceof MessengerError)) throw err
+    // A chat this member may not work on looks like one that does not exist.
+    if (err.code === 'not_found') return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
+    return NextResponse.json({ error: err.code, ...(err.messageId ? { message_id: err.messageId } : {}) },
+      { status: err.status, headers: NO_STORE })
   }
 }
 

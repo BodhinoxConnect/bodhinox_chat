@@ -20,10 +20,10 @@ const markup = (node: React.ReactNode) => renderToStaticMarkup(
 );
 const render = (channel: 'whatsapp' | 'instagram') => markup(<ConsentKeywordsCard channel={channel} />);
 const T = 'SettingsRedesign.consentKeywords.';
-const data = (settings: Partial<ConsentSettingsData['settings']> = {}, instagram = true): ConsentSettingsData => ({
+const data = (settings: Partial<ConsentSettingsData['settings']> = {}, instagram = true, messenger = false): ConsentSettingsData => ({
   settings: { opt_out_keywords: ['basta'], opt_in_keywords: [], opt_out_reply: null, opt_in_reply: null,
     resubscribe_button: false, resubscribe_label: null, all_channels: false, ...settings },
-  limits: { reply_chars: 1000, label_chars: 20 }, default_label: 'Resubscribe', channels: { instagram },
+  limits: { reply_chars: 1000, label_chars: 20 }, default_label: 'Resubscribe', channels: { instagram, messenger },
 });
 /** The opening tag of the switch with this label. */
 const switchTag = (html: string, key: string) => (html.match(/<[^>]*role="switch"[^>]*>/g) ?? []).find((tag) => tag.includes(`aria-label="${T}${key}"`)) ?? '';
@@ -78,8 +78,12 @@ describe('WhatsApp consent form (v1.1-h)', () => {
     expect(switchTag(html, 'allChannels')).toContain('aria-disabled="true"');
   });
 
-  it('offers the every-channel switch only when Instagram is available, and alone on the Instagram tab', () => {
+  it('offers the every-channel switch only when Instagram or Messenger is available, and alone on the Instagram tab', () => {
     expect(switchTag(markup(<WhatsAppConsentForm data={data({}, false)} />), 'allChannels')).toBe('');
+    // The help names Messenger only where the workspace has it.
+    const help = (instagram: boolean, messenger: boolean) => markup(<WhatsAppConsentForm data={data({}, instagram, messenger)} />).match(/allChannels\w*Help/g);
+    expect([help(true, false), help(false, true), help(true, true)]).toEqual([['allChannelsHelp'], ['allChannelsMessengerHelp'], ['allChannelsMessengerHelp']]);
+    expect(markup(<InstagramAllChannels data={data({}, true, true)} />)).toContain('allChannelsMessengerHelp');
     const html = markup(<InstagramAllChannels data={data({ all_channels: true })} />);
     expect(switchTag(html, 'allChannels')).toContain('aria-checked="true"');
     expect(html).not.toContain('<textarea');

@@ -11,7 +11,7 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
-import { agentVisibilitySql } from '@/lib/inbox/inbox-scope';
+import { agentVisibilitySql, conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import { CHAT_ALERT_EVENTS, createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult } from '@/lib/inbox/notify';
 import { notifyAllChatsEnabled } from './all-chats';
@@ -123,7 +123,7 @@ export async function notifyInboundAlertsTx(tx: TenantTransaction, input: Inboun
     JOIN conversations c ON c.account_id = p.account_id AND c.id = ${conversationId}::uuid
     WHERE p.account_id = ${accountId}::uuid AND p.event IN ('new_message_any','new_lead')
       AND (p.in_app OR p.email OR p.push)
-      AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)
+      AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id)
     ORDER BY (m.role NOT IN ('owner','admin')), m.user_id, p.event
     LIMIT 400`;
   if (!candidates.length) return EMPTY;
@@ -179,6 +179,31 @@ export async function notifyInboundAlerts(input: InboundAlertInput): Promise<Cre
     console.error('[notifications] inbound alert failed', { accountId: input.accountId, conversationId: input.conversationId });
     return EMPTY;
   }
+}
+
+export const HOT_LEAD_TITLE = 'A lead is hot';
+
+/**
+ * v3.4-a: tell the team that a contact's lead score reached the hot line: the chat's assignee, or, with nobody assigned, the owners, admins
+ * and agents who can see the chat (agent visibility, channel access and custom role, checked for each of them). Fixed text: no name, number,
+ * score or message. The caller (ai/assess/hot-lead.ts) decides whether it is time; the dedupe key makes a repeated call a no-op.
+ */
+export async function notifyHotLeadTx(tx: TenantTransaction,
+  input: { accountId: string; conversationId: string; contactId: string; assessmentId: string }): Promise<CreateNotificationResult> {
+  const { accountId, conversationId, contactId, assessmentId } = input;
+  // Owners and admins first, so they are never the ones cut by the recipient cap.
+  const members = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT m.user_id::text AS user_id FROM conversations c
+    JOIN account_memberships m ON m.account_id = c.account_id AND m.role IN ('owner','admin','agent')
+    WHERE c.account_id = ${accountId}::uuid AND c.id = ${conversationId}::uuid
+      AND (c.assigned_agent_id IS NULL OR c.assigned_agent_id = m.user_id)
+      AND ${Prisma.raw(conversationVisibleSql('c', 'm.user_id', 'm.role'))}
+    ORDER BY (m.role = 'agent'), m.user_id LIMIT ${MAX_NOTIFICATION_RECIPIENTS}`;
+  if (!members.length) return EMPTY;
+  return createNotification(tx, {
+    accountId, userIds: members.map((row) => row.user_id), event: 'hot_lead', title: HOT_LEAD_TITLE,
+    link: conversationLink(conversationId), dedupeKey: `hot-lead:${assessmentId}`, conversationId, contactId,
+  });
 }
 
 /** Owners and admins of the workspace, for workspace-level alerts. */

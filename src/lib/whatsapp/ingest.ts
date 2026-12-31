@@ -12,6 +12,7 @@ import { notifyAssignedMessage } from "@/lib/notifications/emit";
 import { recordReferralTx, toAdReferralSummary, type AdReferral, type AdReferralSummary } from "@/lib/meta-ads/referrals";
 import { queueConversionEventTx } from "@/lib/meta-ads/capi";
 import { exitSequencesFor } from "@/lib/sequences/subscriptions";
+import { bringBackContact, holdContact } from "@/lib/contacts/archive";
 import { haltCampaigns, haltReasonForCode, HELD_BUSINESS_DROPPED_CODE } from "@/lib/whatsapp/send-refusals";
 import { heldDrop } from "@/lib/broadcasts/held-messages";
 import { latePriceRefusal } from "@/lib/broadcasts/price-refusals";
@@ -55,6 +56,8 @@ export interface MessageActionsPayload {
   kind: "message"; messageId: string; accountId: string; userId: string;
   contactId: string; conversationId: string; metaMessageId: string;
   contentType: string; contentText: string | null; interactiveReplyId: string | null;
+  /** v2.3-f: a Messenger message. Read only when its chat is gone: the job then stops instead of taking the WhatsApp path. */
+  channel?: "messenger";
   /** Absent on jobs queued before it existed. */
   contextMetaId?: string;
   /** A template quick-reply tap (its label and payload are checked for an opt-out). Absent otherwise. */
@@ -103,6 +106,7 @@ export async function ingestInboundMessage(input: IngestInboundInput): Promise<I
  * a channel that creates its contact and conversation first (website chat) commits all of it at once.
  */
 export async function ingestInboundMessageTx(tx: TenantTransaction, input: IngestInboundInput): Promise<IngestInboundResult> {
+  await holdContact(tx, input.accountId, input.contactId);
   const conversation = await tx.$queryRaw<{ id: string; channel: string; status: string; spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }[]>`SELECT
     id,channel,status,spam_at,spam_cleared_at,assigned_agent_id FROM conversations
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
@@ -165,6 +169,7 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
     contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
     contentType: input.contentType, contentText: contactCard ? null : input.contentText, interactiveReplyId: input.interactiveReplyId,
+    ...(conversation[0].channel === "messenger" ? { channel: "messenger" as const } : {}),
     ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
     ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
     ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),
@@ -191,6 +196,8 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
     status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  // A07 (152): an archived contact comes back with its message, on every channel and with the switch off too.
+  if (!spam && silenced !== "ignored") await bringBackContact(tx, input.accountId, input.contactId);
   // Sequences set to "Exit when replied" stop with the message (WhatsApp and Instagram both land here).
   await exitSequencesFor(tx, { accountId: input.accountId, contactId: input.contactId, reason: "replied", at: input.createdAt });
   // Keyed by conversation: the worker runs one conversation's actions one at a time, oldest first.

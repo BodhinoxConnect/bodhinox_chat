@@ -28,6 +28,7 @@ import { buildSections, featureForPath, openSections, sectionFor, sidebarGroups,
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { SupportLauncher } from '@/components/support/support-button';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { allViewInUse } from '@/lib/inbox/inbox-scope';
 import {
   Boxes,
   ChartPie,
@@ -89,7 +90,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
   const { isOpen } = useAreaAccess();
-  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen);
+  const sections = openSections(buildSections(channels?.enabled, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen);
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);

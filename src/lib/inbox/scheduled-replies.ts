@@ -73,7 +73,7 @@ import {
 
 import { SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { pauseForAgentReply } from './automation-pause';
-import { isWebchat } from '@/lib/webchat/channel-guard';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 import { addDays, localDay, workspaceTimezone } from '@/lib/analytics/range';
 import { isWeekend, nextRepeat, wallTimeOf, type WallTime } from './repeat-times';
 import { scheduleToolsEnabled } from './resolve-flags';
@@ -261,7 +261,7 @@ async function conversationChannel(me: Member, conversationId: string): Promise<
       AND ${conversationVisible('conversations')}`);
   if (!rows.length) throw new ScheduledReplyError('notFound', 404);
   // Website chat replies are not schedulable (v1.2-w2).
-  if (isWebchat(rows[0].channel)) throw new ScheduledReplyError('invalid_request', 400);
+  if (runsNoAutomation(rows[0].channel)) throw new ScheduledReplyError('invalid_request', 400);
   return rows[0].channel === 'instagram' ? 'instagram' : 'whatsapp';
 }
 

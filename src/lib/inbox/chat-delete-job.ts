@@ -8,7 +8,7 @@
 // such a message must find its chat. A STOP still waiting in a job of the chat is recorded before that job goes. It first
 // removes the copies of the text in other tables, so a job that cannot finish leaves only the messages it had no time for.
 // Then it removes up to the cut-off, in batches of BATCH messages: first the stored files nothing else uses, then the rows
-// with their reactions and transcripts (cascade). A pass is cut after BUDGET_MS and goes on as a new job (step 'more'). Every step
+// with their reactions, transcripts and translations (cascade). A pass is cut after BUDGET_MS and goes on as a new job (step 'more'). Every step
 // repeats safely, so a retry goes on where a crash stopped.
 // The last transaction removes the copies again, then resets the chat's preview (clear) or deletes the chat (delete), and
 // queues one more look (step 'tidy') for what was written meanwhile: a late preview, an AI answer, a job. That look may be
@@ -363,7 +363,7 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
       SELECT c.account_id, c.contact_id, c.channel, 'marketing', 'opted_out', 'system', max((s.context->>'at')::timestamptz)
       FROM inbound_action_steps s JOIN conversations c ON c.account_id=s.account_id AND c.id=${r.conversationId}::uuid
         JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
-          AND CASE WHEN c.channel='instagram' THEN ct.instagram_opted_out_at ELSE ct.opted_out_at END IS NOT NULL
+          AND CASE c.channel WHEN 'instagram' THEN ct.instagram_opted_out_at WHEN 'messenger' THEN ct.messenger_opted_out_at ELSE ct.opted_out_at END IS NOT NULL
       WHERE s.account_id=${accountId}::uuid AND s.stage='consent_opt_out' AND s.message_id=ANY(${ids}::uuid[])
       GROUP BY c.account_id, c.contact_id, c.channel`;
     await removeCountedMessages(tx, accountId, r.conversationId, ids);

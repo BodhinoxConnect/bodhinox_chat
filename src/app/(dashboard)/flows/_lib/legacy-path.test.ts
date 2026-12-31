@@ -24,6 +24,7 @@ describe('legacyFlowsPath (old /flows links, Stage 1)', () => {
 
   it('[left-e] opens a website chat flow in its own editor', () => {
     expect(legacyFlowsPath(['whatsapp'], ID, 'webchat')).toBe(`/flows/webchat/${ID}`);
+    expect(legacyFlowsPath(['instagram'], ID, 'messenger')).toBe(`/flows/messenger/${ID}`);
   });
 
   it('sends a flow that was not found to the first enabled section, whose editor says so', () => {

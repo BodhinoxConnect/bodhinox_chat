@@ -44,6 +44,16 @@ describe('keywordRows', () => {
     expect(spam.every((r) => r.match === 'exclude' && r.clashes.length === 0)).toBe(true);
   });
 
+  it('says how a comment word matches, and lists a second list without a clash (v3.3-a)', () => {
+    const comment = (id: string, trigger_config: Record<string, unknown>) => flow({ id, channel_scope: 'instagram', trigger_type: 'ig_comment', trigger_config });
+    const list = rows([comment('a', { include_keywords: ['price'], include_mode: 'word', include_keywords_2: ['blue'] }),
+      comment('b', { include_keywords: ['blue'], include_mode: 'starts_with' })]);
+    expect(list.map((r) => [r.item.id, r.keyword, r.match, r.clashes.length])).toEqual([
+      ['a', 'blue', 'also', 0], ['b', 'blue', 'starts_with', 0], ['a', 'price', 'word', 0]]);
+    // Without a first list the second one is what starts it.
+    expect(rows([comment('a', { include_keywords_2: ['blue'], include_mode: 'starts_with' })]).map((r) => r.match)).toEqual(['word']);
+  });
+
   it('skips regex and intent triggers, archived flows and rules without words', () => {
     expect(rows([flow({ trigger_config: { keywords: ['^p'], match_type: 'regex' } })])).toEqual([]);
     expect(rows([flow({ trigger_config: { keywords: ['buy'], match_type: 'intent' } })])).toEqual([]);

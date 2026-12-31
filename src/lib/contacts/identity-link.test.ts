@@ -26,7 +26,7 @@ function database(on: string, conflict = false) {
     if (sql.includes('AS found')) return [{ found: conflict }];
     if (sql.includes('FROM contact_identity_links')) return [{ kind: 'link', from_contact_id: FIRST, to_contact_id: SECOND }];
     if (sql.includes('INSERT INTO contact_identity_links')) return [{ id: 'link-1' }];
-    if (sql.includes('FROM contact_channel_identities')) return [{ id: IDENTITY, contact_id: on, instagram_account_id: IG, external_id: '9001', username: null, display_name: null }];
+    if (sql.includes('FROM contact_channel_identities')) return [{ id: IDENTITY, contact_id: on, channel: 'instagram', instagram_account_id: IG, external_id: '9001', username: null, display_name: null }];
     if (sql.includes('FROM contacts')) return values.filter((v) => v === FIRST || v === SECOND).map((id) => ({ id }));
     return [];
   });

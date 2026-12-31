@@ -94,12 +94,24 @@ export type InstagramStatus =
     commentAutoHideEnabled?: true;
     /** v2.4-h: Instagram › Insights › Account. */
     accountInsightsEnabled?: true;
+    /** A06 (112): Instagram › Home shows invites to be co-author of a post; absent while the switch is off. */
+    collabInvitesEnabled?: true;
     /** v2.4-c: a comment trigger can listen to comments on any of the account's ads; absent while the switch is off. */
     adCommentsEnabled?: true;
     /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
     captionCodeEnabled?: true;
     /** v2.4-b: the "shares a post or reel in a DM" flow trigger may start; absent while the switch is off. */
     sharedPostTriggerEnabled?: true;
+    /** v3.3-c: several shared accounts can be connected in one go; absent while the switch is off. */
+    multiConnectEnabled?: true;
+    /** v3.3-a: the new comment keyword matching (whole word, starts with, one typing mistake, a second list, suggestions); absent while the switch is off. */
+    commentMatchV2Enabled?: true;
+    /** v3.3-a: public reply wordings in turn, up to 5, with the commenter's @username, and the account minimum; absent while the switch is off. */
+    publicReplyV2Enabled?: true;
+    /** v3.3-b: a default reply every N days and one that skips story replies; absent while the switch is off. */
+    defaultReplyV2Enabled?: true;
+    /** v3.3-b: "Ask to follow" remembers followers and lets people pass after N tries; absent while the switch is off. */
+    followGateV2Enabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -125,11 +137,14 @@ export const PAGE_LOGIN_SCOPES = [
 export const BASIC_SCOPE = 'instagram_business_basic';
 export const MESSAGES_SCOPE = 'instagram_business_manage_messages';
 export const COMMENTS_SCOPE = 'instagram_business_manage_comments';
+/** v3.3-d: publishing posts. The Facebook and Unified logins call it instagram_content_publish and are recorded as this one. */
+export const PUBLISH_SCOPE = 'instagram_business_content_publish';
 
 /** The permissions each feature needs from the Instagram Login grant. */
 export const REQUIRED_SCOPES = {
   dm: [BASIC_SCOPE, MESSAGES_SCOPE],
   comments: [BASIC_SCOPE, COMMENTS_SCOPE],
+  publish: [BASIC_SCOPE, PUBLISH_SCOPE],
 } as const;
 export type InstagramFeature = keyof typeof REQUIRED_SCOPES;
 
@@ -275,6 +290,14 @@ export function instagramInsightsEnabled(env: Env = process.env): boolean {
 }
 
 /**
+ * A06 (112): the card with invites to be co-author of a post on Instagram > Home. Off by default: the card is gone and
+ * its route answers 404, until INSTAGRAM_COLLAB_INVITES_ENABLED=true (with INSTAGRAM_ENABLED). Web only.
+ */
+export function instagramCollabInvitesEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_COLLAB_INVITES_ENABLED === 'true';
+}
+
+/**
  * The customer's Instagram profile photo in the inbox (profile-photo.ts). Off by default: profile_pic is never asked for,
  * no photo is saved and no refresh is queued (a queued one ends without a Meta call), until
  * INSTAGRAM_PROFILE_PHOTOS_ENABLED=true (with INSTAGRAM_ENABLED). Photos already saved stay until their links expire.
@@ -282,6 +305,94 @@ export function instagramInsightsEnabled(env: Env = process.env): boolean {
  */
 export function instagramProfilePhotosEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_PROFILE_PHOTOS_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-c: after a Unified Login that shared several accounts, the admin ticks the ones to connect and connects them in one
+ * request. Off by default (web only, no worker part): the picker connects one account, as before, and a body with
+ * instagramUserIds is refused, until IG_MULTI_CONNECT_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igMultiConnectEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_MULTI_CONNECT_ENABLED?.trim() === 'true';
+}
+
+/** v3.3-d: the publishing permissions the Facebook Page login asks for where igPublishingEnabled(accountId); Meta wants both. */
+export const PAGE_PUBLISH_SCOPES = ['instagram_content_publish', 'pages_read_engagement'] as const;
+
+/**
+ * v3.3-d: creating and scheduling Instagram posts, reels and stories. Off by default: the routes answer 503, nothing is
+ * published and the login links ask for exactly the permissions they did before, until IG_PUBLISHING_ENABLED=true (with
+ * INSTAGRAM_ENABLED). Set it on the worker first, then on web. Turned off later: waiting posts stay, nothing new is published.
+ * Only for a request before its session is read: whether a workspace may post is igPublishingEnabled(accountId).
+ */
+export function igPublishingSwitchOn(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLISHING_ENABLED?.trim() === 'true';
+}
+
+const WORKSPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * IG_PUBLISHING_ACCOUNTS (optional, comma-separated workspace ids; the same on web and worker): the only workspaces that may post
+ * while it is tried out. Null (empty or not set): every workspace, as with KHAGA_SUPPORT_ACCOUNTS. A value without one valid id
+ * allows nobody, so a slip never opens posting for all.
+ */
+export function igPublishingAccounts(env: Env = process.env): string[] | null {
+  const value = env.IG_PUBLISHING_ACCOUNTS?.trim().toLowerCase();
+  if (!value) return null;
+  return [...new Set(value.split(',').map((id) => id.trim()).filter((id) => WORKSPACE_ID.test(id)))];
+}
+
+/** Whether this workspace may post. One that is not listed sees and does what it would with the switch off. */
+export function igPublishingEnabled(accountId: string, env: Env = process.env): boolean {
+  if (!igPublishingSwitchOn(env)) return false;
+  const listed = igPublishingAccounts(env);
+  return !listed || listed.includes(accountId.toLowerCase());
+}
+
+/**
+ * v3.3-e: whether the posts that waiting comment triggers were linked to (instagram_caption_code_bindings) are read: by the caption
+ * codes of v2.4-d, or because this workspace may post and attach an auto DM to a post. The caption poll keeps its own switch.
+ */
+export function igPostBindingsEnabled(accountId: string, env: Env = process.env): boolean {
+  return igCaptionCodeEnabled(env) || igPublishingEnabled(accountId, env);
+}
+
+/**
+ * v3.3-a: comment keywords can match a whole word or the start of the comment, forgive one typing mistake and need a word
+ * from a second list; admins get keyword suggestions. Off by default (web and worker): a trigger that uses any of these
+ * starts nothing (never a wider match) and cannot be published, and the suggestions route answers 503, until
+ * IG_COMMENT_MATCH_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igCommentMatchV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_COMMENT_MATCH_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-a: an automation's public reply wordings (up to 5) take turns per Instagram account and may hold {{username}}; an
+ * admin may set the fewest wordings per account. Off by default (web and worker): one of up to 3 wordings is picked by the
+ * comment id, as before, a wording with {{username}} is skipped and the minimum is not checked, until
+ * IG_PUBLIC_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). One public reply per comment either way.
+ */
+export function igPublicReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_PUBLIC_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-b: a default reply can answer a person once every 1 to 90 days, and stay quiet when they reply to a story. Off by
+ * default (web and worker): a stored number of days acts as once per 24 hours and story replies are answered, as before,
+ * until IG_DEFAULT_REPLY_V2_ENABLED=true (with INSTAGRAM_ENABLED). The number of days also works on WhatsApp and Messenger.
+ */
+export function igDefaultReplyV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_DEFAULT_REPLY_V2_ENABLED?.trim() === 'true';
+}
+
+/**
+ * v3.3-b: "Ask to follow" can remember for 30 days that a person follows, and send the link anyway after 1 to 5 tries. Off by
+ * default (web and worker): Instagram is asked every time and nobody passes without following, as before, until
+ * IG_FOLLOW_GATE_V2_ENABLED=true (with INSTAGRAM_ENABLED).
+ */
+export function igFollowGateV2Enabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.IG_FOLLOW_GATE_V2_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -389,7 +500,7 @@ export function pageLoginConfig(env: Env = process.env): PageLoginConfig | null 
   return { appId, appSecret, redirectUri };
 }
 
-/** What the browser may know: never a secret or the verify token. */
+/** What the browser may know: never a secret or the verify token. publishingEnabled depends on the workspace: the status route adds it. */
 export function instagramStatus(env: Env = process.env): InstagramStatus {
   if (!instagramEnabled(env)) return { enabled: false, reason: 'flag_off' };
   const config = instagramConfig(env);
@@ -405,9 +516,15 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
     ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
+    ...(instagramCollabInvitesEnabled(env) ? { collabInvitesEnabled: true as const } : {}),
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),
+    ...(igMultiConnectEnabled(env) ? { multiConnectEnabled: true as const } : {}),
+    ...(igCommentMatchV2Enabled(env) ? { commentMatchV2Enabled: true as const } : {}),
+    ...(igPublicReplyV2Enabled(env) ? { publicReplyV2Enabled: true as const } : {}),
+    ...(igDefaultReplyV2Enabled(env) ? { defaultReplyV2Enabled: true as const } : {}),
+    ...(igFollowGateV2Enabled(env) ? { followGateV2Enabled: true as const } : {}),
   };
 }
 

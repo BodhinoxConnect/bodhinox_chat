@@ -113,7 +113,7 @@ export async function assignConversations(
       AND assigned_agent_id IS DISTINCT FROM ${agentId}::uuid AND ${conversationVisible('conversations')}
       AND (${agentId}::uuid IS NULL OR member_channel_allows(conversations.account_id, ${agentId}::uuid,
         (SELECT m.role FROM account_memberships m WHERE m.account_id=conversations.account_id AND m.user_id=${agentId}::uuid),
-        conversations.channel, conversations.whatsapp_config_id, conversations.instagram_account_id))
+        conversations.channel, conversations.whatsapp_config_id, conversations.instagram_account_id, conversations.messenger_page_id))
     RETURNING id::text AS id`;
   return rows.map((row) => row.id);
 }

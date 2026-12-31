@@ -108,7 +108,8 @@ export async function findDuplicates(actor: DuplicateActor, options: { cursor?: 
     const contacts = ids.length ? await tx.$queryRaw<(Omit<DuplicateContact, 'created_at' | 'conversations'> & {
       created_at: Date | null; conversations: bigint })[]>(Prisma.sql`
       SELECT c.id::text AS id, c.name, c.phone, c.email, c.created_at,
-        EXISTS (SELECT 1 FROM contact_channel_identities i WHERE i.account_id = c.account_id AND i.contact_id = c.id) AS instagram,
+        EXISTS (SELECT 1 FROM contact_channel_identities i WHERE i.account_id = c.account_id AND i.contact_id = c.id
+          AND i.channel = 'instagram') AS instagram,
         (SELECT count(*) FROM conversations v WHERE v.account_id = c.account_id AND v.contact_id = c.id) AS conversations
       FROM contacts c WHERE c.account_id = ${acc}::uuid AND c.id = ANY (${ids}::uuid[])`) : [];
     const byId = new Map(contacts.map((c) => [c.id, maskContactRow({

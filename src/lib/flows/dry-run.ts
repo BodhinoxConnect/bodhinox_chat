@@ -31,7 +31,7 @@ import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
 import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
 import { decideDateReply, readDateAnswer, todayIn, usesDateAnswer } from './date-answer';
-import { choose, previewAcceptsText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
+import { choose, previewAcceptsText, previewStoredText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
 import { IG_REF_DATA_EXAMPLE } from './types';
 import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
@@ -42,6 +42,7 @@ import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled, instagramRefExtrasEnabled } from './extra-steps-flag';
 import { effectiveTriggers } from './flow-triggers';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
+import type { CommentPublishContext } from './instagram-validation';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -278,7 +279,7 @@ export function dryRunKnownAnswer(node: BuilderNode, contact: DryRunContact | nu
   }
   // A masked number cannot be checked here; it is a number the workspace has, so it counts as known.
   const maskedPhone = contact.masked && saveTo.target === 'contact_field' && saveTo.key === 'phone';
-  return maskedPhone || previewAcceptsText(node, stored) ? { [varKey]: stored.trim() } : undefined;
+  return maskedPhone || previewAcceptsText(node, stored) ? { [varKey]: previewStoredText(node, stored.trim()) } : undefined;
 }
 
 const cfgStr = (cfg: Record<string, unknown>, key: string): string => (typeof cfg[key] === 'string' ? (cfg[key] as string) : '');
@@ -352,6 +353,8 @@ export interface SimulateContext {
   workspace: DryRunWorkspace;
   contact: DryRunContact | null;
   caps: Partial<WorkspaceCapabilities>;
+  /** v3.3-a: the publish checks of comment automations, as when the flow is set live; v3.3-b: the follow gate's switch too. */
+  comments?: CommentPublishContext;
   now?: Date;
 }
 
@@ -373,6 +376,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
     condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning, graph.flow.channel_scope === 'webchat'),
     ...(flowExtraStepsEnabled() && graph.flow.channel_scope !== 'webchat' ? { known: (node: BuilderNode) => dryRunKnownAnswer(node, ctx.contact, ctx.now) } : {}),
+    ...(ctx.comments?.followGateV2 ? { followTries: true } : {}),
     ...(flowSendFailurePathEnabled() ? { sendFails: (nodeKey: string) => request.failNodes?.includes(nodeKey) === true } : {}),
   };
   let state = startPreview(graph.nodes, graph.flow.entry_node_id, options);
@@ -398,7 +402,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
+    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
   );
   return {
     trace: state.messages,
@@ -513,12 +517,14 @@ async function loadDryRun(ctx: TenantContext, flowId: string, request: DryRunReq
 /**
  * Runs a dry run for a member. Everything runs inside withDryRun, so even a
  * mistake in a module this one calls cannot write, queue, send or fetch.
+ * `comments` (v3.3-a): the publish checks of comment automations, read by the
+ * route because this module imports nothing of Instagram.
  */
-export async function runDryRun(ctx: TenantContext, flowId: string, request: DryRunRequest): Promise<DryRunResult> {
+export async function runDryRun(ctx: TenantContext, flowId: string, request: DryRunRequest, comments?: CommentPublishContext): Promise<DryRunResult> {
   if (!isUuid(flowId)) throw new DryRunError('not_found');
   return withDryRun(async () => {
     const loaded = await loadDryRun(ctx, flowId, request);
     const caps = await loadWorkspaceCapabilities(ctx);
-    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps });
+    return simulateDryRun(loaded.graph, request, { workspace: loaded.workspace, contact: loaded.contact, caps, comments });
   });
 }

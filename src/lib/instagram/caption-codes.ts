@@ -11,6 +11,9 @@
 //             has '#'+code as a whole token. One insert per trigger, ON CONFLICT DO NOTHING: a code binds once per flow,
 //             and a retried or parallel job binds nothing new. A binding is keyed by (flow, code), never by the trigger's
 //             position: the code is random per trigger, and positions move when an earlier extra trigger is removed.
+//   publish   v3.3-e: a post made here with this automation attached binds it with its own media id when it is published
+//             (scheduled-posts.ts), without the code in the caption. Same row, same rule (bindCaptionCodeTx); works with only
+//             IG_PUBLISHING_ENABLED on, and then the bindings are read too (igPostBindingsEnabled).
 //   webhook   process-webhook.ts commentFlowChoices reads the binding (captionCodeBinding) and postScopeMatch answers
 //             'yes' only for that post. No Graph call per comment.
 //
@@ -26,7 +29,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { CAPTION_CODE_PATTERN, CAPTION_CODE_WAIT_DAYS, type IgCommentTriggerConfig } from '@/lib/flows/types';
-import { igCaptionCodeEnabled } from './config';
+import { igCaptionCodeEnabled, igPostBindingsEnabled, igPublishingEnabled } from './config';
 import type { InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import { isMetaThrottle, listRecentCaptions, onConnection, type CaptionMedia } from './graph';
@@ -97,6 +100,20 @@ export function waitingCaptionTriggers(rows: readonly CaptionTriggerSource[], bo
       });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- binding
+
+/** Links a waiting trigger to its post, in the caller's worker transaction. A code binds once per flow, whoever comes first: 1, or 0 when it was linked before. */
+export function bindCaptionCodeTx(tx: TenantTransaction, accountId: string, link: {
+  flowId: string; triggerIndex: number; code: string; instagramAccountId: string; mediaId: string; publishedAt: Date | null; permalink: string | null;
+}): Promise<number> {
+  const permalink = link.permalink && PERMALINK.test(link.permalink) ? link.permalink : null;
+  return tx.$executeRaw`INSERT INTO instagram_caption_code_bindings
+      (account_id, flow_id, trigger_index, code, instagram_account_id, media_id, media_published_at, permalink)
+    VALUES (${accountId}::uuid, ${link.flowId}::uuid, ${link.triggerIndex}, ${link.code}, ${link.instagramAccountId}::uuid, ${link.mediaId},
+      ${link.publishedAt}, ${permalink})
+    ON CONFLICT (account_id, flow_id, code) DO NOTHING`;
 }
 
 // ---------------------------------------------------------------- the webhook's read
@@ -209,12 +226,8 @@ export async function runCaptionCodePoll(accountId: string, now: Date = new Date
     }
     if (!pick) continue;
     const { account, post } = pick;
-    const permalink = post.permalink && PERMALINK.test(post.permalink) ? post.permalink : null;
-    count += await worker(accountId, (tx) => tx.$executeRaw`INSERT INTO instagram_caption_code_bindings
-        (account_id, flow_id, trigger_index, code, instagram_account_id, media_id, media_published_at, permalink)
-      VALUES (${accountId}::uuid, ${trigger.flowId}::uuid, ${trigger.index}, ${trigger.code}, ${account.id}::uuid, ${post.id},
-        ${post.timestamp ? new Date(post.timestamp) : null}, ${permalink})
-      ON CONFLICT (account_id, flow_id, code) DO NOTHING`);
+    count += await worker(accountId, (tx) => bindCaptionCodeTx(tx, accountId, { flowId: trigger.flowId, triggerIndex: trigger.index, code: trigger.code,
+      instagramAccountId: account.id, mediaId: post.id, publishedAt: post.timestamp ? new Date(post.timestamp) : null, permalink: post.permalink }));
   }
   console.info('[instagram] caption codes', { waiting: waiting.length, bound: count });
   return { bound: count };
@@ -224,9 +237,22 @@ export async function runCaptionCodePoll(accountId: string, now: Date = new Date
 
 export interface CaptionCodeBindingView { triggerIndex: number; code: string; mediaId: string; permalink: string | null; boundAt: string }
 
+/** v3.3-e: a post made here that a trigger of the flow waits for (or was made for), by the trigger's code. */
+export interface WaitingPostView { code: string; postId: string; status: string; scheduledAt: string | null }
+
+/** The posts this flow is attached to, newest first; empty while the workspace may not post. */
+export async function listFlowPosts(actor: InstagramActor, flowId: string): Promise<WaitingPostView[]> {
+  if (!igPublishingEnabled(actor.accountId)) return [];
+  const rows = await withTenant(actor, (tx) => tx.$queryRaw<{ code: string; id: string; status: string; at: Date | null }[]>`
+    SELECT automation_code AS code, id::text AS id, status, scheduled_at AS at FROM instagram_scheduled_posts
+    WHERE account_id=${actor.accountId}::uuid AND automation_flow_id=${flowId}::uuid AND status NOT IN ('cancelled','failed')
+    ORDER BY scheduled_at DESC NULLS FIRST, id LIMIT 50`);
+  return rows.map((r) => ({ code: r.code, postId: r.id, status: r.status, scheduledAt: r.at ? new Date(r.at).toISOString() : null }));
+}
+
 /** A flow's bindings, for the trigger form's status line. Any member who can view flows; never a token or a caption. */
 export async function listCaptionCodeBindings(actor: InstagramActor, flowId: string): Promise<CaptionCodeBindingView[]> {
-  if (!igCaptionCodeEnabled()) throw new InstagramError('instagram_not_enabled');
+  if (!igPostBindingsEnabled(actor.accountId)) throw new InstagramError('instagram_not_enabled');
   if (!hasMinRole(actor.role, 'viewer')) throw new InstagramError('forbidden');
   if (!UUID.test(flowId)) throw new InstagramError('not_found');
   return withTenant(actor, async (tx) => {

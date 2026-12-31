@@ -5,7 +5,7 @@ import { emailDigestAvailable, mergePreferences, NotificationPreferenceError, pa
 // With WHATSAPP_CALLING_ENABLED and NOTIFY_ALL_CHATS_ENABLED off (the default) their events are not listed: the list is
 // exactly the one before v2.0-a and v1.1-l.
 const without = (...hidden: (readonly string[])[]) => NOTIFICATION_EVENTS.filter((e) => !hidden.some((list) => list.includes(e)));
-const PRE_CALLING_EVENTS = without(CALL_NOTIFICATION_EVENTS, ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due']);
+const PRE_CALLING_EVENTS = without(CALL_NOTIFICATION_EVENTS, ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due', 'hot_lead']);
 
 describe('mergePreferences', () => {
   it('lists every event, stored values over in-app-only defaults', () => {
@@ -76,6 +76,16 @@ describe('task reminders (v1.3-h)', () => {
   });
 });
 
+describe('hot leads (v3.4-a)', () => {
+  it('are listed only while the switch is exactly "true": in the app, no push, no email until the member chooses', () => {
+    expect(visibleNotificationEvents({ AI_HOT_LEADS_ENABLED: '1' })).not.toContain('hot_lead');
+    expect(visibleNotificationEvents({ AI_HOT_LEADS_ENABLED: 'true' })).toContain('hot_lead');
+    vi.stubEnv('AI_HOT_LEADS_ENABLED', 'true');
+    expect(mergePreferences([]).find((p) => p.event === 'hot_lead')).toEqual({ event: 'hot_lead', in_app: true, email: false, push: false });
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('parsePreferenceUpdate', () => {
   it('accepts known events with boolean switches', () => {
     expect(parsePreferenceUpdate({ preferences: [{ event: 'campaign_finished', in_app: true, email: true }] }))
@@ -131,7 +141,7 @@ describe('calling events (v2.0-a)', () => {
   it('are listed with defaults while it is on', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
     const merged = mergePreferences([]);
-    expect(merged.map((p) => p.event)).toEqual(without(ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due']));
+    expect(merged.map((p) => p.event)).toEqual(without(ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due', 'hot_lead']));
     expect(merged.find((p) => p.event === 'missed_call')).toEqual({ event: 'missed_call', in_app: true, email: false, push: false });
     expect(parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toEqual([{ event: 'incoming_call', in_app: true, email: false }]);
@@ -179,6 +189,6 @@ describe('all-chats events (v1.1-l)', () => {
   it('and the calling events each follow their own switch', () => {
     for (const calling of ['', 'true']) for (const all of ['', 'true'])
       expect(visibleNotificationEvents({ WHATSAPP_CALLING_ENABLED: calling, NOTIFY_ALL_CHATS_ENABLED: all }))
-        .toEqual(without(calling ? [] : CALL_NOTIFICATION_EVENTS, all ? [] : ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due']));
+        .toEqual(without(calling ? [] : CALL_NOTIFICATION_EVENTS, all ? [] : ALL_CHATS_NOTIFICATION_EVENTS, ['conversation_assigned', 'template_approved', 'automation_summary', 'task_due', 'hot_lead']));
   });
 });

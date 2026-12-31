@@ -62,6 +62,7 @@ describe('Instagram › Comments', () => {
     expect(html).not.toContain('data-settings-card="acc-2"');
     expect(render({ enabled: true, accounts, ownerLimitsEnabled: true }, true)).toContain('data-settings-card="acc-1"');
     expect(render({ enabled: true, accounts, commentAutoHideEnabled: true }, true)).toContain('data-settings-card="acc-1"');
+    expect(render({ enabled: true, accounts, publicReplyV2Enabled: true }, true)).toContain('data-settings-card="acc-1"');
     expect(render({ enabled: true, accounts, threadReplySettingsEnabled: true }, false)).toContain('data-can-edit="false"');
   });
 

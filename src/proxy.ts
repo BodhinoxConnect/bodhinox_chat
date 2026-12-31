@@ -258,8 +258,10 @@ export async function proxy(request: NextRequest) {
   }
 }
 export const config = {
+  // Not the upload of Instagram post files (v3.3-d): the proxy keeps the whole body of a request in memory and cuts it at 32 MB
+  // (next.config.ts). That route checks the session, Origin and CSRF itself.
   matcher: [
-    "/api/:path*",
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/api/((?!instagram/posts/media$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/instagram/posts/media$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

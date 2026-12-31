@@ -14,7 +14,7 @@ import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 
 import { disconnect, listInstagramAccounts } from './connection';
 import { InstagramError } from './errors';
-import { completeUnifiedLogin, connectUnifiedAccount, sealUnifiedPick, signUnifiedState, UNIFIED_TTL_MS } from './unified-login';
+import { completeUnifiedLogin, connectUnifiedAccount, connectUnifiedAccounts, sealUnifiedPick, signUnifiedState, UNIFIED_TTL_MS } from './unified-login';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -194,5 +194,64 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram API with Unified 
     expect(await row()).toMatchObject({ status: 'disconnected', access_token_enc: null, connection_kind: 'unified' });
     // A disconnected account no longer resolves for inbound webhooks, and another workspace may now connect it.
     expect((await owner.query('SELECT * FROM crm_resolve_instagram_account($1)', [igUser])).rows).toEqual([]);
+  });
+
+  describe('several at once (v3.3-c), on a plan with room for 2', () => {
+    const ids = Array.from({ length: 5 }, (_, i) => `69${seed}${i}`);
+    const many = (instagramUserIds: string[]) => connectUnifiedAccounts(actor('admin'), {
+      instagramUserIds,
+      pickCookie: sealUnifiedPick({
+        accountId: accountA, userId: adminA, expiresAt: Date.now() + 60_000, token: SUAT, tokenExpiresAt: null, scopes: SCOPES,
+        clientBusinessId: BUSINESS, configId: CONFIG, accounts: ids.map((id) => ({ id, username: null })),
+      }),
+    });
+    const outcomes = async (p: ReturnType<typeof many>) => (await p).map((r) => (r.ok ? 'ok' : r.code));
+    const live = async () => (await owner.query(
+      "SELECT ig_user_id FROM instagram_accounts WHERE account_id=$1 AND status<>'disconnected' ORDER BY ig_user_id", [accountA])).rows.map((r) => r.ig_user_id);
+    beforeAll(async () => {
+      await owner.query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email)
+        VALUES($1,'{}','{"instagram_accounts":2}','test','test@example.invalid')`, [accountA]);
+    });
+    beforeEach(async () => {
+      meta();
+      await owner.query('DELETE FROM instagram_accounts WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
+    });
+
+    it('connects the first 2 of 5 and asks Meta nothing for the rest; a held account still reconnects on the full plan', async () => {
+      expect(await outcomes(many(ids))).toEqual(['ok', 'ok', 'limit_reached', 'limit_reached', 'limit_reached']);
+      expect(await live()).toEqual(ids.slice(0, 2));
+      expect(fetchMock.mock.calls.some(([url]) => ids.slice(2).some((id) => String(url).includes(id)))).toBe(false);
+      expect(await outcomes(many([ids[1], ids[4]]))).toEqual(['ok', 'limit_reached']);
+      expect(await live()).toEqual(ids.slice(0, 2));
+    });
+
+    it('two requests at the same time never pass the limit', async () => {
+      expect(await outcomes(many([ids[0]]))).toEqual(['ok']);
+      fetchMock.mockClear();
+      // Room for 1 more. Neither subscribe is answered before both arrived, so both requests saw the room: only the check under the lock is left.
+      const answer = fetchMock.getMockImplementation()!;
+      let arrived = 0, open!: () => void;
+      const bothArrived = new Promise<void>((resolve) => { open = resolve; });
+      fetchMock.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST' && String(url).includes('/subscribed_apps')) { if (++arrived === 2) open(); await bothArrived; }
+        return answer(url, init);
+      });
+      const both = await Promise.all([outcomes(many(ids.slice(1, 3))), outcomes(many(ids.slice(3, 5)))]);
+      expect(both.flat().sort()).toEqual(['limit_reached', 'limit_reached', 'limit_reached', 'ok']);
+      const now = await live();
+      expect(now).toHaveLength(2);
+      // The one refused under the lock gives its own subscription up, and no other.
+      const released = subscriptionCalls().filter(([, init]) => (init as RequestInit).method === 'DELETE').map(([url]) => String(url));
+      expect(released).toHaveLength(1);
+      expect(now.some((id) => released[0].includes(id))).toBe(false);
+    });
+
+    it('an account that is live in another workspace is refused, and the others connect', async () => {
+      await owner.query(`INSERT INTO instagram_accounts(account_id,ig_user_id,access_token_enc,scopes,connected_by_user_id,connection_kind)
+        VALUES($1,$2,$3,'{}',$4,'unified')`, [accountB, ids[0], encrypt('x'), ownerB]);
+      expect(await outcomes(many(ids.slice(0, 3)))).toEqual(['account_in_use', 'ok', 'ok']);
+      expect(await live()).toEqual(ids.slice(1, 3));
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes(ids[0]))).toBe(false);
+    });
   });
 });

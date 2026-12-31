@@ -9,10 +9,11 @@
 // none was ever stored.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Check, Info, RefreshCw, ShieldAlert } from 'lucide-react';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { leadTemperature, TEMPERATURE_STYLE } from '@/components/contacts/lead-score-cell';
+import { MAX_LEAD_RULES_EFFECT } from '@/lib/ai/assess/lead-rules-contract';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -28,7 +29,8 @@ export interface AssessmentPanelData {
   source: 'model' | 'deterministic';
   rationale: string;
   created_at: string;
-  qualification: Record<string, unknown> & { route_to_staff?: boolean };
+  /** rules: the workspace's scoring rules that counted (v3.4-a), as they read then; absent when none did. */
+  qualification: Record<string, unknown> & { route_to_staff?: boolean; rules?: { text: string; points: number }[] };
 }
 
 /** Re-reads after a queued refresh, until the stored assessment changes. */
@@ -171,6 +173,8 @@ export function AssessmentPanelView({ enabled, assessment, busy = false, onRefre
 export function AssessmentBody({ assessment, action }: { assessment: AssessmentPanelData | null; /** Top-right of the score card (the refresh button). */ action?: React.ReactNode }) {
   const t = useTranslations('AiAssessment');
   const intentLabel = (intent: string) => (t.has(`intents.${intent}`) ? t(`intents.${intent}`) : intent);
+  const format = useFormatter();
+  const signed = (n: number) => format.number(n, { signDisplay: 'always' });
   const signals = assessment ? SIGNALS.filter((key) => assessment.qualification?.[key] === true) : [];
   if (!assessment) {
     return (
@@ -180,6 +184,8 @@ export function AssessmentBody({ assessment, action }: { assessment: AssessmentP
       </div>
     );
   }
+  const rules = assessment.qualification?.rules ?? [];
+  const rulePoints = rules.reduce((sum, rule) => sum + rule.points, 0);
   const scored = assessment.lead_score !== null;
   const temperature = scored ? leadTemperature(assessment.lead_score!) : null;
   const meta = `${assessment.source === 'model' ? t('sourceModel') : t('sourceKeywords')} · ${t('assessedAt', { at: new Date(assessment.created_at) })}`;
@@ -201,7 +207,7 @@ export function AssessmentBody({ assessment, action }: { assessment: AssessmentP
               <span className="text-muted-foreground font-normal"> · {intentLabel(assessment.intent)}</span>
             </p>
             <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-[11px] tabular-nums">
-              <span className="truncate">{scored ? `${assessment.lead_score}/100` : t('noScore')} · {t('confidence', { value: assessment.intent_confidence })}</span>
+              <span className="min-w-0">{scored ? `${assessment.lead_score}/100` : t('noScore')} · {t('confidence', { value: assessment.intent_confidence })}</span>
               <span title={`${meta}. ${t('advisory')}`} className="shrink-0 cursor-help"><Info className="size-3" aria-hidden /></span>
               <span className="sr-only">{meta}. {t('advisory')}</span>
             </p>
@@ -217,6 +223,22 @@ export function AssessmentBody({ assessment, action }: { assessment: AssessmentP
               </li>
             ))}
           </ul>
+        )}
+        {rules.length > 0 && (
+          <section aria-label={t('rules')} className="mt-2">
+            <p className="text-muted-foreground text-[11px] font-medium">{t('rules')}</p>
+            <ul>
+              {rules.map((rule, i) => (
+                <li key={i} className="text-foreground/75 flex items-start justify-between gap-2 text-[11px]">
+                  <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{rule.text}</span>
+                  <span className="shrink-0 font-medium tabular-nums">{signed(rule.points)}</span>
+                </li>
+              ))}
+            </ul>
+            {Math.abs(rulePoints) > MAX_LEAD_RULES_EFFECT && (
+              <p className="text-muted-foreground text-[11px]">{t('rulesLimited', { points: signed(Math.sign(rulePoints) * MAX_LEAD_RULES_EFFECT) })}</p>
+            )}
+          </section>
         )}
         {assessment.rationale && (
           <p className="text-foreground/80 mt-2 border-t border-orange-100 pt-2 text-[12px] leading-snug break-words whitespace-pre-wrap dark:border-orange-500/15">{assessment.rationale}</p>

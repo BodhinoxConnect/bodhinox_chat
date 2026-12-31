@@ -53,6 +53,7 @@ type Status =
   | {
     enabled: true; appId: string; humanAgentEnabled: boolean; pageLoginAvailable?: boolean; accounts: InstagramAccountView[];
     instagramLoginAvailable?: boolean; unifiedAvailable?: boolean; unifiedPageAvailable?: boolean;
+    multiConnectEnabled?: boolean;
   };
 
 /** How a connect starts: Instagram Login, Unified Login (optionally with the Page configuration), or the Facebook Page login. */
@@ -295,7 +296,7 @@ function InstagramCardBody() {
       )}
       {enabled?.unifiedAvailable && canEdit && searchParams.get('instagram_unified') === 'select' && (
         // More than one Instagram account was shared through Unified Login: choose which to connect.
-        <InstagramUnifiedPicker onConnected={() => void load()} />
+        <InstagramUnifiedPicker onConnected={() => void load()} multi={enabled.multiConnectEnabled === true} />
       )}
       {status?.enabled && status.pageLoginAvailable && (
         // The Facebook Page login is its own group under the accounts.

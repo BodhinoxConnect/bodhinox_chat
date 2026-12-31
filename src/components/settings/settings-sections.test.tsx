@@ -8,7 +8,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import { SettingsRail } from './settings-rail';
-import { CHANNEL_SECTIONS, hiddenSections, isRailSection, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
+import { CHANNEL_SECTIONS, hiddenSections, isRailSection, messengerHidden, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
   webchatHidden } from './settings-sections';
 import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/routes';
 
@@ -181,5 +181,17 @@ describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
     expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
     // An old ?tab=webchat link while hidden opens WhatsApp, the first channel.
     expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('whatsapp');
+  });
+});
+
+describe('Messenger section (v2.3-f, MESSENGER_ENABLED)', () => {
+  it('is a Channels entry of its own at ?tab=messenger, hidden unless the channel state carries messenger', () => {
+    expect(SECTION_META.messenger).toMatchObject({ group: 'channels' });
+    expect(resolveSection('messenger')).toBe('messenger');
+    expect(railSection('messenger')).toBe('messenger');
+    expect(render(new Set(['messenger']))).not.toContain('Settings.sections.messenger');
+    for (const state of [null, undefined, { channels: {} }]) expect(messengerHidden(state)).toBe(true);
+    expect(messengerHidden({ messenger: { available: false, unavailableReason: 'plan', inUse: false } })).toBe(false);
+    expect(visibleSection('messenger', new Set(['messenger']))).toBe('whatsapp');
   });
 });

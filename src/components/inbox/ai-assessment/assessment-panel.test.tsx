@@ -54,6 +54,20 @@ describe('AssessmentPanelView', () => {
     if (has) expect(html).toContain('qualified member of staff');
   });
 
+  it('lists the scoring rules that counted as text, and says when they were limited (v3.4-a)', () => {
+    const withRules = (...points: number[]) => render(<AssessmentPanelView enabled assessment={assessment({
+      qualification: { rules: points.map((n, i) => ({ text: `<i>rule ${i}</i>`, points: n })) } })} />);
+    expect(render(<AssessmentPanelView enabled assessment={assessment()} />)).not.toContain('Your rules');
+    const html = withRules(10, -10);
+    expect(html).toContain('Your rules');
+    expect(html).toContain('&lt;i&gt;rule 0&lt;/i&gt;');
+    expect(html).toContain('+10');
+    expect(html).toContain('-10');
+    expect(html).not.toContain('Counted as');
+    expect(withRules(20, 20)).toContain('Counted as +30');
+    expect(withRules(-20, -20)).toContain('Counted as -30');
+  });
+
   it('offers refresh only when the workspace has assessments on', () => {
     expect(render(<AssessmentPanelView enabled assessment={null} onRefresh={() => {}} />)).toContain('<button');
     expect(render(<AssessmentPanelView enabled={false} assessment={assessment()} onRefresh={() => {}} />)).not.toContain('<button');

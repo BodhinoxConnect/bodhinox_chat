@@ -3,7 +3,7 @@
 //   opt_out_keywords / opt_in_keywords  up to 20 own words each, added to the built-in set
 //   opt_out_reply / opt_in_reply        one confirmation each way, or none
 //   resubscribe_button / _label         one button under the opt-out reply; only its exact id opts back in
-//   all_channels                        STOP and START count on WhatsApp and Instagram together
+//   all_channels                        STOP and START count on WhatsApp, Instagram and Messenger together
 //
 // Admins write it. Everything is read only while WHATSAPP_CONSENT_SETTINGS_ENABLED is exactly `true` (web and
 // worker); with the switch off a saved row is inert. Instagram's own words, replies and flows stay in
@@ -122,6 +122,11 @@ export function loadWhatsAppConsentSettings(tenant: TenantContext): Promise<What
 /** The worker's read for inbound processing. */
 export function workerWhatsAppConsentSettings(accountId: string): Promise<WhatsAppConsentSettings> {
   return withTenant({ accountId, role: 'owner' }, (tx) => readWhatsAppConsentSettings(tx, accountId), getWorkerPrisma());
+}
+
+/** Whether the workspace chose that a STOP or START counts on every channel (switch on). Worker. */
+export async function stopOnAllChannels(accountId: string): Promise<boolean> {
+  return whatsappConsentSettingsEnabled() && (await workerWhatsAppConsentSettings(accountId)).all_channels;
 }
 
 /** Saves the settings as the admin (RLS admin write) with one audit row: counts and on/off only, never the words or texts. */

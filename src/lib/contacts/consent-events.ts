@@ -1,9 +1,10 @@
 // v1.1-i: consent history and the workspace's opt-out strength. Server only.
 //
-// contact_consent_events is written by the triggers on contacts (20270213100000), never from here: one row per real
+// contact_consent_events is written by the triggers on contacts (20270213100000, newest function 20270416100800), never from here: one row per real
 // change, whichever path made it. A path that knows how the consent changed says so with withConsentSource; the
 // WhatsApp keyword path needs nothing, the trigger reads the contact's own source column.
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { OPT_OUT_BLOCKS, type OptOutBlocks } from './consent';
 
 export { consentStatusV2Enabled } from './consent-status-flag';
@@ -27,7 +28,7 @@ export async function setConsentSource(tx: TenantTransaction, source: ConsentSou
 
 export interface ConsentEvent {
   id: string;
-  channel: 'whatsapp' | 'instagram' | 'web_chat' | 'sms' | 'all';
+  channel: 'whatsapp' | 'instagram' | 'messenger' | 'web_chat' | 'sms' | 'all';
   kind: 'marketing' | 'privacy';
   state: 'opted_in' | 'opted_out' | 'unknown';
   source: ConsentSource;
@@ -35,7 +36,7 @@ export interface ConsentEvent {
   created_at: string;
 }
 
-/** The contact's consent history, newest first, read as the member; null when the contact is not in this workspace. */
+/** The contact's consent history, newest first (Messenger's part, which a STOP on every channel writes, only while Messenger is switched on), read as the member; null when the contact is not in this workspace. */
 export function listContactConsentEvents(tenant: TenantContext, contactId: string, limit = 50): Promise<ConsentEvent[] | null> {
   return withTenant(tenant, async (tx) => {
     const contact = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts WHERE account_id=${tenant.accountId}::uuid AND id=${contactId}::uuid`;
@@ -43,6 +44,7 @@ export function listContactConsentEvents(tenant: TenantContext, contactId: strin
     const rows = await tx.$queryRaw<(Omit<ConsentEvent, 'created_at'> & { created_at: Date })[]>`
       SELECT id::text AS id, channel, kind, state, source, policy_version, created_at FROM contact_consent_events
       WHERE account_id=${tenant.accountId}::uuid AND contact_id=${contactId}::uuid
+        AND (channel<>'messenger' OR ${messengerEnabled()}::boolean)
       ORDER BY created_at DESC, id DESC LIMIT ${limit}`;
     return rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
   });

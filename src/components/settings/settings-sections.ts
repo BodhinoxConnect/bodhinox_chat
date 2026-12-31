@@ -34,6 +34,7 @@ import {
   Smartphone,
   ChartColumn,
   MessageSquareReply,
+  MessageCircle,
   MessageCircleHeart,
 } from 'lucide-react';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
@@ -60,6 +61,8 @@ export const SETTINGS_SECTIONS = [
   'instagram',
   // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
   'webchat',
+  // v2.3-f Facebook Messenger (MESSENGER_ENABLED): hidden unless the channel state carries `messenger`.
+  'messenger',
   // v2.3-a SMS (NEXT_PUBLIC_SMS_ENABLED): hidden while the switch is off, and from viewers.
   'sms',
   'members',
@@ -125,6 +128,7 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   whatsapp: 'green',
   instagram: 'pink',
   webchat: 'teal',
+  messenger: 'blue',
   sms: 'indigo',
   members: 'blue',
   roles: 'purple',
@@ -208,6 +212,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
   webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'channels' },
+  messenger: { id: 'messenger', label: 'Messenger', icon: MessageCircle, group: 'channels' },
   sms: { id: 'sms', label: 'SMS', icon: Smartphone, group: 'channels' },
   inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
   assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
@@ -290,7 +295,7 @@ export const RAIL_GROUPS: {
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
   { group: 'workspace', sections: ['workspace', 'members', 'roles', 'plan', 'audit-log', 'media'] },
-  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat', 'sms'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat', 'messenger', 'sms'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
   { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
@@ -347,6 +352,11 @@ export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
  */
 export function webchatHidden(state: object | null | undefined): boolean {
   return !(state && (state as { webchat?: unknown }).webchat);
+}
+
+/** v2.3-f Messenger: the same, while the channel state carries `messenger` (MESSENGER_ENABLED on and the login configured). */
+export function messengerHidden(state: object | null | undefined): boolean {
+  return !(state && (state as { messenger?: unknown }).messenger);
 }
 
 /** v2.3-a SMS: shown only with NEXT_PUBLIC_SMS_ENABLED, to members who may do something there (useSmsRights: an agent reads the templates; a viewer gets none of it). */

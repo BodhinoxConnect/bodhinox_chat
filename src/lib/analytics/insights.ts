@@ -211,9 +211,9 @@ export function fillRows(keys: string[], rows: GroupRow[]): GroupRow[] {
   return keys.map((key) => byKey.get(key) ?? emptyRow(key));
 }
 
-/** WhatsApp and Instagram always; website chat only when it has figures, so the split adds up to the total. */
+/** WhatsApp and Instagram always; website chat and Messenger only when they have figures, so the split adds up to the total. */
 function channelRows(rows: GroupRow[]): GroupRow[] {
-  return fillRows(['whatsapp', 'instagram', ...(rows.some((r) => r.key === 'webchat') ? ['webchat'] : [])], rows);
+  return fillRows(['whatsapp', 'instagram', ...['webchat', 'messenger'].filter((key) => rows.some((r) => r.key === key))], rows);
 }
 
 export function emptyRow(key: string): GroupRow {

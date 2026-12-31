@@ -76,6 +76,7 @@ import {
 import { InviteMemberDialog } from './invite-member-dialog';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
 import type { RoleView } from './roles/role-model';
 import { MemberLoginPhoneDialog } from './member-login-phone-dialog';
@@ -163,7 +164,8 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
   const tChannels = useTranslations('Settings.members.channels');
   const { numbers } = useWhatsAppNumbers();
   const instagramAccounts = useInstagramAccounts();
-  const hasChannelChoice = numbers.length + instagramAccounts.length >= 2;
+  const messengerPages = useMessengerPages();
+  const hasChannelChoice = numbers.length + instagramAccounts.length + messengerPages.length >= 2;
   const [channelsMember, setChannelsMember] = useState<Member | null>(null);
   // v1.4-r, v2.3-c: the number for sign-in codes on WhatsApp or by SMS.
   const tLoginPhone = useTranslations('Settings.members.loginPhone');
@@ -527,7 +529,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
                         {(() => {
                           // Limited to some channels (agents and viewers only); "No channels" stands out.
                           if (member.role !== 'agent' && member.role !== 'viewer') return null;
-                          const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
+                          const count = channelCount(member.channels ?? null, numbers, instagramAccounts, messengerPages);
                           if (count === null) return null;
                           return (
                             <Badge className={`border-transparent text-xs font-medium ${count === 0 ? 'bg-destructive/10 text-red-700 dark:text-destructive' : 'bg-muted text-muted-foreground'}`}>
@@ -724,6 +726,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
           }}
           numbers={numbers}
           accounts={instagramAccounts}
+          pages={messengerPages}
           onSaved={(channels) =>
             setMembers((prev) => prev.map((m) => (m.user_id === channelsMember.user_id ? { ...m, channels } : m)))
           }

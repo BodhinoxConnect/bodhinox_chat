@@ -27,11 +27,12 @@ beforeEach(() => {
 });
 
 describe('GET /api/quick-replies/options', () => {
-  it('leaves website chat flows out, inside the workspace', async () => {
+  it('leaves website chat and Messenger flows out, inside the workspace', async () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ automations: [{ id: 'automations-1' }], flows: [{ id: 'flows-1' }] });
     expect(h.calls).toContainEqual(['flows', 'neq', 'channel_scope', 'webchat']);
+    expect(h.calls).toContainEqual(['flows', 'neq', 'channel_scope', 'messenger']);
     expect(h.calls).toContainEqual(['flows', 'eq', 'account_id', 'account-a']);
     expect(h.calls.filter(([table, method]) => table === 'automations' && method === 'neq')).toEqual([]);
   });

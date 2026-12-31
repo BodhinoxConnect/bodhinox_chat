@@ -181,8 +181,8 @@ export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
 export type ListSession = 'all' | 'active' | 'current' | 'expired';
 /** A channel with an inbox page of its own. */
 export type ListScopeChannel = 'whatsapp' | 'instagram';
-/** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
-export type ListChannel = ListScopeChannel | 'webchat';
+/** A channel the All view can narrow to (website chat and Messenger: only while WEBCHAT_ENABLED or MESSENGER_ENABLED is on). */
+export type ListChannel = ListScopeChannel | 'webchat' | 'messenger';
 
 /** v3.0-b: who wrote last (a template or a failed message is not a team reply, as in the Waiting view). */
 export type ListLastBy = 'customer' | 'team';
@@ -210,6 +210,8 @@ export interface InboxListQuery {
   numberId: string | null;
   /** An Instagram account id, 'none' for Instagram conversations without one, or null. */
   instagramAccountId: string | null;
+  /** v2.3-f: a Facebook Page (messenger_pages.id); absent for every Page. */
+  messengerPageId?: string;
   agent: AgentFilter | null;
   /** Contact tags, OR-matched. */
   tagIds: string[];
@@ -244,7 +246,7 @@ export function listOrder(query: Pick<InboxListQuery, 'session' | 'sort'>): List
  * The channel switch alone keeps All as it is.
  */
 export function listSession(query: InboxListQuery, savedView: boolean): ListSession {
-  const narrowed = query.filter !== 'all' || savedView || !!query.numberId || !!query.instagramAccountId || !!query.agent
+  const narrowed = query.filter !== 'all' || savedView || !!query.numberId || !!query.instagramAccountId || !!query.messengerPageId || !!query.agent
     || query.tagIds.length > 0 || query.company !== null || query.consent !== 'any' || !!query.search.trim()
     || !!query.lastFrom || !!query.lastTo || !!query.campaign || !!query.customField || !!query.lastReplyBy;
   return query.session === 'all' && !narrowed ? 'current' : query.session;
@@ -254,7 +256,6 @@ export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
-const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
 const SESSIONS: readonly string[] = ['all', 'active', 'current', 'expired'];
 
@@ -299,6 +300,7 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
   if (query.channel) params.set('channel', query.channel);
   if (query.numberId) params.set('number', query.numberId);
   if (query.instagramAccountId) params.set('ig_account', query.instagramAccountId);
+  if (query.messengerPageId) params.set('messenger_page', query.messengerPageId);
   if (query.agent) {
     params.set('agent', query.agent.memberId);
     params.set('agentMode', query.agent.mode);
@@ -324,17 +326,18 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
 /**
  * The query from URL parameters. Lenient like parseInboxFilter: an unknown or
  * malformed value is left at its default, never passed on. `channel=webchat` is kept only when the
- * caller passes `webchat: webchatEnabled()` (v1.2-w3); `scope` is never 'webchat'.
+ * caller passes `webchat: webchatEnabled()` (v1.2-w3), and `channel=messenger` with `messenger: messengerEnabled()`; `scope` is never one of them.
  * The v3.0-b parameters are read only when the caller passes `filtersV2: inboxFiltersV2Enabled()`, and `sort` (A01) only
  * with `chatTools: chatToolsEnabled()`.
  */
-export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; filtersV2?: boolean; chatTools?: boolean }): InboxListQuery {
+export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; messenger?: boolean; filtersV2?: boolean; chatTools?: boolean }): InboxListQuery {
   const v2 = opts?.filtersV2 === true;
-  const channels = opts?.webchat ? CHANNELS_WITH_WEBCHAT : CHANNELS;
+  const channels = [...CHANNELS, ...(opts?.webchat ? ['webchat'] : []), ...(opts?.messenger ? ['messenger'] : [])];
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
     value !== null && allowed.includes(value) ? (value as T) : fallback;
   const number = params.get('number');
   const igAccount = params.get('ig_account');
+  const messengerPage = params.get('messenger_page');
   const agent = params.get('agent');
   const company = params.get('company');
   const sort = opts?.chatTools ? params.get('sort') : null;
@@ -344,6 +347,8 @@ export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boole
     channel: channels.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
     numberId: number === 'none' ? 'none' : number && LIST_UUID.test(number) ? number.toLowerCase() : null,
     instagramAccountId: igAccount === 'none' ? 'none' : igAccount && LIST_UUID.test(igAccount) ? igAccount.toLowerCase() : null,
+    // Read whatever the switch says: a Page left out would widen the list, and a bulk action, to every channel.
+    ...(messengerPage && LIST_UUID.test(messengerPage) ? { messengerPageId: messengerPage.toLowerCase() } : {}),
     agent: agent && LIST_UUID.test(agent)
       ? { memberId: agent.toLowerCase(), mode: params.get('agentMode') === 'handled' ? 'handled' : 'assigned' }
       : null,

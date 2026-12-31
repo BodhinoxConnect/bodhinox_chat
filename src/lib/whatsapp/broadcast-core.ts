@@ -395,7 +395,7 @@ export async function createBroadcast(
 
 /**
  * Resolve public-API recipients to contacts: invalid numbers, repeats and
- * opted-out/blocked contacts are dropped and counted as rejected. Throws
+ * opted-out/blocked/archived contacts are dropped and counted as rejected. Throws
  * BroadcastError when nobody is left to send to.
  */
 export async function resolveApiRecipients(
@@ -442,26 +442,26 @@ export async function resolveApiRecipients(
     return true;
   });
 
-  // Opted-out and blocked contacts never receive broadcasts; they count
+  // Opted-out, blocked and archived (A07, 152) contacts never receive broadcasts; they count
   // as rejected (lib/contacts/consent).
   const { data: consentRows, error: consentError } = unique.length
     ? await db
         .from('contacts')
-        .select('id,opted_out_at,blocked_at')
+        .select('id,opted_out_at,blocked_at,archived_at')
         .eq('account_id', accountId)
         .in('id', unique.map((r) => r.contactId))
     : { data: [], error: null };
   if (consentError) throw new BroadcastError('internal', 'Failed to check contact consent', 500);
   const suppressed = new Set(
-    ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null }[])
-      .filter((row) => sendSuppression(row))
+    ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null; archived_at: string | null }[])
+      .filter((row) => sendSuppression(row) || row.archived_at)
       .map((row) => row.id)
   );
   rejected += suppressed.size;
   const deduped = unique.filter((r) => !suppressed.has(r.contactId));
 
   if (deduped.length === 0 && suppressed.size > 0) {
-    throw new BroadcastError('bad_request', 'Every valid recipient has opted out or is blocked', 400);
+    throw new BroadcastError('bad_request', 'Every valid recipient has opted out, is blocked or is archived', 400);
   }
   if (deduped.length === 0) {
     throw new BroadcastError(

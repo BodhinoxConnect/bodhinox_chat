@@ -28,13 +28,14 @@ import { auditTx } from '@/lib/payments/ledger';
 import { releasePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, instagramMessageEditEnabled, instagramRefReturningEnabled, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, igPublishingEnabled, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, instagramMessageEditEnabled, instagramRefReturningEnabled, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import { INSTAGRAM_INSIGHTS_SYNC_JOB } from './jobs';
 import {
   buildAuthorizeUrl, connectionKindOf, exchangeCode, exchangeLongLived, getMe, InstagramGraphInputError, isMetaTokenInvalid, linkedPage, metaErrorCode,
   onConnection, subscribe, unsubscribe, type SubscribedField,
 } from './graph';
+import { accountPublishBlock } from './publish-access';
 import type { InstagramConnectionKind } from '@/types';
 
 export interface InstagramActor {
@@ -66,6 +67,8 @@ export interface InstagramAccountView {
   connectionKind: InstagramConnectionKind;
   /** The Facebook Page behind a facebook_page connection (or a unified one that shared it), else null. */
   facebookPageId: string | null;
+  /** v3.3-d: posts may be published to this account (connected, with the permission); absent while the switch is off. */
+  publishAllowed?: boolean;
 }
 
 /**
@@ -166,7 +169,7 @@ interface AccountRow {
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
-export function toView(row: AccountRow): InstagramAccountView {
+export function toView(row: AccountRow, accountId: string): InstagramAccountView {
   const scopes = [...(row.scopes ?? [])];
   return {
     id: row.id,
@@ -185,6 +188,7 @@ export function toView(row: AccountRow): InstagramAccountView {
     disconnectedAt: iso(row.disconnected_at),
     connectionKind: kindOf(row.connection_kind),
     facebookPageId: row.connection_kind === 'instagram_login' ? null : (row.facebook_page_id ?? null),
+    ...(igPublishingEnabled(accountId) ? { publishAllowed: accountPublishBlock({ status: row.status, scopes }) === null } : {}),
   };
 }
 
@@ -197,7 +201,7 @@ async function selectViews(tx: TenantTransaction, accountId: string, id: string 
     WHERE account_id=${accountId}::uuid AND (${id}::uuid IS NULL OR id=${id}::uuid)
     ORDER BY (status='disconnected'), connected_at DESC
     LIMIT 50`;
-  return rows.map(toView);
+  return rows.map((row) => toView(row, accountId));
 }
 
 /** Any member: the workspace's Instagram accounts, live first. Read as the member (app role, column grants). */
@@ -266,7 +270,7 @@ export async function startConnect(actor: InstagramActor, options: { comments?: 
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true, insights: instagramInsightsEnabled() });
+  const url = buildAuthorizeUrl(config, { state: nonce, comments: options.comments === true, insights: instagramInsightsEnabled(), publish: igPublishingEnabled(actor.accountId) });
   const stateCookie = signInstagramState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + INSTAGRAM_STATE_TTL_MS,
     comments: options.comments === true,

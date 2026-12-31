@@ -339,6 +339,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backup public reply on Post
     expect(meta.replies).toHaveLength(1);
   });
 
+  it('takes its wording in turn, still one reply per comment, also when the result is unclear (v3.3-a)', async () => {
+    vi.stubEnv('IG_PUBLIC_REPLY_V2_ENABLED', 'true');
+    const trigger = { ...BACKUP, public_replies: ['Please message us', 'Send us a message'] };
+    const meta = graph({ dm: refusal(551) });
+    for (let i = 0; i < 3; i++) {
+      const event = await held(A, trigger);
+      await rerun(A, event.id);
+      // The step again, as after a crash: Meta may have been asked, so nothing more is posted.
+      await owner.query("UPDATE instagram_comment_events SET private_reply_status='queued' WHERE id=$1", [event.id]);
+      await rerun(A, event.id);
+      expect(await intents(A, event.commentId)).toEqual(['accepted']);
+    }
+    expect(meta.replies.map((r) => (r as { message: string }).message)).toEqual(['Please message us', 'Send us a message', 'Please message us']);
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unclear = graph({ dm: refusal(551), reply: () => json(500, { error: { message: 'x', code: 2 } }) });
+    const event = await held(A, trigger);
+    for (let i = 0; i < 2; i++) await rerun(A, event.id);
+    expect(unclear.replies).toEqual([{ message: 'Send us a message' }]);
+    expect(await intents(A, event.commentId)).toEqual(['unknown']);
+  });
+
   it('stays inside its workspace', async () => {
     const meta = graph({ dm: refusal(551) });
     const theirs = await addComment(A);
