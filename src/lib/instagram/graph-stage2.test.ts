@@ -41,9 +41,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe('documented limits', () => {
   it('quick replies: at most 11, titles at most 20 characters', () => {
     const replies = (n: number, title = 'Yes') => Array.from({ length: n }, (_, i) => ({ title, payload: `p${i}` }));
-    expect(INSTAGRAM_LIMITS.quickReplies).toBe(11);
-    expect(quickRepliesFit(replies(11))).toBe(true);
-    expect(quickRepliesFit(replies(12))).toBe(false);
+    expect(INSTAGRAM_LIMITS.quickReplies).toBe(13);
+    expect(quickRepliesFit(replies(13))).toBe(true);
+    expect(quickRepliesFit(replies(14))).toBe(false);
     expect(quickRepliesFit(replies(1, 'x'.repeat(20)))).toBe(true);
     expect(quickRepliesFit(replies(1, 'x'.repeat(21)))).toBe(false);
     // An emoji counts once, as Meta counts titles.

@@ -375,7 +375,7 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>, co
       const links = cfg.link_buttons;
       if (links === undefined) break;
       const reply = Array.isArray(cfg.buttons) ? cfg.buttons.length : 0;
-      if (!Array.isArray(links) || reply + links.length > INSTAGRAM_LIMITS.buttons) {
+      if (!Array.isArray(links) || (links.length > 0 && reply + links.length > INSTAGRAM_LIMITS.buttons)) {
         at("link_buttons", tNodes("buttons.maxButtons", { max: INSTAGRAM_LIMITS.buttons }));
         break;
       }

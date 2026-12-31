@@ -54,13 +54,15 @@ describe('steps on Messenger', () => {
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
   });
 
-  it('publishes a list of 13 and refuses 14, once; WhatsApp stays at 10', () => {
+  it('publishes a list of 13 and refuses 14, once; Instagram has the same 13; WhatsApp stays at 10', () => {
     const list = (n: number, channel_scope = 'messenger') => errors('send_list', { text: 'Pick', button_label: 'See',
       sections: [{ rows: rows(n).sections[0].rows.map((row) => ({ ...row, next_node_key: 'start' })) }] }, { channel_scope });
     expect(list(13)).toEqual([]);
     expect(list(14)).toEqual([t('issueList', { max: 13, chars: 20 })]);
     const tooMany = getT('Validation.flows')('tooManyRows', { max: 10 });
-    for (const scope of ['whatsapp', 'instagram', 'any']) {
+    expect(list(13, 'instagram')).toEqual([]);
+    expect(list(14, 'instagram')).toContain(getT('Validation.flows')('tooManyRows', { max: 13 }));
+    for (const scope of ['whatsapp', 'any']) {
       expect(list(10, scope), scope).toEqual([]);
       expect(list(11, scope), scope).toContain(tooMany);
     }
