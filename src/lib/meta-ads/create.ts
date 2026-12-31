@@ -695,8 +695,9 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     // A draft stored before this was refused: nothing more is sent, so no ad ever runs on a wrong budget. A step Meta
     // already accepted is still recorded first.
     if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
-    // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them.
-    if (step === 'adset' && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
+    // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them. Also
+    // when the ad set is there already: without an ad it has spent nothing. A variant's ad set runs since its first ad.
+    if (step !== 'campaign' && !draft.variant_of && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
       const refusal = budgetRefusal(cap, draft, Date.now(), LATE_MS);
       if (refusal) return settle(accountId, draftId, 'failed', refusal);
     }
