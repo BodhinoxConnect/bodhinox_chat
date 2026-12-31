@@ -217,6 +217,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Total budgets on PostgreSQL
       expect((await row(id)).status).toBe('created');
     });
 
+    it('is not sent either when its campaign was made late, in the same run', async () => {
+      await setBudgetCap(asA, 30000);
+      const { id } = await requestAdCreate(asA, input({ runTimes: null }));
+      await owner.query("UPDATE meta_ad_drafts SET start_time=now() - interval '8 days', end_time=now() + interval '2 days' WHERE id=$1", [id]);
+      await handleAdCreateJob(accountA, { draftId: id }, attempt);
+      expect(graph.createCampaign).toHaveBeenCalledTimes(1);
+      expect(graph.createAdSet).not.toHaveBeenCalled();
+      expect(await row(id)).toMatchObject({ status: 'failed', step: 'adset', last_error_code: 'over_budget_cap' });
+    });
+
     it('leaves an ad set alone that Meta already has, or may have', async () => {
       await setBudgetCap(asA, 30000);
       const accepted = await late('2 days'), adset = nextId();
@@ -235,11 +245,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Total budgets on PostgreSQL
       expect(graph.createAdSet).not.toHaveBeenCalled();
     });
 
-    it('still makes an ad for exactly one day', async () => {
+    it.each([[300000, 'created'], [299999, 'failed']])('counts an ad for exactly one day as one day, with a cap of %i', async (cap, status) => {
       const draft = await requestAdCreate(asA, input({ runTimes: null, endTime: inDays(1.0001) }));
       await owner.query("UPDATE meta_ad_drafts SET start_time=now() - interval '10 minutes', end_time=now() + interval '23 hours 50 minutes' WHERE id=$1", [draft.id]);
+      await setBudgetCap(asA, cap);
       await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
-      expect((await row(draft.id)).status).toBe('created');
+      expect((await row(draft.id)).status).toBe(status);
     });
   });
 
@@ -349,27 +360,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Total budgets on PostgreSQL
     });
 
     it('records what Meta already took on that last attempt, and never sends a step again', async () => {
-      const last = { attempts: 5, maxAttempts: 5 };
       const withIntent = async (status: string, result: string | null) => {
         const draft = await requestAdCreate(asA, input());
         await owner.query('INSERT INTO outbound_intents(account_id, idempotency_key, status, result) VALUES($1, $2, $3, $4::jsonb)',
           [accountA, `${accountA}:adcreate:${draft.id}:campaign`, status, result]);
+        await owner.query("UPDATE meta_ad_drafts SET updated_at=now() - interval '2 hours' WHERE id=$1", [draft.id]);
+        await owner.query("UPDATE jobs SET status='done' WHERE payload->>'draftId'=$1", [draft.id]);
         return draft.id;
+      };
+      /** The clean-up, and the one attempt it queues. */
+      const cleanUp = async (id: string) => {
+        await endStrandedDrafts(accountA);
+        const { rows } = await owner.query("SELECT payload, attempts, max_attempts FROM jobs WHERE type='meta.ad_create' AND status='pending' AND payload->>'draftId'=$1", [id]);
+        expect(rows).toHaveLength(1);
+        await handleAdCreateJob(accountA, rows[0].payload, { attempts: rows[0].attempts + 1, maxAttempts: rows[0].max_attempts });
       };
       const step = async (id: string) => (await owner.query('SELECT status, step, campaign_id, last_error_code FROM meta_ad_drafts WHERE id=$1', [id])).rows[0];
       // Accepted: its id is kept; the ad set is not started.
       const campaign = nextId();
       const accepted = await withIntent('accepted', JSON.stringify({ id: campaign }));
-      await handleAdCreateJob(accountA, { draftId: accepted }, last);
+      await cleanUp(accepted);
       expect(await step(accepted)).toEqual({ status: 'failed', step: 'adset', campaign_id: campaign, last_error_code: 'attempts_exhausted' });
       // Claimed: looked up. Found, it is kept; not found, an admin has to check.
       const found = nextId();
       const claimed = await withIntent('dispatching', null);
       graph.find.mockResolvedValueOnce([found]);
-      await handleAdCreateJob(accountA, { draftId: claimed }, last);
+      await cleanUp(claimed);
       expect(await step(claimed)).toEqual({ status: 'failed', step: 'adset', campaign_id: found, last_error_code: 'attempts_exhausted' });
       const unclear = await withIntent('dispatching', null);
-      await handleAdCreateJob(accountA, { draftId: unclear }, last);
+      await cleanUp(unclear);
       expect(await step(unclear)).toEqual({ status: 'unknown', step: 'campaign', campaign_id: null, last_error_code: null });
       for (const send of [graph.createCampaign, graph.createAdSet]) expect(send).not.toHaveBeenCalled();
     });

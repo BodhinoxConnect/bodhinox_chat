@@ -60,7 +60,7 @@ const COUNTRY = /^[A-Z]{2}$/;
 const HASH = /^[0-9a-f]{16,64}$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const DAY_MS = 86_400_000;
-/** The queue's own delay, not held against a total budget: an ad for exactly one day is still made. */
+/** The queue's own delay, not held against the one-day rule: an ad for exactly one day is still made. */
 const LATE_MS = 3_600_000;
 /** Largest budget accepted, in minor units (inside the column CHECK). */
 export const MAX_DAILY_BUDGET_MINOR = 999_999_999_999_999;
@@ -435,14 +435,14 @@ const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, dra
 
 /**
  * Why a budget may not be spent on these dates, counted from `now` (or a later start), or null: a total one needs a day
- * left and, with days and hours, one of them before the end; each budget has to fit the workspace cap.
+ * left (less `grace`) and, with days and hours, one of them before the end; each budget has to fit the workspace cap.
  */
 function budgetRefusal(capMinor: bigint | null, draft: Pick<DraftRow, 'daily_budget_minor' | 'lifetime_budget_minor' | 'run_times' | 'start_time' | 'end_time'>,
-  now: number = Date.now()): MetaAdsErrorCode | null {
+  now: number = Date.now(), grace = 0): MetaAdsErrorCode | null {
   const from = Math.max(now, draft.start_time.getTime());
   if (draft.lifetime_budget_minor !== null) {
     const end = draft.end_time!.getTime();
-    if (end < from + DAY_MS) return 'end_date_passed';
+    if (end < from + DAY_MS - grace) return 'end_date_passed';
     if (draft.run_times && windowRange(draft.run_times, from, end).most === 0) return 'no_scheduled_time';
   }
   return exceedsCap(minor(capMinor), { daily: minor(draft.daily_budget_minor), lifetime: minor(draft.lifetime_budget_minor) }, draft, now) ? 'over_budget_cap' : null;
@@ -697,7 +697,7 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
     // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them.
     if (step === 'adset' && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
-      const refusal = budgetRefusal(cap, draft, Date.now() - LATE_MS);
+      const refusal = budgetRefusal(cap, draft, Date.now(), LATE_MS);
       if (refusal) return settle(accountId, draftId, 'failed', refusal);
     }
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.
