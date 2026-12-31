@@ -18,6 +18,7 @@
  */
 
 import { useRef, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
@@ -101,9 +102,9 @@ export function WhatsAppConnectChooser({ onConnected, onPin, onAddManually, manu
               {(['who', 'twoStep', 'together'] as const).map((step) => <li key={step}>{t(`provider.${step}`)}</li>)}
             </ol>
             <p className="text-sm">{t('provider.leaves')}</p>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setGuide(false)}>{t('provider.back')}</Button>
-              <Button type="button" autoFocus onClick={() => choose('signup')}>{tSignup('continue')}</Button>
+            <DialogFooter className="flex-row justify-end">
+              <Button type="button" variant="outline" size="icon" className="max-sm:size-11" aria-label={t('provider.back')} onClick={() => setGuide(false)}><ChevronLeft aria-hidden /></Button>
+              <Button type="button" autoFocus className="min-w-0 max-sm:h-auto max-sm:min-h-11 max-sm:flex-1 max-sm:whitespace-normal" onClick={() => choose('signup')}>{tSignup('continue')}</Button>
             </DialogFooter>
           </> : <>
           <DialogHeader>

@@ -13574,7 +13574,7 @@
         "help": "What to do first, and what comes with the number.",
         "stays": "Your number, its display name and its quality rating stay the same.",
         "who": "An admin of the Meta business portfolio that holds the number must do this. If your provider holds it, ask them for admin access or to remove the number.",
-        "twoStep": "Open the number's settings in WhatsApp Manager. If you see Two-step verification, turn it off; Meta emails you a link to confirm. If you don't see it, there is nothing to turn off.",
+        "twoStep": "Open the number's settings in WhatsApp Manager. If you see Two-step verification, turn it off; Meta emails you a link to confirm.",
         "together": "You don't have to leave your old provider first. Turn off its automatic replies: by default, both providers get every message.",
         "leaves": "Approved templates stay with your old provider, so create them again here. Old chats are not copied.",
         "back": "Back"

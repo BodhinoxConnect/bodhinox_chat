@@ -13574,7 +13574,7 @@
         "help": "Qué hacer primero y qué viene con el número.",
         "stays": "Tu número, su nombre visible y su calificación de calidad siguen igual.",
         "who": "Debe hacerlo un administrador del portafolio comercial de Meta que tiene el número. Si es de tu proveedor, pídele acceso de administrador o que quite el número.",
-        "twoStep": "Abre la configuración del número en WhatsApp Manager. Si ves Verificación en dos pasos, desactívala; Meta te envía por correo un enlace para confirmar. Si no la ves, no hay nada que desactivar.",
+        "twoStep": "Abre la configuración del número en WhatsApp Manager. Si ves Verificación en dos pasos, desactívala; Meta te envía por correo un enlace para confirmar.",
         "together": "No tienes que dejar antes a tu proveedor anterior. Desactiva sus respuestas automáticas: por defecto, ambos proveedores reciben cada mensaje.",
         "leaves": "Las plantillas aprobadas se quedan con tu proveedor anterior: créalas de nuevo aquí. Los chats antiguos no se copian.",
         "back": "Atrás"
