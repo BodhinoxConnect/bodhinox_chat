@@ -63,6 +63,11 @@ describe('booking apps card', () => {
     const archived = { ...config, services: [{ id: 's1', name: 'Consultation', archived_at: '2027-03-01' }, { id: 's2', name: 'Other' }] } as unknown as AppointmentConfig;
     const gone = render(form({}, archived));
     expect(gone).toContain(t.errors.service_not_found);
+    // The message belongs to its field, for a screen reader too.
+    const field = (id: string) => gone.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))![0];
+    expect(field('extbk-service')).toMatch(/aria-invalid="true"/);
+    expect(gone).toContain(`<p id="${field('extbk-service').match(/aria-describedby="([^"]+)"/)![1]}" class="text-xs text-destructive">${t.errors.service_not_found}`);
+    expect(field('extbk-location')).not.toMatch(/aria-invalid="|aria-describedby="/);
     expect(gone).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
   });
 

@@ -267,14 +267,14 @@ export function ConnectForm({ config, busy, connection, onSubmit }: {
       </div>
       <div className="space-y-1">
         <Label htmlFor="extbk-service">{t('service')}</Label>
-        <OptionSelect id="extbk-service" value={service} onValueChange={setService} options={services.map((s) => ({ value: s.id, label: s.name, disabled: !!s.archived_at }))} />
-        {serviceGone && <p className="text-xs text-destructive">{t('errors.service_not_found')}</p>}
+        <OptionSelect id="extbk-service" invalid={!!serviceGone} aria-describedby={serviceGone ? 'extbk-service-gone' : undefined} value={service} onValueChange={setService} options={services.map((s) => ({ value: s.id, label: s.name, disabled: !!s.archived_at }))} />
+        {serviceGone && <p id="extbk-service-gone" className="text-xs text-destructive">{t('errors.service_not_found')}</p>}
         <p className="text-[11px] text-muted-foreground">{t('targetHelp')}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor="extbk-location">{t('location')}</Label>
-        <OptionSelect id="extbk-location" value={location} onValueChange={setLocation} options={locations.map((l) => ({ value: l.id, label: l.name, disabled: !!l.archived_at }))} />
-        {locationGone && <p className="text-xs text-destructive">{t('errors.location_not_found')}</p>}
+        <OptionSelect id="extbk-location" invalid={!!locationGone} aria-describedby={locationGone ? 'extbk-location-gone' : undefined} value={location} onValueChange={setLocation} options={locations.map((l) => ({ value: l.id, label: l.name, disabled: !!l.archived_at }))} />
+        {locationGone && <p id="extbk-location-gone" className="text-xs text-destructive">{t('errors.location_not_found')}</p>}
       </div>
       {(!services.length || !locations.length) && <p className="text-xs text-destructive">{t('needsTarget')}</p>}
       <div className="space-y-1">
