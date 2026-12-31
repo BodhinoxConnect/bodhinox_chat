@@ -2,7 +2,7 @@
 // Instagram campaigns, starting automations by hand, adding to a sequence, reading a campaign and the figures of a number.
 // On PostgreSQL through the real routes, sessions, roles and row-level security.
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true }) }));
@@ -23,7 +23,8 @@ const seed = String(Date.now()).slice(-6);
 const INSTAGRAM = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
 };
-const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED', 'TEMPLATE_ORGANISE_ENABLED'];
+const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED', 'TEMPLATE_ORGANISE_ENABLED',
+  'CAMPAIGN_HELD_ENABLED', 'CAMPAIGN_REPORTS_ENABLED', 'CLICK_DETAILS_ENABLED'];
 
 describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on PostgreSQL', { timeout: 180_000 }, () => {
   let pair: TenantPair;
@@ -55,6 +56,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
     '/api/broadcasts/ID/numbers': () => import('@/app/api/broadcasts/[id]/numbers/route'),
     '/api/broadcasts/ID/orders': () => import('@/app/api/broadcasts/[id]/orders/route'),
     '/api/broadcasts/ID/payment-groups': () => import('@/app/api/broadcasts/[id]/payment-groups/route'),
+    '/api/broadcasts/ID/held': () => import('@/app/api/broadcasts/[id]/held/route'),
+    '/api/broadcasts/ID/button-clicks': () => import('@/app/api/broadcasts/[id]/button-clicks/route'),
+    '/api/analytics/campaign-details': () => import('@/app/api/analytics/campaign-details/route'),
     '/api/broadcasts/ID/segment': () => import('@/app/api/broadcasts/[id]/segment/route'),
     '/api/broadcasts/ID/pause': () => import('@/app/api/broadcasts/[id]/pause/route'),
     '/api/broadcasts/ID/cancel-remaining': () => import('@/app/api/broadcasts/[id]/cancel-remaining/route'),
@@ -299,6 +303,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       ['GET', '/api/broadcasts/ID/orders'], ['GET', '/api/broadcasts/ID/payment-groups'], ['GET', '/api/broadcasts/ID/payment-groups?group=paid'],
       ['GET', '/api/whatsapp/broadcast/ID/reconcile'], ['POST', '/api/broadcasts/ID/segment', { result: 'failed' }],
       ['GET', '/api/broadcasts/estimate?broadcastId=ID'], ['GET', '/api/audience/retarget-options?broadcastId=ID'],
+      ['GET', '/api/broadcasts/ID/held'], ['GET', '/api/broadcasts/ID/button-clicks'], ['GET', '/api/analytics/campaign-details?campaignId=ID'],
     ];
 
     it('answers like an unknown campaign unless all its numbers are theirs', async () => {
@@ -384,10 +389,16 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       const cap = await campaign(B), known = await campaign(A), unknown = randomUUID();
       const stored = async (id: string) => (await q(`SELECT cost_cap_minor::int AS cap, archived_at IS NOT NULL AS archived,
         ARRAY(SELECT l.name FROM broadcast_labels l WHERE l.broadcast_id=b.id) AS labels FROM broadcasts b WHERE id=$1`, [id]))[0];
-      const changes: [string, string, unknown?][] = [['PATCH', '/api/broadcasts/ID/cost-cap', { capMinor: 5000 }], ['PUT', '/api/broadcasts/ID/labels', { labels: ['Diwali'] }],
-        ['POST', '/api/broadcasts/ID/archive'], ['DELETE', '/api/broadcasts/ID/archive']];
+      // A cap is for a campaign that still sends, the archive for one that is done.
+      const changes: [string, string, string, unknown?][] = [['PATCH', '/api/broadcasts/ID/cost-cap', 'paused', { capMinor: 5000 }],
+        ['PUT', '/api/broadcasts/ID/labels', 'sent', { labels: ['Diwali'] }], ['POST', '/api/broadcasts/ID/archive', 'sent'], ['DELETE', '/api/broadcasts/ID/archive', 'sent']];
+      const now = (status: string) => q('UPDATE broadcasts SET status=$2 WHERE id = ANY($1::uuid[])', [[cap, known], status]);
+      // A cap needs a price in rupees; CI's database has none. The table is shared, so only a row of this test is taken out again.
+      const price = await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','IN','INR',100) ON CONFLICT DO NOTHING RETURNING id");
+      onTestFinished(async () => { await q('DELETE FROM rate_cards WHERE id = ANY($1)', [price.map((row) => row.id)]); });
       await only(A);
-      for (const [method, path, body] of changes) {
+      for (const [method, path, status, body] of changes) {
+        await now(status);
         const missing = await call(agent, method, path, body, unknown);
         expect(missing.status, path).toBe(404);
         if (method === 'DELETE') await q('UPDATE broadcasts SET archived_at=now() WHERE id=$1', [cap]);
@@ -399,7 +410,10 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await stored(known)).toEqual({ cap: 5000, archived: false, labels: ['Diwali'] });
       await free();
       for (const user of [owner, admin, agent])
-        for (const [method, path, body] of changes) expect((await call(user, method, path, body, cap)).status, `${method} ${path}`).toBe(200);
+        for (const [method, path, status, body] of changes) {
+          await now(status);
+          expect((await call(user, method, path, body, cap)).status, `${method} ${path}`).toBe(200);
+        }
     });
 
     it('an archived template is drawn for a campaign the member may see', async () => {

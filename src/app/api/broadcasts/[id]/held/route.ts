@@ -1,5 +1,5 @@
 // GET /api/broadcasts/[id]/held: any member. Messages of the campaign Meta holds to check the reactions (backlog 70 b):
-// 200 { count, since }; 404 for a campaign outside the caller's workspace, and while CAMPAIGN_HELD_ENABLED is off.
+// 200 { count, since }; 404 for a campaign outside the caller's workspace or channel access, and while CAMPAIGN_HELD_ENABLED is off.
 
 import { NextResponse } from 'next/server';
 
