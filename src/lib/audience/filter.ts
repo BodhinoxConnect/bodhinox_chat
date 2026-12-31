@@ -405,7 +405,7 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   }
   const linkIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'chat_link' ? c.linkIds : [])))];
   if (linkIds.length) {
-    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM chat_links WHERE account_id=${accountId}::uuid AND id IN (${ids(linkIds)})`);
+    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM chat_links WHERE account_id=${accountId}::uuid AND web_url IS NULL AND id IN (${ids(linkIds)})`);
     if (found.length !== linkIds.length) throw new AudienceFilterError('Some chat links in this filter are unavailable in this workspace');
   }
   if (tagIds.length) {

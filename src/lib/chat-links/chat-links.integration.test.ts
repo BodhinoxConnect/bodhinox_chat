@@ -2,7 +2,7 @@
 // message, the segment condition, counts and retention, and that nothing crosses workspaces.
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as CLICK } from '@/app/c/[code]/route';
 import { GET as LIST, POST as CREATE } from '@/app/api/chat-links/route';
@@ -10,7 +10,10 @@ import { GET as DETAILS, PATCH } from '@/app/api/chat-links/[id]/route';
 import { assertFilterReferences, AudienceFilterError, compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { GET as EXPORT } from '@/app/api/chat-links/export/route';
+import { GET as PRINT } from '@/app/api/chat-links/print/route';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
+import { RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import { disconnectNumber } from '@/lib/whatsapp/number-admin';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { callRoute } from '@/test/tenancy/request-scope';
@@ -18,7 +21,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import { attributeChatLink, conversationChatSource } from './attribute';
 import { recordClickAndTarget, resolveChatLink } from './click';
 import { UNCOUNTED_HEADER } from './config';
-import { listLinks, TOTAL_LIMIT, updateLink } from './store';
+import { assigneeReport, bulkCreateLinks, listLinks, myLinks, TOTAL_LIMIT, updateLink } from './store';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -51,6 +54,10 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
     for (const [t, phone] of [[a, PHONE_A], [b, PHONE_B]] as const)
       await q('UPDATE whatsapp_config SET display_phone_number=$2 WHERE id=$1', [t.whatsappConfigId, phone]);
   }, 120_000);
+  // Together these tests make more changes a minute than one admin may.
+  beforeEach(async () => {
+    await q('DELETE FROM auth_rate_limits WHERE key=ANY($1::text[])', [[a, b].map((t) => rateLimitStorageKey(`admin:chatLink:${t.users.admin.userId}`, RATE_LIMITS.adminAction.windowMs))]);
+  });
   afterAll(async () => {
     vi.unstubAllEnvs();
     if (a) {
@@ -266,11 +273,156 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
     expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toEqual([]);
   });
 
-  it('stops at 200 links in use, and an archived one can only come back when there is room', async () => {
+  describe('links that open a web address (backlog 299)', () => {
+    const MENU = 'https://example.com/menu', NEW = 'https://example.org/new-menu';
+    const on = (value = 'true') => vi.stubEnv('QR_WEB_LINKS_ENABLED', value);
+    const makeWeb = async (t: TenantFixture, webUrl = MENU) => {
+      const res = await api(t.users.admin, CREATE, 'POST', '', { name: 'Menu', webUrl });
+      const body = await res.json();
+      expect(res.status, JSON.stringify(body)).toBe(201);
+      return body.link as { id: string; code: string; url: string; web_url: string };
+    };
+    const patch = (id: string, body: unknown, user = a.users.admin) => api(user, PATCH, 'PATCH', id, body);
+    const stored = async (id: string) => (await q('SELECT web_url, whatsapp_config_id, prefill, tag_id, assign_to, archived_at IS NOT NULL AS archived, code FROM chat_links WHERE id=$1', [id]))[0];
+    const listed = async (id: string) => (await (await api(a.users.admin, LIST, 'GET')).json()).links.find((l: { id: string }) => l.id === id);
+    const page = async (handler: () => Promise<Response>) => (await callRoute(handler as unknown as Handler, await signedRequest(a.users.admin, 'GET', BASE), { id: '' })).text();
+    beforeEach(() => on());
+    afterAll(() => on(''));
+
+    it('keeps its code when the address changes, counts its clicks and writes no address to the audit log', async () => {
+      const link = await makeWeb(a);
+      expect(link).toMatchObject({ web_url: MENU, whatsapp_config_id: null, number: null, prefill: '', tag_id: null, assign_to: null });
+      const first = await click(link.code, { referer: 'https://shop.test/page?email=x@y.z' });
+      expect([first.status, first.headers.get('location')]).toEqual([302, MENU]);
+      const changed = await patch(link.id, { webUrl: NEW });
+      expect([changed.status, (await changed.json()).link]).toEqual([200, expect.objectContaining({ code: link.code, url: link.url, web_url: NEW, name: 'Menu' })]);
+      expect((await click(link.code)).headers.get('location')).toBe(NEW);
+      expect((await patch(link.id, { name: 'Lunch', webUrl: NEW })).status).toBe(200);
+      expect(await listed(link.id)).toMatchObject({ name: 'Lunch', web_url: NEW, clicks_90d: 2, chats: 0 });
+      const details = await (await api(a.users.admin, DETAILS, 'GET', link.id)).json();
+      expect(details.devices).toEqual([{ device: 'mobile', clicks: 2 }]);
+      expect(details.pages).toContainEqual({ host: 'shop.test', path: '/page', clicks: 1 });
+      expect(await q('SELECT action, metadata, user_id FROM audit_logs WHERE account_id=$1 AND resource_id=$2 ORDER BY created_at', [a.accountId, link.id])).toEqual([
+        { action: 'chat_link.created', metadata: {}, user_id: a.users.admin.userId },
+        { action: 'chat_link.updated', metadata: { web_address_changed: true }, user_id: a.users.admin.userId },
+        { action: 'chat_link.updated', metadata: {}, user_id: a.users.admin.userId }]);
+    });
+
+    it('can be archived and brought back', async () => {
+      const link = await makeWeb(a);
+      expect((await patch(link.id, { archived: true })).status).toBe(200);
+      expect((await click(link.code)).status).toBe(404);
+      expect((await patch(link.id, { archived: false })).status).toBe(200);
+      expect((await click(link.code)).headers.get('location')).toBe(MENU);
+    });
+
+    it('refuses a bad address, and a number, message, tag or assignment beside it', async () => {
+      for (const webUrl of ['http://example.com', 'https://127.0.0.1/', 'https://localhost/', 'https://a:b@example.com/', 'https://crm.tenancy.test/c/ABC2345']) {
+        const res = await api(a.users.admin, CREATE, 'POST', '', { name: 'x', webUrl });
+        expect([res.status, (await res.json()).code], webUrl).toEqual([400, 'web_address']);
+      }
+      const link = await makeWeb(a), chat = await makeLink(a);
+      const bad = await patch(link.id, { webUrl: 'https://10.0.0.1/' });
+      expect([bad.status, (await bad.json()).code]).toEqual([400, 'web_address']);
+      const extras = [{ whatsappConfigId: a.whatsappConfigId }, { prefill: 'Hi' }, { tagId: a.ids.tags }, { assignTo: { mode: 'member', user_id: a.users.agent.userId } }, { assignMode: 'always' }];
+      for (const extra of extras) {
+        expect((await api(a.users.admin, CREATE, 'POST', '', { name: 'x', webUrl: MENU, ...extra })).status, JSON.stringify(extra)).toBe(400);
+        expect((await patch(link.id, extra)).status, JSON.stringify(extra)).toBe(400);
+      }
+      // What a link opens is fixed: neither kind turns into the other, nor loses its address.
+      for (const body of [{ webUrl: null }, { webUrl: '' }]) expect((await patch(link.id, body)).status).toBe(400);
+      expect((await patch(chat.id, { webUrl: MENU })).status).toBe(400);
+      await q('UPDATE chat_links SET whatsapp_config_id=NULL WHERE id=$1', [chat.id]);
+      expect((await patch(chat.id, { webUrl: MENU })).status).toBe(400);
+      expect(await stored(link.id)).toMatchObject({ web_url: MENU, whatsapp_config_id: null, prefill: '', tag_id: null, assign_to: null });
+      expect(await stored(chat.id)).toMatchObject({ web_url: null });
+    });
+
+    it('[TEN-01] is for admins of its own workspace only', async () => {
+      const mine = await makeWeb(a), theirs = await makeWeb(b);
+      for (const user of [a.users.agent, a.users.viewer]) {
+        expect((await api(user, CREATE, 'POST', '', { name: 'x', webUrl: MENU })).status).toBe(403);
+        expect((await patch(mine.id, { webUrl: NEW }, user)).status).toBe(403);
+      }
+      expect((await patch(theirs.id, { webUrl: NEW })).status).toBe(404);
+      expect((await api(a.users.admin, DETAILS, 'GET', theirs.id)).status).toBe(404);
+      expect(await listed(theirs.id)).toBeUndefined();
+      // The database says the same without the routes.
+      expect(await asApp(a, 'agent', (tx) => tx.$executeRaw`UPDATE chat_links SET web_url=${NEW} WHERE id=${mine.id}::uuid`)).toBe(0);
+      expect(await asApp(a, 'admin', (tx) => tx.$executeRaw`UPDATE chat_links SET web_url=${NEW} WHERE id=${theirs.id}::uuid`)).toBe(0);
+      await expect(asWorker(a, (tx) => tx.$executeRaw`UPDATE chat_links SET web_url=${NEW} WHERE id=${mine.id}::uuid`)).rejects.toThrow(/permission denied/i);
+      expect([(await stored(mine.id)).web_url, (await stored(theirs.id)).web_url]).toEqual([MENU, MENU]);
+    });
+
+    it('the database refuses a number, message, tag or assignment on a web link, and anything but https', async () => {
+      const link = await makeWeb(a), chat = await makeLink(a);
+      for (const [column, value] of [['whatsapp_config_id', a.whatsappConfigId], ['prefill', 'Hi'], ['tag_id', a.ids.tags],
+        ['assign_to', JSON.stringify({ mode: 'member', user_id: a.users.agent.userId })], ['web_url', 'http://example.com/'], ['web_url', ''], ['web_url', `https://example.com/${'a'.repeat(2030)}`]] as const)
+        await expect(q(`UPDATE chat_links SET ${column}=$2 WHERE id=$1`, [link.id, value]), column).rejects.toThrow(/chat_links_web_url_check/);
+      await expect(q('UPDATE chat_links SET web_url=$2 WHERE id=$1', [chat.id, MENU])).rejects.toThrow(/chat_links_web_url_check/);
+      expect(await q("SELECT convalidated FROM pg_constraint WHERE conname='chat_links_web_url_check'")).toEqual([{ convalidated: true }]);
+    });
+
+    it('checks an address again before it opens, so one written around the routes stays closed', async () => {
+      const link = await makeWeb(a);
+      await q("UPDATE chat_links SET web_url='https://127.0.0.1/' WHERE id=$1", [link.id]);
+      expect((await click(link.code)).status).toBe(404);
+      expect((await click(link.code, { [UNCOUNTED_HEADER]: '1' })).status).toBe(404);
+      expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toEqual([]);
+    });
+
+    it('is on the CSV and the QR sheet, and nowhere a link means a chat', async () => {
+      const link = await makeWeb(a), context = a.users.admin.context;
+      expect(await page(EXPORT)).toContain(`"${link.url}"`);
+      expect(await page(EXPORT)).toContain(`"${MENU}"`);
+      expect(await page(PRINT)).toContain(link.url);
+      const names = await (await callRoute(LIST as Handler, await signedRequest(a.users.viewer, 'GET', `${BASE}?names=1`), { id: '' })).json();
+      expect(names.links.map((l: { id: string }) => l.id)).not.toContain(link.id);
+      expect((await asApp(a, 'admin', (tx) => myLinks(tx, a.accountId, a.users.admin.userId))).map((l) => l.id)).not.toContain(link.id);
+      const nobody = async () => (await asApp(a, 'admin', (tx) => assigneeReport(tx, a.accountId))).find((row) => row.kind === 'none');
+      const before = await nobody();
+      await click((await makeWeb(a)).code);
+      expect(await nobody()).toEqual(before);
+      const filter = parseAudienceFilter({ conditions: [{ field: 'chat_link', op: 'came_none', linkIds: [link.id] }] });
+      await expect(asApp(a, 'agent', (tx) => assertFilterReferences(tx, a.accountId, filter))).rejects.toBeInstanceOf(AudienceFilterError);
+      // Its code typed into a chat attributes nothing.
+      expect(await attribute(a, link.code)).toBeNull();
+      expect(await q('SELECT 1 FROM chat_link_attributions WHERE link_id=$1', [link.id])).toEqual([]);
+      // Bulk links are made for everybody, whatever web links there are.
+      const bulk = await withTenant(context, (tx) => bulkCreateLinks(tx, { ...context, userId: a.users.admin.userId }, { target: 'members', whatsappConfigId: a.whatsappConfigId }));
+      expect(bulk.created).toBeGreaterThan(0);
+    });
+
+    it('with the switch off: none is made, changed, listed or opened, WhatsApp links work as before, and it all comes back', async () => {
+      const link = await makeWeb(a), chat = await makeLink(a);
+      on('');
+      const made = await api(a.users.admin, CREATE, 'POST', '', { name: 'x', webUrl: MENU });
+      expect([made.status, (await made.json()).code]).toEqual([400, 'invalid']);
+      expect((await patch(chat.id, { webUrl: MENU })).status).toBe(400);
+      for (const body of [{ webUrl: NEW }, { name: 'x' }, { archived: true }]) expect((await patch(link.id, body)).status).toBe(404);
+      expect((await api(a.users.admin, DETAILS, 'GET', link.id)).status).toBe(404);
+      expect(await listed(link.id)).toBeUndefined();
+      expect(await listed(chat.id)).toMatchObject({ web_url: null, number: PHONE_A });
+      expect(await page(EXPORT)).not.toMatch(/example\.com|Web address/);
+      expect(await page(PRINT)).not.toContain(link.url);
+      expect((await click(link.code)).status).toBe(404);
+      expect((await click(link.code, { [UNCOUNTED_HEADER]: '1' })).status).toBe(404);
+      expect((await click(chat.code)).headers.get('location')).toContain(`https://wa.me/${PHONE_A}`);
+      expect((await patch(chat.id, { name: 'Still works' })).status).toBe(200);
+      on();
+      expect(await listed(link.id)).toMatchObject({ name: 'Menu', web_url: MENU });
+      expect((await click(link.code)).headers.get('location')).toBe(MENU);
+    });
+  });
+
+  it('stops at 200 links in use, web links included, and an archived one can only come back when there is room', async () => {
     const [{ id }] = await q<{ id: string }>("INSERT INTO chat_links(account_id,code,name,archived_at) VALUES($1,'BBBBBBB','old',now()) RETURNING id", [b.accountId]);
     await q(`INSERT INTO chat_links(account_id,code,name) SELECT $1, 'C' || translate(lpad(g::text,6,'0'),'01','XY'), 'fill'
       FROM generate_series(1, 200 - (SELECT count(*)::int FROM chat_links WHERE account_id=$1 AND archived_at IS NULL)) g`, [b.accountId]);
     expect((await api(b.users.admin, CREATE, 'POST', '', { name: 'x', whatsappConfigId: b.whatsappConfigId })).status).toBe(409);
+    vi.stubEnv('QR_WEB_LINKS_ENABLED', 'true');
+    expect((await api(b.users.admin, CREATE, 'POST', '', { name: 'x', webUrl: 'https://example.com/' })).status).toBe(409);
+    vi.stubEnv('QR_WEB_LINKS_ENABLED', '');
     expect((await api(b.users.admin, PATCH, 'PATCH', id, { archived: false })).status).toBe(409);
     expect((await api(b.users.admin, PATCH, 'PATCH', id, { name: 'renamed' })).status).toBe(200);
     // Archived ones count towards the total, so the list and the CSV never drop one.

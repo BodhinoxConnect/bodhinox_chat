@@ -78,7 +78,7 @@ describe('/api/chat-links', () => {
   });
 
   it.each([['link_limit', 409], ['total_limit', 409], ['number_not_found', 422], ['tag_not_found', 422],
-    ['member_not_found', 422], ['team_not_found', 422], ['invalid', 400]] as const)('maps %s to %i', async (code, status) => {
+    ['member_not_found', 422], ['team_not_found', 422], ['web_address', 400], ['invalid', 400]] as const)('maps %s to %i', async (code, status) => {
     h.create.mockRejectedValue(new ChatLinkInputError(code));
     const res = await POST(req('POST', {}));
     expect([res.status, (await res.json()).code]).toEqual([status, code]);
@@ -116,6 +116,16 @@ describe('/api/chat-links', () => {
     expect(rows[0]).toMatch(/"Assigned to","Assignment"$/);
     expect(rows[1]).toMatch(/,"'=Asha","When nobody has the chat"$/);
     expect(rows[2]).toMatch(/,"No longer exists","Always"$/);
+  });
+
+  it('adds the web address to the CSV only while web links are on', async () => {
+    h.list.mockResolvedValue([{ ...link, web_url: null }, { ...link, number: null, web_url: 'https://example.com/menu' }]);
+    expect((await (await EXPORT()).text()).split('\r\n')[0]).toMatch(/"Assignment"$/);
+    vi.stubEnv('QR_WEB_LINKS_ENABLED', 'true');
+    const [head, chat, web] = (await (await EXPORT()).text()).split('\r\n');
+    expect(head).toMatch(/"Assignment","Web address"$/);
+    expect(chat).toMatch(/"\+919876543210",.*,"",""$/);
+    expect(web).toMatch(/"https:\/\/crm\.test\/c\/ABC2345","",.*,"","https:\/\/example\.com\/menu"$/);
   });
 
   it('makes links in bulk and says when there is no room', async () => {

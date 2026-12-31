@@ -3,8 +3,9 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
-import type { Device } from './config';
+import { qrWebLinksEnabled, type Device } from './config';
 import { withRef } from './ref';
+import { webLinkUrl } from './web-url';
 
 export interface ResolvedChatLink { linkId: string; accountId: string }
 
@@ -19,34 +20,42 @@ async function resolveChatLinks(codes: string[]): Promise<Map<string, ResolvedCh
 /** The link a code names, unless it is unknown or archived. */
 export const resolveChatLink = async (code: string): Promise<ResolvedChatLink | null> => (await resolveChatLinks([code])).get(code) ?? null;
 
+type Click = ResolvedChatLink & { record: boolean; host: string | null; path: string | null; device: Device };
+
 /**
- * Where the click goes, and the click itself when `record`. The address is always wa.me with the link's own number,
- * read now: nothing in the request can change it. Null (and no click) when the link or its number is gone; removing a
- * number in Settings keeps its row, disconnected and without a token (lib/whatsapp/number-admin).
+ * Where the click goes, and the click itself when `record`: wa.me with the link's own number, or the link's own web address
+ * (backlog 299), read and checked now, so nothing in the request can change it. Null (and no click) when the link or its
+ * number is gone, or a web address may not be opened (any more); removing a number in Settings keeps its row, disconnected
+ * and without a token (lib/whatsapp/number-admin).
  */
-export async function recordClickAndTarget(input: ResolvedChatLink & {
-  record: boolean; host: string | null; path: string | null; device: Device;
-}): Promise<string | null> {
+export const recordClickAndTarget = async (input: Click): Promise<string | null> => (await openLink(input))?.target ?? null;
+
+async function openLink(input: Click): Promise<{ target: string; web: boolean } | null> {
   const { accountId, linkId } = input;
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const [link] = await tx.$queryRaw<{ code: string; prefill: string; phone: string | null }[]>`
-      SELECT l.code, l.prefill, w.display_phone_number AS phone
-      FROM chat_links l JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
-      WHERE l.account_id=${accountId}::uuid AND l.id=${linkId}::uuid AND l.archived_at IS NULL
-        AND NOT (w.status='disconnected' AND w.access_token='')`;
-    const digits = waMeDigits(link?.phone);
-    if (!link || !digits) return null;
+    const [link] = await tx.$queryRaw<{ code: string; prefill: string; phone: string | null; web_url: string | null }[]>`
+      SELECT l.code, l.prefill, w.display_phone_number AS phone, l.web_url
+      FROM chat_links l LEFT JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
+        AND NOT (w.status='disconnected' AND w.access_token='')
+      WHERE l.account_id=${accountId}::uuid AND l.id=${linkId}::uuid AND l.archived_at IS NULL`;
+    if (!link) return null;
+    const web = Boolean(link.web_url);
+    const digits = waMeDigits(link.phone);
+    const target = web ? (qrWebLinksEnabled() ? webLinkUrl(link.web_url) : null) : digits && waMeLink(digits, withRef(link.prefill, link.code));
+    if (!target) return null;
     if (input.record)
       await tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,host,path,device)
         VALUES(${accountId}::uuid,${linkId}::uuid,${input.host},${input.path},${input.device})`;
-    return waMeLink(digits, withRef(link.prefill, link.code));
+    return { target, web };
   }, getWorkerPrisma());
 }
 
 // Over a limit: where the click goes, without counting it and at a bounded database cost. Per process. Each code, unknown
 // ones too, is looked up at most once per CACHE_MS, and one query at a time answers every code waiting for it. So a link
-// archived during a flood can stay open for up to CACHE_MS more.
+// archived during a flood can stay open for up to CACHE_MS more. A web address is kept for WEB_CACHE_MS only: a changed one
+// has to work soon, in every web process.
 const CACHE_MS = 30_000;
+const WEB_CACHE_MS = 5_000;
 const CACHE_MAX = 10_000;
 const cache = new Map<string, { until: number; target: Promise<string | null> }>();
 let batch: { codes: string[]; links: Promise<Map<string, ResolvedChatLink>> } | null = null;
@@ -68,8 +77,11 @@ export function uncountedTarget(code: string): Promise<string | null> {
   if (hit && hit.until > Date.now()) return hit.target;
   cache.delete(code);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
-  const target = resolveInBatch(code).then((link) =>
-    link && recordClickAndTarget({ ...link, record: false, host: null, path: null, device: 'other' }));
+  const target = resolveInBatch(code).then(async (link) => {
+    const found = link && await openLink({ ...link, record: false, host: null, path: null, device: 'other' });
+    if (found?.web) entry.until = Math.min(entry.until, Date.now() + WEB_CACHE_MS);
+    return found?.target ?? null;
+  });
   const entry = { until: Date.now() + CACHE_MS, target };
   cache.set(code, entry);
   // A failure is not remembered.
