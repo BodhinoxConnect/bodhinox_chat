@@ -7342,6 +7342,24 @@ model instagram_caption_code_bindings {
   @@unique([account_id, flow_id, code], map: "instagram_caption_code_bindings_code_key")
 }
 
+/// Backlog 270 (20270428100000_instagram_next_posts): which post an ig_comment trigger waiting for "your next post" got
+/// (IG_COMMENT_SELLING_ENABLED). One post per automation and one automation per post. Members read, only the worker inserts;
+/// deleting the flow empties flow_id, so the post stays given away. SQL only: the composite FKs to flows and
+/// instagram_accounts, the checks, and crm_instagram_next_post_accounts() (worker only).
+model instagram_next_post_bindings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  flow_id String? @db.Uuid
+  next_after DateTime @db.Timestamptz(6)
+  instagram_account_id String @db.Uuid
+  media_id String
+  media_published_at DateTime @db.Timestamptz(6)
+  permalink String?
+  bound_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, instagram_account_id, media_id], map: "instagram_next_post_bindings_media_key")
+  @@unique([account_id, flow_id, next_after], map: "instagram_next_post_bindings_wait_key")
+}
+
 /// v3.3-a (20270417100000_instagram_public_reply_rotation): whose turn it is among the public reply wordings, one row per
 /// Instagram account (IG_PUBLIC_REPLY_V2_ENABLED). Holds a hash of the last wording, never the text. Members read, only the
 /// worker writes. SQL only: the composite FK to instagram_accounts and the checks.

@@ -218,13 +218,14 @@ export function setAnyAd(config: Config, on: boolean): Config {
  * Sets which Instagram account a trigger listens on (`null`: every connected
  * account). Posts belong to one account, so moving from one account to
  * another drops the posts chosen on the first, and a caption-code trigger
- * gets a new code; they would never be commented on through the second.
+ * gets a new code; they would never be commented on through the second. `restartNext` (backlog 270, the line for the next
+ * posts): "your next post" starts waiting anew, as it may already have its post on the first account.
  */
-export function setTriggerAccount(config: Config, accountId: string | null, now: Date = new Date()): Config {
+export function setTriggerAccount(config: Config, accountId: string | null, now: Date = new Date(), restartNext = false): Config {
   const { instagram_account_id: previous, ...rest } = config;
   const changed = (typeof previous === "string" ? previous : null) !== accountId;
   // v2.4-d: a code bound on the old account would never match on the new one, so a changed account gets a new code.
-  const base = changed && rest.post_scope === "caption_code" ? setPostScope(rest, "caption_code", now) : rest;
+  const base = changed && (rest.post_scope === "caption_code" || (restartNext && rest.post_scope === "next")) ? setPostScope(rest, rest.post_scope, now) : rest;
   if (accountId === null) return base;
   const next: Config = { ...base, instagram_account_id: accountId };
   if (typeof previous === "string" && previous !== accountId && "media_ids" in next) next.media_ids = [];

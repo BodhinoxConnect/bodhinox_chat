@@ -60,6 +60,7 @@ vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminder
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
+vi.mock('@/lib/instagram/next-posts', () => ({ scheduleNextPostPolls: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/scheduled-posts', () => ({ scheduleInstagramPosts: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/profile-photo', () => ({ scheduleInstagramPhotoRefresh: vi.fn(async () => 0) }));
 
@@ -68,6 +69,7 @@ import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { reviveThemePlanJobs } from '@/lib/commerce/shop-publish-plans';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
+import { scheduleNextPostPolls } from '@/lib/instagram/next-posts';
 import { scheduleInstagramPhotoRefresh } from '@/lib/instagram/profile-photo';
 import { scheduleInstagramPosts } from '@/lib/instagram/scheduled-posts';
 import { scheduleWork } from './handlers';
@@ -154,6 +156,17 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] deal closing scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the next-post polls on every pass, and keeps scheduling when they fail (backlog 270)', async () => {
+    vi.mocked(scheduleNextPostPolls).mockClear();
+    await scheduleWork();
+    expect(scheduleNextPostPolls).toHaveBeenCalledTimes(1);
+    vi.mocked(scheduleNextPostPolls).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleInstagramPosts).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] instagram next post scheduling failed');
+    expect(scheduleInstagramPosts).toHaveBeenCalledTimes(1);
   });
 
   it('offers the caption-code polls on every pass, and keeps scheduling when they fail (v2.4-d)', async () => {

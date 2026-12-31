@@ -742,7 +742,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     let best: (CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }) | null = null;
     for (const { index, config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
       if (repeat && config.comment_frequency !== 'every_comment') continue;
-      const match = commentMatchesTrigger(config, facts, await boundPost(tx, owner, flow.id, config));
+      const match = commentMatchesTrigger(config, facts, await boundPost(tx, owner, flow.id, config, flow.status === 'draft'));
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
       best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), place: flow.place, config, match, trigger: index, draft: flow.status === 'draft' };
     }

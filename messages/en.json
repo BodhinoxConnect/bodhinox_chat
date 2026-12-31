@@ -5820,7 +5820,11 @@
         "postLinkAdd": "Add",
         "postLinkBad": "This is not a link to an Instagram post or reel. Copy the link from the post itself.",
         "postLinkMissing": "This post was not found on this Instagram account.",
-        "postLinkOld": "This post is too old to be found by its link. Only the newest 400 posts are searched."
+        "postLinkOld": "This post is too old to be found by its link. Only the newest 400 posts are searched.",
+        "nextFirst": "First in line: your next new post starts this automation.",
+        "nextPlace": "Number {place} in line for your new posts. Each new post goes to the automation that has waited longest.",
+        "nextNotLive": "This automation joins the line for your new posts when it is live.",
+        "nextLinked": "Linked to its post. New posts go to the next automation in line."
       },
       "igStoryReply": {
         "help": "Starts when someone replies to one of your stories.",

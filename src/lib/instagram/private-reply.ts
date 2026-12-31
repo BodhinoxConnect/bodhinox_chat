@@ -44,7 +44,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { timerKey } from '@/lib/flows/timer-key';
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, missingScopes } from './config';
+import { igCommentSellingEnabled, igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
   isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
@@ -52,6 +52,7 @@ import {
   onConnection,
 } from './graph';
 import { isNextPost, pickPublicReply, usablePublicReplies, type MediaTime } from './comment-matching';
+import { assignNextPosts, nextPostOf } from './next-posts';
 import { takeNextWording, withCommenterUsername } from './public-reply-rotation';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
 import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
@@ -470,7 +471,7 @@ export type CommentFlowOutcome = PrivateReplyOutcome | 'flow';
  * The comment-flow job: the first offered flow that takes the comment starts
  * a run on the commenter's conversation (engine.startCommentFlow). A "next
  * post" flow takes it only when Graph shows the post is the first one
- * published after the flow's start time. When no flow takes it, the legacy
+ * published after the flow's start time (backlog 270: when it got the post in the line, next-posts.ts). When no flow takes it, the legacy
  * rule the webhook matched (if any) sends its reply instead.
  */
 export async function runCommentFlowJob(accountId: string, payload: Record<string, unknown>,
@@ -515,10 +516,22 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
 
   const engine = await import('@/lib/flows/engine');
   let held = false;
+  let assigned = false;
   for (const choice of choices) {
     if (choice.check) {
       const trigger = await liveCommentTrigger(accountId, choice.flowId, choice.trigger ?? 0);
-      if (!trigger || !isNextPost(event.media_id, await recentMedia(), trigger.next_after)) continue;
+      if (!trigger) continue;
+      if (igCommentSellingEnabled() && !trigger.draft) {
+        // Backlog 270: the new posts go to the automations in line first; this one takes the comment only if the post is its own.
+        const mine = async () => event.media_id !== null && await worker(accountId, (tx) => nextPostOf(tx, accountId, choice.flowId, trigger.config)) === event.media_id;
+        let own = await mine();
+        if (!own && !assigned) {
+          assigned = true;
+          await assignNextPosts(accountId);
+          own = await mine();
+        }
+        if (!own) continue;
+      } else if (!isNextPost(event.media_id, await recentMedia(), trigger.config.next_after)) continue;
     }
     const started = await engine.startCommentFlow({ accountId, eventId, flowId: choice.flowId, trigger: choice.trigger ?? 0 });
     if (started === 'started' || started === 'taken') return 'flow';
@@ -553,17 +566,17 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
  * primary, Stage 5 extra triggers follow) of an active flow's published
  * version, or of a draft being tested, in this workspace; null otherwise.
  */
-async function liveCommentTrigger(accountId: string, flowId: string, index: number): Promise<IgCommentTriggerConfig | null> {
+async function liveCommentTrigger(accountId: string, flowId: string, index: number): Promise<{ config: IgCommentTriggerConfig; draft: boolean } | null> {
   return worker(accountId, async (tx) => {
-    const [row] = await tx.$queryRaw<{ trigger_type: string; trigger_config: unknown; extra_triggers: unknown }[]>(Prisma.sql`
-      SELECT v.trigger_type, v.trigger_config, v.extra_triggers FROM flows f
+    const [row] = await tx.$queryRaw<{ trigger_type: string; trigger_config: unknown; extra_triggers: unknown; draft: boolean }[]>(Prisma.sql`
+      SELECT v.trigger_type, v.trigger_config, v.extra_triggers, false AS draft FROM flows f
       JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
       WHERE f.account_id=${accountId}::uuid AND f.id=${flowId}::uuid AND f.status='active'
       UNION ALL
-      SELECT f.trigger_type, f.trigger_config, f.extra_triggers FROM flows f
+      SELECT f.trigger_type, f.trigger_config, f.extra_triggers, true FROM flows f
       WHERE f.account_id=${accountId}::uuid AND f.id=${flowId}::uuid AND f.status='draft' AND cardinality(f.test_usernames)>0`);
     const trigger = row ? effectiveTriggers(row)[index] : undefined;
-    return trigger?.trigger_type === 'ig_comment' ? (trigger.config as unknown as IgCommentTriggerConfig) : null;
+    return trigger?.trigger_type === 'ig_comment' ? { config: trigger.config as unknown as IgCommentTriggerConfig, draft: row.draft } : null;
   });
 }
 

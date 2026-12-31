@@ -5820,7 +5820,11 @@
         "postLinkAdd": "Adicionar",
         "postLinkBad": "Este não é um link de uma publicação ou reel do Instagram. Copie o link da própria publicação.",
         "postLinkMissing": "Esta publicação não foi encontrada nesta conta do Instagram.",
-        "postLinkOld": "Esta publicação é antiga demais para ser encontrada pelo link. Só as 400 mais recentes são pesquisadas."
+        "postLinkOld": "Esta publicação é antiga demais para ser encontrada pelo link. Só as 400 mais recentes são pesquisadas.",
+        "nextFirst": "Primeira da fila: sua próxima publicação nova inicia esta automação.",
+        "nextPlace": "Número {place} na fila para suas novas publicações. Cada uma vai para a automação que espera há mais tempo.",
+        "nextNotLive": "Esta automação entra na fila para suas novas publicações quando estiver ativa.",
+        "nextLinked": "Vinculada à sua publicação. As novas vão para a próxima automação da fila."
       },
       "igStoryReply": {
         "help": "Começa quando alguém responde a um dos seus stories.",

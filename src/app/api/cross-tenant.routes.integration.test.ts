@@ -164,6 +164,7 @@ const FIND_TOOLS_ON = { INBOX_FIND_TOOLS_ENABLED: 'true' };
 const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
 const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
+const COMMENT_SELLING_ON = { ...INSTAGRAM_ON, IG_COMMENT_SELLING_ENABLED: 'true' };
 const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
@@ -196,6 +197,8 @@ export const CASES: Case[] = [
   { route: 'instagram/flows/[id]/comment-catchup', method: 'POST', params: rid('flows'), body: () => ({}), env: CATCHUP_ON },
   // v2.4-d: another workspace's flow is not_found.
   { route: 'instagram/flows/[id]/caption-code', method: 'GET', params: rid('flows'), env: CAPTION_CODE_ON },
+  // Backlog 270: another workspace's flow is not_found.
+  { route: 'instagram/flows/[id]/next-post', method: 'GET', params: rid('flows'), env: COMMENT_SELLING_ON },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },

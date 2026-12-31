@@ -25,7 +25,7 @@ import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { commentMatchesTrigger, postScopeMatch } from './comment-matching';
-import { igCommentCatchupEnabled, igCommentMatchV2Enabled, igPostBindingsEnabled, instagramConfig, missingScopes } from './config';
+import { igCommentCatchupEnabled, igCommentMatchV2Enabled, igCommentSellingEnabled, igPostBindingsEnabled, instagramConfig, missingScopes } from './config';
 import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './connection';
 import { InstagramError, type InstagramErrorCode } from './errors';
 import { getMediaOwner, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaComments, onConnection } from './graph';
@@ -131,12 +131,22 @@ function precheck(actor: InstagramActor): void {
   if (!hasMinRole(actor.role, 'admin')) throw new InstagramError('forbidden');
 }
 
-/** The ig_comment triggers that can run on a known post: an unresolved "next post" trigger is left out. */
-export function catchupTriggers(version: { trigger_type: string; trigger_config: unknown; extra_triggers: unknown }): IgCommentTriggerConfig[] {
+/** Backlog 270: the post a "next post" trigger got in the line. */
+export interface NextPostBound { next_after: Date; instagram_account_id: string; media_id: string }
+
+/**
+ * The ig_comment triggers that can run on a known post: an unresolved "next post" trigger is left out. One that got its post in
+ * the line (`nextPosts`) runs on that post, as a 'specific' trigger on its Instagram account.
+ */
+export function catchupTriggers(version: { trigger_type: string; trigger_config: unknown; extra_triggers: unknown }, nextPosts: readonly NextPostBound[] = []): IgCommentTriggerConfig[] {
   return effectiveTriggers(version).flatMap((t) => {
     if (t.trigger_type !== 'ig_comment') return [];
     const cfg = t.config as unknown as IgCommentTriggerConfig;
-    if (cfg.post_scope === 'next' && !(typeof cfg.resolved_media_id === 'string' && cfg.resolved_media_id)) return [];
+    if (cfg.post_scope === 'next' && !(typeof cfg.resolved_media_id === 'string' && cfg.resolved_media_id)) {
+      const bound = nextPosts.find((b) => new Date(b.next_after).getTime() === Date.parse(cfg.next_after ?? '')
+        && (!cfg.instagram_account_id || cfg.instagram_account_id === b.instagram_account_id));
+      return bound ? [{ ...cfg, post_scope: 'specific' as const, media_ids: [bound.media_id], instagram_account_id: bound.instagram_account_id }] : [];
+    }
     // v2.4-c: an "any ad" trigger listens to live ad comments only, never to a post's older comments.
     if (cfg.any_ad === true || cfg.post_scope === 'ad') return [];
     return [cfg];
@@ -180,7 +190,10 @@ async function loadFlowTriggers(actor: InstagramActor, flowId: string): Promise<
     if (!flow) throw new InstagramError('not_found');
     if (flow.status !== 'active' || !flow.published_version_id || !flow.trigger_type
       || !['instagram', 'any'].includes(flow.channel_scope ?? '')) throw new InstagramError('flow_not_eligible');
-    let triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers });
+    const nextPosts = igCommentSellingEnabled() ? await tx.$queryRaw<NextPostBound[]>`
+      SELECT next_after, instagram_account_id::text AS instagram_account_id, media_id FROM instagram_next_post_bindings
+      WHERE account_id=${actor.accountId}::uuid AND flow_id=${flowId}::uuid` : [];
+    let triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers }, nextPosts);
     if (triggers.some((t) => t.post_scope === 'caption_code')) {
       const enabled = igPostBindingsEnabled(actor.accountId);
       const bindings = enabled ? await tx.$queryRaw<CaptionCodeBound[]>`

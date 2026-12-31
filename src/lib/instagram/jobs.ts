@@ -20,6 +20,8 @@ export const INSTAGRAM_COMMENT_CATCHUP_JOB = 'instagram.comment_catchup';
 export const INSTAGRAM_INSIGHTS_SYNC_JOB = 'instagram.insights_sync';
 /** v2.4-d: bind waiting caption-code comment triggers to their new post (caption-codes.ts). */
 export const INSTAGRAM_CAPTION_CODE_POLL_JOB = 'instagram.caption_code_poll';
+/** Backlog 270: give the account's new posts to the automations waiting in line (next-posts.ts). */
+export const INSTAGRAM_NEXT_POST_POLL_JOB = 'instagram.next_post_poll';
 /** v3.3-d: the posts of one workspace that are ready for their next step, and one step of one post (scheduled-posts.ts). */
 export const INSTAGRAM_POSTS_DUE_JOB = 'instagram.posts_due';
 export const INSTAGRAM_POST_STEP_JOB = 'instagram.post_step';
@@ -61,6 +63,9 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
       return;
     case INSTAGRAM_CAPTION_CODE_POLL_JOB:
       await (await import('./caption-codes')).runCaptionCodePoll(accountId);
+      return;
+    case INSTAGRAM_NEXT_POST_POLL_JOB:
+      await (await import('./next-posts')).assignNextPosts(accountId);
       return;
     case INSTAGRAM_MESSAGE_UNSEND_RETRY_JOB:
       return (await import('./message-unsend')).handleUnsendRetryJob(accountId, payload, !!attempt && attempt.attempts >= attempt.maxAttempts);
