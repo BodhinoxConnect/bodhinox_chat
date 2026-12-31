@@ -42,7 +42,7 @@ describe('webhook samples', () => {
     expect(verifySignatureHeader(buildSignatureHeader(text, 'whsec_test', now), text, 'whsec_test', now)).toBe(true);
   });
 
-  it('the contact events show usernames only while CONTACT_TOOLS_ENABLED is on (A07)', () => {
+  it('the contact events show usernames and archived_at only while CONTACT_TOOLS_ENABLED and CONTACT_ARCHIVE_ENABLED are on (A07)', () => {
     for (const event of ['contact.created', 'contact.updated', 'contact.tag_added', 'contact.tag_removed'] as const) {
       vi.stubEnv('CONTACT_TOOLS_ENABLED', '');
       const before = buildSampleEnvelope(event, ACCOUNT).data as { contact: object };
@@ -50,6 +50,10 @@ describe('webhook samples', () => {
       expect(before.contact).not.toHaveProperty('wa_username');
       vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
       expect(buildSampleEnvelope(event, ACCOUNT).data).toEqual({ ...before, contact: { ...before.contact, wa_username: 'asha.sample', instagram_usernames: ['asha_sample'] } });
+      vi.stubEnv('CONTACT_TOOLS_ENABLED', '');
+      vi.stubEnv('CONTACT_ARCHIVE_ENABLED', 'true');
+      expect(buildSampleEnvelope(event, ACCOUNT).data).toEqual({ ...before, contact: { ...before.contact, archived_at: null } });
+      vi.stubEnv('CONTACT_ARCHIVE_ENABLED', '');
     }
     expect(buildSampleEnvelope('deal.created', ACCOUNT).data).not.toHaveProperty('contact');
   });

@@ -111,11 +111,14 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
   }
 
   const since = messages.length ? new Date(Math.min(...messages.map((m) => m.created_at.getTime()))) : row.created_at;
-  const [now] = await tx.$queryRaw<{ replied: boolean; category: SmsCategory | null }[]>`SELECT
+  const [now] = await tx.$queryRaw<{ replied: boolean; archived: boolean; category: SmsCategory | null }[]>`SELECT
     EXISTS (SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
       WHERE c.account_id=${accountId}::uuid AND c.contact_id=${row.contact_id}::uuid AND m.sender_type='customer' AND m.created_at > ${since}) AS replied,
+    EXISTS (SELECT 1 FROM contacts c WHERE c.account_id=${accountId}::uuid AND c.id=${row.contact_id}::uuid AND c.archived_at IS NOT NULL) AS archived,
     (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${smsStepOf(rule)?.template_id ?? null}::uuid) AS category`;
   if (now.replied) return stop('person_replied');
+  // A07 (152): archived since: no marketing by another way. A notice about their order still goes.
+  if (rule.marketing && now.archived) return stop('source_stopped');
   // It may have waited since last night.
   const stopped = await sourceStop(tx, accountId, row, rule.marketing);
   if (stopped) return stop(stopped);

@@ -13,6 +13,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { instagramConfig } from '@/lib/instagram/config';
 import type { SequenceDelayUnit } from '@/types';
 import { dueAt } from './schedule';
 import type { SequenceExitReason } from './whatsapp';
@@ -30,11 +31,7 @@ export async function subscribeInTx(tx: TenantTransaction, accountId: string, co
     JOIN contacts c ON c.account_id = q.account_id AND c.id = ${contactId}::uuid
     WHERE q.account_id = ${accountId}::uuid AND q.id = ${sequenceId}::uuid AND q.status <> 'archived'`;
   if (!target) return 'unavailable';
-  // The first message (lowest position) is due its delay after now; no message yet: waits until one is added.
-  const [first] = await tx.$queryRaw<{ delay_amount: number; delay_unit: SequenceDelayUnit; position: number }[]>`
-    SELECT delay_amount, delay_unit, position FROM sequence_messages
-    WHERE account_id = ${accountId}::uuid AND sequence_id = ${sequenceId}::uuid ORDER BY position LIMIT 1`;
-  const due = first ? dueAt(now, { amount: first.delay_amount, unit: first.delay_unit }) : null;
+  const due = await firstDue(tx, accountId, sequenceId, now);
   // No row back: a running subscription was left as it is.
   const rows = await tx.$queryRaw<{ ok: number }[]>(Prisma.sql`
     INSERT INTO sequence_subscriptions(account_id, sequence_id, contact_id, subscribed_at, next_position, next_due_at, status)
@@ -45,6 +42,51 @@ export async function subscribeInTx(tx: TenantTransaction, accountId: string, co
     WHERE sequence_subscriptions.status IN ('completed','unsubscribed')
     RETURNING 1 AS ok`);
   return rows.length ? 'subscribed' : 'already_subscribed';
+}
+
+/** The first message (lowest position) is due its delay after now; no message yet: waits until one is added. */
+async function firstDue(tx: TenantTransaction, accountId: string, sequenceId: string, now: Date): Promise<Date | null> {
+  const [first] = await tx.$queryRaw<{ delay_amount: number; delay_unit: SequenceDelayUnit }[]>`
+    SELECT delay_amount, delay_unit FROM sequence_messages
+    WHERE account_id = ${accountId}::uuid AND sequence_id = ${sequenceId}::uuid ORDER BY position LIMIT 1`;
+  return first ? dueAt(now, { amount: first.delay_amount, unit: first.delay_unit }) : null;
+}
+
+/** Why many-at-once leaves a person out; the first that applies. `joined_before`: is in this sequence, or was at any time. */
+export const SEQUENCE_LEFT_OUT = ['archived', 'blocked', 'opted_out', 'joined_before', 'no_address'] as const;
+export type SequenceLeftOut = Record<(typeof SEQUENCE_LEFT_OUT)[number], number>;
+
+/**
+ * Many contacts into one sequence (A07, 172), for contacts/bulk.ts, which holds their rows. Unlike subscribeInTx it never starts an
+ * ended subscription again, so one click never sends the same messages twice. `preview` only counts. Null when the sequence is
+ * archived, not in this workspace, or on Instagram while that is off here. Starts no flow and sends no webhook.
+ */
+export async function subscribeManyInTx(tx: TenantTransaction, accountId: string, contactIds: readonly string[], sequenceId: string,
+  { preview = false, now = new Date() }: { preview?: boolean; now?: Date } = {}): Promise<{ joined: number; leftOut: SequenceLeftOut } | null> {
+  // Held, so archiving the sequence waits; a count needs no lock.
+  const [sequence] = await tx.$queryRaw<{ channel: string }[]>(Prisma.sql`SELECT channel FROM sequences
+    WHERE account_id = ${accountId}::uuid AND id = ${sequenceId}::uuid AND status <> 'archived' ${preview ? Prisma.empty : Prisma.sql`FOR SHARE`}`);
+  if (!sequence || (sequence.channel === 'instagram' && !instagramConfig())) return null;
+  const instagram = sequence.channel === 'instagram';
+  const address = instagram
+    ? Prisma.sql`EXISTS (SELECT 1 FROM conversations v WHERE v.account_id = c.account_id AND v.contact_id = c.id AND v.channel = 'instagram' AND v.instagram_account_id IS NOT NULL)`
+    : Prisma.sql`(c.phone_normalized <> '' OR c.wa_user_id IS NOT NULL)`;
+  const people = await tx.$queryRaw<{ id: string; reason: keyof SequenceLeftOut | null }[]>(Prisma.sql`
+    SELECT c.id::text AS id, CASE WHEN c.archived_at IS NOT NULL THEN 'archived' WHEN c.blocked_at IS NOT NULL THEN 'blocked'
+      WHEN c.opted_out_at IS NOT NULL OR (${instagram} AND c.instagram_opted_out_at IS NOT NULL) THEN 'opted_out'
+      WHEN EXISTS (SELECT 1 FROM sequence_subscriptions s WHERE s.account_id = c.account_id AND s.sequence_id = ${sequenceId}::uuid AND s.contact_id = c.id) THEN 'joined_before'
+      WHEN NOT ${address} THEN 'no_address' END AS reason
+    FROM contacts c WHERE c.account_id = ${accountId}::uuid AND c.id = ANY(${[...contactIds]}::uuid[])`);
+  const leftOut = Object.fromEntries(SEQUENCE_LEFT_OUT.map((reason) => [reason, people.filter((p) => p.reason === reason).length])) as SequenceLeftOut;
+  const joining = people.filter((p) => !p.reason).map((p) => p.id);
+  if (preview || !joining.length) return { joined: joining.length, leftOut };
+  const joined = await tx.$executeRaw`
+    INSERT INTO sequence_subscriptions(account_id, sequence_id, contact_id, subscribed_at, next_position, next_due_at, status)
+    SELECT ${accountId}::uuid, ${sequenceId}::uuid, id, ${now}, 0, ${await firstDue(tx, accountId, sequenceId, now)}, 'active' FROM unnest(${joining}::uuid[]) AS id
+    ON CONFLICT (account_id, sequence_id, contact_id) DO NOTHING`;
+  // A flow or a member was faster for some of them.
+  leftOut.joined_before += joining.length - joined;
+  return { joined, leftOut };
 }
 
 /** Ends the contact's subscription. True when one was running. */

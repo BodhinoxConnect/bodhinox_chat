@@ -4,6 +4,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+// More than 10 bulk requests a minute; the limit itself: app/api/contacts/bulk/route.test.ts.
+vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true, limit: 1, remaining: 1, reset: 0 }) }));
 
 import { POST as archiveRoute } from '@/app/api/contacts/[id]/archive/route';
 import { POST as bulkRoute } from '@/app/api/contacts/bulk/route';
@@ -25,20 +27,20 @@ const answer = async (response: Response) => ({ status: response.status, body: a
 describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeout: 120_000 }, () => {
   let a: TenantFixture, b: TenantFixture;
   let owner: FixtureUser, agent: FixtureUser, viewer: FixtureUser;
-  let instagram = '', widget = '', sequence = '';
+  let instagram = '', widget = '', page = '', sequence = '';
   let n = 0;
   const logs: unknown[] = [];
 
-  type Channel = 'whatsapp' | 'instagram' | 'webchat';
+  type Channel = 'whatsapp' | 'instagram' | 'webchat' | 'messenger';
   const phone = () => `9177${String(Date.now()).slice(-4)}${1000 + ++n}`;
   async function contact(archived = false, t = a): Promise<string> {
     return (await q(`INSERT INTO contacts(account_id,user_id,phone,name,archived_at,archived_by) VALUES($1,$2,$3,'secret-words',$4,$5) RETURNING id::text`,
       [t.accountId, t.users.owner.userId, `+${phone()}`, archived ? '2026-12-01T00:00:00Z' : null, archived ? t.users.agent.userId : null]))[0].id;
   }
   async function chat(contactId: string, channel: Channel = 'whatsapp'): Promise<string> {
-    return (await q(`INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [a.accountId, owner.userId, contactId, channel, channel === 'whatsapp' ? a.whatsappConfigId : null,
-      channel === 'instagram' ? instagram : null, channel === 'webchat' ? widget : null]))[0].id;
+    return (await q(`INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id,messenger_page_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`, [a.accountId, owner.userId, contactId, channel, channel === 'whatsapp' ? a.whatsappConfigId : null,
+      channel === 'instagram' ? instagram : null, channel === 'webchat' ? widget : null, channel === 'messenger' ? page : null]))[0].id;
   }
   const receive = (contactId: string, conversationId: string, metaMessageId = `wamid.${randomUUID()}`, contentText = 'secret-words') =>
     ingestInboundMessage({ accountId: a.accountId, userId: owner.userId, contactId, conversationId, metaMessageId, contentType: 'text', contentText,
@@ -62,6 +64,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeou
       VALUES($1,$2,'shop',$3,ARRAY['instagram_business_basic'],$4) RETURNING id::text`, [a.accountId, `84${String(Date.now()).slice(-9)}`, encrypt('test-only-ig-token'), owner.userId]))[0].id;
     widget = (await q('INSERT INTO web_widgets(account_id,name,public_key,allowed_domains) VALUES($1,$2,$3,$4) RETURNING id::text',
       [a.accountId, 'Archive', `wk_${randomBytes(18).toString('base64url')}`, ['shop.example.com']]))[0].id;
+    page = (await q(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,connected_by_user_id) VALUES($1,$2,'Archive','test-only',$3) RETURNING id::text`,
+      [a.accountId, `85${String(Date.now()).slice(-9)}`, owner.userId]))[0].id;
     sequence = (await q("INSERT INTO sequences(account_id,channel,name,status) VALUES($1,'whatsapp','Care','active') RETURNING id::text", [a.accountId]))[0].id;
     await q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"web_chat":true}','{}','archive test','ops@example.invalid')
       ON CONFLICT(account_id) DO UPDATE SET features=EXCLUDED.features`, [a.accountId]);
@@ -163,7 +167,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeou
   });
 
   describe("a customer's message", () => {
-    it.each(['whatsapp', 'instagram', 'webchat'] as const)('on %s brings the contact back, with the switch on and off', async (channel) => {
+    it.each(['whatsapp', 'instagram', 'webchat', 'messenger'] as const)('on %s brings the contact back, with the switch on and off', async (channel) => {
       for (const value of ['true', '']) {
         vi.stubEnv('CONTACT_ARCHIVE_ENABLED', value);
         const id = await contact(true), other = await contact(true);
@@ -208,6 +212,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeou
       await receive(spam, inSpam);
       await q(`INSERT INTO workspace_spam_settings(account_id,detect_links,detect_repeats,blocked_words) VALUES($1,false,false,ARRAY['lottery'])
         ON CONFLICT(account_id) DO UPDATE SET blocked_words=EXCLUDED.blocked_words`, [a.accountId]);
+      // The spam rules look at people we know only from their messages.
+      await q('UPDATE contacts SET inbound_created_meta_id=$2 WHERE id=$1', [rejected, `wamid.${randomUUID()}`]);
       const caught = await chat(rejected);
       await receive(rejected, caught, undefined, 'lottery');
       expect((await q('SELECT spam_at FROM conversations WHERE id=$1', [caught]))[0].spam_at).not.toBeNull();
@@ -259,8 +265,14 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeou
 
   describe('merge', () => {
     const admin = () => ({ accountId: a.accountId, userId: owner.userId, role: 'owner' as const });
+    // Two numbers are never merged.
+    const second = async (archived = false) => {
+      const id = await contact(archived);
+      await q("UPDATE contacts SET phone='' WHERE id=$1", [id]);
+      return id;
+    };
     it.each([[true, false, false], [false, true, false], [true, true, true], [false, false, false]])('kept archived %s, other archived %s: kept archived %s', async (keep, other, result) => {
-      const kept = await contact(keep), merged = await contact(other);
+      const kept = await contact(keep), merged = await second(other);
       await previewMerge(admin(), kept, merged);
       expect([await archived(kept), await archived(merged)]).toEqual([keep, other]);
       await mergeContacts(admin(), kept, merged);
@@ -270,7 +282,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] archived contacts (A07)', { timeou
     });
 
     it('a refused merge brings nobody back', async () => {
-      const kept = await contact(true), merged = await contact();
+      const kept = await contact(true), merged = await second();
       const visitor = (id: string) => q('INSERT INTO web_visitors(account_id,web_widget_id,token_hash,contact_id) VALUES($1,$2,$3,$4)', [a.accountId, widget, visitorTokenHash(randomUUID()), id]);
       await visitor(kept);
       await visitor(merged);

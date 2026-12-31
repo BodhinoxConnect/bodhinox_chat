@@ -17,6 +17,9 @@ export function contactArchiveEnabled(env: Record<string, string | undefined> = 
   return env.CONTACT_ARCHIVE_ENABLED === 'true';
 }
 
+/** Which archived contacts the table and the export show (compileAudienceFilter): none, or only those (`only`); with the switch off everybody. Not for audiences. */
+export const shownArchived = (only = false): 'hide' | 'only' | 'any' => (contactArchiveEnabled() ? (only ? 'only' : 'hide') : 'any');
+
 /** CONTACT_BULK_SEQUENCE_ENABLED (web): add many contacts to a sequence, which sends to customers. Off, the action is refused. */
 export function contactBulkSequenceEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CONTACT_BULK_SEQUENCE_ENABLED === 'true';

@@ -315,6 +315,14 @@ shared a number. `?search=` then also matches usernames, with or without a
 leading `@`; a search that takes over 10 seconds answers `503 unavailable`.
 Without the switch the two fields are missing.
 
+**Archived contacts.** While `CONTACT_ARCHIVE_ENABLED=true` on the installation,
+every contact in the API and in the `contact.*` webhook events also has
+`"archived_at"` (a time, or `null`), which can only be read. `GET /api/v1/contacts`
+and `GET /api/v1/contacts/{id}` still return archived contacts; the contacts of a
+list or a segment do not, and campaigns made through the API count them as
+rejected. A message from the customer brings the contact back. Archiving and
+restoring send no webhook.
+
 ### `POST /api/v1/contacts`
 
 Create a contact. Scope: `contacts:write`. `phone` (E.164, leading `+`
@@ -1068,7 +1076,7 @@ absent on workspace events.
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
 // call.transcript_ready: never the text; language is null when the provider does not name one
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "language": "en", "occurred_at": "…" }
-// contact.created, contact.updated: the contact as GET /api/v1/contacts returns it, with wa_username and instagram_usernames while they are on
+// contact.created, contact.updated: the contact as GET /api/v1/contacts returns it, with wa_username, instagram_usernames and archived_at while they are on
 { "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
   "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }
 // contact.tag_added, contact.tag_removed: tag.name is null when the tag no longer exists

@@ -248,7 +248,7 @@ export async function runWinbackScan(accountId: string, now: Date = new Date()):
       INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       SELECT ${WINBACK_JOB}, ${accountId}::uuid, jsonb_build_object('orderId', d.id), 'winback:' || d.id FROM (
         SELECT o.id FROM contact_purchase_stats s
-        JOIN contacts c ON c.account_id=s.account_id AND c.id=s.contact_id AND c.blocked_at IS NULL AND c.opted_out_at IS NULL
+        JOIN contacts c ON c.account_id=s.account_id AND c.id=s.contact_id AND c.blocked_at IS NULL AND c.opted_out_at IS NULL AND c.archived_at IS NULL
         JOIN LATERAL (SELECT l.id, l.created_at FROM orders l WHERE l.account_id=s.account_id AND l.contact_id=s.contact_id
             AND l.paid_at IS NOT NULL AND l.status NOT IN ('cancelled','expired') ORDER BY l.created_at DESC, l.id DESC LIMIT 1) o ON true
         WHERE s.account_id=${accountId}::uuid AND s.last_order_at > ${oldest} AND s.last_order_at <= ${crossed}

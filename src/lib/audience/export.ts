@@ -13,7 +13,7 @@ import { loadSegmentFilter } from './segments';
 import { csvCell } from './csv-cell';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
-import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
+import { contactArchiveEnabled, contactToolsEnabled, shownArchived } from '@/lib/contacts/tools-flag';
 import { INSTAGRAM_USERNAMES } from '@/lib/contacts/usernames';
 
 export { csvCell };
@@ -29,21 +29,25 @@ type Row = {
   wa_username?: string | null; instagram_usernames?: string[];
 };
 
-/** All contacts, one segment, one list, or chosen contacts (the ticked rows or one profile, at most 100). */
-export type ExportSource = { segmentId: string } | { listId: string } | { contactIds: string[] } | null;
+/**
+ * All contacts, one segment, one list, the archived contacts, or chosen contacts (the ticked rows or one profile, at most 100).
+ * Archived contacts (A07, 152) are in the first three only while CONTACT_ARCHIVE_ENABLED is off, as in the table; chosen ones always.
+ */
+export type ExportSource = { segmentId: string } | { listId: string } | { archived: true } | { contactIds: string[] } | null;
 
 export const MAX_EXPORT_IDS = 100;
 
 export async function exportContactsCsv(ctx: TenantContext, source: ExportSource): Promise<{ csv: string; rows: number }> {
   return withTenant(ctx, async (tx) => {
     await requireFeature(tx, ctx.accountId, 'contact_export');
-    let filter: AudienceFilter | null = null;
+    const archivedOnly = source !== null && 'archived' in source;
+    if (archivedOnly && !contactArchiveEnabled()) throw new AudienceFilterError('Archiving contacts is switched off');
+    let filter: AudienceFilter = { conditions: [] };
     if (source && 'segmentId' in source) filter = await loadSegmentFilter(tx, ctx.accountId, source.segmentId);
     else if (source && 'listId' in source) await assertFilterReferences(tx, ctx.accountId, (filter = listFilter(source.listId)));
     const picked = source && 'contactIds' in source ? source.contactIds.slice(0, MAX_EXPORT_IDS) : null;
-    const where = filter ? compileAudienceFilter(ctx.accountId, filter)
-      : picked ? Prisma.sql`c.account_id=${ctx.accountId}::uuid AND c.id = ANY(${picked}::uuid[])`
-      : Prisma.sql`c.account_id=${ctx.accountId}::uuid`;
+    const where = picked ? Prisma.sql`c.account_id=${ctx.accountId}::uuid AND c.id = ANY(${picked}::uuid[])`
+      : compileAudienceFilter(ctx.accountId, filter, shownArchived(archivedOnly));
     const resourceId = source && 'segmentId' in source ? source.segmentId : source && 'listId' in source ? source.listId : null;
     const [{ count }] = await tx.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT count(*)::int AS count FROM contacts c WHERE ${where}`);
     if (count > MAX_EXPORT_ROWS)

@@ -4,7 +4,7 @@
 // use wherever there is one, so the shapes cannot drift; the others copy the dispatch site named beside them.
 import type { AppointmentRow } from '@/lib/appointments/types';
 import type { ApiContact } from '@/lib/api/v1/contacts';
-import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
+import { contactArchiveEnabled, contactToolsEnabled } from '@/lib/contacts/tools-flag';
 import type { CallEventType } from '@/lib/events/types';
 import { ticketWebhookData, type TicketWebhookRow } from '@/lib/customer-tickets/webhook-events';
 import { callWebhookData } from '@/lib/whatsapp/calling/call-events';
@@ -155,7 +155,8 @@ const SAMPLE_USERNAMES = { wa_username: 'asha.sample', instagram_usernames: ['as
 const sampleData = (event: WebhookEvent) => {
   const data = WEBHOOK_SAMPLE_DATA[event];
   if (webhookSourceEnabled() && (event === 'message.received' || event === 'conversation.created')) return { ...data, source: SAMPLE_SOURCE };
-  if (contactToolsEnabled() && event.startsWith('contact.')) return { ...data, contact: { ...(data.contact as ApiContact), ...SAMPLE_USERNAMES } };
+  if ((contactToolsEnabled() || contactArchiveEnabled()) && event.startsWith('contact.'))
+    return { ...data, contact: { ...(data.contact as ApiContact), ...(contactArchiveEnabled() ? { archived_at: null } : {}), ...(contactToolsEnabled() ? SAMPLE_USERNAMES : {}) } };
   return data;
 };
 const sampleChannel = (event: WebhookEvent) => {
