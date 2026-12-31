@@ -3419,3 +3419,11 @@ Source and first load of checkout links (backlog 313 c, `b/feat/b07-checkout-sou
 - **Watch:** `[storefront] first open not stored` in the web log (kind and code of the error, no link or customer); code `55P03` means that the row was held. The page did open, and the next load writes it.
 - **Known limits:** links from before have no source and stay "Not known". A link opened only while the variable was unset counts as not opened. Erasing a customer deletes their links, so counts of past periods can get smaller.
 - **Rollback:** unset the variable, or the previous image, which ignores the columns. No migration rollback.
+
+After submitting a web form (backlog 189, `b/feat/b08-form-after-submit`): three additive migrations, no new variable, job type, dependency or outbound call. It comes with `WEB_FORMS_ENABLED`.
+- **Migrations:** `20270425160000_web_form_after_submit` adds `web_forms.after_submit` (default `message`, a metadata-only change), `after_submit_url` and `after_submit_media_id`, and a check `NOT VALID`; `20270425160100_web_form_after_submit_media_fkey` adds the key to `media_objects` (`NOT VALID`, alone in its file: it locks both tables for a moment); `20270425160200_web_form_after_submit_validate` validates both. Each waits at most 5 seconds for a lock. If one gives up nothing of that file is applied: `npx prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order:** migrations first, then the release: the new code names the columns also while the variable is unset.
+- **Behaviour change:** none for existing forms. Live at deploy with any switch: a custom role with the automation area can open the media library (list and upload; delete only its own files).
+- **Check:** in a test form choose **Offer a file**, save, fill the form in a private window: the thank-you card shows the file name, and **Download** saves it. Delete the file under Settings > Media library: the next visitor sees the message only. Choose **Open a web address**: the card goes there after a moment.
+- **Watch:** `[web-forms] file failed` in the web log (error name only).
+- **Rollback:** the previous image, which ignores the columns: every form shows its message. No migration rollback.

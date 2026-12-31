@@ -1,7 +1,7 @@
 // v2.4-f: the personal link's signed ref and the anonymous draft token.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REF_TTL_S } from './config';
-import { draftToken, draftTokenHash, DRAFT_TOKEN, personalFormUrl, signFormRef, verifyFormRef } from './ref';
+import { FILE_LINK_TTL_S, REF_TTL_S } from './config';
+import { draftToken, draftTokenHash, DRAFT_TOKEN, personalFormUrl, signFormFile, signFormRef, verifyFormFile, verifyFormRef } from './ref';
 
 const FORM = '11111111-1111-4111-8111-111111111111';
 const OTHER = '44444444-4444-4444-8444-444444444444';
@@ -10,6 +10,21 @@ const NOW = new Date('2027-03-03T10:00:00Z');
 
 beforeEach(() => vi.stubEnv('ENCRYPTION_KEY', 'ab'.repeat(32)));
 afterEach(() => vi.unstubAllEnvs());
+
+describe('signFormFile / verifyFormFile (backlog 189)', () => {
+  const MEDIA = '55555555-5555-4555-8555-555555555555';
+  it('names the file for exactly this form until it expires, and is never a personal link or the other way round', () => {
+    const link = signFormFile(FORM, MEDIA, NOW);
+    expect(verifyFormFile(link, FORM.toUpperCase(), NOW)).toEqual({ mediaId: MEDIA });
+    expect(verifyFormFile(link, FORM, new Date(NOW.getTime() + FILE_LINK_TTL_S * 1000 - 1))).toEqual({ mediaId: MEDIA });
+    expect(verifyFormFile(link, FORM, new Date(NOW.getTime() + FILE_LINK_TTL_S * 1000))).toBe('expired');
+    const [payload, signature] = link.split('.');
+    const forged = `${Buffer.from(JSON.stringify({ f: FORM, m: OTHER, e: 9e9 })).toString('base64url')}.${signature}`;
+    for (const bad of [forged, `${payload}.${'A'.repeat(43)}`, payload, '', null, undefined, 'x'.repeat(400), signFormRef(REF, NOW)]) expect(verifyFormFile(bad, FORM, NOW)).toBeNull();
+    expect(verifyFormFile(link, OTHER, NOW)).toBeNull();
+    expect(verifyFormRef(link, FORM, NOW)).toBeNull();
+  });
+});
 
 describe('signFormRef / verifyFormRef', () => {
   it('round-trips the contact and conversation for the same form', () => {

@@ -21093,6 +21093,7 @@
     "deleted": "Archivo eliminado",
     "hidden": "Se quitó de la biblioteca. El archivo se conserva porque un mensaje reciente, una plantilla o un flujo todavía lo usa.",
     "hiddenByAgent": "Se quitó de la biblioteca, pero un agente de IA todavía envía este archivo. Para evitarlo, quítalo también del agente.",
+    "hiddenByWebForm": "Se quitó de la biblioteca. El formulario web que ofrecía este archivo ahora solo muestra su mensaje.",
     "deleteForbidden": "Solo un administrador o la persona que subió este archivo puede eliminarlo.",
     "deleteFailed": "No se pudo eliminar el archivo. Inténtalo de nuevo.",
     "settingsTitle": "Biblioteca de medios",
@@ -35332,7 +35333,22 @@
       "tabResponses": "Respuestas",
       "screens": "Pasos",
       "notFound": "Formulario web no encontrado",
-      "notFoundDesc": "Puede que se haya eliminado o que pertenezca a otro espacio de trabajo."
+      "notFoundDesc": "Puede que se haya eliminado o que pertenezca a otro espacio de trabajo.",
+      "after": "Después de enviar",
+      "afterOptions": {
+        "message": "Mostrar el mensaje",
+        "url": "Abrir una dirección web",
+        "file": "Ofrecer un archivo"
+      },
+      "afterUrl": "Dirección web",
+      "afterUrlHint": "La gente ve el mensaje y luego va a esta dirección. Sus respuestas no se transmiten.",
+      "afterUrlInvalid": "Escribe una dirección completa que empiece por https://, sin usuario ni contraseña.",
+      "afterFileHint": "La gente puede descargar el archivo después de enviar el formulario. Su enlace funciona durante 24 horas.",
+      "afterChooseFile": "Elegir un archivo",
+      "afterChangeFile": "Cambiar archivo",
+      "afterFileMissing": "Elige un archivo.",
+      "afterFileGone": "Este archivo ya no está en la biblioteca de medios. La gente solo ve el mensaje.",
+      "afterFileRefused": "Este archivo ya no está en la biblioteca de medios. Elige otro."
     },
     "settings": {
       "name": "Nombre",
@@ -35412,6 +35428,11 @@
       "savedNote": "Tus respuestas se guardan sobre la marcha.",
       "optional": "(opcional)",
       "choose": "Elige una opción",
+      "continue": "Continuar",
+      "goingTo": "Te llevamos a {site}",
+      "download": "Descargar",
+      "fileExpired": "Este enlace de descarga ha caducado. Envía el formulario otra vez para obtener uno nuevo.",
+      "fileGone": "Este archivo ya no está disponible.",
       "errors": {
         "required": "Este campo es obligatorio.",
         "too_short": "Es demasiado corto.",

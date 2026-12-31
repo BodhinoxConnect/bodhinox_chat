@@ -21093,6 +21093,7 @@
     "deleted": "File deleted",
     "hidden": "Removed from the library. The file is kept because a recent message, template or flow still uses it.",
     "hiddenByAgent": "Removed from the library, but an AI agent still sends this file. To stop that, remove it from the agent too.",
+    "hiddenByWebForm": "Removed from the library. The web form that offered this file now shows only its message.",
     "deleteForbidden": "Only an admin or the person who uploaded this file can delete it.",
     "deleteFailed": "Couldn't delete the file. Try again.",
     "settingsTitle": "Media library",
@@ -35332,7 +35333,22 @@
       "tabResponses": "Responses",
       "screens": "Steps",
       "notFound": "Web form not found",
-      "notFoundDesc": "It may have been deleted, or it belongs to another workspace."
+      "notFoundDesc": "It may have been deleted, or it belongs to another workspace.",
+      "after": "After submitting",
+      "afterOptions": {
+        "message": "Show the message",
+        "url": "Open a web address",
+        "file": "Offer a file"
+      },
+      "afterUrl": "Web address",
+      "afterUrlHint": "People see the message, then go to this address. Their answers are not passed on.",
+      "afterUrlInvalid": "Enter a full address that starts with https://, without a user name or password.",
+      "afterFileHint": "People can download the file after they submit the form. Their link works for 24 hours.",
+      "afterChooseFile": "Choose a file",
+      "afterChangeFile": "Change file",
+      "afterFileMissing": "Choose a file.",
+      "afterFileGone": "This file is no longer in the media library. People see only the message.",
+      "afterFileRefused": "This file is no longer in the media library. Choose another one."
     },
     "settings": {
       "name": "Name",
@@ -35412,6 +35428,11 @@
       "savedNote": "Your answers are saved as you go.",
       "optional": "(optional)",
       "choose": "Choose one",
+      "continue": "Continue",
+      "goingTo": "Taking you to {site}",
+      "download": "Download",
+      "fileExpired": "This download link has expired. Submit the form again to get a new one.",
+      "fileGone": "This file is no longer available.",
       "errors": {
         "required": "This is required.",
         "too_short": "This is too short.",

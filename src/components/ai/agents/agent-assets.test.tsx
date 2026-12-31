@@ -71,6 +71,7 @@ it('offers the media library only while files may be sent, and shows a file with
 });
 it('says when an AI agent still sends a file that left the library', () => {
   expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message', 'ai_agent'] })).toBe('hiddenByAgent');
+  expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message', 'web_form'] })).toBe('hiddenByWebForm');
   expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message'] })).toBe('hidden');
   expect(deleteOutcomeKey({ outcome: 'deleted' })).toBe('deleted');
 });

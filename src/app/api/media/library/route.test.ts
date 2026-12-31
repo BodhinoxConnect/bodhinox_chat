@@ -91,7 +91,7 @@ describe('GET /api/media/library', () => {
 });
 
 it('judges a custom role by the areas that use the library (v3.2-b)', async () => {
-  const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' };
+  const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none', automation: 'none' };
   const custom = (access: object) => { h.customRole = { id: 'r', name: 'x', baseRole: 'admin', access: { ...none, ...access }, restricted: [] }; };
   const list = () => GET(new Request('http://localhost/api/media/library'));
   const add = async () => (await POST(upload(new File(['x'], 'a.png', { type: 'image/png' })))).status;

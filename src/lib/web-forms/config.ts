@@ -20,6 +20,8 @@ export const MAX_FORMS_PER_WORKSPACE = 100;
 export const DRAFT_TTL_MS = 7 * 24 * 3_600_000;
 /** A personal link (signed ref) is valid this long. */
 export const REF_TTL_S = 14 * 24 * 3600;
+/** The download link a finished form gives works this long, so the thank-you screen can stay open for a day (backlog 189). */
+export const FILE_LINK_TTL_S = 24 * 3600;
 /** Public request bodies above this are refused unread. */
 export const MAX_STEP_BODY_BYTES = 32_768;
 /** Stored answers of one draft (the column's own CHECK is 65,536 bytes). */

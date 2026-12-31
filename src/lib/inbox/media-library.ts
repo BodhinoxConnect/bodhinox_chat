@@ -5,7 +5,7 @@
 //
 // Deleting respects retention. A file that a message sent in the last
 // MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply,
-// product, form, an AI agent's list of files (v1.5-e, whatever its switch
+// product, form, web form, an AI agent's list of files (v1.5-e, whatever its switch
 // says) or a queued/running campaign dispatch still points at is
 // only hidden from the library; its object stays so those sends keep
 // working. Anything else is removed.
@@ -35,7 +35,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'sequence' | 'webchat' | 'ai_agent';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'sequence' | 'webchat' | 'web_form' | 'ai_agent';
 
 export interface MediaLibraryItem {
   id: string;
@@ -76,8 +76,8 @@ export interface Viewer {
   role?: AccountRole;
 }
 
-/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat. */
-const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat, a web form's file. */
+const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels', 'automation'];
 
 /**
  * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
@@ -314,6 +314,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)
+    -- A web form names the file its visitors may download (it stops offering a file that left the library: web-forms/after-file.ts).
+    UNION ALL SELECT 'web_form' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_forms f ON f.account_id=m.account_id AND f.after_submit_media_id=m.id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})
     -- An AI agent may send it to customers (ai_agent_files).
     UNION ALL SELECT 'ai_agent' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN ai_agent_files f ON f.account_id=m.account_id AND f.media_id=m.id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})`;

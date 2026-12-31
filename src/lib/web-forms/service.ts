@@ -6,11 +6,14 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { appOrigin } from '@/lib/broadcasts/tracking';
 import type { TenantContext } from '@/lib/data/types';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { emptyFormDefinition, normaliseFormDefinition, validateFormDefinition } from '@/lib/whatsapp/forms/definition';
 import type { FormDefinition, FormValidationError } from '@/lib/whatsapp/forms/types';
+import { isMediaId, lockLibraryMedia } from '@/lib/inbox/media-library';
 import { EMAIL_TOOL_FIELD_ID, emailToolsEnabled } from '@/lib/integrations/email-tools/config';
+import { offeredFile } from './after-file';
+import { AFTER_SUBMIT_TYPES, afterSubmitUrl, type AfterSubmit, type AfterSubmitType } from './after-submit';
 import { ANSWER_RETENTION_DAYS, MAX_FORMS_PER_WORKSPACE } from './config';
 
 export const WEB_FORM_STATUSES = ['draft', 'live', 'closed'] as const;
@@ -48,8 +51,10 @@ export interface WebForm {
   /** v2.4-g, only while EMAIL_TOOLS_ENABLED is on: the 'email' and 'opt_in' fields whose answers go to Mailchimp. */
   email_tool_email_field?: string | null;
   email_tool_consent_field?: string | null;
+  /** Backlog 189: what the visitor gets after sending. */
+  after_submit: AfterSubmit;
 }
-export interface WebFormSummary extends Omit<WebForm, 'definition' | 'email_tool_email_field' | 'email_tool_consent_field'> { finished_count: number; open_count: number }
+export interface WebFormSummary extends Omit<WebForm, 'definition' | 'after_submit' | 'email_tool_email_field' | 'email_tool_consent_field'> { finished_count: number; open_count: number }
 
 export interface WebFormDraftRow {
   id: string;
@@ -86,12 +91,21 @@ function checkedName(input: unknown): string {
   return name;
 }
 
-const toForm = (row: Omit<WebForm, 'definition'> & { definition: unknown }): WebForm =>
-  ({ ...row, definition: normaliseFormDefinition(row.definition) });
+type FormRow = Omit<WebForm, 'definition' | 'after_submit'> & {
+  definition: unknown; after_submit: string; after_submit_url: string | null; after_submit_media_id: string | null;
+};
+
+async function toForm(tx: TenantTransaction, accountId: string, { after_submit: type, after_submit_url: url, after_submit_media_id: mediaId, ...row }: FormRow): Promise<WebForm> {
+  const after: AfterSubmit = type === 'url' && url ? { type, url }
+    : type === 'file' ? { type, media_id: mediaId, filename: (await offeredFile(tx, accountId, mediaId))?.filename ?? null }
+      : { type: 'message' };
+  return { ...row, definition: normaliseFormDefinition(row.definition), after_submit: after };
+}
 
 const FORM_COLUMNS = {
   id: true, public_key: true, name: true, definition: true, status: true, reminder_enabled: true,
   reminder_after_minutes: true, reminder_text: true, created_at: true, updated_at: true,
+  after_submit: true, after_submit_url: true, after_submit_media_id: true,
 } as const;
 /** v2.4-g: the email tool fields join the form only while the switch is on (the answer is unchanged while it is off). */
 const formColumns = () => (emailToolsEnabled() ? { ...FORM_COLUMNS, email_tool_email_field: true, email_tool_consent_field: true } as const : FORM_COLUMNS);
@@ -127,7 +141,7 @@ export async function createWebForm(ctx: TenantContext, input: { name: unknown; 
         ON CONFLICT (public_key) DO NOTHING RETURNING id::text AS id`;
       if (row) {
         const created = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id: row.id }, select: formColumns() });
-        return toForm(created as Parameters<typeof toForm>[0]);
+        return toForm(tx, ctx.accountId, created as FormRow);
       }
     }
     throw new Error('Could not allocate a web form key');
@@ -136,8 +150,10 @@ export async function createWebForm(ctx: TenantContext, input: { name: unknown; 
 
 export async function getWebForm(ctx: TenantContext, id: string): Promise<WebForm | null> {
   if (!UUID.test(id)) return null;
-  const row = await withTenant(ctx, (tx) => tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: formColumns() }));
-  return row ? toForm(row as Parameters<typeof toForm>[0]) : null;
+  return withTenant(ctx, async (tx) => {
+    const row = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: formColumns() });
+    return row ? toForm(tx, ctx.accountId, row as FormRow) : null;
+  });
 }
 
 export interface WebFormPatch {
@@ -149,6 +165,18 @@ export interface WebFormPatch {
   reminder_text?: unknown;
   email_tool_email_field?: unknown;
   email_tool_consent_field?: unknown;
+  /** { type: 'message' } | { type: 'url', url } | { type: 'file', media_id }; left out = kept. */
+  after_submit?: unknown;
+}
+
+/** The three columns of an `after_submit` value; a wrong address or file has its own code, so the editor can say which. */
+function afterSubmitColumns(input: unknown) {
+  const { type, url, media_id } = (input && typeof input === 'object' ? input : {}) as { type?: unknown; url?: unknown; media_id?: unknown };
+  if (!AFTER_SUBMIT_TYPES.includes(type as AfterSubmitType)) throw new WebFormError('invalid', 400);
+  const address = type === 'url' ? afterSubmitUrl(url) : null;
+  if (type === 'url' && !address) throw new WebFormError('after_submit_url', 422);
+  if (type === 'file' && !isMediaId(media_id)) throw new WebFormError('after_submit_file', 422);
+  return { after_submit: type, after_submit_url: address, after_submit_media_id: type === 'file' ? (media_id as string).toLowerCase() : null };
 }
 
 /** Parse a PATCH body; anything malformed is a 400 with a code, a bad definition a 422 with its errors. */
@@ -176,6 +204,7 @@ export function parseWebFormPatch(body: unknown): Record<string, unknown> {
     if (text === undefined || (text !== null && text.length > 500)) throw new WebFormError('invalid_reminder', 400);
     data.reminder_text = text === '' ? null : text;
   }
+  if (input.after_submit !== undefined) Object.assign(data, afterSubmitColumns(input.after_submit));
   // v2.4-g: ignored while the switch is off, as any unknown key is.
   if (emailToolsEnabled()) {
     for (const key of ['email_tool_email_field', 'email_tool_consent_field'] as const) {
@@ -213,9 +242,13 @@ export async function updateWebForm(ctx: TenantContext, id: string, body: unknow
   const data = parseWebFormPatch(body);
   return withTenant(ctx, async (tx) => {
     const current = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: {
-      reminder_enabled: true, reminder_text: true, definition: true, email_tool_email_field: true, email_tool_consent_field: true,
+      reminder_enabled: true, reminder_text: true, definition: true, email_tool_email_field: true, email_tool_consent_field: true, after_submit_media_id: true,
     } });
     if (!current) return null;
+    // A new file must be in this workspace's library. The form's own file may be gone from it: other changes still save.
+    const mediaId = data.after_submit_media_id as string | null | undefined;
+    if (mediaId && mediaId !== current.after_submit_media_id && !(await lockLibraryMedia(tx, ctx.accountId, [mediaId], ctx)).length)
+      throw new WebFormError('after_submit_file', 422);
     if (data.email_tool_email_field !== undefined || data.email_tool_consent_field !== undefined
       || (data.definition !== undefined && (current.email_tool_email_field || current.email_tool_consent_field))) {
       const definition = (data.definition ?? normaliseFormDefinition(current.definition)) as FormDefinition;
@@ -227,7 +260,7 @@ export async function updateWebForm(ctx: TenantContext, id: string, body: unknow
     if (data.definition !== undefined) data.definition = JSON.parse(JSON.stringify(data.definition));
     await tx.web_forms.updateMany({ where: { account_id: ctx.accountId, id }, data });
     const row = await tx.web_forms.findFirst({ where: { account_id: ctx.accountId, id }, select: formColumns() });
-    return row ? toForm(row as Parameters<typeof toForm>[0]) : null;
+    return row ? toForm(tx, ctx.accountId, row as FormRow) : null;
   });
 }
 

@@ -330,9 +330,9 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     await add(pair.a.accountId, 'uploads', false);
     const url = '/api/media/library', drop = (id: string) => call(DELETE, member, 'DELETE', `${url}/${id}`, { id });
     const read = () => call(list.GET, member, 'GET', url), post = async () => (await call(list.POST, member, 'POST', url, {}, {})).status;
-    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' } as const;
+    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none', automation: 'none' } as const;
     try {
-      for (const area of ['chats', 'shop', 'ai', 'channels'] as const) {
+      for (const area of ['chats', 'shop', 'ai', 'channels', 'automation'] as const) {
         await give('admin', { ...none, [area]: 'viewer' });
         const page = await read();
         expect(page.status, area).toBe(200);

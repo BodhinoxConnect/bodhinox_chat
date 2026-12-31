@@ -65,10 +65,14 @@ export function useFormatBytes() {
   }, [format]);
 }
 
-/** What a delete did, in words: an AI agent that still sends the file is named, because the file must leave its list too. */
-export function deleteOutcomeKey(result: { outcome?: unknown; references?: unknown }): "deleted" | "hidden" | "hiddenByAgent" {
+/**
+ * What a delete did, in words: an AI agent that still sends the file is named, because the file must leave its list too, and a web form
+ * that offered it, because the form stops offering it.
+ */
+export function deleteOutcomeKey(result: { outcome?: unknown; references?: unknown }): "deleted" | "hidden" | "hiddenByAgent" | "hiddenByWebForm" {
   if (result.outcome !== "hidden") return "deleted";
-  return Array.isArray(result.references) && result.references.includes("ai_agent") ? "hiddenByAgent" : "hidden";
+  const references = Array.isArray(result.references) ? result.references : [];
+  return references.includes("ai_agent") ? "hiddenByAgent" : references.includes("web_form") ? "hiddenByWebForm" : "hidden";
 }
 
 const TILE = "flex w-full flex-col rounded-md text-start hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
