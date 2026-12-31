@@ -47,7 +47,7 @@ describe('UsernameBody', () => {
 
   it('a number in the phone app shows only the hint', () => {
     const html = body(now({ managed_in_app: true, state: null }));
-    expect(html.replace(/<[^>]+>/g, '')).toBe(t.phoneApp);
+    expect(html.split(/<[^>]+>/).join('')).toBe(t.phoneApp);
   });
 
   it('every refusal has its own text', () => {
