@@ -17,9 +17,10 @@ import { useBroadcastActions } from './broadcast-actions';
 
 it.each(['bn', 'en', 'es', 'gu', 'hi', 'kn', 'ko', 'ml', 'mr', 'pa', 'pt', 'ta', 'te'])('says it in the language of the member (%s)', async (locale) => {
   const messages = (await import(`../../../messages/${locale}.json`)).default;
-  let actions!: ReturnType<typeof useBroadcastActions>;
-  const List = () => { actions = useBroadcastActions({ onChanged: () => {} }); return null; };
+  const got: ReturnType<typeof useBroadcastActions>[] = [];
+  const List = () => { got.push(useBroadcastActions({ onChanged: () => {} })); return null; };
   renderToStaticMarkup(<NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages}><List /></NextIntlClientProvider>);
+  const actions = got[0];
   actions.run('resume', { id: 'b', name: 'Launch', status: 'paused', failed_count: 0, total_recipients: 1 } as Parameters<typeof actions.run>[1]);
   await vi.waitFor(() => expect(h.error).toHaveBeenLastCalledWith(messages.Campaigns.actions.errors.cost_cap));
 });
