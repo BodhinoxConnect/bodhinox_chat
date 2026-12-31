@@ -22846,6 +22846,7 @@
         "offer_ended": "혜택 종료",
         "plan_limit": "요금제 한도 도달",
         "not_sending": "발송이 멈춤",
+        "held_dropped": "Meta가 보류한 메시지를 폐기함",
         "other": "기타 이유"
       },
       "noVersion": "버전 없음",

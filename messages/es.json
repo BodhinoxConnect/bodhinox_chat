@@ -22846,6 +22846,7 @@
         "offer_ended": "La oferta terminó",
         "plan_limit": "Límite del plan alcanzado",
         "not_sending": "El envío se detuvo",
+        "held_dropped": "Meta descartó mensajes retenidos",
         "other": "Otro motivo"
       },
       "noVersion": "Sin versión",

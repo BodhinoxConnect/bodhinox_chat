@@ -368,6 +368,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
     expect(await states(id)).toEqual(['failed 131000', ...Array(5).fill('cancelled')]);
     expect(await campaign(id)).toMatchObject({ status: 'cancelled', failed_count: 1 });
     expect(await q("SELECT 1 FROM audit_logs WHERE action='campaigns.cancelled_remaining' AND resource_id=$1", [id])).toHaveLength(1);
+    // The pause history (backlog 312): the line of the cancel that was ended went with it.
+    expect(await q('SELECT state FROM broadcast_state_events WHERE broadcast_id=$1', [id])).toEqual([{ state: 'cancelled' }]);
   });
 
   it('a deadlock with a cancel never loses the answer of Meta: each is saved once, with its count and its place of the week', async () => {

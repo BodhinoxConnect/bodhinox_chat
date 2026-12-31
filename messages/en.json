@@ -22846,6 +22846,7 @@
         "offer_ended": "Offer ended",
         "plan_limit": "Plan limit reached",
         "not_sending": "Sending stopped",
+        "held_dropped": "Meta dropped held messages",
         "other": "Other reason"
       },
       "noVersion": "No version",

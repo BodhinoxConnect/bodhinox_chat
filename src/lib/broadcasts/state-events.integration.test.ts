@@ -44,7 +44,7 @@ describe.skipIf(!fixtureDatabaseUrls())('pause history on PostgreSQL (backlog 31
   });
 
   it('writes the reason and no person when the system pauses, also one it does not know', async () => {
-    for (const reason of ['payment_issue', 'spam_limit', 'template_unavailable', 'max_price', 'plan_limit', 'not_sending'] as const) {
+    for (const reason of ['payment_issue', 'spam_limit', 'template_unavailable', 'max_price', 'plan_limit', 'not_sending', 'held_dropped'] as const) {
       const id = await campaign();
       await worker((tx) => haltCampaigns(tx, pair.a.accountId, { broadcastId: id, reason } as Parameters<typeof haltCampaigns>[2]));
       expect(await lines(id), reason).toEqual([{ state: 'paused', reason, person: null }]);

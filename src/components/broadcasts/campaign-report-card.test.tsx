@@ -39,8 +39,8 @@ describe('campaign report card', () => {
   it('lists pauses with the person or the reason, a new reason as "other", and since when it is known', () => {
     const line = { state: 'paused', reason: null, person: null, former: false, at: '2026-12-20T10:00:00.000Z' };
     const html = text(render({ pauses: { since: '2026-12-01T00:00:00.000Z', more: true, lines: [
-      { ...line, state: 'cancelled', person: 'Ravi' }, { ...line, state: 'sending' }, { ...line, reason: 'spam_limit' }, { ...line, reason: 'made_up_later' }] } }));
-    for (const part of ['Cancelled', 'Ravi', 'Sending', "Meta&#x27;s spam limit", 'Other reason', 'Only the latest 4 are shown.', 'Recorded since on 2026-12-01.']) expect(html).toContain(part);
+      { ...line, state: 'cancelled', person: 'Ravi' }, { ...line, state: 'sending' }, { ...line, reason: 'spam_limit' }, { ...line, reason: 'held_dropped' }, { ...line, reason: 'made_up_later' }] } }));
+    for (const part of ['Cancelled', 'Ravi', 'Sending', "Meta&#x27;s spam limit", 'Meta dropped held messages', 'Other reason', 'Only the latest 5 are shown.', 'Recorded since on 2026-12-01.']) expect(html).toContain(part);
     expect(html).not.toContain('made_up_later');
     // An empty past is not "never".
     const old = text(render({ pauses: { since: '2026-12-01T00:00:00.000Z', more: false, lines: [] } }));

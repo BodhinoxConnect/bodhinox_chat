@@ -16,7 +16,7 @@ import { getBroadcastStatus } from '@/lib/broadcast-status';
 
 /** Reasons with a text of their own (broadcasts.pause_reason); a newer one reads as "other". */
 const REASONS = ['spam_limit', 'payment_issue', 'products_unavailable', 'max_price', 'template_unavailable', 'token_invalid', 'awaiting_template',
-  'template_changed', 'cost_cap', 'offer_ended', 'plan_limit', 'not_sending'] as const;
+  'template_changed', 'cost_cap', 'offer_ended', 'plan_limit', 'not_sending', 'held_dropped'] as const;
 
 export function CampaignReportCard({ campaignId, status }: { campaignId: string; /** Read again when it changes; not on every count while sending, the report is heavy. */ status: string }) {
   const t = useTranslations('Analytics.campaignReports');
