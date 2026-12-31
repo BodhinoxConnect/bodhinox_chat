@@ -62,7 +62,7 @@ const SET_VALUE_MAX = 1000;
 /** Contact fields a flow may write (set_field, "save answer to"). Phone only fills a contact without one. */
 export const FLOW_WRITABLE_CONTACT_FIELDS = ["name", "email", "phone", "company"] as const;
 
-const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** Where a set_field action or "save answer to" writes: a contact field or a custom field of this workspace. */

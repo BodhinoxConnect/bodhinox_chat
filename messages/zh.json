@@ -4904,7 +4904,10 @@
         "unclear": "Instagram 没有给出明确答复。我们没有再次发送你的答复。请过几分钟重新查看，然后再决定是否答复。",
         "read_failed": "无法从 Instagram 读取邀请。请重试。",
         "not_found": "此帐号未连接到此工作区。",
-        "forbidden": "只有管理员可以查看和答复邀请。"
+        "forbidden": "只有管理员可以查看和答复邀请。",
+        "signed_out": "您的会话已结束。请重新登录。",
+        "plan": "您的套餐不包含此功能。",
+        "failed": "出了点问题。没有任何更改。请重试。"
       }
     }
   },
@@ -6610,6 +6613,7 @@
       "saving": "正在询问 WhatsApp…",
       "confirmTitle": "将 {username} 用于 {name}？",
       "confirmBody": "14 天内最多可以更改 2 次。",
+      "confirmBodyReserved": "用户名仅处于保留状态时，14 天内最多可以更改 10 次。WhatsApp 可能会要求您先在 WhatsApp Manager 中删除 {username}。",
       "confirmOld": "WhatsApp 会为您保留旧名称 {username} 60 天。",
       "confirm": "保留",
       "savedReserved": "{username} 已保留",
@@ -6652,7 +6656,10 @@
         "unclear": "WhatsApp 没有给出明确答复。我们没有再次请求。请过几分钟再来这里查看，然后再决定是否重试。",
         "read_failed": "无法从 WhatsApp 读取用户名。请重试。",
         "disconnected": "此号码已断开连接。请先重新连接。",
-        "not_found": "此号码未连接到此工作区。"
+        "not_found": "此号码未连接到此工作区。",
+        "signed_out": "您的会话已结束。请重新登录。",
+        "plan": "您的套餐不包含此功能。",
+        "failed": "出了点问题。没有任何更改。请重试。"
       }
     }
   }

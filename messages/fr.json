@@ -4904,7 +4904,10 @@
         "unclear": "Instagram n’a pas donné de réponse claire. Nous n’avons pas envoyé votre réponse une deuxième fois. Regardez à nouveau dans quelques minutes avant de répondre encore.",
         "read_failed": "Les invitations n’ont pas pu être lues sur Instagram. Réessayez.",
         "not_found": "Ce compte n’est pas connecté à cet espace de travail.",
-        "forbidden": "Seuls les administrateurs peuvent voir les invitations et y répondre."
+        "forbidden": "Seuls les administrateurs peuvent voir les invitations et y répondre.",
+        "signed_out": "Votre session est terminée. Reconnectez-vous.",
+        "plan": "Votre forfait n’inclut pas cela.",
+        "failed": "Une erreur s’est produite. Rien n’a été modifié. Réessayez."
       }
     }
   },
@@ -6610,6 +6613,7 @@
       "saving": "Demande à WhatsApp…",
       "confirmTitle": "Utiliser {username} pour {name} ?",
       "confirmBody": "Vous pouvez le modifier au plus 2 fois en 14 jours.",
+      "confirmBodyReserved": "Tant qu’un nom d’utilisateur est seulement réservé, vous pouvez le modifier au plus 10 fois en 14 jours. WhatsApp peut vous demander de supprimer d’abord {username} dans WhatsApp Manager.",
       "confirmOld": "WhatsApp vous garde votre ancien nom {username} pendant 60 jours.",
       "confirm": "Réserver",
       "savedReserved": "{username} est réservé",
@@ -6652,7 +6656,10 @@
         "unclear": "WhatsApp n’a pas donné de réponse claire. Nous n’avons pas demandé une deuxième fois. Revenez voir ici dans quelques minutes avant de réessayer.",
         "read_failed": "Impossible de lire le nom d’utilisateur dans WhatsApp. Réessayez.",
         "disconnected": "Ce numéro est déconnecté. Reconnectez-le d’abord.",
-        "not_found": "Ce numéro n’est pas connecté à cet espace de travail."
+        "not_found": "Ce numéro n’est pas connecté à cet espace de travail.",
+        "signed_out": "Votre session est terminée. Reconnectez-vous.",
+        "plan": "Votre forfait n’inclut pas cela.",
+        "failed": "Une erreur s’est produite. Rien n’a été modifié. Réessayez."
       }
     }
   }

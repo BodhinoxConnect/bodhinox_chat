@@ -42,6 +42,28 @@ describe('listCollabInvites', () => {
     expect((await list()).more).toBe(true);
   });
 
+  it('follows the next page once, with the cursor and never the address Meta names', async () => {
+    const next = (after: string) => ({ next: `https://evil.example/?after=${after}`, cursors: { after } });
+    answers({ data: [{ media_id: '1' }, { media_id: '2' }], paging: next('a b') });
+    answers({ data: [{ media_id: '2' }, { media_id: '3' }], paging: { cursors: { after: 'c' } } });
+    expect(await list()).toEqual({ invites: ['1', '2', '3'].map(invite), more: false });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['', '&after=a+b'].map((tail) => `https://graph.facebook.com/v27.0/${IG}/collaboration_invites?limit=25${tail}`));
+
+    // A third page is not read.
+    fetchMock.mockClear();
+    answers({ data: [{ media_id: '1' }], paging: next('b') });
+    answers({ data: [{ media_id: '2' }], paging: next('c') });
+    expect(await list()).toEqual({ invites: ['1', '2'].map(invite), more: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // A second page that fails leaves the first and proves nothing about the rest.
+    for (const [body, status] of [[{ error: { code: 4 } }, 400], [{}, 200]] as const) {
+      answers({ data: [{ media_id: '1' }], paging: next('b') });
+      answers(body, status);
+      expect(await list()).toEqual({ invites: [invite('1')], more: true });
+    }
+  });
+
   it('never takes an answer without a list for "no invites"', async () => {
     for (const body of [{}, { data: null }, 'null', '<html>']) {
       answers(body);

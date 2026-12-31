@@ -13746,6 +13746,7 @@
       "saving": "Consultando a WhatsApp…",
       "confirmTitle": "¿Usar {username} para {name}?",
       "confirmBody": "Puedes cambiarlo como máximo 2 veces en 14 días.",
+      "confirmBodyReserved": "Mientras un nombre de usuario solo está reservado, puedes cambiarlo como máximo 10 veces en 14 días. Es posible que WhatsApp te pida eliminar primero {username} en WhatsApp Manager.",
       "confirmOld": "WhatsApp te guarda tu nombre anterior {username} durante 60 días.",
       "confirm": "Reservar",
       "savedReserved": "{username} está reservado",
@@ -13788,7 +13789,10 @@
         "unclear": "WhatsApp no dio una respuesta clara. No lo pedimos por segunda vez. Vuelve a mirar aquí en unos minutos antes de intentarlo de nuevo.",
         "read_failed": "No se pudo leer el nombre de usuario de WhatsApp. Inténtalo de nuevo.",
         "disconnected": "Este número está desconectado. Vuelve a conectarlo primero.",
-        "not_found": "Este número no está conectado a este espacio de trabajo."
+        "not_found": "Este número no está conectado a este espacio de trabajo.",
+        "signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+        "plan": "Tu plan no incluye esto.",
+        "failed": "Algo salió mal. No se cambió nada. Inténtalo de nuevo."
       }
     }
   },
@@ -29505,7 +29509,10 @@
         "unclear": "Instagram no dio una respuesta clara. No enviamos tu respuesta por segunda vez. Vuelve a mirar en unos minutos antes de responder de nuevo.",
         "read_failed": "No se pudieron leer las invitaciones de Instagram. Inténtalo de nuevo.",
         "not_found": "Esta cuenta no está conectada a este espacio de trabajo.",
-        "forbidden": "Solo los administradores pueden ver y responder invitaciones."
+        "forbidden": "Solo los administradores pueden ver y responder invitaciones.",
+        "signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+        "plan": "Tu plan no incluye esto.",
+        "failed": "Algo salió mal. No se cambió nada. Inténtalo de nuevo."
       }
     }
   },

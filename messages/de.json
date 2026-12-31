@@ -4904,7 +4904,10 @@
         "unclear": "Instagram hat keine klare Antwort gegeben. Wir haben deine Antwort nicht ein zweites Mal gesendet. Sieh in ein paar Minuten erneut nach, bevor du noch einmal antwortest.",
         "read_failed": "Die Einladungen konnten nicht von Instagram gelesen werden. Versuche es erneut.",
         "not_found": "Dieses Konto ist nicht mit diesem Arbeitsbereich verbunden.",
-        "forbidden": "Nur Admins können Einladungen sehen und beantworten."
+        "forbidden": "Nur Admins können Einladungen sehen und beantworten.",
+        "signed_out": "Deine Sitzung ist beendet. Melde dich wieder an.",
+        "plan": "Dein Tarif enthält das nicht.",
+        "failed": "Etwas ist schiefgelaufen. Es wurde nichts geändert. Versuche es noch einmal."
       }
     }
   },
@@ -6610,6 +6613,7 @@
       "saving": "WhatsApp wird gefragt…",
       "confirmTitle": "{username} für {name} verwenden?",
       "confirmBody": "Du kannst das höchstens 2 Mal in 14 Tagen ändern.",
+      "confirmBodyReserved": "Solange ein Nutzername nur reserviert ist, kannst du ihn höchstens 10 Mal in 14 Tagen ändern. WhatsApp verlangt eventuell, dass du {username} zuerst im WhatsApp Manager löschst.",
       "confirmOld": "WhatsApp hält deinen alten Namen {username} 60 Tage lang für dich frei.",
       "confirm": "Reservieren",
       "savedReserved": "{username} ist reserviert",
@@ -6652,7 +6656,10 @@
         "unclear": "WhatsApp hat keine klare Antwort gegeben. Wir haben nicht ein zweites Mal gefragt. Sieh in ein paar Minuten hier nach, bevor du es noch einmal versuchst.",
         "read_failed": "Der Nutzername konnte nicht aus WhatsApp gelesen werden. Versuche es erneut.",
         "disconnected": "Diese Nummer ist getrennt. Verbinde sie zuerst neu.",
-        "not_found": "Diese Nummer ist nicht mit diesem Arbeitsbereich verbunden."
+        "not_found": "Diese Nummer ist nicht mit diesem Arbeitsbereich verbunden.",
+        "signed_out": "Deine Sitzung ist beendet. Melde dich wieder an.",
+        "plan": "Dein Tarif enthält das nicht.",
+        "failed": "Etwas ist schiefgelaufen. Es wurde nichts geändert. Versuche es noch einmal."
       }
     }
   }
