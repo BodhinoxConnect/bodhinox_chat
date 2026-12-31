@@ -851,7 +851,7 @@ export default function BroadcastDetailPage() {
         />
       )}
       {!sms && <CampaignCostCard broadcastId={broadcast.id} />}
-      {reports && <CampaignReportCard campaignId={broadcast.id} status={broadcast.status} />}
+      {reports && <CampaignReportCard campaignId={broadcast.id} sms={sms} status={broadcast.status} />}
       </div>
 
       <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" />

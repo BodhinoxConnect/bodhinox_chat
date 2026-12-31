@@ -18,7 +18,7 @@ import { getBroadcastStatus } from '@/lib/broadcast-status';
 const REASONS = ['spam_limit', 'payment_issue', 'products_unavailable', 'max_price', 'template_unavailable', 'token_invalid', 'awaiting_template',
   'template_changed', 'cost_cap', 'offer_ended', 'plan_limit', 'not_sending', 'held_dropped'] as const;
 
-export function CampaignReportCard({ campaignId, status }: { campaignId: string; /** Read again when it changes; not on every count while sending, the report is heavy. */ status: string }) {
+export function CampaignReportCard({ campaignId, sms = false, status }: { campaignId: string; sms?: boolean; /** Read again when it changes; not on every count while sending, the report is heavy. */ status: string }) {
   const t = useTranslations('Analytics.campaignReports');
   const busy = useTranslations('Analytics.inboxReports')('busy');
   const tStatus = useTranslations('Broadcasts.status');
@@ -30,7 +30,10 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
   const details = report.data?.details;
   if (!details) return null;
   const { pauses, reactions, optOuts } = details;
-  const reason = (key: string) => t(`reasons.${REASONS.find((known) => known === key) ?? 'other'}`);
+  // An SMS campaign keeps the same reasons for faults at the SMS provider: the texts here name Meta, the page itself says what is wrong.
+  const reason = (key: string) => t(`reasons.${(!sms || key === 'template_changed') && REASONS.find((known) => known === key) || 'other'}`);
+  // The SMS worker also pauses without a reason, so an SMS line without a person is not a person's.
+  const unexplained = (line: (typeof pauses.lines)[number]) => sms && line.state === 'paused' && !line.reason && !line.person && !line.former;
   return (
     <section data-support-area="campaigns.broadcast-detail.reactions" aria-label={t('title')} aria-busy={report.refreshing}
       className="divide-y divide-separator rounded-group border border-separator bg-grouped-surface text-sm">
@@ -61,8 +64,8 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
               <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {tStatus(getBroadcastStatus(line.state).label)}
-                  {(line.reason || line.person || line.former) && (
-                    <span className="text-muted-foreground">{' · '}{line.reason ? reason(line.reason) : <Bdi>{line.person || former}</Bdi>}</span>
+                  {(line.reason || line.person || line.former || unexplained(line)) && (
+                    <span className="text-muted-foreground">{' · '}{line.reason || unexplained(line) ? reason(line.reason ?? 'other') : <Bdi>{line.person || former}</Bdi>}</span>
                   )}
                 </span>
                 <time dateTime={line.at} className="text-xs text-muted-foreground tabular-nums">{formatDate(line.at)}</time>
