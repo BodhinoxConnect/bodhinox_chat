@@ -65,6 +65,10 @@ model contacts {
   /// 20270416100600 (v2.3-g): STOP and START on Messenger only.
   messenger_opted_out_at DateTime? @db.Timestamptz(6)
   messenger_opted_in_at DateTime? @db.Timestamptz(6)
+  /// 20270422200200 (A07): put away by a member; written by src/lib/contacts/archive.ts, merge.ts and import.ts only.
+  /// 20270422200300: contacts_archived_idx (account_id, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
+  archived_at DateTime? @db.Timestamptz(6)
+  archived_by String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -91,6 +95,9 @@ model tags {
   /// 20270418200000_tags_ai_may_remove (v3.4-b): the AI may take this tag off a contact, and when (1-160 chars; the SQL owns the checks).
   ai_may_remove Boolean @default(false)
   ai_remove_when String?
+  /// 20270422200100 (A07): shown in place of the colour dot; both are set through /api/tags only.
+  emoji String?
+  description String?
   @@unique([account_id, id])
 }
 
@@ -7477,6 +7484,19 @@ model ticket_views {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, user_id, position], map: "ticket_views_user_idx")
+}
+
+/// A07: a member's private saved views of the contact table. `view` holds ids and fixed words, never the search text.
+model contact_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  name String
+  view Json
+  position Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, user_id, position], map: "contact_views_user_idx")
 }
 
 /// The "your ticket is solved" message, off by default; the text is the admin's own.

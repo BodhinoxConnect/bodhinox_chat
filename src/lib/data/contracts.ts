@@ -693,6 +693,9 @@ export function validateWrite(
         : value !== null && (typeof value !== 'string' || value !== value.trim() || !value || value.length > 160 || /[\r\n]/.test(value)))
         throw new ContractError('A tag the AI may remove needs one line of 1 to 160 characters that says when');
     }
+    // A07 (150): a tag's emoji and description are checked by /api/tags (src/lib/contacts/tag-manage.ts).
+    if (browser && name === 'tags' && ['emoji', 'description'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')
@@ -701,6 +704,10 @@ export function validateWrite(
     // (/api/contacts/[id]/consent), so a browser cannot forge an opt-in or its source.
     if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source',
       'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
+    // A07 (152): a contact is archived and brought back only by POST /api/contacts/[id]/archive and the bulk route (both audited), a
+    // customer's message, a merge and an import (src/lib/contacts/archive.ts).
+    if (browser && name === 'contacts' && ['archived_at', 'archived_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // A contact's owner must be a member of the workspace, which PATCH /api/contacts/[id]
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).

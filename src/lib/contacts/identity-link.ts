@@ -366,6 +366,10 @@ export async function linkIdentity(actor: IdentityLinkActor,
     if (!found.has(input.contactId.toLowerCase()) || !found.has(input.targetContactId.toLowerCase())) throw new IdentityLinkError('not_found');
     const identity = await lockIdentity(tx, actor.accountId, input.identityId, input.contactId.toLowerCase());
     await moveIdentity(tx, actor, identity, identity.contact_id, input.targetContactId.toLowerCase());
+    // A07 (152): as for a merge, an active person never lands on an archived contact, where the table would not show them.
+    await tx.$executeRaw(Prisma.sql`UPDATE contacts t SET archived_at=NULL, archived_by=NULL, updated_at=now() FROM contacts f
+      WHERE t.account_id=${actor.accountId}::uuid AND t.id=${input.targetContactId}::uuid AND t.archived_at IS NOT NULL
+        AND f.account_id=t.account_id AND f.id=${input.contactId}::uuid AND f.archived_at IS NULL`);
     const linkId = await recordDecision(tx, actor, 'link', identity.id, identity.contact_id, input.targetContactId.toLowerCase(), note);
     return { linkId };
   });

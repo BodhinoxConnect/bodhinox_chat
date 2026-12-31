@@ -31,7 +31,9 @@ describe('segments that match any or all conditions', () => {
 
   it('puts any-of conditions in one OR group that stays inside the account scope', () => {
     const any = text(compileAudienceFilter(ACCOUNT, { conditions: [name, email], match: 'any' }));
-    expect(any).toBe("c.account_id=?::uuid AND ((c.name ILIKE ?) OR (COALESCE(c.email,'') = ''))");
+    expect(any).toBe("c.account_id=?::uuid AND c.archived_at IS NULL AND ((c.name ILIKE ?) OR (COALESCE(c.email,'') = ''))");
+    // A07 (152): archived contacts are left out unless the caller asks.
+    expect((['only', 'any'] as const).map((archived) => text(compileAudienceFilter(ACCOUNT, { conditions: [] }, archived)))).toEqual(['c.account_id=?::uuid AND c.archived_at IS NOT NULL', 'c.account_id=?::uuid']);
     // One condition needs no group.
     expect(text(compileAudienceFilter(ACCOUNT, { conditions: [name], match: 'any' }))).not.toContain(' OR ');
   });

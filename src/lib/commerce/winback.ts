@@ -248,7 +248,7 @@ export async function runWinbackScan(accountId: string, now: Date = new Date()):
       INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       SELECT ${WINBACK_JOB}, ${accountId}::uuid, jsonb_build_object('orderId', d.id), 'winback:' || d.id FROM (
         SELECT o.id FROM contact_purchase_stats s
-        JOIN contacts c ON c.account_id=s.account_id AND c.id=s.contact_id AND c.blocked_at IS NULL AND c.opted_out_at IS NULL
+        JOIN contacts c ON c.account_id=s.account_id AND c.id=s.contact_id AND c.blocked_at IS NULL AND c.opted_out_at IS NULL AND c.archived_at IS NULL
         JOIN LATERAL (SELECT l.id, l.created_at FROM orders l WHERE l.account_id=s.account_id AND l.contact_id=s.contact_id
             AND l.paid_at IS NOT NULL AND l.status NOT IN ('cancelled','expired') ORDER BY l.created_at DESC, l.id DESC LIMIT 1) o ON true
         WHERE s.account_id=${accountId}::uuid AND s.last_order_at > ${oldest} AND s.last_order_at <= ${crossed}
@@ -332,8 +332,8 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     if (intent?.status === 'failed') return close('failed', 'provider_rejected');
     if (intent) return close('outcome_unknown', 'uncertain');
 
-    const [contact] = await tx.$queryRaw<ContactRow[]>`
-      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    const [contact] = await tx.$queryRaw<(ContactRow & { archived_at: Date | null })[]>`
+      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at, archived_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact) return none;
     const skip = async (reason: string): Promise<Plan> => {
       await tx.$executeRaw`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,reason,settled_at)
@@ -349,6 +349,8 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     if (ordered) return skip('order_placed');
     const consent = await contactMarketingRefusalTx(tx, accountId, contact);
     if (consent) return skip(consent);
+    // A07 (152): archived since the scan, or before an admin's "Send again".
+    if (contact.archived_at) return skip('contact_archived');
     // The later of claim and settle: an admin's "Send again" can go out days after the claim.
     const [{ recent }] = await tx.$queryRaw<{ recent: boolean }[]>`SELECT EXISTS (SELECT 1 FROM contact_nudges WHERE account_id=${accountId}::uuid
       AND contact_id=${contactId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND subject_key<>${orderId} AND status IN ('pending','sent','outcome_unknown')

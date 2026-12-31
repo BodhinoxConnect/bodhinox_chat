@@ -1,4 +1,5 @@
-// GET /api/contacts/export[?segmentId=|?listId=|?ids=a,b] — download contacts as CSV.
+// GET /api/contacts/export[?segmentId=|?listId=|?archived=1|?ids=a,b] — download contacts as CSV.
+// archived=1 (A07, 152): only the archived ones; 400 while CONTACT_ARCHIVE_ENABLED is off.
 // Admin+ only (bulk personal data), rate limited and audit-logged.
 
 import { NextResponse } from 'next/server';
@@ -29,7 +30,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     if (ids && (!ids.length || ids.length > MAX_EXPORT_IDS || ids.some((id) => !UUID.test(id))))
       return NextResponse.json({ error: 'Choose between 1 and 100 contacts' }, { status: 400 });
-    const { csv } = await exportContactsCsv(tenantOf(ctx), segmentId ? { segmentId } : listId ? { listId } : ids ? { contactIds: ids } : null);
+    const { csv } = await exportContactsCsv(tenantOf(ctx), segmentId ? { segmentId } : listId ? { listId } : ids ? { contactIds: ids }
+      : query.get('archived') === '1' ? { archived: true } : null);
     return new NextResponse(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',

@@ -51,7 +51,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion' | 'crmProposal', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'smsTemplate' | 'smsMessage' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole' | 'closeReason' | 'inboxRule' | 'messengerPage' | 'aiSuggestion' | 'crmProposal' | 'contactView' | 'contactAddress', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -149,6 +149,9 @@ const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
 // Customer tickets (v2.2-d): likewise.
 const TICKETS_ON = { CUSTOMER_TICKETS_ENABLED: 'true' };
+const CONTACT_TOOLS_ON = { CONTACT_TOOLS_ENABLED: 'true' };
+const CONTACT_ARCHIVE_ON = { CONTACT_ARCHIVE_ENABLED: 'true' };
+const CONTACT_ADDRESSES_ON = { CONTACT_ADDRESSES_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
@@ -164,6 +167,7 @@ const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
 const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
+const P15_ADDRESS = { name: 'p15 taken over', phone: '+919800000015', line1: '1 MG Road', city: 'Pune', postal_code: '411001', country: 'IN' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -205,6 +209,15 @@ export const CASES: Case[] = [
   // The consent history answers 404 to everyone while its switch is off, so the case runs with it on.
   { route: 'contacts/[id]/consent/events', method: 'GET', params: id('contactId'), env: { CONSENT_STATUS_V2_ENABLED: 'true' } },
   // Contact profile: another workspace's contact is not found, its fields, owner and values stay as they are.
+  // Archive (A07): another workspace's contact is not found and stays where it is.
+  { route: 'contacts/[id]/archive', method: 'POST', params: id('contactId'), body: () => ({ archived: true }), env: CONTACT_ARCHIVE_ON, as: 'agent' },
+  { route: 'contacts/[id]/archive', method: 'POST', params: id('contactId'), body: () => ({ archived: false }), env: CONTACT_ARCHIVE_ON, as: 'agent' },
+  // Saved addresses (A07): another workspace's contact and address are not found; nothing is read, added, changed or deleted.
+  { route: 'contacts/[id]/addresses', method: 'GET', params: id('contactId'), env: CONTACT_ADDRESSES_ON },
+  { route: 'contacts/[id]/addresses', method: 'POST', params: id('contactId'), body: () => P15_ADDRESS, env: CONTACT_ADDRESSES_ON, as: 'agent' },
+  { route: 'contacts/[id]/addresses/[addressId]', method: 'PUT', params: (b) => ({ id: b.contactId, addressId: b.extra.contactAddress }), body: () => P15_ADDRESS,
+    env: CONTACT_ADDRESSES_ON, as: 'agent' },
+  { route: 'contacts/[id]/addresses/[addressId]', method: 'DELETE', params: (b) => ({ id: b.contactId, addressId: b.extra.contactAddress }), env: CONTACT_ADDRESSES_ON, as: 'agent' },
   { route: 'contacts/[id]', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'city', value: 'p15 taken over' }), as: 'agent' },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'blocked', value: true }) },
@@ -285,6 +298,7 @@ export const CASES: Case[] = [
   { route: 'pipelines/[id]/ai-moves', method: 'GET', params: rid('pipelines') },
   { route: 'pipelines/[id]/ai-moves', method: 'PUT', params: rid('pipelines'), body: () => ({ moves: [] }), env: DEAL_STEPS_ON },
   { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId') },
+  { route: 'contacts/[id]/summary', method: 'GET', params: id('contactId'), env: CONTACT_TOOLS_ON, as: 'agent' },
   { route: 'contacts/[id]/payments', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]/timeline', method: 'GET', params: id('contactId') },
   // Needs review: another workspace's uncertain send can be neither marked sent nor sent again.
@@ -389,6 +403,15 @@ export const CASES: Case[] = [
   { route: 'tickets/[id]', method: 'PATCH', params: extra('ticket'), body: () => ({ subject: 'p15 taken over', status: 'closed' }), env: TICKETS_ON },
   { route: 'tickets/views/[id]', method: 'PATCH', params: extra('ticketView'), body: () => ({ name: 'p15 taken over' }), env: TICKETS_ON },
   { route: 'tickets/views/[id]', method: 'DELETE', params: extra('ticketView'), env: TICKETS_ON },
+  { route: 'contacts/views/[id]', method: 'PATCH', params: extra('contactView'), body: () => ({ name: 'p15 taken over' }), env: CONTACT_TOOLS_ON },
+  { route: 'contacts/views/[id]', method: 'DELETE', params: extra('contactView'), env: CONTACT_TOOLS_ON },
+  { route: 'contacts/views', method: 'PUT', params: () => ({}), body: (_a, b) => ({ ids: [b.extra.contactView] }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/[id]', method: 'PATCH', params: rid('tags'), body: () => ({ name: 'p15 taken over', emoji: '😀', description: 'p15' }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/[id]', method: 'DELETE', params: rid('tags'), env: CONTACT_TOOLS_ON },
+  { route: 'tags/bulk', method: 'GET', params: () => ({}), query: (b) => `ids=${b.ids.tags}`, env: CONTACT_TOOLS_ON },
+  // The own tag beside the foreign one must stay too: the request is refused as a whole.
+  { route: 'tags/bulk', method: 'POST', params: () => ({}), body: (a, b) => ({ ids: [a.ids.tags, b.ids.tags], action: { type: 'delete' } }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/bulk', method: 'POST', params: () => ({}), body: (_a, b) => ({ ids: [b.ids.tags], action: { type: 'update', color: '#000000' } }), env: CONTACT_TOOLS_ON },
   { route: 'tickets/fields/[id]', method: 'PATCH', params: extra('ticketField'), body: () => ({ name: 'p15 taken over' }), env: TICKETS_ON },
   { route: 'tickets/fields/[id]', method: 'DELETE', params: extra('ticketField'), env: TICKETS_ON },
   { route: 'appointments/contact/[contactId]', method: 'GET', params: (b) => ({ contactId: b.contactId }) },
@@ -876,7 +899,7 @@ const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_crm_proposals', 'ai_le
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles', 'campaign_number_limits', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media'];
+  'shop_customer_addresses', 'external_booking_connections', 'account_roles', 'campaign_number_limits', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media', 'contact_views'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -936,6 +959,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   return {
     task: await one("INSERT INTO tasks(account_id,kind,title,conversation_id,about_chat,created_by) VALUES($1,'manual',$2,$3,true,$4)", [a, `p15 task ${tag}`, t.conversationId, u]),
     ticket: await one('INSERT INTO tickets(account_id,number,subject,contact_id,conversation_id,created_by) VALUES($1,1,$2,$3,$4,$5)', [a, `p15 ticket ${tag}`, t.contactId, t.conversationId, u]),
+    contactView: await one('INSERT INTO contact_views(account_id,user_id,name,view) VALUES($1,$2,$3,$4)', [a, u, `p15 contact view ${tag}`,
+      JSON.stringify({ filters: { consent: 'opted_in' }, sort: { key: 'name', dir: 'asc' }, columns: ['tags'], layout: 'table' })]),
     ticketView: await one("INSERT INTO ticket_views(account_id,user_id,name,filters) VALUES($1,$2,$3,'{\"overdue\":true}')", [a, u, `p15 view ${tag}`]),
     ticketField: await one("INSERT INTO ticket_fields(account_id,name,field_type) VALUES($1,$2,'text')", [a, `p15 field ${tag}`]),
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
@@ -963,6 +988,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       [a, `p15 template ${tag}`, JSON.stringify({ text: 'Hello', buttons: [{ type: 'postback', title: 'Hi', payload: 'reply:Hi' }] }), u]),
     igAccount,
     igPost,
+    contactAddress: await one(`INSERT INTO shop_customer_addresses(account_id,contact_id,name,phone,line1,city,postal_code,country)
+      VALUES($1,$2,$3,'+919800000014','1 MG Road','Pune','411001','IN')`, [a, t.contactId, `p15 address ${tag}`]),
     customField: await one("INSERT INTO custom_fields(account_id,user_id,field_name,field_type,field_options) VALUES($1,$2,$3,'choice',$4::jsonb)",
       [a, u, `p15 plan ${tag}`, JSON.stringify(['Starter', 'Growth'])]),
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).

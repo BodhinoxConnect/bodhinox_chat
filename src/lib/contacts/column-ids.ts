@@ -1,3 +1,7 @@
+/** Saved views of the table for each member (src/lib/contacts/views.ts), and the longest name. */
+export const MAX_CONTACT_VIEWS = 20;
+export const MAX_CONTACT_VIEW_NAME = 60;
+
 /**
  * The Contacts table's optional columns, shared by the browser (column picker) and the server
  * (each member's saved choice, member_preferences.contacts_columns). Every column reads a field

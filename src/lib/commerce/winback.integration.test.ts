@@ -164,8 +164,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       expect(await rowOf(due.orderId)).toBeUndefined();
     });
 
-    it('leaves out a buyer who ordered again, is blocked or opted out, or had a win-back', async () => {
-      const again = await buyer(), cancelled = await buyer(), blocked = await buyer(), out = await buyer(), done = await buyer(), recent = await buyer(), old = await buyer();
+    it('leaves out a buyer who ordered again, is blocked, opted out or archived, or had a win-back', async () => {
+      const again = await buyer(), cancelled = await buyer(), blocked = await buyer(), out = await buyer(), done = await buyer(), recent = await buyer(), old = await buyer(), away = await buyer();
+      await q('UPDATE contacts SET archived_at=now() WHERE id=$1', [away.contactId]);
       await order(again.contactId, 2, { status: 'new', paid: false });
       await order(cancelled.contactId, 2, { status: 'cancelled', paid: false });
       await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.contactId]);
@@ -290,6 +291,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.contactId]);
       await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [out.contactId]);
       expect([await run(blocked.orderId), await run(out.orderId)]).toEqual(['contact_blocked', 'opted_out']);
+      // A07: archived after the scan queued them.
+      const away = await buyer(61, { optIn: true });
+      await q('UPDATE contacts SET archived_at=now() WHERE id=$1', [away.contactId]);
+      expect(await run(away.orderId)).toBe('contact_archived');
       expect(sent()).toBe(2);
     });
 

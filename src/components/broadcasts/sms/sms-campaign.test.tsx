@@ -208,6 +208,7 @@ describe('the steps', () => {
   it('keeps of a copied campaign the values that still fit, the stop link included', () => {
     const row = { name: 'x', channel: 'sms', template_variables: { $template: { body: '' }, Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' }, Old: { type: 'static', value: 'z' } } };
     expect(copiedMappings(template(), 'other.test', row)).toEqual({ Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' } });
+    expect(copiedMappings(template({ variables: [{ name: 'constructor', tag: 'alphanumeric' }] }), 'other.test', row)).toEqual({ constructor: { type: 'static', value: '' } });
   });
   it('a copy of a CSV campaign waits for a new file, never all contacts, and keeps "skip people messaged recently"', () => {
     const row = (audience_filter: Record<string, unknown>) => ({ name: 'x', channel: 'sms', audience_filter });

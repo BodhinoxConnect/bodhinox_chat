@@ -298,7 +298,7 @@ export async function handleFlowDateSweep(accountId: string, now = new Date()): 
         JOIN custom_fields cf ON cf.account_id=cv.account_id AND cf.id=cv.custom_field_id AND cf.field_type='date'
         JOIN contacts c ON c.account_id=cv.account_id AND c.id=cv.contact_id
         WHERE cv.account_id=${accountId}::uuid AND cv.custom_field_id=${date.fieldId}::uuid AND cv.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-          AND ${match} AND c.blocked_at IS NULL AND c.opted_out_at IS NULL
+          AND ${match} AND c.blocked_at IS NULL AND c.opted_out_at IS NULL AND c.archived_at IS NULL
           AND EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=c.account_id AND v.contact_id=c.id
             AND COALESCE(v.channel, 'whatsapp')='whatsapp')
           AND NOT EXISTS (SELECT 1 FROM flow_date_trigger_fires d WHERE d.account_id=cv.account_id AND d.flow_id=${flow.id}::uuid

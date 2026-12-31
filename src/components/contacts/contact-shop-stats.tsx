@@ -1,26 +1,29 @@
 'use client';
 
-// The contact profile's shop figures: loads the contact summary itself, so the profile only places it.
-// An extra to the order list: while loading and on an error it shows nothing.
-// Mounted only while CONTACT_SHOP_STATS_ENABLED is on, so an off switch costs no request.
+// The contact summary for the contact profile: its shop figures (CONTACT_SHOP_STATS_ENABLED) and activity details
+// (CONTACT_TOOLS_ENABLED). With both switches off nothing is requested.
 import { createContext, useEffect, useState } from 'react';
 
 import { loadContactSummary } from '@/components/inbox/sidebar-commerce';
-import type { ShopStats } from '@/lib/contacts/commerce-summary';
-import { ShopStatsBlock } from './shop-stats';
+import type { ContactCommerceSummary } from '@/lib/contacts/commerce-summary';
 
 /** CONTACT_SHOP_STATS_ENABLED for the Contacts screen's side panel: read by the contacts layout on the server, given by ContactsShell. */
 export const ShopStatsSwitch = createContext(false);
 
-export function ContactShopStats({ contactId }: { contactId: string }) {
-  const [loaded, setLoaded] = useState<{ contactId: string; stats: ShopStats | null } | null>(null);
+/**
+ * The contact summary for the profile's shop figures and activity details, in one request; none while `on` is false.
+ * `summary` is undefined while it loads and null when it failed.
+ */
+export function useContactSummary(contactId: string, on: boolean): ContactCommerceSummary | null | undefined {
+  const [loaded, setLoaded] = useState<{ contactId: string; summary: ContactCommerceSummary | null } | null>(null);
   useEffect(() => {
+    if (!on) return;
     let stale = false;
     loadContactSummary(contactId).then(
-      (summary) => { if (!stale) setLoaded({ contactId, stats: summary.shop_stats ?? null }); },
-      () => undefined,
+      (summary) => { if (!stale) setLoaded({ contactId, summary }); },
+      () => { if (!stale) setLoaded({ contactId, summary: null }); },
     );
     return () => { stale = true; };
-  }, [contactId]);
-  return <ShopStatsBlock stats={loaded?.contactId === contactId ? loaded.stats : null} />;
+  }, [contactId, on]);
+  return loaded?.contactId === contactId ? loaded.summary : undefined;
 }

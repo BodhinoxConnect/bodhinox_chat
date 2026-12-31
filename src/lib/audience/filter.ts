@@ -287,9 +287,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
  * A WHERE condition over `contacts c`, always scoped to the account. With
  * `match: 'any'` the conditions are one parenthesised OR group, still inside
  * the account scope; a filter without conditions matches every contact.
+ * `archived` (A07, 152): contacts somebody archived are left out unless the caller asks for them, so an audience that forgets
+ * to say is on the safe side. It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
  */
-export function compileAudienceFilter(accountId: string, filter: AudienceFilter): Prisma.Sql {
-  const scope = Prisma.sql`c.account_id=${accountId}::uuid`;
+export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide'): Prisma.Sql {
+  const account = Prisma.sql`c.account_id=${accountId}::uuid`;
+  const scope = archived === 'any' ? account : Prisma.sql`${account} AND c.archived_at IS ${archived === 'only' ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}`;
   const conditions = filter.conditions.map((c) => compileCondition(accountId, c));
   if (filter.match === 'any' && conditions.length > 1)
     return Prisma.sql`${scope} AND (${Prisma.join(conditions.map((c) => Prisma.sql`(${c})`), ' OR ')})`;

@@ -21,7 +21,7 @@ import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { getNumberUsername, getUsernameSuggestions, setNumberUsername } from '@/lib/whatsapp/meta-api';
-import { assertNumberConnected, getNumberConfig, NoNumberError } from '@/lib/whatsapp/numbers';
+import { assertNumberConnected, getNumberConfig, inPhoneApp, NoNumberError } from '@/lib/whatsapp/numbers';
 import {
   normalizeUsername, usernameEnabled, usernameProblem, usernameRefusal, type UsernameNow, type UsernameView,
 } from '@/lib/whatsapp/username';
@@ -58,7 +58,7 @@ function loadNumber(ctx: AccountContext, id: string, audit = false) {
     const row = await getNumberConfig(tx, ctx.accountId, id);
     if (!allowsNumber(await loadChannelAccess(tx, tenant), row.id)) throw new NoNumberError('not_found');
     assertNumberConnected(row);
-    if (row.coexistence_onboarded_at) return null;
+    if (inPhoneApp(row)) return null;
     const number = { phoneNumberId: row.phone_number_id, accessToken: decrypt(row.access_token) };
     if (audit) {
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id)
