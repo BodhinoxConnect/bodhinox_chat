@@ -19,7 +19,7 @@ vi.mock('@/components/settings/numbers/use-whatsapp-numbers', () => ({ useWhatsA
 vi.mock('@/components/broadcasts/ab-results-card', () => ({ useAbResults: () => null, AbResultsCard: () => null }));
 vi.mock('@/components/broadcasts/campaign-sales', () => ({ useCampaignSales: () => ({}), revenueText: () => '' }));
 vi.mock('@/components/broadcasts/campaign-organise', () => ({ useCampaignLabels: () => ({ by_campaign: {}, labels: [] }), CampaignLabelChips: () => null }));
-vi.mock('@/components/broadcasts/broadcast-actions', () => ({ useBroadcastActions: () => ({ dialogs: null }), primaryAction: () => null, BroadcastActionsMenu: () => null }));
+vi.mock('@/components/broadcasts/broadcast-actions', () => ({ useBroadcastActions: () => ({ dialogs: null }), primaryAction: () => null, BroadcastActionsMenu: () => null, useRefusalText: () => () => null }));
 vi.mock('@/lib/data/client', () => ({ createClient: () => ({ from: (table: string) => {
   const answer = { data: table === 'broadcasts' ? h.row : [], error: null, count: 0 };
   const query: Record<string, unknown> = { single: async () => answer, maybeSingle: async () => answer, then: (done: (v: unknown) => void) => Promise.resolve(answer).then(done) };
