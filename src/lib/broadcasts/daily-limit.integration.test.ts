@@ -57,7 +57,10 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     try {
       const due = await q(`UPDATE jobs SET status='done' WHERE type='broadcast.dispatch' AND status='pending' AND payload->>'broadcastId'=$1 AND run_at <= $2
         RETURNING id::text, type, tenant_id::text, payload, attempts, max_attempts`, [id, at]);
-      for (const job of due) await handleJob({ ...job, lease_token: randomUUID() });
+      for (const job of due) {
+        await handleJob({ ...job, lease_token: randomUUID() });
+        await q("UPDATE jobs SET updated_at=clock_timestamp() WHERE id=$1 AND status='done'", [job.id]);
+      }
       return due.length;
     } finally { vi.useRealTimers(); }
   };
@@ -346,6 +349,51 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     expect([(await campaign(id)).status, await jobs(id), (await alerts(id)).map((a) => a.dedupe_key).sort()])
       .toEqual(['sent', [], [`campaign-finished:${id}:failed`, `campaign-finished:${id}:sent`]]);
   });
+
+  it.each([['before its first pass', 3], ['while it waited for its send window', 3], ['while it waited for Meta\'s rate limit', 2]] as const)(
+    'a "Retry failed" paused %s goes on after Resume, once per person', async (when, tried) => {
+      vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
+      const { id, targets } = await create(3);
+      answer = () => refuse(131000);
+      await work(id);
+      // Meta took the first person's message, and reported later that it failed.
+      const failedLater = () => q("UPDATE broadcast_recipients SET whatsapp_message_id=$2 WHERE id=(SELECT id FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY created_at LIMIT 1)", [id, `wamid.${randomUUID()}`]);
+      if (tried === 3) {
+        await failedLater();
+        // It can be paused before the retry's first pass only while it sends to others.
+        await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+      }
+      const now = new Date(), minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+      if (when.includes('window'))
+        await q("UPDATE broadcasts SET send_window_start=$2, send_window_end=$3, send_window_time_zone='UTC' WHERE id=$1", [id, (minute + 120) % 1440, (minute + 180) % 1440]);
+      expect((await resume(id, 'failed')).status).toBe(202);
+      let at = new Date(Date.now() + 1000);
+      if (when !== 'before its first pass') {
+        answer = () => refuse(130429);
+        await work(id, at);
+        // While it waits: this request has prepared its new sends already, so this one is not its to send again.
+        if (tried === 2) await failedLater();
+        const [job] = await jobs(id);
+        expect(job.payload).not.toHaveProperty('recipientIds');
+        at = new Date(job.run_at.getTime() + 60_000);
+      }
+      answer = accept;
+      expect(await pauseBroadcast(pair.a.users.owner.context, id)).toBe(true);
+      expect(await work(id, at)).toBe(1);
+      expect([accepted, (await campaign(id)).status]).toEqual([[], 'paused']);
+      // Nobody is pending, so the route itself has nothing to resume.
+      expect((await resume(id)).status).toBe(202);
+      await work(id, at);
+      expect(accepted).toEqual(targets.slice(3 - tried));
+      expect([(await campaign(id)).status, await jobs(id), (await alerts(id)).map((a) => a.dedupe_key).sort()])
+        .toEqual(['sent', [], [`campaign-finished:${id}:failed`, `campaign-finished:${id}:sent`]]);
+      // Resumed once more, it sends nothing again.
+      await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+      await pauseBroadcast(pair.a.users.owner.context, id);
+      await resume(id);
+      await work(id, at);
+      expect(accepted).toHaveLength(tried);
+    });
 
   it('cancelled while waiting: everyone left is cancelled, the job is removed and nothing goes out', async () => {
     await limit(1);
