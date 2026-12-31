@@ -145,6 +145,27 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] WhatsApp username (A06 107)', { ti
     expect(await audits()).toEqual([]);
   });
 
+  it('a number that left the phone app is asked for at Meta again, until it is connected with the app once more', async () => {
+    const event = (name: string, at: string, connected: string) => q(`UPDATE whatsapp_config SET coexistence_onboarded_at=now() - interval '3 days',
+      meta_account_event=$2, meta_account_event_at=now() - $3::interval, connected_at=now() - $4::interval WHERE id=$1`, [a.whatsappConfigId, name, at, connected]);
+    try {
+      for (const name of ['PARTNER_REMOVED', 'ACCOUNT_OFFBOARDED']) {
+        await event(name, '1 day', '3 days');
+        expect(await get(), name).toMatchObject({ status: 200, body: { username: 'old.shop', managed_in_app: false } });
+        expect(await put({ username: 'my.shop' }), name).toMatchObject({ status: 200, body: { username: 'my.shop' } });
+      }
+      calls = [];
+      for (const [name, at, connected] of [['PARTNER_REMOVED', '2 days', '1 day'], ['ACCOUNT_RESTRICTION', '1 day', '3 days']]) {
+        await event(name, at, connected);
+        expect((await get()).body.managed_in_app, name).toBe(true);
+        expect((await put({ username: 'my.shop' })).body.code, name).toBe('phone_app');
+      }
+      expect(calls).toEqual([]);
+    } finally {
+      await q('UPDATE whatsapp_config SET meta_account_event=NULL, meta_account_event_at=NULL WHERE id=$1', [a.whatsappConfigId]);
+    }
+  });
+
   it('refuses a wrong body before Meta is asked', async () => {
     for (const [username, reason] of [['ab', 'length'], ['my shop', 'characters'], ['shop.com', 'domain'], ['www.shop', 'www'], ['a..b', 'dots'], ['123', 'letter']]) {
       expect(await put({ username }), username).toMatchObject({ status: 400, body: { code: 'invalid_username', reason } });

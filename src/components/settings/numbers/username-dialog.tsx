@@ -16,6 +16,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { refusedStatus } from '@/lib/api/refused-status';
 import { authFetch } from '@/lib/auth/client';
 import {
   normalizeUsername, USERNAME_ERRORS, USERNAME_MAX, usernameProblem, type UsernameError, type UsernameView,
@@ -28,11 +29,18 @@ type Failure = UsernameError | 'forbidden';
 export function failureOf(status: number, body: unknown): Failure | null {
   const code = (body as { code?: unknown } | null)?.code;
   if ((USERNAME_ERRORS as readonly unknown[]).includes(code)) return code as UsernameError;
-  return status === 429 ? 'busy' : status === 403 ? 'forbidden' : status === 404 ? 'not_found' : null;
+  return refusedStatus(status);
 }
 
 const failureText = (t: ReturnType<typeof useTranslations<'whatsappNumbers.username'>>, code: Failure): string =>
   code === 'forbidden' ? t('adminsOnly') : code === 'phone_app' ? t('phoneApp') : t(`errors.${code}`);
+
+/** What a change means at Meta: a name that is only reserved has its own limit, and Meta may want it deleted first (its error 147007). */
+export function confirmBody(t: ReturnType<typeof useTranslations<'whatsappNumbers.username'>>, view: Pick<UsernameView, 'username' | 'state'> | null): string {
+  const old = view?.username;
+  if (!old) return t('confirmBody');
+  return view.state === 'reserved' ? t('confirmBodyReserved', { username: at(old) }) : `${t('confirmBody')} ${t('confirmOld', { username: at(old) })}`;
+}
 
 /** @name that keeps its direction inside a right-to-left sentence. */
 const at = (name: string) => `\u2066@${name}\u2069`;
@@ -53,7 +61,14 @@ export function UsernameDialog({ numberId, numberName, open, onOpenChange, canEd
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Closed or left while Meta is asked: the refusal is then a toast.
+  const shown = useRef(false);
   const url = `/api/whatsapp/numbers/${encodeURIComponent(numberId)}/username`;
+
+  useEffect(() => {
+    shown.current = open;
+    return () => { shown.current = false; };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -70,10 +85,9 @@ export function UsernameDialog({ numberId, numberName, open, onOpenChange, canEd
   }, [open, url, attempt]);
 
   async function save(name: string): Promise<boolean> {
-    const old = view?.username;
     if (!(await confirm({
       title: t('confirmTitle', { username: at(name), name: numberName }),
-      body: old ? `${t('confirmBody')} ${t('confirmOld', { username: at(old) })}` : t('confirmBody'),
+      body: confirmBody(t, view),
       confirmLabel: t('confirm'),
       focusCancel: true,
     }))) return false;
@@ -101,6 +115,7 @@ export function UsernameDialog({ numberId, numberName, open, onOpenChange, canEd
         if (now.username?.toLowerCase() === name) return done(now as UsernameView);
         code = 'unclear';
       }
+      if (!shown.current) toast.error(failureText(t, code), { description: numberName });
       if (code === 'phone_app') setView((before) => (before ? { ...before, managed_in_app: true } : before));
       else {
         if (code === 'unclear' && now.state !== undefined) {

@@ -13852,6 +13852,7 @@
       "saving": "Consultando o WhatsApp…",
       "confirmTitle": "Usar {username} para {name}?",
       "confirmBody": "Você pode alterar isto no máximo 2 vezes em 14 dias.",
+      "confirmBodyReserved": "Enquanto um nome de usuário está apenas reservado, você pode alterá-lo no máximo 10 vezes em 14 dias. O WhatsApp pode pedir que você exclua {username} primeiro no WhatsApp Manager.",
       "confirmOld": "O WhatsApp guarda seu nome antigo {username} para você por 60 dias.",
       "confirm": "Reservar",
       "savedReserved": "{username} está reservado",
@@ -13894,7 +13895,10 @@
         "unclear": "O WhatsApp não deu uma resposta clara. Não pedimos uma segunda vez. Volte aqui em alguns minutos antes de tentar de novo.",
         "read_failed": "Não foi possível ler o nome de usuário no WhatsApp. Tente de novo.",
         "disconnected": "Este número está desconectado. Reconecte-o primeiro.",
-        "not_found": "Este número não está conectado a este espaço de trabalho."
+        "not_found": "Este número não está conectado a este espaço de trabalho.",
+        "signed_out": "Sua sessão terminou. Entre novamente.",
+        "plan": "Seu plano não inclui isso.",
+        "failed": "Algo deu errado. Nada foi alterado. Tente novamente."
       }
     }
   },
@@ -29611,7 +29615,10 @@
         "unclear": "O Instagram não deu uma resposta clara. Não enviamos sua resposta uma segunda vez. Olhe de novo em alguns minutos antes de responder outra vez.",
         "read_failed": "Não foi possível ler os convites do Instagram. Tente de novo.",
         "not_found": "Esta conta não está conectada a este espaço de trabalho.",
-        "forbidden": "Só administradores podem ver e responder convites."
+        "forbidden": "Só administradores podem ver e responder convites.",
+        "signed_out": "Sua sessão terminou. Entre novamente.",
+        "plan": "Seu plano não inclui isso.",
+        "failed": "Algo deu errado. Nada foi alterado. Tente novamente."
       }
     }
   },
