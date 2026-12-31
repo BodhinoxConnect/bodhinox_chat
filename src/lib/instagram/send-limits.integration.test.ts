@@ -192,7 +192,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram send limits on Po
 
   it('a comment DM that waited past its 7 days ends with a reason', async () => {
     meta((call) => (call === 1 ? refusal(368) : undefined));
-    const eventId = await comment({ ageMs: 7 * 24 * HOUR - 60 * 60_000 });
+    // A minute less than the pause: with exactly an hour left, the retry could fall on the last allowed millisecond.
+    const eventId = await comment({ ageMs: 7 * 24 * HOUR - 59 * 60_000 });
     expect(await runPrivateReply(a, { eventId })).toBe('throttled');
     const [job] = await jobs(eventId);
     expect(await runPrivateReply(a, job.payload, job.run_at)).toBe('expired');
