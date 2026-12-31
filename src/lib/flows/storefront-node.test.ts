@@ -44,7 +44,7 @@ describe('send_storefront_link runtime', () => {
   it('issues a replay-safe session and sends the link once per step', async () => {
     await expect(runStorefrontLinkNode(base)).resolves.toEqual({ ok: true, sessionId: 'sess', whatsappMessageId: 'wamid.1' });
     const [, , issue] = issued.mock.calls[0] as [unknown, string, { sessionId: string; ttlHours: number; purpose: string }];
-    expect(issue).toMatchObject({ ttlHours: 24, purpose: 'shop' });
+    expect(issue).toMatchObject({ ttlHours: 24, purpose: 'shop', source: 'flow' });
     await runStorefrontLinkNode(base);
     expect((issued.mock.calls[1] as [unknown, string, { sessionId: string }])[2].sessionId).toBe(issue.sessionId);
     expect(sent.mock.calls[0][0]).toMatchObject({ intentKey: `flow:${base.runId}:n1:3:storefront_link`, sender: { kind: 'bot' },
