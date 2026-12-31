@@ -4,7 +4,7 @@ import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
-import { clientMessages, FRAME_NAMESPACES, frameMessages } from './frame-messages';
+import { clientMessages, FRAME_NAMESPACES, frameMessages, HANDOFF_NAMESPACES } from './frame-messages';
 
 describe('frameMessages', () => {
   it('keeps only the listed namespaces', () => {
@@ -36,6 +36,19 @@ describe('clientMessages (root layout helper)', () => {
     const read = vi.fn(async () => '1');
     expect(await clientMessages(en, read)).toBe(en);
     expect(read).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it('gives the phone app\'s hand-off page only its own texts, and only while that switch is on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    vi.stubEnv('MOBILE_HANDOFF_ENABLED', 'true');
+    const handoff = await clientMessages(en, async () => 'handoff');
+    expect(Object.keys(handoff).sort()).toEqual([...HANDOFF_NAMESPACES].sort());
+    expect(await clientMessages(en, async () => '1')).toBe(en);
+    expect(await clientMessages(en, async () => null)).toBe(en);
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    vi.stubEnv('MOBILE_HANDOFF_ENABLED', '');
+    expect(await clientMessages(en, async () => 'handoff')).toBe(en);
     vi.unstubAllEnvs();
   });
 

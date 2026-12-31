@@ -145,6 +145,8 @@ export default async function RootLayout({
   const messages = await getMessages();
   // The website chat frame (v1.2-w4) gets only its own small catalogue; see src/lib/webchat/frame-messages.ts.
   const clientCatalogue = await clientMessages(messages, async () => (await headers()).get("x-webchat-frame"));
+  // The hand-off page's policy runs inline scripts by nonce only (src/proxy.ts). Read only for a marked page, so static pages stay static.
+  const nonce = clientCatalogue === messages ? undefined : (await headers()).get("x-nonce") ?? undefined;
 
   return (
     <html
@@ -166,6 +168,7 @@ export default async function RootLayout({
         <Script
           id="theme-boot"
           strategy="beforeInteractive"
+          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
         />
       </head>

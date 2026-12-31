@@ -2691,6 +2691,16 @@ Two additive migrations, applied by the normal CI `migrate` job before the code 
   Step 2 is required. The web app corrects a session only when its phone renews, so a phone that was silent keeps its later end in the table: it would be signed in again if the switch came back on, and database functions (push notifications) and older releases read `expires_at` directly and still count it as signed in. Do it after the restart, because an instance that still has the switch on would move sessions forward again. Running it twice does no harm.
 - **Rollback to an older release:** switch off with both steps first. Leave the migrations in place.
 
+### Phone app: connect in the browser, off by default
+
+The phone app cannot sign in to Facebook itself. An admin's app asks for a one-time address, opens it in the phone's browser and reads the result from the server afterwards. The page connects Meta ads; other connections come later.
+
+- **Migration (additive, one):** `20270424140000_mobile_handoffs` adds one table. If it fails on its lock timeout: `prisma migrate resolve --rolled-back 20270424140000_mobile_handoffs`, then deploy again.
+- **One new variable:** `MOBILE_HANDOFF_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. It needs the Meta ads settings (`META_ADS_ENABLED`, `META_APP_ID`, `META_ADS_LOGIN_CONFIG_ID` and the app secret) and `APP_URL`, which the address starts with. The worker only deletes old rows (`data.retention_sweep`, a day after they expire) and needs no variable.
+- **Check before customers get it:** on a real Android phone and a real iPhone, press Connect in the app. Facebook's window must open from the page, and after "Done." the app must show the ad account and Page choice. Open the same address again: it says "This link has ended."
+- **Watch:** audit rows `mobile.handoff_created` and `mobile.handoff_used`. Many created and none used means the page or Facebook's window does not open.
+- **Rollback:** unset the variable. Addresses already given out stop working at once. Leave the table in place.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

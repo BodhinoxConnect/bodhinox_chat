@@ -73,6 +73,7 @@ describe('allowed addresses', () => {
   it('is asked only where a staff session or an API key is checked, never on public pages or webhooks', () => {
     const users = execFileSync('git', ['grep', '--untracked', '-lwE', 'ipAllowedForSession|ipAllowedForApiKey|accountsRefusingIp', '--', 'src'], { encoding: 'utf8' })
       .trim().split('\n').filter((file) => !/\.test\.tsx?$/.test(file)).sort();
-    expect(users).toEqual(['src/lib/auth/api-context.ts', 'src/lib/auth/ip-allowlist.ts', 'src/lib/auth/service.ts', 'src/lib/auth/session.ts']);
+    // The hand-off route acts for the member who asked for the address in the phone app, so it counts as their session.
+    expect(users).toEqual(['src/app/api/mobile/handoff/complete/route.ts', 'src/lib/auth/api-context.ts', 'src/lib/auth/ip-allowlist.ts', 'src/lib/auth/service.ts', 'src/lib/auth/session.ts']);
   });
 });

@@ -12,9 +12,8 @@ import { useTranslations } from 'next-intl';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
+import { metaAdsLogin } from '@/lib/meta-ads/login-popup';
 
-const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
-const GRAPH_VERSION = 'v27.0';
 export const META_ADS_FEATURES = ['insights', 'leads', 'capi'] as const;
 export type MetaAdsFeature = (typeof META_ADS_FEATURES)[number];
 const ERRORS = new Set([
@@ -29,34 +28,6 @@ export type MetaAdsStatus =
 export interface MetaAdsChoices {
   adAccounts: { id: string; name: string | null; currency: string | null }[];
   pages: { id: string; name: string | null }[];
-}
-
-type FbSdk = NonNullable<Window['FB']>;
-let sdkPromise: Promise<FbSdk> | null = null;
-
-/** Loads the Facebook JS SDK once, on demand. */
-function loadSdk(appId: string): Promise<FbSdk> {
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise<FbSdk>((resolve, reject) => {
-    const ready = () => {
-      if (!window.FB) return reject(new Error('sdk'));
-      window.FB.init({ appId, autoLogAppEvents: false, xfbml: false, version: GRAPH_VERSION });
-      resolve(window.FB);
-    };
-    if (window.FB) return ready();
-    window.fbAsyncInit = ready;
-    const script = document.createElement('script');
-    script.src = SDK_SRC;
-    script.async = true;
-    script.defer = true;
-    script.crossOrigin = 'anonymous';
-    script.onerror = () => {
-      sdkPromise = null;
-      reject(new Error('sdk'));
-    };
-    document.body.appendChild(script);
-  });
-  return sdkPromise;
 }
 
 /** `onChanged` runs after anything here changed the connection. */
@@ -134,14 +105,7 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
     if (!status?.enabled) return null;
     setBusy(true);
     try {
-      const fb = await loadSdk(status.appId);
-      // The popup's user token, not a code: a JavaScript SDK login code cannot be
-      // exchanged server side (Meta ties it to an internal redirect address).
-      const accessToken = await new Promise<string | null>((resolve) => {
-        fb.login((response) => resolve(response.authResponse?.accessToken ?? null), {
-          config_id: status.loginConfigId,
-        });
-      });
+      const accessToken = await metaAdsLogin(status.appId, status.loginConfigId);
       if (!accessToken) toast.error(t('loginCancelled'));
       return accessToken;
     } catch {
