@@ -16,20 +16,27 @@
  *
  * Backlog 307, no switch: the page's own title, description and picture for search engines and shared links (the rules of a
  * category or collection, listing-art.ts). Empty: the page looks there as it did before.
+ *
+ * Backlog 302, behind LINK_PAGE_GALLERY_ENABLED: an own gallery of library pictures and MP4 videos, in the admin's order. A file is public
+ * only while the gallery of a page that is open right now names it (linkPageFile). Switch off: not shown, not saved, not served; what
+ * was saved stays, and the library keeps its files (shop-files.ts, media-library.ts).
  */
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { checkListingImage, listingImageUrls, type ListingArt } from './catalogue/listing-art';
-import { linkPageV2Enabled } from './link-page-config';
+import { lockLibraryMedia, MEDIA_LIBRARY_BUCKET } from '@/lib/inbox/media-library';
+import { mediaObjectUrl } from '@/lib/storage/client';
+import { linkPageGalleryEnabled, linkPageV2Enabled } from './link-page-config';
 import { postKey } from './link-page-keys';
 import type { PublicLinkPageExtras } from './link-page-grid';
 import { shopBaseUrlTx } from './shop-base-url';
-import { LINK_PAGE_LIMITS, listingRefusal, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
+import { galleryKind } from './link-page-limits';
+import { LINK_PAGE_LIMITS, listingRefusal, readStoredGallery, readStoredLinks, type GalleryItem, type LinkPageInput, type PageLink } from './link-page-rules';
 import { isShopHandleFormat, isShopHidden, loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
 import { isUniqueViolation } from './returns';
-import { shopImageUrl } from './shop-images';
+import { shopImageUrl, themeImageUrl } from './shop-images';
 import { shopShownHere } from './shop-page-host';
 import { loadProductsWith } from './shop-products';
 import { suggestHandle } from './shop-templates';
@@ -56,9 +63,13 @@ export interface LinkPageView extends ListingArt {
   shop_locked?: boolean;
   /** The plan includes the page without a shop (link_page). */
   standalone_allowed?: boolean;
+  /** Backlog 302, only while LINK_PAGE_GALLERY_ENABLED is on. `url` is for the dashboard. */
+  gallery?: LinkPageGalleryItem[];
 }
 
-interface Row extends ListingArt { enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
+export interface LinkPageGalleryItem extends GalleryItem { kind: 'image' | 'video'; filename: string; url: string }
+
+interface Row extends ListingArt { gallery: unknown; enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
 
 /** Whether this workspace has the link page's extras (v2.4-e1): the switch and the plan key. */
 export async function linkPagePlusTx(tx: TenantTransaction, accountId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
@@ -73,7 +84,18 @@ const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((
 const listingOf = (row: Row | null): ListingArt => ({ image: row?.image ?? null, seo_title: row?.seo_title ?? null, seo_description: row?.seo_description ?? null });
 
 const readRowTx = async (tx: TenantTransaction, accountId: string): Promise<Row | null> =>
-  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published, image, seo_title, seo_description FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
+  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published, image, seo_title, seo_description, gallery FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
+
+/** Backlog 302: these gallery items whose file still exists in this workspace and may be shown, in their order. The save, the page and the media route all ask here. */
+async function galleryFilesTx(tx: TenantTransaction, accountId: string, items: GalleryItem[]): Promise<LinkPageGalleryItem[]> {
+  if (!items.length) return [];
+  const rows = await tx.$queryRaw<{ id: string; object_key: string; content_type: string; original_name: string | null }[]>`SELECT id::text AS id, object_key, content_type, original_name
+    FROM media_objects WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_LIBRARY_BUCKET} AND id = ANY(${items.map((i) => i.id)}::uuid[]) AND deleted_at IS NULL`;
+  return items.flatMap((item) => {
+    const row = rows.find((r) => r.id === item.id), kind = galleryKind(row?.content_type ?? null);
+    return row && kind ? [{ ...item, kind, filename: row.original_name || row.object_key.split('/').pop()!, url: mediaObjectUrl(MEDIA_LIBRARY_BUCKET, row.object_key) }] : [];
+  });
+}
 
 export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
   return withTenant(ctx, async (tx) => {
@@ -85,6 +107,7 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
       enabled: row?.enabled ?? false, bio: row?.bio ?? null, links: readStoredLinks(row?.links, maxLinksFor(plus)), featured_product_ids: ids(row?.featured_product_ids),
       url: shop?.published ? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
       ...listing, image_url: listing.image && ((await listingImageUrls(tx, ctx.accountId, [listing.image])).get(listing.image) ?? null),
+      ...(linkPageGalleryEnabled() ? { gallery: await galleryFilesTx(tx, ctx.accountId, readStoredGallery(row?.gallery)) } : {}),
     };
     if (!linkPageV2Enabled()) return view;
     const { features } = await getEntitlements(tx, ctx.accountId);
@@ -167,8 +190,20 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
       if (own.image !== stored.image) await checkListingImage(tx, ctx.accountId, own.image);
       await tx.$executeRaw`UPDATE shop_link_page SET image=${own.image}, seo_title=${own.seo_title}, seo_description=${own.seo_description} WHERE account_id=${ctx.accountId}::uuid`;
     }
+    if (input.gallery) {
+      // Also after the write above. Only newly added files are checked: one taken out of the library since is still in the page's use.
+      const stored = new Set(readStoredGallery((await readRowTx(tx, ctx.accountId))?.gallery).map((i) => i.id));
+      const added = input.gallery.filter((i) => !stored.has(i.id));
+      const live = new Set((await lockLibraryMedia(tx, ctx.accountId, added.map((i) => i.id), ctx)).map((m) => m.id));
+      const files = await galleryFilesTx(tx, ctx.accountId, input.gallery);
+      const bad = added.find((i) => !live.has(i.id) || !files.some((f) => f.id === i.id));
+      if (bad) throw new StoreError('invalid', { field: `gallery.${input.gallery.indexOf(bad)}.id` });
+      if (files.filter((f) => f.kind === 'video').length > LINK_PAGE_LIMITS.galleryVideos) throw new StoreError('invalid', { field: 'gallery' });
+      await tx.$executeRaw`UPDATE shop_link_page SET gallery=${JSON.stringify(input.gallery)}::jsonb WHERE account_id=${ctx.accountId}::uuid`;
+    }
     // Counts only: the labels and addresses are the seller's own words and stay out of the audit trail.
     await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length,
+      ...(input.gallery ? { gallery: input.gallery.length } : {}),
       ...(v2 ? { handle_claimed: claimed } : {}),
       ...(own ? { own_title: own.seo_title !== null, own_description: own.seo_description !== null, own_picture: own.image !== null } : {}) });
   }).catch((error: unknown) => {
@@ -181,7 +216,18 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
 
 export interface PublicLinkPage { /** Backlog 307: what the seller chose for search and shared links; for the page's metadata only. */ listing: ListingArt; shop: PublicShop; bio: string | null; links: PageLink[]; products: PublicProduct[]; extras?: PublicLinkPageExtras;
   /** fix-h: shown without a shop, so there is no shop button, product or product link. */
-  standalone?: true }
+  standalone?: true;
+  /** Backlog 302, only while its switch is on. */
+  gallery?: PublicGalleryItem[] }
+
+export interface PublicGalleryItem { id: string; kind: 'image' | 'video'; alt: string | null; url: string }
+
+/** Backlog 302: nothing at all while the switch is off. */
+async function publicGalleryTx(tx: TenantTransaction, accountId: string, handle: string, row: Row): Promise<{ gallery?: PublicGalleryItem[] }> {
+  if (!linkPageGalleryEnabled()) return {};
+  const files = await galleryFilesTx(tx, accountId, readStoredGallery(row.gallery));
+  return { gallery: files.map(({ id, kind, alt }) => ({ id, kind, alt, url: themeImageUrl(handle, `media:${id}`)! })) };
+}
 
 type LoadExtras = (tx: TenantTransaction, accountId: string) => Promise<PublicLinkPageExtras>;
 
@@ -200,7 +246,7 @@ export function loadPublicLinkPage(handle: string, extras?: LoadExtras): Promise
     const found = wanted.length ? await loadProductsWith(tx, accountId, { productIds: wanted, limit: LINK_PAGE_LIMITS.featured }, (image) => shopImageUrl(handle, image.id)) : [];
     // The admin's order; a product that is no longer on sale is left out.
     const products = wanted.flatMap((id) => found.filter((p) => p.id === id));
-    const page: PublicLinkPage = { listing: listingOf(row), shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products };
+    const page: PublicLinkPage = { listing: listingOf(row), shop, bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(plus)), products, ...(await publicGalleryTx(tx, accountId, handle, row)) };
     return extras ? { ...page, extras: await extras(tx, accountId) } : page;
   }).then((page) => page ?? null);
 }
@@ -244,6 +290,7 @@ export function loadStandaloneLinkPage(handle: string, extras?: LoadExtras): Pro
       // An uploaded logo is served by the shop's media route, which answers only for a published shop.
       shop: { ...shop, logoUrl: shop.logoUrl?.startsWith('https://') ? shop.logoUrl : null },
       bio: row.bio, links: readStoredLinks(row.links, maxLinksFor(await linkPagePlusTx(tx, accountId))), products: [], standalone: true,
+      ...(await publicGalleryTx(tx, accountId, handle, row)),
     };
     if (!extras) return page;
     const { grid, formKey } = await extras(tx, accountId);
@@ -252,15 +299,21 @@ export function loadStandaloneLinkPage(handle: string, extras?: LoadExtras): Pro
 }
 
 /**
- * Backlog 307: the workspace whose link page shows this library picture as its own, for the public media route; null unless the
- * page itself is open to this visitor right now, as part of the shop or alone. Never through a preview link or a lock screen.
+ * Backlog 307 and 302: the workspace whose link page shows this library file, as its own picture or in its gallery, for the public media
+ * route; null unless the page itself is open to this visitor right now, as part of the shop or alone. Never through a preview link or a
+ * lock screen. Only the gallery holds videos.
  */
-export async function linkPagePictureOwner(handle: string, mediaId: string): Promise<string | null> {
-  const ref = `media:${mediaId.toLowerCase()}`;
-  return await withPublicShop(handle, async (tx, accountId) => {
-    const row = await readRowTx(tx, accountId);
-    return row?.enabled && row.image === ref ? accountId : null;
-  }) ?? await withStandaloneLinkPage(handle, async (_tx, accountId, row) => (row.image === ref ? accountId : null));
+export async function linkPageFile(handle: string, mediaId: string): Promise<{ account: string; video: boolean } | null> {
+  const id = mediaId.toLowerCase();
+  const named = async (tx: TenantTransaction, account: string, row: Row | null) => {
+    if (!row?.enabled) return null;
+    if (row.image === `media:${id}`) return { account, video: false };
+    if (!linkPageGalleryEnabled()) return null;
+    const [file] = await galleryFilesTx(tx, account, readStoredGallery(row.gallery).filter((i) => i.id === id));
+    return file ? { account, video: file.kind === 'video' } : null;
+  };
+  return await withPublicShop(handle, async (tx, accountId) => named(tx, accountId, await readRowTx(tx, accountId)))
+    ?? await withStandaloneLinkPage(handle, named);
 }
 
 /** v2.4-e2: the page as stored, links capped as the public page shows them; null when there is no row. */

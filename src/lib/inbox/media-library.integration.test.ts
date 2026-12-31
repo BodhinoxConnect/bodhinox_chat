@@ -304,6 +304,20 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query('DELETE FROM shop_link_page WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
   });
 
+  it('keeps a file of the link page gallery, whatever its switch says, until it is taken out (backlog 302)', async () => {
+    const video = await media('gallery.mp4', 'video/mp4', adminA);
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('gallery.mp4')));
+    const gallery = JSON.stringify([{ id: '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f', alt: null }, { id: video, alt: 'Brewing' }]);
+    await owner.query('INSERT INTO shop_link_page(account_id,gallery) VALUES($1,$2::jsonb)', [accountB, gallery]);
+    expect(await refs()).toEqual([]);
+    await owner.query('INSERT INTO shop_link_page(account_id,gallery) VALUES($1,$2::jsonb)', [accountA, gallery]);
+    expect(await refs()).toEqual(['product']);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, video, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
+    await owner.query("UPDATE shop_link_page SET gallery='[]' WHERE account_id=$1", [accountA]);
+    expect(await refs()).toEqual([]);
+    await owner.query('DELETE FROM shop_link_page WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
+  });
+
   it('keeps a picture a website chat widget uses until the widget is deleted', async () => {
     const image = await media('widget-launcher.png', 'image/png', adminA);
     const widget = async (account: string, appearance: object) => (await owner.query(

@@ -5887,6 +5887,8 @@ model shop_link_page {
   image String?
   seo_title String?
   seo_description String?
+  /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
+  gallery Json @default("[]")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

@@ -49,6 +49,9 @@ export const SHOP_BURST = {
   // Product and theme images (immutable, cached a year): a phone opening a few product grids asks for dozens. Their own budget,
   // so browsing never uses up 'read' and leaves the buyer's checkout page (GET /api/public/shop/<token>) answering 429.
   image: { limit: 600, windowMs: 60_000 },
+  // Backlog 302: videos of a link page's gallery (up to 16 MB each), on top of 'image'. A player asks for a few parts of a file to start and
+  // one per jump; opening a page with its 6 videos takes about 20.
+  video: { limit: 120, windowMs: 60_000 },
   // v1.4-b: automatic product-view reports; apart, so browsing behind one shared IP never uses up the checkout's 'mutate' budget.
   view: { limit: 120, windowMs: 60_000 },
   mutate: { limit: 60, windowMs: 60_000 },

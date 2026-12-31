@@ -4,3 +4,6 @@
  * routes behave exactly as before.
  */
 export const linkPageV2Enabled = (env: Record<string, string | undefined> = process.env): boolean => env.LINK_PAGE_V2_ENABLED === 'true';
+
+/** Backlog 302: the link page's own gallery, exactly 'true', read at run time on web. Off = not shown, not saved, no file served. */
+export const linkPageGalleryEnabled = (env: Record<string, string | undefined> = process.env): boolean => env.LINK_PAGE_GALLERY_ENABLED === 'true';
