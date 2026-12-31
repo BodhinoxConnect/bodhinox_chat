@@ -561,4 +561,18 @@ describe('the phone app\'s hand-off (MOBILE_HANDOFF_ENABLED)', () => {
     expect(mocks.resolve).not.toHaveBeenCalled();
     for (const path of ['/api/mobile/handoff', '/api/mobile/handoff/complete/x', '/api/mobile/handoff/completed']) expect((await post(path)).status, path).toBe(401);
   });
+
+  it('lets a provider\'s answer through to its callback in a browser with a hand-off cookie, whatever the website sign-in there may do', async () => {
+    vi.stubEnv('MOBILE_HANDOFF_ENABLED', 'true');
+    const get = (path: string, cookie = 'bnx_handoff_callback=v', method = 'GET') => proxy(new NextRequest(`https://crm.test${path}`, { method, headers: { cookie: `bnx_access=x; ${cookie}` } }));
+    mocks.resolve.mockRejectedValue(new ForbiddenError());
+    for (const path of ['shopify', 'google-sheets', 'zoom', 'crm/hubspot'].map((name) => `/api/integrations/${name}/callback`)) {
+      expect((await get(path)).headers.get('x-middleware-next'), path).toBe('1');
+      expect((await get(path, 'other=1')).status, path).toBe(403);
+      expect((await get(path, undefined, 'POST')).status, path).toBe(403);
+    }
+    for (const path of ['/api/integrations/shopify', '/api/integrations/crm/hubspot/callback/x', '/api/contacts/search']) expect((await get(path)).status, path).toBe(403);
+    vi.stubEnv('MOBILE_HANDOFF_ENABLED', '');
+    expect((await get('/api/integrations/zoom/callback')).status).toBe(403);
+  });
 });

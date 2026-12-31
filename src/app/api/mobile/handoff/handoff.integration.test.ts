@@ -154,7 +154,9 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   it('answers 404 handoff_disabled while the switch is off, and for a purpose this server cannot do yet', async () => {
     const code = await newCode(pair.a.users.owner);
     const off = async (response: Response) => { expect(response.status).toBe(404); expect(await response.json()).toMatchObject({ error: 'handoff_disabled' }); };
-    await off(await app(pair.a.users.owner, { purpose: 'integration' }));
+    vi.stubEnv('SHOPIFY_API_KEY', '');
+    // One provider alone is 503, so the app keeps Connect for the others.
+    expect((await app(pair.a.users.owner, { purpose: 'integration', provider: 'shopify' })).status).toBe(503);
     vi.stubEnv('NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID', '');
     await off(await app(pair.a.users.owner, { purpose: 'whatsapp_signup' }));
     expect((await app(pair.a.users.owner)).status).toBe(200);
@@ -210,6 +212,9 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     vi.stubEnv('TOKEN_SESSION_SLIDING_ENABLED', '');
     expect(await page(code)).toBeNull();
     expect((await complete({ step: 'start', purpose: 'meta_ads', code })).status).toBe(410);
+    // The next tests use the same sign-in.
+    await query(`UPDATE auth_sessions SET client_mode=NULL, created_at=now(), expires_at=now()+interval '7 days'
+      WHERE id=(SELECT session_id FROM mobile_handoffs WHERE code_hash=$1)`, [hashToken(code)]);
   });
 
   it('ends an expired code and an expired cookie', async () => {
@@ -232,7 +237,7 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     const ads = await newCode(owner), whatsapp = await newCode(owner, 'whatsapp_signup');
     expect((await complete({ step: 'start', purpose: 'whatsapp_signup', code: ads })).status).toBe(410);
     expect((await complete({ step: 'start', purpose: 'meta_ads', code: whatsapp })).status).toBe(410);
-    expect((await complete({ step: 'start', purpose: 'integration', code: ads })).status).toBe(400);
+    expect((await complete({ step: 'start', purpose: 'integration', code: ads })).status).toBe(410);
     expect((await finishSignup(await press(ads))).status).toBe(401);
     expect((await finish(await press(whatsapp, '', 'whatsapp_signup'))).status).toBe(401);
     expect(meta.tokens).toEqual([]);

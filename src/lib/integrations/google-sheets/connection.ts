@@ -89,7 +89,10 @@ export async function getSheetsConnection(ctx: TenantContext): Promise<SheetsCon
 // ---------------------------------------------------------------------------
 // OAuth state cookie
 
-export interface SheetsOAuthState { nonce: string; accountId: string; userId: string; expiresAt: number; verifier: string }
+export interface SheetsOAuthState { nonce: string; accountId: string; userId: string; expiresAt: number; verifier: string;
+  /** Set when the sign-in was started on the phone app's hand-off page (src/lib/mobile/handoff-callback.ts). */
+  handoffId?: string;
+}
 
 const stateKey = (secret: string) => createHmac('sha256', secret).update('bodhinox:gsheets:oauth-state:v1').digest();
 const sign = (secret: string, body: string) => createHmac('sha256', stateKey(secret)).update(body).digest('base64url');
@@ -100,7 +103,7 @@ function safeEqualText(a: string, b: string): boolean {
 }
 
 export function signSheetsState(secret: string, state: SheetsOAuthState): string {
-  const body = Buffer.from(JSON.stringify({ n: state.nonce, a: state.accountId, u: state.userId, e: state.expiresAt, v: state.verifier }))
+  const body = Buffer.from(JSON.stringify({ n: state.nonce, a: state.accountId, u: state.userId, e: state.expiresAt, v: state.verifier, h: state.handoffId }))
     .toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
@@ -115,9 +118,11 @@ export function readSheetsState(secret: string, cookie: string | null | undefine
     const state: SheetsOAuthState = {
       nonce: String(raw.n ?? ''), accountId: String(raw.a ?? ''), userId: String(raw.u ?? ''), expiresAt: Number(raw.e),
       verifier: String(raw.v ?? ''),
+      ...(raw.h === undefined ? {} : { handoffId: String(raw.h) }),
     };
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(state.nonce) || !UUID.test(state.accountId) || !UUID.test(state.userId)
-      || !Number.isFinite(state.expiresAt) || !/^[A-Za-z0-9_-]{43,128}$/.test(state.verifier)) return null;
+      || !Number.isFinite(state.expiresAt) || !/^[A-Za-z0-9_-]{43,128}$/.test(state.verifier)
+      || (state.handoffId !== undefined && !UUID.test(state.handoffId))) return null;
     return state;
   } catch {
     return null;
@@ -127,7 +132,7 @@ export function readSheetsState(secret: string, cookie: string | null | undefine
 const pkceChallenge = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
 /** The Google consent URL (offline access so a refresh token is issued) and the signed state cookie value. */
-export function startSheetsConnect(actor: SheetsActor): { authorizeUrl: string; cookie: string } {
+export function startSheetsConnect(actor: SheetsActor, handoffId?: string): { authorizeUrl: string; cookie: string } {
   const config = requireConfig();
   const nonce = randomBytes(24).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
@@ -142,7 +147,7 @@ export function startSheetsConnect(actor: SheetsActor): { authorizeUrl: string; 
   url.searchParams.set('code_challenge', pkceChallenge(verifier));
   url.searchParams.set('code_challenge_method', 'S256');
   const cookie = signSheetsState(config.clientSecret, {
-    nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + SHEETS_STATE_TTL_MS, verifier,
+    nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + SHEETS_STATE_TTL_MS, verifier, handoffId,
   });
   return { authorizeUrl: url.toString(), cookie };
 }
