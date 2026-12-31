@@ -11890,7 +11890,10 @@
       "payuInvalidSettings": "가맹점 키, 솔트, 클라이언트 ID, 클라이언트 시크릿, 가맹점 ID, 모드를 입력하세요.",
       "payuKeyRejected": "PayU가 이 클라이언트 ID와 시크릿을 승인하지 않았습니다.",
       "payuNotEnabled": "PayU를 사용할 수 없습니다.",
-      "providerNotConnected": "해당 결제 제공업체가 연결되어 있지 않습니다."
+      "providerNotConnected": "해당 결제 제공업체가 연결되어 있지 않습니다.",
+      "invalid_items": "항목을 1~20개 추가하세요. 항목마다 80자 이내의 이름, 1~9999의 수량, 가격이 필요합니다.",
+      "items_total": "금액이 항목의 합계와 다릅니다. 페이지를 새로고침한 후 다시 시도하세요.",
+      "items_off": "여기서는 항목과 만료일을 사용할 수 없습니다. 페이지를 새로고침한 후 다시 시도하세요."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -20608,7 +20611,8 @@
       "actionFailed": "처리하지 못했습니다. 다시 시도하세요.",
       "loadFailed": "결제 링크를 불러오지 못했습니다.",
       "loadMore": "더 보기",
-      "noDescription": "설명 없음"
+      "noDescription": "설명 없음",
+      "itemsCount": "{count, plural, one {항목 #개} other {항목 #개}}"
     },
     "create": {
       "title": "결제 링크 추가",
@@ -20622,7 +20626,18 @@
       "failed": "링크를 만들지 못했습니다.",
       "copy": "링크 복사",
       "copyFailed": "복사하지 못했습니다.",
-      "cancel": "취소"
+      "cancel": "취소",
+      "items": "항목",
+      "itemNumber": "항목 {number}",
+      "itemName": "항목 이름",
+      "itemQuantity": "수량",
+      "itemPrice": "개당 가격",
+      "addItem": "항목 추가",
+      "removeItem": "항목 {number} 삭제",
+      "total": "합계",
+      "expires": "만료",
+      "expiresNone": "날짜 없음",
+      "itemIncomplete": "모든 항목에 이름, 수량, {example} 같은 가격을 입력하세요."
     },
     "tabs": {
       "links": "결제 링크",
@@ -26448,7 +26463,9 @@
     "paymentReminderCard": "알려드립니다. {amount} 결제가 아직 완료되지 않았습니다. 아래 버튼으로 결제할 수 있습니다.",
     "codReminderBody": "알림: 착불 주문 {ref}을(를) 확인해 주세요. 주문하시려면 확인을, 원하지 않으시면 취소를 눌러 주세요.",
     "codReminderBodyCancel": "알림: 착불 주문 {ref}을(를) 확인해 주세요. 주문하시려면 확인을, 원하지 않으시면 취소를 눌러 주세요. 응답이 없으면 주문이 취소됩니다.",
-    "codLateAnswer": "응답해 주셔서 감사합니다. 주문 {ref}의 확인 기한이 이미 지났습니다. 담당자가 확인한 후 연락드리겠습니다."
+    "codLateAnswer": "응답해 주셔서 감사합니다. 주문 {ref}의 확인 기한이 이미 지났습니다. 담당자가 확인한 후 연락드리겠습니다.",
+    "paymentItemsTotal": "합계: {amount}",
+    "paymentItemsMore": "외 {count}개"
   },
   "AiSettings": {
     "features": {

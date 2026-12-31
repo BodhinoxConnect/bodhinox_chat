@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 
 /** Files that may match a rule below, with their exact hits, and why none turns typed text into minor units. */
 const ALLOW: Record<string, { reason: string; expect: string[] }> = {
-  'src/components/commerce/payments/create-payment-link-dialog.tsx': { reason: 'parseMoney reads the machine-built initialAmount prop only', expect: ["imports parseMoney"] },
+  'src/components/commerce/payments/create-payment-link-dialog.tsx': { reason: 'parseMoney reads the machine-built initialAmount prop only; minorToDecimalString builds the API amount from the sum of the item lines', expect: ["imports parseMoney", "imports minorToDecimalString"] },
   'src/components/commerce/orders/order-actions.ts': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
   'src/components/commerce/payments/payments-list.tsx': { reason: 'minorToDecimalString builds the API amount from stored minor units', expect: ["imports minorToDecimalString"] },
   'src/components/commerce/insights/insights-panel.tsx': { reason: 'minorToDecimalString writes stored minor units into the CSV export', expect: ["imports minorToDecimalString"] },

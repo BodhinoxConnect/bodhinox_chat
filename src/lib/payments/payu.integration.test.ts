@@ -193,6 +193,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('PayU payment links on Postg
     expect(JSON.stringify(stored)).not.toContain('test-client-secret');
   });
 
+  it('cuts the description of a link with item lines to PayU\'s 255 characters, the same again on a retry', async () => {
+    const items = Array.from({ length: 5 }, (_, i) => ({ name: `${i} ${'x'.repeat(70)}`, quantity: 1, unit_amount_minor: 2000 }));
+    const create = (extra: object) => createPaymentLinkRecord({ accountId: accountA, actor: { kind: 'bot' }, amountMinor: 10000, currency: 'INR',
+      referenceId: `co_${randomUUID().replace(/-/g, '')}`, ...extra });
+    h.create.mockResolvedValueOnce({ outcome: 'unknown' } as never);
+    const { link, outcome } = await create({ items, description: 'Order 7' });
+    expect(outcome).toBe('unknown');
+    await reconcilePaymentLink(accountA, link.id);
+    await create({ description: 'd'.repeat(300) });
+    const [first, again, plain] = h.create.mock.calls.map((call) => (call as unknown as [unknown, { description: string }])[1].description);
+    expect(first).toMatch(/^Order 7: 1 \u00d7 0 x+, .*\u2026$/);
+    expect(first).toHaveLength(255);
+    expect(again).toBe(first);
+    expect(plain).toBe('d'.repeat(300)); // without lines: sent as it was typed, as before
+  });
+
   it('creates a PayU link durably and settles one captured payment once, however often the webhook comes', async () => {
     expect(await resolveLinkProvider(accountA)).toBe('payu');
     const order = await pricedOrder();

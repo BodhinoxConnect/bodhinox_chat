@@ -11890,7 +11890,10 @@
       "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
       "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
       "payuNotEnabled": "O PayU não está disponível.",
-      "providerNotConnected": "Esse provedor de pagamento não está conectado."
+      "providerNotConnected": "Esse provedor de pagamento não está conectado.",
+      "invalid_items": "Adicione de 1 a 20 itens, cada um com um nome de até 80 caracteres, uma quantidade de 1 a 9999 e um preço.",
+      "items_total": "O valor não é a soma dos itens. Recarregue a página e tente de novo.",
+      "items_off": "Itens e data de expiração não estão ativados aqui. Recarregue a página e tente de novo."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -20608,7 +20611,8 @@
       "actionFailed": "Não deu certo. Tente novamente.",
       "loadFailed": "Não foi possível carregar os links de pagamento.",
       "loadMore": "Carregar mais",
-      "noDescription": "Sem descrição"
+      "noDescription": "Sem descrição",
+      "itemsCount": "{count, plural, one {# item} other {# itens}}"
     },
     "create": {
       "title": "Adicionar link de pagamento",
@@ -20622,7 +20626,18 @@
       "failed": "Não foi possível criar o link.",
       "copy": "Copiar link",
       "copyFailed": "Não foi possível copiar.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "items": "Itens",
+      "itemNumber": "Item {number}",
+      "itemName": "Nome do item",
+      "itemQuantity": "Quantidade",
+      "itemPrice": "Preço por unidade",
+      "addItem": "Adicionar item",
+      "removeItem": "Remover item {number}",
+      "total": "Total",
+      "expires": "Expira em",
+      "expiresNone": "Sem data",
+      "itemIncomplete": "Dê a cada item um nome, uma quantidade e um preço como {example}."
     },
     "tabs": {
       "links": "Links de pagamento",
@@ -26448,7 +26463,9 @@
     "paymentReminderCard": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar pelo botão abaixo.",
     "codReminderBody": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser.",
     "codReminderBodyCancel": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser. Sem resposta, o pedido será cancelado.",
-    "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você."
+    "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você.",
+    "paymentItemsTotal": "Total: {amount}",
+    "paymentItemsMore": "+ {count} a mais"
   },
   "AiSettings": {
     "features": {

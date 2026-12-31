@@ -10616,7 +10616,10 @@
       "payuInvalidSettings": "merchant key, salt, client ID, client secret, merchant ID ਅਤੇ ਮੋਡ ਦਰਜ ਕਰੋ।",
       "payuKeyRejected": "PayU ਨੇ ਇਹ client ID ਅਤੇ secret ਸਵੀਕਾਰ ਨਹੀਂ ਕੀਤੇ।",
       "payuNotEnabled": "PayU ਉਪਲਬਧ ਨਹੀਂ ਹੈ।",
-      "providerNotConnected": "ਉਹ ਪੇਮੈਂਟ ਪ੍ਰੋਵਾਈਡਰ ਕਨੈਕਟ ਨਹੀਂ ਹੈ।"
+      "providerNotConnected": "ਉਹ ਪੇਮੈਂਟ ਪ੍ਰੋਵਾਈਡਰ ਕਨੈਕਟ ਨਹੀਂ ਹੈ।",
+      "invalid_items": "1 ਤੋਂ 20 ਆਈਟਮਾਂ ਜੋੜੋ। ਹਰ ਇੱਕ ਦਾ 80 ਅੱਖਰਾਂ ਤੱਕ ਦਾ ਨਾਂ, 1 ਤੋਂ 9999 ਤੱਕ ਦੀ ਗਿਣਤੀ ਅਤੇ ਕੀਮਤ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।",
+      "items_total": "ਰਕਮ ਆਈਟਮਾਂ ਦੇ ਜੋੜ ਦੇ ਬਰਾਬਰ ਨਹੀਂ ਹੈ। ਪੇਜ ਮੁੜ ਲੋਡ ਕਰਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+      "items_off": "ਆਈਟਮਾਂ ਅਤੇ ਆਖਰੀ ਤਾਰੀਖ ਇੱਥੇ ਚਾਲੂ ਨਹੀਂ ਹਨ। ਪੇਜ ਮੁੜ ਲੋਡ ਕਰਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
     },
     "commerceEvents": {
       "resolution": "ਚੁਣੋ ਕਿ ਗਾਹਕ ਨੂੰ ਮੈਸੇਜ ਮਿਲਿਆ ਜਾਂ ਨਹੀਂ।",
@@ -18698,7 +18701,8 @@
       "actionFailed": "ਇਹ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
       "loadFailed": "ਪੇਮੈਂਟ ਲਿੰਕ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ।",
       "loadMore": "ਹੋਰ ਲੋਡ ਕਰੋ",
-      "noDescription": "ਕੋਈ ਵੇਰਵਾ ਨਹੀਂ"
+      "noDescription": "ਕੋਈ ਵੇਰਵਾ ਨਹੀਂ",
+      "itemsCount": "{count, plural, one {# ਆਈਟਮ} other {# ਆਈਟਮਾਂ}}"
     },
     "create": {
       "title": "ਪੇਮੈਂਟ ਲਿੰਕ ਸ਼ਾਮਲ ਕਰੋ",
@@ -18712,7 +18716,18 @@
       "failed": "ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ।",
       "copy": "ਲਿੰਕ ਕਾਪੀ ਕਰੋ",
       "copyFailed": "ਕਾਪੀ ਨਹੀਂ ਹੋ ਸਕਿਆ।",
-      "cancel": "ਰੱਦ ਕਰੋ"
+      "cancel": "ਰੱਦ ਕਰੋ",
+      "items": "ਆਈਟਮਾਂ",
+      "itemNumber": "ਆਈਟਮ {number}",
+      "itemName": "ਆਈਟਮ ਦਾ ਨਾਂ",
+      "itemQuantity": "ਗਿਣਤੀ",
+      "itemPrice": "ਇੱਕ ਦੀ ਕੀਮਤ",
+      "addItem": "ਆਈਟਮ ਜੋੜੋ",
+      "removeItem": "ਆਈਟਮ {number} ਹਟਾਓ",
+      "total": "ਕੁੱਲ",
+      "expires": "ਆਖਰੀ ਤਾਰੀਖ",
+      "expiresNone": "ਕੋਈ ਤਾਰੀਖ ਨਹੀਂ",
+      "itemIncomplete": "ਹਰ ਆਈਟਮ ਦਾ ਨਾਂ, ਗਿਣਤੀ ਅਤੇ {example} ਵਰਗੀ ਕੀਮਤ ਲਿਖੋ।"
     },
     "tabs": {
       "links": "ਪੇਮੈਂਟ ਲਿੰਕ",

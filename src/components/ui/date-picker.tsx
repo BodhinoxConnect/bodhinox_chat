@@ -145,7 +145,8 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
         <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate">{selected ? `${fmt.field.format(selected)}${time ? `, ${clockText}` : ""}` : placeholder ?? t("choose")}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[17.5rem] gap-1 rounded-[14px] p-3"
+      {/* On a short screen the calendar scrolls, so the time and Done stay in reach. */}
+      <PopoverContent align="start" className="max-h-(--available-height) w-[17.5rem] gap-1 overflow-y-auto rounded-[14px] p-3"
         // Focus starts on the picked day (or today), so the arrow keys work at once.
         initialFocus={() => gridRef.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]') ?? true}>
         <div className="flex items-center justify-between ps-1.5">

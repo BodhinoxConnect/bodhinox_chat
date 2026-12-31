@@ -11890,7 +11890,10 @@
       "payuInvalidSettings": "Introduce la clave de comercio, el salt, el ID y el secreto de cliente, el ID de comercio y el modo.",
       "payuKeyRejected": "PayU no aceptó este ID y secreto de cliente.",
       "payuNotEnabled": "PayU no está disponible.",
-      "providerNotConnected": "Ese proveedor de pagos no está conectado."
+      "providerNotConnected": "Ese proveedor de pagos no está conectado.",
+      "invalid_items": "Añade de 1 a 20 artículos, cada uno con un nombre de hasta 80 caracteres, una cantidad de 1 a 9999 y un precio.",
+      "items_total": "El importe no es la suma de los artículos. Recarga la página e inténtalo de nuevo.",
+      "items_off": "Los artículos y la fecha de vencimiento no están activados aquí. Recarga la página e inténtalo de nuevo."
     },
     "commerceEvents": {
       "resolution": "Indica si el cliente recibió el mensaje.",
@@ -20608,7 +20611,8 @@
       "actionFailed": "No funcionó. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los enlaces de pago.",
       "loadMore": "Cargar más",
-      "noDescription": "Sin descripción"
+      "noDescription": "Sin descripción",
+      "itemsCount": "{count, plural, one {# artículo} other {# artículos}}"
     },
     "create": {
       "title": "Añadir enlace de pago",
@@ -20622,7 +20626,18 @@
       "failed": "No se pudo crear el enlace.",
       "copy": "Copiar enlace",
       "copyFailed": "No se pudo copiar.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "items": "Artículos",
+      "itemNumber": "Artículo {number}",
+      "itemName": "Nombre del artículo",
+      "itemQuantity": "Cantidad",
+      "itemPrice": "Precio por unidad",
+      "addItem": "Añadir artículo",
+      "removeItem": "Quitar artículo {number}",
+      "total": "Total",
+      "expires": "Vence",
+      "expiresNone": "Sin fecha",
+      "itemIncomplete": "Pon a cada artículo un nombre, una cantidad y un precio como {example}."
     },
     "tabs": {
       "links": "Enlaces de pago",
@@ -26448,7 +26463,9 @@
     "paymentReminderCard": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar con el botón de abajo.",
     "codReminderBody": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres.",
     "codReminderBodyCancel": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres. Sin respuesta, el pedido se cancelará.",
-    "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará."
+    "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará.",
+    "paymentItemsTotal": "Total: {amount}",
+    "paymentItemsMore": "+ {count} más"
   },
   "AiSettings": {
     "features": {

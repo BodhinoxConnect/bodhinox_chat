@@ -3491,3 +3491,10 @@ After submitting a web form (backlog 189, `b/feat/b08-form-after-submit`): three
 - **Check:** in a test form choose **Offer a file**, save, fill the form in a private window: the thank-you card shows the file name, and **Download** saves it. Delete the file under Settings > Media library: the next visitor sees the message only. Choose **Open a web address**: the card goes there after a moment.
 - **Watch:** `[web-forms] file failed` in the web log (error name only).
 - **Rollback:** the previous image, which ignores the columns: every form shows its message. No migration rollback.
+Payment links with item lines and an expiry date (backlog 332, `b/feat/b21-payment-request-items`): two additive migrations and one switch; no new job type, dependency or outbound call.
+- **Migrations:** `20270425200000_payment_link_items` adds `payment_links.items`, empty and without a default, and a check `NOT VALID`; `20270425200100_payment_link_items_validate` validates it. Each needs a short lock (`lock_timeout = '5s'`). If the table is busy nothing of that file is applied: `npx prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order:** migrations first, then the release on both services: the new code names the column also while the switch is unset.
+- **Turning it on:** `PAYMENT_REQUEST_ITEMS_ENABLED=true` (exactly) on Bodhinox-Web, after the release runs there and on Bodhinox-Worker. Read at run time: a restart is enough.
+- **Check:** in an internal workspace open a lead with a chat, choose the payment link, add two items and an expiry date, and send it to a team phone: the message has each line, the total and the link, the payment page asks for the same total and names the items, and the list on the Payments page shows "2 items". Cancel the link afterwards.
+- **Turning it off:** unset the variable. The dialog is as before at once; links that have lines keep them, in the list, in the message and at the provider.
+- **Rollback:** the previous image ignores the column: its messages have only the link, and a link whose outcome was unknown is created again with the same amount but without the item names. No migration rollback.
