@@ -12,7 +12,7 @@ vi.mock('@/lib/db/tenant', () => ({
     } finally { h.open -= 1; }
   },
 }));
-import { countClickPlace, foldSmallGroups, MAX_WAITING } from './click-places';
+import { countClickPlace, foldSmallGroups, MAX_WAITING, placeLines } from './click-places';
 
 it('never shows fewer than 5 people on their own, and loses nobody', () => {
   const line = (key: string, people: number) => ({ key, people });
@@ -20,6 +20,16 @@ it('never shows fewer than 5 people on their own, and loses nobody', () => {
   // The device "other" is the same line.
   expect([...foldSmallGroups([line('mobile', 9), line('tablet', 2), line('other', 6)])]).toEqual([['mobile', 9], ['other', 8]]);
   expect([...foldSmallGroups([])]).toEqual([]);
+});
+
+it('makes lines that add up to the people who clicked, and names nothing for a few people', () => {
+  const line = (key: string | null, people: number) => ({ key, people });
+  expect(placeLines([line('DE', 2), line('IN', 6), line('US', 9), line(null, 3)], 25)).toEqual([line('US', 9), line('IN', 6), line('other', 2), line(null, 8)]);
+  expect(placeLines([line('IN', 5)], 5)).toEqual([line('IN', 5)]);
+  // Only small groups, or no country at all: no list. More counted than clicked (a person was erased since): no negative line.
+  expect(placeLines([line('IN', 4), line('DE', 3)], 7)).toEqual([]);
+  expect(placeLines([line(null, 9)], 9)).toEqual([]);
+  expect(placeLines([line('IN', 6)], 5)).toEqual([line('IN', 6)]);
 });
 
 describe('writing the numbers', () => {
