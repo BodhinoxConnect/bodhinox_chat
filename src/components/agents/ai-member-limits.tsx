@@ -84,7 +84,7 @@ function LimitForm({ id, title, current, removeText, busy, onSave, onCancel }: {
     if (parsed.ok) onSave(parsed.value);
   };
   return (
-    <form className="flex flex-col gap-2.5 px-4 pb-3" noValidate aria-label={title} onSubmit={submit}
+    <form className="flex flex-col gap-2.5 px-4 pt-2 pb-3" noValidate aria-label={title} onSubmit={submit}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}>
       <div className="space-y-1">
         <Label htmlFor={`${id}-input`}>{t('budget.limitLabel')}</Label>
