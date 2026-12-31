@@ -25,7 +25,7 @@ import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNu
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import type { NudgeStatus } from './browse-reminder-config';
-import { dispatchCartMessage, pickConversation, rejectedByProvider, type CartSend, type ContactRow } from './cart-followup-jobs';
+import { dispatchCartMessage, pickConversation, rejectedByProvider, stopOutcome, type CartSend, type ContactRow } from './cart-followup-jobs';
 import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { findCouponTx, issueAutoCouponTx } from './coupons';
@@ -423,6 +423,8 @@ export async function handleWinbackJob(accountId: string, { orderId, confirmed }
   } catch (error) {
     if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
     if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
+    const stop = await stopOutcome(accountId, winbackIntentKey(orderId), error);
+    if (stop) return settle(stop.status, stop.reason);
     throw error; // nothing was settled: the job's retry decides from the row and the intent
   }
   return settle('sent', null);

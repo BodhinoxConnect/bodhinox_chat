@@ -36,9 +36,10 @@ import { queueCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { isSuspended } from '@/lib/billing/suspension';
 import { engineSendInteractive, engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { Prisma } from '@prisma/client';
 import { getT } from '@/lib/i18n/translate';
+import { watchSend } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -92,6 +93,40 @@ export const windowOpen = (c: ConversationRow, now: Date) =>
 export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error) // refused before the provider (v1.1-i): as final, never an unclear send
   || (error instanceof Error && error.name === 'TemplateSendRefusedError') // likewise: a template this sender may not use
   || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500);
+
+const STOP_REASONS = { BotRepliesPausedError: 'bot_paused', WorkspaceSuspendedError: 'workspace_suspended' } as const;
+
+/**
+ * A send for dispatchOnce: one the sender's own checks stopped before WhatsApp was called (a person took the chat over, the
+ * workspace was suspended) is a refusal, not an unclear outcome. An opt-out is a refusal already. stopReason reads why.
+ */
+export function refuseStopped<T>(send: () => Promise<T>): () => Promise<T> {
+  const watched = watchSend(send);
+  return async () => {
+    try {
+      return await watched.send();
+    } catch (error) {
+      if (watched.stopped() && !isConsentSuppressed(error)) throw new NotDispatchedError((error as Error).name);
+      throw error;
+    }
+  };
+}
+export const stopReason = (error: unknown): (typeof STOP_REASONS)[keyof typeof STOP_REASONS] | null =>
+  (error instanceof NotDispatchedError ? STOP_REASONS[error.message as keyof typeof STOP_REASONS] ?? null : null);
+
+/** An earlier send under this key was unclear and an admin pressed "Send again" (needs-review/review.ts): the person may have that one. */
+export async function earlierUnclearTx(tx: TenantTransaction, accountId: string, key: string): Promise<boolean> {
+  return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM outbound_intents
+    WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${accountId}:${key}#reviewed:`}) LIMIT 1`).length > 0;
+}
+
+/** How a send that our own checks stopped is recorded: as not sent, but never over an earlier unclear one. Null after any other error. */
+export async function stopOutcome(accountId: string, key: string, error: unknown):
+  Promise<{ status: 'skipped'; reason: string } | { status: 'outcome_unknown'; reason: 'uncertain' } | null> {
+  const reason = stopReason(error);
+  if (!reason) return null;
+  return await worker(accountId, (tx) => earlierUnclearTx(tx, accountId, key)) ? { status: 'outcome_unknown', reason: 'uncertain' } : { status: 'skipped', reason };
+}
 
 // ---------------------------------------------------------------------------
 // Abandoned cart
@@ -192,20 +227,19 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
   });
 }
 
-/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. `watch` wraps the send itself (send-guard watchSend). */
-export async function dispatchCartMessage(accountId: string, key: string, p: CartSend,
-  watch: <T>(send: () => Promise<T>) => () => Promise<T> = (send) => send): Promise<void> {
+/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again; see refuseStopped for a stop. */
+export async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const userId = await resolveAuditUserId(db, accountId);
   const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
   if (p.text !== null) {
     const text = p.text;
-    await dispatchOnce(accountId, key, watch(() => engineSendText({ ...base, text })));
+    await dispatchOnce(accountId, key, refuseStopped(() => engineSendText({ ...base, text })));
   } else {
     const template = p.template!;
     const body = followupBodyValues(template, p.values);
     const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-    await dispatchOnce(accountId, key, watch(() => engineSendTemplate({
+    await dispatchOnce(accountId, key, refuseStopped(() => engineSendTemplate({
       ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
       messageParams: { body, ...(headerVar ? { headerText: (p.values[0] ?? '-').slice(0, 60) } : {}) },
     })));
@@ -264,6 +298,12 @@ export async function handleAbandonedCartJob(accountId: string, payload: Abandon
     if (rejectedByProvider(error)) {
       await record(false, 'provider_rejected');
       return 'provider_rejected';
+    }
+    const stop = await stopOutcome(accountId, abandonedCartIntentKey(sessionId), error);
+    if (stop) {
+      const reason = stop.status === 'skipped' ? stop.reason : stop.status;
+      await record(false, reason);
+      return reason;
     }
     throw error;
   }
@@ -431,6 +471,8 @@ async function handleCartStep(accountId: string, sessionId: string, step: number
   } catch (error) {
     if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
     if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
+    const stop = await stopOutcome(accountId, abandonedCartIntentKey(sessionId, step), error);
+    if (stop) return settle(stop.status, stop.reason);
     throw error; // nothing was settled: the job's retry decides from the row and the intent
   }
   return settle('sent', null);

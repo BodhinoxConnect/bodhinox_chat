@@ -25,7 +25,7 @@ import {
   loadBrowseSettingsTx, queueBrowseReminderTx,
 } from './browse-reminder';
 import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
-import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from './cart-followup-jobs';
+import { pickConversation, refuseStopped, rejectedByProvider, stopOutcome, windowOpen, type ContactRow } from './cart-followup-jobs';
 import { contactMarketingRefusalTx } from './contact-marketing-consent';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
 import { shopBaseUrlTx } from './shop-base-url';
@@ -184,19 +184,21 @@ export async function handleBrowseReminderJob(accountId: string, payload: Browse
   try {
     if (p.text !== null) {
       const text = p.text;
-      await dispatchOnce(accountId, key, () => engineSendText({ ...base, text }));
+      await dispatchOnce(accountId, key, refuseStopped(() => engineSendText({ ...base, text })));
     } else {
       const template = p.template!;
       const body = followupBodyValues(template, p.values);
       const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-      await dispatchOnce(accountId, key, () => engineSendTemplate({
+      await dispatchOnce(accountId, key, refuseStopped(() => engineSendTemplate({
         ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
         messageParams: { body, ...(headerVar ? { headerText: (p.values[1] ?? '-').slice(0, 60) } : {}) },
-      }));
+      })));
     }
   } catch (error) {
     if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
     if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
+    const stop = await stopOutcome(accountId, key, error);
+    if (stop) return settle(stop.status, stop.reason);
     throw error; // nothing was settled: the job's retry decides from the row and the intent
   }
   return settle('sent', null);

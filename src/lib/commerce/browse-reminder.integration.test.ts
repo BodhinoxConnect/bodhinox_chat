@@ -17,6 +17,8 @@ import { POST as viewRoute } from '@/app/s/[handle]/account/api/view/route';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { browseDay, browseIntentKey, browseSubjectKey } from './browse-reminder';
 import { handleBrowseReminderJob } from './browse-reminder-jobs';
@@ -346,6 +348,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect(await run(b.contactId)).toBeNull();
       expect(sends.template).toHaveBeenCalledTimes(2);
       expect(await rowsOf(b.contactId)).toEqual([{ status: 'sent', reason: null }]);
+    });
+
+    it('records a reminder our own checks stopped before WhatsApp was called as not sent', async () => {
+      for (const [reason, error] of [['bot_paused', new BotRepliesPausedError()], ['workspace_suspended', new WorkspaceSuspendedError('admin')]] as const) {
+        const b = await viewer();
+        sends.template.mockReset().mockRejectedValueOnce(error);
+        expect([await run(b.contactId), await run(b.contactId)]).toEqual([reason, null]);
+        expect(await rowsOf(b.contactId)).toEqual([{ status: 'skipped', reason }]);
+        expect(sends.template).toHaveBeenCalledTimes(1);
+      }
     });
 
     it('"It was sent" closes the row as sent through the job, without sending, also with the switch off by then', async () => {

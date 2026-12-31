@@ -567,6 +567,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(await run(orderId)).toBe('already_offered');
   });
 
+  it('keeps the link of an unclear offer the buyer may have, also when the one after "Send again" is stopped', async () => {
+    const again = async () => {
+      const orderId = await codOrder();
+      h.text.mockRejectedValueOnce(new Error('socket hang up'));
+      await expect(run(orderId)).rejects.toThrow();
+      const [intent] = await q('SELECT id::text AS id FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${codPrepaidOfferIntentKey(orderId)}`]);
+      await resolveNeedsReview(asAdmin, intent.id, 'send_again');
+      return orderId;
+    };
+    const kept = async (orderId: string) => {
+      expect(await offerOf(orderId)).toMatchObject({ status: 'outcome_unknown', reason: 'uncertain' });
+      const [link, ...more] = await linksOf(orderId);
+      expect([link.status, more, await cancelJobs(link.id)]).toEqual(['created', [], []]);
+    };
+    // Stopped during the send, before WhatsApp is called.
+    const during = await again();
+    h.text.mockRejectedValueOnce(new BotRepliesPausedError());
+    expect(await run(during)).toBe('bot_paused');
+    await kept(during);
+    expect(await run(during)).toBe('already_offered');
+    // Stopped while planning it.
+    const planned = await again();
+    h.text.mockClear();
+    await q('UPDATE conversations SET bot_paused=true WHERE id=(SELECT conversation_id FROM orders WHERE id=$1)', [planned]);
+    expect(await run(planned)).toBe('bot_paused');
+    await kept(planned);
+    expect(h.text).not.toHaveBeenCalled();
+  });
+
   it('records an unclear offer as sent after "It was sent", without sending again', async () => {
     const orderId = await codOrder();
     h.text.mockRejectedValueOnce(new Error('socket hang up'));

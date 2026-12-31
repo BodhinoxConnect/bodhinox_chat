@@ -26,6 +26,8 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { listCoupons } from './coupons';
 import { saveBrowseSettings, saveCartSeries } from './marketing-settings';
@@ -411,6 +413,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       expect([await run(orderId), await run(orderId)]).toEqual(['sent', null]);
       expect(sends.template).toHaveBeenCalledTimes(2);
       expect(await rowOf(orderId)).toMatchObject({ status: 'sent', reason: null });
+    });
+
+    it('records a message our own checks stopped as not sent, but keeps an earlier unclear one after "Send again"', async () => {
+      for (const [reason, error] of [['bot_paused', new BotRepliesPausedError()], ['workspace_suspended', new WorkspaceSuspendedError('admin')]] as const) {
+        const { orderId } = await buyer();
+        sends.template.mockReset().mockRejectedValueOnce(error);
+        expect([await run(orderId), await run(orderId)]).toEqual([reason, null]);
+        expect(await rowOf(orderId)).toMatchObject({ status: 'skipped', reason });
+        expect(sends.template).toHaveBeenCalledTimes(1);
+      }
+      const { orderId } = await buyer();
+      sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new BotRepliesPausedError());
+      expect(await run(orderId)).toBe('uncertain');
+      await resolveNeedsReview(asAdmin, await intentOf(orderId), 'send_again');
+      expect([await run(orderId), await run(orderId)]).toEqual(['uncertain', null]);
+      // It may have arrived, so it counts for the 90 days.
+      expect(await rowOf(orderId)).toMatchObject({ status: 'outcome_unknown', reason: 'uncertain' });
+      expect(sends.template).toHaveBeenCalledTimes(2);
     });
 
     it('sends nothing more after "It was sent"', async () => {

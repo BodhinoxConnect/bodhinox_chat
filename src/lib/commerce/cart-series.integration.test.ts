@@ -17,6 +17,8 @@ vi.mock('@/lib/api/v1/contacts', async (original) => ({
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { abandonedCartIntentKey, handleAbandonedCartJob } from './cart-followup-jobs';
 import type { CartSeriesStep } from './cart-series-config';
@@ -236,6 +238,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     expect(sends.template).toHaveBeenCalledTimes(1);
     expect(await jobs(sessionId)).toHaveLength(1);
     expect((await getCartSeries(asAgent)).stats).toContainEqual({ step: 2, status: 'outcome_unknown', count: 1 });
+  });
+
+  it('a step our own checks stopped is not sent and ends the series; after "Send again" the earlier unclear send still counts', async () => {
+    for (const [reason, error] of [['bot_paused', new BotRepliesPausedError()], ['workspace_suspended', new WorkspaceSuspendedError('admin')]] as const) {
+      const { sessionId } = await buyer();
+      sends.template.mockReset().mockRejectedValueOnce(error);
+      expect(await job(sessionId)).toBe(reason);
+      expect(await rows(sessionId)).toEqual([{ step: 1, status: 'skipped', reason }]);
+      expect([await job(sessionId), await jobs(sessionId), sends.template.mock.calls.length]).toEqual([null, [], 1]);
+    }
+    const { sessionId } = await buyer();
+    sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new BotRepliesPausedError());
+    expect(await job(sessionId)).toBe('outcome_unknown');
+    await resolveNeedsReview(asAdmin, await intentId(sessionId, 1), 'send_again');
+    expect(await job(sessionId)).toBe('outcome_unknown');
+    expect(await rows(sessionId)).toEqual([{ step: 1, status: 'outcome_unknown', reason: 'uncertain' }]);
+    expect([await job(sessionId), sends.template.mock.calls.length]).toEqual([null, 2]);
   });
 
   it('a worker that died while sending leaves the step unclear, never sent again', async () => {
