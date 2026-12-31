@@ -73,7 +73,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('no Bodhinox name on the sho
     for (const [id, ac, n] of [[contact, account, 1], [otherContact, other, 2], [second, account, 3]] as const)
       await q("INSERT INTO contacts(id,account_id,user_id,name,phone,email) VALUES($1,$2,$3,'Buyer',$4,'buyer@example.com')", [id, ac, owner, `+1415555010${n}`]);
     for (const [sessionId, ac, contactId] of [[session, account, contact], [gone, account, second], [otherSession, other, otherContact]] as const)
-      await work((tx) => issueSessionTx(tx, ac, { sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }), ac);
+      await work((tx) => issueSessionTx(tx, ac, { sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }), ac);
   });
 
   beforeEach(async () => {
