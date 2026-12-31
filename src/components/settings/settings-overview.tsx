@@ -109,8 +109,7 @@ export function SettingsOverview({
             .eq('status', 'PENDING'),
           db
             .from('tags')
-            .select('id', { count: 'exact', head: true })
-            .eq('user_id', userId),
+            .select('id', { count: 'exact', head: true }),
           db.from('custom_fields').select('id', { count: 'exact', head: true }),
         ]);
 

@@ -118,7 +118,7 @@ export function TestSms({ template, onClose, onSending }: { template: SmsTemplat
               return (
                 <FormField key={variable.name} id={id} label={variable.name} hint={t(`hints.${variable.tag}`, { host: template.url_host ?? '', max: SMS_ALPHANUMERIC_MAX })}
                   error={bad ? errorText(refusal!.code) : null}>
-                  <Input id={id} value={values[variable.name] ?? ''} autoComplete="off" maxLength={500} disabled={busy} aria-invalid={bad || undefined} aria-describedby={fieldNotes(id)}
+                  <Input id={id} value={Object.hasOwn(values, variable.name) ? values[variable.name] : ''} autoComplete="off" maxLength={500} disabled={busy} aria-invalid={bad || undefined} aria-describedby={fieldNotes(id)}
                     onChange={(e) => { const { value } = e.target; setValues((all) => ({ ...all, [variable.name]: value })); }} />
                 </FormField>
               );

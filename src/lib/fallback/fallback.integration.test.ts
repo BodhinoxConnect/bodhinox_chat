@@ -784,6 +784,16 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await never(two.id, 'not_promotional');
     });
 
+    it('the person was archived: nothing for a marketing message or after the marketing limit, and still a notice (A07)', async () => {
+      const id = await promo(), now = { ...YES, archived_at: new Date() };
+      const campaign = await failed({ rule: rule(id, { marketing: true }, PROMO), contact: now });
+      const limit = await failed({ rule: rule(id, { on_marketing_limit: true }, PROMO), contact: now, code: LIMIT });
+      await atHour(12, async () => { await never(campaign.id, 'source_stopped'); await never(limit.id, 'source_stopped'); });
+      const notice = await failed({ contact: { archived_at: new Date() } });
+      await run(notice.id);
+      expect(sent).toHaveLength(1);
+    });
+
     it('an archived template, one of another workspace, the switch off, a workspace without SMS connection', async () => {
       const id = await template();
       const one = await failed({ rule: rule(id) });

@@ -42,10 +42,13 @@ export const listFilter = (listId: string): AudienceFilter => ({ conditions: [{ 
 
 /**
  * A list's state and size, over `contact_lists`; also what GET /api/v1/lists shows. A copy still 'pending' after 30 minutes
- * reads as failed (its worker died); the stored state stays, so a late job still fills the list.
+ * reads as failed (its worker died); the stored state stays, so a late job still fills the list. Archived contacts stay
+ * members and are not counted: no list shows them and no campaign takes them (A07, 152).
  */
 export const LIST_STATE_COLUMNS = `CASE WHEN freeze_state='pending' AND created_at < now() - interval '30 minutes' THEN 'failed' ELSE freeze_state END AS freeze_state,
-      (SELECT count(*)::int FROM contact_list_members m WHERE m.account_id=contact_lists.account_id AND m.list_id=contact_lists.id) AS member_count`;
+      ((SELECT count(*) FROM contact_list_members m WHERE m.account_id=contact_lists.account_id AND m.list_id=contact_lists.id)
+        - (SELECT count(*) FROM contacts c JOIN contact_list_members m ON m.account_id=c.account_id AND m.contact_id=c.id
+          WHERE c.account_id=contact_lists.account_id AND c.archived_at IS NOT NULL AND m.list_id=contact_lists.id))::int AS member_count`;
 
 export function listLists(ctx: TenantContext): Promise<ContactList[]> {
   return withTenant(ctx, (tx) => tx.$queryRaw<ContactList[]>`

@@ -7,7 +7,7 @@ import { fixtures, login, settled } from './fixtures';
 // and the invites are answered here: Meta is never asked. The route itself: collaboration-invites.integration.test.ts.
 const t = en.Instagram.collabInvites;
 type Invite = { media_id: string; owner: string | null; caption: string | null; picture_url: string | null };
-type Answer = { status: number; json: object } | 'lost';
+type Answer = { status: number; json: object; after?: Promise<void> } | 'lost';
 
 const picture = (n: number) => `https://scontent.cdninstagram.com/e2e/${n}.svg`;
 const INVITES: Invite[] = [
@@ -45,7 +45,9 @@ async function stub(page: Page, options: { invites?: Invite[]; writes?: Answer[]
     }
     meta.sent.push(route.request().postDataJSON());
     const answer = meta.writes.shift()!;
-    return answer === 'lost' ? route.abort('connectionreset') : route.fulfill(answer);
+    if (answer === 'lost') return route.abort('connectionreset');
+    await answer.after;
+    return route.fulfill({ status: answer.status, json: answer.json });
   });
   return meta;
 }
@@ -124,6 +126,36 @@ test('an admin reads, accepts and declines with the keyboard only', async ({ pag
   meta.invites = [];
   await page.keyboard.press('Enter');
   await expect(card(page).getByRole('status')).toHaveText(t.empty);
+});
+
+test('a fault of ours does not name Instagram, and a refusal after leaving the page is a toast', async ({ page }) => {
+  test.setTimeout(180_000);
+  await login(page, fixtures().users.admin);
+  let release = () => {};
+  const after = new Promise<void>((done) => { release = done; });
+  const meta = await stub(page, { writes: [
+    { status: 500, json: { error: 'Internal server error' } },
+    { status: 422, json: { error: 'refused', code: 'refused' }, after },
+  ] });
+  await open(page);
+  await card(page).getByRole('button', { name: t.show }).click();
+  const accept = async () => {
+    await card(page).getByRole('button', { name: `${t.accept}: @rose.and.thorn`, exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: t.accept, exact: true }).click();
+  };
+  await accept();
+  await expect(card(page).getByRole('alert')).toHaveText(t.errors.failed);
+  expect([meta.sent.length, meta.reads], 'the list is not read again').toEqual([1, 1]);
+  await card(page).scrollIntoViewIfNeeded();
+  await shot(page, 'collab-8-own-fault');
+
+  await accept();
+  await expect.poll(() => meta.sent.length).toBe(2);
+  await page.getByRole('link', { name: 'Inbox', exact: true }).click();
+  await expect(card(page)).toHaveCount(0, { timeout: 60_000 });
+  release();
+  await expect(page.getByText(t.errors.refused)).toBeVisible();
+  await shot(page, 'collab-9-toast');
 });
 
 test('the card is gone for a member who is not an admin and while the switch is off', async ({ page }) => {

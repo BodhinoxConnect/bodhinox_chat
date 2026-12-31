@@ -32,7 +32,8 @@ export async function contactInSegment(tx: TenantTransaction, accountId: string,
     if (error instanceof AudienceFilterError) return null;
     throw error;
   }
+  // An archived contact counts (A07, 152): a flow that runs for one keeps its answer.
   const [row] = await tx.$queryRaw<{ member: boolean }[]>(Prisma.sql`
-    SELECT EXISTS(SELECT 1 FROM contacts c WHERE c.id=${contactId}::uuid AND ${compileAudienceFilter(accountId, filter)}) AS member`);
+    SELECT EXISTS(SELECT 1 FROM contacts c WHERE c.id=${contactId}::uuid AND ${compileAudienceFilter(accountId, filter, 'any')}) AS member`);
   return row?.member === true;
 }

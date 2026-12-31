@@ -1,8 +1,8 @@
 // GET /api/broadcasts/[id]/payment-groups (backlog 347): who paid after a campaign and who did not, by the one rule in
 // lib/broadcasts/payment-groups. Agents and above, as for the campaign's orders; viewers get 403.
 //   no query: 200 { groups: { paid, payment_pending, payment_failed, did_not_buy } }, how many contacts are in each.
-//   ?group=<one of them>&offset=: 200 { contacts: [{ id, name, phone }], total }, newest contact first, 50 at a time: exactly
-//   the people of the segment made from that group. Numbers are masked for a member who may not see them.
+//   ?group=<one of them>&offset=: 200 { contacts: [{ id, name, phone }], total }, newest contact first, 50 at a time: the
+//   people of the segment made from that group, and those archived since, whom a segment leaves out. Numbers are masked for a member who may not see them.
 //   400 for an unknown group or a bad offset; 404 for another workspace's campaign and for an
 //   Instagram or SMS campaign (WhatsApp campaigns only: lib/broadcasts/payment-groups).
 // 404 while CAMPAIGN_PAYMENT_RESULTS_ENABLED is off. Read only.
@@ -43,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       await paymentGroupsJitOff(tx);
       if (!group) return { groups: await paymentGroupCounts(tx, ctx.accountId, id) };
       const page = await pageContacts(tx, ctx.accountId, { conditions: [{ field: 'campaign', broadcastId: id, op: group }] },
-        { offset: Number(offset), limit: PAGE, maskPhones: await loadPhoneMask(tx, tenant) });
+        { offset: Number(offset), limit: PAGE, archived: 'any', maskPhones: await loadPhoneMask(tx, tenant) });
       return { contacts: page.contacts.map(({ id: contactId, name, phone }) => ({ id: contactId, name, phone })), total: page.total };
     });
     return found ? NextResponse.json(found, { headers }) : fail('Broadcast unavailable', 404);

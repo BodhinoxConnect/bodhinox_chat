@@ -47,9 +47,11 @@ export const smsSteps = (template: Pick<SmsTemplateDto, 'variables' | 'category'
 /** The values of a copied campaign that still fit: a mapping per variable the template has now, the stop link included. */
 export function copiedMappings(template: SmsTemplateDto, host: string, row: Parameters<typeof prefillFromBroadcast>[0]): SmsMappings {
   const kept = prefillFromBroadcast(row).variables;
+  const before = row.template_variables ?? {};
+  // A variable may be called "constructor".
   return Object.fromEntries(Object.entries(startMappings(template, host)).map(([name, start]) => {
-    const stored = row.template_variables?.[name] as { type?: unknown } | undefined;
-    return [name, stored?.type === 'stop_link' ? { type: 'stop_link' as const } : kept[name] ?? start];
+    const stored = Object.hasOwn(before, name) ? before[name] as { type?: unknown } | null : null;
+    return [name, stored?.type === 'stop_link' ? { type: 'stop_link' as const } : Object.hasOwn(kept, name) ? kept[name] : start];
   }));
 }
 

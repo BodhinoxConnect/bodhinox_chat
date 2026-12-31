@@ -90,11 +90,11 @@ async function csvCountries(tx: TenantTransaction, accountId: string, rows: { ph
     seen.add(phone);
     phones.push(phone);
   }
-  // Opted-out and blocked contacts are skipped at creation too.
+  // Opted-out, blocked and archived contacts are skipped at creation too.
   const suppressed = seen.size ? new Set((await tx.$queryRaw<{ phone: string }[]>`
     SELECT phone_normalized AS phone FROM contacts
     WHERE account_id=${accountId}::uuid AND phone_normalized IN (SELECT jsonb_array_elements_text(${JSON.stringify([...seen])}::jsonb))
-      AND (opted_out_at IS NOT NULL OR blocked_at IS NOT NULL)`).map((r) => r.phone)) : new Set<string>();
+      AND (opted_out_at IS NOT NULL OR blocked_at IS NOT NULL OR archived_at IS NOT NULL)`).map((r) => r.phone)) : new Set<string>();
   const counts: Record<string, number> = {};
   for (const phone of phones) {
     if (suppressed.has(phone)) continue;

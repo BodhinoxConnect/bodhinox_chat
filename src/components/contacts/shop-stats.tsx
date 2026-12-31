@@ -10,7 +10,8 @@ import { Bdi } from '@/components/ui/bdi';
 import type { ShopStats } from '@/lib/contacts/commerce-summary';
 import { formatMoney } from '@/lib/format/money';
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** A label and its figure; also in the activity details (activity-stats.tsx). */
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>

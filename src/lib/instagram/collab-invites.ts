@@ -15,7 +15,7 @@ export interface CollabInvite {
 
 export interface CollabInvitePage {
   invites: CollabInvite[];
-  /** Meta has more than this page. */
+  /** Meta has more than these. */
   more: boolean;
 }
 
@@ -25,6 +25,7 @@ export type CollabResult = 'accepted' | 'declined' | 'gone';
 /** Every refusal the card has its own text for (Instagram.collabInvites.errors). */
 export const COLLAB_ERRORS = [
   'other_login', 'reconnect', 'no_permission', 'disconnected', 'busy', 'refused', 'unclear', 'read_failed', 'not_found', 'forbidden',
+  'signed_out', 'plan', 'failed',
 ] as const;
 export type CollabError = (typeof COLLAB_ERRORS)[number];
 

@@ -48,7 +48,7 @@ import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems, eventTriggerVars } from "@/lib/events/trigger-filters";
 import { daysBeforeOf } from "./date-days-before";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionNodeConfig, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, isUuid, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
@@ -1511,7 +1511,7 @@ function validateNode(
         });
       }
       // Not checked before: a live flow with anything else goes on as it is (the step does nothing, as always) until it is set live again.
-      if (typeof cfg.tag_id !== "string" || !UUID.test(cfg.tag_id)) {
+      if (!isUuid(cfg.tag_id)) {
         issues.push({
           severity: "error",
           scope: "node",
@@ -1958,7 +1958,8 @@ function ruleIssues(nodeKey: string, rule: Record<string, unknown>, prefix: stri
   const { subject, operator } = rule;
   const clock = subject === "time" || subject === "date";
   if (!CONDITION_SUBJECTS.includes(subject)) at("subject", t("conditionNeedsSubject"));
-  if (!clock && !(typeof rule.subject_key === "string" && rule.subject_key.trim())) at("subject_key", t("conditionNeedsSubjectKey"));
+  // A tag is checked as in "Set tag": a live flow with anything else goes on as it is until it is set live again.
+  if (subject === "tag" ? !isUuid(rule.subject_key) : !clock && !(typeof rule.subject_key === "string" && rule.subject_key.trim())) at("subject_key", t("conditionNeedsSubjectKey"));
   else {
     const problem = stage5SubjectProblem(rule, knownKeys);
     if (problem) at("subject_key", problem);

@@ -387,6 +387,22 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(fn).toEqual({ worker: true, app: false });
   });
 
+  it("[TEN-01] covers saved contact views (A07): forced RLS, one policy on workspace and member, nothing for the other roles", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) x WHERE has_table_privilege('bodhinox_app', c.oid, x)) AS app,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_updates,
+        (SELECT bool_or(has_any_column_privilege(r, c.oid, p) OR has_table_privilege(r, c.oid, 'DELETE'))
+          FROM unnest(ARRAY['bodhinox_worker','bodhinox_auth','bodhinox_platform']) r, unnest(ARRAY['SELECT','INSERT','UPDATE']) p) AS others
+      FROM pg_class c WHERE c.oid = 'public.contact_views'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, app: ["DELETE", "INSERT", "SELECT"], app_updates: ["name", "position", "view"], others: false }]);
+    const { rows: policies } = await pool.query(`SELECT polname::text AS name, polcmd::text AS cmd, polroles::regrole[]::text AS roles, pg_get_expr(polqual, polrelid) AS seen,
+      pg_get_expr(polqual, polrelid) = pg_get_expr(polwithcheck, polrelid) AS same FROM pg_policy WHERE polrelid = 'contact_views'::regclass`);
+    expect(policies).toEqual([{ name: "own_rows", cmd: "*", roles: "{bodhinox_app}", same: true,
+      seen: "((account_id = app_account_id()) AND (user_id = app_user_id()))" }]);
+  });
+
   it("[TEN-01] covers the alert settings (v1.3-a, v1.3-e): forced RLS, a tenant policy, the worker marks the spend month only", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,

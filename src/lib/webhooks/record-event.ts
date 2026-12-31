@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/data/admin';
 import type { DataClient } from '@/lib/data/types';
-import { CONTACT_SELECT, serializeContact, type ApiContact } from '@/lib/api/v1/contacts';
+import { CONTACT_SELECT, serializeContacts, type ApiContact } from '@/lib/api/v1/contacts';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { dispatchWebhookEvent } from './deliver';
 import { isCrmWebhookEvent, isWebhookChannel, webhookCrmEventsEnabled, type CrmWebhookEvent, type WebhookChannel } from './events';
@@ -81,7 +81,7 @@ async function build(db: DataClient, accountId: string, event: CrmWebhookEvent, 
   }
   const row = await readRow<Record<string, unknown>>(db, accountId, 'contacts', CONTACT_SELECT, ids.contactId!);
   if (!row) return null;
-  const contact = serializeContact(row);
+  const [contact] = await serializeContacts(accountId, [row]);
   if (event === 'contact.created' || event === 'contact.updated') return { data: buildContactData(contact) };
   const tag = await readRow<{ name: string }>(db, accountId, 'tags', 'name', ids.tagId!);
   return { data: buildContactTagData(contact, ids.tagId!, tag?.name ?? null) };

@@ -333,6 +333,8 @@ describe('a test SMS', () => {
   });
 
   it('asks for the number and every variable, and reads a refusal with its variable', async () => {
+    // A variable may be called "constructor": its field starts empty.
+    expect(render(<Sheet open><TestSms template={template({ variables: [{ name: 'constructor', tag: 'alphanumeric' }] })} onClose={() => {}} onSending={() => {}} /></Sheet>)).not.toContain('native code');
     const html = render(<Sheet open><TestSms template={template()} onClose={() => {}} onSending={() => {}} /></Sheet>);
     expect(tag(html, 'id="sms-test-to"')).toContain('type="tel"');
     expect(html).toContain('Digits only, at most 40.');
