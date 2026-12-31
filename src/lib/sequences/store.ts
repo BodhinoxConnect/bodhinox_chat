@@ -386,6 +386,13 @@ export async function updateSequence(ctx: TenantContext, id: string, patch: Sequ
     if (patch.channel && patch.channel !== current.channel) {
       if (patch.channel === 'instagram') requireInstagram();
       if (await messageCount(tx, ctx.accountId, id) > 0) throw new SequenceError('channelLocked', 409);
+      // Who joined was checked for the channel of that moment; the lock above keeps new ones out until this commits.
+      if ((await campaignNumberAccess(tx, ctx)).restricted) {
+        const [joined] = await tx.$queryRaw<{ ok: boolean }[]>`
+          SELECT true AS ok FROM sequence_subscriptions
+          WHERE account_id = ${ctx.accountId}::uuid AND sequence_id = ${id}::uuid AND status IN ('active','sending') LIMIT 1`;
+        if (joined) throw new SequenceError('forbidden', 403);
+      }
     }
     if (patch.exit_on_tag_id) {
       const [tag] = await tx.$queryRaw<{ ok: boolean }[]>`

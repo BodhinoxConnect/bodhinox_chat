@@ -51,6 +51,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
     '/api/whatsapp/broadcast/ID/resume': () => import('@/app/api/whatsapp/broadcast/[id]/resume/route'),
     '/api/whatsapp/broadcast/ID/reconcile': () => import('@/app/api/whatsapp/broadcast/[id]/reconcile/route'),
     '/api/automations/engine': () => import('@/app/api/automations/engine/route'),
+    '/api/sequences/ID': () => import('@/app/api/sequences/[id]/route'),
     '/api/sequences/ID/subscribers': () => import('@/app/api/sequences/[id]/subscribers/route'),
     '/api/contacts/bulk': () => import('@/app/api/contacts/bulk/route'),
     '/api/conversations/ID/start': () => import('@/app/api/conversations/[id]/start/route'),
@@ -335,6 +336,25 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect((await q("SELECT count(*)::int AS n FROM jobs WHERE type='flow.member_start' AND payload->>'conversationId'=$1", [elsewhere]))[0].n).toBe(0);
       expect([await offered(agent, here), (await start(agent, here)).status]).toEqual([true, 202]);
       expect([await offered(owner, elsewhere), (await start(owner, elsewhere)).status]).toEqual([true, 202]);
+    });
+
+    it('with people in it, a sequence keeps its channel for a member with a list', async () => {
+      const move = async (user: FixtureUser, id: string, channel: string) => {
+        const { status, body } = await call(user, 'PATCH', '/api/sequences/ID', { channel }, id);
+        return [status, body.code ?? body.sequence.channel];
+      };
+      for (const [from, to] of [['whatsapp', 'instagram'], ['instagram', 'whatsapp']] as const) {
+        const [id, empty] = [await sequence(from), await sequence(from)];
+        await only(A, X);
+        expect((await change(agent, id, 'subscribe', (await person([])).id)).status).toBe(200);
+        expect(await move(agent, id, to)).toEqual([403, 'forbidden']);
+        expect((await q('SELECT channel FROM sequences WHERE id=$1', [id]))[0].channel).toBe(from);
+        expect((await call(agent, 'PATCH', '/api/sequences/ID', { name: 'Renamed', channel: from }, id)).status).toBe(200);
+        expect(await move(agent, empty, to)).toEqual([200, to]);
+        await free();
+        expect(await move(agent, id, to)).toEqual([200, to]);
+        expect(await move(owner, id, from)).toEqual([200, from]);
+      }
     });
 
     it('is as before for owners, admins, members without a limit and automations', async () => {
