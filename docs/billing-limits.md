@@ -409,7 +409,8 @@ An own limit of the workspace, not of the plan: AI tokens per India-time month f
   unlimited plan, and compares under the ledger's lock, so parallel calls cannot pass the limit together. The plan's
   and the workspace's limits are checked first and are unchanged.
 - Counted: the member's settled entries of the month plus their live holds (`usage_events.requested_by`).
-- Over it: `AiMemberLimitError` (402), before the provider is called, without a usage notice or an upgrade offer.
+- Over it: `AiMemberLimitError` (402), before the provider is called, without a usage notice. The text
+  is in the member's language; the product and store writers show their own "AI limit is used up" text.
 - Automatic work has no member: it is not counted for anyone and never held back by a member's limit.
 - `usage_events` and `ai_usage_log` record who asked also while the switch is off, in a transaction of its own after the
   call is settled; if that fails, only the log line `member_record_failed` is written.

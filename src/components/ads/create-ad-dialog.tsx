@@ -95,7 +95,7 @@ const TONES = ['direct', 'warm', 'urgent'] as const;
 const SHAPES = ['square', 'portrait', 'tall'] as const;
 /** Audience size is asked for once the choices have rested this long (the route allows 30 a minute). */
 const REACH_DELAY_MS = 1_200;
-const AI_ERRORS = new Set(['ai_not_configured', 'image_not_supported', 'image_refused', 'rate_limited', 'invalid_key', 'manage_not_enabled']);
+const AI_ERRORS = new Set(['member_limit', 'ai_not_configured', 'image_not_supported', 'image_refused', 'rate_limited', 'invalid_key', 'manage_not_enabled']);
 const COMMON_COUNTRIES = ['IN', 'US', 'GB', 'AE', 'SA', 'SG', 'AU', 'CA', 'DE', 'BR', 'ID', 'MX'];
 /** Every country code, for "Add a country" (shown by name). */
 const ALL_COUNTRIES = (

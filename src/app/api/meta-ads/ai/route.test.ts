@@ -7,7 +7,7 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 }));
 const h = vi.hoisted(() => ({
   enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini' as string | null, calls: [] as unknown[][],
-  options: [] as unknown[],
+  options: [] as unknown[], overLimit: false,
   image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]),
 }));
 
@@ -29,7 +29,7 @@ vi.mock('@/lib/ai/config', () => ({ loadAiConfig: async () => (h.provider ? { pr
 vi.mock('@/lib/ai/budget', () => ({
   ROUTE_GENERATION_TOKENS: 1,
   requestMeter: () => ({
-    hooks: { beforeAttempt: async () => { h.calls.push(['reserve']); }, afterAttempt: () => { h.calls.push(['usage']); } },
+    hooks: { beforeAttempt: async () => { if (h.overLimit) throw new (await import('@/lib/ai/member-limits')).AiMemberLimitError('own limit'); h.calls.push(['reserve']); }, afterAttempt: () => { h.calls.push(['usage']); } },
     finish: async (error?: unknown) => { h.calls.push(['finish', !!error]); },
   }),
 }));
@@ -49,7 +49,7 @@ import { POST } from './route';
 const post = (body: unknown) => POST(new Request('http://x/api/meta-ads/ai', { method: 'POST', body: JSON.stringify(body) }));
 
 beforeEach(() => {
-  Object.assign(h, { enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini', calls: [], options: [], image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) });
+  Object.assign(h, { enabled: true, manage: true, mutationOk: true, sessions: 0, provider: 'gemini', calls: [], options: [], overLimit: false, image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) });
   __resetRateLimitForTests();
 });
 
@@ -78,6 +78,13 @@ it('writes copy under one metered request', async () => {
   const res = await post({ action: 'copy', kind: 'whatsapp', brief: ' Diwali lamps ' });
   expect(await res.json()).toEqual({ variants: [{ primaryText: 'A', headline: 'B', description: null }] });
   expect(h.calls).toEqual([['copy', 'whatsapp', 'Diwali lamps'], ['finish', false]]);
+});
+
+it('answers a code the screens know when the member is over their own AI limit, before the picture is made (backlog 367)', async () => {
+  h.overLimit = true;
+  const res = await post({ action: 'image', adAccountId: 'act_1', prompt: 'lamps' });
+  expect([res.status, await res.json()]).toEqual([402, { error: 'member_limit' }]);
+  expect(h.calls).toEqual([['finish', true]]);
 });
 
 it('takes Messenger and a listed tone or shape, and refuses other values before any spend', async () => {

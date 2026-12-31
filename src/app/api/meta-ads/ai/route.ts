@@ -13,6 +13,7 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { loadAiConfig } from '@/lib/ai/config';
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
 import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
+import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { AiError } from '@/lib/ai/types';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...uploaded, preview: `data:${mime};base64,${Buffer.from(bytes).toString('base64')}` }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof AiError) return NextResponse.json({ error: error.code }, { status: error.status, headers: NO_STORE });
+    // The ad screens show a code in the member's language, not a server text.
+    if (error instanceof AiMemberLimitError) return NextResponse.json({ error: 'member_limit' }, { status: 402, headers: NO_STORE });
     return metaAdsRouteError(error);
   }
 }

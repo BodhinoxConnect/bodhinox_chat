@@ -24600,6 +24600,7 @@
           "rate_limited": "La IA está ocupada. Inténtalo en un momento.",
           "invalid_key": "El proveedor de IA rechazó la clave.",
           "manage_not_enabled": "La gestión de anuncios no está activada.",
+          "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
           "generic": "No funcionó. Inténtalo de nuevo."
         },
         "shape": "Forma de la imagen",

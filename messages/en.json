@@ -24600,6 +24600,7 @@
           "rate_limited": "The AI is busy. Try again in a moment.",
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
+          "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
           "generic": "That did not work. Try again."
         },
         "shape": "Image shape",
