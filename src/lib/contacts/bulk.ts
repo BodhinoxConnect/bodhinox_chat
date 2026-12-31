@@ -25,13 +25,15 @@ import { listFilter, lockListForChange } from '@/lib/audience/lists';
 import { contactSearchSql, loadSegmentFilter } from '@/lib/audience/segments';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import { markExplicitPause } from '@/lib/inbox/automation-pause';
-import { exitSequencesFor } from '@/lib/sequences/subscriptions';
+import { exitSequencesFor, subscribeManyInTx, type SequenceLeftOut } from '@/lib/sequences/subscriptions';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier, maskContactRow } from '@/lib/inbox/masking-apply';
+import { auditArchive, setArchived } from './archive';
 import { setConsentSource } from './consent-events';
 import { normalizeFieldValue } from './custom-field-types';
 import { isWorkspaceMember } from './profile';
 import { contactSearchTerm } from './search-term';
+import { contactArchiveEnabled, contactBulkSequenceEnabled, MAX_BULK_SEQUENCE, shownArchived } from './tools-flag';
 
 /** One statement per action; past this, narrow the filter first. */
 export const MAX_BULK_CONTACTS = 50_000;
@@ -61,6 +63,8 @@ export const bulkScopeSchema = z.object({
   consent: z.enum(['opted_in', 'opted_out']).optional(),
   /** Khaga's lead score as the badge shows it. Needs 'ai.assist', like the badges (requireLeadAccess). */
   lead: z.enum(LEAD_TEMPERATURES).optional(),
+  /** A07 (152): only the archived contacts; without it they are left out. While CONTACT_ARCHIVE_ENABLED is off it is refused, and every view shows them. */
+  archived: z.literal(true).optional(),
 }).strict().refine((s) => [s.segmentId, s.listId, s.tagIds, s.contactIds].filter(Boolean).length <= 1, 'Choose one view');
 export type BulkScope = z.infer<typeof bulkScopeSchema>;
 
@@ -82,6 +86,11 @@ const bulkSchema = z.object({
     z.object({ type: z.literal('set_field'), fieldId: uuid, value: z.string().trim().min(1).max(MAX_BULK_FIELD_VALUE) }).strict(),
     /** Contacts redesign: set (null: remove) the owner; the owner must be a workspace member. */
     z.object({ type: z.literal('assign_owner'), ownerId: uuid.nullable() }).strict(),
+    // A07 (152), while CONTACT_ARCHIVE_ENABLED is on. Archiving also ends the running sequences; restoring starts none.
+    z.object({ type: z.literal('archive') }).strict(),
+    z.object({ type: z.literal('restore') }).strict(),
+    /** A07 (172), while CONTACT_BULK_SEQUENCE_ENABLED is on. `preview`: only counts who would join and who is left out. */
+    z.object({ type: z.literal('add_to_sequence'), sequenceId: uuid, preview: z.literal(true).optional() }).strict(),
   ]),
   /** The match count the user was shown. */
   expected: z.number().int().min(1),
@@ -95,7 +104,7 @@ export class BulkCountChangedError extends AudienceFilterError {
   }
 }
 
-/** A scope from a query string (`tagIds` comma-separated, `subscribed=1`); bulkScopeSchema validates it. */
+/** A scope from a query string (`tagIds` comma-separated, `subscribed=1`, `archived=1`); bulkScopeSchema validates it. */
 export function scopeFromQuery(query: URLSearchParams): Record<string, unknown> {
   const scope: Record<string, unknown> = {};
   const segmentId = query.get('segmentId');
@@ -115,6 +124,7 @@ export function scopeFromQuery(query: URLSearchParams): Record<string, unknown> 
   if (consent) scope.consent = consent;
   const lead = query.get('lead');
   if (lead) scope.lead = lead;
+  if (query.get('archived') === '1') scope.archived = true;
   return scope;
 }
 
@@ -203,25 +213,28 @@ const leadSql = (accountId: string, lead: LeadTemperature) => Prisma.sql`AND c.i
 
 /** The WHERE over `contacts c` of a scope: the view, the channel narrowing and the search box. */
 async function scopeWhere(tx: TenantTransaction, ctx: TenantContext, scope: BulkScope, maskPhones: boolean): Promise<Prisma.Sql> {
+  if (scope.archived && !contactArchiveEnabled()) throw new AudienceFilterError('Archiving contacts is switched off');
   const filter = await viewFilter(tx, ctx.accountId, scope);
   assertPaymentGroupsVisible(ctx.role, filter);
   // The unfiltered page searches with ',' and brackets as wildcards (search-term.ts).
   const plain = !scope.segmentId && !scope.listId && !scope.tagIds;
   const search = scope.search ? (plain ? contactSearchTerm(scope.search) : scope.search) : undefined;
   const channel = channelFilter(scope);
-  const narrowed = channel.conditions.length ? Prisma.sql`AND ${compileAudienceFilter(ctx.accountId, channel)}` : Prisma.empty;
+  const narrowed = channel.conditions.length ? Prisma.sql`AND ${compileAudienceFilter(ctx.accountId, channel, 'any')}` : Prisma.empty;
   const picked = scope.contactIds ? Prisma.sql`AND c.id = ANY(${scope.contactIds}::uuid[])` : Prisma.empty;
   const owner = scope.ownerId === 'none' ? Prisma.sql`AND c.owner_id IS NULL`
     : scope.ownerId ? Prisma.sql`AND c.owner_id = ${scope.ownerId}::uuid` : Prisma.empty;
   const consent = scope.consent === 'opted_out' ? Prisma.sql`AND c.opted_out_at IS NOT NULL`
     : scope.consent === 'opted_in' ? Prisma.sql`AND c.opted_out_at IS NULL` : Prisma.empty;
   const lead = scope.lead ? leadSql(ctx.accountId, scope.lead) : Prisma.empty;
-  return Prisma.sql`${compileAudienceFilter(ctx.accountId, filter)} ${picked} ${narrowed} ${owner} ${consent} ${lead} ${contactSearchSql(search, maskPhones)}`;
+  // Ticked rows are taken as they are: the archived ones to restore, among others.
+  const archived = scope.contactIds && !scope.archived ? 'any' : shownArchived(scope.archived);
+  return Prisma.sql`${compileAudienceFilter(ctx.accountId, filter, archived)} ${picked} ${narrowed} ${owner} ${consent} ${lead} ${contactSearchSql(search, maskPhones)}`;
 }
 
 const CONTACT_COLUMNS = Prisma.sql`c.id::text, c.user_id::text, c.account_id::text, c.phone, c.name, c.email, c.company,
   c.avatar_url, c.created_at, c.updated_at, c.wa_user_id, c.wa_username, c.opted_out_at, c.opt_out_source, c.blocked_at,
-  c.opted_in_at, c.instagram_opted_out_at, c.city, c.owner_id::text`;
+  c.opted_in_at, c.instagram_opted_out_at, c.city, c.owner_id::text, c.archived_at`;
 
 /**
  * One page of the contacts a bulk action on `scope` would reach, with the
@@ -253,7 +266,8 @@ export async function scopeContacts(ctx: TenantContext, rawScope: unknown,
       )
       SELECT ${CONTACT_COLUMNS}, page.total_count, ${OWNER_NAME} AS owner_name, ${LAST_SEEN} AS last_seen_at,
         (SELECT i.username FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id
-          AND i.channel='instagram' ORDER BY i.created_at LIMIT 1) AS instagram_username
+          AND i.channel='instagram' ORDER BY i.created_at LIMIT 1) AS instagram_username,
+        EXISTS(SELECT 1 FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id AND i.channel='messenger') AS on_messenger
       FROM page JOIN contacts c ON c.id = page.id AND c.account_id = ${ctx.accountId}::uuid
       ORDER BY ${order}`);
     const total = rows[0]?.total_count ?? 0;
@@ -294,10 +308,16 @@ export async function contactChannelStatus(ctx: TenantContext, ids: string[]): P
   return Object.fromEntries(rows.map((row) => [row.id, instagramContactStatus(row.has_identity, row.opted_out)]));
 }
 
-export async function bulkContactAction(ctx: TenantContext, input: unknown): Promise<{ matched: number; changed: number }> {
+/** `left_out`: only for add_to_sequence, how many did not join and why. */
+export async function bulkContactAction(ctx: TenantContext, input: unknown): Promise<{ matched: number; changed: number; left_out?: SequenceLeftOut }> {
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) throw new AudienceFilterError(parsed.error.issues[0]?.message ?? 'Invalid request');
   const { scope, action, expected } = parsed.data;
+  if ((action.type === 'archive' || action.type === 'restore') && !contactArchiveEnabled())
+    throw new AudienceFilterError('Archiving contacts is switched off');
+  if (action.type === 'add_to_sequence' && !contactBulkSequenceEnabled())
+    throw new AudienceFilterError('Adding many contacts to a sequence is switched off');
+  const max = action.type === 'add_to_sequence' ? MAX_BULK_SEQUENCE : MAX_BULK_CONTACTS;
   await requireLeadAccess(ctx, scope);
 
   return withTenant(ctx, async (tx) => {
@@ -307,13 +327,14 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
 
     // Lock the matching rows so the count and the action see the same set.
     const ids = (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT c.id::text FROM contacts c WHERE ${where} LIMIT ${MAX_BULK_CONTACTS + 1} FOR UPDATE OF c`)).map((row) => row.id);
-    if (ids.length > MAX_BULK_CONTACTS)
-      throw new AudienceFilterError(`Bulk actions reach at most ${MAX_BULK_CONTACTS.toLocaleString('en')} contacts. Narrow the filter first.`);
+      SELECT c.id::text FROM contacts c WHERE ${where} LIMIT ${max + 1} FOR UPDATE OF c`)).map((row) => row.id);
+    if (ids.length > max)
+      throw new AudienceFilterError(`${action.type === 'add_to_sequence' ? 'A sequence takes' : 'Bulk actions reach'} at most ${max.toLocaleString('en')} contacts${action.type === 'add_to_sequence' ? ' at once' : ''}. Narrow the filter first.`);
     if (ids.length !== expected) throw new BulkCountChangedError(ids.length);
     const matching = Prisma.sql`SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)`;
 
     let changed: number;
+    let left_out: SequenceLeftOut | undefined;
     switch (action.type) {
       case 'add_to_list':
       case 'remove_from_list': {
@@ -402,7 +423,25 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
             FROM jsonb_array_elements_text(${JSON.stringify(updated.map((r) => r.id))}::jsonb)`;
         break;
       }
+      case 'archive':
+      case 'restore': {
+        const archived = action.type === 'archive';
+        const done = await setArchived(tx, ctx, ids, archived);
+        changed = done.changed;
+        if (changed) await auditArchive(tx, ctx, archived, null, { contacts: changed, ...(archived ? { sequences_ended: done.sequencesEnded } : {}) });
+        break;
+      }
+      case 'add_to_sequence': {
+        const done = await subscribeManyInTx(tx, ctx.accountId, ids, action.sequenceId, { preview: action.preview });
+        if (!done) throw new AudienceNotFoundError('Sequence not found');
+        changed = done.joined;
+        left_out = done.leftOut;
+        if (changed && !action.preview)
+          await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+            VALUES (${ctx.accountId}::uuid, ${ctx.userId || null}::uuid, 'contacts.added_to_sequence', ${action.sequenceId}, ${JSON.stringify({ contacts: changed, left_out: ids.length - changed })}::jsonb)`;
+        break;
+      }
     }
-    return { matched: ids.length, changed };
+    return { matched: ids.length, changed, ...(left_out ? { left_out } : {}) };
   });
 }

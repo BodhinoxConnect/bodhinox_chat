@@ -5,10 +5,11 @@
 // flows and waiting automations), queues the inbox.chat_delete job and writes the audit row.
 //
 // runChatDelete (worker) starts START_DELAY_SECONDS later: a WhatsApp send stores its message only after Meta took it, and
-// such a message must find its chat. It first removes the copies of the text in other tables, so a job that cannot finish
-// leaves only the messages it had no time for. Then it removes up to the cut-off, in batches of BATCH messages: first the
-// stored files nothing else uses, then the rows with their reactions and transcripts (cascade). A pass is cut after
-// BUDGET_MS and goes on as a new job (step 'more'). Every step repeats safely, so a retry goes on where a crash stopped.
+// such a message must find its chat. A STOP still waiting in a job of the chat is recorded before that job goes. It first
+// removes the copies of the text in other tables, so a job that cannot finish leaves only the messages it had no time for.
+// Then it removes up to the cut-off, in batches of BATCH messages: first the stored files nothing else uses, then the rows
+// with their reactions, transcripts and translations (cascade). A pass is cut after BUDGET_MS and goes on as a new job (step 'more'). Every step
+// repeats safely, so a retry goes on where a crash stopped.
 // The last transaction removes the copies again, then resets the chat's preview (clear) or deletes the chat (delete), and
 // queues one more look (step 'tidy') for what was written meanwhile: a late preview, an AI answer, a job. That look may be
 // tried again for hours, so it takes only what was written up to `until`. When the last attempt fails, the member who asked
@@ -43,6 +44,7 @@ import { assertChatNotMoving, CHAT_DELETE_JOB } from './chat-delete-guard';
 import { removeChatExportsOfDeletedChats } from './chat-export-storage';
 import { HIDDEN_PREVIEW } from './hidden-message';
 import { API_MEDIA_SUBFOLDER, findMediaReferences } from './media-library';
+import { recordWaitingStops } from './message-edit';
 import { createNotification } from './notify';
 import { summaryNoteId } from './resolve-summary';
 import { conversationVisible } from './visibility-sql';
@@ -91,6 +93,10 @@ export async function requestChatDelete(ctx: TenantContext & { userId: string },
       FROM messages WHERE account_id=${ctx.accountId}::uuid AND conversation_id=${chat.id}::uuid`;
     const request: Request = { accountId: ctx.accountId, conversationId: chat.id, action, cutoff: at.cutoff, requestedAt: at.requested_at, requestedBy: ctx.userId };
     await stopRunning(tx, request);
+    // A04: a repeat ends with the request, or the messages it makes until the job runs would keep the chat. One going out right now
+    // makes no next one (scheduled-repeats.ts).
+    if (action === 'delete') await tx.$executeRaw`UPDATE scheduled_replies SET status='cancelled' WHERE account_id=${ctx.accountId}::uuid
+      AND conversation_id=${chat.id}::uuid AND repeat_rule IS NOT NULL AND status IN ('pending','paused')`;
     await queue(tx, request, START_DELAY_SECONDS, null);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${`inbox.chat_${action}_requested`},${chat.id},'{}'::jsonb)`;
@@ -155,8 +161,8 @@ export async function runChatDelete(accountId: string, payload: Record<string, u
 async function run(r: Request, jobId: string, assertLease: () => void, budgetMs: number): Promise<ChatDeleteResult> {
   const { accountId } = r;
   if (r.step === 'tidy') {
-    const failedPayloads = await expirePreparedFiles(r);
-    return worker(accountId, (tx) => finish(tx, r, jobId, failedPayloads), 120_000);
+    const ready = await prepare(r);
+    return worker(accountId, (tx) => finish(tx, r, jobId, ready), 120_000);
   }
   const deadline = Date.now() + budgetMs;
   const chat = await worker(accountId, async (tx) => {
@@ -166,17 +172,17 @@ async function run(r: Request, jobId: string, assertLease: () => void, budgetMs:
     await stopRunning(tx, r);
     // A reply waiting for its time must not go out into a chat that is being deleted.
     if (r.action === 'delete') await tx.$executeRaw`DELETE FROM scheduled_replies WHERE account_id=${accountId}::uuid
-      AND conversation_id=${r.conversationId}::uuid AND status='pending' AND created_at<=${r.requestedAt}::timestamptz`;
+      AND conversation_id=${r.conversationId}::uuid AND status IN ('pending','paused') AND created_at<=${r.requestedAt}::timestamptz`;
     return row;
   });
   if (!chat) return 'gone';
   if (!r.step) {
-    const failedPayloads = await expirePreparedFiles(r);
+    const ready = await prepare(r);
     assertLease();
     await worker(accountId, async (tx) => {
       const left = await lockChat(tx, r);
       if (!left) return;
-      await removeCopies(tx, r, left, jobId, failedPayloads);
+      await removeCopies(tx, r, left, jobId, ready);
       await resetPreview(tx, r, left);
       await removeRealtimeCopies(tx, r, left);
       await announceChat(tx, r);
@@ -207,9 +213,9 @@ async function run(r: Request, jobId: string, assertLease: () => void, budgetMs:
     return 'continued';
   }
 
-  const failedPayloads = await expirePreparedFiles(r);
+  const ready = await prepare(r);
   assertLease();
-  return worker(accountId, (tx) => finish(tx, r, jobId, failedPayloads), 120_000);
+  return worker(accountId, (tx) => finish(tx, r, jobId, ready), 120_000);
 }
 
 /** The job gives up: an audit row and a notice to the member who asked, each once per request. Codes and ids only. */
@@ -329,6 +335,7 @@ async function noteCustomerOnIntents(tx: TenantTransaction, r: Request): Promise
         WHEN 'scheduled-reply' THEN EXISTS (SELECT 1 FROM scheduled_replies s WHERE s.account_id=${accountId}::uuid AND s.conversation_id=c.id AND s.id::text=split_part(x.k,':',2))
         WHEN 'crm' THEN split_part(x.k,':',4) IN ('chat_log','ai_summary') AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid
           AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',3))
+        WHEN 'wait-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',2))
         WHEN 'ai-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,10))
         WHEN 'ai-handoff' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,12))
         ELSE false END`;
@@ -342,10 +349,23 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
   const oldest = new Date(Math.min(...times) - 86_400_000);
   // Older than every delivery still kept: nothing to look for (the look reads each delivery's body).
   const receipts = instagram && providerIds.length > 0 && Math.max(...times) > Date.now() - (RECEIPT_DAYS + 1) * 86_400_000;
+  const waiting = await recordWaitingStops(accountId, Prisma.sql`j.dedupe_key=ANY(${ids.map((id) => `inbound:${id}`)}::text[])`);
   await worker(accountId, async (tx) => {
     await noteCustomerOnIntents(tx, r);
     // What the message would still start: its job holds the text too. One that runs right now is left to the last look.
-    await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbound.actions' AND status<>'running' AND dedupe_key=ANY(${ids.map((id) => `inbound:${id}`)}::text[])`;
+    await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbound.actions' AND status<>'running' AND ${lookedAt(waiting)} AND dedupe_key=ANY(${ids.map((id) => `inbound:${id}`)}::text[])`;
+    // The messages before the contact, which the insert below locks: a START of this chat takes them in that order (recordStart).
+    await tx.$queryRaw`SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${r.conversationId}::uuid AND id=ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+    // When a customer who is opted out sent their STOP goes with its message (contacts/consent-order.ts), so the consent history keeps it:
+    // a START they sent before it may still be waiting in another chat, or arrive late. The history then shows the opt-out twice: this
+    // row (source system, when the STOP was sent) and its own (keyword, when it was recorded); one more for each further batch with a STOP.
+    await tx.$executeRaw`INSERT INTO contact_consent_events(account_id, contact_id, channel, kind, state, source, created_at)
+      SELECT c.account_id, c.contact_id, c.channel, 'marketing', 'opted_out', 'system', max((s.context->>'at')::timestamptz)
+      FROM inbound_action_steps s JOIN conversations c ON c.account_id=s.account_id AND c.id=${r.conversationId}::uuid
+        JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
+          AND CASE c.channel WHEN 'instagram' THEN ct.instagram_opted_out_at WHEN 'messenger' THEN ct.messenger_opted_out_at ELSE ct.opted_out_at END IS NOT NULL
+      WHERE s.account_id=${accountId}::uuid AND s.stage='consent_opt_out' AND s.message_id=ANY(${ids}::uuid[])
+      GROUP BY c.account_id, c.contact_id, c.channel`;
     await removeCountedMessages(tx, accountId, r.conversationId, ids);
     // The realtime events this transaction wrote hold each row once more; the last step tells the browsers once.
     await tx.$executeRaw`DELETE FROM outbox_events WHERE account_id=${accountId}::uuid AND created_at=now()
@@ -355,6 +375,17 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
       WHERE provider=${INSTAGRAM_WEBHOOK_PROVIDER} AND status='processed' AND created_at > now() - make_interval(days => ${RECEIPT_DAYS}::int)
         AND created_at >= ${oldest} AND EXISTS (SELECT 1 FROM jsonb_path_query(payload,'$.**.mid') AS x WHERE x #>> '{}' = ANY(${providerIds}::text[]))`;
   }, 60_000);
+}
+
+/** What the transaction after it needs: failed webhook bodies of the chat, and the jobs looked at for a STOP. */
+interface Ready { failedPayloads: string[]; waiting: string[] }
+
+async function prepare(r: Request): Promise<Ready> {
+  const failedPayloads = await expirePreparedFiles(r);
+  // Right before the jobs go. A message newer than the cut-off keeps its job.
+  const waiting = await recordWaitingStops(r.accountId, Prisma.sql`j.payload->>'conversationId'=${r.conversationId}
+    AND (m.arrival_sequence IS NULL OR m.arrival_sequence<=${r.cutoff}::bigint)`);
+  return { failedPayloads, waiting };
 }
 
 /** Prepared files that can quote the chat expire: its own exports and the workspace's message log exports. Returns the failed webhook bodies to remove. */
@@ -407,7 +438,7 @@ const beforeKept = (r: Request, left: Left, column: Prisma.Sql) => Prisma.sql`($
   AND (${left.oldest}::timestamptz IS NULL OR ${column} < GREATEST(${left.oldest}::timestamptz, ${r.requestedAt}::timestamptz)))`;
 
 /** The copies of the text in other tables, except realtime events. */
-async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId: string, failedPayloads: string[]): Promise<void> {
+async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId: string, ready: Ready): Promise<void> {
   const { accountId, conversationId } = r;
   const chat = Prisma.sql`account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid`;
   await noteCustomerOnIntents(tx, r);
@@ -421,8 +452,8 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM ai_reply_events WHERE ${chat} AND ${notKept(Prisma.sql`inbound_message_id`, left.providerIds)}`;
   await tx.$executeRaw`DELETE FROM conversation_notes WHERE ${chat} AND ${inTime(r)} AND id=ANY(${
     Array.from({ length: left.reopened + 1 }, (_, cycle) => summaryNoteId(accountId, conversationId, cycle))}::uuid[])`;
-  // Scheduled replies that are over hold their text; one still waiting stays with a cleared chat.
-  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','sending')`;
+  // Scheduled replies that are over hold their text; one still waiting, or paused (A04), stays with a cleared chat.
+  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','paused','sending')`;
 
   // Flow answers and automation contexts. A failed run cannot be replayed without its answers.
   await removeStepResults(tx, r);
@@ -436,8 +467,8 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM notification_email_queue WHERE account_id=${accountId}::uuid AND notification_id IN (${alerts})`;
   await tx.$executeRaw`DELETE FROM notification_push_queue WHERE account_id=${accountId}::uuid AND notification_id IN (${alerts})`;
   await tx.$executeRaw`DELETE FROM notifications WHERE account_id=${accountId}::uuid AND id IN (${alerts})`;
-  await removeJobCopies(tx, r, left, jobId);
-  if (failedPayloads.length) await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid AND id=ANY(${failedPayloads}::uuid[])`;
+  await removeJobCopies(tx, r, left, jobId, ready.waiting);
+  if (ready.failedPayloads.length) await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid AND id=ANY(${ready.failedPayloads}::uuid[])`;
 }
 
 /**
@@ -462,10 +493,13 @@ async function removeStepResults(tx: TenantTransaction, r: Request): Promise<voi
         OR (split_part(i.idempotency_key,':',2)='auto-webhook' AND split_part(i.idempotency_key,':',3) IN (SELECT id FROM logs)))`;
 }
 
+/** SQL: not a job that a STOP may still wait in (recordWaitingStops looks at each one first). */
+const lookedAt = (waiting: string[]) => Prisma.sql`(type<>'inbound.actions' OR status='done' OR id=ANY(${waiting}::uuid[]))`;
+
 /** Jobs that hold the text or would still answer a removed message. A webhook names its message by Meta's id, on the website chat by ours. */
-async function removeJobCopies(tx: TenantTransaction, r: Request, left: Pick<Left, 'ids' | 'providerIds'>, jobId: string): Promise<void> {
-  await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${r.accountId}::uuid AND status<>'running' AND id<>${jobId}::uuid AND (
-    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup') AND payload->>'conversationId'=${r.conversationId}
+async function removeJobCopies(tx: TenantTransaction, r: Request, left: Pick<Left, 'ids' | 'providerIds'>, jobId: string, waiting: string[]): Promise<void> {
+  await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${r.accountId}::uuid AND status<>'running' AND id<>${jobId}::uuid AND ${lookedAt(waiting)} AND (
+    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup','inbox.wait_reply') AND payload->>'conversationId'=${r.conversationId}
       AND ${notKept(Prisma.sql`payload->>'messageId'`, left.ids)})
     OR (type='webhook.delivery' AND strpos(COALESCE(payload->>'payload',''),${r.conversationId})>0 AND (
       (payload->>'event'='flow.completed' AND created_at<=${r.requestedAt}::timestamptz)
@@ -508,19 +542,19 @@ async function announceChat(tx: TenantTransaction, r: Request): Promise<void> {
 }
 
 /** Removes the copies again, then the chat itself. All or nothing. */
-async function finish(tx: TenantTransaction, r: Request, jobId: string, failedPayloads: string[]): Promise<ChatDeleteResult> {
+async function finish(tx: TenantTransaction, r: Request, jobId: string, ready: Ready): Promise<ChatDeleteResult> {
   const { accountId, conversationId } = r;
   const chat = Prisma.sql`account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid`;
   const left = await lockChat(tx, r);
   if (!left) {
     // Everything that hangs on the chat went with it; what a run that was under way wrote since has no such link.
     if (r.step === 'tidy') {
-      await removeJobCopies(tx, r, { ids: [], providerIds: [] }, jobId);
+      await removeJobCopies(tx, r, { ids: [], providerIds: [] }, jobId, ready.waiting);
       await removeRealtimeCopies(tx, r, { ids: [] }, true);
     }
     return 'gone';
   }
-  await removeCopies(tx, r, left, jobId, failedPayloads);
+  await removeCopies(tx, r, left, jobId, ready);
 
   // Only messages newer than the cut-off are left. With one, the chat stays: it is the new chat.
   const deleted = r.action === 'delete' && !left.newest && r.step !== 'tidy';

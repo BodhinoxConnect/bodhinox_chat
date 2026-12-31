@@ -1,11 +1,14 @@
 // Structured parts of an inbound message that its text cannot carry: a shared
-// location, the fields of Meta's address form, or a submitted WhatsApp form.
+// location, the fields of Meta's address form, a submitted WhatsApp form, or contact cards (A02).
 // Stored in messages.interactive_payload and read back by the flow engine.
+
+import type { ContactCard } from './contact-cards'
 
 export type InboundStructuredPayload =
   | { location: { latitude: number; longitude: number; name?: string; address?: string } }
   | { address: Record<string, string> }
   | { form: InboundFormPayload }
+  | { contacts: ContactCard[] }
 
 /**
  * A submitted form as the inbox and the flow engine read it. The flow token

@@ -28,6 +28,13 @@ export const INSTAGRAM_ERROR_CODES = [
 ] as const;
 export type InstagramErrorCode = (typeof INSTAGRAM_ERROR_CODES)[number];
 
+/**
+ * v3.3-c: one account's outcome when several are connected in one request: a fixed code, or not started in time.
+ * The codes in RETRYABLE_CONNECT_CODES may be tried again with the same sign-in (the picker and the route both read them).
+ */
+export type UnifiedConnectCode = InstagramErrorCode | 'not_tried';
+export const RETRYABLE_CONNECT_CODES: ReadonlySet<string> = new Set<UnifiedConnectCode>(['meta_error', 'page_busy', 'not_tried']);
+
 const STATUS: Record<InstagramErrorCode, number> = {
   instagram_not_enabled: 503,
   forbidden: 403,

@@ -94,7 +94,7 @@ const apply = <T>(updater: Updater<T>, prev: T): T =>
 
 type Action<T> =
   | { type: "record"; updater: Updater<T>; key: string | null; now: number }
-  | { type: "replace"; update: (snapshot: T) => T }
+  | { type: "replace"; update: (snapshot: T) => T; unsaved?: boolean }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" };
@@ -103,8 +103,10 @@ export function historyReducer<T>(h: HistoryState<T>, action: Action<T>): Histor
   switch (action.type) {
     case "record":
       return recordEdit(h, apply(action.updater, h.present), action.key, action.now);
-    case "replace":
-      return replaceAll(h, action.update);
+    case "replace": {
+      const next = replaceAll(h, action.update);
+      return action.unsaved && !Object.is(next.present, h.present) ? { ...next, seq: next.seq + 1 } : next;
+    }
     case "undo":
       return undoEdit(h);
     case "redo":
@@ -122,7 +124,8 @@ export interface HistoryApi<T> {
   /** An edit; `key` coalesces repeated edits of one field. */
   record: (updater: Updater<T>, key?: string | null) => void;
   /** A change that is not an edit (no undo step, not dirty), applied to every snapshot. */
-  replace: (update: (snapshot: T) => T) => void;
+  /** `unsaved`: autosave sends a changed present, as after an edit. */
+  replace: (update: (snapshot: T) => T, unsaved?: boolean) => void;
   undo: () => void;
   redo: () => void;
   /** Drops every undo and redo step (after restoring another draft). */
@@ -133,7 +136,7 @@ export function useHistory<T>(init: () => T): HistoryApi<T> {
   const [h, dispatch] = useReducer(historyReducer<T>, undefined, () => createHistory(init()));
   const record = useCallback((updater: Updater<T>, key: string | null = null) =>
     dispatch({ type: "record", updater, key, now: Date.now() }), []);
-  const replace = useCallback((update: (snapshot: T) => T) => dispatch({ type: "replace", update }), []);
+  const replace = useCallback((update: (snapshot: T) => T, unsaved?: boolean) => dispatch({ type: "replace", update, unsaved }), []);
   const undo = useCallback(() => dispatch({ type: "undo" }), []);
   const redo = useCallback(() => dispatch({ type: "redo" }), []);
   const clear = useCallback(() => dispatch({ type: "clear" }), []);

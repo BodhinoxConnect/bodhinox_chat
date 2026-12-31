@@ -107,7 +107,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       FROM whatsapp_config w WHERE w.account_id=${acc}),
     f AS (
       SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k,
-        CASE WHEN COALESCE(c.channel,'whatsapp') = 'instagram' THEN NULL ELSE m.error_code END AS code,
+        CASE WHEN c.channel IN ('instagram','messenger') THEN NULL ELSE m.error_code END AS code,
         CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain,
         m.created_at AS at, false AS person
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
@@ -120,7 +120,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
         (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE}),
         ${sentAt}, true
       FROM broadcasts b JOIN broadcast_recipients r ON r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'failed'
-      WHERE b.account_id=${acc} AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
+      WHERE b.account_id=${acc} AND b.channel <> 'sms' AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
         AND ${sentAt} >= ${from} AND ${sentAt} < ${to}
         AND ${Prisma.raw(CAMPAIGN_ACCESS_SQL)}
         ${campaignChannel} ${campaignNumber}

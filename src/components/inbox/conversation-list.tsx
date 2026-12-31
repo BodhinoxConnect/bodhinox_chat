@@ -12,7 +12,7 @@ import type { ConsentFilter } from '@/lib/contacts/consent-view';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
+import { allViewInUse, inboxPath, inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
 import {
   filtersInScope,
   MAX_SAVED_FILTER_NAME,
@@ -31,6 +31,7 @@ import {
   type InboxFilter,
   type InboxListQuery,
   isArchived,
+  type ListChannel,
 } from '@/lib/inbox/inbox-filters';
 import { FormattedText, WhatsAppFormatting } from '@/components/inbox/chat-tools/formatted-text';
 import { SortMenu, useListSort } from '@/components/inbox/chat-tools/list-sort';
@@ -39,6 +40,7 @@ import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { AdFreeWindowChip } from '@/components/inbox/ad-referral-badge';
 import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
+import { closeResultOf, PLAIN_CLOSING, type ChatClosing, type CloseResult } from '@/components/inbox/close-reason-dialog';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
@@ -120,6 +122,7 @@ import {
   BellOff,
   CheckCheck,
   AtSign,
+  Flag,
   Bookmark,
   ChevronDown,
   MessagesSquare,
@@ -130,6 +133,8 @@ import {
   Users,
   Hash,
   Layers,
+  LayoutList,
+  SquarePlus,
   Hourglass,
   TriangleAlert,
   Zap,
@@ -180,10 +185,16 @@ import {
 import type { ConversationLifecycleState } from '@/types';
 import {
   canSaveInboxView,
+  groupedViews,
   SavedFiltersMenu,
   useSavedFilters,
+  ViewMark,
   type InboxFilters,
 } from '@/components/inbox/saved-filters/saved-filters-menu';
+import { ViewDialog } from '@/components/inbox/saved-filters/view-dialog';
+import { ArrangeInboxDialog } from '@/components/inbox/arrange-inbox-dialog';
+import { inboxStart, useInboxLayout } from '@/components/inbox/use-inbox-layout';
+import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -206,6 +217,7 @@ import {
   NO_ACCOUNT,
 } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts, type InstagramAccountOption } from '@/components/instagram/use-instagram-accounts';
+import { useMessengerPages, type MessengerPageOption } from '@/components/messenger/use-messenger-pages';
 import { readAccountFilter, withoutStaleIds, writeAccountFilter } from '@/components/inbox/account-filter-storage';
 
 interface ConversationListProps {
@@ -232,6 +244,8 @@ interface ConversationListProps {
   /** The optional inbox parts that are switched on (the first page reports them); null when none is. */
   features?: InboxFeatures | null;
   onFeatures?: (features: InboxFeatures | null) => void;
+  /** A04 (229): closes with a reason where the workspace asks for one. */
+  closing?: ChatClosing;
   /** Ticking rows and the bulk actions (agents and above). */
   canBulk?: boolean;
   /**
@@ -249,6 +263,10 @@ interface ConversationListProps {
   onNewMessage?: () => void;
   /** A row's right-click (or Shift+F10) menu action. */
   onRowAction?: (conversation: Conversation, action: RowAction) => void;
+  /** A03 (205): chats open in tabs here (wide screens). */
+  chatTabs?: boolean;
+  /** A03 (205): opens the window of the keyboard shortcuts. */
+  onShortcuts?: () => void;
   /**
    * The inbox this list is in. A channel inbox loads only its channel's
    * conversations and has no channel filter; the All view loads every
@@ -278,9 +296,14 @@ export interface ListTools {
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me'
+  // A03 (205): the preview, and a tab above the thread.
+  | 'preview' | 'open-tab';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
+
+/** A03: an address with one of these was a link to something, so the inbox does not open on the member's own start. */
+const LINK_PARAMS = ['c', 'm', 'filter', 'agent', 'compose'];
 
 /** The most conversations one "Select all" action reaches (bulk-actions.ts MAX_BULK_CONVERSATIONS). */
 const MAX_BULK = 5000;
@@ -306,9 +329,12 @@ export function ConversationList({
   toolbarSlot = null,
   onNewMessage,
   onRowAction,
+  chatTabs = false,
+  onShortcuts,
   onConversationsAppended,
   onListState,
   features = null,
+  closing = PLAIN_CLOSING,
   onFeatures,
   canBulk = false,
   tools,
@@ -352,10 +378,23 @@ export function ConversationList({
       // This inbox's own channels have the banner under the header (inbox-view.tsx).
       && !allChannels && kind !== scope
   );
-  const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  const [channelFilter, setChannelFilter] = useState<ListChannel | null>(null);
   // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
   const webchatInUse = workspaceChannels?.webchat?.inUse === true;
+  // Messenger (v2.3-f): the same, while a Page is or was connected. Two connected Pages or more: each row names its Page
+  // and the channel menu and the Filter list them. A Page is always picked together with its channel.
+  const messengerInUse = workspaceChannels?.messenger?.inUse === true;
+  const tPage = useTranslations('Inbox.messenger');
+  const messengerPages = useMessengerPages();
+  const multiPage = allChannels && messengerPages.filter((p) => p.status !== 'disconnected').length > 1;
+  const [pageFilter, setPageFilter] = useState<string | null>(null);
+  const pickPage = (id: string) => { setChannelFilter('messenger'); setNumberFilter(null); setAccountFilter(null); setPageFilter(id); };
   const activeChannelFilter = allChannels ? channelFilter : null;
+  const filterPages = useMemo(
+    () => (multiPage ? inboxFilterAccounts(messengerPages, conversations, pageFilter) : NO_PAGES),
+    [multiPage, messengerPages, conversations, pageFilter]
+  );
+  const activePage = activeChannelFilter === 'messenger' ? filterPages.find((p) => p.id === pageFilter) ?? null : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
   const filterNumbers = useMemo(
@@ -486,6 +525,13 @@ export function ConversationList({
   }, [search, scope]);
   const searchHits = messageHits && messageHits.q === search.trim() ? messageHits.hits : null;
   const savedStore = useSavedFilters();
+  // A03: how the member arranged the inbox (the standard one while the find tools are off).
+  const tFind = useTranslations('FindTools');
+  const inboxLayout = useInboxLayout();
+  const findTools = inboxLayout.on;
+  const [arrangeOpen, setArrangeOpen] = useState(false);
+  /** The window of one saved view, or of a new one; null while closed. */
+  const [viewWindow, setViewWindow] = useState<{ view: SavedFilter | null } | null>(null);
   const searchParams = useSearchParams();
   const router = useRouter();
   const filter = parseInboxFilter(searchParams.get('filter'));
@@ -556,6 +602,7 @@ export function ConversationList({
         channel: activeChannelFilter,
         numberId: activeNumberFilter,
         instagramAccountId: activeAccountFilter,
+        ...(activePage ? { messengerPageId: activePage.id } : {}),
         agent: agentFilter.agent,
         tagIds: selectedTagIds,
         company: selectedCompany,
@@ -567,7 +614,7 @@ export function ConversationList({
       };
       return { ...query, session: listSession(query, inSavedView) };
     },
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView, sort]
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, activePage, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView, sort]
   );
   const queryKey = listQueryParams(listQuery).toString();
   const order: ListOrder = listOrder(listQuery);
@@ -722,11 +769,11 @@ export function ConversationList({
   const tTags = useTranslations('Settings.tagsAndFields');
   const tNewMessage = useTranslations('Inbox.newMessage');
   const [creating, setCreating] = useState<'label' | 'tag' | 'view' | null>(null);
-  const createLabel = async (name: string, color: string) => {
+  const createLabel = async (name: string, color: string, topic: boolean) => {
     const res = await authFetch('/api/inbox/labels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, color }),
+      body: JSON.stringify({ name, color, ...(topic ? { is_topic: true } : {}) }),
     }).catch(() => null);
     const body = (await res?.json().catch(() => null)) as { code?: string } | null;
     if (!res?.ok) {
@@ -794,7 +841,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
+  const channelCounts: Record<'all' | ListChannel, number> = { webchat: 0, messenger: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -823,11 +870,12 @@ export function ConversationList({
         views: counts ? { ...counts.views, all: counts.activeWindow } : undefined,
         hasFolders: Boolean(folders),
         reminders: folders?.reminders,
-        labels: folders?.labels,
+        // Hidden in the menu (A03): an open label then shows as a chip.
+        labels: inboxLayout.hidden.has('labels') ? undefined : folders?.labels,
         links: folders?.links,
         hasTeam: Boolean(myTeam),
       }),
-    [tFolders, t, counts, folders, myTeam]
+    [tFolders, t, counts, folders, myTeam, inboxLayout.hidden]
   );
 
   // History: every chat whose customer has not written for 24 hours, resolved or not (AiSensy's History).
@@ -876,27 +924,41 @@ export function ConversationList({
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ action: BulkAction; label: string } | null>(null);
   const selectedCount = allMatching ? total : selected.size;
-  const runBulk = useCallback(async (action: BulkAction) => {
-    setBulkBusy(true);
-    try {
-      const result = await postBulkAction(action, allMatching ? { query: queryKey } : { ids: [...selected] });
-      toast.success(t('bulkDone', { count: result.changed }));
-      if (result.refusedIds.length) toast.message(t('bulkRefused', { count: result.refusedIds.length }));
-      if (action.type === 'label') folders?.reloadLabels();
-      if (action.type === 'mute' || action.type === 'unmute') onBulkMuted?.();
-      clearSelection();
-      setReloadToken((n) => n + 1);
-    } catch (error) {
-      toast.error(error instanceof BulkRequestError && error.code === 'too_many'
-        ? t('bulkTooMany', { max: MAX_BULK.toLocaleString() })
-        : t('bulkFailed'));
-    } finally {
-      setBulkBusy(false);
-    }
-  }, [allMatching, queryKey, selected, t, folders, clearSelection, onBulkMuted]);
-  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
+  /** `onWindow`: just before the window for the closing reason opens. */
+  const runBulk = useCallback(async (action: BulkAction, onWindow?: () => void) => {
+    const save = async (reasonId: string | null): Promise<CloseResult> => {
+      setBulkBusy(true);
+      try {
+        const result = await postBulkAction(action.type === 'resolve' && reasonId ? { ...action, close_reason_id: reasonId } : action, allMatching ? { query: queryKey } : { ids: [...selected] });
+        toast.success(t('bulkDone', { count: result.changed }));
+        if (result.refusedIds.length) toast.message(t('bulkRefused', { count: result.refusedIds.length }));
+        if (action.type === 'label') folders?.reloadLabels();
+        if (action.type === 'mute' || action.type === 'unmute') onBulkMuted?.();
+        clearSelection();
+        setReloadToken((n) => n + 1);
+        return 'done';
+      } catch (error) {
+        const refused = closeResultOf(error instanceof BulkRequestError ? error.code : null);
+        if (refused !== 'failed') {
+          // Made required while the chats were being closed, part of them can be closed already.
+          setReloadToken((n) => n + 1);
+          return refused;
+        }
+        toast.error(error instanceof BulkRequestError && error.code === 'too_many'
+          ? t('bulkTooMany', { max: MAX_BULK.toLocaleString() })
+          : t('bulkFailed'));
+        return 'failed';
+      } finally {
+        setBulkBusy(false);
+      }
+    };
+    if (action.type === 'resolve') await closing.close({ count: selectedCount, back: '[data-bulk-resolve]', onWindow }, save);
+    else await save(null);
+  }, [allMatching, queryKey, selected, selectedCount, closing, t, folders, clearSelection, onBulkMuted]);
+  // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once. The window for the
+  // closing reason can be cancelled, so ticked rows need no second question.
   const askBulk = (action: BulkAction, label: string) => {
-    if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
+    if (allMatching || (action.type === 'resolve' && !closing.asks) || action.type === 'archive') setConfirmAction({ action, label });
     else void runBulk(action);
   };
   const loadedIds = filtered.map((c) => c.id);
@@ -918,6 +980,7 @@ export function ConversationList({
     setSessionFilter('all');
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
     setChannelFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
@@ -950,6 +1013,8 @@ export function ConversationList({
     setSelectedCompany(next.company);
     setNumberFilter(next.numberId);
     setAccountFilter(next.instagramAccountId ?? null);
+    // Saved views keep the channel, not the Page.
+    setPageFilter(null);
     setSearch(next.search);
     setPickedV2(v2On
       ? { lastFrom: next.lastFrom ?? null, lastTo: next.lastTo ?? null, campaign: next.campaign ?? null, customField: next.customField ?? null, lastReplyBy: next.lastReplyBy ?? null }
@@ -957,6 +1022,34 @@ export function ConversationList({
     if (allChannels) setChannelFilter(next.channel);
     selectFilter(next.filter);
   };
+
+  // A03: what the inbox opens on, once each time it opens. A link, or anything picked meanwhile, wins.
+  const [started, setStarted] = useState(() => LINK_PARAMS.some((name) => searchParams.has(name)));
+  const starting = findTools && !started;
+  // The All view of a workspace with one channel moves on to that channel's inbox, which opens on it instead.
+  const movingOn = scope === 'all' && !allViewInUse(workspaceChannels) && workspaceChannels?.enabled.length === 1;
+  const touched = LINK_PARAMS.some((name) => searchParams.has(name)) || search !== '' || sessionFilter !== 'all' || selectedTagIds.length > 0
+    || channelFilter !== null || agentFilter.agent !== null;
+  const startKnown = starting && !movingOn && (touched || (inboxLayout.ready && savedStore.loaded));
+  const openStartRef = useRef(() => {});
+  useEffect(() => {
+    openStartRef.current = () => {
+      const start = inboxStart(inboxLayout.layout, viewsForScope(savedStore.allViews, scope));
+      if (start.kind === 'mine') selectFilter('mine');
+      else if (start.kind === 'view') applySavedFilters(filtersInScope(start.view.filters, scope));
+    };
+  });
+  useEffect(() => {
+    if (!startKnown) return;
+    setStarted(true);
+    if (!touched) openStartRef.current();
+  }, [startKnown, touched]);
+  // Without an answer the inbox does not wait: all chats.
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => setStarted(true), 4000);
+    return () => clearTimeout(timer);
+  }, [starting]);
 
   const chip =
     'bg-muted text-foreground hover:bg-muted/70 inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs transition-colors duration-150';
@@ -974,7 +1067,7 @@ export function ConversationList({
     ...FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
   ].filter((opt) => !TOOLBAR_VIEWS.includes(opt.value));
   // Wide screens show the rail, whose Tags section is the same list.
-  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null;
+  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null && !inboxLayout.hidden.has('tags');
   const filterCategories: FilterCategory[] = [
     ...(viewOptions.length > 0
       ? [
@@ -1137,6 +1230,24 @@ export function ConversationList({
           },
         ]
       : []),
+    ...(multiPage
+      ? [
+          {
+            id: 'messengerPage',
+            label: tPage('pageFilter'),
+            icon: <Flag />,
+            options: [
+              { id: '', label: tPage('allPages'), reset: true, selected: activePage === null, onSelect: () => setPageFilter(null) },
+              ...filterPages.map((p) => ({
+                id: p.id,
+                label: accountOptionLabel(p, tAccount),
+                selected: activePage?.id === p.id,
+                onSelect: () => pickPage(p.id),
+              })),
+            ],
+          },
+        ]
+      : []),
     ...listFilterCategories({ on: v2On, value: filtersV2, choices: filterChoices, t, onChange: changeV2 }),
   ];
   const v2Chips = listFilterChips({ value: filtersV2, choices: filterChoices, t });
@@ -1150,6 +1261,7 @@ export function ConversationList({
     (selectedCompany !== null ? 1 : 0) +
     (activeNumberFilter !== null ? 1 : 0) +
     (activeAccountFilter !== null ? 1 : 0) +
+    (activePage ? 1 : 0) +
     (agentFilter.agent ? 1 : 0) +
     (consentFilter !== 'any' ? 1 : 0) +
     v2Chips.length;
@@ -1297,6 +1409,12 @@ export function ConversationList({
           <X className="h-3 w-3" aria-hidden />
         </button>
       )}
+      {activePage && (
+        <button type="button" onClick={() => setPageFilter(null)} className={chip}>
+          <span className="max-w-28 truncate"><Bdi>{accountOptionLabel(activePage, tAccount)}</Bdi></span>
+          <X className="h-3 w-3" aria-hidden />
+        </button>
+      )}
       {v2Chips.map(({ id, icon: Icon, label, clear }) => (
         <button type="button" key={id} data-filter-chip={id} onClick={() => changeV2(clear)} className={chip}>
           <Icon className="h-3 w-3" aria-hidden />
@@ -1317,6 +1435,7 @@ export function ConversationList({
     setSelectedCompany(null);
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
     setAgentFilter(null);
     setConsentFilter('any');
     setPickedV2(NO_FILTERS_V2);
@@ -1485,24 +1604,27 @@ export function ConversationList({
   // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
   // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
   // shows that channel and that number or account (the same filters the Filter picker sets).
-  const pickChannel = (value: ConversationChannel | null) => {
+  const pickChannel = (value: ListChannel | null) => {
     setChannelFilter(value);
     setNumberFilter(null);
     setAccountFilter(null);
+    setPageFilter(null);
   };
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
-  const channelSubs = (value: ConversationChannel) =>
+  const channelSubs = (value: ListChannel) =>
     value === 'webchat' ? []
+    : value === 'messenger' ? filterPages.map((p) => ({ id: p.id, label: accountOptionLabel(p, tAccount), on: activePage?.id === p.id, pick: () => pickPage(p.id) }))
     : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
       : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
   const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
-    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : false;
+    : activeChannelFilter === 'instagram' ? activeAccountFilter !== null && activeAccountFilter !== NO_ACCOUNT : activePage !== null;
   const channelMenuLabel = !activeChannelFilter ? tc('all')
+    : activePage ? accountOptionLabel(activePage, tAccount)
     : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
     : tc(activeChannelFilter);
-  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
+  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) + (messengerInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
         {activeChannelFilter ? (
@@ -1514,7 +1636,7 @@ export function ConversationList({
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="border-border bg-popover w-64">
-        {(webchatInUse ? [null, 'whatsapp', 'instagram', 'webchat'] as const : [null, 'whatsapp', 'instagram'] as const).map((value) => {
+        {([null, 'whatsapp', 'instagram', ...(webchatInUse ? ['webchat'] as const : []), ...(messengerInUse ? ['messenger'] as const : [])] as const).map((value) => {
           const subs = value ? channelSubs(value) : [];
           const row = (
             <>
@@ -1631,7 +1753,7 @@ export function ConversationList({
     <>
       <Tooltip>
         <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
-          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
+          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly onEditView={findTools ? (view) => setViewWindow({ view }) : undefined} />
         </TooltipTrigger>
         <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
       </Tooltip>
@@ -1693,6 +1815,14 @@ export function ConversationList({
     </button>
   );
 
+  // A03: "Arrange inbox" is at the foot of the rail; without a rail it is a button among the pills.
+  const viewsShown = !railShown && !inboxLayout.hidden.has('views');
+  const arrangeButton = findTools && !railShown && (
+    <button type="button" data-arrange-open onClick={() => setArrangeOpen(true)} aria-label={tFind('arrange.title')} title={tFind('arrange.title')} className={cn(pill, 'justify-center px-2 pointer-coarse:min-w-11')}>
+      <LayoutList className="size-4" aria-hidden />
+    </button>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1702,9 +1832,10 @@ export function ConversationList({
       {filterPicker}
       {sortMenu}
       {resetButton}
-      {!railShown && viewsMenu}
+      {viewsShown && viewsMenu}
       {starredButton}
       {callsLink}
+      {arrangeButton}
     </>
   );
 
@@ -1719,9 +1850,10 @@ export function ConversationList({
       {filterPicker}
       {sortMenu}
       {withReset && resetButton}
-      {!railShown && viewsMenu}
+      {viewsShown && viewsMenu}
       {starredButton}
       {callsLink}
+      {arrangeButton}
       {headerAction}
     </>
   );
@@ -1840,7 +1972,7 @@ export function ConversationList({
     onPick: () => pickFolder(value),
   });
   const swatch = (color: string) => <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
-  const railSections: RailSection[] = [
+  const allSections: RailSection[] = [
     {
       key: 'folders',
       items: [
@@ -1902,23 +2034,31 @@ export function ConversationList({
       icon: Bookmark,
       tone: 'blue',
       title: t('views'),
-      items: viewsForScope(savedStore.allViews, scope).map((view) => {
+      items: groupedViews(viewsForScope(savedStore.allViews, scope), savedStore.team, (key) => tFind(`views.${key}`)).flatMap((group) => group.views.map((view) => {
         const viewFilters = filtersInScope(view.filters, scope);
         return {
           key: `view-${view.id}`,
           label: view.name,
           title: tSaved('apply', { name: view.name }),
-          mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
+          group: group.title,
+          mark: savedStore.team
+            ? <ViewMark view={view} className="text-muted-foreground size-3.5 shrink-0" />
+            : <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
           selected: sameInboxFilters(viewFilters, currentFilters),
           onPick: () => applySavedFilters(viewFilters),
-          onDelete: () => void deleteView(view),
-          deleteLabel: tSaved('delete', { name: view.name }),
+          ...(savedStore.team
+            ? { onOptions: () => setViewWindow({ view }), optionsLabel: tFind('views.options', { name: view.name }) }
+            : { onDelete: () => void deleteView(view), deleteLabel: tSaved('delete', { name: view.name }) }),
         };
-      }),
+      })),
       add: {
         label: tSaved('saveCurrent'),
         // Nothing picked, or already saved: say what to do instead of opening an empty window.
-        onAdd: () => (canSaveInboxView(savedStore.allViews, currentFilters, scope) ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+        onAdd: () => {
+          if (!canSaveInboxView(savedStore.allViews, currentFilters, scope)) toast.info(tSaved('pickFirst'));
+          else if (findTools) setViewWindow({ view: null });
+          else setCreating('view');
+        },
       },
     },
     {
@@ -1954,6 +2094,7 @@ export function ConversationList({
           : [],
     },
   ];
+  const railSections = allSections.filter((section) => !(inboxLayout.hidden as ReadonlySet<string>).has(section.key));
   const rail = (
     <InboxFolderRail
       sections={railSections}
@@ -1962,6 +2103,8 @@ export function ConversationList({
       label={tFolders('title')}
       collapseLabel={t('railCollapse')}
       expandLabel={t('railExpand')}
+      arrange={findTools ? { label: tFind('arrange.title'), onOpen: () => setArrangeOpen(true) } : undefined}
+      shortcuts={findTools && onShortcuts ? { label: tFind('shortcuts.title'), onOpen: onShortcuts } : undefined}
     />
   );
 
@@ -2074,8 +2217,11 @@ export function ConversationList({
         }
         defaultColour={creating === 'tag' ? TAG_COLOURS[5].hex : 'blue'}
         maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
-        onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
+        toggle={creating === 'label' && features?.inbox_rules && canEditSettings ? { label: tLabels('topicNew'), hint: tLabels('topicHint') } : undefined}
+        onCreate={(name, colour, topic) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour, topic))}
       />
+      {viewWindow && <ViewDialog view={viewWindow.view} filters={currentFilters} store={savedStore} onClose={() => setViewWindow(null)} />}
+      {findTools && <ArrangeInboxDialog open={arrangeOpen} onOpenChange={setArrangeOpen} layout={inboxLayout} views={savedStore.allViews} onShortcuts={onShortcuts} />}
       {listHead}
       {historyNote}
 
@@ -2087,7 +2233,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229).
           data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
       <ScrollArea className="min-h-0 flex-1" data-support-redact="">
-        {loading || reordering || (filtered.length === 0 && settledKey !== queryKey) ? (
+        {loading || starting || reordering || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -2152,6 +2298,7 @@ export function ConversationList({
                 now={now}
                 numbers={rowNumbers}
                 igAccounts={rowAccounts}
+                pages={multiPage ? messengerPages : NO_PAGES}
                 hiddenStage={filter === 'mine' || filter === 'lifecycle-assigned' ? 'assigned' : undefined}
                 favourite={folderContext?.favouriteIds?.has(conv.id) ?? false}
                 pinned={pinnedSet.has(conv.id.toLowerCase())}
@@ -2198,6 +2345,7 @@ export function ConversationList({
           canSelectAll={!allMatching && allLoadedSelected && total > selected.size}
           total={total}
           members={agentFilter.members}
+          openCounts={findTools}
           labels={labels ?? []}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
@@ -2215,7 +2363,8 @@ export function ConversationList({
         confirmLabel={confirmAction?.label}
         destructive={allMatching}
         onConfirm={async () => {
-          if (confirmAction) await runBulk(confirmAction.action);
+          // Done, or handed over to the window for the closing reason.
+          if (confirmAction) await new Promise<void>((done) => void runBulk(confirmAction.action, done).finally(done));
         }}
       />
       {rowMenu && onRowAction && (
@@ -2226,6 +2375,7 @@ export function ConversationList({
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
           archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
           own={tools && { muted: tools.mutedIds.has(rowMenu.conversation.id), only: !canBulk }}
+          find={findTools ? { tabs: chatTabs } : undefined}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2257,6 +2407,7 @@ export function RowContextMenu({
   pinned,
   archiveOn = false,
   own,
+  find,
   onClose,
   onAction,
 }: {
@@ -2269,12 +2420,15 @@ export function RowContextMenu({
   archiveOn?: boolean;
   /** A01: the member's own mute and unread mark; `only` for a viewer, who may change nothing for the team. */
   own?: { muted: boolean; only: boolean };
+  /** A03 (205): offer the preview and, on wide screens, a tab. */
+  find?: { tabs: boolean };
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
   const tTools = useTranslations('ChatTools.list');
   const tResolve = useTranslations('InboxResolve');
+  const tFind = useTranslations('FindTools');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => {
@@ -2304,6 +2458,8 @@ export function RowContextMenu({
   const closed = conversation.status === 'closed';
   type Item = { action: RowMenuAction; label: string; icon: ReactNode };
   const items: Item[] = [
+    ...(find ? [{ action: 'preview', label: tFind('preview.action'), icon: <Eye className="size-4" /> } satisfies Item] : []),
+    ...(find?.tabs ? [{ action: 'open-tab', label: tFind('tabs.open'), icon: <SquarePlus className="size-4" /> } satisfies Item] : []),
     { action: pinned ? 'unpin' : 'pin', label: pinned ? t('unpin') : t('pin'), icon: pinned ? <PinOff className="size-4" /> : <Pin className="size-4" /> },
   ];
   if (team || unread)
@@ -2378,6 +2534,7 @@ export function BulkBar({
   onAction,
   archive = null,
   mute = false,
+  openCounts = false,
 }: {
   count: number;
   busy: boolean;
@@ -2391,7 +2548,10 @@ export function BulkBar({
   archive?: 'archive' | 'unarchive' | null;
   /** A01: offer mute and unmute (for the member only) in the Mark menu. */
   mute?: boolean;
+  /** A03: the number of open chats beside each name in the Assign menu. */
+  openCounts?: boolean;
 }) {
+  const counts = useOpenCounts(openCounts);
   const t = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
   const tTools = useTranslations('ChatTools.list');
@@ -2422,7 +2582,7 @@ export function BulkBar({
         </div>
       )}
       <div className="flex min-w-0 items-stretch gap-0.5">
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={counts.load}>
           <DropdownMenuTrigger className={item} disabled={off} data-bulk-assign>
             <UserPlus className="size-5" aria-hidden />
             {t('bulkAssign')}
@@ -2430,7 +2590,8 @@ export function BulkBar({
           <DropdownMenuContent align="start" side="top" className="border-border bg-popover max-h-[60vh] w-56 overflow-y-auto">
             {members.map((member) => (
               <DropdownMenuItem key={member.id} className="min-h-11" onClick={() => onAction({ type: 'assign', agentId: member.id }, t('bulkAssign'))}>
-                <span className="truncate">{member.name || ta('anyAgent')}</span>
+                <span className="min-w-0 flex-1 truncate">{member.name || ta('anyAgent')}</span>
+                {counts.textOf(member.id) && <span data-open-count className="text-muted-foreground shrink-0 text-xs">{counts.textOf(member.id)}</span>}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator className="bg-border" />
@@ -2498,9 +2659,9 @@ export function BulkBar({
   );
 }
 
-/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), else Unknown. */
+/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), Facebook user (v2.3-f), else Unknown. */
 function rowNameFallback(channel: ConversationChannel): string {
-  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
+  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : channel === 'messenger' ? 'facebookUser' : 'unknown';
 }
 
 /** The name a row shows, also used in its selection label. */
@@ -2526,6 +2687,8 @@ interface ConversationItemProps {
   numbers: WhatsAppNumberDto[];
   /** The workspace's Instagram accounts when it has two or more, else empty. */
   igAccounts: InstagramAccountOption[];
+  /** The workspace's Facebook Pages when two or more are connected, else empty. */
+  pages?: MessengerPageOption[];
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
   /** Pinned to the front of the avatar strip (stored for this member). */
@@ -2565,6 +2728,7 @@ const WINDOW_WARN_MS = 60 * 60 * 1000;
 
 const NO_NUMBERS: WhatsAppNumberDto[] = [];
 const NO_ACCOUNTS: InstagramAccountOption[] = [];
+const NO_PAGES: MessengerPageOption[] = [];
 const NO_LABELS: ConversationLabel[] = [];
 
 /** The labels of one conversation, in the workspace's label order. */
@@ -2582,6 +2746,7 @@ export function ConversationItem({
   now,
   numbers,
   igAccounts,
+  pages = NO_PAGES,
   favourite = false,
   pinned = false,
   pinnedLabel,
@@ -2767,8 +2932,8 @@ export function ConversationItem({
           {channel === 'whatsapp' && (
             <ConversationNumberBadge conversation={conversation} numbers={numbers} className="min-w-0" />
           )}
-          {channel === 'instagram' && (
-            <ConversationAccountBadge conversation={conversation} accounts={igAccounts} className="min-w-0" />
+          {(channel === 'instagram' || channel === 'messenger') && (
+            <ConversationAccountBadge conversation={conversation} accounts={channel === 'messenger' ? pages : igAccounts} className="min-w-0" />
           )}
         </div>
       </div>

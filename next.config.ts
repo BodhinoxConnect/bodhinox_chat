@@ -100,9 +100,6 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD_SHA: BUILD_SHA },
-  // tsconfig.json without the test files: with them the type check inside `next build` ran out of
-  // its 6 GB heap. `npm run typecheck` still checks everything.
-  typescript: { tsconfigPath: "tsconfig.build.json" },
   turbopack: {
     resolveAlias: {
       // Browser code gets the catalogue the root layout already sent (src/i18n/browser-messages.ts)
@@ -114,6 +111,10 @@ const nextConfig: NextConfig = {
   // Docker image can run without node_modules or the Next CLI.
   // Harmless outside Docker: `next start` keeps working as before.
   output: "standalone",
+  // The build checks the app's own files only: with the 3,000 test files the check ran out of its
+  // 6 GB of memory. `npm run typecheck` (tsconfig.json) still checks everything, tests included.
+  // Development keeps the normal file.
+  ...(process.env.NODE_ENV === "production" ? { typescript: { tsconfigPath: "tsconfig.build.json" } } : {}),
   // PDF reports (src/lib/analytics/report-pdf.ts) read the embedded Noto fonts from
   // disk and load HarfBuzz's WebAssembly at run time; trace both into the bundle.
   outputFileTracingIncludes: {

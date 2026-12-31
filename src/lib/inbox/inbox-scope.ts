@@ -7,30 +7,31 @@
 // notification deep links) goes to the one enabled channel's inbox, and a
 // ?c=<id> link to a conversation of another channel goes to that
 // conversation's inbox, so every old link still opens its conversation.
+import { isChannel } from '@/lib/channels/capabilities';
 import { ALL_INBOXES_PATH, channelPath } from '@/lib/channels/routes';
-import type { WorkspaceChannel } from '@/lib/channels/workspace';
-import type { Channel, Conversation, ConversationChannel } from '@/types';
+import type { WorkspaceChannel, WorkspaceChannels } from '@/lib/channels/workspace';
+import type { Channel, ConversationChannel } from '@/types';
 
 /** The inbox a page shows: one channel, or every channel (the All view). */
 export type InboxScope = Channel | 'all';
 
-/** A conversation's channel; rows without one (from before Instagram) are WhatsApp. */
-export function channelOfConversation(conversation: Pick<Conversation, 'channel'> | { channel?: string | null } | null | undefined): Channel {
-  return conversation?.channel === 'instagram' ? 'instagram' : 'whatsapp';
-}
-
 /**
- * A conversation's channel including website chat (v1.2-w3). Web chats have no channel inbox of
- * their own: they are listed only in the All view.
+ * A conversation's channel; rows without one (from before Instagram) are WhatsApp. Website chat (v1.2-w3) and
+ * Messenger (v2.3-f) have no channel inbox of their own: they are listed only in the All view.
  */
 export function conversationChannelOf(conversation: { channel?: string | null } | null | undefined): ConversationChannel {
-  if (conversation?.channel === 'instagram') return 'instagram';
-  return conversation?.channel === 'webchat' ? 'webchat' : 'whatsapp';
+  const channel = conversation?.channel;
+  return channel === 'instagram' || channel === 'webchat' || channel === 'messenger' ? channel : 'whatsapp';
 }
 
 /** Whether a conversation belongs in an inbox of this scope (a web chat: the All view only). */
 export function inScope(scope: InboxScope, conversation: { channel?: string | null } | null | undefined): boolean {
   return scope === 'all' || conversationChannelOf(conversation) === scope;
+}
+
+/** Whether the workspace has chats that only the All view lists (website chat, Messenger): Inbox then opens it, even with one channel. */
+export function allViewInUse(channels: Pick<WorkspaceChannels, 'webchat' | 'messenger'> | null | undefined): boolean {
+  return channels?.webchat?.inUse === true || channels?.messenger?.inUse === true;
 }
 
 /** The inbox page's own path. */
@@ -49,7 +50,7 @@ const withSearch = (path: string, search: URLSearchParams) => {
  * channel and does not redirect a conversation whose channel is off).
  */
 export function conversationInboxPath(channel: ConversationChannel, enabled: readonly Channel[], conversationId: string): string {
-  return channel !== 'webchat' && enabled.includes(channel)
+  return isChannel(channel) && enabled.includes(channel)
     ? channelPath(channel, 'inbox', conversationId)
     : `${ALL_INBOXES_PATH}?c=${encodeURIComponent(conversationId)}`;
 }
@@ -64,26 +65,26 @@ export function conversationInboxPath(channel: ConversationChannel, enabled: rea
  *   it); with both enabled, the All view stays.
  * - /{channel}/inbox?c= of a conversation on the other channel: that
  *   conversation's inbox (see conversationInboxPath).
- * - Website chat (v1.2-w3): while `webchatInUse`, /inbox stays the All view (web chats are listed
- *   only there), and a web chat's ?c= in a channel inbox goes to the All view.
+ * - Website chat (v1.2-w3) and Messenger (v2.3-f): while `allViewInUse`, /inbox stays the All view (their chats are
+ *   listed only there), and such a chat's ?c= in a channel inbox goes to the All view.
  */
 export function inboxRedirectTarget(input: {
   scope: InboxScope;
   enabled: readonly Channel[];
   conversationChannel: ConversationChannel | null;
   search: URLSearchParams;
-  webchatInUse?: boolean;
+  allViewInUse?: boolean;
 }): string | null {
   const { scope, enabled, conversationChannel, search } = input;
   if (scope === 'all') {
-    if (input.webchatInUse || conversationChannel === 'webchat') return null;
+    if (input.allViewInUse || conversationChannel === 'webchat' || conversationChannel === 'messenger') return null;
     if (enabled.length !== 1) return null;
     const only = enabled[0];
     if (conversationChannel && conversationChannel !== only) return null;
     return withSearch(inboxPath(only), search);
   }
   if (!conversationChannel || conversationChannel === scope) return null;
-  const target = conversationChannel !== 'webchat' && enabled.includes(conversationChannel)
+  const target = isChannel(conversationChannel) && enabled.includes(conversationChannel)
     ? inboxPath(conversationChannel) : ALL_INBOXES_PATH;
   return withSearch(target, search);
 }
@@ -115,8 +116,10 @@ export function channelStatusBanners(
 //
 // With workspace_inbox_settings.agent_visibility = 'assigned_or_team' an agent
 // (or viewer) sees and acts on only the conversations assigned to them, to a
-// member of one of their teams, or to nobody. Owners and admins see every
-// conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
+// member of one of their teams, or to nobody. With 'assigned' (v3.2-b) the
+// team part counts only for the teams they lead (team_members.is_lead, for a
+// member whose stored role is agent: a lead who becomes a viewer leads nobody).
+// Owners and admins see every conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
 // this per-member rule is applied in application queries, always through
 // conversationVisibleSql below, by the CRM resource reads (list, thread, the
 // send route's lookup), message search, the event stream, labels and
@@ -152,6 +155,10 @@ export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.accoun
 export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
   WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;
 
+/** SQL boolean: agents of this workspace see only their own and unassigned chats, leads their team's too (v3.2-b). Names no outer row. */
+export const OWN_CHATS_SETTING_SQL = `EXISTS (SELECT 1 FROM workspace_inbox_settings ocs
+  WHERE ocs.account_id = app_account_id() AND ocs.agent_visibility = 'assigned')`;
+
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
  * Agents and viewers never get a message hidden from the team; owners, admins and the worker (no role) do. Used only
@@ -182,7 +189,8 @@ export function conversationVisibleSql(alias: string, userSql = SESSION_USER_SQL
 // channel id (legacy rows) is visible only to unlimited members. The same rule
 // is the SQL function member_channel_allows, which the assignment trigger uses.
 // Website chat (v1.2-w3): a limited member sees web chats only when their scope
-// row has webchat = true (every widget together).
+// row has webchat = true (every widget together). Messenger (v2.3-f): only the chats of the
+// Facebook Pages ticked for them.
 
 const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
 
@@ -210,6 +218,7 @@ export function memberChannelListedSql(alias: string, userSql = SESSION_USER_SQL
       THEN EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id = ${alias}.account_id AND mcw.user_id = ${userSql} AND mcw.webchat)
       ELSE EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
         AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
+                 WHEN ${alias}.channel = 'messenger' THEN mcg.messenger_page_id = ${alias}.messenger_page_id
                  ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END)
     END)`;
 }
@@ -219,17 +228,24 @@ export function channelAccessSql(alias: string): string {
   return memberChannelAllowsSql(alias, SESSION_USER_SQL, SESSION_ROLE_SQL);
 }
 
-/** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
-function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
+/**
+ * The agent_visibility rule alone (assigned, team or unassigned), for the member `userSql` with the role `roleSql`. Use
+ * conversationVisibleSql, which adds the per-channel access, unless the query checks the channel itself (emit.ts).
+ */
+export function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
   return `(${roleSql} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
     OR ${alias}.assigned_agent_id = ${userSql}
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis
-      WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
+      WHERE vis.account_id = app_account_id() AND vis.agent_visibility <> 'all')
     OR EXISTS (SELECT 1 FROM team_members mine
       JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
       WHERE mine.account_id = app_account_id() AND mine.user_id = ${userSql}
-        AND theirs.user_id = ${alias}.assigned_agent_id))`;
+        AND theirs.user_id = ${alias}.assigned_agent_id
+        AND (EXISTS (SELECT 1 FROM workspace_inbox_settings vit
+            WHERE vit.account_id = app_account_id() AND vit.agent_visibility = 'assigned_or_team')
+          OR (mine.is_lead AND EXISTS (SELECT 1 FROM account_memberships lead
+            WHERE lead.account_id = app_account_id() AND lead.user_id = ${userSql} AND lead.role = 'agent')))))`;
 }
 
 /**
@@ -243,12 +259,12 @@ export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_S
 
 /**
  * v3.2-a SQL boolean: the flow run row aliased `alias` may be read or changed by the member of the current tenant
- * transaction. A run quotes its chat, so a member with a custom role gets only the runs of the chats they may see, as
- * /api/crm does. Everyone else gets every run, as before.
+ * transaction. A run quotes its chat, so a member with a custom role, and everyone while agents see only their own chats
+ * (v3.2-b), gets only the runs of the chats they may see, as /api/crm does. Everyone else gets every run, as before.
  */
 export function flowRunVisibleSql(alias: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(NOT ${CUSTOM_MEMBER_SQL} OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+  return `(NOT (${CUSTOM_MEMBER_SQL} OR ${OWN_CHATS_SETTING_SQL}) OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */

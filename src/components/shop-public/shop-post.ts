@@ -14,8 +14,13 @@ export async function shopPostJson<T>(url: string, body: unknown): Promise<{ ok:
 }
 
 const KNOWN_ERRORS = new Set(['invalid', 'invalid_cart', 'variant_unavailable', 'otp_unavailable', 'otp_invalid', 'otp_expired',
-  'otp_locked', 'too_many', 'send_failed', 'send_uncertain', 'checkout_disabled', 'store_not_configured', 'contact_blocked',
+  'otp_locked', 'otp_day_limit', 'too_many', 'send_failed', 'send_uncertain', 'checkout_disabled', 'store_not_configured', 'contact_blocked',
   'whatsapp_order_unavailable', 'not_found', 'invalid_phone', 'network', 'signed_out', 'address_limit']);
 
-/** The ShopPublic.errors key for a refusal code. */
-export const shopErrorKey = (code: string) => `errors.${KNOWN_ERRORS.has(code) ? code : 'generic'}`;
+/** Refusals that read differently where the shop sends its codes by SMS (v2.3-c). */
+const SMS_ERRORS = new Set(['invalid_phone', 'otp_unavailable', 'send_failed']);
+const BOTH_ERRORS = new Set(['otp_unavailable', 'send_failed']);
+
+/** The ShopPublic.errors key for a refusal code. byBoth: numbers from anywhere work, and WhatsApp was tried too. */
+export const shopErrorKey = (code: string, bySms = false, byBoth = false) =>
+  `errors.${byBoth && BOTH_ERRORS.has(code) ? `${code}_any` : bySms && !byBoth && SMS_ERRORS.has(code) ? `${code}_sms` : KNOWN_ERRORS.has(code) ? code : 'generic'}`;

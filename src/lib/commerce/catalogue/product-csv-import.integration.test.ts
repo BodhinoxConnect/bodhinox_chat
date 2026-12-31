@@ -8,7 +8,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { createCategory, upsertProduct, upsertVariant } from './products';
 import { parseCsv, toCsv } from './product-csv';
 import {
-  exportProductsCsv, handleProductImportJob, importInline, listImportJobs, PRODUCT_IMPORT_JOB, queueImport, prepareImport,
+  applyStock, exportProductsCsv, handleProductImportJob, importInline, listImportJobs, PRODUCT_IMPORT_JOB, queueImport, prepareImport,
 } from './product-csv-import';
 
 // Store plan Phase 4 (package 2) on PostgreSQL: product CSV import and export. Matching is by SKU inside
@@ -239,6 +239,71 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: product
     expect((await db.query('SELECT status, error_code, csv_text FROM shop_import_jobs WHERE id=$1', [queued.import_id])).rows[0])
       .toEqual({ status: 'failed', error_code: 'not_allowed', csv_text: null });
     expect(await count("SELECT count(*) AS n FROM shop_variants WHERE account_id=$1 AND sku='CSV-LOST'", [accountA])).toBe(0);
+  });
+
+  it('imports the products but refuses the counts without the Adjust stock feature: workspace-wide, by custom role, and in a job when it runs', async () => {
+    const attempt = { attempts: 1, maxAttempts: 5 };
+    const stockOf = async (sku: string) => (await db.query("SELECT coalesce(l.on_hand,0) AS n FROM shop_variants v LEFT JOIN inventory_levels l ON l.variant_id=v.id WHERE v.account_id=$1 AND v.sku=$2", [accountA, sku])).rows[0]?.n;
+    const job = async (id: string) => (await db.query('SELECT status, created_count, updated_count, error_count, errors FROM shop_import_jobs WHERE id=$1', [id])).rows[0];
+    const take = () => db.query("INSERT INTO role_permission_restrictions(account_id,role,permission,created_by) VALUES($1,'admin','commerce.inventory',$2)", [accountA, ownerA]);
+    const giveBack = () => db.query("DELETE FROM role_permission_restrictions WHERE account_id=$1 AND permission='commerce.inventory'", [accountA]);
+    await importInline(asAdmin, csv([{ sku: 'CSV-FEAT', name: 'Feature', price: '10', stock: '5' }, { sku: 'CSV-SAME', name: 'Same', price: '10', stock: '7' }]));
+    const movements = () => count('SELECT count(*) AS n FROM inventory_movements WHERE account_id=$1', [accountA]);
+    const before = await movements();
+    // Row 2 has another count, row 3 the count it already has (an export that comes back), row 4 is a new product.
+    const file = (price: string, fresh: string) => csv([{ sku: 'CSV-FEAT', price, stock: '99' }, { sku: 'CSV-SAME', price, stock: '7' }, { sku: fresh, name: fresh, price, stock: '3' }]);
+    const refused = [{ row: 2, field: 'stock', code: 'not_allowed' }, { row: 4, field: 'stock', code: 'not_allowed' }];
+    const unchanged = async (price: number, fresh: string) => {
+      expect([await stockOf('CSV-FEAT'), await stockOf('CSV-SAME'), await stockOf(fresh)]).toEqual([5, 7, 0]);
+      expect(Number((await db.query("SELECT price_minor FROM shop_variants WHERE account_id=$1 AND sku='CSV-FEAT'", [accountA])).rows[0].price_minor)).toBe(price);
+      expect(await movements()).toBe(before);
+    };
+
+    // A plain admin of a workspace that took the feature away. The owner is never limited.
+    await take();
+    try {
+      expect(await importInline(asAdmin, file('11', 'CSV-FEAT-A'))).toMatchObject({ created: 1, updated: 2, error_count: 2, errors: refused });
+      await unchanged(1100, 'CSV-FEAT-A');
+    } finally {
+      await giveBack();
+    }
+
+    // Queued while the member had the feature, run after it was taken away.
+    const queued = await queueImport(asAdmin, file('12', 'CSV-FEAT-B'), 3);
+    await take();
+    try {
+      await handleProductImportJob(accountA, { importId: queued.import_id }, attempt);
+    } finally {
+      await giveBack();
+    }
+    expect(await job(queued.import_id)).toEqual({ status: 'done', created_count: 1, updated_count: 2, error_count: 2, errors: refused });
+    await unchanged(1200, 'CSV-FEAT-B');
+
+    // A custom role with the shop but without this feature, in the request and in the job.
+    const [role] = (await db.query(`INSERT INTO account_roles(account_id,name,base_role,access,restricted_permissions)
+      VALUES($1,'Shop desk','admin','{"shop":"admin"}'::jsonb,'{commerce.inventory}') RETURNING id`, [accountA])).rows;
+    await db.query("UPDATE account_memberships SET role='agent',custom_role_id=$3 WHERE account_id=$1 AND user_id=$2", [accountA, adminA, role.id]);
+    try {
+      expect(await importInline(asAdmin, file('13', 'CSV-FEAT-C'))).toMatchObject({ created: 1, updated: 2, error_count: 2, errors: refused });
+      const again = await queueImport(asAdmin, file('14', 'CSV-FEAT-D'), 3);
+      await handleProductImportJob(accountA, { importId: again.import_id }, attempt);
+      expect(await job(again.import_id)).toMatchObject({ status: 'done', created_count: 1, updated_count: 2, error_count: 2, errors: refused });
+      await unchanged(1400, 'CSV-FEAT-D');
+      // The same role with the feature sets the counts.
+      await db.query("UPDATE account_roles SET restricted_permissions='{}' WHERE id=$1", [role.id]);
+      expect(await importInline(asAdmin, csv([{ sku: 'CSV-FEAT', stock: '6' }]))).toMatchObject({ error_count: 0 });
+      expect(await stockOf('CSV-FEAT')).toBe(6);
+    } finally {
+      await db.query("UPDATE account_memberships SET role='admin',custom_role_id=NULL WHERE account_id=$1 AND user_id=$2", [accountA, adminA]);
+      await db.query('DELETE FROM account_roles WHERE id=$1', [role.id]);
+    }
+
+    // Someone who left the workspace between two steps of the job.
+    const [{ id: variantId }] = (await db.query("SELECT id FROM shop_variants WHERE account_id=$1 AND sku='CSV-FEAT'", [accountA])).rows;
+    expect(await applyStock(accountA, ownerB, [{ row: 2, variantId, stock: 50 }])).toEqual([refused[0]]);
+    expect(await stockOf('CSV-FEAT')).toBe(6);
+    expect(await applyStock(accountA, ownerA, [{ row: 2, variantId, stock: 8 }])).toEqual([]);
+    expect(await stockOf('CSV-FEAT')).toBe(8);
   });
 
   it('refuses a file the parser cannot read and records why, without touching the catalogue', async () => {

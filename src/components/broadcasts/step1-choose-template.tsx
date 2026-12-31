@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
 import { MessageTemplate } from '@/types';
+import { AreaLink } from '@/components/auth/area-link';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-react';
@@ -13,6 +13,8 @@ import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
 import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
+import { ClosedPart } from '@/components/auth/no-access';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
@@ -42,7 +44,21 @@ interface Step1Props {
 const autosend = templateApprovalAutosendPublicEnabled();
 const listed = (tpl: MessageTemplate) => tpl.status === 'APPROVED' || (autosend && tpl.status === 'PENDING');
 
-export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack, products = false, productEditor = products }: Step1Props) {
+/** A template campaign needs the templates part: without it the step says so instead of failing to load, and leads back. */
+export function Step1ChooseTemplate(props: Step1Props) {
+  const t = useTranslations('Broadcasts.wizard');
+  if (!useAreaAccess().isClosed('templates')) return <ChooseTemplate {...props} />;
+  return (
+    <div className="space-y-6">
+      <ClosedPart />
+      <div className="border-t border-border pt-4">
+        <Button variant="outline" onClick={props.onBack}>{t('back')}</Button>
+      </div>
+    </div>
+  );
+}
+
+function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack, products = false, productEditor = products }: Step1Props) {
   const sendable = (tpl: MessageTemplate) => campaignSelectable(tpl, { allowPending: autosend, products });
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns.sendControls');
@@ -199,9 +215,9 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
               {t('chooseTemplate.createFirst')}
             </Button>
           ) : (
-            <Link href="/templates" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
+            <AreaLink hide href="/templates" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
               {t('chooseTemplate.createFirst')}
-            </Link>
+            </AreaLink>
           )}
         </div>
       ) : (

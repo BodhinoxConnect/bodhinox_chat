@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { END_OF_DAY, scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
@@ -23,12 +24,13 @@ export function RescheduleRow({ value, onChange, busy, onReschedule, dayOnly = f
 }) {
   const t = useTranslations('Broadcasts.detail');
   const { timeZone, loaded, setTimeZone } = useWorkspaceTime();
+  const customRole = !!useAuth().access;
   const locale = useLocale();
   const zoneId = useId();
   const submit = async () => {
     // The app falls back to India time when the zone could not be read, so a send time asks again. Another zone than
     // the one shown is corrected on screen first, not used unseen.
-    const zone = await fetchWorkspaceTimeZone().catch(() => null);
+    const zone = await fetchWorkspaceTimeZone(customRole).catch(() => null);
     if (zone && zone !== timeZone) setTimeZone(zone);
     const at = zone === timeZone ? scheduleLocalToUtc(dayOnly ? value.slice(0, 10) + END_OF_DAY : value, timeZone) : null;
     if (at) onReschedule(at.toISOString());

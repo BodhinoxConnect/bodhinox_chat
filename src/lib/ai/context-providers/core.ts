@@ -10,7 +10,7 @@ import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import type { KnowledgeAudience, KnowledgeCitation, UntrustedBlock } from '../types';
 
 export const CONTEXT_PROVIDER_KEYS = [
-  'conversation', 'contactBasics', 'openDeal', 'orderStatus', 'appointmentStatus', 'knowledge', 'insightData',
+  'conversation', 'contactBasics', 'openDeal', 'crmRecord', 'orderStatus', 'appointmentStatus', 'knowledge', 'insightData',
 ] as const;
 export type ContextProviderKey = (typeof CONTEXT_PROVIDER_KEYS)[number];
 

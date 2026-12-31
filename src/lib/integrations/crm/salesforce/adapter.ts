@@ -1,11 +1,12 @@
 // Salesforce (v2.1-f). A new person becomes a Lead or a Contact, as the admin chose; someone already there is linked and never changed. No
 // SOQL or SOSL text is written anywhere here: people are found with parameterizedSearch, and what we look for is data in its JSON body.
 import { callingCodeLength } from '@/lib/inbox/masking';
+import { aiField, fieldLister, joinAiFields } from '../ai-fields';
 import { cleanEmail } from '../field-map';
 import { coreFieldNames } from '../panel-fields';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
-import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
+import { CrmError, type CrmAdapter, type CrmAiField, type CrmRecord, type CrmSession } from '../types';
 import { host, isObject, salesforceAuthorizeUrl, salesforceCall, salesforceToken, type Json } from './api';
 import { requireSalesforceConfig, salesforceStatus } from './config';
 import { isFieldName, isIdOf, isSalesforceObject, LOGIN_HOSTS, OBJECTS, originOfLabel, type SalesforceEnvironment, type SalesforceObject } from './hosts';
@@ -166,6 +167,24 @@ async function addTask(session: CrmSession, object: string, id: string, input: {
   }) };
 }
 
+/** The six core details have their own way there; MailingCity is a contact's City. */
+const NOT_FOR_AI: ReadonlySet<string> = new Set([...Object.values(CORE), 'MailingCity']);
+/**
+ * v3.4-e. Salesforce's guides: a picklist takes the option's value (never its label), a date yyyy-MM-dd. A dependent picklist is left out:
+ * its options hang on another field. Multi-select picklists and owners (references) have their own types.
+ */
+async function aiFields(session: CrmSession): Promise<CrmAiField[]> {
+  const perObject = await Promise.all((['lead', 'contact'] as const).map(async (object) => (await describeFields(session, object)).map((raw) => {
+    const type = TEXT_TYPES.includes(raw.type) ? 'text' : raw.type === 'date' ? 'date' : raw.type === 'picklist' && raw.dependentPicklist !== true ? 'choice' : null;
+    if (!type || raw.updateable !== true || raw.calculated === true || raw.deprecatedAndHidden === true) return null;
+    if (!isFieldName(raw.name) || NOT_FOR_AI.has(raw.name)) return null;
+    const options = (Array.isArray(raw.picklistValues) ? raw.picklistValues.filter(isObject) : []).filter((o) => o.active === true)
+      .map((o) => ({ value: o.value, label: o.label }));
+    return aiField(object, raw.name, raw.label, type, { options });
+  })));
+  return joinAiFields(perObject.flat());
+}
+
 export const salesforceAdapter: CrmAdapter = {
   provider: 'salesforce',
   auth: 'oauth',
@@ -198,7 +217,7 @@ export const salesforceAdapter: CrmAdapter = {
 
   refresh: (credentials) => salesforceToken(credentials.login_host, { grant_type: 'refresh_token', refresh_token: credentials.refresh_token }),
 
-  async listFields(session, purpose = 'map') {
+  listFields: fieldLister(async (session, purpose) => {
     if (purpose === 'display') {
       // A linked person is a lead or a contact whatever new people become, and a converted lead is read on its contact: only a field both
       // objects have can be shown on either.
@@ -221,7 +240,7 @@ export const salesforceAdapter: CrmAdapter = {
       fields.push({ name, label: typeof label === 'string' && label ? label.slice(0, 200) : name, type: 'text' });
     }
     return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 500);
-  },
+  }, aiFields),
 
   async findByPhone(session, e164) {
     const digits = e164.replace(/\D/g, '');

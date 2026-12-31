@@ -57,6 +57,7 @@ describe('filters', () => {
 
   it('offer what came back, then the fixed words that did not, then what was chosen before, each once', () => {
     expect(optionsOf('channel', [{ key: 'instagram' }, { key: 'none' }], v('instagram')).map((o) => o.key)).toEqual(['instagram', 'whatsapp', 'webchat']);
+    expect(optionsOf('channel', [{ key: 'messenger' }], []).map((o) => o.key)).toContain('messenger');
     expect(optionsOf('label', [{ key: 'a', name: 'A' }], v('gone', 'a'))).toEqual([{ key: 'a', name: 'A' }, { key: 'gone', name: 'gone' }]);
     expect(optionsOf('hour', [], [])).toHaveLength(24);
     expect(optionsOf('weekday', [], []).map((o) => o.key)).toEqual(['1', '2', '3', '4', '5', '6', '7']);

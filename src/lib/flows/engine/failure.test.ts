@@ -91,7 +91,7 @@ describe('handleFailedRun', () => {
   it('sends the holding message once, then hands the chat over, logs and alerts, in that order', async () => {
     await handleFailedRun(fakeDb(), row(), 'send_failed');
     expect(h.order).toEqual(['send', 'update:conversations', 'event', 'alert']);
-    expect(h.flowSend).toHaveBeenCalledWith({ account_id: account, conversation_id: conversationId }, holdingIntentKey(runId), {
+    expect(h.flowSend).toHaveBeenCalledWith({ account_id: account, conversation_id: conversationId, id: runId }, holdingIntentKey(runId), {
       kind: 'text', args: { accountId: account, userId, conversationId, contactId, text: HOLDING },
     });
     expect(holdingIntentKey(runId)).toBe(`flow-failed:${runId}`);
@@ -118,6 +118,7 @@ describe('handleFailedRun', () => {
       'flow-failed', // the holding message itself
       'flow-api', // an HTTP call to the member's own API, not a customer message
       'flow-timer', 'flow-notice', 'flow-contact-event', 'flow-message-event', 'flow-date-sweep', // job keys
+      'flow-file', // the lock and the limit of a loaded flow file (A06 127)
     ]);
     const root = path.resolve(__dirname, '../../..');
     const families = new Set<string>();

@@ -1,9 +1,13 @@
 // Flow engine, crm group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
+import { isValidTimeZone } from "@/lib/automations/time-of-day";
+import { workspaceTimezone } from "@/lib/analytics/range";
 import { clockTimezone, conditionRules, ruleHolds } from "../conditions";
+import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { igProfileSubject as igProfileSubjectOf, igProfileValue } from "../conditions/ig-profile";
 import { callApiOnce } from "@/lib/actions/webhook";
 import { assignConversations, resolveAssignee } from "@/lib/actions/assign";
 import { canOwnConversations } from "@/lib/automations/round-robin";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { sendForm } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
@@ -181,6 +185,7 @@ export async function executeHandoff(
     console.warn("[flows] handoff assignee unavailable; left to routing", { runId: run.id });
   }
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     const update = (row: Record<string, unknown>) => db
       .from("conversations")
       .update(row)
@@ -194,6 +199,7 @@ export async function executeHandoff(
       ({ error } = await update(convUpdate));
     }
     if (error) throw new Error("Handoff conversation update failed");
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", node.node_key, {
     note: cfg.note ?? null,
@@ -219,14 +225,27 @@ export async function evaluateConditionNode(
   run: FlowRunRow,
   cfg: ConditionNodeConfig,
 ): Promise<boolean> {
-  const clock = { now: new Date(), timezone: clockTimezone(cfg) };
+  const now = new Date();
   const rules = conditionRules(cfg);
+  const clock = { now, timezone: await conditionTimeZone(run, cfg, rules, now) };
   // Evaluated in order and stopped early, so a later rule's lookup is skipped once the answer is known.
   for (const rule of rules) {
     const holds = ruleHolds(rule, await conditionSubject(db, run, rule), clock);
     if (cfg.match === "any" ? holds : !holds) return holds;
   }
   return cfg.match !== "any";
+}
+
+/**
+ * The clock of a condition's time and date rules: the step's zone, or (A06) the contact's own where the step asks for it and
+ * the number decides it, then the workspace's. Never in a website chat: a visitor is not proven to be the contact.
+ */
+async function conditionTimeZone(run: FlowRunRow, cfg: ConditionNodeConfig, rules: ConditionRule[], now: Date): Promise<string> {
+  if (!usesContactTimeZone(cfg) || !rules.some((rule) => rule.subject === "time" || rule.subject === "date") ||
+    (await runChannel(run)) === "webchat") return clockTimezone(cfg);
+  return withTenant({ accountId: run.account_id, role: "owner" }, async (tx) =>
+    (await contactTimeZone(tx, run.account_id, run.contact_id, now)) ??
+    (isValidTimeZone(cfg.timezone) ? cfg.timezone : await workspaceTimezone(tx, run.account_id)), getWorkerPrisma());
 }
 
 /** The `ig_profile` subjects (follow gate, verified, in window) are resolved in ./conditions/ig-profile. */
@@ -247,6 +266,8 @@ export async function conditionSubject(
   if (rule.subject === "system") {
     // left-e: a read only. A website chat has no window or opt-out of its own, so the WhatsApp facts of the contact are read.
     const channel = await runChannel(run);
+    // A05: a visitor is not proven to be the contact, so a website chat never learns whether they came back.
+    if (channel === "webchat" && rule.subject_key === "returning") return undefined;
     return systemSubject(run, rule.subject_key, channel === "webchat" ? "whatsapp" : channel);
   }
   if (rule.subject === "segment") return segmentSubject(run, rule.subject_key);

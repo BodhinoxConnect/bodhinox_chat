@@ -54,7 +54,7 @@ async function selectEvents(tx: TenantTransaction, accountId: string, id: string
       left(e.payload->>'order_number', 100) AS order_number,
       e.contact_id, c.name AS contact_name,
       (SELECT v.id FROM conversations v WHERE v.account_id = e.account_id AND v.contact_id = e.contact_id
-        ORDER BY v.last_message_at DESC NULLS LAST LIMIT 1) AS conversation_id,
+        ORDER BY (v.channel = 'messenger'), v.last_message_at DESC NULLS LAST LIMIT 1) AS conversation_id,
       r.template_name, e.created_at, e.scheduled_for
     FROM commerce_events e
     LEFT JOIN contacts c ON c.account_id = e.account_id AND c.id = e.contact_id

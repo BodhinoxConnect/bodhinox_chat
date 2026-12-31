@@ -45,7 +45,7 @@ import {
   type IssueSessionOptions,
   type NewSession,
 } from './service';
-import { startCodeChallenge } from './mfa';
+import { startCodeChallenge, type CodeSendNote } from './mfa';
 import { verifiedMethod, type MfaMethod } from './mfa-policy';
 import type { SignInClient } from './device-trust';
 import type { AuthContext } from './session';
@@ -436,8 +436,8 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
 
 export type GoogleSignInResult =
   | { kind: 'session'; session: NewSession; created: boolean; joinedInvite: boolean }
-  /** `sent`: for a second step by email or WhatsApp, whether the code is on its way. */
-  | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean };
+  /** `sent`: for a second step with a code that is sent, whether it is on its way. `limited`: a send limit refused it. */
+  | { kind: 'mfa'; userId: string; method: MfaMethod; sent?: boolean; limited?: boolean };
 export async function signInWithGoogle(
   identity: GoogleIdentity,
   userAgent: string | null,
@@ -469,7 +469,8 @@ export async function signInWithGoogle(
     created = true;
   }
   const method = await verifiedMethod(userId);
-  if (method === 'email' || method === 'whatsapp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId) };
+  const note: CodeSendNote = {};
+  if (method && method !== 'totp') return { kind: 'mfa', userId, method, sent: await startCodeChallenge(userId, undefined, note), ...note };
   if (method) return { kind: 'mfa', userId, method };
   return {
     kind: 'session',
@@ -509,10 +510,10 @@ function pendingUser(pending: (PendingMfa & { jti?: unknown }) | null): { userId
  * "Send a new code" on that second step (v1.4-q); false for someone with an authenticator. Its own limit:
  * asking for a code does not use up the tries to enter one.
  */
-export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null): Promise<boolean> {
+export async function resendGooglePendingCode(pending: (PendingMfa & { jti?: unknown }) | null, note?: CodeSendNote): Promise<boolean> {
   const { userId, jti } = pendingUser(pending);
   await enforceAuthRateLimit('google-mfa-resend', jti, 5, MFA_TTL_SECONDS);
-  return startCodeChallenge(userId);
+  return startCodeChallenge(userId, undefined, note);
 }
 
 export async function linkGoogleIdentity(

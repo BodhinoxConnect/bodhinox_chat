@@ -22,11 +22,13 @@ import { withTenant } from '@/lib/db/tenant';
 import { resolveHoldingMessage } from '@/lib/ai/holding-message';
 import { isSuspended } from '@/lib/billing/suspension';
 import { pauseActive } from '@/lib/inbox/pause-state';
+import { openForHandOff } from '@/lib/inbox/quiet-chats';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
-import type { Channel } from '@/lib/channels/capabilities';
+import type { ConversationChannel } from '@/lib/channels/capabilities';
+import { runOpenedAt } from '@/lib/channels/sender';
 import { webchatSessionOpen } from '@/lib/ai/webchat-send';
 import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
@@ -52,7 +54,7 @@ interface ChatRun { accountId: string; runId: string; userId: string; conversati
 /** Send the holding message at most once for this run; never throws. */
 export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   const { accountId, runId, conversationId } = run;
-  let state: { channel: Channel; last: Date | null; ad: Date | null; webOpen: boolean | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
+  let state: { channel: ConversationChannel; last: Date | null; ad: Date | null; webOpen: boolean | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
@@ -68,8 +70,9 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND status IN ('unknown','dispatching')
           AND (${Prisma.join(like, ' OR ')}) LIMIT 1`;
       return {
-        channel: (conversation.channel === 'instagram' ? 'instagram' : 'whatsapp') as Channel,
-        last: messages?.last_customer_at ? new Date(messages.last_customer_at) : null,
+        channel: (conversation.channel ?? 'whatsapp') as ConversationChannel,
+        last: await runOpenedAt(tx, accountId, conversationId, conversation.channel === 'instagram' ? runId : undefined,
+          messages?.last_customer_at ? new Date(messages.last_customer_at) : null),
         ad: messages?.ad_referral_at ? new Date(messages.ad_referral_at) : null,
         // left-e: a website chat is open while its visit lasts, not for 24 hours (null: not a website chat).
         webOpen: conversation.channel === 'webchat' ? await webchatSessionOpen(tx, accountId, conversationId) : null,
@@ -85,14 +88,14 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
     return 'send_uncertain';
   }
   if (!state) return 'no_conversation';
-  // WhatsApp's 24-hour window (the WhatsApp sender does not check it); Instagram's sender checks again.
+  // WhatsApp's 24-hour window (the WhatsApp sender does not check it); the senders of Instagram and Messenger check again.
   if (!(state.webOpen ?? windowOpenUntil(state.channel, state.last, state.ad, new Date()))) return 'window_closed';
   if (state.uncertain) return 'send_uncertain';
   if (state.suspended) return 'workspace_suspended';
   if (state.paused) return 'bot_paused';
   try {
     const text = await resolveHoldingMessage(accountId);
-    await flowSend({ account_id: accountId, conversation_id: conversationId }, holdingIntentKey(runId), {
+    await flowSend({ account_id: accountId, conversation_id: conversationId, id: runId }, holdingIntentKey(runId), {
       kind: 'text',
       args: { accountId, userId: run.userId, conversationId, contactId: run.contactId, text },
     });
@@ -126,6 +129,7 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
       // Nobody is waiting when the customer has not written inside the window: alert only.
       if (holding !== 'window_closed') {
         // Same hand-off as fallbackHandoff (after the message: the sender refuses once the bot is paused).
+        const alertTeam = await openForHandOff(accountId, conversationId);
         const { data, error } = await db
           .from('conversations')
           .update({ status: 'pending', bot_paused: true, updated_at: new Date().toISOString() })
@@ -133,6 +137,7 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
           .eq('id', conversationId)
           .select('id');
         handedOff = !error && Array.isArray(data) && data.length > 0;
+        if (handedOff) await alertTeam();
         await logEvent(db, runId, 'handoff', null, { reason: 'run_failed', holding_message: holding });
       }
     }

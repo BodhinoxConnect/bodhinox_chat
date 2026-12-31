@@ -48,13 +48,13 @@ export async function assertCampaignNumbers(tx: TenantTransaction, scope: Tenant
 
 /**
  * The same for a stored campaign that starts, goes on or moves: every number its people in these statuses have, else its own.
- * `numbers` replaces the look-up. An Instagram campaign has none.
+ * `numbers` replaces the look-up. An Instagram or SMS campaign has none.
  */
 export async function assertStoredCampaignNumbers(tx: TenantTransaction, scope: TenantContext, broadcastId: string,
   { statuses = ['pending', 'held'], numbers }: { statuses?: readonly string[]; numbers?: readonly string[] } = {}): Promise<void> {
   const [campaign] = await tx.$queryRaw<{ channel: string; number: string | null }[]>`
     SELECT channel, whatsapp_config_id::text AS number FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid`;
-  if (!campaign || campaign.channel === 'instagram') return;
+  if (!campaign || campaign.channel !== 'whatsapp') return;
   await assertCampaignNumbers(tx, scope, numbers
     ?? (await numbersInUse(tx, scope.accountId, broadcastId, statuses))?.map((n) => n.id) ?? [campaign.number]);
 }

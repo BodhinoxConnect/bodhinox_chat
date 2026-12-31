@@ -176,4 +176,25 @@ describe('POST /api/instagram/wizards', () => {
     expect((await post()).status).toBe(503);
     expect(h.creates).toEqual([]);
   });
+
+  it('waits for a scheduled post only while the workspace may post, and answers with the code (v3.3-e)', async () => {
+    const waiting = { ...body, post_scope: 'caption_code' };
+    try {
+      vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+      vi.stubEnv('IG_PUBLISHING_ENABLED', '');
+      expect((await post(waiting)).status).toBe(400);
+      vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+      vi.stubEnv('IG_PUBLISHING_ACCOUNTS', FLOW);
+      expect((await post(waiting)).status).toBe(400);
+      expect(h.creates).toEqual([]);
+      vi.stubEnv('IG_PUBLISHING_ACCOUNTS', ACCOUNT);
+      const res = await post(waiting);
+      expect(res.status).toBe(201);
+      expect((await res.json()).flow).toMatchObject({ id: FLOW, status: 'draft', caption_code: expect.stringMatching(/^bx[a-z0-9]{4}$/) });
+      // Every other setup answers as before.
+      expect((await (await post()).json()).flow).not.toHaveProperty('caption_code');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

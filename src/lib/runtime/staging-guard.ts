@@ -2,7 +2,7 @@ import { isStaging, stagingAllowedRecipients } from './app-env';
 
 /**
  * Staging send guard (v1.1-a). In production every check here is a no-op. In staging a WhatsApp,
- * Instagram or email send is refused before the provider is called unless its recipient is on
+ * Instagram, Messenger or email send is refused before the provider is called unless its recipient is on
  * STAGING_ALLOWED_RECIPIENTS. The error names the channel only, never the recipient.
  * dispatchOnce treats it as refused-before-provider (matched by name), so the intent is `failed`.
  */
@@ -13,7 +13,7 @@ export class StagingSendRefusedError extends Error {
   }
 }
 
-export type StagingChannel = 'whatsapp' | 'instagram' | 'email' | 'instagram_comment';
+export type StagingChannel = 'whatsapp' | 'instagram' | 'email' | 'instagram_comment' | 'sms' | 'messenger';
 
 function allowed(channel: StagingChannel, recipient: string): boolean {
   const list = stagingAllowedRecipients();
@@ -23,7 +23,10 @@ function allowed(channel: StagingChannel, recipient: string): boolean {
       if (/^\+?[\d\s().-]+$/.test(recipient) && digits && list.phones.has(digits)) return true;
       return list.exact.has(recipient);
     }
+    // v2.3-a: a number only, on the same phone list as WhatsApp.
+    case 'sms': return /^\+?\d+$/.test(recipient) && list.phones.has(recipient.replace(/\D/g, ''));
     case 'instagram': return list.instagram.has(recipient);
+    case 'messenger': return list.messenger.has(recipient);
     case 'instagram_comment': return list.instagramComments;
     case 'email': {
       const address = recipient.toLowerCase();

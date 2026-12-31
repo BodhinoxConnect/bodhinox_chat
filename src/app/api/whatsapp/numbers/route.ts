@@ -14,6 +14,7 @@
 // still showing carries `setup` (approved template, test message sent).
 // A number also used in the WhatsApp Business app carries `coexistence.phone_app`:
 // the time, days and level of the last activity seen from the phone (no phone digits).
+// `username: true`: the menu of the number offers its WhatsApp username (A06, numbers/[id]/username).
 // `manualConnect`: the caller may connect a number by pasting an access token
 // (workspace owners and platform admins); Settings shows only "Connect with
 // Facebook" to everyone else once Embedded Signup is configured.
@@ -28,6 +29,7 @@ import { isPlatformAdmin } from '@/lib/billing/prices';
 import { withTenant } from '@/lib/db/tenant';
 import { toNumberDto } from '@/lib/whatsapp/number-admin';
 import { listNumbers, loadSetupProgress, needsSetupChecklist } from '@/lib/whatsapp/numbers';
+import { usernameEnabled } from '@/lib/whatsapp/username';
 import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
 
 /** Owners always; admins only when their verified email is a platform admin. */
@@ -55,6 +57,7 @@ export async function GET(request: Request) {
           ...(accessible ? {} : { quality_rating: null, messaging_limit_tier: null }),
           accessible,
           setup: progress.get(n.id) ?? null,
+          ...(usernameEnabled() && accessible && !n.removed ? { username: true } : {}),
         };
       });
     });

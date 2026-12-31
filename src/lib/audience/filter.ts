@@ -8,7 +8,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
-import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
@@ -287,9 +287,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
  * A WHERE condition over `contacts c`, always scoped to the account. With
  * `match: 'any'` the conditions are one parenthesised OR group, still inside
  * the account scope; a filter without conditions matches every contact.
+ * `archived` (A07, 152): contacts somebody archived are left out unless the caller asks for them, so an audience that forgets
+ * to say is on the safe side. It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
  */
-export function compileAudienceFilter(accountId: string, filter: AudienceFilter): Prisma.Sql {
-  const scope = Prisma.sql`c.account_id=${accountId}::uuid`;
+export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide'): Prisma.Sql {
+  const account = Prisma.sql`c.account_id=${accountId}::uuid`;
+  const scope = archived === 'any' ? account : Prisma.sql`${account} AND c.archived_at IS ${archived === 'only' ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}`;
   const conditions = filter.conditions.map((c) => compileCondition(accountId, c));
   if (filter.match === 'any' && conditions.length > 1)
     return Prisma.sql`${scope} AND (${Prisma.join(conditions.map((c) => Prisma.sql`(${c})`), ' OR ')})`;
@@ -374,8 +377,12 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
-    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
+    const found = await tx.$queryRaw<{ id: string; channel: string }[]>(Prisma.sql`SELECT id::text AS id, channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
+    const sms = new Set(found.filter((row) => row.channel === 'sms').map((row) => row.id));
+    if (filter.conditions.some((c) => (c.field === 'campaign' && sms.has(c.broadcastId.toLowerCase()) && !(SMS_CAMPAIGN_OUTCOMES as readonly string[]).includes(c.op))
+      || (c.field === 'campaign_button' && sms.has(c.broadcastId.toLowerCase()))))
+      throw new AudienceFilterError('An SMS campaign only knows who received it, who has it delivered and who failed; choose one of these results');
   }
   const paymentIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' && isPaymentGroup(c.op) ? [c.broadcastId] : [])))];
   if (paymentIds.length) {

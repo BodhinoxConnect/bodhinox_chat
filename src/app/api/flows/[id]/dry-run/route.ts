@@ -5,6 +5,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { DryRunError, parseDryRunRequest, runDryRun } from '@/lib/flows/dry-run';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { FLOW_ID, flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 
 const t = getT('Api');
@@ -14,7 +15,8 @@ const t = getT('Api');
  *
  * { source: 'draft' | 'published' | <versionId>, contact_id?, inputs: [{ option_id?, text? }] (≤50),
  *   api_ports?: { <node_key>: 'route:<i>' | 'fallback' },
- *   fail_nodes?: [<node_key>] (≤100; steps whose send is simulated as refused, v1.3-f) }
+ *   fail_nodes?: [<node_key>] (≤100; steps whose send is simulated as refused, v1.3-f),
+ *   returning?: boolean (what a "returning customer" condition sees, A05) }
  *
  * Walks the flow for an optional sample contact and returns what would
  * happen: { trace, waiting, ended, applied, rejected_input, notes, issues,
@@ -31,7 +33,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = parseDryRunRequest(await request.json().catch(() => null));
     if (!body) return NextResponse.json({ error: t('common.invalidRequestBody') }, { status: 400 });
 
-    const result = await runDryRun(tenantOf(caller), id, body);
+    const comments = await withTenant(tenantOf(caller), (tx) => commentPublishContext(tx, caller.accountId));
+    const result = await runDryRun(tenantOf(caller), id, body, comments);
 
     // After the dry run, in a normal transaction: who ran it, on what, how far. Never content.
     const source = typeof body.source === 'string' ? body.source : 'version';

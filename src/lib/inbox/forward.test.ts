@@ -20,6 +20,18 @@ describe('forwardRefusal', () => {
     expect(forwardRefusal({ content_type: 'text', content_text: 'x', hidden_at: 'now' })).toBe('hidden');
     expect(forwardRefusal({ content_type: 'text', content_text: 'kept', deleted_by_customer_at: 'now' })).toBe('deleted');
   });
+  it('never forwards contact cards, and a sticker only where stickers can go (A02)', () => {
+    const cards = { content_type: 'interactive' as const, content_text: 'Asha', interactive_payload: { contacts: [{ name: 'Asha', phones: [] }] } };
+    expect([forwardRefusal(cards), forwardRefusal(cards, true)]).toEqual(['unsupported', 'unsupported']);
+    const sent = { content_type: 'image' as const, sender_type: 'agent', media_url: stored, interactive_payload: { sticker: true } };
+    const received = { content_type: 'image' as const, sender_type: 'customer', media_url: stored, media_type: 'image/webp' };
+    for (const sticker of [sent, received]) {
+      expect([forwardRefusal(sticker), forwardRefusal(sticker, true)]).toEqual(['unsupported', null]);
+      expect(forwardRefusal({ ...sticker, media_url: '/api/whatsapp/media/1' }, true)).toBe('file_not_stored');
+    }
+    // A WebP of ours that is not marked is a photo WhatsApp refuses.
+    expect(forwardRefusal({ ...received, sender_type: 'agent' }, true)).toBe('unsupported');
+  });
   it('reads only our own storage address', () => {
     expect(storedObject(stored)).toEqual({ bucket: 'chat-media', key: 'account-a/1-photo.jpg' });
     expect(storedObject('https://x.example/api/media/object?bucket=chat-media&key=a')).toBeNull();
@@ -54,11 +66,12 @@ describe('runForward', () => {
       .mockResolvedValueOnce(answer(502, { code: 'meta_error' }))
       .mockResolvedValueOnce(answer(502, { code: 'meta_error', meta_code: 131026 }))
       .mockResolvedValueOnce(answer(409, { code: 'send_uncertain' }))
+      .mockResolvedValueOnce(answer(503, { code: 'internal' }))
       .mockResolvedValue(answer(200));
-    const steps = await runForward({ messageIds: ['1', '2', '3', '4', '5'], conversationIds: ['a'], send });
-    expect(states(steps)).toEqual(['failed', 'unclear', 'failed', 'unclear', 'sent']);
+    const steps = await runForward({ messageIds: ['1', '2', '3', '4', '5', '6'], conversationIds: ['a'], send });
+    expect(states(steps)).toEqual(['failed', 'unclear', 'failed', 'unclear', 'failed', 'sent']);
     expect(steps[0].code).toBe('window_closed');
-    expect(send).toHaveBeenCalledTimes(5);
+    expect(send).toHaveBeenCalledTimes(6);
   });
 
   it('stops when no further send can work, the connection drops, or it is cancelled', async () => {

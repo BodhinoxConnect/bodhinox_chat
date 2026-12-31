@@ -17,10 +17,14 @@
 // Website chat (v1.2-w3, 20270207300000_member_channel_webchat): the scope row's
 // `webchat` column lets a limited member see every web chat (default false).
 // The admin list reads and writes it only while WEBCHAT_ENABLED is on.
+// Messenger (v2.3-f, 20270415100500_member_channel_messenger): a grant can name a Facebook Page. A limited
+// member sees no Messenger chat until a Page is ticked for them. The admin list shows and changes Page grants
+// only while MESSENGER_ENABLED is on; off, the stored ones stay as they are.
 import { Prisma } from '@prisma/client';
 import { hasAdminCustomRole } from '@/lib/auth/custom-roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { visibilityRestricted } from './inbox-scope';
 
@@ -30,45 +34,51 @@ export const MAX_MEMBER_CHANNELS = 200;
 
 export type ChannelAccess =
   | { restricted: false }
-  | { restricted: true; whatsapp: ReadonlySet<string>; instagram: ReadonlySet<string>; webchat: boolean };
+  | { restricted: true; whatsapp: ReadonlySet<string>; instagram: ReadonlySet<string>; messenger: ReadonlySet<string>; webchat: boolean };
 
 export const ALL_CHANNELS: ChannelAccess = { restricted: false };
 
 export interface ChannelGrantRow {
   whatsapp_config_id: string | null;
   instagram_account_id: string | null;
+  messenger_page_id?: string | null;
 }
 
 /**
  * The allowed set for a member: every channel for owners, admins, the worker
  * (no role) and anyone without a scope row; otherwise exactly the granted
- * numbers and accounts (none at all when every grant is gone).
+ * numbers, accounts and Pages (none at all when every grant is gone).
  */
 export function resolveChannelAccess(role: string | null | undefined, scoped: boolean, grants: readonly ChannelGrantRow[],
   webchat = false): ChannelAccess {
   if (!visibilityRestricted(role) || !scoped) return ALL_CHANNELS;
   const whatsapp = new Set<string>();
   const instagram = new Set<string>();
+  const messenger = new Set<string>();
   for (const grant of grants) {
     if (grant.whatsapp_config_id) whatsapp.add(grant.whatsapp_config_id.toLowerCase());
     if (grant.instagram_account_id) instagram.add(grant.instagram_account_id.toLowerCase());
+    if (grant.messenger_page_id) messenger.add(grant.messenger_page_id.toLowerCase());
   }
-  return { restricted: true, whatsapp, instagram, webchat };
+  return { restricted: true, whatsapp, instagram, messenger, webchat };
 }
 
-/** The conversation's channel ids, as the conversations row carries them. */
+/** The conversation's channel ids, as the conversations row carries them. The Page must be named, so no query forgets it. */
 export interface ConversationChannelRef {
   channel?: string | null;
   whatsapp_config_id?: string | null;
   instagram_account_id?: string | null;
+  messenger_page_id: string | null | undefined;
 }
 
 /** Pure twin of memberChannelAllowsSql: may a member with `access` work on this conversation? */
-export function allowsConversation(access: ChannelAccess, conversation: ConversationChannelRef): boolean {
+export function allowsConversation(access: ChannelAccess, conversation: Partial<ConversationChannelRef>): boolean {
   if (!access.restricted) return true;
   if (conversation.channel === 'webchat') return access.webchat;
   if (conversation.channel === 'instagram')
     return !!conversation.instagram_account_id && access.instagram.has(conversation.instagram_account_id.toLowerCase());
+  if (conversation.channel === 'messenger')
+    return !!conversation.messenger_page_id && access.messenger.has(conversation.messenger_page_id.toLowerCase());
   return !!conversation.whatsapp_config_id && access.whatsapp.has(conversation.whatsapp_config_id.toLowerCase());
 }
 
@@ -83,7 +93,7 @@ async function readScope(tx: TenantTransaction, accountId: string, userId: strin
     WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
   if (!scope[0]?.n) return { scoped: false, grants: [], webchat: false };
   const grants = await tx.$queryRaw<ChannelGrantRow[]>`SELECT whatsapp_config_id::text AS whatsapp_config_id,
-      instagram_account_id::text AS instagram_account_id
+      instagram_account_id::text AS instagram_account_id, messenger_page_id::text AS messenger_page_id
     FROM member_channel_grants WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
   return { scoped: true, grants, webchat: scope[0].webchat === true };
 }
@@ -116,7 +126,8 @@ export async function membersWithChannelAccess(
   const rows = await tx.$queryRaw<{ user_id: string }[]>`SELECT m.user_id::text AS user_id FROM account_memberships m
     WHERE m.account_id=${accountId}::uuid AND m.user_id = ANY(${ids}::uuid[])
       AND member_channel_allows(m.account_id, m.user_id, m.role, ${conversation.channel ?? 'whatsapp'},
-        ${conversation.whatsapp_config_id ?? null}::uuid, ${conversation.instagram_account_id ?? null}::uuid)`;
+        ${conversation.whatsapp_config_id ?? null}::uuid, ${conversation.instagram_account_id ?? null}::uuid,
+        ${conversation.messenger_page_id ?? null}::uuid)`;
   return new Set(rows.map((row) => row.user_id.toLowerCase()));
 }
 
@@ -129,12 +140,14 @@ export class ChannelAccessError extends Error {
   }
 }
 
-export type ChannelAccessInput = { mode: 'all' } | { mode: 'selected'; whatsapp: string[]; instagram: string[]; webchat?: boolean };
+export type ChannelAccessInput = { mode: 'all' } | { mode: 'selected'; whatsapp: string[]; instagram: string[]; messenger?: string[]; webchat?: boolean };
 
 /** A member's list as admins see it: null for every channel. */
 export interface MemberChannels {
   whatsapp: string[];
   instagram: string[];
+  /** Facebook Pages (messenger_pages.id, v2.3-f): present only while MESSENGER_ENABLED is on. */
+  messenger?: string[];
   /** Website chat (v1.2-w3): present only while WEBCHAT_ENABLED is on. */
   webchat?: boolean;
 }
@@ -145,7 +158,7 @@ function idList(value: unknown): string[] | null {
   return [...new Set(value.map((id: string) => id.toLowerCase()))];
 }
 
-/** `{ mode: 'all' }` or `{ mode: 'selected', whatsapp: uuid[], instagram: uuid[], webchat?: boolean }`. */
+/** `{ mode: 'all' }` or `{ mode: 'selected', whatsapp: uuid[], instagram: uuid[], messenger?: uuid[], webchat?: boolean }`. */
 export function parseChannelAccessInput(body: unknown): ChannelAccessInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ChannelAccessError('invalid_request', 400);
   const input = body as Record<string, unknown>;
@@ -153,34 +166,37 @@ export function parseChannelAccessInput(body: unknown): ChannelAccessInput {
   if (input.mode !== 'selected') throw new ChannelAccessError('invalid_request', 400);
   const whatsapp = idList(input.whatsapp);
   const instagram = idList(input.instagram);
-  if (!whatsapp || !instagram) throw new ChannelAccessError('invalid_request', 400);
+  // Messenger (v2.3-f): while the switch is off the key is ignored like any unknown one.
+  const named = messengerEnabled() ? input.messenger : undefined;
+  const messenger = idList(named);
+  if (!whatsapp || !instagram || !messenger) throw new ChannelAccessError('invalid_request', 400);
   // Website chat (v1.2-w3): only a boolean counts; anything else is ignored (as every unknown key was before).
-  return typeof input.webchat === 'boolean'
-    ? { mode: 'selected', whatsapp, instagram, webchat: input.webchat }
-    : { mode: 'selected', whatsapp, instagram };
+  return { mode: 'selected', whatsapp, instagram, ...(named === undefined ? {} : { messenger }),
+    ...(typeof input.webchat === 'boolean' ? { webchat: input.webchat } : {}) };
 }
 
 /** Every limited member's list in this workspace (admins; the members roster). */
 export async function listMemberChannels(tx: TenantTransaction, accountId: string,
   env: Record<string, string | undefined> = process.env): Promise<Map<string, MemberChannels>> {
   const withWebchat = webchatEnabled(env);
-  const rows = await tx.$queryRaw<{ user_id: string; whatsapp: string[]; instagram: string[]; webchat: boolean }[]>`
+  const withMessenger = messengerEnabled(env);
+  const rows = await tx.$queryRaw<{ user_id: string; whatsapp: string[]; instagram: string[]; messenger: string[]; webchat: boolean }[]>`
     SELECT s.user_id::text AS user_id, bool_or(s.webchat) AS webchat,
       COALESCE(array_agg(g.whatsapp_config_id::text ORDER BY g.whatsapp_config_id) FILTER (WHERE g.whatsapp_config_id IS NOT NULL), '{}') AS whatsapp,
-      COALESCE(array_agg(g.instagram_account_id::text ORDER BY g.instagram_account_id) FILTER (WHERE g.instagram_account_id IS NOT NULL), '{}') AS instagram
+      COALESCE(array_agg(g.instagram_account_id::text ORDER BY g.instagram_account_id) FILTER (WHERE g.instagram_account_id IS NOT NULL), '{}') AS instagram,
+      COALESCE(array_agg(g.messenger_page_id::text ORDER BY g.messenger_page_id) FILTER (WHERE g.messenger_page_id IS NOT NULL), '{}') AS messenger
     FROM member_channel_scopes s
     LEFT JOIN member_channel_grants g ON g.account_id=s.account_id AND g.user_id=s.user_id
     WHERE s.account_id=${accountId}::uuid
     GROUP BY s.user_id`;
-  return new Map(rows.map((row) => [row.user_id.toLowerCase(), withWebchat
-    ? { whatsapp: row.whatsapp, instagram: row.instagram, webchat: row.webchat === true }
-    : { whatsapp: row.whatsapp, instagram: row.instagram }]));
+  return new Map(rows.map((row) => [row.user_id.toLowerCase(), { whatsapp: row.whatsapp, instagram: row.instagram,
+    ...(withMessenger ? { messenger: row.messenger } : {}), ...(withWebchat ? { webchat: row.webchat === true } : {}) }]));
 }
 
 /**
  * Sets a member's list (owners and admins, as themselves: RLS allows admin
  * writes only). Owners and admins cannot be limited; another workspace's member
- * is not found; ids that are not this workspace's numbers or accounts are
+ * is not found; ids that are not this workspace's numbers, accounts or Pages are
  * dropped. Audit-logged. Returns the stored list (null = every channel).
  */
 export async function setMemberChannels(
@@ -190,6 +206,7 @@ export async function setMemberChannels(
   env: Record<string, string | undefined> = process.env,
 ): Promise<MemberChannels | null> {
   const withWebchat = webchatEnabled(env);
+  const withMessenger = messengerEnabled(env);
   // Admins only, also here: RLS would silently drop an agent's change but the audit row would still be written.
   if (tenant.role !== 'owner' && tenant.role !== 'admin') throw new ChannelAccessError('forbidden', 403);
   if (!UUID.test(memberId)) throw new ChannelAccessError('not_found', 404);
@@ -226,14 +243,26 @@ export async function setMemberChannels(
           WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
         webchat = scope?.webchat === true;
       }
-      await tx.$executeRaw`DELETE FROM member_channel_grants WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
+      // Page grants follow the webchat rule above: off, or on with a body without the key, the stored ones stay.
+      const setPages = withMessenger && input.messenger !== undefined;
+      const messenger = !withMessenger ? [] : (setPages
+        ? await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM messenger_pages
+            WHERE account_id=${tenant.accountId}::uuid AND id = ANY(${input.messenger}::uuid[]) ORDER BY id`
+        : await tx.$queryRaw<{ id: string }[]>`SELECT messenger_page_id::text AS id FROM member_channel_grants
+            WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid AND messenger_page_id IS NOT NULL
+            ORDER BY messenger_page_id`).map((row) => row.id);
+      await tx.$executeRaw`DELETE FROM member_channel_grants WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid
+        AND (${setPages} OR messenger_page_id IS NULL)`;
       if (whatsapp.length)
         await tx.$executeRaw`INSERT INTO member_channel_grants(account_id,user_id,whatsapp_config_id)
           SELECT ${tenant.accountId}::uuid, ${memberId}::uuid, id FROM unnest(${whatsapp}::uuid[]) AS id`;
       if (instagram.length)
         await tx.$executeRaw`INSERT INTO member_channel_grants(account_id,user_id,instagram_account_id)
           SELECT ${tenant.accountId}::uuid, ${memberId}::uuid, id FROM unnest(${instagram}::uuid[]) AS id`;
-      stored = withWebchat ? { whatsapp, instagram, webchat } : { whatsapp, instagram };
+      if (setPages && messenger.length)
+        await tx.$executeRaw`INSERT INTO member_channel_grants(account_id,user_id,messenger_page_id)
+          SELECT ${tenant.accountId}::uuid, ${memberId}::uuid, id FROM unnest(${messenger}::uuid[]) AS id`;
+      stored = { whatsapp, instagram, ...(withMessenger ? { messenger } : {}), ...(withWebchat ? { webchat } : {}) };
     }
     await tx.$executeRaw(Prisma.sql`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${tenant.accountId}::uuid,${tenant.userId}::uuid,'members.channels_updated',${memberId},

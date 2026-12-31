@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { InboxSettingsError, parseInboxSettingsInput, readInboxSettings } from './inbox-settings';
 
@@ -40,6 +40,21 @@ describe('parseInboxSettingsInput', () => {
     [{ ...base, auto_resolve_after_hours: '24' }, 'invalid_auto_resolve'],
     [{ ...base, sla_first_response_minutes: 0 }, 'invalid_sla'],
   ])('rejects %j with %s', (body, expected) => expect(code(body)).toBe(expected));
+
+  describe('closing by minutes and closing reasons (A04)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const both = { ...base, auto_resolve_after_minutes: 5, close_reason_mode: 'sometimes' };
+    it('ignores both while the switch is off, whatever they hold', () => {
+      for (const key of ['auto_resolve_after_minutes', 'close_reason_mode']) expect(parseInboxSettingsInput(both)).not.toHaveProperty(key);
+    });
+    it('checks them while it is on, and keeps absent ones out', () => {
+      vi.stubEnv('INBOX_CLOSE_TOOLS_ENABLED', 'true');
+      expect(code(both)).toBe('invalid_auto_resolve_minutes');
+      expect(code({ ...both, auto_resolve_after_minutes: 10 })).toBe('invalid_close_reason_mode');
+      expect(parseInboxSettingsInput({ ...base, auto_resolve_after_minutes: null, close_reason_mode: 'ask' })).toMatchObject({ auto_resolve_after_minutes: null, close_reason_mode: 'ask', auto_resolve_after_hours: 24 });
+      expect(parseInboxSettingsInput(base)).not.toHaveProperty('auto_resolve_after_minutes');
+    });
+  });
 
   describe('the Instagram away switch (Stage 2)', () => {
     it('is left out when the body omits it, so older clients keep the stored value', () => {

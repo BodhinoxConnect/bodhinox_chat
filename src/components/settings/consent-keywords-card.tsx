@@ -42,7 +42,7 @@ export interface ConsentSettingsData {
   settings: WhatsAppConsentSettings;
   limits: { reply_chars: number; label_chars: number };
   default_label: string;
-  channels: { instagram: boolean };
+  channels: { instagram: boolean; messenger: boolean };
 }
 
 const ERROR_KEYS: Record<string, string> = {
@@ -100,10 +100,10 @@ function useConsentForm(data: ConsentSettingsData) {
   return { t, canEdit, form, setForm, saving, save, editable: canEdit && !saving };
 }
 
-function AllChannelsRow({ checked, disabled, onChange }: { checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+function AllChannelsRow({ checked, messenger, disabled, onChange }: { checked: boolean; messenger: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
   return (
-    <SettingsSwitchRow title={t('allChannels')} description={t('allChannelsHelp')}
+    <SettingsSwitchRow title={t('allChannels')} description={t(messenger ? 'allChannelsMessengerHelp' : 'allChannelsHelp')}
       control={<Switch checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={t('allChannels')} />} />
   );
 }
@@ -154,8 +154,8 @@ export function WhatsAppConsentForm({ data, className = 'mt-10' }: { data: Conse
           onChange={(words) => set({ opt_in_keywords: words })} />
       </SettingsBlock>
       {replyField('wa-opt-in-reply', 'opt_in_reply', t('optInReply'), t('suggestedOptIn'))}
-      {data.channels.instagram && (
-        <AllChannelsRow checked={form.all_channels} disabled={!editable} onChange={(on) => set({ all_channels: on })} />
+      {(data.channels.instagram || data.channels.messenger) && (
+        <AllChannelsRow checked={form.all_channels} messenger={data.channels.messenger} disabled={!editable} onChange={(on) => set({ all_channels: on })} />
       )}
       <SettingsBlock>
         {canEdit ? (
@@ -186,7 +186,7 @@ export async function latestWithAllChannels(on: boolean): Promise<WhatsAppConsen
 export function InstagramAllChannels({ data }: { data: ConsentSettingsData }) {
   const { form, setForm, save, editable } = useConsentForm(data);
   return (
-    <AllChannelsRow checked={form.all_channels} disabled={!editable} onChange={(on) => {
+    <AllChannelsRow checked={form.all_channels} messenger={data.channels.messenger} disabled={!editable} onChange={(on) => {
       const before = form;
       setForm({ ...form, all_channels: on });
       void save(() => latestWithAllChannels(on)).then((saved) => { if (!saved) setForm(before); });

@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { AiMovesSection, useAiMoves } from "./ai-moves";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Check,
@@ -85,6 +86,7 @@ export function PipelineSettings({
   const [newStageColor, setNewStageColor] = useState(STAGE_COLORS[0]);
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const aiMoves = useAiMoves(pipeline.id, open);
 
   // Reset form state when the dialog opens or its prop inputs change
   // — legitimate prop-driven sync.
@@ -113,6 +115,11 @@ export function PipelineSettings({
 
   async function handleSave() {
     setSaving(true);
+    // First, so a step that is refused leaves the window open with everything still in it.
+    if (!(await aiMoves.save())) {
+      setSaving(false);
+      return;
+    }
 
     // One upsert for all stages — batches N stage writes into a single
     // round-trip. Previous implementation did N sequential UPDATEs which
@@ -187,6 +194,7 @@ export function PipelineSettings({
       return;
     }
     setLocalStages(localStages.filter((s) => s.id !== stageId));
+    aiMoves.stageRemoved(stageId);
   }
 
   async function handleDeletePipeline() {
@@ -300,6 +308,7 @@ export function PipelineSettings({
                 </div>
               )}
 
+              <AiMovesSection state={aiMoves} stages={localStages} disabled={saving} />
             </div>
 
             <SheetFooter className="flex-row flex-wrap justify-end border-t border-border/50">

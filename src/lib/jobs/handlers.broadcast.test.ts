@@ -5,6 +5,8 @@ const h = vi.hoisted(() => ({
   claimed: 0,
   delivered: 0,
   finalized: 0,
+  settleError: null as unknown,
+  onlySending: undefined as undefined | boolean,
   unlocked: 0,
   enqueued: [] as unknown[],
   steps: [] as string[],
@@ -54,7 +56,7 @@ vi.mock('@/lib/broadcasts/schedule', () => ({
   prepareFailedRetry: async (_account: string, _broadcast: string, retryId: string) => { h.steps.push(`prepare:${retryId}`); return 1; },
 }));
 vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true }) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true, $queryRaw: async () => [], $executeRaw: async () => 0 }) }));
 vi.mock('@/lib/whatsapp/send-refusals', () => ({ haltCampaigns: async (...args: unknown[]) => { h.halts.push(args); return []; } }));
 vi.mock('@/lib/whatsapp/send-pacing', () => ({ paceBulkSend: async (...args: unknown[]) => { h.paced.push(args); } }));
 const claim = async () => 1;
@@ -99,7 +101,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => {
       if (h.stopped) return { sent: 0, throttled: false, stopped: true };
       return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false, ...(h.linksLeft ? { linksLeft: h.linksLeft } : {}) };
     },
-    finalizeBroadcastStatus: async () => { h.finalized += 1; },
+    finalizeBroadcastStatus: async (_db: unknown, _id: string, onlySending?: boolean) => { h.finalized += 1; h.onlySending = onlySending; if (h.settleError) throw h.settleError; },
   };
 });
 
@@ -112,7 +114,7 @@ const BROADCAST = '22222222-2222-4222-8222-22222222222b';
 /** Every describe resets every field, so no test inherits another block's state. */
 function reset() {
   Object.assign(h, {
-    planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
+    planError: null, settleError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
     windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
     mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
@@ -270,7 +272,8 @@ describe('broadcast.dispatch quiet hours (send window)', () => {
     expect(h.delivered).toBe(1);
     expect(h.windowWaits).toHaveLength(2);
     expect(h.windowWaits[1]).toEqual([ACCOUNT, BROADCAST, { broadcastId: BROADCAST, scope: 'failed' }, 'job-1']);
-    expect(h.finalized).toBe(0);
+    // The window is open, so nothing was queued: the campaign ends, unless it was paused or cancelled.
+    expect([h.finalized, h.onlySending]).toEqual([1, true]);
   });
 
   it('a stopped Instagram pass asks the window to requeue the rest and does not settle', async () => {
@@ -301,14 +304,14 @@ describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
     h.haltedTemplate = { name: 'promo_b', language: 'es' };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await handleJob(job);
-    expect(h.halts).toEqual([[{ tx: true }, ACCOUNT, { broadcastId: BROADCAST, reason: 'template_unavailable', templateName: 'promo_b', templateLanguage: 'es' }]]);
+    expect(h.halts).toEqual([[expect.objectContaining({ tx: true }), ACCOUNT, { broadcastId: BROADCAST, reason: 'template_unavailable', templateName: 'promo_b', templateLanguage: 'es' }]]);
   });
 
   it('pauses the campaigns the refusal affects, queues no follow-up pass and does not finalize', async () => {
     h.halted = 'spam_limit';
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(handleJob(job)).resolves.toBeUndefined();
-    expect(h.halts).toEqual([[{ tx: true }, ACCOUNT, { broadcastId: BROADCAST, reason: 'spam_limit', templateName: 'promo', templateLanguage: 'en_US' }]]);
+    expect(h.halts).toEqual([[expect.objectContaining({ tx: true }), ACCOUNT, { broadcastId: BROADCAST, reason: 'spam_limit', templateName: 'promo', templateLanguage: 'en_US' }]]);
     expect(h.enqueued).toEqual([]);
     expect(h.finalized).toBe(0);
     expect(h.unlocked).toBe(1);
@@ -398,6 +401,30 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     expect(h.planOnly).toEqual([undefined, left]);
   });
 
+  it('settles the campaign when a "Retry failed" pass fails for the last time, and only then', async () => {
+    h.planError = new Error('database away');
+    const run = (attempts: number, scope: string) => handleJob({ ...job, attempts, max_attempts: 5, payload: { broadcastId: BROADCAST, scope } } as unknown as Job);
+    await expect(run(1, 'failed')).rejects.toThrow('database away');
+    await expect(run(5, 'pending')).rejects.toThrow('database away');
+    expect(h.finalized).toBe(0);
+    await expect(run(5, 'failed')).rejects.toThrow('database away');
+    expect(h.finalized).toBe(1);
+  });
+
+  it('a "Retry failed" pass that fails for the last time hands over to the pending people, and logs a settle that fails too', async () => {
+    h.planError = new Error('database away');
+    h.settleError = new Error('Asha +919800000001');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const run = (attempts: number) => handleJob({ ...job, attempts, max_attempts: 5, payload: { broadcastId: BROADCAST, scope: 'failed', pendingAfter: true } } as unknown as Job);
+    await expect(run(4)).rejects.toThrow('database away');
+    expect(h.enqueued).toEqual([]);
+    await expect(run(5)).rejects.toThrow('database away');
+    expect(h.enqueued.map((call) => (call as unknown[])[1])).toEqual([{ broadcastId: BROADCAST, scope: 'pending', throttles: 0 }]);
+    // Ids and the kind of error only: its text may hold customer data.
+    expect(error.mock.calls).toEqual([['[worker] broadcast retry ended without its last step', { broadcastId: BROADCAST, step: 'settle', error: 'Error' }]]);
+    error.mockRestore();
+  });
+
   it('queues the pass of pending people only after the last links pass, so the campaign settles once', async () => {
     const left = ['33333333-3333-4333-8333-333333333333'];
     const run = (payload: unknown) => { h.enqueued = []; return handleJob({ ...job, payload } as unknown as Job); };
@@ -419,6 +446,12 @@ describe('broadcast.dispatch of a campaign with a file per person (v3.1-a)', () 
     h.planError = new BroadcastError('nothing_to_resume', 'Nobody left', 400);
     await run(links);
     expect(queued()).toEqual([pending]);
+    // Meta's rate limit stopped it for an hour: the pending people still get their own pass.
+    h.planError = null;
+    h.throttled = true;
+    await run({ ...links, throttles: 6 });
+    expect(queued()).toEqual([pending]);
+    h.throttled = false;
     // Without links left the pass is queued as before, with the same payload.
     h.planError = null;
     h.remaining = 5;

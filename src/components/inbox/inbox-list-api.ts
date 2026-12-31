@@ -57,7 +57,8 @@ export function fetchListChanges(params: string, since: string): Promise<ListCha
 
 export type BulkAction =
   | { type: 'assign'; agentId: string | null }
-  | { type: 'resolve' }
+  /** A04: one reason for all the chats, only while features.close_reasons is on. */
+  | { type: 'resolve'; close_reason_id?: string }
   | { type: 'label'; labelId: string }
   | { type: 'read' }
   | { type: 'unread' }

@@ -1,13 +1,15 @@
 'use client';
 
-// Settings > Team (v1.4-r, under the build variable NEXT_PUBLIC_MFA_WHATSAPP_CODE_ENABLED): the number a member may use
-// for sign-in codes on WhatsApp. It does nothing until the member confirms it on /mfa. The server
+// Settings > Team (v1.4-r and v2.3-c, under the build variables NEXT_PUBLIC_MFA_WHATSAPP_CODE_ENABLED and
+// NEXT_PUBLIC_MFA_SMS_CODE_ENABLED): the number a member may use for sign-in codes on WhatsApp or by SMS. It does nothing until the member confirms it on /mfa. The server
 // (/api/account/members/:id/login-phone) re-checks the role, the caller's password and their second step.
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import type { MemberPhone } from '@/lib/auth/member-phones';
+import { smsCodesUiEnabled } from '@/lib/auth/mfa-sms-config';
+import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -45,10 +47,13 @@ export function MemberLoginPhoneDialog({ member, onClose }: Props) {
     return () => { live = false; };
   }, [url, t]);
 
+  const inUse = !!saved?.usesWhatsApp || !!saved?.usesSms;
+  const bySms = smsCodesUiEnabled();
+
   async function save(next: string | null) {
     if (next === null && !(await confirm({
       title: t('removeTitle', { name: member.name }),
-      body: t(saved?.usesWhatsApp ? 'removeInUse' : 'removeBody', { name: member.name }),
+      body: t(inUse ? 'removeInUse' : 'removeBody', { name: member.name }),
       confirmLabel: t('remove'),
       cancelLabel: t('cancel'),
       destructive: true,
@@ -77,10 +82,10 @@ export function MemberLoginPhoneDialog({ member, onClose }: Props) {
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void save(phone.trim()); }}>
           <DialogHeader>
             <DialogTitle>{t('title', { name: member.name })}</DialogTitle>
-            <DialogDescription>{t('description', { name: member.name })}</DialogDescription>
+            <DialogDescription>{t(!bySms ? 'description' : whatsappCodesUiEnabled() ? 'descriptionBoth' : 'descriptionSms', { name: member.name })}</DialogDescription>
           </DialogHeader>
           <SettingsGroup>
-            <SettingsRow label={t('phone')} hint={t('hint')} htmlFor="login-phone">
+            <SettingsRow label={t('phone')} hint={t(bySms ? 'hintSms' : 'hint')} htmlFor="login-phone">
               <Input id="login-phone" type="tel" autoComplete="off" maxLength={32} dir="ltr" value={phone} disabled={!saved}
                 onChange={(event) => setPhone(event.target.value)} />
             </SettingsRow>
@@ -95,7 +100,7 @@ export function MemberLoginPhoneDialog({ member, onClose }: Props) {
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             {/* Without a listed number too: someone who left and came back can still use one confirmed here. */}
-            {(saved?.phone || saved?.usesWhatsApp) && (
+            {(saved?.phone || inUse) && (
               <Button type="button" variant="destructive" disabled={busy} onClick={() => void save(null)}>{t('remove')}</Button>
             )}
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('cancel')}</Button>

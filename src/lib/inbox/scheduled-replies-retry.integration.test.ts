@@ -3,7 +3,7 @@
 // never re-sent, and the retry log carries ids and reason codes only. Meta is never called: fetch is stubbed.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { runScheduledReplies } from './scheduled-replies';
@@ -82,6 +82,66 @@ describe.skipIf(!ownerUrl || !workerUrl)('automatic retry of scheduled WhatsApp 
     expect(row).toMatchObject({ status: 'sent', message_status: 'sent', wamid });
     expect(await intentOf(id)).toBe('accepted');
     expect(await log(row.message_id)).toEqual(['retrying#1:meta_130429', 'retrying#2:meta_130429', `sent#2:meta_130429:${wamid}`]);
+  });
+
+  describe("the member's name above the text (A03 235)", () => {
+    const settings = (on: boolean) => owner.query(`INSERT INTO workspace_inbox_settings(account_id,show_agent_name) VALUES($1,$2)
+      ON CONFLICT (account_id) DO UPDATE SET show_agent_name=EXCLUDED.show_agent_name`, [account, on]);
+    const chosen = (name: string | null) => owner.query(`INSERT INTO member_preferences(account_id,user_id,customer_name) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,user_id) DO UPDATE SET customer_name=EXCLUDED.customer_name`, [account, user, name]);
+    /** What WhatsApp got and what is stored. */
+    const outcome = async (id: string, fetchMock: ReturnType<typeof stub>) => ({
+      sent: fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).text.body as string),
+      ...(await owner.query('SELECT m.content_text, m.sender_name FROM scheduled_replies s JOIN messages m ON m.id=s.message_id WHERE s.id=$1', [id])).rows[0],
+    });
+    const stub = () => {
+      const fetchMock = vi.fn<typeof fetch>(async () => accepted(`wamid.sr.${randomUUID()}`));
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+    const send = async (content: string) => {
+      const id = await due(content), fetchMock = stub();
+      await runScheduledReplies(account);
+      return outcome(id, fetchMock);
+    };
+    beforeEach(async () => { vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true'); await settings(true); await chosen('Asha'); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('goes out with it, read at sending time; the stored text stays clean', async () => {
+      expect(await send('See you at 5')).toEqual({ sent: ['*Asha*\nSee you at 5'], content_text: 'See you at 5', sender_name: 'Asha' });
+      await chosen('S.Kumar');
+      expect(await send('Again')).toEqual({ sent: ['*S. Kumar*\nAgain'], content_text: 'Again', sender_name: 'S. Kumar' });
+    });
+
+    it('a text too long with the name goes without it; the longest that fits keeps it', async () => {
+      const fits = 'x'.repeat(4089), long = 'x'.repeat(4090);
+      expect(await send(fits)).toEqual({ sent: [`*Asha*\n${fits}`], content_text: fits, sender_name: 'Asha' });
+      expect(await send(long)).toEqual({ sent: [long], content_text: long, sender_name: null });
+    });
+
+    it('no name with the switch or the setting off, or for somebody who left the workspace', async () => {
+      const plain = { sent: ['Hello'], content_text: 'Hello', sender_name: null };
+      await settings(false);
+      expect(await send('Hello')).toEqual(plain);
+      await settings(true);
+      vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', '');
+      expect(await send('Hello')).toEqual(plain);
+      vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true');
+      await owner.query('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [account, user]);
+      try { expect(await send('Hello')).toEqual(plain); }
+      finally { await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [account, user]); }
+    });
+
+    it('a reply claimed again after a crash keeps the name of the first claim', async () => {
+      const id = await due('Once'), message = randomUUID();
+      await owner.query("INSERT INTO messages(id,account_id,conversation_id,sender_type,sender_id,content_type,content_text,status,sender_name) VALUES($1,$2,$3,'agent',$4,'text','Once','sending','Asha')",
+        [message, account, conversation, user]);
+      await owner.query("UPDATE scheduled_replies SET status='sending', attempts=1, claimed_at=now() - interval '1 hour', message_id=$2 WHERE id=$1", [id, message]);
+      await chosen('Ravi');
+      const fetchMock = stub();
+      await runScheduledReplies(account);
+      expect(await outcome(id, fetchMock)).toEqual({ sent: ['*Asha*\nOnce'], content_text: 'Once', sender_name: 'Asha' });
+    });
   });
 
   it('refused three times: failed, and the gave_up row names the message row', async () => {

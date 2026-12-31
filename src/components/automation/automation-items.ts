@@ -39,7 +39,7 @@ export interface FlowRow {
   test_usernames?: string[];
   /** Absent on rows read before Phase 11: WhatsApp. */
   /** GET /api/flows leaves website chat flows out (they are under Settings > Channels > Website chat). */
-  channel_scope?: Exclude<FlowChannelScope, 'webchat'>;
+  channel_scope?: Exclude<FlowChannelScope, 'webchat' | 'messenger'>;
   published_version_id?: string | null;
   folder_id?: string | null;
   /** Stage 5: whole-percent click-through rate; null when no tracked link was sent. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { ContactAppointmentsCard } from "@/components/appointments/contact-appointments-card";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useNow, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -41,6 +41,8 @@ import { MASK_CHAR } from '@/lib/inbox/masking';
 import type { Contact, ConversationChannel } from '@/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { OrderedCards } from '@/components/inbox/ordered-cards';
+import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
 import { Bdi, Ltr } from "@/components/ui/bdi";
 import { safeName } from "@/lib/ui/bidi";
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -48,16 +50,20 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { HandlingHistory } from '@/components/inbox/handling-history';
 import { LabelPicker } from '@/components/inbox/label-picker';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
+import { AiSuggestionsCard } from '@/components/contacts/ai-suggestions-card';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
+import { TagMark, useTagHint } from '@/components/contacts/tag-mark';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
+import type { CrmProposals } from '@/components/inbox/crm-proposals';
 import CrmSection from '@/components/inbox/crm-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ChatSourceBadge } from '@/components/inbox/chat-source-badge';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { CallPermissionPanel } from '@/components/calls/call-permission-panel';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -81,11 +87,15 @@ interface ContactSidebarProps {
   onAccount?: { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
   /** Stage 5: labels and favourites of the open conversation (hidden without them). */
   folders?: InboxFolders;
+  /** A04 (198): labels can be topics here (features.inbox_rules). */
+  topics?: boolean;
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
   botPaused?: boolean;
   pauseKey?: string;
   /** When the open conversation's last message came, shown under the channel. */
   lastMessageAt?: string | null;
+  /** v3.4-e: what the AI proposes to change in the CRM (empty while it is off). */
+  crmProposals?: CrmProposals;
 }
 
 export function ContactSidebar({
@@ -98,9 +108,11 @@ export function ContactSidebar({
   conversationId,
   onAccount = null,
   folders,
+  topics = false,
   botPaused = false,
   pauseKey,
   lastMessageAt = null,
+  crmProposals,
 }: ContactSidebarProps) {
   const t = useTranslations('Inbox.sidebar');
   const tTags = useTranslations('Settings.tagsAndFields');
@@ -108,6 +120,7 @@ export function ContactSidebar({
   const tChannel = useTranslations('Inbox.channel');
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
+  const messengerPages = useMessengerPages();
   const format = useFormatter();
   const now = useNow({ updateInterval: 60_000 });
   const tList = useTranslations('Inbox.conversationList');
@@ -115,6 +128,7 @@ export function ContactSidebar({
   // v3.2-a: the contact's own data follows the contacts level; labels and AI stay with the chat.
   const canEditContact = useCan('send-messages', 'contacts');
   const canAdminContact = useCan('edit-settings', 'contacts');
+  const tagHint = useTagHint();
   const canTask = useCan('send-messages', 'tasks');
   const { isOpen } = useAreaAccess();
   // AI summary for staff, when the workspace turned it on.
@@ -139,6 +153,8 @@ export function ContactSidebar({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // v1.3-i: the contact's open tasks (hidden while tasks on leads are off).
   const workspaceChannels = useWorkspaceChannels().data;
+  // A03: the member's own order of the cards.
+  const cardOrder = useInboxLayout().cards;
   const tasksOn = workspaceChannels?.tasks === true;
   const [openTasks, setOpenTasks] = useState<number | null>(null);
   // v2.2-d: the contact's customer tickets (hidden while they are off).
@@ -186,11 +202,13 @@ export function ContactSidebar({
       if (current === request.current) setLoading(false);
     }
   }, [contactId, accountId, loadError]);
+  const reloadProposals = crmProposals?.reload;
   const refreshAll = useCallback(() => {
     setPanelToken((n) => n + 1);
     void reload({ lists: 'fresh' });
     void reloadSummary();
-  }, [reload, reloadSummary]);
+    reloadProposals?.();
+  }, [reload, reloadSummary, reloadProposals]);
   // The open contact: everything once (the tag and field lists from the session cache).
   useEffect(() => {
     void reload({ lists: 'cached' });
@@ -257,9 +275,11 @@ export function ContactSidebar({
   }
   if (!contact) return null;
   const current = data?.contact ?? contact;
-  const handle = contactHandle(current);
-  // A website visitor (v1.2-w3) has neither a name nor a number until someone adds one.
-  const visitorName = channel === 'webchat' ? tList('websiteVisitor') : '';
+  const isMessenger = channel === 'messenger';
+  // On Messenger (v2.3-f) only a phone number, never a WhatsApp name or id.
+  const handle = isMessenger ? current.phone?.trim() ?? '' : contactHandle(current);
+  // A website visitor (v1.2-w3) or a Facebook user (v2.3-f) has neither a name nor a number until someone adds one.
+  const visitorName = channel === 'webchat' ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
   // Masked members get "+91 98•••••210" from the server; copying that is
   // useless, so it is shown as plain text.
   const handleMasked = handle.includes(MASK_CHAR);
@@ -273,8 +293,8 @@ export function ContactSidebar({
   const addressExists = !lists || customFields.some(
     (field) => field.field_name.trim().toLowerCase() === 'address'
   );
-  const accountBadge = !onAccount ? null : channel === 'instagram'
-    ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ms-1.5 text-[11px]" />
+  const accountBadge = !onAccount ? null : channel === 'instagram' || isMessenger
+    ? <ConversationAccountBadge conversation={onAccount} accounts={isMessenger ? messengerPages : igAccounts} className="ms-1.5 text-[11px]" />
     : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ms-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
     { key: 'phone', label: t('phone'), value: current.phone },
@@ -379,7 +399,7 @@ export function ContactSidebar({
                   {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
                 </button>
               )}
-              {current.phone && current.wa_username ? (
+              {!isMessenger && current.phone && current.wa_username ? (
                 <span className="text-muted-foreground max-w-full truncate text-[13px]" title={t('whatsappUsername')}>
                   <Ltr>{`@${current.wa_username}`}</Ltr>
                 </span>
@@ -444,13 +464,17 @@ export function ContactSidebar({
           )}
           {data && (
             <>
+              <AiSuggestionsCard key={`ai-${contact.id}`} contactId={contact.id} compact className="px-4 pb-3"
+                refreshToken={`${panelToken}-${change?.seq ?? 0}`}
+                onUsed={() => void reload().then((next) => { if (next) onUpdated?.({ ...next.contact, tags: next.tags }); })} />
               {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
                   its since/until line and its action. An Instagram chat shows its own
-                  subscription under Instagram facts. */}
-              {(channel !== 'instagram' || conversationId) && (
+                  subscription under Instagram facts; Messenger has no opt-in,
+                  and automation only while flows and the AI may answer there (v2.3-g). */}
+              {(!isMessenger || workspaceChannels?.messenger?.automation) && (channel !== 'instagram' || conversationId) && (
                 <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
-                  {channel !== 'instagram' && channel !== 'webchat' && <ConsentSection
+                  {channel === 'whatsapp' && <ConsentSection
                     contact={current}
                     canEdit={canEditContact}
                     onChanged={(fields) => {
@@ -467,7 +491,7 @@ export function ContactSidebar({
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               {channel === 'webchat' && conversationId && <WebsiteVisitSection key={`visit-${conversationId}`} conversationId={conversationId} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
-              {conversationId && (
+              {conversationId && !isMessenger && (
                 <KhagaSection
                   key={`khaga-${conversationId}`}
                   conversationId={conversationId}
@@ -476,6 +500,9 @@ export function ContactSidebar({
                   summaryClassName={summaryClass}
                 />
               )}
+              {/* The cards a member can move (LAYOUT_CARDS, inbox-layout.ts); below, their standard order. */}
+              <OrderedCards order={cardOrder}>
+              <Fragment key="tags">
               <div aria-hidden className="studio-panel-gap" />
               {/* Tags: the contact's tags as chips; + opens the picker below them (like Labels). */}
               <details data-panel-section="tags" data-support-area="inbox.contact-sidebar.tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
@@ -509,10 +536,11 @@ export function ContactSidebar({
                       {data.tags.map((tag) => (
                         <li
                           key={tag.id}
+                          title={tagHint(tag)}
                           className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium"
                           style={{ backgroundColor: `${tag.color}1f`, color: `color-mix(in srgb, ${tag.color} 55%, var(--foreground))` }}
                         >
-                          <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                          <TagMark tag={tag} className="size-1.5" />
                           <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                         </li>
                       ))}
@@ -556,7 +584,7 @@ export function ContactSidebar({
                                     )
                                   }
                                 >
-                                  <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                                  <TagMark tag={tag} />
                                   <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                                   {selected && <Check className="size-3" aria-hidden />}
                                 </button>
@@ -571,8 +599,10 @@ export function ContactSidebar({
                 </div>
               </details>
               {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} canDelete={canEditSettings} />
+                <LabelPicker conversationId={conversationId} folders={folders} topicsOn={topics} canEdit={canSendMessages} canDelete={canEditSettings} />
               )}
+              </Fragment>
+              <Fragment key="details">
               <div aria-hidden className="studio-panel-gap" />
               {/* Details: the contact's fields as a quiet list with hairlines; the header's pencil edits them. */}
               <details data-panel-section="details" data-support-area="inbox.contact-sidebar.details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
@@ -708,6 +738,8 @@ export function ContactSidebar({
                   </div>
                 )}
               </details>
+              </Fragment>
+              <Fragment key="notes">
               <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
               <details data-panel-section="notes" data-support-area="inbox.contact-sidebar.notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
@@ -801,8 +833,9 @@ export function ContactSidebar({
                   )}
                 </div>
               </details>
+              </Fragment>
               {tasksOn && isOpen('/tasks') && (
-                <>
+                <Fragment key="tasks">
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tasks" data-support-area="inbox.contact-sidebar.tasks">
                     <summary className={summaryClass}>
@@ -813,10 +846,10 @@ export function ContactSidebar({
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canTask} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
                   </details>
-                </>
+                </Fragment>
               )}
               {ticketsOn && isOpen('/tickets') && (
-                <>
+                <Fragment key="tickets">
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tickets" data-support-area="inbox.contact-sidebar.tickets">
                     <summary className={summaryClass}>
@@ -827,8 +860,9 @@ export function ContactSidebar({
                     <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canTask}
                       onCount={setOpenTickets} />
                   </details>
-                </>
+                </Fragment>
               )}
+              <Fragment key="shop">
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce
@@ -842,9 +876,12 @@ export function ContactSidebar({
                   <div className="bg-muted h-9 animate-pulse rounded-lg" />
                 </div>
               )}
+              </Fragment>
               {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
-              <CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" />
-              <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
+              <Fragment key="crm"><CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" proposals={crmProposals} isAdmin={canEditSettings} /></Fragment>
+              <AreaScope key="appointments" area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
+              {/* The chat's history moves with the flow answers. */}
+              <Fragment key="flow_answers">
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />
@@ -881,6 +918,8 @@ export function ContactSidebar({
                   <p className="text-muted-foreground text-xs">{t('noFlowAnswers')}</p>
                 )}
               </details>
+              </Fragment>
+              </OrderedCards>
             </>
           )}
         </div>

@@ -1,6 +1,6 @@
 // GET /api/instagram/status — any member. Always 200:
 //   { enabled: false, reason, accounts: [] }  while Instagram is off or not configured
-//   { enabled: true, appId, humanAgentEnabled, accounts }  otherwise
+//   { enabled: true, appId, humanAgentEnabled, accounts }  otherwise; publishingEnabled: true where this workspace may post (v3.3-d)
 // accounts are the workspace's Instagram accounts without any token column
 // (the app role holds column grants only), each with `accessible`: whether the
 // caller may use it, for the filter of the Instagram reports. Never calls Instagram.
@@ -8,7 +8,7 @@
 import { NextResponse } from 'next/server';
 import { usableInstagramAccounts } from '@/lib/analytics/usable-channels';
 import { requireSession } from '@/lib/auth/session';
-import { instagramStatus } from '@/lib/instagram/config';
+import { igPublishingEnabled, instagramStatus } from '@/lib/instagram/config';
 import { listInstagramAccounts } from '@/lib/instagram/connection';
 import { actorOf, NO_STORE, routeError } from '../_lib/route';
 
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const status = instagramStatus();
     const accounts = status.enabled ? await listInstagramAccounts(actorOf(session)) : [];
     const usable = accounts.length ? await usableInstagramAccounts(actorOf(session)) : new Set<string>();
-    return NextResponse.json({ ...status, accounts: accounts.map((a) => ({ ...a, accessible: usable.has(a.id) })) }, { headers: NO_STORE });
+    return NextResponse.json({ ...status, ...(status.enabled && igPublishingEnabled(session.accountId) ? { publishingEnabled: true } : {}), accounts: accounts.map((a) => ({ ...a, accessible: usable.has(a.id) })) }, { headers: NO_STORE });
   } catch (error) {
     return routeError(error);
   }

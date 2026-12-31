@@ -5,12 +5,12 @@
  * views. ?ticket=<id> (an alert's notification) opens that ticket. A new ticket is still made from a chat only. The server
  * leaves out tickets on chats the member cannot see.
  */
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SlidersHorizontal, Ticket } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useMembers } from '@/components/appointments/shared';
 import { dueDay } from '@/components/tasks/grouping';
 import { Badge } from '@/components/ui/badge';
@@ -95,7 +95,7 @@ export function TicketsPage() {
         {ticket.due_at && <span>{formatDueDate(dueAtFromDay(dueDay(ticket.due_at, timeZone)) as string, locale)}</span>}
         <Bdi>{assignee(ticket.assigned_to)}</Bdi>
         {ticket.conversation_id && (
-          <Link href={`/inbox?c=${ticket.conversation_id}`} className="rounded-full bg-muted px-2 py-0.5 text-foreground hover:underline">{t('page.openChat')}</Link>
+          <AreaLink hide href={`/inbox?c=${ticket.conversation_id}`} className="rounded-full bg-muted px-2 py-0.5 text-foreground hover:underline">{t('page.openChat')}</AreaLink>
         )}
       </span>
     </li>

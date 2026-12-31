@@ -4,7 +4,7 @@
 // AI setup and AI channels are readable by every member (their forms are read-only below admin);
 // AI behaviour and AI usage are for admins and owners (the settings page hides them, the APIs refuse).
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -60,16 +60,17 @@ export function AiBehaviourSection({ onOpenSetup }: { onOpenSetup: () => void })
   );
 }
 
-/** Where the AI answers: one row per number and Instagram account (the agent editor shows the same list). */
+/** Where the AI answers: one row per number, Instagram account and, while Messenger automation is on, Facebook Page (the agent editor shows the same list). */
 export function AiChannelsSection({ onOpenSetup }: { onOpenSetup: () => void }) {
   const t = useTranslations('Settings');
   const tw = useTranslations('AiStudio.where');
+  const [messenger, setMessenger] = useState(false);
   return (
     <div data-support-area="khaga-ai.channels">
       <SettingsPanelHead title={t('sections.ai-channels')} />
       <div className="space-y-4">
-        <p className="px-4 text-[13px] text-muted-foreground">{tw('intro')}</p>
-        <WhereAiAnswers onOpenSetup={onOpenSetup} />
+        <p className="px-4 text-[13px] text-muted-foreground">{tw(messenger ? 'messenger.intro' : 'intro')}</p>
+        <WhereAiAnswers onOpenSetup={onOpenSetup} onChange={(view) => setMessenger(!!view.messenger)} />
       </div>
     </div>
   );

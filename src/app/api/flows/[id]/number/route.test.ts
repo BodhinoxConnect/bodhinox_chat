@@ -14,6 +14,8 @@ vi.mock("@/lib/auth/account", async () => {
   return { requireRole: h.requireRole, toErrorResponse };
 });
 const tx = {
+  // The mark a flow file left for the number; on PostgreSQL in flow-file.integration.test.ts.
+  $executeRaw: async () => 0,
   whatsapp_config: {
     findFirst: async ({ where }: { where: { account_id: string; id: string } }) =>
       where.account_id === ACCOUNT && h.numbers.includes(where.id) ? { id: where.id } : null,

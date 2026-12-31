@@ -199,9 +199,9 @@ describe.skipIf(!databases)('[TEN-01] lists and segments through the public API 
         expect(response.headers.get('Retry-After')).toBe('5');
         expect(await answer(response)).toBe('429 too_many_at_once');
       }
-      // Another workspace is not held up.
-      expect((await lists((await newKey(b)).key)).status).toBe(200);
-      expect(await Promise.all(running.map(async (response) => answer(await response)))).toEqual(['503 timeout', '503 timeout']);
+      // Another workspace has places of its own: it is not refused, only waits for the same lock (the count reads contacts, A07).
+      running.push(lists((await newKey(b)).key));
+      expect(await Promise.all(running.map(async (response) => answer(await response)))).toEqual(['503 timeout', '503 timeout', '503 timeout']);
       // The places are free again after the errors. Counting the members has the same limit.
       await holder.query('ROLLBACK');
       await holder.query('BEGIN');

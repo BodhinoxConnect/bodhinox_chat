@@ -53,7 +53,8 @@ function sanitize(error: MetaApiError): MetaApiError {
   });
 }
 
-async function failure(response: Response): Promise<never> {
+/** Throws Meta's error answer with its codes only. */
+export async function failure(response: Response): Promise<never> {
   throw sanitize(await readMetaError(response, `Meta API error: ${response.status}`));
 }
 
@@ -66,7 +67,7 @@ export function metaErrorCode(error: unknown): string | null {
 /** HTTP 429, or a Meta rate-limit code: retry later. */
 export function isMetaThrottle(error: unknown): boolean {
   if (!(error instanceof MetaApiError)) return false;
-  return error.httpStatus === 429 || [4, 17, 32, 613, 80004].includes(error.code ?? -1);
+  return error.httpStatus === 429 || [4, 17, 32, 613, 80004, 80006].includes(error.code ?? -1);
 }
 
 /** The token is expired or revoked (code 190, or HTTP 401). */
@@ -98,7 +99,7 @@ function url(path: string, params: Params = {}): string {
   return `${GRAPH_BASE}/${path}${qs ? `?${qs}` : ''}`;
 }
 
-async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
+export async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
   options: { params?: Params; json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
   // Staging (v1.1-a): no ad, campaign, audience or conversion write reaches Meta. The Page webhook
   // subscription is still allowed there; it is written by src/lib/meta/page-subscription.ts.
@@ -128,7 +129,7 @@ interface Paged<T> {
 }
 
 /** Follows `after` cursors (never Meta's `next` URL) up to MAX_PAGES. */
-async function getAll<T>(path: string, token: string, params: Params): Promise<T[]> {
+export async function getAll<T>(path: string, token: string, params: Params): Promise<T[]> {
   const out: T[] = [];
   let after: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {

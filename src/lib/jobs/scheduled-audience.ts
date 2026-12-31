@@ -141,8 +141,8 @@ export function audienceCondition(accountId: string, audience: ScheduledAudience
 
 /**
  * The recipients of one occurrence, read in pages of SCHEDULED_PAGE_SIZE
- * (keyset on id, one short transaction per page). Opted-out and blocked
- * contacts, and with onlyNewFor the contacts that automation already ran for,
+ * (keyset on id, one short transaction per page). Opted-out, blocked
+ * and archived contacts, and with onlyNewFor the contacts that automation already ran for,
  * are left out in SQL before the MAX_SCHEDULED_CONTACTS cap, so the cap counts
  * real recipients only; more than that is refused, never truncated.
  */
@@ -159,7 +159,7 @@ async function pagedRecipients(accountId: string, condition: Prisma.Sql,
     const page = await withTenant({ accountId }, async (tx) => {
       if (options.segment) await planPaymentGroups(tx, options.segment);
       return tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT c.id::text AS id FROM contacts c
-        WHERE ${condition} AND c.opted_out_at IS NULL AND c.blocked_at IS NULL ${notYetRun} ${after}
+        WHERE ${condition} AND c.opted_out_at IS NULL AND c.blocked_at IS NULL AND c.archived_at IS NULL ${notYetRun} ${after}
         ORDER BY c.id LIMIT ${SCHEDULED_PAGE_SIZE}`);
     }, getWorkerPrisma());
     ids.push(...page.map((row) => String(row.id)));

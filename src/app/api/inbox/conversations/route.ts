@@ -20,6 +20,7 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { isStatementTimeout } from '@/lib/db/statement-timeout';
 import {
   InboxListError,
   countInboxConversations,
@@ -30,15 +31,10 @@ import { chatToolsEnabled } from '@/lib/inbox/chat-tools-flag';
 import { inboxFiltersV2Enabled } from '@/lib/inbox/filters-v2-flag';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
-
-function isStatementTimeout(error: unknown): boolean {
-  const e = error as { code?: unknown; meta?: { code?: unknown }; message?: unknown };
-  return e?.code === '57014' || e?.meta?.code === '57014'
-    || (typeof e?.message === 'string' && e.message.includes('statement timeout'));
-}
 
 export async function GET(request: Request) {
   try {
@@ -47,7 +43,7 @@ export async function GET(request: Request) {
     const limit = await checkRateLimit(`inbox-list:${ctx.userId}`, { limit: 240, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;
-    const query = parseListQuery(params, { webchat: webchatEnabled(), filtersV2: inboxFiltersV2Enabled(), chatTools: chatToolsEnabled() });
+    const query = parseListQuery(params, { webchat: webchatEnabled(), messenger: messengerEnabled(), filtersV2: inboxFiltersV2Enabled(), chatTools: chatToolsEnabled() });
     const tenant = tenantOf(ctx);
     const ids = params.get('ids');
     const since = params.get('since');

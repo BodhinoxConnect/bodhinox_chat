@@ -51,9 +51,30 @@ process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 // v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
 process.env.INBOX_COLLISION_ENABLED = 'true';
+// A02 inbox writing tools are off by default; e2e/inbox-composer-tools.spec.ts needs them on.
+process.env.INBOX_COMPOSER_TOOLS_ENABLED = 'true';
+// A02 contact cards, stickers, "played" and customer typing are off by default; e2e/inbox-whatsapp-extras.spec.ts needs them on.
+process.env.INBOX_WHATSAPP_EXTRAS_ENABLED = 'true';
+process.env.INBOX_CUSTOMER_TYPING_ENABLED = 'true';
 // A01 chat tools and forwarding are off by default; e2e/inbox-chat-tools.spec.ts needs them on (it answers the sends itself).
 process.env.INBOX_CHAT_TOOLS_ENABLED = 'true';
 process.env.INBOX_FORWARD_ENABLED = 'true';
+// A03 finding and arranging is off by default; e2e/notifications-archive.spec.ts needs it on.
+process.env.INBOX_FIND_TOOLS_ENABLED = 'true';
+// A04 closing tools and inbox rules are off by default; e2e/inbox-rules-settings.spec.ts needs them on.
+process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
+process.env.INBOX_RULES_ENABLED = 'true';
+// A03 (233, 235): the settings "Send new chats to the contact's owner" and the member's name for customers; off in every workspace until a test turns them on.
+process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
+// A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
+process.env.INVITE_EMAIL_ENABLED = 'true';
+// A04 the holding reply is off by default; its settings card needs it on.
+process.env.INBOX_WAIT_REPLY_ENABLED = 'true';
+// A04 repeated and paused scheduled messages, and the reminder's email and message, are off by default.
+process.env.INBOX_SCHEDULE_TOOLS_ENABLED = 'true';
+// A04 edited messages are off by default.
+process.env.WHATSAPP_MESSAGE_EDIT_ENABLED = 'true';
+process.env.INSTAGRAM_MESSAGE_EDIT_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
@@ -96,6 +117,14 @@ process.env.TEAM_REPORTS_ENABLED = 'true';
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
 process.env.AI_TRANSCRIBE_PROVIDER = 'openai';
 process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
+// v3.4-b contact details from calls and the tag tick are off by default; e2e/ai-contact-suggestions.spec.ts needs them on. No worker runs here.
+process.env.AI_CONTACT_DETAILS_V2_ENABLED = 'true';
+// v3.4-c automatic translation is off by default; e2e/auto-translate.spec.ts needs it on. No worker runs here: its translations are seeded.
+process.env.AI_AUTO_TRANSLATE_ENABLED = 'true';
+// v3.4-a scoring rules, the hot lead alert and routing on the lead temperature are off by default; e2e/hot-leads.spec.ts needs them on. No worker runs here,
+// so nothing is scored; without a rule the inbox is as before.
+process.env.AI_HOT_LEADS_ENABLED = 'true';
+process.env.ROUTING_V2_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
@@ -128,6 +157,58 @@ delete process.env.SHOP_APP_HOSTS;
 process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 // v2.2-c the flow canvas on a phone is off by default; e2e/flow-phone-canvas.spec.ts builds a flow at 375 px.
 process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
+// A05 the map pin, "skip if known", "returning customer" and the entry limit are off by default; e2e/flow-extra-steps.spec.ts sets them.
+process.env.FLOW_EXTRA_STEPS_ENABLED = 'true';
+process.env.FLOW_ENTRY_LIMIT_ENABLED = 'true';
+// A06 the switch for keyword replies, the order of flows and starred flows are off by default.
+process.env.FLOW_MANAGE_TOOLS_ENABLED = 'true';
+// A06 up to 12 paths in a random split and the contact's own time zone are off by default.
+process.env.FLOW_STEP_OPTIONS_ENABLED = 'true';
+// A06 the QR code and the data of Instagram ref links are off by default.
+process.env.INSTAGRAM_REF_EXTRAS_ENABLED = 'true';
+// A06 saving flows to a file and loading one are off by default.
+process.env.FLOW_FILES_ENABLED = 'true';
+// A06 the WhatsApp username of a number is off by default. Meta is never asked: e2e/whatsapp-username.spec.ts answers the route itself.
+process.env.WHATSAPP_USERNAME_ENABLED = 'true';
+// A06 collaboration invites are off by default. Instagram itself stays off here, so Meta is never asked: e2e/instagram-collab-invites.spec.ts
+// answers the status and the invites itself.
+process.env.INSTAGRAM_COLLAB_INVITES_ENABLED = 'true';
+// A07 the contact tools (saved views, tags), archive, "add many to a sequence" and delivery addresses are off by default.
+process.env.CONTACT_TOOLS_ENABLED = 'true';
+process.env.CONTACT_ARCHIVE_ENABLED = 'true';
+process.env.CONTACT_BULK_SEQUENCE_ENABLED = 'true';
+process.env.CONTACT_ADDRESSES_ENABLED = 'true';
+// v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
+process.env.CUSTOM_ROLES_ENABLED = 'true';
+// v3.4-d the steps along which the AI may move a lead are off by default; e2e/ai-crm-deals.spec.ts needs them on. No worker runs here, so none is taken.
+process.env.AI_DEAL_STAGES_ENABLED = 'true';
+// v3.4-e the CRM values the AI proposes are off by default; e2e/ai-crm-updates.spec.ts needs them on. No CRM key and no worker here, so nothing is written.
+process.env.AI_CRM_WRITE_ENABLED = 'true';
+// v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
+// key that cannot be read, so no SMS leaves.
+process.env.SMS_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
+process.env.SMS_CAMPAIGNS_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-d the backup SMS is off by default; e2e/sms-fallback.spec.ts needs it on. No worker runs here, so none goes out.
+process.env.SEND_FALLBACK_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
+// v2.3-e the backup email likewise.
+process.env.SEND_FALLBACK_EMAIL_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED = 'true';
+// v2.3-f Facebook Messenger is off by default; e2e/messenger-inbox.spec.ts needs it on. Made-up app and login configuration; the stub above
+// answers instead of Meta. A workspace without a Page keeps its inbox as before.
+process.env.MESSENGER_ENABLED = 'true';
+process.env.META_APP_ID = '100000000000002';
+process.env.MESSENGER_LOGIN_CONFIG_ID = '100000000000003';
+process.env.META_PAGE_WEBHOOK_VERIFY_TOKEN = 'e2e-only-page-verify';
+// v2.3-g flows and the AI on Messenger are off by default; e2e/messenger-flows.spec.ts needs them on. A workspace without a Messenger flow or agent is as before.
+process.env.MESSENGER_AUTOMATION_ENABLED = 'true';
+// v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
+process.env.MFA_SMS_CODE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';
+process.env.SHOP_SMS_CODE_ENABLED = 'true';
+for (const name of ['ACCOUNT_SID', 'API_KEY', 'API_TOKEN']) process.env[`SYSTEM_SMS_${name}`] = '';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

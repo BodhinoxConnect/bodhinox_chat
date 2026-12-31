@@ -61,7 +61,7 @@ import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
 import { HEALTH_SYNC_JOB, scheduleHealthSync, syncNumberHealth } from '@/lib/whatsapp/health-sync';
 import { COMMERCE_EVENT_JOB, handleCommerceEventJob } from '@/lib/commerce/event-rules';
-import { heldRecipientIds, queueCampaignWakeUp } from '@/lib/send-guard/campaign';
+import { heldRecipientIds, markWorkDone, queueCampaignWakeUp, retryStillWaits, WORK_DONE } from '@/lib/send-guard/campaign';
 import { handleInboxJob, isInboxJob, scheduleInboxSweeps } from '@/lib/inbox/jobs';
 import { isAppointmentJobType } from '@/lib/appointments/types';
 import { NOTIFICATION_DIGEST_JOB, scheduleNotificationDigests, sendNotificationDigest } from '@/lib/notifications/digest';
@@ -194,6 +194,9 @@ export async function scheduleWork() {
   // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
   await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
     .catch(() => console.error('[worker] instagram caption code scheduling failed'));
+  // v3.3-d: Instagram posts due soon, to publish or to settle, one job per workspace; nothing while INSTAGRAM_ENABLED is off.
+  await import('@/lib/instagram/scheduled-posts').then((m) => m.scheduleInstagramPosts())
+    .catch(() => console.error('[worker] instagram post scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));
@@ -282,6 +285,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   if (job.type === 'instagram.webhook')
     // One verified Instagram webhook delivery; each entry is resolved to its workspace by entry[].id.
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
+  if (job.type === 'messenger.webhook')
+    // One Page's Messenger events of a verified delivery (v2.3-f); resolved to its workspace by Page id.
+    return (await import('@/lib/messenger/jobs')).handleMessengerWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
     return;
@@ -320,16 +326,24 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await retryProviderStatus(accountId, job.payload);
     } else if (job.type === 'broadcast.dispatch') {
       const broadcastId = uuid(job.payload.broadcastId);
+      // Left by an earlier run of this job; the jobs queued below copy the payload.
+      delete job.payload[WORK_DONE];
       let scope: ResumeScope =
         job.payload.scope === 'failed' || job.payload.scope === 'all'
           ? job.payload.scope
           : 'pending';
       // Consecutive throttled passes so far; drives backoff and the retry cap.
       const throttles = Number.isInteger(job.payload.throttles) ? (job.payload.throttles as number) : 0;
+      // A campaign ends once: not while a pass of "Retry failed" is still to come.
+      const settle = async (onlySending = false) => {
+        if (!(await retryStillWaits(accountId, broadcastId, job))) await finalizeBroadcastStatus(db, broadcastId, onlySending);
+      };
       // A cancelled campaign, or one scheduled for later, sends nothing.
       if (!(await broadcastDispatchable(accountId, broadcastId))) {
         // The workspace or its plan holds it: a campaign with a time per person asks again by itself.
         await tryAgainLater(accountId, broadcastId, job.payload, job.id);
+        // A later pass of "Retry failed" that is held (the workspace is suspended): nobody else would settle the campaign.
+        if (scope !== 'pending') await settle(true);
         return;
       }
       // The last attempt of this job: the next one is queued before it, so that not even a worker that dies here ends such a campaign.
@@ -385,7 +399,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
+        const channel = await broadcastChannel(accountId, broadcastId);
+        if (channel === 'sms')
+          return await (await import('@/lib/broadcasts/sms')).runSmsBroadcastPass(accountId, broadcastId, { id: job.id, payload: job.payload },
+            { assertLease, shouldStop, deadline: Date.now() + BROADCAST_PASS_BUDGET_MS, settle });
+        if (channel === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });
@@ -398,7 +416,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
               requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
             });
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           return;
         }
         timed = await timedCampaign(accountId, broadcastId);
@@ -411,10 +429,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
         several = await numbersOfPass(accountId, broadcastId, scope, allowed);
         // The job comes first, so a crash in between never leaves the campaign waiting without one.
-        const waitForNextDay = async (held: string[], goesOn = false) => {
+        const waitForNextDay = async (held: string[], goesOn = false, payload = job.payload) => {
           const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);
           if (!timed || scope === 'failed')
-            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held });
+            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload, jobId: job.id, until, held });
           // Others still wait on numbers with room: only the people held here wait, and the campaign goes on.
           if (goesOn) return;
           if (timed && (await nextTime(accountId, broadcastId)) !== null) await queueWaiting(accountId, broadcastId, job.payload, job.id, until);
@@ -428,7 +446,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (timed && scope === 'pending') {
           only = await dueRecipients(accountId, broadcastId, timed, { deadline: deadline!, assertLease, full: several?.full });
           if (!only.length) {
-            if ((await nextTime(accountId, broadcastId)) === null) await finalizeBroadcastStatus(db, broadcastId);
+            if ((await nextTime(accountId, broadcastId)) === null) await settle();
             // Started, though nobody's time has come: it shows as sending and waits. Not when it was paused or cancelled.
             else if (await claimBroadcastStart(accountId, broadcastId)) await queueNextTime(accountId, broadcastId, job.payload, job.id, undefined, several?.full);
             return;
@@ -465,7 +483,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           const pending = scope !== 'failed' || pendingAfter;
           const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
           if (!ended) return;
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           if (ended.left && pending) await queuePendingPass();
           return;
         }
@@ -513,6 +531,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
           parallel: parallelSends(),
+          settle,
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
         if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;
@@ -534,10 +553,15 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
-          return await afterStop(rest);
+          await afterStop(rest);
+          // A "Retry failed" stopped by the check before each person (its number was disconnected): no other job would settle the campaign.
+          if (scope !== 'pending') await settle(true);
+          return;
         }
         // Backlog 79: the campaign goes on tomorrow.
-        if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
+        // The wake-up of a "Retry failed" that would have gone on with the pending people does so once it is done.
+        const heldPayload = scope === 'failed' && remaining > 0 ? { ...job.payload, pendingAfter: true } : job.payload;
+        if (result.dayFull && !several) return await waitForNextDay(result.dayFull, false, heldPayload);
         // Backlog 74: only the full numbers' people wait. The failed ones of this retry have their own job tomorrow; the pending
         // ones are left out by the next pass, which goes on with the others or waits when nobody else is left.
         if (result.dayFull && scope !== 'pending') await waitForNextDay(result.dayFull, await othersHaveRoom(accountId, broadcastId));
@@ -548,7 +572,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (next > MAX_THROTTLE_RETRIES) {
             console.error('[worker] broadcast paused after repeated throttling', { broadcastId });
             // Stays 'sending' while recipients are pending (shown as stalled); otherwise settles.
-            await finalizeBroadcastStatus(db, broadcastId);
+            await settle();
+            // The pending people who waited for this "Retry failed" still get their own pass.
+            if (pendingAfter && !timed) await queuePendingPass();
             return;
           }
           // This request's retry generation is already applied: the follow-up pass must not
@@ -591,7 +617,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         else if (result.guardHeldUntil) {
           const { pendingAfter: _queued, ...payload } = job.payload;
           void _queued;
-          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : job.payload, jobId: job.id,
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: pendingNext ? payload : heldPayload, jobId: job.id,
             until: result.guardHeldUntil, held: result.guardHeld ?? [] });
         }
         // Every pass of such a campaign ends with a job for whoever is next, or nobody waits any more.
@@ -601,7 +627,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           error instanceof BroadcastError &&
           error.code === 'nothing_to_resume'
         ) {
-          await finalizeBroadcastStatus(db, broadcastId);
+          await settle();
           // A links pass whose people were all handled meanwhile still hands over to the pending people.
           // A minute later: nobody of this pass could be sent to, so the next one must not follow at once for ever.
           if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, 60_000);
@@ -617,12 +643,24 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // start claim, so the status is unchanged and no recipient was touched; no
           // retry is burnt and nothing moves to another number. Resume once reconnected.
           console.warn('[worker] broadcast held', { broadcastId, reason: NUMBER_DISCONNECTED_REASON });
+          // Except for a later pass of "Retry failed": the campaign is sending already, and nobody else would settle it.
+          if (scope !== 'pending') await settle(true);
           return;
         }
         // The queue tries a failed job again, but never one with an unclear send.
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
+        // A pass of "Retry failed" that will not run again leaves nobody to go on with the pending people who waited for it, or to
+        // settle the campaign. The error itself still counts.
+        if (scope !== 'pending' && (!failed || job.attempts >= job.max_attempts)) {
+          const notDone = (step: string) => (e: unknown) => console.error('[worker] broadcast retry ended without its last step',
+            { broadcastId, step, error: e instanceof Error ? e.name : 'unknown' });
+          if (pendingAfter && !timed) await queuePendingPass().catch(notDone('pending_pass'));
+          await settle(true).catch(notDone('settle'));
+        }
         throw error;
       } finally {
+        // Also when it ended without settling the campaign: the next pass may end before this job is closed. Without the mark it only waits.
+        if (scope !== 'pending' && !failed) await markWorkDone(accountId, job).catch(() => {});
         await unlockBroadcastDelivery(accountId, broadcastId, lock);
         // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
         if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
@@ -794,12 +832,19 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v2.0-e2: writes out one call recording; stores only whatsapp_call_transcripts, never sends.
       await (await import('@/lib/calls/transcripts')).handleCallTranscribeJob(accountId,
         { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'ai.call_details')
+      // v3.4-b: fills empty contact fields from that text and stores suggestions; safe to run again, sends nothing.
+      await (await import('@/lib/ai/call-details')).handleCallDetailsJob(accountId,
+        { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'whatsapp.revoked_media_delete')
       // v1.1-r: the stored file of a message the customer deleted.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);
     else if (job.type === 'whatsapp.message_revoke_retry')
       // v1.1-r: a delete notice that came before its message.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokeRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'inbox.message_edit_retry')
+      // A04: a message edit that came before its message.
+      await (await import('@/lib/inbox/message-edit')).handleMessageEditRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
     else if (job.type === 'whatsapp.mark_read')
       // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
       await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);
@@ -838,7 +883,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
       // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
-      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d), and the holding
+      // reply to a customer who waits (inbox.wait_reply, A04): at most one, an unclear one is never repeated.
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')
@@ -881,6 +927,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
+    else if (job.type === 'inbox.assignment_alert')
+      // A03 (236): email and push for an assignment, 30 s after it (ids only); the queue entries' dedupe key makes a retry a no-op.
+      await (await import('@/lib/notifications/assignment-alert')).runAssignmentAlert(accountId, job.payload);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
@@ -1090,6 +1139,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Reminders, customer notices, staff/automation/webhook fan-out, hold expiry and follow-up.
       // Each re-checks the appointment version, so a superseded job is a no-op.
       await (await import('@/lib/appointments/job-handlers')).handleAppointmentJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'ai.crm_proposals')
+      // v3.4-e: stores values for CRM fields as proposals; the write is a crm.sync job of its own.
+      await (await import('@/lib/ai/crm-proposals')).handleCrmProposalsJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
     else if (job.type === 'ai.assess_conversation')
       // Advisory intent and lead assessment; writes only ai_assessments, never sends.
       await (await import('@/lib/ai/assess/job')).handleAssessConversationJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
@@ -1100,12 +1152,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The AI reply to an inbound text, a few seconds after it arrived; a newer message
       // supersedes it, so a burst of short messages gets one answer. Runs under the
       // inbound's stage checkpoint, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.auto_reply_retry')
       // An inbound text the account-wide AI rate limit deferred; the dispatch re-checks
       // that it is still the newest readable message and that no person took over,
       // under the inbound's stage checkpoint so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.cart_activate')
       // v1.5-f: the AI's cart link becomes the contact's one live shop link once Meta accepted it, when the reply's own
       // activation did not happen (the worker died) or failed. Idempotent; waits while the reply's outcome is unsettled.
@@ -1119,10 +1171,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.transcribe_audio')
       // Writes out one customer voice note; stores only message_transcripts, never sends.
       await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.translate_message')
+      // Translates one incoming message for staff; stores only message_translations, never sends.
+      await (await import('@/lib/ai/auto-translate')).handleTranslateMessageJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'ai.voice_followup')
       // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
       // inbound's stage checkpoints, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
@@ -1161,6 +1216,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'flow.member_start')
+      // A05: a member started a flow, rule or sequence from the chat; ids re-checked, the browser's request id makes a retry a no-op.
+      await (await import('@/lib/flows/member-start')).handleFlowMemberStart(accountId, job.payload, job.attempts > 1);
+    else if (job.type === 'flow.ref_start')
+      // A06: somebody who has a chat tapped an Instagram ref link; everything is checked again, one tap starts one flow or none.
+      await (await import('@/lib/flows/ref-start')).handleFlowRefStart(accountId, job.payload);
     else if (job.type === 'api.contacts_bulk')
       // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
       await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
@@ -1173,6 +1234,15 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'email_tools.push')
       // v2.4-g: one lead to Mailchimp (ids only), as a pending member; the push row and Mailchimp's idempotent upsert make a retry harmless.
       await (await import('@/lib/integrations/email-tools/push')).handleEmailToolPush(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.send')
+      // v2.3-a: one SMS (its row's id); the row and its outbound intent make a retry harmless, an unclear answer waits for an admin.
+      await (await import('@/lib/sms/send')).handleSmsSendJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'sms.report')
+      // v2.3-a: one signed delivery report, already reduced to ids and codes; a repeated or late one changes nothing.
+      await (await import('@/lib/sms/reports')).handleSmsReportJob(accountId, job.payload);
+    else if (job.type === 'fallback.run')
+      // v2.3-d: one backup SMS for a WhatsApp message that certainly failed (id only); its step and its one intent make a retry harmless.
+      await (await import('@/lib/fallback/run')).handleFallbackRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'sequences.due')
       // Due sequence messages (Stage 5): claimed per subscription, 24-hour window re-checked before each send.
       await (await import('@/lib/sequences/jobs')).handleSequenceJob(accountId);
@@ -1191,6 +1261,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('messenger.'))
+      // The name of a new Messenger contact (v2.3-f), and the check of an echo (v2.3-g); returns early while Messenger is off.
+      await (await import('@/lib/messenger/jobs')).handleMessengerJob(accountId, job.type, job.payload);
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

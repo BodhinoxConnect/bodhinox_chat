@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
+import { toErrorResponse } from '@/lib/auth/account';
 import { flowTemplateChannels, listFlowTemplates } from '@/lib/flows/templates';
 import { getT } from '@/lib/i18n/translate';
 import { isChannel } from '@/lib/channels/capabilities';
@@ -34,7 +35,8 @@ const categoryLabel = (category: string): string | undefined =>
  * Available to any signed-in user. Flows is in soft-GA.
  */
 export async function GET(request: Request) {
-  const db = await createClient();
+  const db = await createClient().catch(toErrorResponse);
+  if (db instanceof Response) return db;
   const {
     data: { user },
   } = await db.auth.getUser();

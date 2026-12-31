@@ -1,7 +1,7 @@
 'use client';
 
 // Which CRM fields are shown beside the chat and on the contact page (v2.1-h), in the order picked, at most eight. Only names are sent;
-// the server stores the CRM's own label.
+// the server stores the CRM's own label. Under each one, whether the AI may use it (v3.4-d), only while the server says that switch is on.
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -24,11 +24,11 @@ export function toggleDisplayField(picked: string[], name: string): string[] {
   return picked.length < CRM_DISPLAY_FIELDS_MAX ? [...picked, name] : picked;
 }
 
-/** Saves the names in their order. The code of a refusal, or null. */
-export async function saveDisplayFields(send: typeof authFetch, provider: CrmProvider, names: string[]): Promise<string | null> {
+/** Saves the shown names in their order, the names the AI may use, or both at once. The code of a refusal, or null. */
+export async function saveDisplayFields(send: typeof authFetch, provider: CrmProvider, patch: { display_fields?: string[]; ai_read_fields?: string[] }): Promise<string | null> {
   try {
     const res = await send(`/api/integrations/crm/${provider}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ display_fields: names }),
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
     });
     if (res.ok) return null;
     return ((await res.json().catch(() => ({}))) as { code?: string }).code ?? 'generic';
@@ -37,7 +37,7 @@ export async function saveDisplayFields(send: typeof authFetch, provider: CrmPro
   }
 }
 
-export function CrmDisplayFieldsSheet(props: { provider: CrmProvider; saved: CrmDisplayField[]; open: boolean; onClose: () => void; onSaved: () => void }) {
+export function CrmDisplayFieldsSheet(props: { provider: CrmProvider; saved: CrmDisplayField[]; /** Undefined: the switch is off. */ savedAi?: string[]; open: boolean; onClose: () => void; onSaved: () => void }) {
   const t = useTranslations('Crm.display');
   const name = CRM_PROVIDER_NAMES[props.provider];
   return (
@@ -53,8 +53,10 @@ export function CrmDisplayFieldsSheet(props: { provider: CrmProvider; saved: Crm
   );
 }
 
-export function DisplayFieldsList({ fields, picked, missing, query, onToggle }: {
+export function DisplayFieldsList({ fields, picked, missing, query, onToggle, ai, onToggleAi }: {
   fields: CrmField[]; picked: string[]; missing: CrmDisplayField[]; query: string; onToggle: (name: string) => void;
+  /** The names the AI may use; undefined while the switch is off. */
+  ai?: string[]; onToggleAi?: (name: string) => void;
 }) {
   const t = useTranslations('Crm.display');
   const wanted = query.trim().toLowerCase();
@@ -70,6 +72,12 @@ export function DisplayFieldsList({ fields, picked, missing, query, onToggle }: 
         </span>
         {checked && <span className="text-muted-foreground text-xs tabular-nums">{picked.indexOf(key) + 1}</span>}
       </label>
+      {checked && ai && (
+        <label className="hover:bg-muted/50 ms-7 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 sm:min-h-8">
+          <Checkbox checked={ai.includes(key)} onCheckedChange={() => onToggleAi?.(key)} aria-label={`${label}: ${t('aiUse')}`} />
+          <span className="text-muted-foreground min-w-0 flex-1 text-xs">{t('aiUse')}</span>
+        </label>
+      )}
     </li>
   );
   return (
@@ -81,12 +89,13 @@ export function DisplayFieldsList({ fields, picked, missing, query, onToggle }: 
   );
 }
 
-function DisplayFieldsForm({ provider, saved, onSaved }: { provider: CrmProvider; saved: CrmDisplayField[]; onSaved: () => void }) {
+function DisplayFieldsForm({ provider, saved, savedAi, onSaved }: { provider: CrmProvider; saved: CrmDisplayField[]; savedAi?: string[]; onSaved: () => void }) {
   const t = useTranslations('Crm.display');
   const errorText = useCrmErrorText();
   const [fields, setFields] = useState<CrmField[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>(() => saved.map((f) => f.name));
+  const [ai, setAi] = useState<string[]>(savedAi ?? []);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +120,11 @@ function DisplayFieldsForm({ provider, saved, onSaved }: { provider: CrmProvider
 
   const save = async () => {
     setBusy(true);
-    const code = await saveDisplayFields(authFetch, provider, picked);
+    const code = await saveDisplayFields(authFetch, provider, {
+      // The ticks alone need no call to the CRM.
+      ...(!savedAi || picked.join('\n') !== saved.map((f) => f.name).join('\n') ? { display_fields: picked } : {}),
+      ...(savedAi ? { ai_read_fields: picked.filter((n) => ai.includes(n)) } : {}),
+    });
     setBusy(false);
     if (code) return void toast.error(errorText(code));
     toast.success(t('saved'));
@@ -120,9 +133,20 @@ function DisplayFieldsForm({ provider, saved, onSaved }: { provider: CrmProvider
 
   return (
     <>
+      {savedAi && (
+        <div className="bg-muted/60 text-muted-foreground space-y-1 rounded-2xl px-3 py-2.5 text-xs">
+          <p className="text-foreground text-sm font-medium">{t('aiUse')}</p>
+          <p>{t('aiHelp')}</p>
+          <p>{t('aiWhere')}</p>
+          <p>{t('aiProvider')}</p>
+        </div>
+      )}
       <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')} />
       <p className="text-muted-foreground text-xs tabular-nums" aria-live="polite">{t('count', { count: picked.length, max: CRM_DISPLAY_FIELDS_MAX })}</p>
-      <DisplayFieldsList fields={fields} picked={picked} missing={missing} query={query} onToggle={(n) => setPicked((list) => toggleDisplayField(list, n))} />
+      <DisplayFieldsList fields={fields} picked={picked} missing={missing} query={query} ai={savedAi && ai}
+        // A field that is no longer shown loses its tick; shown again it starts without one.
+        onToggle={(n) => { setPicked((list) => toggleDisplayField(list, n)); setAi((list) => list.filter((x) => x !== n)); }}
+        onToggleAi={(n) => setAi((list) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n]))} />
       <p className="text-muted-foreground text-xs">{t('choiceNote', { provider: CRM_PROVIDER_NAMES[provider] })}</p>
       <SettingsSheetFooter cancel>
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>

@@ -8,7 +8,7 @@
  * Nothing here logs ids or content.
  *
  * A workspace may keep what its customers delete (left-c, workspace_inbox_settings.keep_customer_deleted_messages, off
- * by default): the message is then only marked. The AI, the CRM log and transcription skip marked messages either way.
+ * by default): the message is then only marked, and its translation (v3.4-c) stays with it. The AI, the CRM log and transcription skip marked messages either way.
  * The business's own phone-app deletes always erase.
  *
  * A notice can be handled before its message is stored (that delivery failed and is waiting to retry), so one that
@@ -105,7 +105,7 @@ export async function handleRevokeRetryJob(accountId: string, payload: Record<st
 }
 
 /** Two blank phone numbers are not a match (a customer with a username may have none). */
-function samePerson(target: Target, identity: Person): boolean {
+export function samePerson(target: Pick<Target, 'phone' | 'wa_user_id'>, identity: Person): boolean {
   if (identity.waUserId && identity.waUserId === target.wa_user_id) return true;
   return !!identity.phone && !!target.phone && phonesMatch(target.phone, identity.phone);
 }
@@ -125,11 +125,13 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
       WHERE m.account_id=${accountId}::uuid AND m.message_id=${originalMessageId}
         AND c.whatsapp_config_id=${whatsappConfigId}::uuid
         AND m.sender_type=ANY(${customer ? ['customer'] : ['agent', 'bot']}::text[])
-      FOR NO KEY UPDATE OF m, c`;
+      FOR NO KEY UPDATE OF c, m`;
     const target = rows[0];
     if (rows.length !== 1 || (identity ? !samePerson(target, identity) : customer)) return 'not_found';
     if (target.deleted) return 'already';
 
+    // A CRM value read from it (v3.4-e), also where the workspace keeps the text: a trigger dismisses one that waits and clears the words.
+    await tx.$executeRaw`UPDATE ai_crm_proposals SET message_id=NULL WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     if (customer) {
       const [settings] = await tx.$queryRaw<{ keep: boolean }[]>`SELECT keep_customer_deleted_messages AS keep
         FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
@@ -147,6 +149,8 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
     // What was said in a voice note goes with it (v1.5-a); a transcript still being made finds no row and is dropped.
     await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
+    // Its translation too (v3.4-c), also one still being made.
+    await tx.$executeRaw`DELETE FROM message_translations WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${DELETED_PREVIEW}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${target.conversation_id}::uuid AND NOT EXISTS (
         SELECT 1 FROM messages d JOIN messages n ON n.account_id=d.account_id AND n.conversation_id=d.conversation_id

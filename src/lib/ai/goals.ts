@@ -12,6 +12,11 @@
 //                    formats, then written through lib/contacts/field-write.ts.
 //                    On refusal: hand off to a person, or give the goal up.
 //
+// v3.4-b (AI_CONTACT_DETAILS_V2_ENABLED): the same call also says which of the
+// contact's tags an admin marked "AI may remove" should go, by the "when" line
+// of each. It then also runs when no detail is asked for; without a marked tag
+// nothing changes. Only a marked tag the contact has is ever taken off.
+//
 // Every AI message goes through runFlowAiReply (the AI gate, the plan budget,
 // handoff keywords, sensitive topics, output guards and the channel sender with
 // the window re-checked under an outbound intent). The extraction runs under
@@ -37,6 +42,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { normalizeCollectedInput } from '@/lib/flows/input-validation';
 import { writeContactField } from '@/lib/contacts/field-write';
+import { removeContactTag } from '@/lib/contacts/tag-write';
+import { aiContactDetailsEnabled } from './contact-details-flag';
 import { fieldChoices, fieldType, normalizeFieldValue, type TypedField } from '@/lib/contacts/custom-field-types';
 import type { AiGoal, AiReplyNodeConfig, FlowNodeRow, FlowRunRow, ParsedInbound } from '@/lib/flows/types';
 import {
@@ -49,6 +56,8 @@ export * from './goal-rules';
 export type GoalTurnResult =
   /** AI is off, out of budget or not configured: the step follows its handoff port. */
   | { outcome: 'unavailable' }
+  /** Nothing to answer yet (no_message_yet): the step waits for the first message. */
+  | { outcome: 'waiting' }
   /** A reply was sent; the step waits for the next message. `vars` are written to the run. */
   | { outcome: 'continue'; vars?: Record<string, string> }
   /** Every goal is met or given up: the step follows `finish_next`. */
@@ -70,6 +79,8 @@ const Extraction = z.object({
   values: z.record(z.string(), z.unknown()).optional(),
   confidence: z.record(z.string(), z.unknown()).optional(),
   refused: z.boolean().optional(),
+  // A broken list takes no tag off; the details in the same answer still count.
+  remove_tags: z.array(z.unknown()).optional().catch(undefined),
 });
 
 export interface ExtractionResult {
@@ -80,22 +91,35 @@ export interface ExtractionResult {
 
 /**
  * Keeps an extracted value only with confidence at or above
- * EXTRACTION_MIN_CONFIDENCE and when it passes its input format: email and
+ * `minConfidence` and when it passes its input format: email and
  * phone use the Ask Question formats; name, company and custom fields are one
  * line of plain text without links.
  */
-export async function acceptExtracted(raw: unknown, fields: readonly string[]): Promise<ExtractionResult> {
+export async function acceptExtracted(raw: unknown, fields: readonly string[], minConfidence = EXTRACTION_MIN_CONFIDENCE): Promise<ExtractionResult> {
   const parsed = Extraction.safeParse(raw);
   if (!parsed.success) return { values: {}, refused: false };
   const values: Record<string, string> = {};
   for (const field of fields) {
     const value = parsed.data.values?.[field];
     const confidence = parsed.data.confidence?.[field];
-    if (typeof value !== 'string' || typeof confidence !== 'number' || !(confidence >= EXTRACTION_MIN_CONFIDENCE)) continue;
+    if (typeof value !== 'string' || typeof confidence !== 'number' || !(confidence >= minConfidence)) continue;
     const accepted = await validLeadValue(field, value);
     if (accepted !== null) values[field] = accepted;
   }
   return { values, refused: parsed.data.refused === true && Object.keys(values).length === 0 };
+}
+
+/** A tag of the contact the AI may take off, and when (tags.ai_remove_when). */
+export interface MarkedTag { id: string; when: string }
+const MAX_MARKED_TAGS = 10;
+
+/** The ids of the marked tags the answer takes off with confidence. The model only knows them as t1, t2, ...; anything else is ignored. */
+export function acceptTagRemovals(raw: unknown, tags: readonly MarkedTag[]): string[] {
+  const parsed = Extraction.safeParse(raw);
+  if (!parsed.success) return [];
+  const { remove_tags: picked = [], confidence = {} } = parsed.data;
+  return tags.filter((_, i) => picked.includes(`t${i + 1}`) && typeof confidence[`t${i + 1}`] === 'number'
+    && (confidence[`t${i + 1}`] as number) >= EXTRACTION_MIN_CONFIDENCE).map((tag) => tag.id);
 }
 
 export async function validLeadValue(field: string, raw: string): Promise<string | null> {
@@ -107,13 +131,25 @@ export async function validLeadValue(field: string, raw: string): Promise<string
   return value;
 }
 
-function extractionPrompt(asked: readonly string[], fields: readonly string[], labels: Record<string, string>, instruction: string): string {
+function extractionPrompt(asked: readonly string[], fields: readonly string[], labels: Record<string, string>, instruction: string,
+  tags: readonly MarkedTag[]): string {
+  const tagLines = tags.length ? [
+    `The business put labels on this customer and says when each may be taken off (key: when): ${tags.map((t, i) => `t${i + 1}: ${t.when.replace(/[\r\n]+/g, ' ')}`).join('; ')}.`,
+    'Add "remove_tags": [keys] with only the labels this message itself clearly gives that reason for, and give each key its number in "confidence". When in doubt, leave it out.',
+  ] : [];
+  if (!asked.length) return [
+    'You read one customer message and decide which labels it gives a reason to take off. Use only what the message states.',
+    ...tagLines,
+    'Reply with one JSON object only: {"remove_tags": [key], "confidence": {key: number between 0 and 1}}.',
+    instruction,
+  ].join('\n');
   return [
     'You read one customer message and pull out details the business asked for. Use only what the message states.',
     `The business asked for: ${asked.map((f) => labels[f] ?? f).join(', ')}.`,
     fields.length ? `Keys to extract (key: meaning): ${fields.map((f) => `${f}: ${labels[f] ?? f}`).join('; ')}.` : 'There are no keys to extract; values stays empty.',
     'Reply with one JSON object only: {"values": {key: string}, "confidence": {key: number between 0 and 1}, "refused": boolean}.',
     'Leave out keys the message does not state. Set "refused" to true only when the person clearly declines to share the details.',
+    ...tagLines,
     instruction,
   ].join('\n');
 }
@@ -121,48 +157,50 @@ function extractionPrompt(asked: readonly string[], fields: readonly string[], l
 /**
  * Email addresses and phone numbers are read from the message without a model
  * (they are masked before any text leaves for the provider): the first one
- * that passes its input format.
+ * that passes its input format and is not one to `skip`.
  */
-export async function extractContactPoints(text: string, fields: readonly string[]): Promise<Record<string, string>> {
+export async function extractContactPoints(text: string, fields: readonly string[],
+  skip: (value: string) => boolean = () => false): Promise<Record<string, string>> {
   const values: Record<string, string> = {};
   if (fields.includes('email')) {
     for (const m of text.match(/[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"']+/g) ?? []) {
       const v = await validLeadValue('email', m.replace(/[.!?]+$/, ''));
-      if (v) { values.email = v; break; }
+      if (v && !skip(v)) { values.email = v; break; }
     }
   }
   if (fields.includes('phone')) {
     for (const m of text.match(/\+?\d[\d\s().-]{6,18}\d/g) ?? []) {
       const v = await validLeadValue('phone', m);
-      if (v) { values.phone = v; break; }
+      if (v && !skip(v)) { values.phone = v; break; }
     }
   }
   return values;
 }
 
-/** Stored by the extraction intent: which fields were found, never what the customer said. Rows from before 2026-12-26 hold `values`. */
-interface StoredExtraction { fields?: string[]; values?: Record<string, string>; refused?: boolean }
+/** Stored by the extraction intent: which fields were found and which tags go (ids), never what the customer said. Rows from before 2026-12-26 hold `values`. */
+interface StoredExtraction { fields?: string[]; values?: Record<string, string>; refused?: boolean; tags?: string[] }
 
 /** Where a lead is captured: the workspace, the conversation and a stable key of the step or auto-reply. */
 interface LeadScope { accountId: string; conversationId: string; contactId: string; key: string }
 
 async function extractLead(scope: LeadScope, messageId: string, text: string, fields: readonly string[],
-  { labels, types }: FieldInfo): Promise<ExtractionResult | null> {
+  { labels, types }: FieldInfo, tags: readonly MarkedTag[]): Promise<(ExtractionResult & { removeTags: string[] }) | null> {
   const accountId = scope.accountId;
   const points = await extractContactPoints(text, fields);
   const modelFields = fields.filter((f) => f !== 'email' && f !== 'phone');
-  const askModel = async (): Promise<ExtractionResult> => {
+  const nothing = { values: {}, refused: false, removeTags: [] as string[] };
+  const askModel = async (): Promise<ExtractionResult & { removeTags: string[] }> => {
     const config = await loadAiConfig(databaseAdmin({ accountId, role: 'owner' }), accountId);
-    if (!config) return { values: {}, refused: false };
+    if (!config) return nothing;
     // Personal data (email, phone, ids) is masked before the text leaves for the provider.
     const delimited = delimitUntrusted([{ source: 'customer', label: 'message', text: redactForProvider(text.slice(0, 2_000)).text }]);
-    const systemPrompt = extractionPrompt(fields, modelFields, labels, delimited.instruction);
+    const systemPrompt = extractionPrompt(fields, modelFields, labels, delimited.instruction, tags);
     const messages = [{ role: 'user' as const, content: delimited.text }];
     let reservation;
     try {
       reservation = await reserveAi(accountId, `goal-extract:${scope.key}:${messageId}`, { site: 'goal_extraction', tokens: chatTokenEstimate(systemPrompt, messages, 300), keySource: config.keySource });
     } catch (error) {
-      if (error instanceof PlanLimitError) return { values: {}, refused: false };
+      if (error instanceof PlanLimitError) return nothing;
       throw error;
     }
     let generated: Awaited<ReturnType<typeof generateReply>>;
@@ -171,31 +209,33 @@ async function extractLead(scope: LeadScope, messageId: string, text: string, fi
     } catch (error) {
       await failAi(reservation, error, systemPrompt.length + delimited.text.length);
       logAiEvent({ feature: 'ai_goals', reason: 'extraction_failed', accountId, error });
-      return { values: {}, refused: false };
+      return nothing;
     }
     const log = usageLog({
       conversationId: scope.conversationId, mode: 'auto_reply', provider: config.provider, model: config.model, usage: generated.usage,
       estimate: { promptChars: systemPrompt.length + delimited.text.length, outputChars: generated.text.length },
     });
     await settleAi(reservation, { tokens: log.totalTokens, log });
-    return acceptExtracted(parseJsonObject(generated.text), modelFields);
+    const answer = parseJsonObject(generated.text);
+    return { ...await acceptExtracted(answer, modelFields), removeTags: acceptTagRemovals(answer, tags) };
   };
   try {
     let fresh: Record<string, string> | undefined;
     const stored = await dispatchOnce<StoredExtraction>(accountId, `ai-goal-extract:${scope.key}:${messageId}`, async () => {
       const found = await askModel();
       fresh = found.values;
-      return { fields: Object.keys(typedLeadValues(found.values, types)), refused: found.refused };
+      return { fields: Object.keys(typedLeadValues(found.values, types)), refused: found.refused, ...(found.removeTags.length ? { tags: found.removeTags } : {}) };
     });
     // A repeated turn: the first one wrote the values to the contact, so they are read from there (one the contact does not take is asked for again).
     const earlier = async () => stored.values ?? Object.fromEntries(Object.entries(stored.fields?.length
       ? await contactLeadValues(accountId, scope.contactId, stored.fields) : {}).filter((e): e is [string, string] => !!e[1]));
     const values = { ...(fresh ?? await earlier()), ...points };
-    return { values, refused: stored.refused === true && Object.keys(values).length === 0 };
+    // Tags are read from the record too, so a repeated turn finishes a removal the first one did not get to.
+    return { values, refused: fields.length > 0 && stored.refused === true && Object.keys(values).length === 0, removeTags: stored.tags ?? [] };
   } catch (error) {
     logAiEvent({ feature: 'ai_goals', reason: 'extraction_unavailable', accountId, error });
     // The deterministic part still counts; nothing from the model is used.
-    return Object.keys(points).length ? { values: points, refused: false } : null;
+    return Object.keys(points).length ? { ...nothing, values: points } : null;
   }
 }
 
@@ -217,7 +257,7 @@ async function readFacts(accountId: string, conversationId: string): Promise<Goa
 }
 
 /** Readable names for the lead fields, and the type of each of this workspace's custom fields among them. */
-interface FieldInfo { labels: Record<string, string>; types: Record<string, TypedField> }
+export interface FieldInfo { labels: Record<string, string>; types: Record<string, TypedField> }
 
 /**
  * Readable names for the lead fields: built-in names, and this workspace's
@@ -225,7 +265,7 @@ interface FieldInfo { labels: Record<string, string>; types: Record<string, Type
  * the shape it takes, so the model answers in it (the value is still checked
  * by typedLeadValues).
  */
-async function fieldInfo(accountId: string, fields: readonly string[]): Promise<FieldInfo> {
+export async function fieldInfo(accountId: string, fields: readonly string[]): Promise<FieldInfo> {
   const labels: Record<string, string> = { name: 'full name', email: 'email address', phone: 'phone number', company: 'company name' };
   const types: Record<string, TypedField> = {};
   const ids = fields.map(customFieldId).filter((id): id is string => !!id);
@@ -288,6 +328,33 @@ async function writeLead(scope: LeadScope, values: Record<string, string>): Prom
   return written;
 }
 
+/** The contact's tags the AI may take off (v3.4-b); none while the switch is off. Archived tags are left alone: nobody sees their setting. */
+async function markedTags(accountId: string, contactId: string): Promise<MarkedTag[]> {
+  if (!aiContactDetailsEnabled()) return [];
+  try {
+    return await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<MarkedTag[]>`
+      SELECT t.id::text AS id, t.ai_remove_when AS "when" FROM contact_tags ct JOIN tags t ON t.account_id=ct.account_id AND t.id=ct.tag_id
+      WHERE ct.account_id=${accountId}::uuid AND ct.contact_id=${contactId}::uuid AND t.ai_may_remove AND t.ai_remove_when IS NOT NULL
+        AND t.archived_at IS NULL ORDER BY t.created_at, t.id LIMIT ${MAX_MARKED_TAGS}`, getWorkerPrisma());
+  } catch (error) {
+    logAiEvent({ feature: 'ai_goals', reason: 'marked_tags_unavailable', accountId, error });
+    return [];
+  }
+}
+
+/** Takes off the tags the customer gave a reason for; each is checked again as it goes. Never stops the turn. */
+async function removeTags(scope: LeadScope, tagIds: readonly string[]): Promise<void> {
+  const db = databaseAdmin({ accountId: scope.accountId, role: 'owner' });
+  for (const tagId of tagIds) {
+    try {
+      if (await removeContactTag(db, { accountId: scope.accountId, contactId: scope.contactId, tagId, byAi: true }))
+        logAiEvent({ feature: 'ai_goals', reason: 'tag_removed', accountId: scope.accountId, flags: [tagId] });
+    } catch (error) {
+      logAiEvent({ feature: 'ai_goals', reason: 'tag_remove_failed', accountId: scope.accountId, flags: [tagId], error });
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The turn
 
@@ -322,10 +389,13 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
     // The person's answer to a capture_lead goal: extract, validate, write.
     state = advanceGoals(goals, state, vars, facts);
     const current = goals[state.step];
-    if (current?.type === 'capture_lead' && text && messageId) {
-      const missing = missingLeadFields(current, vars);
+    const lead = current?.type === 'capture_lead' ? current : null;
+    const tags = text && messageId ? await markedTags(run.account_id, run.contact_id) : [];
+    if ((lead || tags.length) && text && messageId) {
+      const missing = lead ? missingLeadFields(lead, vars) : [];
       const info = await fieldInfo(run.account_id, missing);
-      const raw = await extractLead(scope, messageId, text, missing, info);
+      const raw = await extractLead(scope, messageId, text, missing, info, tags);
+      if (raw) await removeTags(scope, raw.removeTags);
       const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         for (const [field, value] of Object.entries(extracted.values)) {
@@ -335,9 +405,9 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
         const written = await writeLead(scope, extracted.values);
         if (Object.keys(extracted.values).length)
           logAiEvent({ feature: 'ai_goals', reason: 'lead_captured', accountId: run.account_id, flags: written });
-        if (extracted.refused) {
+        if (lead && extracted.refused) {
           logAiEvent({ feature: 'ai_goals', reason: 'lead_refused', accountId: run.account_id });
-          if (current.on_refusal === 'handoff') return { outcome: 'handoff' };
+          if (lead.on_refusal === 'handoff') return { outcome: 'handoff' };
           state = { ...state, step: state.step + 1, linkShared: false };
         }
       }
@@ -360,12 +430,15 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
       config: cfg,
       goalGuidance: guidance,
       intentKey,
+      ...(message ? {} : { runId: run.id }),
       allowedUrls: goal.type === 'share_link' ? [goal.url] : [],
     });
     if (outcome.kind === 'handoff') return { outcome: 'handoff' };
     if (outcome.kind === 'unavailable') {
       // The answer may have reached the person: never continue with more bot messages on top of it.
       if (outcome.reason === 'send_uncertain' || outcome.reason === 'turn_uncertain') return { outcome: 'handoff' };
+      // A06: nothing written since the tap that started the run: this visit is no turn.
+      if (outcome.reason === 'no_message_yet') return { outcome: 'waiting' };
       return { outcome: 'unavailable' };
     }
     state = { ...state, turns: state.turns + 1 };
@@ -415,15 +488,18 @@ export async function instagramAutoReplyGoals(args: { accountId: string; convers
     const values: Record<string, string | null> = fields.length ? await contactLeadValues(args.accountId, args.contactId, fields) : {};
     const lead = goals.find((g): g is Extract<AiGoal, { type: 'capture_lead' }> => g.type === 'capture_lead');
     const missing = lead ? lead.fields.filter((f) => !values[f]) : [];
-    if (lead && missing.length && args.inboundMessageId && args.latestText.trim()) {
+    const messageId = args.latestText.trim() ? args.inboundMessageId : null;
+    const tags = messageId ? await markedTags(args.accountId, args.contactId) : [];
+    if ((missing.length || tags.length) && messageId) {
       const info = await fieldInfo(args.accountId, missing);
-      const raw = await extractLead(scope, args.inboundMessageId, args.latestText, missing, info);
+      const raw = await extractLead(scope, messageId, args.latestText, missing, info, tags);
+      if (raw) await removeTags(scope, raw.removeTags);
       const extracted = raw && { ...raw, values: typedLeadValues(raw.values, info.types) };
       if (extracted) {
         Object.assign(values, extracted.values);
         const written = await writeLead(scope, extracted.values);
         if (Object.keys(extracted.values).length) logAiEvent({ feature: 'ai_goals', reason: 'lead_captured', accountId: args.accountId, flags: written });
-        if (extracted.refused && lead.on_refusal === 'handoff') return { kind: 'handoff' };
+        if (extracted.refused && lead?.on_refusal === 'handoff') return { kind: 'handoff' };
         // Declined and set to continue: the goal is given up for this answer.
         if (extracted.refused) for (const f of missing) values[f] ??= 'declined';
       }

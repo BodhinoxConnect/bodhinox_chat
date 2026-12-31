@@ -498,13 +498,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
         const orderId = await codOrder({}, await person(wrote));
         let during = -1;
         h.template.mockImplementationOnce(async () => { during = await slots(orderId); throw error; });
-        await expect(run(orderId, meta, OPEN)).rejects.toThrow();
-        return [during, await slots(orderId)];
+        const ended = await run(orderId, meta, OPEN).catch(() => 'unclear');
+        return [during, await slots(orderId), ended];
       };
       // The sender's own checks, before WhatsApp is called: a person took the chat over, or the workspace was suspended meanwhile.
-      expect(await after(new BotRepliesPausedError())).toEqual([1, 0]);
-      expect(await after(new WorkspaceSuspendedError('admin'))).toEqual([1, 0]);
-      expect(await after(new Error('socket hang up'))).toEqual([1, 1]);
+      expect(await after(new BotRepliesPausedError())).toEqual([1, 0, 'bot_paused']);
+      expect(await after(new WorkspaceSuspendedError('admin'))).toEqual([1, 0, 'workspace_suspended']);
+      expect(await after(new Error('socket hang up'))).toEqual([1, 1, 'unclear']);
       // The job ended before its send was claimed; the next attempt takes a slot again and sends.
       const early = await codOrder({}, await person(wrote));
       h.auditFails = true;
@@ -532,6 +532,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(h.text).toHaveBeenCalledTimes(1);
   });
 
+  it('records an offer our own checks stopped as not sent: not under Needs review, its link cancelled, never tried again', async () => {
+    for (const [error, reason] of [[new BotRepliesPausedError(), 'bot_paused'], [new WorkspaceSuspendedError('admin'), 'workspace_suspended']] as const) {
+      const orderId = await codOrder();
+      h.text.mockReset().mockRejectedValueOnce(error).mockResolvedValue({ whatsapp_message_id: 'wamid.text' });
+      expect(await run(orderId)).toBe(reason);
+      expect(await offerOf(orderId)).toMatchObject({ status: 'skipped', reason });
+      expect(await intents(orderId)).toEqual([{ status: 'failed' }]);
+      const [{ contact }] = await q('SELECT contact_id::text AS contact FROM orders WHERE id=$1', [orderId]);
+      expect((await listNeedsReview(asAdmin)).items.filter((i) => i.contact?.id === contact)).toEqual([]);
+      expect(await cancelJobs((await linksOf(orderId))[0].id)).toHaveLength(1);
+      expect(await run(orderId)).toBe('already_offered');
+      expect(h.text).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('keeps an unclear send for staff, never repeats it by itself, and sends once more after "Send again"', async () => {
     const orderId = await codOrder();
     h.text.mockRejectedValueOnce(new Error('socket hang up'));
@@ -550,6 +565,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('pay now instead of cash on 
     expect(h.text).toHaveBeenCalledTimes(2);
     expect(await linksOf(orderId)).toHaveLength(1);
     expect(await run(orderId)).toBe('already_offered');
+  });
+
+  it('keeps the link of an unclear offer the buyer may have, also when the one after "Send again" is stopped', async () => {
+    const again = async () => {
+      const orderId = await codOrder();
+      h.text.mockRejectedValueOnce(new Error('socket hang up'));
+      await expect(run(orderId)).rejects.toThrow();
+      const [intent] = await q('SELECT id::text AS id FROM outbound_intents WHERE idempotency_key=$1', [`${A}:${codPrepaidOfferIntentKey(orderId)}`]);
+      await resolveNeedsReview(asAdmin, intent.id, 'send_again');
+      return orderId;
+    };
+    const kept = async (orderId: string) => {
+      expect(await offerOf(orderId)).toMatchObject({ status: 'outcome_unknown', reason: 'uncertain' });
+      const [link, ...more] = await linksOf(orderId);
+      expect([link.status, more, await cancelJobs(link.id)]).toEqual(['created', [], []]);
+    };
+    // Stopped during the send, before WhatsApp is called.
+    const during = await again();
+    h.text.mockRejectedValueOnce(new BotRepliesPausedError());
+    expect(await run(during)).toBe('bot_paused');
+    await kept(during);
+    expect(await run(during)).toBe('already_offered');
+    // Stopped while planning it.
+    const planned = await again();
+    h.text.mockClear();
+    await q('UPDATE conversations SET bot_paused=true WHERE id=(SELECT conversation_id FROM orders WHERE id=$1)', [planned]);
+    expect(await run(planned)).toBe('bot_paused');
+    await kept(planned);
+    expect(h.text).not.toHaveBeenCalled();
   });
 
   it('records an unclear offer as sent after "It was sent", without sending again', async () => {

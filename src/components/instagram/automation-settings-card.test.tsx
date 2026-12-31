@@ -11,7 +11,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch }));
 vi.mock('sonner', () => ({ toast }));
 
 import {
-  AutomationSettingsCard, AutomationSettingsList, limitChanges, limitDraft, saveIgnoreReplies, saveLimits, SendingLimitsList, toggleIgnoreReplies,
+  AutomationSettingsCard, AutomationSettingsList, limitChanges, limitDraft, MinWordings, saveIgnoreReplies, saveLimits, SendingLimitsList, toggleIgnoreReplies,
 } from './automation-settings-card';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
@@ -114,4 +114,14 @@ it('saves limits with PATCH and reports a refusal or a lost connection', async (
   expect(await saveLimits('acc-1', { dm_hourly_limit: 5 })).toBeNull();
   authFetch.mockRejectedValueOnce(new Error('offline'));
   expect(await saveLimits('acc-1', { dm_hourly_limit: 5 })).toBeNull();
+});
+
+it('shows the fewest public reply wordings with its rule, read-only for members (v3.3-a)', () => {
+  const html = (canEdit: boolean) => render(<MinWordings accountId="acc-1" value={2} canEdit={canEdit} onSaved={() => {}} />);
+  expect(html(true)).toContain('Fewest public reply wordings');
+  expect(html(true)).toContain('1 means no rule. Automations that are live keep running.');
+  const trigger = (markup: string) => /<button[^>]*id="min-wordings-acc-1"[^>]*>/.exec(markup)?.[0] ?? '';
+  expect(trigger(html(true))).toContain('aria-describedby="min-wordings-acc-1-help"');
+  expect(trigger(html(true))).not.toContain('data-disabled');
+  expect(trigger(html(false))).toContain('data-disabled');
 });

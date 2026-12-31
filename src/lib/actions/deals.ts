@@ -5,7 +5,7 @@
 // deal.stage_changed for a stage move.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DEAL_TITLE_MAX = 200;
@@ -40,8 +40,14 @@ export async function createDeal(input: {
   }, getWorkerPrisma());
 }
 
-export type MoveDealOutcome = 'moved' | 'unchanged' | 'no_deal' | 'stage_invalid' | 'loop';
+export type MoveDealOutcome = 'moved' | 'unchanged' | 'no_deal' | 'stage_invalid' | 'loop' | 'stage_changed';
 export type DealCloseStatus = 'won' | 'lost';
+
+export interface MoveDealInput {
+  accountId: string; contactId: string | null; pipelineId: string; stageId: string;
+  status?: DealCloseStatus | null; startedByDealId?: string | null;
+  dealId?: string; fromStageId?: string;
+}
 
 /**
  * Moves the contact's newest open deal in the pipeline to `stageId`, and marks it won or lost
@@ -51,29 +57,33 @@ export type DealCloseStatus = 'won' | 'lost';
  * to the stage the deal is already in changes nothing ('unchanged', so no event), and a run that
  * a move of this same deal started (`startedByDealId`) never moves it again ('loop'), so two
  * automations cannot bounce a deal between stages forever.
+ *
+ * `dealId` and `fromStageId` (v3.4-d, the AI's step): only this deal, and only while it is still in
+ * that stage; moved meanwhile, nothing changes ('stage_changed').
  */
-export async function moveDealStage(input: {
-  accountId: string; contactId: string | null; pipelineId: string; stageId: string;
-  status?: DealCloseStatus | null; startedByDealId?: string | null;
-}): Promise<MoveDealOutcome> {
+export async function moveDealStage(input: MoveDealInput): Promise<MoveDealOutcome> {
+  return withTenant({ accountId: input.accountId, role: 'owner' }, (tx) => moveDealStageTx(tx, input), getWorkerPrisma());
+}
+
+/** moveDealStage inside the caller's worker transaction. */
+export async function moveDealStageTx(tx: TenantTransaction, input: MoveDealInput): Promise<MoveDealOutcome> {
   if (!input.contactId) return 'no_deal';
   if (!UUID.test(input.pipelineId) || !UUID.test(input.stageId)) return 'stage_invalid';
   const status = input.status === 'won' || input.status === 'lost' ? input.status : null;
-  return withTenant({ accountId: input.accountId, role: 'owner' }, async (tx) => {
-    const [stage] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text FROM pipeline_stages
-      WHERE account_id=${input.accountId}::uuid AND id=${input.stageId}::uuid AND pipeline_id=${input.pipelineId}::uuid`);
-    if (!stage) return 'stage_invalid' as const;
-    const [deal] = await tx.$queryRaw<{ id: string; stage_id: string }[]>(Prisma.sql`SELECT id::text, stage_id::text FROM deals
-      WHERE account_id=${input.accountId}::uuid AND contact_id=${input.contactId}::uuid AND pipeline_id=${input.pipelineId}::uuid
-        AND status='open' ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`);
-    if (!deal) return 'no_deal' as const;
-    if (input.startedByDealId && deal.id === input.startedByDealId) return 'loop' as const;
-    if (deal.stage_id === input.stageId && !status) return 'unchanged' as const;
-    await tx.$executeRaw(Prisma.sql`UPDATE deals SET stage_id=${input.stageId}::uuid,
-        status=COALESCE(${status}::text, status), updated_at=now()
-      WHERE account_id=${input.accountId}::uuid AND id=${deal.id}::uuid`);
-    return 'moved' as const;
-  }, getWorkerPrisma());
+  const [stage] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text FROM pipeline_stages
+    WHERE account_id=${input.accountId}::uuid AND id=${input.stageId}::uuid AND pipeline_id=${input.pipelineId}::uuid`);
+  if (!stage) return 'stage_invalid' as const;
+  const [deal] = await tx.$queryRaw<{ id: string; stage_id: string }[]>(Prisma.sql`SELECT id::text, stage_id::text FROM deals
+    WHERE account_id=${input.accountId}::uuid AND contact_id=${input.contactId}::uuid AND pipeline_id=${input.pipelineId}::uuid
+      AND status='open' ${input.dealId ? Prisma.sql`AND id=${input.dealId}::uuid` : Prisma.empty} ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`);
+  if (!deal) return 'no_deal' as const;
+  if (input.startedByDealId && deal.id === input.startedByDealId) return 'loop' as const;
+  if (input.fromStageId && deal.stage_id !== input.fromStageId) return 'stage_changed';
+  if (deal.stage_id === input.stageId && !status) return 'unchanged' as const;
+  await tx.$executeRaw(Prisma.sql`UPDATE deals SET stage_id=${input.stageId}::uuid,
+      status=COALESCE(${status}::text, status), updated_at=now()
+    WHERE account_id=${input.accountId}::uuid AND id=${deal.id}::uuid`);
+  return 'moved' as const;
 }
 
 /** The deal whose stage move started a run (deal.stage_changed), from the run's event or variables. */

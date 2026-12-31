@@ -17,6 +17,8 @@ import { POST as viewRoute } from '@/app/s/[handle]/account/api/view/route';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { browseDay, browseIntentKey, browseSubjectKey } from './browse-reminder';
 import { handleBrowseReminderJob } from './browse-reminder-jobs';
@@ -346,6 +348,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       expect(await run(b.contactId)).toBeNull();
       expect(sends.template).toHaveBeenCalledTimes(2);
       expect(await rowsOf(b.contactId)).toEqual([{ status: 'sent', reason: null }]);
+    });
+
+    it('records a reminder our own checks stopped before WhatsApp was called as not sent', async () => {
+      for (const [reason, error] of [['bot_paused', new BotRepliesPausedError()], ['workspace_suspended', new WorkspaceSuspendedError('admin')]] as const) {
+        const b = await viewer();
+        sends.template.mockReset().mockRejectedValueOnce(error);
+        expect([await run(b.contactId), await run(b.contactId)]).toEqual([reason, null]);
+        expect(await rowsOf(b.contactId)).toEqual([{ status: 'skipped', reason }]);
+        expect(sends.template).toHaveBeenCalledTimes(1);
+      }
+    });
+
+    it('after "Send again" a reminder stopped while planned, or refused by Meta, stays unclear: the first one may have arrived', async () => {
+      for (const refused of [false, true]) {
+        const b = await viewer();
+        sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+        expect(await run(b.contactId)).toBe('uncertain');
+        const [{ id }] = await q<{ id: string }>('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${account}:${browseIntentKey(keyOf(b.contactId))}`]);
+        await resolveNeedsReview(asAdmin, id, 'send_again');
+        if (!refused) await q('UPDATE conversations SET bot_paused=true WHERE contact_id=$1', [b.contactId]);
+        expect(await run(b.contactId)).toBe('uncertain');
+        expect(await rowsOf(b.contactId)).toEqual([{ status: 'outcome_unknown', reason: 'uncertain' }]);
+        expect(sends.template).toHaveBeenCalledTimes(refused ? 2 : 1);
+      }
     });
 
     it('"It was sent" closes the row as sent through the job, without sending, also with the switch off by then', async () => {

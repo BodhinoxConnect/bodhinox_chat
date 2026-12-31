@@ -55,7 +55,7 @@ export function WebFormPicker({ forms, onPick }: { forms: readonly PickableForm[
   );
 }
 
-export function IgLinkButtons({ value, replyButtons, onChange, onPickForm, removeLabel }: {
+export function IgLinkButtons({ value, replyButtons, onChange, onPickForm, removeLabel, help }: {
   value: unknown;
   /** How many reply buttons the step has (they share the 3-button limit). */
   replyButtons: number;
@@ -63,6 +63,8 @@ export function IgLinkButtons({ value, replyButtons, onChange, onPickForm, remov
   /** A web form was inserted (the step then counts taps, which is what makes the link personal). */
   onPickForm?: () => void;
   removeLabel: string;
+  /** The note under the links; without it Instagram's. */
+  help?: string;
 }) {
   const tb = useTranslations("Flows.nodes.buttons");
   const tc = useTranslations("Flows.nodes.card");
@@ -105,7 +107,7 @@ export function IgLinkButtons({ value, replyButtons, onChange, onPickForm, remov
       ) : (
         <p className="text-muted-foreground mt-1 text-[10px]">{tb("maxButtons", { max: MAX_BUTTONS })}</p>
       )}
-      <p className="text-muted-foreground mt-1 text-[10px]">{tb("linkButtonsHelp")}</p>
+      <p className="text-muted-foreground mt-1 text-[10px]">{help ?? tb("linkButtonsHelp")}</p>
     </fieldset>
   );
 }

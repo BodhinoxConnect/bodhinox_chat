@@ -191,6 +191,8 @@ describe.skipIf(!fixtureDatabaseUrls())('retargeting by button or form answer on
     }, getPrisma());
     await q("DELETE FROM messages WHERE account_id=$1 AND content_text='Plan'", [a.accountId]);
     expect(JSON.stringify(plan)).toContain('messages_button_reply_idx');
+    // And it names the index's columns and its whole predicate.
+    for (const part of ['m.account_id=', 'm.reply_to_message_id=', "m.sender_type='customer'", "m.content_type='interactive'"]) expect(compiled.text).toContain(part);
   });
 
   it('offers the builder the choice questions and the reply buttons of this workspace only', async () => {

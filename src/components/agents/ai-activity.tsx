@@ -9,10 +9,10 @@
  */
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { History, Loader2, MessageCircleReply, Minus, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { AppIcon } from '@/components/ai/kit/app-icon';
 import { GROUP_SURFACE, ROW_HAIRLINE, SectionHead } from '@/components/ai/kit/page-kit';
 import type { TileTone } from '@/components/settings/settings-sections';
@@ -376,9 +376,9 @@ export function ActivityDetailBody({ detail, onClose }: { detail: ActivityDetail
 
       <div className="flex flex-wrap justify-end gap-2">
         {detail.conversation_id && (
-          <Link href={`/inbox?c=${encodeURIComponent(detail.conversation_id)}`} className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 sm:min-h-8')}>
+          <AreaLink hide href={`/inbox?c=${encodeURIComponent(detail.conversation_id)}`} className={cn(buttonVariants({ variant: 'outline' }), 'min-h-11 sm:min-h-8')}>
             {t('openConversation')}
-          </Link>
+          </AreaLink>
         )}
         <Button type="button" className="min-h-11 sm:min-h-8" onClick={onClose}>{t('close')}</Button>
       </div>

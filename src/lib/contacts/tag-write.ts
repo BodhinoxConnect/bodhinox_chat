@@ -88,19 +88,30 @@ export async function addContactTagIfAbsent(
  * and never queued for a delete that rolled back. `eventId` carries the
  * originating event through an automation's own writes (the loop guard);
  * omitted, the removal is a new event. Returns whether a tag was removed.
+ *
+ * `byAi` (v3.4-b): only a tag marked "AI may remove" at this moment goes, and
+ * its timeline row ("by AI", no member) commits with the delete.
  */
 export async function removeContactTag(
   db: DataClient,
-  input: ContactTagWriteInput & { eventId?: string }
+  input: ContactTagWriteInput & { eventId?: string; byAi?: true }
 ): Promise<boolean> {
   await assertContactAndTagOwnership(db, input);
 
   try {
     return await withTenant({ accountId: input.accountId, role: 'owner' }, async (tx) => {
+      if (input.byAi) {
+        const [marked] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT true AS ok FROM tags
+          WHERE account_id=${input.accountId}::uuid AND id=${input.tagId}::uuid AND ai_may_remove AND archived_at IS NULL FOR SHARE`;
+        if (!marked) return false;
+      }
       const removed = await tx.$queryRaw<{ id: string }[]>`DELETE FROM contact_tags
         WHERE account_id=${input.accountId}::uuid AND contact_id=${input.contactId}::uuid AND tag_id=${input.tagId}::uuid
         RETURNING id::text AS id`;
       if (!removed.length) return false;
+      if (input.byAi)
+        await tx.$executeRaw`INSERT INTO contact_activity(account_id, contact_id, actor_id, kind, detail)
+          VALUES(${input.accountId}::uuid, ${input.contactId}::uuid, NULL, 'tag_removed', ${JSON.stringify({ tag_id: input.tagId, by: 'ai' })}::jsonb)`;
       await queueContactEvent(tx, {
         accountId: input.accountId, contactId: input.contactId, eventId: input.eventId,
         event: { type: 'tag_removed', tagId: input.tagId },

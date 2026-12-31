@@ -403,7 +403,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Razorpay payment links on P
   });
 
   it('runs a flow payment step: creates the link once, sends it, and resumes on the paid webhook', async () => {
-    const started = await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId,
+    const started = await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId, entryLimit: false,
       message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
     // A run that fails on its first step is reported as unavailable.
     expect(started).toEqual({ outcome: 'unavailable' });
@@ -417,7 +417,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Razorpay payment links on P
     h.sendText.mockClear();
 
     await owner.query(`UPDATE flow_nodes SET config=jsonb_set(config,'{amount}','"250"') WHERE flow_id=$1 AND node_key='pay'`, [flowId]);
-    await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId,
+    await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId, entryLimit: false,
       message: { kind: 'text', text: '', meta_message_id: `manual.${randomUUID()}` } }));
     const waiting = (await owner.query("SELECT id,status,current_node_key,transition_seq,vars FROM flow_runs WHERE account_id=$1 AND flow_id=$2 AND status='active'", [accountA, flowId])).rows[0];
     expect(waiting).toMatchObject({ current_node_key: 'pay', vars: { payment_status: 'created' } });

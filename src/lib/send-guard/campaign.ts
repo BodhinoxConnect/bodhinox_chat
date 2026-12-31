@@ -14,6 +14,20 @@ import { guardWakeAt, loadActiveSendGuard, quietHoldUntil } from './guard';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** In the payload of a running "Retry failed" job: its lease, once its work is done. Never part of a job queued after it. */
+export const WORK_DONE = 'workDone';
+type RunningJob = { id: string; lease_token: string };
+
+/**
+ * A pass of "Retry failed" has done its work, and whatever follows has its own job: nobody waits for this one any more
+ * (retryStillWaits). The mark is this run's lease, so it means nothing once the job is queued, claimed or resumed again.
+ */
+export async function markWorkDone(accountId: string, job: RunningJob): Promise<void> {
+  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE jobs SET payload=payload || jsonb_build_object(${WORK_DONE}::text, lease_token)
+    WHERE tenant_id=${accountId}::uuid AND id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'
+      AND payload->>'scope' IN ('failed','all')`, getWorkerPrisma());
+}
+
 /** The only people a "Retry failed" wake-up tries, from its job payload; undefined for every other pass. */
 export function heldRecipientIds(payload: Record<string, unknown>): string[] | undefined {
   const ids = payload.recipientIds;
@@ -47,6 +61,24 @@ export async function queueCampaignWakeUp(input: {
     // Resume runs the campaign's first job row again, so a finished wake-up may already have this name: it is queued again.
     await enqueueJob('broadcast.dispatch', payload, { tenantId: accountId, runAt: guardWakeAt(until), requeueCompleted: true, dedupeKey: `${name}${jobId}` });
   }
+}
+
+/**
+ * Whether another pass of "Retry failed" (links left, quiet hours, the next day, Meta's rate limit) is still to come or at work: it
+ * settles the campaign, once. One whose worker died on its last attempt never runs again, so it does not count.
+ *
+ * Asked by a pass that has done its work. It says so of its own job first (markWorkDone), and such a job is not waited for: of two
+ * passes that end together, each would leave the ending to the other. On purpose not in one transaction: the last of them then sees
+ * every other mark, without locking the campaign. When several see that, finalizeBroadcastStatus still ends the campaign once.
+ */
+export async function retryStillWaits(accountId: string, broadcastId: string, job: RunningJob): Promise<boolean> {
+  await markWorkDone(accountId, job);
+  const waiting = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND id<>${job.id}::uuid
+      AND (status='pending' OR (status='running' AND CASE WHEN lease_until >= now()
+        THEN (payload->>${WORK_DONE}::text = lease_token::text) IS NOT TRUE ELSE attempts < max_attempts END))
+      AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IN ('failed','all') LIMIT 1`, getWorkerPrisma());
+  return waiting.length > 0;
 }
 
 type RecipientContact = { phone?: string | null; wa_user_id?: string | null } & ConsentState;

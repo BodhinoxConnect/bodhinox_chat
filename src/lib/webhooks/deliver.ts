@@ -46,6 +46,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { getT } from '@/lib/i18n/translate';
 import { apiLogsEnabled } from '@/lib/api/logs-config';
 import { deleteFailedPayload, loadFailedPayload, releaseResendClaim, storeFailedPayload } from '@/lib/webhooks/failed-payloads';
+import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS } from '@/lib/inbox/notify';
 
 /** Per-attempt HTTP timeout. */
@@ -101,8 +102,7 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
     .eq('account_id', accountId).eq('id', conversationId).maybeSingle();
   // Fail closed: never guess a channel and send an Instagram or website chat event to a WhatsApp-only endpoint.
   if (error) throw new Error('Webhook channel lookup failed');
-  const stored = (row as { channel?: string | null } | null)?.channel;
-  return stored === 'instagram' ? 'instagram' : stored === 'webchat' ? 'webchat' : 'whatsapp';
+  return conversationChannelOf(row as { channel?: string | null } | null);
 }
 
 /** The body of every delivery, also used by GET /api/v1/webhooks/samples/{event}. `channel` only on a channel event. */

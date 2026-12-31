@@ -159,7 +159,7 @@ function startedRuns() {
 }
 
 describe('startFlowById', () => {
-  const input = { accountId: 'acct-1', userId: 'u-1', contactId: 'ct-1', conversationId: 'cv-1', flowId: 'flow-1', message: { kind: 'text' as const, text: 'unmatched', meta_message_id: 'explicit-1' } };
+  const input = { accountId: 'acct-1', userId: 'u-1', contactId: 'ct-1', conversationId: 'cv-1', flowId: 'flow-1', entryLimit: true, message: { kind: 'text' as const, text: 'unmatched', meta_message_id: 'explicit-1' } };
   it('starts the exact active flow even when its trigger does not match', async () => {
     h.state.flows = [KEYWORD_FLOW];
     expect((await startFlowById(input)).outcome).toBe('started');

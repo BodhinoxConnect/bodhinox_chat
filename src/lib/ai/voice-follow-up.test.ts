@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 
 const h = vi.hoisted(() => ({
-  row: null as Record<string, unknown> | null, available: true, stages: [] as string[], uncertain: null as string | null,
+  row: null as Record<string, unknown> | null, done: undefined as { result: unknown } | undefined, available: true, stages: [] as string[], uncertain: null as string | null,
   flow: vi.fn(), keyword: vi.fn(), ai: vi.fn(), unreadable: vi.fn(), pick: vi.fn(), mark: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), sensitive: vi.fn(),
 }))
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }))
@@ -17,7 +17,7 @@ vi.mock('@/lib/whatsapp/ingest', () => ({ runInboundStage: async (_a: string, _m
   h.stages.push(name)
   if (h.uncertain === name) throw new UncertainDispatchError()
   return action()
-} }))
+}, completedInboundStage: async (_a: string, _m: string, name: string) => (name === 'voice_ai' ? h.done : undefined) }))
 vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }))
 vi.mock('@/lib/automations/engine', () => ({ runAutomationsForTrigger: h.keyword }))
 vi.mock('./auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.unreadable }))
@@ -42,7 +42,7 @@ let logs: string[]
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(h, { row: row(), available: true, stages: [], uncertain: null })
+  Object.assign(h, { row: row(), done: undefined, available: true, stages: [], uncertain: null })
   vi.stubEnv('AI_VOICE_REPLIES_ENABLED', 'true')
   vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true')
   h.flow.mockResolvedValue({ consumed: false })
@@ -85,6 +85,32 @@ describe('voiceOutcome', () => {
 })
 
 describe('the follow-up job', () => {
+  it('fails before the bots could answer: routed only on the last attempt', async () => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    h.flow.mockRejectedValue(new Error('db down'))
+    await expect(handleVoiceFollowUpJob(ID, payload, () => {}, false)).rejects.toThrow('db down')
+    expect(h.lifecycle).not.toHaveBeenCalled()
+    await expect(handleVoiceFollowUpJob(ID, payload, () => {}, true)).rejects.toThrow('db down')
+    expect(h.lifecycle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ conversationId: ID, aiTurn: 'unanswered' }))
+    expect(h.ai).not.toHaveBeenCalled()
+    expect(h.away).not.toHaveBeenCalled()
+  })
+
+  it('is not routed on the last attempt when an earlier one ended the AI turn with an answer or left it to its own job, nor with the switch off', async () => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    h.flow.mockRejectedValue(new Error('db down'))
+    const last = () => expect(handleVoiceFollowUpJob(ID, payload, () => {}, true)).rejects.toThrow('db down')
+    for (const result of ['answered', 'deferred']) { h.done = { result }; await last() }
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', '')
+    h.done = undefined
+    await last()
+    expect(h.lifecycle).not.toHaveBeenCalled()
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    h.done = { result: 'failed' }
+    await last()
+    expect(h.lifecycle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ aiTurn: 'unanswered' }))
+  })
+
   it('asks keyword flows, then keyword automations, then the AI, and leaves the rest to its burst job', async () => {
     await run()
     expect(h.stages).toEqual(['voice_flow', 'voice_keyword', 'voice_ai', 'ai_route_staff'])

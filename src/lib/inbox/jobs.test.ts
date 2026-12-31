@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   accounts: [] as { account_id: string }[],
   inserts: [] as unknown[][],
-  sla: vi.fn(), resolve: vi.fn(), reassign: vi.fn(), reminders: vi.fn(), replies: vi.fn(), handoff: vi.fn(),
+  sla: vi.fn(), resolve: vi.fn(), reassign: vi.fn(), reminders: vi.fn(), replies: vi.fn(), repeats: vi.fn(), handoff: vi.fn(),
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -16,6 +16,7 @@ vi.mock('./lifecycle', () => ({ AUTO_RESOLVE_JOB: 'inbox.auto_resolve', runAutoR
 vi.mock('./routing', () => ({ REASSIGN_JOB: 'inbox.reassign', runReassign: h.reassign }));
 vi.mock('./reminders', () => ({ runDueReminders: h.reminders }));
 vi.mock('./scheduled-replies', () => ({ runScheduledReplies: h.replies }));
+vi.mock('./scheduled-repeats', () => ({ runScheduledRepeats: h.repeats }));
 vi.mock('./handoff-reminder', () => ({ HANDOFF_REMINDER_JOB: 'inbox.handoff_reminder', runHandoffReminder: h.handoff }));
 
 import { handleInboxJob, isInboxJob, resetInboxScheduleForTests, scheduleInboxSweeps } from './jobs';
@@ -59,6 +60,12 @@ describe('handleInboxJob', () => {
     expect(h.reassign).toHaveBeenCalledWith(ACCOUNT, { conversationId: 'x' });
     expect(h.reminders).toHaveBeenCalledWith(ACCOUNT);
     expect(h.replies).toHaveBeenCalledWith(ACCOUNT);
+    // A04: repeats only while their switch is on.
+    expect(h.repeats).not.toHaveBeenCalled();
+    vi.stubEnv('INBOX_SCHEDULE_TOOLS_ENABLED', 'true');
+    await handleInboxJob(ACCOUNT, 'inbox.scheduled_replies_due', {});
+    vi.unstubAllEnvs();
+    expect(h.repeats).toHaveBeenCalledWith(ACCOUNT);
     expect(isInboxJob('inbox.reminders_due')).toBe(true);
     expect(isInboxJob('inbox.scheduled_replies_due')).toBe(true);
     await expect(handleInboxJob(ACCOUNT, 'inbox.other', {})).rejects.toThrow();

@@ -1,11 +1,12 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-bubble';
 import { buildReplyPreview } from './reply-quote';
 import { MessageActions } from './message-actions';
 import en from '../../../messages/en.json';
+import ar from '../../../messages/ar.json';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -150,6 +151,19 @@ it('maps retry-log rows to info lines: uncertain shows none, a different refusal
   expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
 });
 
+it.each(['whatsapp', 'instagram'] as const)('says "Edited" as readable text on a message the customer changed: %s (A04 249)', (channel) => {
+  const show = (patch: Partial<Message>, locale = 'en', messages: typeof en = en) => renderToStaticMarkup(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <MessageBubble channel={channel} message={{ ...message, sender_type: 'customer', content_type: 'text', content_text: '3 cakes', media_url: undefined, template_name: undefined, ...patch }} />
+    </NextIntlClientProvider>);
+  const edited = { edited_by_customer_at: message.created_at };
+  expect(show(edited)).toMatch(/3 cakes[\s\S]*<span data-message-edited[^>]*>Edited<\/span>/);
+  expect(show(edited)).not.toMatch(/data-message-edited[^>]*(aria-hidden|sr-only)/);
+  expect(show(edited, 'ar', ar as typeof en)).toContain(`>${ar.Inbox.bubble.edited}<`);
+  expect(show({})).not.toContain('data-message-edited');
+  expect(show({ ...edited, deleted_by_customer_at: message.created_at })).not.toContain('data-message-edited');
+});
+
 it('shows a deleted message as a notice only, with no media, text, buttons or toolbar (v1.1-r)', () => {
   const show = (patch: Partial<Message>, actions = false) => {
     const value = { ...message, ...patch } as Message;
@@ -198,4 +212,50 @@ it('shows the quick replies sent under an Instagram answer, as text and not as b
   expect(html).not.toContain('<button');
   for (const none of [igRender({}), igRender({ message: payload([]) }), igRender({ message: payload('bad') })])
     expect(none).not.toContain('data-quick-replies');
+});
+
+describe('WhatsApp extras (A02, 244 and 226)', () => {
+  const show = (patch: Partial<Message>, extras = true) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <MessageBubble message={{ ...message, template_name: undefined, media_url: undefined, content_text: undefined, ...patch } as Message} channel="whatsapp" extras={extras} />
+    </NextIntlClientProvider>);
+  const cards = (...contacts: unknown[]) => ({ content_type: 'interactive', interactive_payload: { contacts } as never }) as Partial<Message>;
+
+  it.each(['agent', 'customer'] as const)('draws the cards of the %s with name, company, numbers and email as text only', (sender_type) => {
+    const html = show({ sender_type, ...cards(
+      { name: '<b>Asha</b>', company: 'Shop', phones: [{ phone: '+919876543210', wa_id: '919876543210' }], emails: ['a@b.example'] },
+      { name: '', company: 'Only Ltd', phones: [] }, { name: '', phones: [{ phone: '+91 98\u2022\u2022\u2022\u2022\u2022210' }] }) });
+    for (const text of ['&lt;b&gt;Asha&lt;/b&gt;', 'Shop', '+919876543210', 'a@b.example', 'Only Ltd', 'Unnamed contact', '\u2022210']) expect(html).toContain(text);
+    expect(html).toContain('aria-label="Copy +919876543210"');
+    // Nothing to follow, nothing to press but Copy, and a masked number stays masked and is not offered to copy.
+    expect(html).not.toContain('<a ');
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).not.toContain('Menu');
+  });
+
+  it('survives cards of any other shape', () => {
+    expect(show(cards(null, 'x', { name: 5, phones: 'no', emails: [1] }, { phones: [null, {}] }))).toContain('Unnamed contact');
+  });
+
+  it('draws a sticker without a bubble, and as a picture while the switch is off', () => {
+    const sent = { content_type: 'image', media_url: '/a.webp', interactive_payload: { sticker: true } as never } as Partial<Message>;
+    const received = { content_type: 'image', media_url: '/a.webp', media_type: 'image/webp', sender_type: 'customer' } as Partial<Message>;
+    for (const sticker of [sent, received]) {
+      expect(show(sticker)).not.toContain('studio-message ');
+      expect(show(sticker, false)).toContain('studio-message ');
+    }
+    expect(show({ ...received, media_type: 'image/jpeg' })).toContain('studio-message ');
+    const quote = ((key: string) => key) as unknown as Parameters<typeof buildReplyPreview>[1];
+    const preview = (patch: Partial<Message>, extras?: boolean) => buildReplyPreview({ ...message, content_text: undefined, ...patch } as Message, quote, extras);
+    expect([preview(sent, true), preview(received, true), preview(received), preview(cards({ name: '+91' }))]).toEqual(['sticker', 'sticker', 'photo', 'contactCard']);
+  });
+
+  it('marks a voice message the customer played, with its time', () => {
+    const voice = { content_type: 'audio', media_url: '/a.ogg', status: 'read', played_at: '2026-01-01T12:05:00Z' } as Partial<Message>;
+    const html = show(voice);
+    expect(html).toContain('data-message-played');
+    expect(html).toContain('aria-label="Played"');
+    expect(html).toContain('data-info-step="played"');
+    for (const none of [show({ ...voice, played_at: null }), show(voice, false)]) expect(none).not.toMatch(/played/i);
+  });
 });

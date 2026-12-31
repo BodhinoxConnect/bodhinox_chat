@@ -70,6 +70,14 @@ describe('/api/account/alert-settings', () => {
     expect(h.load).toHaveBeenCalledWith(tenant(role));
   });
 
+  it('offers assignments (A03 236) only while their switch is on', async () => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', '');
+    expect((await put({ instant_events: ['conversation_assigned'] })).status).toBe(400);
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true');
+    expect((await (await GET()).json()).urgent_events).toEqual([...selectable, 'conversation_assigned']);
+    expect((await put({ instant_events: ['conversation_assigned'] })).status).toBe(200);
+  });
+
   it.each(['agent', 'viewer'])('refuses a save by a %s', async (role) => {
     h.role = role;
     expect((await put({ instant_events: [] })).status).toBe(403);

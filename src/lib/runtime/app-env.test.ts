@@ -13,11 +13,12 @@ describe('appEnv', () => {
 
 describe('stagingAllowedRecipients', () => {
   it('parses phones, emails, domains, Instagram ids, comment replies and exact ids', () => {
-    const list = stagingAllowedRecipients({ STAGING_ALLOWED_RECIPIENTS: ' +91 98765-43210 , QA@Example.test, @team.example.test, ig:1784, ig:comments, US.13491208655302741918 ,,' });
+    const list = stagingAllowedRecipients({ STAGING_ALLOWED_RECIPIENTS: ' +91 98765-43210 , QA@Example.test, @team.example.test, ig:1784, msgr:2468, ig:comments, US.13491208655302741918 ,,' });
     expect([...list.phones]).toEqual(['919876543210']);
     expect([...list.emails]).toEqual(['qa@example.test']);
     expect([...list.domains]).toEqual(['team.example.test']);
     expect([...list.instagram]).toEqual(['1784']);
+    expect([...list.messenger]).toEqual(['2468']);
     expect(list.instagramComments).toBe(true);
     expect([...list.exact]).toEqual(['US.13491208655302741918']);
   });

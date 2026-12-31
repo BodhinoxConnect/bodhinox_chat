@@ -3,7 +3,8 @@
 // Stage 5 (5E): Settings › Inbox › What agents can see. With 'assigned_or_team'
 // an agent sees and works only conversations assigned to them, to their team,
 // or to nobody (src/lib/inbox/inbox-scope.ts). Owners and admins always see
-// everything; the default 'all' is the behaviour before Stage 5. Every member
+// everything. v3.2-b: 'assigned' leaves out the team's chats, except for a team's lead.
+// The default 'all' is the behaviour before Stage 5. Every member
 // reads it; admins and owners change it (PUT /api/inbox/settings checks again).
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,14 +19,17 @@ import { saveBehaviour } from './assignment-mode-card';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from '../settings-row';
 
-const OPTIONS: { value: AgentVisibility; key: 'all' | 'assignedOrTeam' }[] = [
+const OPTIONS: { value: AgentVisibility; key: 'all' | 'assignedOrTeam' | 'assigned' }[] = [
   { value: 'all', key: 'all' },
   { value: 'assigned_or_team', key: 'assignedOrTeam' },
+  { value: 'assigned', key: 'assigned' },
 ];
 
 export function VisibilityCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('inboxSettings.visibility');
   const [settings, setSettings] = useState<WorkspaceInboxSettings | null>(null);
+  // v3.2-b: 'assigned' is offered while the server offers team leads. A workspace that saved it before still sees its choice.
+  const [leadsOn, setLeadsOn] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -33,7 +37,11 @@ export function VisibilityCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings }) => { if (live) setSettings(json.settings); })
+      .then((json: { settings: WorkspaceInboxSettings; team_leads_available?: boolean }) => {
+        if (!live) return;
+        setLeadsOn(json.team_leads_available === true);
+        setSettings(json.settings);
+      })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
   }, []);
@@ -68,9 +76,12 @@ export function VisibilityCard({ canEdit }: { canEdit: boolean }) {
             disabled={!canEdit || saving}
             aria-label={t('title')}
           >
-            {OPTIONS.map((option) => (
+            {OPTIONS.filter(({ value }) => value !== 'assigned' || leadsOn || settings.agent_visibility === 'assigned').map((option) => (
               <Label key={option.value} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 cursor-pointer items-center gap-3 px-4 py-3 text-sm font-normal has-disabled:cursor-default')}>
-                <span className="min-w-0 flex-1">{t(option.key)}</span>
+                <span className="min-w-0 flex-1">
+                  {t(option.key)}
+                  {option.key === 'assigned' && <span className="text-muted-foreground block pt-0.5 text-xs">{t('assignedHint')}</span>}
+                </span>
                 <RadioGroupItem value={option.value} />
               </Label>
             ))}

@@ -8,12 +8,14 @@ export const SEND_FAILURE_NODE_TYPES: ReadonlySet<string> = new Set([
   'send_product', 'send_product_list', 'send_catalog',
   'collect_input', 'ask_media', 'ask_location', 'ask_address',
   'send_form', 'send_card', 'send_gallery',
+  'send_location', 'send_sms',
 ]);
 
 /** WhatsApp free-form sends whose sender does not check the 24-hour window itself (forms and catalogue messages do). */
 export const WINDOW_PRECHECK_NODE_TYPES: ReadonlySet<string> = new Set([
   'send_message', 'send_media', 'send_buttons', 'send_list',
   'collect_input', 'ask_media', 'ask_location', 'ask_address',
+  'send_location',
 ]);
 
 /** payload.reason of the run's 'error' event when the path was taken: a completed run that carries it recovered from a failed send. */
@@ -21,6 +23,9 @@ export const SEND_FAILURE_PATH_REASON = 'send_failed_path_taken';
 
 /** payload.reason when last_error_code could not be stored; the run continues all the same. */
 export const SEND_FAILURE_VAR_REASON = 'send_failure_var_failed';
+
+/** payload.reason of the run's 'error' event when Meta refused a template and its backup SMS (v2.3-d) stands in: the run went on. */
+export const BACKUP_SMS_REASON = 'send_failed_backup_sms';
 
 /** Run variable holding the reason code of the latest send that took the path. */
 export const SEND_FAILURE_VAR = 'last_error_code';

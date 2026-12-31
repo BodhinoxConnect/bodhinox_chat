@@ -63,11 +63,16 @@ export type CrawlFetchError = 'invalid_url' | 'blocked' | 'timeout' | 'too_large
 export type CrawlFetchResult =
   | { ok: true; status: number; contentType: string; location: string | null; body: Buffer; truncated?: boolean }
   | { ok: false; error: CrawlFetchError }
-/** With `truncate`, a body over `maxBytes` is cut to its first `maxBytes` (truncated: true) instead of failing. */
-export interface CrawlFetchOptions { maxBytes: number; accept: string; truncate?: boolean }
+/**
+ * With `truncate`, a body over `maxBytes` is cut to its first `maxBytes` (truncated: true) instead of failing.
+ * `lookup` replaces safeLookup and must refuse private addresses as it does (answerLookup).
+ */
+export interface CrawlFetchOptions { maxBytes: number; accept: string; truncate?: boolean; lookup?: typeof safeLookup }
 export type CrawlFetcher = (url: string, opts: CrawlFetchOptions) => Promise<CrawlFetchResult>
 
-function isLocalName(host: string): boolean {
+/** Final dots do not change a name: "localhost." is localhost. */
+function isLocalName(name: string): boolean {
+  const host = name.replace(/\.+$/, '')
   return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')
     || host.endsWith('.internal') || !host.includes('.')
 }
@@ -88,7 +93,7 @@ export function checkCrawlUrl(raw: string): { ok: true; url: URL } | { ok: false
 }
 
 /** One GET, never following redirects; the body is read to a byte cap within one deadline. */
-export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = false }: CrawlFetchOptions,
+export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = false, lookup: resolveHost = safeLookup }: CrawlFetchOptions,
   timeoutMs = FETCH_TIMEOUT_MS): Promise<CrawlFetchResult> {
   const checked = checkCrawlUrl(rawUrl)
   if (!checked.ok) return checked
@@ -111,7 +116,7 @@ export async function crawlFetch(rawUrl: string, { maxBytes, accept, truncate = 
       req = client.request(url, {
         method: 'GET',
         headers: { 'User-Agent': CRAWLER_USER_AGENT, Accept: accept, 'Accept-Encoding': 'identity' },
-        ...(isIP(host) ? {} : { lookup: safeLookup as unknown as typeof lookup }),
+        ...(isIP(host) ? {} : { lookup: resolveHost as unknown as typeof lookup }),
       }, (res) => {
         const status = res.statusCode ?? 0
         const location = typeof res.headers.location === 'string' ? res.headers.location : null
@@ -424,6 +429,26 @@ function dropComments(html: string): string {
   return parts.join('')
 }
 
+/** The words inside an element: tags out, entities decoded, one line. */
+function inlineText(s: string): string {
+  return decodeEntities(closeTail(s.slice(0, 4000)).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+/** The <title> and the <meta> tags of a page by lower-case name or property (the first of each wins); linear-time. */
+export function readHeadTags(html: string): { title: string; meta: Record<string, string> } {
+  let doc = dropComments(html.slice(0, HTML_EXTRACT_MAX_CHARS))
+  for (const tag of ['script', 'style', 'noscript', 'template', 'svg']) doc = dropElements(doc, tag)
+  doc = closeTail(doc)
+  const meta: Record<string, string> = Object.create(null)
+  for (const tag of doc.match(/<meta\b[^>]*>/gi) ?? []) {
+    const a = attributes(tag)
+    const key = (a.property ?? a.name)?.toLowerCase()
+    if (key && a.content) meta[key] ??= a.content
+  }
+  const title = findElement(doc, 'title', 0)
+  return { title: title ? inlineText(doc.slice(title.innerStart, title.innerEnd)) : '', meta }
+}
+
 const BLOCK_TAGS = new Set(['p', 'div', 'section', 'ul', 'ol', 'table', 'tr', 'blockquote', 'pre', 'dl', 'dt', 'dd', 'figure',
   'figcaption', 'address', 'details', 'summary', 'hr'])
 
@@ -476,8 +501,7 @@ export function extractHtml(html: string, pageUrl: string): ExtractedPage {
     }
   }
   const inner = (el: ElementSpan | null) => (el ? doc.slice(el.innerStart, el.innerEnd) : '')
-  const clean = (s: string) => decodeEntities(closeTail(s.slice(0, 4000)).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
-  const title = clean(inner(findElement(doc, 'title', 0))) || clean(inner(findElement(doc, 'h1', 0)))
+  const title = inlineText(inner(findElement(doc, 'title', 0))) || inlineText(inner(findElement(doc, 'h1', 0)))
 
   const links: string[] = []
   const seen = new Set<string>()

@@ -3,13 +3,14 @@ import type { Channel } from '@/types';
 
 const h = vi.hoisted(() => ({
   enabled: ['whatsapp'] as Channel[],
+  messenger: undefined as { available: boolean; automation?: true } | undefined,
   row: null as { channel_scope: string; published_version_id: string | null } | null,
   statements: [] as string[],
 }));
-vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: h.enabled }) }));
+vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: h.enabled, messenger: h.messenger }) }));
 
 import {
-  assertFlowChannelOpen, assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed, scopeOpen,
+  assertFlowChannelOpen, assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, ownScopeRefusal, scopeChangeAllowed, scopeOpen,
 } from './channel-section';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
@@ -22,6 +23,7 @@ const FLOW = '11111111-1111-4111-8111-111111111111';
 
 beforeEach(() => {
   h.enabled = ['whatsapp'];
+  h.messenger = undefined;
   h.row = { channel_scope: 'whatsapp', published_version_id: null };
   h.statements = [];
 });
@@ -59,6 +61,45 @@ describe('scopeOpen', () => {
     expect(scopeOpen('webchat', { enabled: [], webchat: { available: false, unavailableReason: null, inUse: false, flows: true } })).toBe(false);
     expect(scopeOpen('webchat', { enabled: [], webchat: { available: true, unavailableReason: null, inUse: false, flows: true } })).toBe(true);
     expect(scopeOpen('any', { enabled: [], webchat: { available: true, unavailableReason: null, inUse: false, flows: true } })).toBe(false);
+  });
+});
+
+describe('[v2.3-g] Messenger', () => {
+  it('a flow never moves into or out of it', () => {
+    for (const other of ['whatsapp', 'instagram', 'any', 'webchat'] as const) {
+      expect(scopeChangeAllowed('messenger', other, null)).toBe(false);
+      expect(scopeChangeAllowed(other, 'messenger', null)).toBe(false);
+    }
+    expect(scopeChangeAllowed('messenger', 'messenger', 'v1')).toBe(true);
+  });
+
+  it('a flow goes live only while the switch is on and the plan has Messenger; an old flow on both channels does not count', async () => {
+    h.row = { channel_scope: 'messenger', published_version_id: 'v1' };
+    h.enabled = ['whatsapp', 'instagram'];
+    for (const state of [undefined, { available: true }, { available: false, automation: true as const }]) {
+      h.messenger = state;
+      await expect(assertFlowChannelOpen(tx, 'account-a', FLOW)).rejects.toMatchObject({ code: 'channel_disabled', channel: 'messenger', status: 409 });
+    }
+    h.messenger = { available: true, automation: true };
+    await expect(assertFlowChannelOpen(tx, 'account-a', FLOW)).resolves.toBeUndefined();
+    h.row = { channel_scope: 'any', published_version_id: 'v1' };
+    h.enabled = [];
+    await expect(assertFlowChannelOpen(tx, 'account-a', FLOW)).rejects.toMatchObject({ code: 'channel_disabled' });
+  });
+
+  it('says why none may be made: the switch, then the plan', async () => {
+    h.messenger = { available: true, automation: true };
+    expect(await ownScopeRefusal(tx, 'account-a', 'messenger')).toBe('off');
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true');
+    try {
+      expect(await ownScopeRefusal(tx, 'account-a', 'messenger')).toBeNull();
+      h.messenger = { available: false, automation: true };
+      expect(await ownScopeRefusal(tx, 'account-a', 'messenger')).toBe('unavailable');
+      expect(await ownScopeRefusal(tx, 'account-a', 'webchat')).toBe('off');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

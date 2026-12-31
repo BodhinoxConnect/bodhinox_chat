@@ -3,12 +3,12 @@
 /**
  * Settings for the Stage 2 triggers, mounted by the trigger panel:
  * - a comment on a post (`ig_comment`): account, which posts (any, chosen,
- *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, and 0–3
- *   public replies;
+ *   the next one, or (v2.4-d) the post with a caption code), include / exclude keywords with their modes, (v3.3-a) one
+ *   forgiven typing mistake, a second list and suggested keywords, and 0–3 (5) public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
  *   (`default_reply`): how often per person; on Instagram the default reply
- *   can be one account's own (2+ accounts);
+ *   can be one account's own (2+ accounts); (v3.3-b) it may wait 1 to 90 days and leave story replies out;
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
  * - (v2.4-b) a post or reel shared into the DM (`ig_shared_post`): account,
@@ -22,18 +22,24 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
+import { DEFAULT_REPLY_DAYS_MAX, defaultReplyDays, IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useInstagramAccounts, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useDefaultReplyV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
 import { CaptionCodeStatus } from "./caption-code-status";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { Button } from "@/components/ui/button";
 import { IgReplyVariants } from "./ig-reply-variants";
-import { addIds, addRefKeys, readStrings, replyDelayParts, setAnyAd, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
+import { KeywordSuggestions } from "./keyword-suggestions";
+import { useCan } from "@/hooks/use-can";
+import { usesCommentMatchV2 } from "@/lib/instagram/comment-matching";
+import { maxReplyVariants } from "../nodes/ig-node-config";
+import { addIds, addKeywords, addRefKeys, commentMode, commentModes, readStrings, replyDelayParts, setAnyAd, setOptional, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FLOW_TRIGGER_LIMITS } from "@/lib/flows/types";
+import { FieldError } from "../forms/fields";
+import { FLOW_TRIGGER_LIMITS, IG_REF_DATA_EXAMPLE } from "@/lib/flows/types";
+import { RefQrButtons } from "@/components/instagram/ref-link-extras";
 
 type Config = Record<string, unknown>;
 type Props = { config: Config; onChange: (c: Config) => void };
@@ -90,20 +96,76 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
 
 const MessageAccessNote = () => <p className={help}>{useTranslations("Flows.triggers")("needsMessageAccess")}</p>;
 
+/**
+ * How often a default reply answers one person: the two shared choices and (v3.3-b) every 1 to 90 days, which is stored
+ * beside "once per 24 hours", its meaning while IG_DEFAULT_REPLY_V2_ENABLED is off. An emptied box is stored as 0, which
+ * cannot be set live, so the choice does not change by itself.
+ */
+function DefaultReplyFrequencyField({ config, onChange, enabled }: Props & { enabled: boolean | null }) {
+  const t = useTranslations("Flows.triggers.frequency");
+  const tr = useTranslations("Flows.triggers.defaultReply");
+  const everyDays = config.every_days !== undefined;
+  const value = everyDays ? "every_days" : config.frequency === "once_per_24h" ? "once_per_24h" : "every_time";
+  const setDays = (every_days: number) => onChange({ ...config, frequency: "once_per_24h" satisfies TriggerFrequency, every_days });
+  const wrong = everyDays && defaultReplyDays(config) === null;
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor="trigger-frequency" className={label}>{t("label")}</label>
+        <Select value={value} onValueChange={(next) => { if (next === "every_days") setDays(7); else onChange({ ...withoutKey(config, "every_days"), frequency: next }); }}>
+          <SelectTrigger id="trigger-frequency" className="bg-muted"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="every_time">{t("everyTime")}</SelectItem>
+            <SelectItem value="once_per_24h">{t("oncePer24h")}</SelectItem>
+            {(enabled === true || everyDays) && <SelectItem value="every_days">{tr("everyDays")}</SelectItem>}
+          </SelectContent>
+        </Select>
+      </div>
+      {everyDays && (
+        <div>
+          <label htmlFor="trigger-every-days" className={label}>{tr("days")}</label>
+          <Input id="trigger-every-days" type="number" inputMode="numeric" min={1} max={DEFAULT_REPLY_DAYS_MAX} className="bg-muted w-24"
+            value={typeof config.every_days === "number" && config.every_days !== 0 ? config.every_days : ""} aria-invalid={wrong ? true : undefined}
+            aria-describedby={`${wrong ? "trigger-every-days-error " : ""}trigger-every-days-help`} onChange={(e) => setDays(Number(e.target.value))} />
+          <FieldError id="trigger-every-days-error" message={wrong ? tr("badEveryDays", { max: DEFAULT_REPLY_DAYS_MAX }) : undefined} />
+          <p id="trigger-every-days-help" className={help}>{tr("daysHelp", { max: DEFAULT_REPLY_DAYS_MAX })}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props & { instagram: boolean }) {
   const t = useTranslations("Flows.triggers.defaultReply");
   const accounts = useInstagramAccounts();
   const showAccount = instagram && (accounts.length > 1 || typeof config.instagram_account_id === "string");
+  const scope = useOptionalFlowEditor()?.channelScope ?? (instagram ? "instagram" : "whatsapp");
+  const v2 = useDefaultReplyV2Enabled();
+  // Only an Instagram chat has story replies; a website chat has neither choice. A saved one always shows, so it can be
+  // taken off; the publish checks above the form say when it does not work.
+  const hasStories = scope === "instagram" || scope === "any";
+  const skipStory = config.skip_story_replies === true;
+  const frequency = <DefaultReplyFrequencyField config={config} onChange={onChange} enabled={scope === "webchat" ? null : v2} />;
   return (
     <div className="space-y-3 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
       {showAccount ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
-          <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+          {frequency}
         </div>
       ) : (
-        <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+        <div className="max-w-xs">{frequency}</div>
+      )}
+      {((hasStories && v2 === true) || skipStory) && (
+        <div>
+          <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs pointer-coarse:min-h-11">
+            <Checkbox checked={skipStory} aria-invalid={skipStory && !hasStories ? true : undefined} aria-describedby="trigger-skip-story-help"
+              onCheckedChange={(on) => onChange(setOptional(config, "skip_story_replies", on === true ? true : null))} />
+            {t("skipStory")}
+          </label>
+          <p id="trigger-skip-story-help" className={help}>{t("skipStoryHelp")}</p>
+        </div>
       )}
       <p className={help}>{t("oneOnly")}</p>
       {showAccount && <p className={help}>{t("accountHelp")}</p>}
@@ -303,10 +365,21 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   // v2.4-c: "any of my ads" shows while the switch is on, or when the trigger already has it (marked inactive).
   const adsOn = useAdCommentsEnabled();
   const anyAd = config.any_ad === true;
+  const replyV2 = usePublicReplyV2Enabled();
+  // v3.3-a: with the switch off the new settings show only where they are saved, so they can be seen and taken out.
+  const matchV2 = useCommentMatchV2Enabled();
+  const admin = useCan("edit-settings");
+  const include = readStrings(config.include_keywords), include2 = readStrings(config.include_keywords_2);
+  const includeMode = commentMode(config.include_mode), excludeMode = commentMode(config.exclude_mode);
+  const typos = config.include_typos === true;
+  const modeHelp = (value: string) => (value === "word" ? t("wordHelp") : value === "starts_with" ? t("startsWithHelp") : undefined);
+  const noTypos = includeMode === "exact" || includeMode === "starts_with";
+  const lastPost = scope === "specific" ? mediaIds.at(-1) ?? null : null;
   return (
-    <div className="space-y-4 md:col-span-2">
+    // Two columns by the form's own width: the canvas shows it in a narrow panel on a wide screen.
+    <div className="@container space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
         <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
         <div>
           <label htmlFor="trigger-post-scope" className={label}>{t("postScope")}</label>
@@ -335,21 +408,19 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
 
       {scope === "caption_code" && (
         <div>
-          <span className={label}>{t("captionCode")}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
-            <Button type="button" variant="outline" size="sm" onClick={copyCode}>
-              <Copy className="size-3.5" /> {t("copyCode")}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
-              {t("newCode")}
-            </Button>
-          </div>
-          <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
-          {!captionCodeEnabled && <p className="text-xs text-amber-600 dark:text-amber-400" role="status">{t("captionCodeOff")}</p>}
-          {captionCodeEnabled && captionCode && (
-            <CaptionCodeStatus flowId={flowId} code={captionCode} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined} />
-          )}
+          <CaptionCodeStatus flowId={flowId} code={captionCode} enabled={captionCodeEnabled} codeAfter={typeof config.code_after === "string" ? config.code_after : undefined}>
+            <span className={label}>{t("captionCode")}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="bg-muted rounded px-2 py-1 font-mono text-sm">#{captionCode}</code>
+              <Button type="button" variant="outline" size="sm" onClick={copyCode}>
+                <Copy className="size-3.5" /> {t("copyCode")}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange(setPostScope(config, "caption_code"))}>
+                {t("newCode")}
+              </Button>
+            </div>
+            <p className={help}>{t("postCaptionCodeHelp", { code: `#${captionCode}` })}</p>
+          </CaptionCodeStatus>
         </div>
       )}
 
@@ -372,14 +443,37 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={t("includeHelp")}
-          keywords={readStrings(config.include_keywords)} mode={mode(config.include_mode)}
-          onChange={({ keywords, mode: include_mode }) => onChange({ ...config, include_keywords: keywords, include_mode })} />
-        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")}
-          keywords={readStrings(config.exclude_keywords)} mode={mode(config.exclude_mode)}
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+        <div className="space-y-3">
+          <IgKeywordEditor id="trigger-include" label={t("includeKeywords")} help={[t("includeHelp"), modeHelp(includeMode)].filter(Boolean).join(" ")}
+            keywords={include} mode={includeMode} modes={commentModes(matchV2, includeMode)}
+            onChange={({ keywords, mode: include_mode }) => onChange({ ...config, include_keywords: keywords, include_mode })} />
+          {matchV2 === true && admin && !anyAd && (
+            <KeywordSuggestions key={`${postsAccount}:${lastPost}`} accountId={postsAccount} mediaId={lastPost} several={mediaIds.length > 1} keywords={include}
+              onAdd={(word) => onChange({ ...config, include_keywords: addKeywords(include, word) })} />
+          )}
+          {(matchV2 === true || typos) && (
+            <div>
+              <label className="flex items-center gap-2 text-xs">
+                <Checkbox checked={typos} disabled={noTypos && !typos} aria-describedby="trigger-typos-help"
+                  onCheckedChange={(on) => onChange(setOptional(config, "include_typos", on === true ? true : null))} />
+                {t("typos")}
+              </label>
+              <p id="trigger-typos-help" className={help}>{t(noTypos ? "typosNotUsed" : "typosHelp")}</p>
+            </div>
+          )}
+          {(include2.length > 0 || (matchV2 === true && include.length > 0 && includeMode !== "exact")) && (
+            <IgKeywordEditor id="trigger-include-2" label={t("secondList")} help={t("secondListHelp")}
+              error={includeMode === "exact" && include.length > 0 ? t("secondListExact") : undefined}
+              keywords={include2} mode={includeMode} modes={[]}
+              onChange={({ keywords }) => onChange(setOptional(config, "include_keywords_2", keywords))} />
+          )}
+        </div>
+        <IgKeywordEditor id="trigger-exclude" label={t("excludeKeywords")} help={modeHelp(excludeMode)}
+          keywords={readStrings(config.exclude_keywords)} mode={excludeMode} modes={commentModes(matchV2, excludeMode)}
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
       </div>
+      {matchV2 === false && usesCommentMatchV2(config) && <p className="text-xs text-amber-700 dark:text-amber-400" role="status">{t("matchInactive")}</p>}
 
       {showWhen && (
         <div>
@@ -389,10 +483,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
       )}
       <div>
         <span className={label}>{t(backup ? "backupReplies" : "publicReplies")}</span>
-        <IgReplyVariants id="trigger-public-reply" variants={replies} placeholder={t("publicReplyPlaceholder")}
+        <IgReplyVariants id="trigger-public-reply" variants={replies} replyV2={replyV2} placeholder={t("publicReplyPlaceholder")}
           onChange={(next) => onChange({ ...config, public_replies: setPublicReplies(next) })}
           labels={{ add: t("addPublicReply"), remove: (n) => t("removeReply", { n }), variant: (n) => t("replyN", { n }) }} />
-        <p className={help}>{t(backup ? "backupRepliesHelp" : "publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
+        <p className={help}>{t(backup ? "backupRepliesHelp" : replyV2 ? "publicRepliesTurnsHelp" : "publicRepliesHelp", { max: maxReplyVariants(replyV2) })}</p>
       </div>
       <CommentFrequencyField id="trigger-comment-frequency" config={config} onChange={onChange} />
       <ReplyDelayField id="trigger-reply-delay" config={config} onChange={onChange} />
@@ -509,9 +603,13 @@ export function IgLiveCommentTriggerFields({ config, onChange }: Props) {
   );
 }
 
+/** What a ref link sets in the run (triggers.ts refTriggerMatch); the second only for a link that carries data (A06). */
+const REF_LINK_VARIABLES = ["ig_ref", "ig_ref_data"] as const;
+
 /** A ref link: the keys that start the flow, and the ig.me link for each on the chosen (or only) account. */
 export function IgRefTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Flows.triggers.igRef");
+  const refExtras = useOptionalFlowEditor()?.refExtras === true;
   const tb = useTranslations("Flows.builder");
   const accounts = useInstagramAccounts();
   const [draft, setDraft] = useState("");
@@ -566,12 +664,13 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
               {refs.map((key) => {
                 const link = refLinkUrl(account.username ?? "", key);
                 return link ? (
-                  <li key={key} className="flex items-center gap-2 text-xs">
-                    <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1">{link}</code>
+                  <li key={key} className={refExtras ? "flex flex-wrap items-center gap-2 text-xs" : "flex items-center gap-2 text-xs"}>
+                    <code dir="ltr" className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1">{link}</code>
                     <button type="button" aria-label={t("copyLink", { key })} onClick={() => copy(link)}
                       className="text-muted-foreground hover:text-foreground rounded p-1">
                       <Copy className="size-3.5" />
                     </button>
+                    {refExtras && <span className="flex basis-full flex-wrap gap-2"><RefQrButtons link={link} name={key} /></span>}
                   </li>
                 ) : null;
               })}
@@ -579,6 +678,15 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
           ) : (
             <p className="text-muted-foreground text-xs">{t("chooseAccountForLinks")}</p>
           )}
+        </div>
+      )}
+      {refExtras && (
+        <div>
+          <span className={label}>{t("variables")}</span>
+          <div className="flex flex-wrap gap-1.5" dir="ltr">
+            {REF_LINK_VARIABLES.map((v) => <code key={v} className="border-border bg-muted rounded-full border px-2 py-0.5 text-xs">{`{{vars.${v}}}`}</code>)}
+          </div>
+          <p className={help}>{t("dataHelp", { example: IG_REF_DATA_EXAMPLE })}</p>
         </div>
       )}
       <MessageAccessNote />

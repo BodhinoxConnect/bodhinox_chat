@@ -8,14 +8,15 @@
 // broadcast (agents and above, as POST /api/segments requires). Leads are
 // never opted in to WhatsApp automatically.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 import { toast } from 'sonner';
 import { Clock, Download, Inbox, Loader2, type LucideIcon, Megaphone, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -165,7 +166,12 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const router = useRouter();
   const confirm = useConfirm();
-  const canSegment = useCan('send-messages', 'contacts');
+  const canExport = useFeature('contacts.export') && canManage;
+  // The segment is a contacts part, the campaign it opens belongs to campaigns.
+  const canSave = useCan('send-messages', 'contacts');
+  const canCampaignFeature = useFeature('campaigns.send');
+  const canCampaign = useCan('send-messages', 'campaigns') && canCampaignFeature;
+  const canSegment = canSave && canCampaign;
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '', adId: initialAd?.id ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
@@ -328,7 +334,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
             <div className="ms-auto sm:hidden">
               <MoreMenu actions={[
                 { label: t('chatLeads.message'), icon: Megaphone, disabled: noCampaign, onSelect: () => void broadcastToLeads() },
-                ...(canManage ? [{ label: t('exportCsv'), icon: Download, disabled: busy !== null, onSelect: () => void exportCsv() }] : []),
+                ...(canExport ? [{ label: t('exportCsv'), icon: Download, disabled: busy !== null, onSelect: () => void exportCsv() }] : []),
               ]} />
             </div>
           )}
@@ -340,7 +346,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                 {t('chatLeads.message')}
               </Button>
             )}
-            {canManage && (
+            {canExport && (
               <Button type="button" variant="outline" disabled={busy !== null} onClick={exportCsv}>
                 {busy === 'export' ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
                 {t('exportCsv')}
@@ -425,9 +431,9 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                 ]} />
                 {/* Notes, chats and a template message all start from the contact. */}
                 {open.contactId && (
-                  <Link href={`/contacts?contact=${open.contactId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  <AreaLink hide href={`/contacts?contact=${open.contactId}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                     <UserRound className="size-4" /> {t('leads.openContact')}
-                  </Link>
+                  </AreaLink>
                 )}
               </div>
             </>

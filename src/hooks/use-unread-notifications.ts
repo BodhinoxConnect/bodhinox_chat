@@ -55,10 +55,11 @@ function start(): () => void {
         const row = payload.new as unknown as Notification;
         if (!row.read_at) set({ all: counts.all + 1 });
       } else if (payload.eventType === 'UPDATE') {
-        // Updates only ever set read_at (marking read). Derive from the new row so
-        // payload.old columns (REPLICA IDENTITY FULL) are not needed.
-        const row = payload.new as unknown as Notification;
-        if (row.read_at) set({ all: Math.max(0, counts.all - 1) });
+        // Only unread to read changes the number: archiving (A03) also updates alerts that were read before. The event
+        // carries both rows (emit_domain_outbox_event, lib/realtime/projection.ts).
+        const before = payload.old as Partial<Notification>;
+        const after = payload.new as unknown as Notification;
+        if (!before.read_at && after.read_at) set({ all: Math.max(0, counts.all - 1) });
       } else if (payload.eventType === 'DELETE') {
         const row = payload.old as Partial<Notification>;
         if (!row.read_at) set({ all: Math.max(0, counts.all - 1) });

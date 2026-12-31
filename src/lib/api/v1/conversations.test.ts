@@ -35,7 +35,7 @@ describe('serializeConversation', () => {
     expect(out.contact?.tags).toEqual([{ id: 't1', name: 'vip', color: '#fff' }]);
     expect(out.unread_count).toBe(2);
     // v3.2-d: `source` comes last, and only when the route passes one (WEBHOOK_SOURCE_ENABLED).
-    const keys = ['id', 'contact_id', 'status', 'assigned_agent_id', 'last_message_text', 'last_message_at', 'unread_count', 'created_at', 'updated_at', 'contact'];
+    const keys = ['id', 'contact_id', 'channel', 'status', 'assigned_agent_id', 'last_message_text', 'last_message_at', 'unread_count', 'created_at', 'updated_at', 'contact'];
     expect(Object.keys(out)).toEqual(keys);
     const source = { ad_id: null, ad_name: null, product_id: 'SKU', chat_link_id: null };
     expect(Object.keys(serializeConversation(conv, source))).toEqual([...keys, 'source']);

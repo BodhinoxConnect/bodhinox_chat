@@ -4,12 +4,14 @@ import { providerMediaUrl } from '@/lib/storage/server'
 import {
   MetaApiError,
   sendInteractiveRequest,
+  sendLocationMessage,
   sendMediaMessage,
   sendTextMessage,
   type InteractiveButton,
   type InteractiveListSection,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api'
+import type { SendLocation } from '@/lib/whatsapp/send-location'
 import { validateInteractivePayload, type InteractiveMedia, type InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import { assertInteractiveTargets, bindInteractiveActions } from '@/lib/whatsapp/interactive-actions'
 import { createInteractiveDelivery } from '@/lib/whatsapp/interactive-delivery'
@@ -392,6 +394,88 @@ export async function engineSendMedia(
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
+    .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
+
+  return { whatsapp_message_id: waMessageId }
+}
+
+interface SendLocationEngineArgs {
+  accountId: string
+  userId: string
+  conversationId: string
+  contactId: string
+  /** Already checked (parseSendLocation). */
+  location: SendLocation
+}
+
+/**
+ * Send a map pin from the Flows engine (the `send_location` step, A05).
+ * Same phone-variant retry + DB persistence as engineSendMedia; the message
+ * is stored as the composer stores a place (interactive_payload.location).
+ */
+export async function engineSendLocation(
+  args: SendLocationEngineArgs,
+): Promise<{ whatsapp_message_id: string }> {
+  await assertBotRepliesEnabled(args.accountId, args.conversationId)
+  const db = databaseAdmin()
+
+  const { data: contact, error: contactErr } = await db
+    .from('contacts')
+    .select('id, phone, wa_user_id')
+    .eq('id', args.contactId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+  if (contactErr || !contact) throw new Error(t('send.contactNotFound'))
+  await assertConversationInAccount(db, args.conversationId, args.accountId)
+  const sendTarget = resolveContactSendTarget(contact)
+  if (!sendTarget) throw new Error(t('send.noWhatsAppAddress', { phone: contact.phone || t('send.none') }))
+  const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(db, args.accountId, args.conversationId)
+
+  const { latitude, longitude } = args.location
+  const place = {
+    latitude,
+    longitude,
+    ...(args.location.name ? { name: args.location.name } : {}),
+    ...(args.location.address ? { address: args.location.address } : {}),
+  }
+  let workingPhone = sendTarget.target
+  let waMessageId = ''
+  let lastError: unknown = null
+  for (const phone of sendTarget.isPhone ? phoneVariants(sendTarget.target) : [sendTarget.target]) {
+    try {
+      await assertBotRepliesEnabled(args.accountId, args.conversationId)
+      waMessageId = (await sendLocationMessage({ phoneNumberId, accessToken, to: phone, location: { type: 'location', ...place } })).messageId
+      workingPhone = phone
+      lastError = null
+      break
+    } catch (err) {
+      if (!isRecipientNotAllowedError(err instanceof Error ? err.message : String(err))) throw err
+      lastError = err
+    }
+  }
+  if (lastError) throw lastError
+
+  if (sendTarget.isPhone && workingPhone !== sendTarget.target) {
+    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id).eq('account_id', args.accountId)
+  }
+
+  const label = [place.name, place.address].filter(Boolean).join(' · ')
+  const { error: msgErr } = await db.from('messages').insert({
+    conversation_id: args.conversationId,
+    sender_type: 'bot',
+    content_type: 'location',
+    content_text: label || null,
+    interactive_payload: { location: place },
+    message_id: waMessageId,
+    status: 'sent',
+  })
+  if (msgErr) throw new Error(t('send.dbInsertFailed', { message: msgErr.message }))
+
+  const now = new Date().toISOString()
+  await db
+    .from('conversations')
+    .update({ last_message_text: label || '[location]', last_message_at: now, updated_at: now })
     .eq('id', args.conversationId)
     .eq('account_id', args.accountId)
 

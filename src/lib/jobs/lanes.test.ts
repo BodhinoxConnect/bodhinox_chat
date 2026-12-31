@@ -7,15 +7,15 @@ import {
 describe('worker lanes', () => {
   it('puts each job type in exactly one lane; unknown types run inbound', () => {
     expect(BULK_JOB_TYPES.filter((t) => (TIMER_JOB_TYPES as readonly string[]).includes(t))).toEqual([]);
-    for (const type of ['whatsapp.webhook', 'inbound.actions', 'instagram.webhook', 'instagram.private_reply', 'meta.page_webhook',
+    for (const type of ['whatsapp.webhook', 'inbound.actions', 'instagram.webhook', 'messenger.webhook', 'instagram.private_reply', 'meta.page_webhook',
       'events.dispatch', 'webhooks.record_event', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.voice_followup', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
-      'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
+      'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'flow.ref_start', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
       'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'payments.failed_check', 'commerce.cod_prepaid_offer', 'commerce.cod_followup', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
-    for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
-      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe',
+    for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'messenger.profile_fetch', 'instagram.token_sweep',
+      'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync', 'whatsapp.call_recording_finalize', 'whatsapp.call_transcribe', 'ai.call_details', 'ai.crm_proposals',
       'hooks.incoming', 'whatsapp.mark_read', 'commerce.store_cod_answer', 'commerce.store_cod_cancel', 'automations.health_scan', 'instagram.caption_code_poll',
       'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check', 'whatsapp.template_delete', 'api.contacts_bulk']) expect(jobLane(type)).toBe('bulk');
   });
@@ -70,6 +70,16 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('looks for due Instagram posts on the timers lane and makes them on the bulk lane (v3.3-d)', () => {
+    expect(jobLane('instagram.posts_due')).toBe('timers');
+    expect(jobLane('instagram.post_step')).toBe('bulk');
+    expect(jobLane('instagram.first_comment')).toBe('bulk');
+  });
+
+  it('looks at an echo on the inbound lane, on Messenger as on Instagram: a campaign must not hold back the pause (v2.3-g)', () => {
+    expect([jobLane('messenger.echo_pause'), jobLane('instagram.echo_pause')]).toEqual(['inbound', 'inbound']);
+  });
+
   it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
     expect(jobLane('appointments.calendar_sync')).toBe('bulk');
     expect(jobLane('appointments.service_links')).toBe('bulk');
@@ -77,6 +87,7 @@ describe('worker lanes', () => {
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
+    expect(jobLane('inbox.assignment_alert')).toBe('timers');
     expect(jobLane('api_keys.expiry_reminders')).toBe('timers');
   });
 

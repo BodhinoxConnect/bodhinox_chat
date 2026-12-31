@@ -170,6 +170,8 @@ const FEATURE_NAMES: Record<Feature, string> = {
   shop_unbranded: 'Shop pages without Bodhinox branding',
   link_page_plus: 'Link page: more links',
   link_page: 'Link page without a shop',
+  sms: 'SMS',
+  messenger: 'Facebook Messenger',
 };
 const LIMIT_NAMES: Record<LimitKey, string> = {
   seats: 'team members',
@@ -200,6 +202,7 @@ const LIMIT_NAMES: Record<LimitKey, string> = {
   knowledge_file_bytes: 'bytes per knowledge file',
   ai_context_tokens: 'tokens of context per AI reply',
   web_widgets: 'website chat widgets',
+  messenger_pages: 'Facebook Pages for Messenger',
 };
 
 /** The refusal message for a limit (English; the UI localises by the 402 'plan_limit' code). */

@@ -40,7 +40,7 @@ export interface CartShopInfo {
   handle: string;
   name: string;
   checkoutOpen: boolean;
-  ordering: { otp: boolean; whatsapp: boolean };
+  ordering: { otp: boolean; whatsapp: boolean; otpBySms?: true; otpByBoth?: true };
   pricesIncludeTax: boolean;
 }
 
@@ -62,6 +62,10 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState('+91');
   const [challenge, setChallenge] = useState<string | null>(null);
+  // v2.3-c: codes by SMS. The answer to a request says which way that code went.
+  const [bySms, setBySms] = useState(shop.ordering.otpBySms === true);
+  // Before that: by SMS, on WhatsApp, or either ('Any': it depends on the number).
+  const byBoth = shop.ordering.otpByBoth === true, way = !challenge && byBoth ? 'Any' : bySms ? 'Sms' : '';
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<null | 'otp' | 'verify' | 'whatsapp' | 'account'>(null);
   // Signed in: "Check out as <number>" replaces the code form until the buyer asks for another number.
@@ -82,7 +86,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const { prices, emptyLink, coupon: couponBox, cart: own } = useDesignExtras();
   const money = (minor: number) => priceText(minor, preview?.currency, locale, prices?.code);
-  const message = (c: string) => t(shopErrorKey(c));
+  const message = (c: string) => t(shopErrorKey(c, bySms, byBoth));
   const cart = (lines ?? []).map((l) => ({ variantId: l.variantId, qty: l.qty }));
   const estimate: CartEstimate | null = preview?.estimate ?? null;
   const applyPincode = () => {
@@ -115,9 +119,10 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const sendCode = async () => {
     setBusy('otp'); setError(null);
-    const result = await post<{ challengeId: string }>(`${api}/otp`, { phone, cart, ref: readRef(shop.handle) });
+    const result = await post<{ challengeId: string; bySms?: true }>(`${api}/otp`, { phone, cart, ref: readRef(shop.handle) });
     setBusy(null);
     if (!result.ok) { setError(result.code); return; }
+    setBySms(result.data.bySms === true);
     setChallenge(result.data.challengeId);
   };
   const verify = async () => {
@@ -306,20 +311,20 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
             )}
             {shop.ordering.otp && !(buyer && asBuyer) && (
               <div className="flex flex-col gap-2">
-                <p className="text-sm font-medium">{t('otpHeading')}</p>
+                <p className="text-sm font-medium">{t(`otpHeading${way}`)}</p>
                 {!challenge ? (
                   <>
-                    <label htmlFor="shop-phone" className="text-xs opacity-70">{t('phoneLabel')}</label>
+                    <label htmlFor="shop-phone" className="text-xs opacity-70">{t(`phoneLabel${way}`)}</label>
                     <input id="shop-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
                       className="h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base text-black" />
                     <button type="button" onClick={sendCode} disabled={busy !== null || !preview?.lines.length}
                       className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
-                      {busy === 'otp' ? <Loader2 className="mx-auto size-5 animate-spin" role="img" aria-label={t('loading')} /> : t('sendCode')}
+                      {busy === 'otp' ? <Loader2 className="mx-auto size-5 animate-spin" role="img" aria-label={t('loading')} /> : t(`sendCode${way}`)}
                     </button>
                   </>
                 ) : (
                   <>
-                    <label htmlFor="shop-code" className="text-xs opacity-70">{t('codeLabel')}</label>
+                    <label htmlFor="shop-code" className="text-xs opacity-70">{t(bySms ? 'codeLabelSms' : 'codeLabel')}</label>
                     <input id="shop-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                       className="h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-center text-lg tracking-[0.4em] text-black" />

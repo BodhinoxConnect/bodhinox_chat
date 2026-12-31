@@ -7,7 +7,7 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
-import { URGENT_ALERT_EVENTS } from '@/lib/notifications/alert-settings';
+import { DEFAULT_INSTANT_EVENTS } from '@/lib/notifications/alert-settings';
 import { loadFailureSummary, runFailureSummary, saveFailureSummary, scheduleFailureSummaries } from './failure-summary';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -227,7 +227,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed automations summary 
     expect(await loadFailureSummary(as(A, 'viewer', viewerA))).toBe('off');
     expect(await saveFailureSummary(as(A, 'admin', adminA), 'weekly')).toBe('weekly');
     expect(await all('SELECT failure_summary, updated_by, instant_events FROM workspace_alert_settings WHERE account_id=$1', [A]))
-      .toEqual([{ failure_summary: 'weekly', updated_by: adminA, instant_events: [...URGENT_ALERT_EVENTS] }]);
+      .toEqual([{ failure_summary: 'weekly', updated_by: adminA, instant_events: [...DEFAULT_INSTANT_EVENTS] }]);
     await all("UPDATE workspace_alert_settings SET instant_events=ARRAY['flow_failed'] WHERE account_id=$1", [A]);
     await saveFailureSummary(as(A, 'owner'), 'daily');
     expect(await all('SELECT failure_summary, instant_events FROM workspace_alert_settings WHERE account_id=$1', [A])).toEqual([{ failure_summary: 'daily', instant_events: ['flow_failed'] }]);

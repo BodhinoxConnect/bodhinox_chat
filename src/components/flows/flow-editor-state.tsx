@@ -59,17 +59,22 @@ import { useTranslations } from "next-intl";
 import { getT } from "@/lib/i18n/translate";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import { withoutEndSteps } from "@/lib/flows/end-steps";
+import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from "@/lib/fallback/flag";
+import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
+import { adoptMarks, goLiveOrder, keepMarks, numberChosen } from "./to-fill-ui";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
-import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { flowNodesFor, isOwnScope, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { flowListPath } from "@/lib/channels/routes";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
+import { useCommentMatchV2Enabled, useDefaultReplyV2Enabled, useFollowGateV2Enabled, usePublicReplyV2Enabled } from "./triggers/ig-post-picker";
 import { useFlowList } from "./forms/use-pickers";
 import { useWorkspaceCapabilities } from "./palette";
+import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
@@ -155,6 +160,18 @@ export interface FlowEditorContextValue {
   sendFailurePath: boolean;
   /** Backlog 341: ONE_TIME_CODES_ENABLED, for the "Create discount code" action. */
   oneTimeCodes: boolean;
+  /** A05: the map pin step, "skip if known" and "returning customer" are on offer. */
+  extraSteps: boolean;
+  /** A05: the flow's entry limit is on offer. */
+  entryLimit: boolean;
+  /** A06: 7 to 12 paths in a random split, and the contact's own time zone, are on offer. */
+  stepOptions: boolean;
+  /** A06: ref links have a QR code and may carry data. */
+  refExtras: boolean;
+  /** v2.3-d: a Send template step may have a backup SMS. */
+  backupSms: boolean;
+  /** What the server said about a backup SMS when it refused the flow; an entry goes once its step is edited. What the form does not show is in `issues` too. */
+  publishIssues: ValidationIssue[];
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -211,9 +228,10 @@ export interface FlowEditorContextValue {
   /**
    * Shows the next error (a toast that explains it, and a jump to its step or
    * trigger), cycling through the errors on each call. Resolves false when
-   * there is none, so the caller can go ahead and publish.
+   * there is none, so the caller can go ahead and publish. With `only`: just
+   * the jump, among these errors.
    */
-  revealNextIssue: () => boolean;
+  revealNextIssue: (only?: (issue: ValidationIssue) => boolean) => boolean;
 
   /**
    * The WhatsApp number the flow triggers on (null = every number).
@@ -224,11 +242,13 @@ export interface FlowEditorContextValue {
    */
   triggerNumber: string | null;
   setTriggerNumber: (next: string | null) => void;
+  /** The number was saved: what a flow file left open about it is answered (to-fill.ts), as on the server. */
+  numberAnswered: () => void;
   /** Which channels the flow runs on (Phase 11). Saved on its own, like the trigger number. */
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
   /** The channel section the editor is open in (Stage 1): its back and delete links go there. */
-  section: ConversationChannel;
+  section: FlowChannel;
   /** The steps the add-step menus offer: those every channel of the flow runs (canvas and list). */
   nodeTypes: NodeType[];
   /** The triggers the trigger picker offers, likewise. */
@@ -303,13 +323,14 @@ const isRulesIntoFlows = (trigger: FlowTriggerType) => (RULES_INTO_FLOWS_TRIGGER
  * gets the overlap). The Stage 5 steps (Actions, Randomizer, Smart delay,
  * Google Sheets) join Instagram and WhatsApp flows' menus (a flow without a
  * scope is a WhatsApp flow); capabilities.ts says both channels run them. A
- * legacy flow on both channels keeps the older menu.
+ * legacy flow on both channels keeps the older menu. The map pin (A05) joins
+ * only with `extraSteps`, the server's switch, and Send SMS only while SMS campaigns are on.
  */
-export function nodeTypesForScope(scope: FlowChannelScope | null | undefined): NodeType[] {
+export function nodeTypesForScope(scope: FlowChannelScope | null | undefined, extraSteps = false): NodeType[] {
   const offered = scopeChannels(scope).map((channel) => new Set<string>(flowNodesFor(channel)));
   const single = (scope ?? "whatsapp") !== "any";
   const types = single ? [...ADD_NODE_TYPES, ...STAGE5_ADD_NODE_TYPES] : ADD_NODE_TYPES;
-  return types.filter((type) => offered.every((set) => set.has(type as FlowNodeType)));
+  return types.filter((type) => (extraSteps || type !== "send_location") && (type !== "send_sms" || smsCampaignsUiEnabled()) && offered.every((set) => set.has(type as FlowNodeType)));
 }
 
 /**
@@ -329,8 +350,8 @@ export function triggerTypesForScope(scope: FlowChannelScope | null | undefined,
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
-export function defaultSection(scope: FlowChannelScope | null | undefined): ConversationChannel {
-  return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
+export function defaultSection(scope: FlowChannelScope | null | undefined): FlowChannel {
+  return scope === "instagram" || isOwnScope(scope) ? scope : "whatsapp";
 }
 
 // ============================================================
@@ -378,6 +399,10 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
         filename: "",
         next_node_key: "",
       };
+    case "send_sms":
+      return { sms_template_id: "", values: {}, next_node_key: "" };
+    case "send_location":
+      return { latitude: "", longitude: "", name: "", address: "", next_node_key: "" };
     case "collect_input":
       return {
         prompt_text: "",
@@ -532,10 +557,17 @@ interface ProviderProps {
   /** draft_hash from the page-load GET. */
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
-  section?: ConversationChannel;
+  section?: FlowChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
   oneTimeCodes?: boolean;
+  /** A05, A06: likewise (extra_steps, entry_limit, step_options, ref_extras). */
+  extraSteps?: boolean;
+  entryLimit?: boolean;
+  stepOptions?: boolean;
+  refExtras?: boolean;
+  /** v2.3-d: likewise (backup_sms). */
+  backupSms?: boolean;
   children: ReactNode;
 }
 
@@ -544,7 +576,23 @@ export type PublishOutcome =
   | { kind: "published"; status: BuilderState["status"]; updatedAt?: string }
   | { kind: "save_failed" }
   | { kind: "draft_changed"; message: string | null }
-  | { kind: "failed"; message: string | null; status: number };
+  /** `issues`: about a backup SMS (backupIssuesOf), absent when there are none. */
+  | { kind: "failed"; message: string | null; status: number; issues?: ValidationIssue[] };
+
+/** What a refusing answer says about a step's backup SMS. Only the server can judge that; the editor finds the rest itself. */
+export function backupIssuesOf(json: { issues?: unknown }): ValidationIssue[] {
+  return Array.isArray(json.issues) ? (json.issues as ValidationIssue[]).filter((i) => /^fallback_rule(\.|$)/.test(i?.field ?? "")) : [];
+}
+
+/**
+ * The backup SMS in the lists of issues: what the form does not show, so every warning, and the errors too while there is no form. With the switch off
+ * (`offered` false) a step that has a rule says so, in the server's own words.
+ */
+export function backupListIssues(nodes: readonly BuilderNode[], said: readonly ValidationIssue[], offered: boolean, form: boolean, offText: string): ValidationIssue[] {
+  const off = offered ? [] : nodes.filter((n) => n.node_type === "send_template" && n.config.fallback_rule != null)
+    .map((n): ValidationIssue => ({ severity: "warning", scope: "node", node_key: n.node_key, field: "fallback_rule", message: offText }));
+  return [...off, ...said.filter((i) => (!form || i.severity === "warning" || (i.field?.startsWith("fallback_rule.email") && !sendFallbackEmailUiEnabled())) && !off.some((o) => o.node_key === i.node_key && o.message === i.message))];
+}
 
 /**
  * Publishes a flow's saved draft. With saveFirst, saves and stops when the
@@ -568,10 +616,13 @@ export async function publishDraft(args: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(hash ? { status: "active", draft_hash: hash } : { status: "active" }),
   });
-  const json = (await res.json().catch(() => ({}))) as { error?: unknown; draft_hash?: unknown; flow?: { status?: BuilderState["status"]; updated_at?: unknown; draft_saved_at?: unknown } };
+  const json = (await res.json().catch(() => ({}))) as { error?: unknown; issues?: unknown; draft_hash?: unknown; flow?: { status?: BuilderState["status"]; updated_at?: unknown; draft_saved_at?: unknown } };
   const message = typeof json.error === "string" ? json.error : null;
   if (res.status === 409 && json.draft_hash !== undefined) return { kind: "draft_changed", message };
-  if (!res.ok) return { kind: "failed", message, status: res.status };
+  if (!res.ok) {
+    const issues = backupIssuesOf(json);
+    return { kind: "failed", message, status: res.status, ...(issues.length ? { issues } : {}) };
+  }
   const updatedAt = draftMarker(json.flow);
   return { kind: "published", status: json.flow?.status ?? "active", ...(typeof updatedAt === "string" ? { updatedAt } : {}) };
 }
@@ -596,6 +647,11 @@ export function FlowEditorProvider({
   section: sectionProp,
   sendFailurePath = false,
   oneTimeCodes = false,
+  extraSteps = false,
+  entryLimit = false,
+  stepOptions = false,
+  refExtras = false,
+  backupSms = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -603,6 +659,7 @@ export function FlowEditorProvider({
   const tAuto = useTranslations("Flows.autosave");
   const tHeader = useTranslations("Flows.header");
   const tGoLive = useTranslations("Flows.goLive");
+  const tRules = useTranslations("Validation.flows");
   const confirm = useConfirm();
 
   // Authored state with undo / redo (use-history.ts). Status changes and the
@@ -653,8 +710,8 @@ export function FlowEditorProvider({
   const section = sectionProp ?? defaultSection(initialFlow.channel_scope);
   const commentTrigger = useMemo(() => commentTriggerOf(state), [state]);
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
-  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
-    [channelScope, commentTrigger, state.nodes]);
+  const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope, extraSteps), commentTrigger, state.nodes),
+    [channelScope, extraSteps, commentTrigger, state.nodes]);
   const { enabled: rulesIntoFlows, dateDaysBefore } = useRulesIntoFlows();
   const { data: channelState } = useWorkspaceChannels();
   const paymentEvents = channelState?.paymentEvents === true;
@@ -678,8 +735,11 @@ export function FlowEditorProvider({
     options?: EditOptions,
   ) => {
     const key = options?.key !== undefined ? options.key : focusedFieldKey(typeof document === "undefined" ? null : document.activeElement);
-    record(updaterOrValue, key);
+    // What a flow file could not bring over stays marked through every edit (A06, to-fill.ts).
+    record((prev) => keepMarks(prev, typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue), key);
   }, [record]);
+  // The server took the mark out of the draft too: saved again, so that Set live sends the hash of that draft.
+  const numberAnswered = useCallback(() => replace(numberChosen, true), [replace]);
 
   // Cross-view "look here" signal (see FlowEditorContextValue docs).
   // Tracked via a ref alongside state so a rapid second click on a
@@ -713,6 +773,11 @@ export function FlowEditorProvider({
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
   const shopifyMessages = useWorkspaceCapabilities()?.shopifyMessages;
+  // As the server decides when the flow goes live (smsNeedsStopLink).
+  const admin = useCan("edit-settings");
+  // v3.3-a: while the switches are not known nothing is called wrong; the server checks again when the flow goes live.
+  const matchV2 = useCommentMatchV2Enabled() !== false, replyV2 = usePublicReplyV2Enabled() !== false;
+  const defaultReplyV2 = useDefaultReplyV2Enabled() !== false, followGateV2 = useFollowGateV2Enabled() !== false;
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -727,9 +792,10 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages },
-      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages],
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
+        : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -739,11 +805,11 @@ export function FlowEditorProvider({
   // ---- Set live on a flow that is not ready: jump to each error in turn ----
   const [reveal, setReveal] = useState<IssueReveal | null>(null);
   const revealedRef = useRef<string | null>(null);
-  const revealNextIssue = useCallback(() => {
-    const next = nextIssueToReveal(issues, revealedRef.current);
+  const revealNextIssue = useCallback((only?: (issue: ValidationIssue) => boolean) => {
+    const next = nextIssueToReveal(only ? issues.filter(only) : goLiveOrder(issues), revealedRef.current);
     if (!next) return false;
     revealedRef.current = issueId(next.issue);
-    toast.error(next.issue.message, {
+    if (!only) toast.error(next.issue.message, {
       id: "flow-go-live",
       description: next.total > 1 ? tGoLive("progress", { index: next.index + 1, total: next.total }) : undefined,
     });
@@ -767,28 +833,41 @@ export function FlowEditorProvider({
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
 
+  const [refused, setRefused] = useState<{ issues: ValidationIssue[]; nodes: BuilderNode[] } | null>(null);
+  // An edit replaces the step's object, so an entry stands only while its step is the one that was refused.
+  const publishIssues = useMemo(() => {
+    const stepIn = (nodes: BuilderNode[], key: string | null | undefined) => nodes.find((n) => n.node_key === key);
+    return refused?.issues.filter((i) => stepIn(refused.nodes, i.node_key) === stepIn(state.nodes, i.node_key)) ?? [];
+  }, [refused, state.nodes]);
+
+  // Only for the lists: whether the flow can go live is the server's word about these.
+  const listed = useMemo(() => [...issues, ...backupListIssues(state.nodes, publishIssues, backupSms, backupSms && sendFallbackUiEnabled(), tRules("backupSmsOff"))],
+    [issues, state.nodes, publishIssues, backupSms, tRules]);
+
   /** One PUT of the current draft. `overwrite` omits the base, replacing a newer draft. */
   const putDraft = useCallback(async (overwrite = false): Promise<SaveOutcome> => {
-    const startSeq = seqRef.current;
+    const startSeq = seqRef.current, sent = stateRef.current, nodes = sent.nodes;
     setSaving(true);
     try {
       const res = await authFetch(`/api/flows/${initialFlow.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draftPayload(stateRef.current, scopeRef.current, overwrite ? null : baseUpdatedAtRef.current)),
+        body: JSON.stringify(draftPayload(sent, scopeRef.current, overwrite ? null : baseUpdatedAtRef.current)),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: unknown; draft_hash?: unknown; flow?: { updated_at?: unknown; draft_saved_at?: unknown } };
+      const json = (await res.json().catch(() => ({}))) as { error?: unknown; issues?: unknown; draft_hash?: unknown; flow?: { updated_at?: unknown; draft_saved_at?: unknown }; nodes?: unknown };
       if (isDraftConflict(res.status, json)) {
         setConflict(true);
         return { ok: false, conflict: true };
       }
       if (!res.ok) {
+        setRefused({ issues: backupIssuesOf(json), nodes });
         return { ok: false, reason: "server", message: typeof json.error === "string" ? json.error : t("saveFailedStatus", { status: res.status }) };
       }
       if (typeof json.draft_hash === "string") setDraftHash(json.draft_hash);
       if (draftMarker(json.flow)) baseUpdatedAtRef.current = draftMarker(json.flow);
       savedSeqRef.current = startSeq;
       setSavedSeq(startSeq);
+      replace((s) => adoptMarks(s, sent, json));
       setConflict(false);
       return { ok: true };
     } catch {
@@ -796,7 +875,7 @@ export function FlowEditorProvider({
     } finally {
       setSaving(false);
     }
-  }, [initialFlow.id, setDraftHash, t]);
+  }, [initialFlow.id, setDraftHash, t, replace]);
 
   const isDirty = useCallback(() => seqRef.current !== savedSeqRef.current, []);
   const autosave = useAutosave({ save: () => putDraft(false), isDirty, seq: history.seq, enabled: !conflict });
@@ -881,12 +960,18 @@ export function FlowEditorProvider({
       toast.error(outcome.message ?? t("draftChanged"));
       reloadDraft();
     } else if (outcome.kind === "failed") {
-      toast.error(outcome.message ?? t("statusUpdateFailedStatus", { status: outcome.status }));
+      const issue = outcome.issues?.find((i) => i.severity === "error");
+      if (outcome.issues) setRefused({ issues: outcome.issues, nodes: stateRef.current.nodes });
+      toast.error(issue?.message ?? outcome.message ?? t("statusUpdateFailedStatus", { status: outcome.status }));
+      if (issue) {
+        if (issue.node_key) requestFlash(issue.node_key);
+        setReveal((prev) => revealOf(issue, (prev?.seq ?? 0) + 1));
+      }
     } else if (!controller.conflicted) {
       toast.error(t("saveFailed"));
     }
     return false;
-  }, [t, replace, reloadDraft, controller]);
+  }, [t, replace, reloadDraft, controller, requestFlash]);
 
   // Waits for any pending save, then hands publishDraft the saved draft's hash.
   const saveFirst = useCallback(async (): Promise<string | null | false> => {
@@ -1112,10 +1197,16 @@ export function FlowEditorProvider({
       conflict,
       reloadDraft,
       overwriteDraft,
-      issues,
+      issues: listed,
       canActivate,
       sendFailurePath,
       oneTimeCodes,
+      extraSteps,
+      entryLimit,
+      stepOptions,
+      refExtras,
+      backupSms,
+      publishIssues,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1134,6 +1225,7 @@ export function FlowEditorProvider({
       revealNextIssue,
       triggerNumber,
       setTriggerNumber,
+      numberAnswered,
       channelScope,
       setChannelScope,
       section,
@@ -1154,10 +1246,16 @@ export function FlowEditorProvider({
       conflict,
       reloadDraft,
       overwriteDraft,
-      issues,
+      listed,
       canActivate,
       sendFailurePath,
       oneTimeCodes,
+      extraSteps,
+      entryLimit,
+      stepOptions,
+      refExtras,
+      backupSms,
+      publishIssues,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1175,6 +1273,7 @@ export function FlowEditorProvider({
       reveal,
       revealNextIssue,
       triggerNumber,
+      numberAnswered,
       channelScope,
       section,
       nodeTypes,

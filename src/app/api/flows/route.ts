@@ -4,11 +4,10 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { flowTemplateChannels, getFlowTemplate } from '@/lib/flows/templates';
 import { getT } from '@/lib/i18n/translate';
 import { parseChannelScope } from '@/lib/flows/validate';
-import { isChannel, triggerAvailableOn } from '@/lib/channels/capabilities';
+import { isChannel, isOwnScope, triggerAvailableOn } from '@/lib/channels/capabilities';
 import type { FlowTriggerType } from '@/lib/flows/types';
-import { FlowChannelError, flowChannelErrorResponse, webchatScopeRefusal } from '@/lib/flows/channel-section';
+import { FlowChannelError, flowChannelErrorResponse, ownScopeRefusal, ownScopeSwitchOn } from '@/lib/flows/channel-section';
 import { tenantOf } from '@/lib/audience/http';
-import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { requireSession } from '@/lib/auth/session';
@@ -24,10 +23,12 @@ const tNames = getT('Channels.names');
  *   lists one channel's section: its own flows plus legacy 'any' flows,
  *   which run on both. Without it every flow is listed (API-key and
  *   mcp-server clients), except website chat flows: those only by
- *   `?channel=webchat`, while WEBCHAT_FLOWS_ENABLED is on (left-e).
+ *   `?channel=webchat`, while WEBCHAT_FLOWS_ENABLED is on (left-e), and
+ *   Messenger flows: only by `?channel=messenger`, while
+ *   MESSENGER_AUTOMATION_ENABLED is on (v2.3-g).
  * POST /api/flows — create a new (draft) flow. `channel_scope` is
  *   'whatsapp' or 'instagram' (a new flow belongs to one channel), or
- *   'webchat' while website chat flows are on; absent
+ *   'webchat' or 'messenger' while flows are on there; absent
  *   is WhatsApp, or for a template its first channel. With `template_slug`,
  *   an optional `trigger_type` (one the flow's channel offers) and/or
  *   `trigger_config` (a JSON object) replace the template's trigger; a new
@@ -75,21 +76,22 @@ function templateTriggerOverride(type: unknown, config: unknown):
 }
 
 export async function GET(request: Request) {
-  const guard = await requireUser();
+  const guard = await requireUser().catch(toErrorResponse);
+  if (guard instanceof Response) return guard;
   if (!guard.ok) {
     return NextResponse.json(guard.body, { status: guard.status });
   }
   const { db } = guard;
   const channel = new URL(request.url).searchParams.get('channel');
-  const webchat = channel === 'webchat' && webchatFlowsEnabled();
-  if (channel !== null && !webchat && !isChannel(channel)) {
+  const own = isOwnScope(channel) && ownScopeSwitchOn(channel);
+  if (channel !== null && !own && !isChannel(channel)) {
     return NextResponse.json({ error: tSection('channelInvalid') }, { status: 400 });
   }
 
   let query = db.from('flows').select('*');
-  if (webchat) query = query.eq('channel_scope', 'webchat');
+  if (own) query = query.eq('channel_scope', channel);
   else if (channel) query = query.in('channel_scope', [channel, 'any']);
-  else query = query.neq('channel_scope', 'webchat');
+  else query = query.neq('channel_scope', 'webchat').neq('channel_scope', 'messenger');
   const { data, error } = await query.order('created_at', { ascending: false });
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -172,10 +174,10 @@ export async function POST(request: Request) {
   if (channel_scope === null || channel_scope === 'any') {
     return NextResponse.json({ error: tSection('anyNotAllowed') }, { status: 400 });
   }
-  if (channel_scope === 'webchat') {
-    const refusal = await withTenant(tenantOf(caller), (tx) => webchatScopeRefusal(tx, caller.accountId));
+  if (isOwnScope(channel_scope)) {
+    const refusal = await withTenant(tenantOf(caller), (tx) => ownScopeRefusal(tx, caller.accountId, channel_scope));
     if (refusal === 'off') return NextResponse.json({ error: tSection('channelInvalid') }, { status: 400 });
-    if (refusal) return flowChannelErrorResponse(new FlowChannelError('channel_disabled', 'webchat'))!;
+    if (refusal) return flowChannelErrorResponse(new FlowChannelError('channel_disabled', channel_scope))!;
   }
 
   const admin = db;
@@ -197,7 +199,7 @@ export async function POST(request: Request) {
     // fit is refused rather than made into a flow that cannot publish.
     const channels = flowTemplateChannels(template);
     const scope = channel_scope ?? channels[0];
-    if (!scope || scope === 'webchat' || !channels.includes(scope)) {
+    if (!scope || isOwnScope(scope) || !channels.includes(scope)) {
       return NextResponse.json(
         { error: tSection('templateUnavailable', { channel: tNames(scope ?? 'whatsapp') }) },
         { status: 400 }
@@ -273,8 +275,8 @@ export async function POST(request: Request) {
     );
   }
   const trigger_type = body.trigger_type ?? (channel_scope === 'webchat' ? 'first_inbound_message' : 'keyword');
-  if (channel_scope === 'webchat' && !triggerAvailableOn(trigger_type, 'webchat')) {
-    return NextResponse.json({ error: tSection('triggerUnavailable', { channel: tNames('webchat') }) }, { status: 400 });
+  if (isOwnScope(channel_scope) && !triggerAvailableOn(trigger_type, channel_scope)) {
+    return NextResponse.json({ error: tSection('triggerUnavailable', { channel: tNames(channel_scope) }) }, { status: 400 });
   }
   // P3 row 10a: the Rules-into-Flows triggers only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
   if (flowTriggerGatedOff(trigger_type)) {

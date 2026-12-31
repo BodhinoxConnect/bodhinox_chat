@@ -8,10 +8,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Code, FileSpreadsheet, Plus, QrCode, Send } from 'lucide-react';
+import { ChevronDown, Code, FileSpreadsheet, Plus, QrCode, Send, Smartphone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { WhatsAppLinkCard } from '@/components/settings/numbers/whatsapp-link-card';
 import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -49,6 +50,12 @@ export function NewBroadcastMenu({ canApi, onApi, numbers }: {
           <FileSpreadsheet className="size-4" aria-hidden />
           {t('launch.csv')}
         </DropdownMenuItem>
+        {smsCampaignsUiEnabled() && (
+          <DropdownMenuItem render={<Link href="/broadcasts/new/sms" />}>
+            <Smartphone className="size-4" aria-hidden />
+            {t('launch.sms')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled={!canApi} onClick={onApi}>
           <Code className="size-4" aria-hidden />
           {t('launch.api')}

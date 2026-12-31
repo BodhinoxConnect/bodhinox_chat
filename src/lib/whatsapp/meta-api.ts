@@ -16,7 +16,9 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
  * instead of a runtime rejection from Meta.
  */
 
+import { metaContacts, type ContactCard } from './contact-cards'
 import { isBusinessScopedUserId } from './wa-identity'
+import type { UsernameNow } from './username'
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
@@ -528,6 +530,8 @@ export interface SendTextMessageArgs {
   /** Meta's message_id of the message being replied to. Adds a `context` field
    *  so WhatsApp renders the new message as a reply with a quote preview. */
   contextMessageId?: string
+  /** true asks WhatsApp to show a preview of the first link (`preview_url`). Otherwise the field is not sent. */
+  linkPreview?: boolean
 }
 
 /**
@@ -537,13 +541,13 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, text, contextMessageId, linkPreview } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
     ...recipientFields(to),
     type: 'text',
-    text: { body: text },
+    text: { body: text, ...(linkPreview === true ? { preview_url: true } : {}) },
   }
   if (contextMessageId) {
     body.context = { message_id: contextMessageId }
@@ -621,22 +625,47 @@ export async function sendLocationMessage(args: {
   return { messageId: data.messages[0].id }
 }
 
+/** Contact cards (A02). Only inside the 24-hour customer service window. */
+export async function sendContactsMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  contacts: readonly ContactCard[]
+  contextMessageId?: string
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, contacts, contextMessageId } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp', ...recipientFields(to), type: 'contacts', contacts: metaContacts(contacts),
+      ...(contextMessageId ? { context: { message_id: contextMessageId } } : {}),
+    }),
+  })
+  if (!response.ok) await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 export interface SendMediaMessageArgs {
   phoneNumberId: string
   accessToken: string
   to: string
-  kind: MediaKind
+  kind: MediaKind | 'sticker'
   /** Public URL Meta fetches at send time. */
   link: string
   /** Optional caption — Meta caps at 1024 chars. Documents + images + videos accept it; audio does NOT. */
   caption?: string
   /** Document-only. Shown in the recipient's chat as the file name. Ignored for image/video/audio. */
   filename?: string
+  /** Audio only: true sends a voice message (OGG with OPUS), which WhatsApp reports as "played". Otherwise the field is not sent. */
+  voice?: boolean
   contextMessageId?: string
 }
 
 /**
- * Send an image, video, document, or audio (voice note) via a public URL.
+ * Send an image, video, document, audio (voice note) or sticker via a public URL.
  *
  * Used by the Flows engine's `send_media` node and the inbox composer's
  * agent-initiated media sends. Mirrors `sendTextMessage` — single fetch,
@@ -650,15 +679,16 @@ export interface SendMediaMessageArgs {
 export async function sendMediaMessage(
   args: SendMediaMessageArgs,
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, kind, link, caption, filename, voice, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
-  // Audio accepts neither caption nor filename per Meta's spec — adding
-  // either yields a 400. image/video/document accept a caption; only
+  // Audio and stickers accept neither caption nor filename per Meta's spec —
+  // adding either yields a 400. image/video/document accept a caption; only
   // document accepts a filename.
   const media: Record<string, unknown> = { link }
-  if (caption && kind !== 'audio') media.caption = caption
+  if (caption && kind !== 'audio' && kind !== 'sticker') media.caption = caption
+  if (kind === 'audio' && voice === true) media.voice = true
   if (kind === 'document' && filename) media.filename = filename
 
   const body: Record<string, unknown> = {
@@ -1526,6 +1556,8 @@ export async function getMediaUrl(
 export interface DownloadMediaArgs {
   downloadUrl: string
   accessToken: string
+  /** One `bytes=a-b` range to ask for. */
+  range?: string
 }
 
 /**
@@ -1534,18 +1566,24 @@ export interface DownloadMediaArgs {
  */
 export async function downloadMedia(
   args: DownloadMediaArgs
-): Promise<{ buffer: Buffer; contentType: string }> {
-  const { downloadUrl, accessToken } = args
+): Promise<{ buffer: Buffer; contentType: string; contentRange?: string }> {
+  const { downloadUrl, accessToken, range } = args
   const response = await fetch(downloadUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${accessToken}`, ...(range ? { Range: range } : {}) },
   })
+  const contentRange = response.status === 206 ? response.headers.get('content-range') : null
+  // A refused or unclear part: the whole file, as without a range.
+  if (range && response.status !== 200 && !/^bytes \d+-\d+\/\d+$/.test(contentRange ?? '')) {
+    await response.body?.cancel()
+    return downloadMedia({ downloadUrl, accessToken })
+  }
   if (!response.ok) {
     throw new Error(`Media download failed: ${response.status}`)
   }
   const contentType =
     response.headers.get('content-type') || 'application/octet-stream'
   const buffer = Buffer.from(await response.arrayBuffer())
-  return { buffer, contentType }
+  return { buffer, contentType, ...(contentRange ? { contentRange } : {}) }
 }
 
 // ============================================================
@@ -1951,6 +1989,52 @@ export async function updateBusinessProfile(args: {
     body: JSON.stringify({ messaging_product: 'whatsapp', ...args.profile }),
   })
   if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+// ============================================================
+// The number's own username (A06, 107)
+// ============================================================
+
+type UsernameArgs = { phoneNumberId: string; accessToken: string }
+
+const usernameState = (status: unknown): UsernameNow['state'] =>
+  status === 'approved' ? 'active' : status === 'reserved' ? 'reserved' : null
+
+/** The number's username at Meta. Meta leaves `username` out when it has none. */
+export async function getNumberUsername(args: UsernameArgs): Promise<UsernameNow> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username`, {
+    signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = (await response.json()) as { username?: unknown; status?: unknown }
+  return typeof data.username === 'string' && data.username
+    ? { username: data.username, state: usernameState(data.status) }
+    : { username: null, state: 'none' }
+}
+
+/** The names Meta keeps for the business that owns the number. */
+export async function getUsernameSuggestions(args: UsernameArgs): Promise<string[]> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username_suggestions`, {
+    signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const { data } = (await response.json()) as { data?: { username_suggestions?: unknown[] }[] }
+  return (data ?? []).flatMap((entry) => entry.username_suggestions ?? []).filter((name) => typeof name === 'string')
+}
+
+/**
+ * Asks Meta for this username, once. Never sends `transfer_action`, so a name is never taken from another number.
+ * Null: Meta said yes without a state we know; the caller reads the name again.
+ */
+export async function setNumberUsername(args: UsernameArgs & { username: string }): Promise<UsernameNow['state']> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(15_000),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ username: args.username }),
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  return usernameState(((await response.json()) as { status?: unknown }).status)
 }
 
 // ============================================================

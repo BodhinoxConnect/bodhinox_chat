@@ -133,6 +133,8 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
     pathname.startsWith('/api/public/store/') ||
+    // The "stop promotional SMS" button (v2.3-b): anonymous and always on; it checks its own Origin.
+    pathname.startsWith('/api/public/sms-stop/') ||
     // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
     // bearer visitor token in a header, and each POST checks its own Origin.
     (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
@@ -256,8 +258,10 @@ export async function proxy(request: NextRequest) {
   }
 }
 export const config = {
+  // Not the upload of Instagram post files (v3.3-d): the proxy keeps the whole body of a request in memory and cuts it at 32 MB
+  // (next.config.ts). That route checks the session, Origin and CSRF itself.
   matcher: [
-    "/api/:path*",
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/api/((?!instagram/posts/media$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/instagram/posts/media$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

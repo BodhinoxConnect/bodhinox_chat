@@ -531,6 +531,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     });
 
     it('not while a pass runs; a pass that lost its lock stops instead of sending from the old number', async () => {
+      vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
       const { id } = await create(6);
       let moved: unknown;
       answer = async (_to, from) => {
@@ -562,6 +563,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     });
 
     it('a pass planned with one number that lost its lock stops after the move, with and without a daily limit', async () => {
+      vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
       for (const limited of [false, true]) {
         if (limited) await limit(A, 100);
         const { id } = await create(4, { numbers: undefined });

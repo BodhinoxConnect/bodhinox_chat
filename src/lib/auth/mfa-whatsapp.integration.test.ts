@@ -60,7 +60,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
   const asks = (wasSent: boolean) => ({ code: 'mfa_required', method: 'whatsapp', sent: wasSent });
   /** Past the one-minute gap. */
   const age = (userId: string) => query("UPDATE auth_mfa_challenges SET created_at=created_at-interval '2 minutes' WHERE user_id=$1", [userId]);
-  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [['global', 'new-global'].map((name) => hashToken(`mfa-whatsapp-${name}:application`))]);
+  const clearGlobalCap = () => query('DELETE FROM auth_rate_limits WHERE key = ANY($1)', [[`account:${t.a.accountId}`, 'global:application', 'new-global:application'].map((name) => hashToken(`mfa-whatsapp-${name}`))]);
 
   beforeAll(async () => {
     t = await createTenantPair({ label: 'mfawa' });
@@ -208,6 +208,19 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-r] sign-in codes on WhatsApp', { 
     expect(await startCodeChallenge((await person()).id)).toBe(true);
     expect(await startCodeChallenge((await person()).id)).toBe(false);
     expect(sent).toHaveLength(11);
+  });
+
+  it('one workspace gets a quarter of the hour\'s codes, one number twenty a day over all its people, and a refused try costs the person nothing (v2.3-c)', async () => {
+    vi.stubEnv('SYSTEM_WHATSAPP_OTP_HOURLY_LIMIT', '8');
+    for (const expected of [true, true, false]) expect(await startCodeChallenge((await person()).id)).toBe(expected);
+    const p = await person(), keys = [`send:${p.id}`, `phone:${p.id}:${p.phone}`, `number:${p.phone}`].map((name) => hashToken(`mfa-whatsapp-${name}`));
+    expect(await startCodeChallenge(p.id)).toBe(false);
+    expect(await query('SELECT 1 FROM auth_rate_limits WHERE key = ANY($1)', [keys])).toEqual([]);
+    await clearGlobalCap();
+    await query("INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,19,now()+interval '1 day')", [keys[2]]);
+    expect(await startCodeChallenge(p.id)).toBe(true);
+    await age(p.id);
+    expect(await startCodeChallenge(p.id)).toBe(false);
   });
 
   it('codes to a number nobody confirmed have their own limits and never use up those of sign-ins', async () => {

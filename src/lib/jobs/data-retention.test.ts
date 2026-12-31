@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   deletedUsers: [] as { id: string }[],
 }));
 
-const KINDS: [string, string][] = [['broadcast_state_events', 'campaignStates'], ['api_contact_jobs', 'apiContactJobs'], ['member_presence_spans', 'presenceSpans'], ['whatsapp_number_costs', 'numberCosts'], ['whatsapp_cost_reads', 'costReads'], ['shop_platform_imports', 'productSyncRuns'], ['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['broadcast_state_events', 'campaignStates'], ['message_fallbacks', 'messageFallbacks'], ['sms_messages', 'smsMessages'], ['api_contact_jobs', 'apiContactJobs'], ['member_presence_spans', 'presenceSpans'], ['whatsapp_number_costs', 'numberCosts'], ['whatsapp_cost_reads', 'costReads'], ['shop_platform_imports', 'productSyncRuns'], ['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['status_subscribers', 'statusSubscribers'], ['status_deliveries', 'statusDeliveries'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -39,8 +39,14 @@ const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promi
 vi.mock('@/lib/calls/recordings', () => ({ sweepCallRecordings: recordings.sweep }));
 const revoked = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
 vi.mock('@/lib/whatsapp/message-revoke', () => ({ sweepRevokedMedia: revoked.sweep }));
+const abandonedSms = vi.hoisted(() => ({ settle: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/sms/send', () => ({ settleAbandonedSms: abandonedSms.settle }));
+const fallbacks = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/fallback/settle', () => ({ sweepFallbacks: fallbacks.sweep }));
 const uploads = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
 vi.mock('@/lib/api/v1/media', () => ({ sweepUnfinishedUploads: uploads.sweep }));
+const postFiles = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/instagram/post-media', () => ({ sweepPostMedia: postFiles.sweep }));
 vi.mock('@/lib/support/objects', () => ({
   deleteSupportObjects: async (accountId: string, keys: string[]) => {
     if (h.failObjects) throw new Error('S3 down');
@@ -55,6 +61,7 @@ const B = '22222222-2222-4222-8222-222222222222';
 
 beforeEach(() => {
   uploads.sweep.mockClear();
+  postFiles.sweep.mockClear();
   resetDataRetentionScheduleForTests();
   h.statements = [];
   h.results = new Map();
@@ -86,6 +93,7 @@ describe('[SEC-01] data retention sweep', () => {
     expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
     expect(SCHEDULE_JOB_TYPES).toContain('automations.failure_summary');
     expect(SCHEDULE_JOB_TYPES).toContain('deals.closing_reminders');
+    expect(SCHEDULE_JOB_TYPES).toContain('instagram.posts_due');
   });
 
   it('queues one tenantless sweep per hour', async () => {
@@ -103,12 +111,14 @@ describe('[SEC-01] data retention sweep', () => {
     h.results.set('outbox', [5, 9]);
     h.accounts = [{ account_id: A }, { account_id: 'bad' }, { account_id: B }];
     uploads.sweep.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
+    postFiles.sweep.mockResolvedValueOnce(2).mockResolvedValueOnce(5);
     const result = await runDataRetentionSweep();
     expect(uploads.sweep.mock.calls).toEqual([[A], [B]]);
+    expect(postFiles.sweep.mock.calls).toEqual([[A], [B]]);
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
-      apiContactJobs: 0, apiUploads: 4, outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
+      apiContactJobs: 0, apiUploads: 4, instagramPostFiles: 7, outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
       authSessions: 0, rateLimits: 0, webchatOrphans: 0, webPopupCodes: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, instagramCommentCatchupRuns: 0,
-      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, productSyncRuns: 0, numberCosts: 0, presenceSpans: 0, campaignStates: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
+      apiRequestLogs: 0, webhookFailedPayloads: 0, auditIps: 0, chatLinkClicks: 0, productViews: 0, contactNudges: 0, sendGuardLedger: 0, automationHealthRuns: 0, crmSyncLog: 0, webFormDrafts: 0, linkPageClicks: 0, instagramInsights: 0, emailToolPushes: 0, campaignStates: 0, smsMessages: 0, productSyncRuns: 0, numberCosts: 0, presenceSpans: 0, messageFallbacks: 0, knownDevices: 0, mfaChallenges: 0, statusSubscribers: 0, statusDeliveries: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -116,10 +126,12 @@ describe('[SEC-01] data retention sweep', () => {
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans, website pop-up codes,
-    // incoming webhook receipts, bulk contact updates, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes, product sync runs, WhatsApp figures per number, WhatsApp days read, pause history of campaigns
-    expect(h.contexts).toEqual([...Array(30).fill(a), ...Array(30).fill(b)]);
+    // incoming webhook receipts, bulk contact updates, Instagram comment actions, Instagram comment catch-up runs, chat link clicks, API request log (age, then cap), failed webhook payloads, audit IPs, shop product views, contact nudges, counted marketing sends, automation health runs, CRM log, web form drafts, link page clicks, Instagram account insights, Mailchimp pushes, SMS rows, product sync runs, WhatsApp figures per number, WhatsApp days read, backups, pause history of campaigns
+    expect(h.contexts).toEqual([...Array(32).fill(a), ...Array(32).fill(b)]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
+    expect(abandonedSms.settle.mock.calls.slice(-2)).toEqual([[A], [B]]);
+    expect(fallbacks.sweep.mock.calls.slice(-2)).toEqual([[A], [B]]);
   });
 
   it('prunes final send records, old events, scheduler jobs, expired sessions and spent rate limits; never uncertain sends', async () => {
@@ -142,7 +154,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(30);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(32);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");

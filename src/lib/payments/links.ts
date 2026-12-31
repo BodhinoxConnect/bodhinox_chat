@@ -724,7 +724,7 @@ export async function notifyPaid(
     )
     -- Per-channel team access: never a member limited away from the link's conversation.
     AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=m.account_id AND c.id=${row.conversation_id}::uuid
-      AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
+      AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id))`;
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');

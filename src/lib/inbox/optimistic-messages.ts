@@ -1,4 +1,5 @@
 import type { Message } from '@/types';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
 
 export const TEMP_MESSAGE_PREFIX = 'temp-';
 export const RESYNC_MATCH_WINDOW_MS = 2 * 60_000;
@@ -33,19 +34,20 @@ function sameOutgoingContent(temp: Message, row: Message, comparePayload = true)
     (temp.template_name ?? '') === (row.template_name ?? '') &&
     (!comparePayload || (temp.reply_to_message_id ?? '') === (row.reply_to_message_id ?? '')) &&
     // A bubble shown before the send has no payload (undefined); the stored row has null.
-    (!comparePayload || JSON.stringify(temp.interactive_payload ?? null) ===
-      JSON.stringify(row.interactive_payload ?? null)) &&
+    // Contact cards are read again on the server (number, wa_id), so their names above decide.
+    (!comparePayload || (isContactCards(temp.interactive_payload) && isContactCards(row.interactive_payload)) ||
+      JSON.stringify(temp.interactive_payload ?? null) === JSON.stringify(row.interactive_payload ?? null)) &&
     Math.abs(createdAtMs(row) - createdAtMs(temp)) <= RESYNC_MATCH_WINDOW_MS
   );
 }
 
 /**
  * Instagram's echo of a message the business sent, stored by the webhook as an agent row marked
- * interactive_payload.ig.external_echo (a reply typed in the Instagram app, or our own send's echo).
+ * interactive_payload.ig.external_echo (a reply typed in the Instagram app, or our own send's echo); Messenger's under `messenger`.
  */
 export function isExternalEcho(message: Pick<Message, 'sender_type' | 'interactive_payload'>): boolean {
-  const ig = (message.interactive_payload as { ig?: { external_echo?: unknown } } | null | undefined)?.ig;
-  return message.sender_type === 'agent' && ig?.external_echo === true;
+  const payload = message.interactive_payload as { ig?: { external_echo?: unknown }; messenger?: { external_echo?: unknown } } | null | undefined;
+  return message.sender_type === 'agent' && (payload?.ig?.external_echo === true || payload?.messenger?.external_echo === true);
 }
 
 export function applyRealtimeInsert(prev: Message[], row: Message): Message[] {

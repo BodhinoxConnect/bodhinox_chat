@@ -1,7 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataClient } from '@/lib/data/types';
 
-import { addContactTagIfAbsent } from './tag-write';
+const h = vi.hoisted(() => ({ marked: true, had: true, sql: [] as string[] }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/flows/contact-event-start', () => ({ queueFlowContactEvent: async () => undefined }));
+vi.mock('@/lib/db/tenant', async (original) => ({
+  ...(await original<typeof import('@/lib/db/tenant')>()),
+  withTenant: async (_ctx: unknown, fn: (tx: unknown) => Promise<unknown>) => fn({
+    $queryRaw: async (query: TemplateStringsArray | { sql: string }) => {
+      const sql = 'sql' in query ? query.sql : query.join('?');
+      h.sql.push(sql);
+      if (sql.includes('ai_may_remove')) return h.marked ? [{ ok: true }] : [];
+      if (sql.includes('DELETE FROM contact_tags')) return h.had ? [{ id: 'join-1' }] : [];
+      return [];
+    },
+    $executeRaw: async (query: TemplateStringsArray | { sql: string }, ...values: unknown[]) => {
+      h.sql.push(`${'sql' in query ? query.sql : query.join('?')} ${JSON.stringify(values)}`);
+      return 1;
+    },
+  }),
+}));
+
+import { addContactTagIfAbsent, removeContactTag } from './tag-write';
 
 interface FakeOptions {
   contact?: { id: string } | null;
@@ -93,5 +113,35 @@ describe('addContactTagIfAbsent', () => {
     await expect(addContactTagIfAbsent(db, input)).rejects.toThrow(
       'Failed to add contact tag: permission denied'
     );
+  });
+});
+
+describe('removeContactTag by the AI (v3.4-b)', () => {
+  const deleted = () => h.sql.some((sql) => sql.includes('DELETE FROM contact_tags'));
+  const activity = () => h.sql.filter((sql) => sql.includes('contact_activity'));
+  beforeEach(() => { Object.assign(h, { marked: true, had: true, sql: [] }); });
+
+  it('removes a tag that is marked at that moment, with a "by AI" row and no member', async () => {
+    expect(await removeContactTag(fakeDb(), { ...input, byAi: true })).toBe(true);
+    expect(activity()).toHaveLength(1);
+    expect(activity()[0]).toContain('NULL');
+    expect(activity()[0]).toContain('by');
+    expect(activity()[0]).toContain('ai');
+  });
+
+  it('leaves a tag alone whose mark was taken off meanwhile, and writes no row for a tag the contact no longer has', async () => {
+    h.marked = false;
+    expect(await removeContactTag(fakeDb(), { ...input, byAi: true })).toBe(false);
+    expect(deleted()).toBe(false);
+    Object.assign(h, { marked: true, had: false, sql: [] });
+    expect(await removeContactTag(fakeDb(), { ...input, byAi: true })).toBe(false);
+    expect(activity()).toEqual([]);
+  });
+
+  it('asks nothing about the mark for a removal by a member or an automation', async () => {
+    h.marked = false;
+    expect(await removeContactTag(fakeDb(), input)).toBe(true);
+    expect(h.sql.some((sql) => sql.includes('ai_may_remove'))).toBe(false);
+    expect(activity()).toEqual([]);
   });
 });

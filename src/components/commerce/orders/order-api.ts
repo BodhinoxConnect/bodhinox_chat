@@ -267,17 +267,17 @@ export interface SellableVariant {
   available: number | null;
 }
 
-export async function listSellableVariants(q = ""): Promise<{ variants: SellableVariant[]; currency: string | null } | null> {
+export async function listSellableVariants(q = ""): Promise<{ variants: SellableVariant[]; currency: string | null; contact_addresses?: true } | null> {
   const params = new URLSearchParams();
   if (q.trim()) params.set("q", q.trim());
   const res = await authFetch(`/api/commerce/orders/manual-options?${params}`, { cache: "no-store" });
   if (!res.ok) return null;
-  return (await res.json()) as { variants: SellableVariant[]; currency: string | null };
+  return (await res.json()) as { variants: SellableVariant[]; currency: string | null; contact_addresses?: true };
 }
 
-/** Create a manual order: ids and quantities only; the server prices every line from the catalogue. */
+/** Create a manual order: ids and quantities only; the server prices every line from the catalogue and reads the address of `address_id`. */
 export async function createManualOrder(input: {
-  contact_id: string; conversation_id?: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
+  contact_id: string; conversation_id?: string; address_id?: string; lines: Array<{ variant_id: string; qty: number }>; note?: string | null; client_request_id: string;
 }): Promise<ApiResult<OrderDetail>> {
   return result(await post("/api/commerce/orders", input), "order");
 }

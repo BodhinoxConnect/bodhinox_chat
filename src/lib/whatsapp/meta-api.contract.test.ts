@@ -36,6 +36,19 @@ describe('[WA-01] [WA-04] WhatsApp Cloud API outbound contract (docs-derived)', 
     expectRequest(fetch.calls[0], 'send-text');
   });
 
+  it('asks for a link preview only when told to; otherwise the body is byte for byte the one before (A02)', async () => {
+    const fetch = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(async () => Response.json({ messages: [{ id: 'wamid.1' }] }));
+    vi.stubGlobal('fetch', fetch);
+    const text = 'See https://example.com';
+    await sendTextMessage({ ...ARGS, text });
+    await sendTextMessage({ ...ARGS, text, linkPreview: false });
+    await sendTextMessage({ ...ARGS, text, linkPreview: true });
+    const [plain, off, on] = fetch.mock.calls.map(([, init]) => init.body);
+    expect(plain).toBe('{"messaging_product":"whatsapp","recipient_type":"individual","to":"919800000201","type":"text","text":{"body":"See https://example.com"}}');
+    expect(off).toBe(plain);
+    expect(JSON.parse(on)).toEqual({ ...JSON.parse(plain), text: { body: text, preview_url: true } });
+  });
+
   it('sends a template with body parameters as documented', async () => {
     const fetch = stub('send-template');
     const result = await sendTemplateMessage({ ...ARGS, templateName: 'order_update', language: 'en', params: ['#1001'] });

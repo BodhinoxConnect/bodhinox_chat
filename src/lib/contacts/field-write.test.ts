@@ -113,6 +113,23 @@ describe('fillEmptyContactField', () => {
     expect(h.written).toEqual([]);
   });
 
+  it('runs onWrite in the write only: not for a value it left alone, and a throw stops the write (v3.4-b)', async () => {
+    const onWrite = vi.fn(async () => undefined);
+    const fill = (value: string) => fillEmptyContactField(db, ACCOUNT, CONTACT, 'name', value, { onWrite });
+    h.written = [];
+    h.old = 'Asha';
+    expect([await fill('asha'), await fill('Ravi')]).toEqual(['same', 'different']);
+    expect(onWrite).not.toHaveBeenCalled();
+    h.old = null;
+    expect(await fill('Ravi')).toBe('written');
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    h.written = [];
+    onWrite.mockRejectedValue(new Error('decided'));
+    await expect(fill('Ravi')).rejects.toThrow();
+    await expect(writeContactField(db, ACCOUNT, CONTACT, 'company', 'Acme', { onWrite })).rejects.toThrow();
+    expect(h.written).toEqual([]);
+  });
+
   it('writeContactField still replaces a value and answers true or false', async () => {
     h.old = 'old@x.test';
     expect(await writeContactField(db, ACCOUNT, CONTACT, 'email', 'new@x.test')).toBe(true);

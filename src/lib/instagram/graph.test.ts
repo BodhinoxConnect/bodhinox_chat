@@ -231,6 +231,52 @@ describe('instagram graph client', () => {
     expect(call(3).headers.Authorization).toBe('Bearer long');
   });
 
+  it('subscribes without message_edit when Meta does not take that field, and for no other refusal (A04)', async () => {
+    const refusal = (code: number) => json({ error: { message: 'x', code } }, 400);
+    fetchMock.mockResolvedValueOnce(refusal(100)).mockResolvedValueOnce(json({ success: true }));
+    await subscribe('111', TOKEN, ['messages', 'message_edit']);
+    expect(call(1).url.searchParams.get('subscribed_fields')).toBe('messages');
+    fetchMock.mockReset().mockResolvedValue(refusal(100));
+    await expect(subscribe('111', TOKEN, ['messages'])).rejects.toMatchObject({ code: 100 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockReset().mockResolvedValue(refusal(190));
+    await expect(subscribe('111', TOKEN, ['messages', 'message_edit'])).rejects.toMatchObject({ code: 190 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('subscribes without messaging_referral when Meta refuses it in any clear way, so messages never stop (A06)', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const answer = (status: number, body: unknown) => () => Promise.resolve(json(body, status));
+    const refused = (code: number, status = 400) => answer(status, { error: { message: 'secret detail', code } });
+    const done = answer(200, { success: true });
+    const all = ['messages', 'messaging_postbacks', 'message_edit', 'messaging_referral'] as const;
+    /** What was asked for, call by call. */
+    const asked = async (fields: readonly (typeof all)[number][], ...answers: (() => Promise<Response>)[]) => {
+      fetchMock.mockReset();
+      log.mockClear();
+      for (const one of answers) fetchMock.mockImplementationOnce(one);
+      const error = await subscribe('111', TOKEN, [...fields]).then(() => null, (e: unknown) => e);
+      return { error, lists: fetchMock.mock.calls.map((_, i) => call(i).url.searchParams.get('subscribed_fields')), log: log.mock.calls.flat() };
+    };
+    const plain = 'messages,messaging_postbacks', withRef = [...all].filter((field) => field !== 'message_edit');
+    expect(await asked(all, done)).toEqual({ error: null, lists: [all.join(',')], log: [] });
+    for (const no of [refused(100), refused(3), refused(10, 403), refused(200, 403), answer(200, { success: false }), answer(200, {})])
+      expect(await asked(withRef, no, done)).toEqual({ error: null, lists: [`${plain},messaging_referral`, plain], log: ['[instagram] messaging_referral subscription refused'] });
+    // One refused field does not cost the other one.
+    expect(await asked(all, refused(100), done)).toEqual({ error: null, lists: [all.join(','), `${plain},message_edit`], log: ['[instagram] messaging_referral subscription refused'] });
+    expect(await asked(all, refused(100), refused(100), done)).toMatchObject({ error: null, lists: [all.join(','), `${plain},message_edit`, `${plain},messaging_referral`], log: ['[instagram] message_edit subscription refused'] });
+    expect(await asked(all, refused(100), refused(100), refused(100), done)).toMatchObject({ error: null, log: ['[instagram] messaging_referral and message_edit subscription refused'] });
+    // The plain list is refused too: that is the answer, as before.
+    expect(await asked(withRef, refused(3), refused(3))).toMatchObject({ error: { code: 3 }, lists: [`${plain},messaging_referral`, plain], log: [] });
+    // A dead token, "too many calls", an error at Meta or no answer say nothing about the field: the old list stays, and the job decides.
+    for (const no of [refused(190), refused(4), refused(1, 500), answer(429, {}), () => Promise.reject(new TypeError('socket hang up'))]) {
+      const result = await asked(withRef, no, done);
+      expect(result.error).toBeInstanceOf(Error);
+      expect(result.lists).toHaveLength(1);
+    }
+    log.mockRestore();
+  });
+
   it('subscribes the chosen fields and builds the authorize URL with the DM (and comment) scopes', async () => {
     fetchMock.mockResolvedValueOnce(json({ success: true }));
     await subscribe('111', TOKEN, ['messages', 'messaging_postbacks', 'comments']);
@@ -302,5 +348,12 @@ describe('account insights (v2.4-h)', () => {
       + `&state=${'a'.repeat(32)}`);
     const on = new URL(buildAuthorizeUrl(CFG, { state: 'a'.repeat(32), insights: true }));
     expect(on.searchParams.get('scope')).toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_insights');
+  });
+
+  it('asks for instagram_business_content_publish only with publish: true (v3.3-d)', () => {
+    const state = 'a'.repeat(32);
+    expect(buildAuthorizeUrl(CFG, { state, publish: false })).toBe(buildAuthorizeUrl(CFG, { state }));
+    expect(new URL(buildAuthorizeUrl(CFG, { state, publish: true })).searchParams.get('scope'))
+      .toBe('instagram_business_basic,instagram_business_manage_messages,instagram_business_content_publish');
   });
 });

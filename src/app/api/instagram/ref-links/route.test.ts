@@ -44,6 +44,13 @@ describe('GET /api/instagram/ref-links', () => {
     expect(h.actors).toHaveLength(0);
   });
 
+  it('A06: says that links have a QR code and data only while the switch is on', async () => {
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+    expect((await (await GET(request())).json()).extras).toBe(true);
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', '1');
+    expect((await (await GET(request())).json()).extras).toBeUndefined();
+  });
+
   it('lets any member read, privately, as their own workspace', async () => {
     const response = await GET(request());
     expect(response.status).toBe(200);

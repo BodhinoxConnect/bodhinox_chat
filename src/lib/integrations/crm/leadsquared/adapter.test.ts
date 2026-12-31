@@ -228,3 +228,38 @@ describe('LeadSquared chat-link field (v2.1-k)', () => {
     expect(call().json()).toEqual([{ Attribute: 'Phone', Value: '+91-9876543210' }]);
   });
 });
+
+describe('LeadSquared fields for the AI (v3.4-e)', () => {
+  const f = (SchemaName: string, DataType: string, over = {}) => ({ SchemaName, DisplayName: `${SchemaName}!`, DataType, IsVisible: true, LockAfterCreate: 0, ParentField: '', ...over });
+  const pick = (name: string, over = {}) => f(name, 'Select', { RenderTypeTextValue: 'Dropdown', Options: [{ Value: '' }, { Value: 'Hot' }, { Value: 'Cold' }], ...over });
+  it('offers writable custom text, number and dropdown fields, and asks for the options', async () => {
+    answer(200, [f('mx_A', 'Text'), f('mx_B', 'Number'), pick('mx_C'), pick('mx_Loan_Status', { RenderTypeTextValue: 'SearchableDropdown' }), f('mx_Monthly_Budget', 'Text')]);
+    const options = [{ value: 'Hot', label: 'Hot' }, { value: 'Cold', label: 'Cold' }], objects = ['lead'];
+    expect(await lsq.listFields(session(), 'ai')).toEqual([
+      { name: 'mx_A', label: 'mx_A!', type: 'text', objects }, { name: 'mx_B', label: 'mx_B!', type: 'number', objects }, { name: 'mx_C', label: 'mx_C!', type: 'choice', objects, options },
+      { name: 'mx_Loan_Status', label: 'mx_Loan_Status!', type: 'choice', objects, options, staffOnly: 'stage' },
+      { name: 'mx_Monthly_Budget', label: 'mx_Monthly_Budget!', type: 'text', objects, staffOnly: 'money' },
+    ]);
+    expect(call().url).not.toContain('excludeOptionSets');
+    expect(call().options.maxBytes).toBe(4 * 1024 * 1024);
+  });
+  it.each([
+    ['read-only', f('mx_X', 'Text', { IsReadOnly: true })], ['encrypted', f('mx_X', 'Text', { IsEncrypted: true })], ['derived', f('mx_X', 'Text', { IsDerived: true })], ['hidden', f('mx_X', 'Text', { IsVisible: false })],
+    ['locked after it is made', f('mx_X', 'Text', { LockAfterCreate: 1 })], ['multi-select', pick('mx_X', { RenderTypeTextValue: 'MultiSelect' })], ['several values', pick('mx_X', { AllowMultiple: true })],
+    ['a dropdown that hangs on another field', pick('mx_X', { ParentField: 'mx_Y' })], ['a choice without options', pick('mx_X', { Options: [{ Value: '' }] })],
+    ['a date', f('mx_X', 'Date', { RenderTypeTextValue: 'Date' })], ['a user', f('mx_X', 'ActiveUsers')], ['the owner', f('OwnerId', 'Text')], ['the lead stage', pick('ProspectStage')], ['the city', f('mx_City', 'Text')],
+  ])('refuses %s', async (_, field) => {
+    answer(200, [field]);
+    expect(await lsq.listFields(session(), 'ai')).toEqual([]);
+  });
+  it('the list for a custom field is as before: no dropdowns, and asked for without options', async () => {
+    answer(200, [f('mx_A', 'Text'), pick('mx_C')]);
+    expect(await lsq.listFields(session(), 'map')).toEqual([{ name: 'mx_A', label: 'mx_A!', type: 'text' }]);
+    expect(call().url).toContain('excludeOptionSets=1');
+  });
+  it('sends a dropdown value as it is in the options', async () => {
+    answer(200, { Status: 'Success', Message: { AffectedRows: 1 } });
+    await lsq.updateRecord(session(), 'lead', ID, { mx_C: 'Hot' });
+    expect(call().json()).toEqual([{ Attribute: 'mx_C', Value: 'Hot' }]);
+  });
+});

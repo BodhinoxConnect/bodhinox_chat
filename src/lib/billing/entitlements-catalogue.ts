@@ -14,7 +14,12 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   'link_page_plus',
   // 20270309300000_link_page_standalone (fix-h): the link page without a published shop. On for every plan
   // (20270309300100_link_page_all_plans, owner decision); shown to customers only while LINK_PAGE_V2_ENABLED.
-  'link_page'] as const;
+  'link_page',
+  // 20270412100300_plan_feature_sms (v2.3-a): SMS. On for every plan with 'broadcasts'; shown to customers only while SMS_ENABLED.
+  'sms',
+  // 20270415100800_messenger_plan_keys (v2.3-f): Facebook Messenger. On for every plan with 'instagram'; shown to customers only while
+  // MESSENGER_ENABLED.
+  'messenger'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -34,14 +39,16 @@ export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'act
   'knowledge_sources', 'knowledge_file_bytes', 'ai_context_tokens',
   // 20270204200000_web_chat_tables (2026-12-15): live (not deleted) website chat widgets. Shown to customers only while
   // WEBCHAT_ENABLED.
-  'web_widgets'] as const;
+  'web_widgets',
+  // 20270415100800_messenger_plan_keys (v2.3-f): connected Facebook Pages for Messenger. Shown to customers only while MESSENGER_ENABLED.
+  'messenger_pages'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type LimitKey = (typeof LIMITS)[number];
 
 /** Features in the order the plan panel, the pricing page and the console show them; every feature is in exactly one group. */
 export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
-  { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded'] },
+  { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded', 'sms', 'messenger'] },
   { id: 'ai', features: ['ai_assistant'] },
   { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads', 'shop_unbranded', 'link_page_plus', 'link_page'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
@@ -59,13 +66,19 @@ export interface PlanTermsView {
   limits: Record<LimitKey, number | null>;
 }
 
+/** "N of T features" on the plan card. Messenger counts only once the server names it (MESSENGER_ENABLED); the other keys count as before. */
+export const planFeatureCount = (features: Partial<Record<Feature, boolean>>): { included: number; total: number } => ({
+  included: FEATURES.filter((key) => features[key]).length,
+  total: FEATURES.filter((key) => key !== 'messenger' || key in features).length,
+});
+
 /**
  * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; link_page_plus and
- * link_page: LINK_PAGE_V2_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
+ * link_page: LINK_PAGE_V2_ENABLED; sms: SMS_ENABLED; messenger and messenger_pages: MESSENGER_ENABLED; the others: WEBCHAT_ENABLED). While a key's switch is off it is
  * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
  * skip keys absent from the payload; the platform console always shows them so the owner can set them.
  */
-export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus', 'link_page'], limits: ['web_widgets'] } as const satisfies {
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded', 'link_page_plus', 'link_page', 'sms', 'messenger'], limits: ['web_widgets', 'messenger_pages'] } as const satisfies {
   features: readonly Feature[]; limits: readonly LimitKey[];
 };
 
@@ -124,6 +137,7 @@ export const LIMIT_POLICY: Record<LimitKey, LimitPolicy> = {
   knowledge_file_bytes: 'hard_per_file',
   ai_context_tokens: 'per_reply',
   web_widgets: 'hard',
+  messenger_pages: 'hard',
 };
 /** Limits on one use (a campaign, a file, a reply), not a running total: no usage meter or usage notice. */
 export const PER_USE_LIMITS = ['campaign_recipients', 'knowledge_file_bytes', 'ai_context_tokens'] as const satisfies readonly LimitKey[];

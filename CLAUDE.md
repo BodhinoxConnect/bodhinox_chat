@@ -22,6 +22,16 @@ Older plans in `docs/superpowers/plans` are history. Where they differ from `RUL
 
 Every system (A, B, C, D and any added later) and every developer follows docs/team-workflow.md; its section 10 is for Claude. GitHub `main` is the only shared copy of the code, and merging into it goes live. In short: update the main folder, branch from a fresh origin/main in a worktree, check open PRs for overlapping files, build and test on the local Docker database only (`npm run setup:local`), push early, merge origin/main into the branch before merging, never force-push or push to main, keep migration timestamps later than main's, and delete the worktree after the merge.
 
+## Models
+
+The same on every system; the `bodhinox-usage` plugin picks the worker.
+
+- Haiku, medium or high effort: small regular work without coding, handoff notes and everything else that is not coding
+- Sonnet, medium effort only: low to medium coding
+- Opus, low effort: medium to complex coding
+- Opus, medium effort: hard, complex, security and the most important work, and every review
+- Never Fable, and never Opus at high effort or above, unless the user asks for it in the chat
+
 ## ponytail
 
 Use the ponytail skill in lite mode for every coding task in this project: build what was asked, name a smaller option in one line and let the user pick, finishing every caller, test and fixture it touches. Do not let it shorten anything under the security, tenancy and durability rules above.

@@ -136,7 +136,7 @@ export function versionOf(body: Record<string, unknown> | null): number | null {
 
 /**
  * Code-only error mapping. Plan, suspension and not_found refusals are the
- * plain 404; a durable-limit AuthError(429) is too_many; a bad Origin is 403.
+ * plain 404; a durable-limit AuthError(429) is too_many (a number's codes for the day: otp_day_limit); a bad Origin is 403.
  * A refusal may carry safe detail (the new quote, a variant id).
  */
 export function publicError(error: unknown, scope: string): NextResponse {
@@ -150,7 +150,7 @@ export function publicError(error: unknown, scope: string): NextResponse {
   }
   if (error instanceof PlanLimitError) return notFound();
   if (error instanceof AuthError) {
-    if (error.status === 429) return tooMany();
+    if (error.status === 429) return error.code === 'otp_day_limit' ? json({ code: error.code }, 429) : tooMany();
     if (error.status === 403) return json({ code: 'forbidden' }, 403);
   }
   // Ids only: never the token, address or any customer input.

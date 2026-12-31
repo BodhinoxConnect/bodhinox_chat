@@ -37,7 +37,9 @@ export const fieldMapBody = (pairs: Pair[], chatLink: string, savedChatLink: str
   ({ field_map: pairs, ...(chatLink !== (savedChatLink ?? '') ? { chat_link_field: chatLink || null } : {}) });
 
 export function CrmFieldMapSheet(props: {
-  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean; open: boolean; onClose: () => void;
+  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean;
+  /** v3.4-e: the fields the AI may propose; a field has one writer. */
+  aiFields?: Pick<CrmField, 'name' | 'label'>[]; open: boolean; onClose: () => void;
   onSaved: () => void;
 }) {
   const t = useTranslations('Crm.fields');
@@ -54,8 +56,8 @@ export function CrmFieldMapSheet(props: {
   );
 }
 
-function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }: {
-  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean; onSaved: () => void;
+function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, aiFields, onSaved }: {
+  provider: CrmProvider; saved: CrmFieldMapEntry[]; savedChatLink: string | null; chatLinkReady: boolean; aiFields?: Pick<CrmField, 'name' | 'label'>[]; onSaved: () => void;
 }) {
   const t = useTranslations('Crm.fields');
   const errorText = useCrmErrorText();
@@ -96,7 +98,8 @@ function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }
   const targets = choices.fields.map((field) => ({ value: field.name, label: field.label }));
   const linkOptions = chatLinkOptions(choices.fields, pairs, chatLink, { none: t('chatLinkNone'), missing: t('missing') });
   const linkFree = !chatLink || !pairs.some((pair) => pair.target === chatLink);
-  const complete = linkFree && pairs.every((pair) => custom.some((o) => o.value === pair.custom_field_id) && targets.some((o) => o.value === pair.target));
+  const proposed = aiFields?.filter((field) => field.name === chatLink || pairs.some((pair) => pair.target === field.name)) ?? [];
+  const complete = linkFree && !proposed.length && pairs.every((pair) => custom.some((o) => o.value === pair.custom_field_id) && targets.some((o) => o.value === pair.target));
 
   // Zoho (v2.1-k): a sign-in that also asks for the access to change a record; only this one does.
   const signInForChatLink = async () => {
@@ -170,6 +173,7 @@ function FieldMapForm({ provider, saved, savedChatLink, chatLinkReady, onSaved }
           </Button>
         </>}
       </div>
+      {proposed.length > 0 && <p role="alert" className="text-destructive text-sm">{t('proposedByAi', { field: proposed.map((field) => field.label).join(', ') })}</p>}
       <SettingsSheetFooter cancel>
         <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => void save()} disabled={busy || !complete}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}

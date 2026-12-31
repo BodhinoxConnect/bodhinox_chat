@@ -6,7 +6,8 @@
  *
  * WhatsApp flows keep exactly the subjects they had; the Stage 5 subjects
  * (Instagram profile, system fields, segment, link clicked, workspace field,
- * sequence) are offered on Instagram flows.
+ * sequence) are offered on Instagram flows. With the A05 switch both channels
+ * offer "returning customer"; on WhatsApp it is the only system field.
  */
 
 import { IG_PROFILE_FACTS, SYSTEM_FACTS, type ConditionOperator, type ConditionSubject, type FlowChannelScope } from "@/lib/flows/types";
@@ -18,8 +19,10 @@ export const INSTAGRAM_SUBJECTS: ConditionSubject[] = ["ig_profile", "system", "
 
 export type SubjectGroup = "recommended" | "general" | "system";
 
-export function conditionSubjectsFor(scope: FlowChannelScope | null | undefined): ConditionSubject[] {
-  return scope === "instagram" ? [...BASE_SUBJECTS, ...INSTAGRAM_SUBJECTS] : [...BASE_SUBJECTS];
+export function conditionSubjectsFor(scope: FlowChannelScope | null | undefined, extraSteps = false): ConditionSubject[] {
+  if (scope === "instagram") return [...BASE_SUBJECTS, ...INSTAGRAM_SUBJECTS];
+  // Never on website chat: a visitor there is not proven to be the contact.
+  return extraSteps && scope !== "webchat" ? [...BASE_SUBJECTS, "system"] : [...BASE_SUBJECTS];
 }
 
 /** The picker's groups: Recommended, General filters, System fields. */
@@ -54,7 +57,7 @@ const MOMENT: ConditionOperator[] = ["present", "absent", "gt", "lt"];
 export function isYesNoSubject(subject: ConditionSubject, key: string): boolean {
   if (subject === "segment" || subject === "link_click" || subject === "sequence") return true;
   if (subject === "ig_profile") return key !== "follower_count";
-  if (subject === "system") return key === "subscribed";
+  if (subject === "system") return key === "subscribed" || key === "returning";
   return false;
 }
 
@@ -78,10 +81,10 @@ export function operatorsFor(subject: ConditionSubject, key = ""): ConditionOper
   }
 }
 
-/** The keys a subject picks from when they are a fixed list. */
-export function subjectKeys(subject: ConditionSubject): readonly string[] | null {
+/** The keys a subject picks from when they are a fixed list; "returning" only with the A05 switch. */
+export function subjectKeys(subject: ConditionSubject, extraSteps = false): readonly string[] | null {
   if (subject === "ig_profile") return IG_PROFILE_FACTS;
-  if (subject === "system") return SYSTEM_FACTS;
+  if (subject === "system") return SYSTEM_FACTS.filter((fact) => extraSteps || fact !== "returning");
   return null;
 }
 
@@ -94,11 +97,12 @@ export function linkSteps<T extends { node_key: string; node_type: string; confi
 /**
  * The rule after picking a subject: the first fact for a fixed list, the
  * first allowed operator (a time window for `time`, `equals` for a variable),
- * and "true" for a yes/no subject.
+ * and "true" for a yes/no subject. Outside Instagram the one system field is
+ * "returning customer".
  */
-export function ruleForSubject(subject: ConditionSubject): { subject: ConditionSubject; subject_key: string; operator: ConditionOperator; value: string } {
+export function ruleForSubject(subject: ConditionSubject, scope: FlowChannelScope = "instagram"): { subject: ConditionSubject; subject_key: string; operator: ConditionOperator; value: string } {
   const keys = subjectKeys(subject);
-  const key = keys ? keys[0] : "";
+  const key = subject === "system" && scope !== "instagram" ? "returning" : keys ? keys[0] : "";
   const operator: ConditionOperator = subject === "time" ? "between" : subject === "var" ? "equals" : operatorsFor(subject, key)[0];
   return { subject, subject_key: key, operator, value: isYesNoSubject(subject, key) ? "true" : "" };
 }

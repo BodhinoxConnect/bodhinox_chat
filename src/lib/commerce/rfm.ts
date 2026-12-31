@@ -197,7 +197,7 @@ export interface RfmOverview {
   currency?: string;
   mode?: RfmMode;
   buyers?: number;
-  /** Every group, zeros included; empty before the first run. sendable: not opted out and not blocked. */
+  /** Every group, zeros included; empty before the first run. Archived contacts are left out, as in segments. sendable: not opted out and not blocked. */
   groups: { key: RfmGroup; total: number; sendable: number }[];
 }
 
@@ -210,7 +210,7 @@ export async function rfmOverview(tx: TenantTransaction, accountId: string): Pro
     SELECT s.segment, s.big_spender AS big, count(*)::int AS total,
       count(*) FILTER (WHERE c.opted_out_at IS NULL AND c.blocked_at IS NULL)::int AS sendable
     FROM contact_purchase_stats s JOIN contacts c ON c.account_id=s.account_id AND c.id=s.contact_id
-    WHERE s.account_id=${accountId}::uuid GROUP BY s.segment, s.big_spender`;
+    WHERE s.account_id=${accountId}::uuid AND c.archived_at IS NULL GROUP BY s.segment, s.big_spender`;
   const groups = RFM_GROUPS.map((key) => {
     const own = rows.filter((row) => (key === 'big_spenders' ? row.big : row.segment === key));
     return { key, total: own.reduce((n, row) => n + row.total, 0), sendable: own.reduce((n, row) => n + row.sendable, 0) };

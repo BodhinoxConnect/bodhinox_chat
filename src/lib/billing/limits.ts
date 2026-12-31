@@ -140,6 +140,21 @@ export async function requireItemRoom(tx: TenantTransaction, accountId: string, 
 }
 
 /**
+ * Before a Facebook Page is connected for Messenger (v2.3-f), in the transaction that writes it. `pageId` is the Page's Facebook id:
+ * reconnecting a Page this workspace already holds live never needs room, as with Instagram accounts.
+ */
+export async function requireMessengerPageRoom(tx: TenantTransaction, accountId: string, pageId: string): Promise<void> {
+  const [held] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM messenger_pages
+    WHERE account_id=${accountId}::uuid AND page_id=${pageId} AND status<>'disconnected'`;
+  if (held) return;
+  await gateLimit(tx, accountId, 'messenger_pages', async () => {
+    const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM messenger_pages
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected' AND page_id<>${pageId}`;
+    return row?.n ?? 0;
+  });
+}
+
+/**
  * Before a member, an import or the public API creates `adding` contacts, in
  * the transaction that inserts them. Inbound-created contacts (WhatsApp,
  * Instagram, storefront, booking, webhooks) never call this: customers who
@@ -166,7 +181,9 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
         WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot'))
       + ${removedOutboundMessages(accountId)}
       + (SELECT count(*) FROM broadcast_recipients r, month
-        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start)
+        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start
+          -- An SMS goes through the customer's own provider account and is not a message of the plan (v2.3-b).
+          AND NOT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='sms'))
       + (SELECT count(*) FROM month, broadcasts b JOIN broadcast_recipients r ON r.account_id=b.account_id AND r.broadcast_id=b.id
         WHERE b.account_id=${accountId}::uuid AND b.plan_month >= (month.start AT TIME ZONE ${BILLING_TIME_ZONE})::date
           AND r.status IN ('pending','held') AND r.created_at < month.start))::bigint AS n`;

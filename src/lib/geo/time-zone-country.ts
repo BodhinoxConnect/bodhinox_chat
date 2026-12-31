@@ -256,6 +256,11 @@ const ZONES: Record<string, string> = {
 
 const COUNTRY_OF = new Map(Object.entries(ZONES).flatMap(([country, zones]) => zones.split(' ').map((zone) => [zone, country] as const)));
 
+/** Every IANA zone name of a country (old names too); empty for an unknown one. */
+export function zonesOfCountry(country: string): string[] {
+  return Object.hasOwn(ZONES, country) ? ZONES[country].split(' ') : [];
+}
+
 /** The ISO 3166-1 alpha-2 country of an IANA time zone name, or null for anything else. */
 export function countryOfTimeZone(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 64 || !/^[A-Za-z0-9_+\-/]+$/.test(value)) return null;

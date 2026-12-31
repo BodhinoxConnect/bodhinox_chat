@@ -10,12 +10,15 @@
 
 import { DELETED_PREVIEW, isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { HIDDEN_PREVIEW } from '@/lib/inbox/hidden-message';
+import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import type { WebhookSource } from '@/lib/webhooks/source';
-import type { Conversation, Message } from '@/types';
+import type { Conversation, ConversationChannel, Message } from '@/types';
 
 export interface ApiConversation {
   id: string;
   contact_id: string;
+  /** whatsapp, instagram, webchat or messenger. */
+  channel: ConversationChannel;
   status: string;
   assigned_agent_id: string | null;
   last_message_text: string | null;
@@ -63,6 +66,7 @@ export function serializeConversation(conv: Conversation, source?: WebhookSource
   return {
     id: conv.id,
     contact_id: conv.contact_id,
+    channel: conversationChannelOf(conv),
     status: conv.status,
     assigned_agent_id: conv.assigned_agent_id ?? null,
     // v1.1-r: the newest message was deleted; the stored marker is for the inbox only.

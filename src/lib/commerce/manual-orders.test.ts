@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUYER_SETTINGS } from './buyer-settings';
 import { extrasNotRequired, ManualOrderError, manualOrderId, parseManualOrder } from './manual-orders';
 import { copyName, copySku } from './catalogue/products';
@@ -35,6 +35,15 @@ describe('parseManualOrder', () => {
     expect(parseManualOrder(ok({ note: '   ' })).note).toBeNull();
     expect(parseManualOrder(ok({ conversation_id: OTHER })).conversationId).toBe(OTHER);
     for (const conversation_id of ['x', 7, null]) expect(refuses(ok({ conversation_id }))).toBe(true);
+  });
+
+  it('takes the id of a saved address only while CONTACT_ADDRESSES_ENABLED is on, and never an address (A07, 175)', () => {
+    expect(refuses(ok({ address_id: OTHER }))).toBe(true);
+    vi.stubEnv('CONTACT_ADDRESSES_ENABLED', 'true');
+    expect(parseManualOrder(ok({ address_id: OTHER.toUpperCase() })).addressId).toBe(OTHER);
+    for (const address_id of ['x', 7, null, { city: 'Pune' }]) expect(refuses(ok({ address_id }))).toBe(true);
+    expect(refuses(ok({ shipping_address: { city: 'Pune' } }))).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   it('never takes a price, total or name from the browser', () => {

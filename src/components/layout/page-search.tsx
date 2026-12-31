@@ -20,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useInstagramPostsVisible } from '@/components/instagram/use-instagram-accounts';
 import { atLeast } from '@/lib/auth/member-access';
 import { areaOfPage } from '@/lib/auth/page-areas';
 import { cn } from '@/lib/utils';
@@ -28,6 +29,7 @@ import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
 import { useRemoteSearch } from '@/lib/search/use-remote-search';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { allViewInUse } from '@/lib/inbox/inbox-scope';
 import { filterPages, type NavPage } from './page-search-navigation';
 import { featureForPath } from './sections';
 import { useSupport } from '@/components/support/support-store';
@@ -107,6 +109,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const pathname = usePathname();
   const { isOpen, roleFor } = useAreaAccess();
   const { data: channels } = useWorkspaceChannels();
+  const postsVisible = useInstagramPostsVisible();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -115,10 +118,10 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true, posts: postsVisible }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
-  const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
+  const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => isOpen(entry.href) && atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
   const nothing = pages.length === 0 && records.length === 0 && creates.length === 0 && !server.loading && !server.error;
 
   useEffect(() => {
