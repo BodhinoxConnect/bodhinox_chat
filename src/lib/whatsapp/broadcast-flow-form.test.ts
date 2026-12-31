@@ -5,11 +5,12 @@ import type { MessageTemplate } from '@/types';
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   tokens: vi.fn(async (args: Record<string, unknown>) => (void args, { 1: 'tok-recipient' }) as Record<number, string> | undefined),
+  link: vi.fn(async () => {}),
   intents: [] as string[],
 }));
 vi.mock('./meta-api', async (original) => ({ ...(await original<typeof import('./meta-api')>()), sendTemplateMessage: mocks.send }));
 vi.mock('@/lib/storage/server', () => ({ providerMediaUrl: async (_a: string, url: string) => url }));
-vi.mock('@/lib/whatsapp/forms/send', () => ({ templateFlowTokens: mocks.tokens }));
+vi.mock('@/lib/whatsapp/forms/send', () => ({ templateFlowTokens: mocks.tokens, linkFormSends: mocks.link }));
 vi.mock('@/lib/jobs/dispatch', () => ({
   dispatchOnce: async (_account: string, key: string, send: () => unknown) => {
     mocks.intents.push(key);
@@ -41,6 +42,7 @@ describe('broadcast of a template with a FLOW button (R9)', () => {
   beforeEach(() => {
     mocks.intents = [];
     mocks.tokens.mockClear();
+    mocks.link.mockClear();
     mocks.send.mockReset();
   });
 
@@ -62,6 +64,8 @@ describe('broadcast of a template with a FLOW button (R9)', () => {
       expect(call).toMatchObject({ messageParams: { flowTokens: { 1: 'tok-recipient' } } });
     }
     expect(mocks.intents.every((k) => k.startsWith('broadcast:b-1:r-'))).toBe(true);
+    // Backlog 180: each accepted message is linked to its session once.
+    expect(mocks.link.mock.calls).toEqual([['acct', { 1: 'tok-recipient' }, 'wamid'], ['acct', { 1: 'tok-recipient' }, 'wamid']]);
   });
 
   it('marks the recipient failed without sending when its session cannot be issued', async () => {
@@ -70,6 +74,7 @@ describe('broadcast of a template with a FLOW button (R9)', () => {
     const result = await deliverBroadcast(db, { ...plan(formTemplate), planned: plan(formTemplate).planned.slice(0, 1) }, options);
     expect(result).toEqual({ throttled: false, sent: 0 });
     expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.link).not.toHaveBeenCalled();
     expect(mocks.intents).toEqual([]);
   });
 

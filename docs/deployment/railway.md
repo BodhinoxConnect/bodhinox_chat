@@ -3437,3 +3437,12 @@ Ticket after a WhatsApp form (backlog 179, `b/feat/b24-forms-and-alerts`), off b
 - **Check:** in an internal workspace make a flow: send form, then Actions > Create ticket. Submit the form from a team phone: one ticket under Sales > Tickets, whose dialog shows the answers. Replay the run or submit the same form again: still one. Send the form a second time and submit it: a second ticket.
 - **Turning it off:** unset the variable on Bodhinox-Web first, then on the worker. Live flows skip the action and go on; tickets stay.
 - **Rollback:** unset the variable, then the previous image. The older worker leaves the action out and the older builder drops it when such a flow is edited and saved. Leave the migrations in place.
+
+WhatsApp form reports (backlog 180, `b/feat/b24-forms-and-alerts`), off by default:
+
+- **Migrations (additive, four):** `20270427110000_form_sends` (two empty columns on `whatsapp_form_sessions` and a check `NOT VALID`), `20270427110100_form_sends_idx` and `20270427110200_form_sessions_contact_idx` (two partial indexes, built `CONCURRENTLY`) and `20270427110300_form_sends_validate`. The first and the last wait at most 5 seconds for their lock. If one gives up: `npx prisma migrate resolve --rolled-back <name>` and deploy again; for an index first `DROP INDEX CONCURRENTLY IF EXISTS whatsapp_form_sessions_sent_idx` (or `whatsapp_form_sessions_contact_idx`).
+- **Order:** migrations first, then the release on both services: the new code names the columns also while the variable is unset.
+- **One new variable:** `FORM_REPORTS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough. Forms sent before that are not in the report, so its first days show few. No new job type, dependency, outbound call or Meta permission.
+- **Check:** in an internal workspace send a published form from a chat to a team phone. Forms > the form > Report shows one sent, then delivered and read. Submit it: one completed, with the time. "Message people who completed it" opens a segment with that one contact.
+- **Turning it off:** unset the variable on Bodhinox-Web first, then on the worker. Segments with the condition match nobody, so a scheduled campaign with one reaches nobody. Links already saved stay.
+- **Rollback:** unset the variable and delete the segments with the condition "WhatsApp form" (an older image cannot read them), then the previous image. Leave the migrations in place.

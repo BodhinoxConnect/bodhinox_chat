@@ -29,11 +29,11 @@ async function form(t: TenantFixture, options: { endpoint?: boolean; kind?: stri
   [t.accountId, t.context.userId, `Form ${randomUUID()}`, JSON.stringify(DEFINITION), options.endpoint ?? false, options.kind ?? null, options.flow ?? null]))[0].id;
 }
 let phones = 0;
-async function person(t: TenantFixture, number: string | null = t.whatsappConfigId, assigned: string | null = null) {
+async function person(t: TenantFixture, assigned: string | null = null) {
   const contact = (await q<{ id: string }>('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
     [t.accountId, t.context.userId, 'Someone', `1415777${String(phones++).padStart(4, '0')}`]))[0].id;
   const chat = (await q<{ id: string }>('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,assigned_agent_id) VALUES($1,$2,$3,$4,$5) RETURNING id',
-    [t.accountId, t.context.userId, contact, number, assigned]))[0].id;
+    [t.accountId, t.context.userId, contact, t.whatsappConfigId, assigned]))[0].id;
   return { contact, chat };
 }
 interface Sent { to?: { contact: string; chat: string }; status?: string | null; hoursAgo?: number; at?: string; tookMinutes?: number; linked?: boolean; ownChat?: boolean; answers?: unknown }
@@ -134,8 +134,10 @@ describe.skipIf(!fixtureDatabaseUrls())('form reports on PostgreSQL (backlog 180
     const id = await form(a);
     const agent = a.users.agent;
     await send(a, id, { to: await person(a), tookMinutes: 1 });
-    await send(a, id, { to: await person(a, null), ownChat: false }); // no number: only for members without a limit
-    await send(a, id, { to: await person(a, a.whatsappConfigId, a.users.admin.userId) });
+    const noNumber = await person(a);
+    await q('UPDATE conversations SET whatsapp_config_id=NULL WHERE id=$1', [noNumber.chat]);
+    await send(a, id, { to: noNumber, ownChat: false }); // no number: only for members without a limit
+    await send(a, id, { to: await person(a, a.users.admin.userId) });
     await send(a, id, { status: null, ownChat: false }); // no chat known at all
     expect(await report(agent.context, id)).toMatchObject({ sent: 4, limited: false, unlinked: 0 });
     try {
