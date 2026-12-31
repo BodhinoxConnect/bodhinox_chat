@@ -67,7 +67,7 @@ const address = (postal: string) => ({
 async function readySession(contactId: string, postal: string, method: 'ship' | 'pickup' | 'local') {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, accountA, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, accountA, sessionId, { expectedVersion: 1, lines: [{ variantId: soap, qty: 2 }] }));
   await worker((tx) => setAddressTx(tx, accountA, sessionId, { expectedVersion: 2, address: address(postal) }));

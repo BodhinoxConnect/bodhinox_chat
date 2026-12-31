@@ -44,6 +44,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast';
+import { ButtonClicksCard } from '@/components/broadcasts/button-clicks-card';
 import { BackupSmsLine } from '@/components/broadcasts/backup-sms';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
@@ -807,6 +808,8 @@ export default function BroadcastDetailPage() {
           )}
         </div>
       )}
+
+      {showFigures && channel === 'whatsapp' && <ButtonClicksCard broadcastId={broadcast.id} status={broadcast.status} />}
 
       {broadcast.kind === 'api' && (
         <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-group border border-separator bg-grouped-surface p-4">
