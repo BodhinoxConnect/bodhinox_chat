@@ -119,6 +119,9 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
       SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
         AND num_nonnulls(sms_opted_in_at, sms_opted_out_at, privacy_consent_at, messages_removed_at) > 0`) : [];
+    // A07 (152): one of the two is active, so the kept contact is active.
+    const mergedActive = apply && (await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM contacts
+      WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid AND archived_at IS NULL`)).length > 0;
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     if (!row.result.error && await chatDeletePending(tx, actor.accountId, [...chatsBefore, ...await chatIds()])) throw new MergeError('contact_busy');
@@ -137,6 +140,9 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
           privacy_policy_version=CASE WHEN privacy_consent_at IS NULL THEN ${carry.privacy_policy_version}::text ELSE privacy_policy_version END,
           privacy_consent_at=COALESCE(privacy_consent_at, ${carry.privacy_consent_at}::timestamptz)
         WHERE account_id=${actor.accountId}::uuid AND id=${keepId}::uuid`);
+    if (mergedActive && !row.result.error)
+      await tx.$executeRaw(Prisma.sql`UPDATE contacts SET archived_at=NULL, archived_by=NULL
+        WHERE account_id=${actor.accountId}::uuid AND id=${keepId}::uuid AND archived_at IS NOT NULL`);
     if (!row.result.error) for (const ended of endedRepeats) await tellMaker(tx, actor.accountId, ended, 'merged');
     return row.result;
   }, undefined, { timeoutMs: 120_000 });

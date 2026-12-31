@@ -28,10 +28,12 @@ import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier, maskContactRow } from '@/lib/inbox/masking-apply';
+import { auditArchive, setArchived } from './archive';
 import { setConsentSource } from './consent-events';
 import { normalizeFieldValue } from './custom-field-types';
 import { isWorkspaceMember } from './profile';
 import { contactSearchTerm } from './search-term';
+import { contactArchiveEnabled } from './tools-flag';
 
 /** One statement per action; past this, narrow the filter first. */
 export const MAX_BULK_CONTACTS = 50_000;
@@ -82,6 +84,9 @@ const bulkSchema = z.object({
     z.object({ type: z.literal('set_field'), fieldId: uuid, value: z.string().trim().min(1).max(MAX_BULK_FIELD_VALUE) }).strict(),
     /** Contacts redesign: set (null: remove) the owner; the owner must be a workspace member. */
     z.object({ type: z.literal('assign_owner'), ownerId: uuid.nullable() }).strict(),
+    // A07 (152), while CONTACT_ARCHIVE_ENABLED is on. Archiving also ends the running sequences; restoring starts none.
+    z.object({ type: z.literal('archive') }).strict(),
+    z.object({ type: z.literal('restore') }).strict(),
   ]),
   /** The match count the user was shown. */
   expected: z.number().int().min(1),
@@ -297,6 +302,8 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
   const parsed = bulkSchema.safeParse(input);
   if (!parsed.success) throw new AudienceFilterError(parsed.error.issues[0]?.message ?? 'Invalid request');
   const { scope, action, expected } = parsed.data;
+  if ((action.type === 'archive' || action.type === 'restore') && !contactArchiveEnabled())
+    throw new AudienceFilterError('Archiving contacts is switched off');
   await requireLeadAccess(ctx, scope);
 
   return withTenant(ctx, async (tx) => {
@@ -399,6 +406,14 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
           await tx.$executeRaw`INSERT INTO contact_activity(account_id, contact_id, actor_id, kind, detail)
             SELECT ${ctx.accountId}::uuid, value::uuid, ${ctx.userId || null}::uuid, 'owner_changed', ${JSON.stringify({ owner_id: action.ownerId })}::jsonb
             FROM jsonb_array_elements_text(${JSON.stringify(updated.map((r) => r.id))}::jsonb)`;
+        break;
+      }
+      case 'archive':
+      case 'restore': {
+        const archived = action.type === 'archive';
+        const done = await setArchived(tx, ctx, ids, archived);
+        changed = done.changed;
+        if (changed) await auditArchive(tx, ctx, archived, null, { contacts: changed, ...(archived ? { sequences_ended: done.sequencesEnded } : {}) });
         break;
       }
     }

@@ -62,6 +62,10 @@ model contacts {
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
   messages_removed_at DateTime? @db.Timestamptz(6)
+  /// 20270415200200 (A07): put away by a member; written by src/lib/contacts/archive.ts, merge.ts and import.ts only.
+  /// 20270415200300: contacts_archived_idx (account_id, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
+  archived_at DateTime? @db.Timestamptz(6)
+  archived_by String? @db.Uuid
   @@unique([account_id, id])
 }
 

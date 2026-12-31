@@ -46,6 +46,14 @@ it('refuses viewers before touching contacts', async () => {
   expect(h.importBatch).not.toHaveBeenCalled();
 });
 
+it('limits archive and restore to 10 a minute for each member, and no other action (A07)', async () => {
+  h.bulk.mockResolvedValue({ matched: 1, changed: 1 });
+  const run = async (type: string) => (await bulk(post({ scope: {}, action: { type }, expected: 1 }))).status;
+  for (let i = 0; i < 10; i++) expect(await run(i % 2 ? 'archive' : 'restore')).toBe(200);
+  expect([await run('archive'), await run('restore'), await run('delete')]).toEqual([429, 429, 200]);
+  expect(h.bulk).toHaveBeenCalledTimes(11);
+});
+
 it('runs as the live session tenant and returns 409 with the new count when the view changed', async () => {
   h.bulk.mockResolvedValueOnce({ matched: 3, changed: 3 });
   const ok = await bulk(post({ scope: {}, action: { type: 'delete' }, expected: 3 }));

@@ -671,6 +671,10 @@ export function validateWrite(
     if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source',
       'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // A07 (152): a contact is archived and brought back only by POST /api/contacts/[id]/archive and the bulk route (both audited), a
+    // customer's message, a merge and an import (src/lib/contacts/archive.ts).
+    if (browser && name === 'contacts' && ['archived_at', 'archived_by'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // A contact's owner must be a member of the workspace, which PATCH /api/contacts/[id]
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).
     if (browser && name === 'contacts' && field === 'owner_id')
