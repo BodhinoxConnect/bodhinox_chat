@@ -41,7 +41,7 @@ const at = (handle: string) => ({ params: Promise.resolve({ handle }) });
 const page = (handle: string, token: string) => ShopCheckoutPage({ params: Promise.resolve({ handle, token }) });
 const issue = (account: string, contact: string) => withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
   sessionId: seededUuid(`b6-checkout:${account}:${contact}`), contactId: contact, conversationId: null, whatsappConfigId: null,
-  purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+  purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
 }), getWorkerPrisma());
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('themed checkout and cart estimate on PostgreSQL', { timeout: 120_000 }, () => {

@@ -97,7 +97,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('GST tax invoices on Postgre
 
   async function session(address = ADDRESS('Karnataka', '29')) {
     const sessionId = randomUUID();
-    await worker((tx) => issueSessionTx(tx, accountA, { sessionId, contactId: contactA, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+    await worker((tx) => issueSessionTx(tx, accountA, { sessionId, contactId: contactA, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
     await worker((tx) => updateCartTx(tx, accountA, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
     await worker((tx) => setAddressTx(tx, accountA, sessionId, { expectedVersion: 2, address }));
     await worker((tx) => setPaymentMethodTx(tx, accountA, sessionId, { expectedVersion: 3, paymentMethod: 'cod' }));

@@ -77,7 +77,7 @@ export async function createQuote(ctx: TenantContext & { userId: string }, input
     if (preview.removed.length) throw new StoreError('variant_unavailable', { variantId: preview.removed[0] });
     const issued = await issueSessionTx(tx, ctx.accountId, {
       sessionId, contactId: input.contactId, conversationId: conversation.id, whatsappConfigId: conversation.whatsapp_config_id,
-      purpose: 'shop', orderId: null, ttlHours: input.expiresInHours, createdBy: ctx.userId,
+      purpose: 'shop', source: 'quote', orderId: null, ttlHours: input.expiresInHours, createdBy: ctx.userId,
     });
     if (issued.created) {
       // Seeded without the abandoned-cart reminder: staff sent this link, the shop's automatic reminder is not theirs to trigger.
