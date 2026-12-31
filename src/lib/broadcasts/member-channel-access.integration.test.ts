@@ -357,6 +357,23 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       }
     });
 
+    it('joining waits for a change of the channel and is checked for the new one', async () => {
+      const wa = await sequence('whatsapp'), one = await person([A, Y]);
+      await only(A);
+      const db = await fixtureOwnerPool().connect();
+      try {
+        await db.query('BEGIN');
+        await db.query("UPDATE sequences SET channel='instagram' WHERE id=$1", [wa]);
+        const joining = change(agent, wa, 'subscribe', one.id);
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await db.query('COMMIT');
+        expect(await joining).toMatchObject(REFUSED);
+      } finally {
+        await db.query('ROLLBACK');
+        db.release();
+      }
+    });
+
     it('is as before for owners, admins, members without a limit and automations', async () => {
       const wa = await sequence('whatsapp');
       for (const user of [owner, admin, agent]) expect((await change(user, wa, 'subscribe', (await person([A, B])).id)).body).toEqual({ status: 'subscribed' });

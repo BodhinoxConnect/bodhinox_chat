@@ -328,7 +328,7 @@ export async function getSequence(ctx: TenantContext, id: string): Promise<Seque
 export async function listSubscribers(ctx: TenantContext, id: string): Promise<SequenceSubscriber[]> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
-    await lockSequence(tx, ctx.accountId, id, false);
+    await lockSequence(tx, ctx.accountId, id, 'none');
     const rows = await tx.$queryRaw<(Omit<SequenceSubscriber, 'subscribed_at' | 'next_due_at'> & { subscribed_at: Date; next_due_at: Date | null })[]>`
       SELECT s.contact_id::text AS contact_id, c.name, s.status, s.subscribed_at, s.next_due_at, s.exit_reason
       FROM sequence_subscriptions s
@@ -348,11 +348,11 @@ export async function listSubscribers(ctx: TenantContext, id: string): Promise<S
  * The sequence row (locked for a write so concurrent message edits queue), or
  * not-found. An Instagram sequence is refused while Instagram is off.
  */
-async function lockSequence(tx: TenantTransaction, accountId: string, id: string, forUpdate = true):
+async function lockSequence(tx: TenantTransaction, accountId: string, id: string, lock: 'update' | 'share' | 'none' = 'update'):
   Promise<{ status: SequenceStatus; channel: SequenceChannel }> {
   const rows = await tx.$queryRaw<{ status: SequenceStatus; channel: SequenceChannel }[]>(Prisma.sql`
     SELECT status, channel FROM sequences WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid
-      AND status <> 'archived' ${forUpdate ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
+      AND status <> 'archived' ${{ update: Prisma.sql`FOR UPDATE`, share: Prisma.sql`FOR SHARE`, none: Prisma.empty }[lock]}`);
   if (!rows.length) throw notFound();
   if (rows[0].channel === 'instagram') requireInstagram();
   return rows[0];
@@ -588,7 +588,8 @@ export async function sequenceChatAllowed(tx: TenantTransaction, ctx: TenantCont
 export async function changeSubscriber(ctx: TenantContext, id: string, input: SubscriberAction): Promise<{ status: string }> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
-    const { channel } = await lockSequence(tx, ctx.accountId, id, false);
+    // Shared, as when many join at once: the channel stays the one that is checked until this commits.
+    const { channel } = await lockSequence(tx, ctx.accountId, id, input.action === 'unsubscribe' ? 'none' : 'share');
     const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${input.contactId}::uuid`;
     if (!contact) throw notFound();
