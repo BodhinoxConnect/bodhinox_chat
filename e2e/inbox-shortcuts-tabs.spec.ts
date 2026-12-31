@@ -33,6 +33,12 @@ const seedChats = (names: string[], retry: number, { hoursAgo = 0, unread = 0 } 
   }
   return ids;
 });
+/** What seedChats made: its unread chats change the name of the Inbox link, and its contacts fill the first page of Contacts for later specs. */
+const removeChats = () => withDb(async (db) => {
+  const { accountA } = fixtures();
+  await db.query("DELETE FROM conversations USING contacts c WHERE conversations.contact_id=c.id AND c.account_id=$1 AND c.phone LIKE '9173________'", [accountA]);
+  await db.query("DELETE FROM contacts WHERE account_id=$1 AND phone LIKE '9173________'", [accountA]);
+});
 const chatRow = (id: string) => withDb(async (db) => (await db.query('SELECT status, assigned_agent_id, unread_count FROM conversations WHERE id=$1', [id])).rows[0]);
 const openInbox = async (page: Page, query = '') => {
   await page.goto(`/whatsapp/inbox${query}`);
@@ -72,7 +78,7 @@ const letGo = (page: Page) => page.evaluate(() => (document.activeElement as HTM
 test.describe('shortcuts, chat tabs and preview', () => {
   test.use({ actionTimeout: 60_000, viewport: wide });
   test.beforeEach(() => setShortcuts(false));
-  test.afterEach(() => setShortcuts(false));
+  test.afterEach(async () => { await setShortcuts(false); await removeChats(); });
 
   test('each shortcut does what its button does, and none while typing or with a window open', async ({ page }, info) => {
     test.slow();
