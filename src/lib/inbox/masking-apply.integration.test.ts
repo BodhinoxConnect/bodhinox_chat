@@ -244,6 +244,62 @@ describe.skipIf(!ownerUrl || !appUrl)('phone masking on PostgreSQL', { timeout: 
     expect(leaks(maskRealtimePayload(projectRealtimePayload(event), false))).toBe(true);
   });
 
+  it('applies masking to filters, sorting and related records of quoted numbers, for a masked member only', async () => {
+    const broadcast = (await owner.query("INSERT INTO broadcasts(account_id,user_id,name,template_name) VALUES($1,$2,'Quoted campaign','hello') RETURNING id",
+      [accountA, admin])).rows[0].id;
+    await owner.query('INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,template_params) VALUES($1,$2,$3,$4::jsonb)',
+      [accountA, broadcast, contact, JSON.stringify(['Asha', phone])]);
+    await owner.query(`INSERT INTO notifications(account_id,user_id,type,contact_id,title,body) SELECT $1, u, 'sla_breach', $3, $4, $4 FROM unnest($2::uuid[]) u`,
+      [accountA, [masked, plain], contact, `Reply to ${phone}`]);
+    const card = { contacts: [{ name: 'Asha', phones: [{ phone }] }] };
+    const conversation = (await owner.query('SELECT id FROM conversations WHERE account_id=$1 AND contact_id=$2', [accountA, contact])).rows[0].id;
+    const message = (await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_payload,message_id,status)
+      VALUES($1,$2,'customer','interactive','Asha',$3::jsonb,$4,'delivered') RETURNING id`, [accountA, conversation, JSON.stringify(card), `mask-card-${seed}`])).rows[0].id;
+    const run = (context: TenantContext, spec: object) => executeQuery({ operation: 'select', projection: 'id', filters: [], ...spec } as never, context, true);
+    const recipient = { resource: 'broadcast_recipients', field: 'template_params', op: 'contains', value: [phone], own: { field: 'broadcast_id', op: 'eq', value: broadcast }, parent: 'broadcasts', parentId: broadcast };
+    const cards = { resource: 'messages', field: 'interactive_payload', op: 'contains', value: card, own: { field: 'id', op: 'eq', value: message }, parent: 'conversations', parentId: conversation };
+    const notice = { resource: 'notifications', op: 'ilike', value: `%${digits}%`, own: { field: 'type', op: 'eq', value: 'sla_breach' }, parent: 'contacts', parentId: contact };
+    for (const { resource, field, op, value, own, parent, parentId } of [cards, recipient, { ...notice, field: 'title' }, { ...notice, field: 'body' }]) {
+      const match = { field, op, value };
+      for (const [context, found] of [[asPlain, 1], [asMasked, 0]] as const) {
+        const count = async (spec: object) => {
+          const result = await run(context, { resource, count: 'exact', ...spec });
+          expect(result.error).toBeNull();
+          expect(result.data).toHaveLength(result.count!);
+          return result.count;
+        };
+        expect(await count({ filters: [own] })).toBe(1);
+        expect(await count({ filters: [own, match] })).toBe(found);
+        expect(await count({ filters: [own, { field, op: 'neq', value: 'x' }] })).toBe(found);
+        expect(await count({ filters: [own], or: [`${field}.neq.x,and(${field}.neq.x,${field}.neq.y)`] })).toBe(found);
+        expect(await count({ resource: parent, filters: [{ field: 'id', op: 'eq', value: parentId }, { ...match, field: `${resource}.${field}` }] })).toBe(found);
+        expect(await count({ filters: [own, { field, op: 'is', value: null }] })).toBe(0);
+      }
+      const sorted = { resource, filters: [own], orders: [{ field, ascending: true }] };
+      expect((await run(asPlain, sorted)).error).toBeNull();
+      expect((await run(asMasked, sorted)).error).toMatchObject({ code: 'PHONE_MASKED' });
+    }
+    // Marking read works as before; how many rows changed follows the same filter rule.
+    const read = (context: TenantContext, filters: object[]) => run(context, { resource: 'notifications', operation: 'update', values: { read_at: new Date().toISOString() }, returning: true, filters });
+    const byTitle = [notice.own, { field: 'title', op: 'ilike', value: notice.value }];
+    expect((await read(asMasked, byTitle)).data).toEqual([]);
+    expect((await read(asPlain, byTitle)).data).toHaveLength(1);
+    expect((await read(asMasked, [notice.own])).data).toHaveLength(1);
+    // Read through another resource.
+    const nested = [
+      { resource: 'contacts', projection: 'id,notifications(title,body)', filters: [{ field: 'id', op: 'eq', value: contact }] },
+      { resource: 'notifications', projection: 'title,contacts(broadcast_recipients(template_params))', filters: [notice.own] },
+      { resource: 'notifications', projection: 'title,contacts(conversations(messages(interactive_payload)))', filters: [notice.own] },
+    ];
+    for (const spec of nested) {
+      const mine = await run(asMasked, spec);
+      expect(mine.error).toBeNull();
+      expect(JSON.stringify(mine.data)).toContain(digits.slice(-3));
+      expect(leaks(mine)).toBe(false);
+      expect(leaks(await run(asPlain, spec))).toBe(true);
+    }
+  });
+
   it('takes effect as soon as an admin turns masking off', async () => {
     await owner.query('UPDATE account_memberships SET mask_phone_numbers=false WHERE user_id=$1', [viewer]);
     const detail = await select(asViewer, { resource: 'contacts', filters: [{ field: 'id', op: 'eq', value: contact }], cardinality: 'single' });

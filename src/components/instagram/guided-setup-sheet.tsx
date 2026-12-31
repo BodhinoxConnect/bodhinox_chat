@@ -10,7 +10,7 @@
 // whose Post, Comments and DM tabs sit in the sheet's top bar (the tab follows the field being edited),
 // so the phone gets the side's full height; stacked on phones. Message
 // fields count down Instagram's 1,000-byte limit. The comment setups choose which posts, which words and
-// up to 3 rotating public replies; the link setup can also ask for an email and a follow before the link, and
+// up to 3 (5 with v3.3-a's switch) rotating public replies; the link setup can also ask for an email and a follow before the link, and
 // send a follow-up some hours later when the link was not opened.
 //
 // The form reads top to bottom as the conversation runs: each step sits on a timeline with its own icon and a
@@ -25,7 +25,9 @@ import {
   Send, Sparkles, UserPlus, Video, X, type LucideIcon,
 } from 'lucide-react';
 
-import { IgPostPicker, useInstagramAccounts } from '@/components/flows/triggers/ig-post-picker';
+import { maxReplyVariants } from '@/components/flows/nodes/ig-node-config';
+import { FollowGateOptions } from '@/components/flows/forms/follow-gate-options';
+import { IgPostPicker, useFollowGateV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled } from '@/components/flows/triggers/ig-post-picker';
 import { AndroidPhone } from '@/components/instagram/android-phone';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,7 +56,6 @@ const WIZARDS: Array<{ id: Wizard; key: 'commentLinks' | 'growFollowers' | 'stor
 ];
 
 type Values = Record<string, string>;
-const MAX_REPLIES = 3;
 const MAX_MORE_LINKS = 2;
 
 /** Instagram's text limit (graph-limits.ts): 1,000 bytes. */
@@ -85,10 +86,12 @@ export interface GuidedSetupRequest {
  * was saved and the list should reload. `onCreated` runs for a new setup's draft before the builder opens
  * (My Automations files it in the picked folder).
  */
-export function GuidedSetupSheet({ request, onClose, onCreated }: {
+export function GuidedSetupSheet({ request, onClose, onCreated, onCreatedForPost }: {
   request: GuidedSetupRequest | null;
   onClose: (changed: boolean) => void;
   onCreated?: (flowId: string) => Promise<void>;
+  /** Opened from a post made here (v3.3-e): the automation waits for that post, and this gets it instead of the builder opening. */
+  onCreatedForPost?: (flow: { id: string; name: string; code: string }) => void;
 }) {
   const requested = request?.wizard ?? null;
   const editId = request?.editId ?? null;
@@ -168,7 +171,8 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
     // A flow read back (?edit=) lays its answers over the defaults, so a step it has switched off still has copy when switched on.
     setValues({ ...defaults[id](), ...answers?.values });
     const fresh = freshChoices(id === 'story_leads' ? '' : d('publicReply'));
-    setChoices(answers ? { ...answers.choices, replies: answers.choices.replies.length ? answers.choices.replies : fresh.replies } : fresh);
+    setChoices(answers ? { ...answers.choices, replies: answers.choices.replies.length ? answers.choices.replies : fresh.replies }
+      : onCreatedForPost ? { ...fresh, postScope: 'caption_code' } : fresh);
     setReactions(answers?.reactions ?? false);
     setFieldError(null);
     setPostsAccount(null);
@@ -193,7 +197,7 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
         body: JSON.stringify(wizardBody(wizard, values, choices, reactions)),
       });
       const json = (await res.json().catch(() => ({}))) as {
-        flow?: { id: string }; error?: string; message?: string; field?: string; problem?: FieldProblem;
+        flow?: { id: string; name: string; caption_code?: string }; error?: string; message?: string; field?: string; problem?: FieldProblem;
       };
       if (res.status === 400 && json.field) {
         // Shown under its box; a field the form has no box for (the body, the post scope) becomes a toast.
@@ -207,6 +211,13 @@ export function GuidedSetupSheet({ request, onClose, onCreated }: {
         // The original flow stays as it is; the answers become a new draft in the list.
         toast.success(t('savedAsNew'));
         close(true);
+        return;
+      }
+      if (onCreatedForPost) {
+        if (!json.flow.caption_code) throw new Error();
+        onCreatedForPost({ id: json.flow.id, name: json.flow.name, code: json.flow.caption_code });
+        toast.success(t('createdForPost'));
+        close();
         return;
       }
       await onCreated?.(json.flow.id);
@@ -349,6 +360,9 @@ function WizardFields({
   error: { field: string; problem: FieldProblem } | null;
 }) {
   const t = useTranslations('Instagram.quickAutomations');
+  const followV2 = useFollowGateV2Enabled();
+  const tFollow = useTranslations('Flows.nodes.igProfile');
+  const maxReplies = maxReplyVariants(usePublicReplyV2Enabled());
   const accounts = useInstagramAccounts();
   const hoursLabelId = useId();
   const pickerAccount = postsAccount ?? accounts[0]?.id ?? null;
@@ -401,6 +415,15 @@ function WizardFields({
     );
   }
 
+  const followOptions = (
+    <div data-field="follow_options" className="empty:hidden">
+      <FollowGateOptions remember={choices.followRemember === true} tries={choices.followMaxTries} error={errorFor('follow_max_tries') ?? errorFor('follow_remember')}
+        onRemember={(followRemember) => onChoices({ followRemember })} onTries={(followMaxTries) => onChoices({ followMaxTries })} />
+      {followV2 === false && (choices.followRemember || choices.followMaxTries !== undefined) && (
+        <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-400">{tFollow('followOptionsOff')}</p>
+      )}
+    </div>
+  );
   const examples = keywordList(t('wordExamples'));
   const addExample = (word: string) => {
     const current = keywordList(values.keywords ?? '');
@@ -414,14 +437,16 @@ function WizardFields({
 
   const scopeSummary = choices.postScope === 'specific'
     ? (choices.mediaIds.length ? t('postsChosen', { count: choices.mediaIds.length }) : t('scopeSpecific'))
-    : t(choices.postScope === 'any' ? 'scopeAny' : 'scopeNext');
+    : t(choices.postScope === 'any' ? 'scopeAny' : choices.postScope === 'caption_code' ? 'scopeThisPost' : 'scopeNext');
   const words = keywordList(values.keywords ?? '');
   const wordsSummary = choices.words === 'any' ? t('wordsAny') : words.join(', ') || t('wordsSpecific');
 
   return (
     <Steps>
       <Section icon={Clapperboard} title={t('whenComments')} summary={scopeSummary}>
-        <ChoiceList label={t('whenComments')} field="media_ids">
+        {choices.postScope === 'caption_code' ? (
+          <Card><p className="text-foreground text-sm font-medium">{t('scopeThisPost')}</p></Card>
+        ) : <ChoiceList label={t('whenComments')} field="media_ids">
           <ChoiceRow name="post_scope" value="specific" checked={choices.postScope === 'specific'} label={t('scopeSpecific')}
             onChoose={() => onChoices({ postScope: 'specific' })}>
             <div className="space-y-2">
@@ -453,7 +478,7 @@ function WizardFields({
             onChoose={() => onChoices({ postScope: 'any' })} />
           <ChoiceRow name="post_scope" value="next" checked={choices.postScope === 'next'} label={t('scopeNext')} help={t('scopeNextHelp')}
             onChoose={() => onChoices({ postScope: 'next' })} />
-        </ChoiceList>
+        </ChoiceList>}
       </Section>
 
       <Section icon={MessageCircle} title={t('commentHas')} summary={wordsSummary}>
@@ -476,7 +501,7 @@ function WizardFields({
           <ChoiceRow name="words" value="any" checked={choices.words === 'any'} label={t('wordsAny')} help={t('wordsAnyHelp')}
             onChoose={() => onChoices({ words: 'any' })} />
         </ChoiceList>
-        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp')} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
+        <SwitchRow label={t('replyUnder')} help={t('replyUnderHelp', { max: maxReplies })} checked={choices.replyOn} onChange={(replyOn) => onChoices({ replyOn })}>
           <div className="space-y-2" data-field="public_reply">
             {replies.map((reply, i) => (
               <div key={i} className="flex items-center gap-2">
@@ -490,7 +515,7 @@ function WizardFields({
                 )}
               </div>
             ))}
-            {replies.length < MAX_REPLIES && (
+            {replies.length < maxReplies && (
               <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-7" onClick={() => onChoices({ replies: [...replies, ''] })}>
                 <Plus className="size-3.5" />{t('addReply')}
               </Button>
@@ -520,6 +545,7 @@ function WizardFields({
               onChange={(askFollow) => onChoices({ askFollow })}>
               {field('follow_prompt', t('followPrompt'), { long: true })}
               {field('followed_label', t('followedButtonLabel'))}
+              {followOptions}
             </SwitchRow>
           </Section>
           <Section icon={Link2} title={t('theLink')} summary={values.link_url?.trim() || undefined}>
@@ -584,7 +610,8 @@ function WizardFields({
           <Card>
             {field('follow_prompt', t('followPrompt'), { long: true })}
             {field('followed_label', t('followedButtonLabel'))}
-            <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>
+            {!(followV2 && choices.followRemember) && <p className="text-muted-foreground text-xs">{t('followGateNote')}</p>}
+            {followOptions}
           </Card>
           <Card>
             {field('reward_title', t('rewardTitle'))}
@@ -727,7 +754,8 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
         </div>
       </div>
     );
-    const placeholder = choices.postScope === 'next' ? t('worksOnNext') : choices.postScope === 'any' ? t('worksOnAny') : t('pickAPost');
+    const placeholder = choices.postScope === 'next' ? t('worksOnNext') : choices.postScope === 'any' ? t('worksOnAny')
+      : choices.postScope === 'caption_code' ? t('worksOnThisPost') : t('pickAPost');
     body = (
       <div>
         <div className="flex items-center gap-2 px-3 py-2"><Avatar /><span className="text-[11px] font-semibold">{handle}</span></div>

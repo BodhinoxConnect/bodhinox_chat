@@ -61,6 +61,7 @@ import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from '
 import type { AiConfig, ChatMessage } from './types'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import type { DataClient } from '@/lib/data/types'
+import { tapOfRun } from '@/lib/channels/sender'
 import { getSessionWindow } from '@/lib/inbox/session'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { conversationNumberDisconnected, engineSendText } from '@/lib/flows/meta-send'
@@ -71,6 +72,8 @@ import {
   sendInstagramAiReply,
   type PreparedInstagramAiReply,
 } from './instagram-send'
+import type { PreparedMessengerAiReply } from './messenger-send'
+import { messengerAutomationEnabled } from '@/lib/messenger/config'
 import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatInputTooLong } from './webchat-send'
 import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
 import { limitWebchatAi } from '@/lib/webchat/limits'
@@ -113,6 +116,8 @@ export type FlowAiUnavailableReason =
   | 'phone_app_reply'
   /** left-e: a person is assigned to this website chat, so its AI answer would be refused: none is generated. */
   | 'person_assigned'
+  /** A06: a tap on a ref link started the run and the customer has not written since: nothing to answer yet, the step waits. */
+  | 'no_message_yet'
 
 export type FlowAiHandoffReason =
   | Exclude<ConfidenceReason, 'answered'>
@@ -138,6 +143,8 @@ export interface RunFlowAiReplyArgs {
   config: Partial<AiReplyNodeConfig>
   /** Outbound intent key: one send per run, step and turn. */
   intentKey: string
+  /** The flow run, only when it enters the step (no_message_yet). A turn for a message that came in never waits, whenever it was written. */
+  runId?: string
   /**
    * Stage 5 (5G): links the answer may contain besides the knowledge and
    * profile ones (an AI goal's share_link url, set by the flow author).
@@ -184,9 +191,10 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     if (error || !data) return 'conversation_unavailable'
     const row = data as ConversationRow & { spam_at?: string | null }
     // WhatsApp, (Stage 2) Instagram through the Instagram sender, or (left-e) website chat while its flows and its AI are on;
-    // a legacy null channel is WhatsApp.
+    // a legacy null channel is WhatsApp. (v2.3-g) Messenger through the Messenger sender, while anything may answer there by itself.
     const webchatOn = row.channel === 'webchat' && webchatFlowsEnabled() && webchatAiEnabled()
-    if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram' && !webchatOn) return 'conversation_unavailable'
+    const messengerOn = row.channel === 'messenger' && messengerAutomationEnabled()
+    if (row.channel != null && row.channel !== 'whatsapp' && row.channel !== 'instagram' && !webchatOn && !messengerOn) return 'conversation_unavailable'
     // spam-a: a chat in Spam counts as paused.
     if (row.bot_paused || (spamProtectionEnabled() && row.spam_at)) return 'bot_paused'
     if (row.ai_autoreply_disabled) return 'ai_disabled_for_conversation'
@@ -209,6 +217,13 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     }
     const generationIntent = intents.get(generationKey(args.intentKey))
     if (generationIntent && generationIntent.status !== 'accepted') return unavailable('turn_uncertain')
+
+    // A06: an older message is not what the customer asks now. Before every other check, so the chat stays as it is until they write.
+    if (!generationIntent && args.runId) {
+      const tap = await withTenant({ accountId, role: 'owner' }, (tx) => tapOfRun(tx, accountId, conversationId, args.runId), getWorkerPrisma())
+      if (tap && !(await buildConversationContext(db, conversationId, undefined, { since: tap.at, ...(voiceRepliesEnabled() ? { voiceAccountId: accountId } : {}) }))
+        .some((message) => message.role === 'user')) return unavailable('no_message_yet')
+    }
 
     const config = await loadAiConfig(db, accountId)
     if (!config) return unavailable('ai_not_configured')
@@ -246,11 +261,17 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       if (conversation.channel === 'instagram') {
         const refused = await instagramUnavailable(accountId, conversationId)
         if (refused) return unavailable(refused)
+      } else if (conversation.channel === 'messenger') {
+        // Loaded only for Messenger chats, so the other channels' module graph is unchanged.
+        const sender = await import('./messenger-send')
+        const refused = messengerUnavailable(sender, await sender.assertMessengerAiReady(accountId, conversationId).catch((error: unknown) => ({ error })))
+        if (refused) return unavailable(refused)
       } else if (!webchat && await conversationNumberDisconnected(db, accountId, conversationId)) return unavailable('number_disconnected')
       if ((conversation.ai_reply_count ?? 0) >= config.autoReplyMaxPerConversation) return unavailable('reply_cap')
 
-      // Instagram and the website chat show no formatting: the model is told so and the reply is cleaned below.
-      const plain = conversation.channel === 'instagram' || webchat !== null
+      // Instagram, Messenger and the website chat show no formatting: the model is told so and the reply is cleaned below.
+      const messenger = conversation.channel === 'messenger'
+      const plain = conversation.channel === 'instagram' || messenger || webchat !== null
       const messages = await readHistory()
       transcript = messages
       const question = latestUserMessage(messages)
@@ -316,7 +337,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         knowledge: knowledge.excerpts,
         noAnswerRule: lowScoreHandsOff,
         context,
-        channel: webchat ? 'webchat' : plain ? 'instagram' : 'whatsapp',
+        channel: webchat ? 'webchat' : messenger ? 'messenger' : plain ? 'instagram' : 'whatsapp',
       })
 
       // Generation, billing, the decision and the reply slot are one
@@ -355,7 +376,7 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
           // Output guards: no medical advice, no claim that a payment, refund,
           // attendance, shipment or delivery happened, no unreadable script for
           // a health-type workspace, and only allowed links. Withheld, never sent.
-          // Instagram and website chat: plain text (markdown marks removed) before the guards check it.
+          // Instagram, Messenger and website chat: plain text (markdown marks removed) before the guards check it.
           const replyText = plain ? toInstagramText(confidence.text) : confidence.text
           const health = hasUncoveredScript(replyText) ? await healthWorkspace(accountId, profile) : false
           const allow = urlAllowlist({
@@ -429,10 +450,19 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         return unavailable(code === 'instagram_window_closed' ? 'session_closed' : code === 'invalid_request' ? 'send_failed' : 'number_disconnected')
       }
     }
+    // v2.3-g: the same on Messenger, with what may answer there by itself (switch, plan, STOP).
+    let messengerReply: PreparedMessengerAiReply | null = null
+    const messengerSend = ready.channel === 'messenger' ? await import('./messenger-send') : null
+    if (messengerSend) {
+      const prepared = await messengerSend.prepareMessengerAiReply(accountId, conversationId, text).catch((error: unknown) => ({ error }))
+      if ('error' in prepared) return unavailable(messengerUnavailable(messengerSend, prepared)!)
+      messengerReply = prepared
+    }
     try {
       const sent = await dispatchOnce(accountId, args.intentKey, async (): Promise<SentTurn> => ({
         ...(instagramReply
           ? await sendInstagramAiReply(instagramReply, { beforeSend })
+          : messengerSend && messengerReply ? await messengerSend.sendMessengerAiReply(messengerReply, { beforeSend })
           : ready.channel === 'webchat' ? await sendWebchat()
           : await engineSendText({
             accountId,
@@ -472,6 +502,16 @@ async function instagramUnavailable(accountId: string, conversationId: string): 
     if (!code) throw error
     return code === 'instagram_window_closed' ? 'session_closed' : 'number_disconnected'
   }
+}
+
+/** v2.3-g: why a Messenger chat cannot take an AI reply now, from the error of its check (rethrown when it is no refusal); null when it can. */
+function messengerUnavailable(sender: typeof import('./messenger-send'), failed: { error: unknown } | void): FlowAiUnavailableReason | null {
+  if (!failed) return null
+  const code = sender.messengerRefusalCode(failed.error)
+  if (!code) throw failed.error
+  if (code === 'messenger_window_closed') return 'session_closed'
+  if (sender.messengerTextRefused(code)) return 'send_failed'
+  return ['channel_off', 'channel_not_supported', 'contact_opted_out', 'contact_blocked'].includes(code) ? 'conversation_unavailable' : 'number_disconnected'
 }
 
 /** What the generation intent records: the turn's decision, never the prompt. */

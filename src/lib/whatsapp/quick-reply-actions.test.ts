@@ -89,7 +89,9 @@ it('consumes a recognized action whose target has become unavailable', async () 
 it('starts a selected flow directly without trigger matching', async () => {
   const { db } = database({ interactive_payload: { kind: 'buttons', buttons: [{ id: token, action: { type: 'flow', targetId } }] } });
   expect(await dispatchQuickReplyAction(db, input)).toEqual({ handled: true, outcome: 'started' });
-  expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ flowId: targetId, accountId: 'account', conversationId: 'conversation' }));
+  expect(h.flow).toHaveBeenCalledWith(expect.objectContaining({ flowId: targetId, accountId: 'account', conversationId: 'conversation',
+    // A05: a tap is the customer's choice, so an entry limit does not hold.
+    entryLimit: false }));
 });
 it.each(['deleted', 'inactive', 'foreign'])('preserves the paused conversation for an unavailable %s target', async kind => {
   const { db, rows, updates } = database();

@@ -13,6 +13,7 @@ import { useFormatter } from '@/lib/format/use-formatter';
 import type { MediaKind } from '@/lib/inbox/media-library';
 import { cn } from '@/lib/utils';
 import { MediaLightbox } from '../media-lightbox';
+import { useVoicePlayer, VoiceNotePlayer } from '../voice-player';
 import { fetchChatFiles, filesGallery, type ChatFile } from './chat-tools-api';
 import { ToolPanel } from './tool-panel';
 
@@ -113,7 +114,7 @@ export function FilesPanel({ conversationId, revision = 0, contactLabel, onShowI
         {page && page.files.length > 0 && (
           <ul className={cn(kind === 'image' || kind === 'video' ? 'grid grid-cols-3 gap-2' : 'space-y-2')}>
             {page.files.map((file) => (
-              <FileItem key={file.message_id} file={file} onView={() => setViewing(file.message_id)} onShowInChat={() => onShowInChat(file.message_id)} />
+              <FileItem key={file.message_id} file={file} conversationId={conversationId} onView={() => setViewing(file.message_id)} onShowInChat={() => onShowInChat(file.message_id)} />
             ))}
           </ul>
         )}
@@ -134,7 +135,8 @@ export function FilesPanel({ conversationId, revision = 0, contactLabel, onShowI
 
 const SHOW = 'text-primary inline-flex items-center gap-1 rounded-md text-[11px] font-medium hover:underline focus-visible:outline-2 pointer-coarse:min-h-11';
 
-function FileItem({ file, onView, onShowInChat }: { file: ChatFile; onView: () => void; onShowInChat: () => void }) {
+function FileItem({ file, conversationId, onView, onShowInChat }: { file: ChatFile; conversationId: string; onView: () => void; onShowInChat: () => void }) {
+  const player = useVoicePlayer();
   const t = useTranslations('ChatTools');
   const tBubble = useTranslations('Inbox.bubble');
   const format = useFormatter();
@@ -181,7 +183,17 @@ function FileItem({ file, onView, onShowInChat }: { file: ChatFile; onView: () =
         <>
           {file.name && <bdi className="block truncate text-[13px] font-medium">{file.name}</bdi>}
           {/* preload none: a page of voice notes loads nothing until one is played. */}
-          <audio src={file.media_url} controls preload="none" aria-label={`${name}, ${date}`} className="h-9 w-full" />
+          {player ? (
+            <VoiceNotePlayer
+              player={player}
+              note={{ id: file.message_id, conversationId, url: file.media_url, marked: file.deleted }}
+              label={`${name}, ${date}`}
+              preload="none"
+              className="w-full"
+            />
+          ) : (
+            <audio src={file.media_url} controls preload="none" aria-label={`${name}, ${date}`} className="h-9 w-full" />
+          )}
         </>
       )}
       {deleted}

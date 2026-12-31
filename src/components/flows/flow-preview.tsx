@@ -22,7 +22,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { addDays, dateBounds, offersDateTaps, readDateAnswer, todayIn } from '@/lib/flows/date-answer';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
-import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
+import { useFollowGateV2Enabled } from './triggers/ig-post-picker';
+import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneChannelOf, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
 
 /** 2026-12-24 as a customer types it, 24/12/2026 (the date check reads both). */
 const typedDay = (day: string) => day.split('-').reverse().join('/');
@@ -47,23 +48,24 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   const t = useTranslations('Flows.builder.preview');
   const { account } = useAuth();
   const { state, channelScope } = useFlowEditor();
-  const instagram = channelScope === 'instagram';
+  const followTries = useFollowGateV2Enabled() === true;
+  const options = { ...PREVIEW_OPTIONS, followTries };
 
   // Restart whenever the flow's content changes — but not on canvas
   // drags, which only move positions.
   const signature = useMemo(
-    () => JSON.stringify([state.entry_node_id, state.nodes.map((n) => [n.node_key, n.node_type, n.config])]),
-    [state.entry_node_id, state.nodes]
+    () => JSON.stringify([followTries, state.entry_node_id, state.nodes.map((n) => [n.node_key, n.node_type, n.config])]),
+    [followTries, state.entry_node_id, state.nodes]
   );
   // Opened from a card's eye: start at that step while it exists; Restart goes back to it.
   const from = startAt && state.nodes.some((n) => n.node_key === startAt) ? startAt : state.entry_node_id;
-  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from, PREVIEW_OPTIONS));
+  const [run, setRun] = useState<PreviewState>(() => startPreview(state.nodes, from, options));
   const [seen, setSeen] = useState(signature);
   if (seen !== signature) {
     setSeen(signature);
-    setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
+    setRun(startPreview(state.nodes, from, options));
   }
-  const restart = () => setRun(startPreview(state.nodes, from, PREVIEW_OPTIONS));
+  const restart = () => setRun(startPreview(state.nodes, from, options));
 
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);
@@ -94,7 +96,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const bounds = dateTaps ? dateBounds(dateTaps, today) : {};
 
-  const phone: PhoneChannel = instagram ? 'instagram' : 'whatsapp';
+  const phone = phoneChannelOf(channelScope);
   const skin = PHONE_SKIN[phone];
   // Choices the customer makes outside a bubble: a branch, a simulated share or timeout, a typed answer.
   const footer = (waiting?.kind === 'branch' || (waiting && waiting.simulate.length > 0) || waiting?.kind === 'text') ? (
@@ -128,8 +130,8 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
                 {t(q)}
               </button>
             ))}
-            {/* Instagram has no calendar: they type any other day. */}
-            {dateTaps.calendar && !instagram && (
+            {/* Instagram and Messenger have no calendar: they type any other day. */}
+            {dateTaps.calendar && phone === 'whatsapp' && (
               <button type="button" aria-expanded={calendarOpen} onClick={() => setCalendarOpen((v) => !v)} className={cn(phoneChip(phone), 'inline-flex items-center gap-1')}>
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden />{t('pickDate')}
               </button>
@@ -275,6 +277,9 @@ const SAMPLE_VALUES: Record<string, string> = {
   'contact.email': 'priya@example.com', 'vars.email': 'priya@example.com', 'vars.company': 'Acme Traders',
 };
 
+/** `text` with known placeholders swapped for plain sample values. */
+export const sampleText = (text: string) => text.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (whole, key: string) => SAMPLE_VALUES[key.toLowerCase()] ?? whole);
+
 /** `text` with known placeholders swapped for highlighted sample values. */
 export function withSamples(text: string): ReactNode {
   const parts = text.split(/(\{\{\s*[\w.]+\s*\}\})/g);
@@ -382,6 +387,7 @@ function TypingBubble({ channel, avatar, first }: { channel: PhoneChannel; avata
  * the time and read ticks. Instagram: grey bubbles beside the business's
  * avatar, link buttons as rows inside one grey card, quick replies as pills
  * under the newest question; the customer's purple ones with "Seen".
+ * Messenger: the same in its colours, but the buttons step has real buttons (rows in the card), and a list is quick replies.
  * `first`: first of a run (WhatsApp's tail); `avatar`: last of a run
  * (Instagram's avatar); `quickReplies`: show this message's quick replies.
  */
@@ -425,37 +431,41 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
     }
     return (
       <div className="ml-auto flex max-w-[80%] shrink-0 flex-col items-end gap-0.5">
-        <div className="whitespace-pre-wrap break-words rounded-3xl bg-gradient-to-br from-violet-600 to-fuchsia-500 px-3.5 py-2 text-[15px] text-white">{content}</div>
+        <div className={cn('whitespace-pre-wrap break-words rounded-3xl px-3.5 py-2 text-[15px]', skin.outgoing)}>{content}</div>
         {seen && <span className={cn('pr-1 text-[11px]', skin.muted)}>{tPhone('seen')}</span>}
       </div>
     );
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
-  const empty = !m.text && !m.media && !m.template && !m.cards;
+  const empty = !m.text && !m.media && !m.template && !m.cards && !m.place;
   const muted = skin.muted;
   // WhatsApp: each reply button its own row under the bubble. Instagram: rows inside the grey card.
   const row = (enabled: boolean) => cn('flex w-full items-center justify-center gap-1.5 px-3 py-2 text-center text-sm font-medium transition-colors',
     dark ? cn('rounded-lg', skin.incoming) : cn('border-t', skin.line), skin.action,
     enabled ? skin.hover : 'cursor-default');
+  const onMessenger = channel === 'messenger';
   const replies = m.buttons ?? [];
-  // On Instagram the flow's reply buttons go out as quick replies: pills under the newest question.
-  const pills = !dark && replies.length > 0;
+  const buttonRows = dark || onMessenger ? replies : [];
+  // On Instagram the flow's reply buttons go out as quick replies: pills under the newest question. On Messenger a list does.
+  const list = onMessenger ? undefined : m.list;
+  const pills = onMessenger ? (m.list?.rows ?? []).map((r) => ({ label: r.title, pick: () => onPickRow?.(r.id) }))
+    : dark ? [] : replies.map((label, i) => ({ label, pick: () => onPickButton?.(i) }));
   const rows = (
     <>
-      {dark && replies.map((label, i) => (
+      {buttonRows.map((label, i) => (
         <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)} className={row(active)}>{label}</button>
       ))}
       {m.links?.map((label, i) => (
         <span key={`link-${i}`} className={row(false)}><ExternalLink className="h-3.5 w-3.5" />{label}</span>
       ))}
-      {m.list && (
+      {list && (
         <button type="button" disabled={!active} onClick={onToggleList} aria-expanded={listOpen} className={row(active)}>
-          <List className="h-3.5 w-3.5" />{m.list.button || t('listFallback')}
+          <List className="h-3.5 w-3.5" />{list.button || t('listFallback')}
         </button>
       )}
     </>
   );
-  const hasRows = !!((dark && replies.length) || m.links?.length || m.list);
+  const hasRows = !!(buttonRows.length || m.links?.length || list);
   const several = (m.cards?.length ?? 0) > 1;
   return (
     <div className={cn('mr-auto flex shrink-0 flex-col gap-1.5', several ? 'max-w-full' : 'max-w-[92%]')}>
@@ -494,6 +504,8 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
                     <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
                   </div>
                 )}
+                {m.place && <PlaceMap className={skin.inset} />}
+                {m.sms && <p className={cn('mb-1 text-[11px] font-medium', muted)}>{t('sms')}</p>}
                 {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
                 {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header)}</p>}
                 {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
@@ -509,19 +521,19 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
           {dark && hasRows && <div className="flex flex-col gap-0.5">{rows}</div>}
         </div>
       </div>
-      {pills && quickReplies && (
+      {pills.length > 0 && quickReplies && (
         <div className="-mr-3 flex gap-1.5 self-stretch overflow-x-auto pr-3 pl-9 [justify-content:safe_flex-end]" role="group" aria-label={t('quickReplies')}>
-          {replies.map((label, i) => (
-            <button key={`${i}-${label}`} type="button" disabled={!active} onClick={() => onPickButton?.(i)}
+          {pills.map(({ label, pick }, i) => (
+            <button key={`${i}-${label}`} type="button" disabled={!active} onClick={pick}
               className={cn('shrink-0 rounded-full border border-[#3797f0]/40 bg-white px-3.5 py-1.5 dark:bg-black text-sm font-medium text-[#3797f0] transition-colors', active ? 'hover:bg-[#3797f0]/5' : 'cursor-default')}>
               {label}
             </button>
           ))}
         </div>
       )}
-      {m.list && listOpen && active && (
-        <div className={cn('overflow-hidden rounded-xl', dark ? skin.incoming : cn('ml-9 border bg-white dark:bg-[#262626]', skin.line))} role="listbox" aria-label={m.list.button || t('listFallback')}>
-          {m.list.rows.map((r) => (
+      {list && listOpen && active && (
+        <div className={cn('overflow-hidden rounded-xl', dark ? skin.incoming : cn('ml-9 border bg-white dark:bg-[#262626]', skin.line))} role="listbox" aria-label={list.button || t('listFallback')}>
+          {list.rows.map((r) => (
             <button key={r.id} type="button" role="option" aria-selected={false} onClick={() => onPickRow?.(r.id)}
               className={cn('block w-full border-b px-3 py-2 text-left last:border-b-0', skin.line, skin.hover)}>
               <span className="block text-sm">{r.title}</span>
@@ -577,7 +589,7 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
   if (m.cards) return <CardsBubble message={m} active={active} onPickRow={onPickRow} t={t} />;
-  const empty = !m.text && !m.media && !m.template;
+  const empty = !m.text && !m.media && !m.template && !m.place;
   return (
     <div className="mr-auto flex max-w-[85%] flex-col gap-1">
       <div className={cn('text-foreground px-3 py-2 text-sm', instagram ? 'bg-muted rounded-2xl' : 'border-border bg-card rounded-lg rounded-tl-none border shadow-sm')}>
@@ -587,6 +599,8 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
             <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
           </div>
         )}
+        {m.place && <PlaceMap className="bg-muted text-muted-foreground" />}
+        {m.sms && <p className="text-muted-foreground mb-1 text-xs font-medium">{t('sms')}</p>}
         {m.template !== undefined && <p className="text-muted-foreground text-xs italic">{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
         {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{m.header}</p>}
         {m.publicReply && <PublicReplyLabel />}
@@ -630,6 +644,16 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
         </button>
       ))}
       {m.links?.map((label, i) => <LinkChip key={`link-${i}`} label={label} />)}
+    </div>
+  );
+}
+
+/** The map WhatsApp draws above a place's name and address (send_location); a plain area here, nothing is fetched. */
+function PlaceMap({ className }: { className?: string }) {
+  const tNodes = useTranslations('Flows.builder.nodes');
+  return (
+    <div role="img" aria-label={tNodes('send_location.label')} className={cn('mb-2 flex h-24 min-w-44 items-center justify-center rounded-lg', className)}>
+      <MapPin aria-hidden className="size-7 text-red-500" />
     </div>
   );
 }

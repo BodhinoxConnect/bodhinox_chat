@@ -217,7 +217,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect((await SENDERS.PATCH(await req(a, 'admin', 'PATCH', 'senders', { id: sender_id, archived: true }))).status).toBe(409);
     const sent = await queue(b, theirs);
     expect(await (await MESSAGES.GET(await req(a, 'admin', 'GET', `messages?id=${sent.id}`))).json()).toEqual({ messages: [] });
-    expect(await sendSms({ accountId: a.accountId, messageId: sent.id, to: '9876543210', values: { no: '1' } }, turn)).toBeNull();
+    expect(await sendSms({ accountId: a.accountId, messageId: sent.id, to: '9876543210', values: { no: '1' }, customerValues: [] }, turn)).toBeNull();
     expect(state.sends).toBe(0);
   });
 
@@ -350,10 +350,13 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(JSON.stringify(jobs)).not.toMatch(/98765|Order/);
     await deliver(mine.id);
     expect(await row(mine.id)).toMatchObject({ status: 'failed', reason_code: 'invalid_number', delivered_at: null });
-    // Late: it changes nothing.
-    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20005' });
+    // Late: "handed to the operator" changes nothing, "delivered" does.
+    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20006' });
     await deliver(mine.id);
     expect((await row(mine.id)).status).toBe('failed');
+    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20005' });
+    await deliver(mine.id);
+    expect(await row(mine.id)).toMatchObject({ status: 'delivered', reason_code: null });
   });
 
   it('keeps "delivered" when the report comes before the send is stored', async () => {
@@ -398,6 +401,25 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     await report(await connectionId(a), unclear.id, { SmsSid: 'late2', Status: 'sent', DetailedStatusCode: '20005' });
     await deliver(unclear.id);
     expect(await row(unclear.id)).toMatchObject({ status: 'delivered', reason_code: null, delivered_at: expect.any(Date) });
+  });
+
+  it('erasing a contact leaves the waiting SMS of other contacts whole: they still go out with their own values (v2.3-b)', async () => {
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    const templateId = await ready(a);
+    const person = async (phone: string) => (await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Person',$3) RETURNING id", [a.accountId, a.users.admin.userId, phone]))[0].id;
+    await q('UPDATE sms_templates SET tested_at=now() WHERE id=$1', [templateId]);
+    const gone = await person('919876543211'), other = await person('919876543212');
+    const theirs = await queue(a, templateId), own = await queue(a, templateId), test = await queue(a, templateId), typed = await queue(a, templateId);
+    await q("UPDATE sms_messages SET contact_id=$2, source='flow' WHERE id=$1", [theirs.id, other]);
+    await q("UPDATE sms_messages SET contact_id=$2, source='flow' WHERE id=$1", [own.id, gone]);
+    // A code to a number somebody typed, without a contact: it can be the erased person's.
+    await q("UPDATE sms_messages SET source='shop_code' WHERE id=$1", [typed.id]);
+    await runContactErasure(a.accountId, { contactId: gone });
+    const payload = async (id: string) => (await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`sms:${id}`]))[0].payload;
+    for (const { id } of [own, test, typed]) expect(await payload(id)).toEqual({ messageId: id, erased: true });
+    expect(await payload(theirs.id)).toEqual(theirs.payload);
+    await handleSmsSendJob(a.accountId, await payload(theirs.id), turn);
+    expect((await row(theirs.id)).status).toBe('accepted');
   });
 
   it('an error of our own on the last turn ends the row: failed without a send record, unclear with an open one, accepted with an accepted one', async () => {
@@ -493,8 +515,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     if (when === 'before') await told('first1', '20005');
     await told('sid2', '23010');
     if (when === 'after') {
-      // The same id: too late. The other attempt handed to the operator only: no proof either.
-      await told('sid2', '20005');
+      // The other attempt handed to the operator only: no proof.
       await told('first1', '20006');
       expect(await row(id)).toMatchObject({ status: 'failed', reason_code: 'invalid_number', provider_message_id: 'sid2' });
       await told('first1', '20005');
@@ -573,6 +594,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(state.sends).toBe(0);
 
     // SMS to a contact: one sent, one unclear, one on its way while the contact is erased.
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
     const [contact] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Erase Me','919876543210') RETURNING id", [a.accountId, a.users.admin.userId]);
     const sent = await queue(a, templateId), unclear = await queue(a, templateId), running = await queue(a, templateId), all = [sent, unclear, running];
     await q("UPDATE sms_messages SET contact_id=$2, source='campaign' WHERE id=ANY($1::uuid[])", [all.map((s) => s.id), contact.id]);

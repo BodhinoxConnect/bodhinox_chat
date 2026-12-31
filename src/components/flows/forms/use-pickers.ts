@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { loadFlowTags, type FlowTag } from "../load-tags";
+import { isOwnScope } from "@/lib/channels/capabilities";
 import type { FlowChannelScope } from "@/lib/flows/types";
 import type { TemplateKind } from "@/types";
 import { templateSendRefusal } from "@/lib/whatsapp/template-send-params";
@@ -57,7 +58,7 @@ export function useTagNames(): ReadonlyMap<string, string> {
   return useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
 }
 
-/** Shared by `condition` (subject=tag) and `set_tag`; manual UUID entry remains a fallback. */
+/** The workspace's tags; `TagSelect` shows them for one choice. */
 export function useUserTags(): FlowTag[] {
   return useLoaded(loadFlowTags);
 }
@@ -70,6 +71,8 @@ export interface FlowTemplate {
   id: string;
   name: string;
   language: string | null;
+  /** MARKETING or UTILITY. */
+  category?: string | null;
   body_text: string;
   header_type: string | null;
   header_content: string | null;
@@ -114,7 +117,7 @@ export interface FlowMember {
 async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
   try {
     const { data, error } = await createClient().from<FlowTemplate>("message_templates")
-      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
+      .select("id,name,language,category,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];
@@ -176,11 +179,12 @@ export function useFlowList(): FlowSummary[] {
 }
 
 /**
- * The flows a step of a `scope` flow can start (left-e): website chat flows start only from website chat, and nothing
- * else starts there. The saved target stays listed, so its name still shows.
+ * The flows a step of a `scope` flow can start (left-e, v2.3-g): website chat flows start only from website chat, Messenger
+ * flows only from Messenger, and nothing else starts there. The saved target stays listed, so its name still shows.
  */
 export function startableFlows(flows: readonly FlowSummary[], scope: FlowChannelScope, savedId: string): FlowSummary[] {
-  return flows.filter((f) => f.id === savedId || (f.channel_scope === "webchat") === (scope === "webchat"));
+  const own = (value: unknown) => (isOwnScope(value) ? value : null);
+  return flows.filter((f) => f.id === savedId || own(f.channel_scope) === own(scope));
 }
 
 /** A pipeline stage, with its pipeline, for the deal actions. */

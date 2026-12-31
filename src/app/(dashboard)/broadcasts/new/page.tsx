@@ -24,11 +24,14 @@ import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignFallback, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
 import { costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
+import { CampaignBackupForm } from '@/components/broadcasts/backup-sms';
+import { fallbackBody, fallbackMax, fallbackProblem, fallbackRefusalOf, toFallbackForm, withoutEmail, type FallbackForm, type FallbackRefusal } from '@/components/sms/fallback-rule';
+import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from '@/lib/fallback/flag';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -154,6 +157,14 @@ function NewBroadcastWizard() {
   // read: dropping it would send without the cap the member set.
   const chosenCap = channel === 'whatsapp' && costCap && costCap.capMinor > 0
     && (!workspaceCost || workspaceCost.rate_available[costRateCategory(template?.category)]) ? costCap : null;
+  // The backup SMS (v2.3-d), WhatsApp only; null = off. Hidden, never sent and never saved while its build switch is off.
+  const backupOffered = sendFallbackUiEnabled() && channel === 'whatsapp';
+  const [backup, setBackup] = useState<FallbackForm | null>(null);
+  const [backupRefusal, setBackupRefusal] = useState<FallbackRefusal | null>(null);
+  const changeBackup = (next: FallbackForm | null) => { setBackup(next); setBackupRefusal(null); };
+  const backupBody = backupOffered ? fallbackBody(backup) : undefined;
+  /** Before start: false, with the cursor in the field, when something is missing. */
+  const checkBackup = () => { const problem = fallbackProblem(backup); setBackupRefusal(problem); return !problem; };
   // Version B of an A/B test (v1.4-l); version A is the campaign's own template. The tracked link is shared.
   const [abOn, setAbOn] = useState(false);
   const [templateB, setTemplateB] = useState<MessageTemplate | null>(null);
@@ -281,6 +292,7 @@ function NewBroadcastWizard() {
       setQuietUntilReply(draft.quietUntilReply === true);
       setMissingValues(draft.missingValues ?? 'skip');
       setHeaderMediaColumn(draft.headerMediaColumn ?? '');
+      setBackup(toFallbackForm(draft.fallback));
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         const usable = !!data && await usableTemplate(data as MessageTemplate);
@@ -312,6 +324,7 @@ function NewBroadcastWizard() {
       const db = createClient();
       const { data: row } = await db.from('broadcasts').select('*').eq('id', fromId).maybeSingle();
       if (cancelled || !row) return;
+      if (row.channel === 'sms') { router.replace(`/broadcasts/new/sms?from=${fromId}`); return; }
       const prefill = prefillFromBroadcast(row, (n) => tc('wizard.copyName', { name: n }));
       setName(prefill.name);
       setNameEdited(true);
@@ -320,6 +333,12 @@ function NewBroadcastWizard() {
       setAudience(prefill.audience);
       setVariables(prefill.variables);
       setSendExtras(prefill.sendExtras);
+      if (prefill.channel === 'whatsapp' && sendFallbackUiEnabled()) {
+        // Not kept in the campaign row. When it cannot be read the member hears it, and the rest of the copy goes on.
+        const saved = await fetchCampaignFallback(fromId).catch(() => { toast.error(tc('wizard.loadFailed')); return null; });
+        if (cancelled) return;
+        setBackup(toFallbackForm(sendFallbackEmailUiEnabled() ? saved?.fallback : withoutEmail(saved?.fallback)));
+      }
       if (prefill.templateName) {
         const { data: rows } = await db.from('message_templates').select('*')
           .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').in('status', USABLE_STATUSES).limit(1);
@@ -352,7 +371,7 @@ function NewBroadcastWizard() {
       setSendExtrasB(b.sendExtras);
     })().catch(() => toast.error(tc('wizard.loadFailed')));
     return () => { cancelled = true; };
-  }, [fromId, editingDraft, tc]);
+  }, [fromId, editingDraft, tc, router]);
 
   /** The draft this wizard was opened to finish is replaced by the campaign just created. */
   async function retireDraft() {
@@ -435,6 +454,7 @@ function NewBroadcastWizard() {
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(chosenReplies ? { replies: chosenReplies } : {}),
         ...(quietUntilReply ? { quietUntilReply: true } : {}),
+        ...(backupBody ? { fallback: backupBody } : {}),
         ...(abTest && templateB ? { abTest: {
           templateId: templateB.id, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
@@ -444,6 +464,8 @@ function NewBroadcastWizard() {
       await retireDraft().catch(() => undefined);
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
+      const refused = fallbackRefusalOf(err);
+      if (refused) { setBackupRefusal(refused); return; }
       // Previously swallowed with console.error — the wizard would
       // just no-op, leaving the user confused. Surface the reason.
       const message = (err as { code?: unknown } | null)?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : err instanceof Error ? err.message : t('broadcastFailed');
@@ -474,6 +496,8 @@ function NewBroadcastWizard() {
       toast.error(t('toastGiveName'));
       return;
     }
+    // A draft may wait for its SMS template, but the server takes no half email (v2.3-e): said at its field, not dropped without a word.
+    if (backupOffered && fallbackProblem(backup)?.field?.startsWith('email')) return void checkBackup();
     try {
       await saveCampaignDraft({
         name: name.trim(),
@@ -496,6 +520,7 @@ function NewBroadcastWizard() {
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(chosenReplies ? { replies: chosenReplies } : {}),
         ...(quietUntilReply ? { quietUntilReply: true } : {}),
+        ...(backupBody ? { fallback: backupBody } : {}),
         ...(abTest ? { abTest: {
           templateId: templateB?.id ?? null, variables: sentMappings(variablesB, true), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
@@ -504,6 +529,8 @@ function NewBroadcastWizard() {
         audience,
       }, draftId);
     } catch (err) {
+      const refused = fallbackRefusalOf(err);
+      if (refused) { setBackupRefusal(refused); return; }
       toast.error(t('toastFailedDraft', { error: err instanceof Error ? err.message : '' }));
       return;
     }
@@ -750,6 +777,10 @@ function NewBroadcastWizard() {
               costCapInfo={workspaceCost}
               costCap={costCap}
               onCostCapChange={setCostCap}
+              backup={backupOffered ? {
+                form: <CampaignBackupForm value={backup} onChange={changeBackup} category={template.category} refusal={backupRefusal} sample={sample} />,
+                max: fallbackMax(backup), by: !backup?.email ? 'sms' : backup.smsOff ? 'email' : 'both', check: checkBackup,
+              } : undefined}
               onBack={() => go(abTest ? 'personalizeB' : 'personalize')}
               isProcessing={isProcessing}
             />

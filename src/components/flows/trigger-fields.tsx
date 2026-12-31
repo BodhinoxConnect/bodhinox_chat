@@ -116,10 +116,12 @@ function IntentFields({ config, onChange }: { config: Config; onChange: (c: Conf
   );
 }
 
-export function KeywordTriggerFields({ config, onChange, t, webchat = false }: {
+export function KeywordTriggerFields({ config, onChange, t, webchat = false, messenger = false }: {
   config: Config; onChange: (c: Config) => void; t: T;
   /** left-e: a website chat keyword matches words only, and WhatsApp's ice breakers do not apply. */
   webchat?: boolean;
+  /** v2.3-g: a Messenger flow: WhatsApp's ice breakers do not apply. */
+  messenger?: boolean;
 }) {
   const iceBreakers = useIceBreakers();
   const keywords = Array.isArray(config.keywords) ? (config.keywords as string[]) : [];
@@ -157,7 +159,7 @@ export function KeywordTriggerFields({ config, onChange, t, webchat = false }: {
           <KeywordChips keywords={keywords} onChange={(k) => onChange({ ...config, keywords: k })} t={t} />
         </div>
       )}
-      {!webchat && iceBreakers.length > 0 && matchType !== "regex" && (
+      {!webchat && !messenger && iceBreakers.length > 0 && matchType !== "regex" && (
         <div>
           <span className={label}>{t("iceBreakersLabel")}</span>
           <div className="flex flex-wrap gap-1.5">

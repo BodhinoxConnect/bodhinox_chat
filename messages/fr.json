@@ -854,6 +854,20 @@
       "draftWithAI": "Demander un brouillon à Khaga",
       "addCaption": "Ajouter une légende…",
       "removeAttachment": "Retirer la pièce jointe",
+      "filesToSend": "Fichiers à envoyer",
+      "removeFile": "Retirer {name}",
+      "captionFor": "Légende de {name}",
+      "addingFiles": "Ajout de fichiers : {count}",
+      "dropFiles": "Déposez les fichiers ici pour les ajouter",
+      "tooManyFiles": "Vous pouvez ajouter jusqu’à {max} fichiers à la fois.",
+      "fileTypeNotAllowed": "Ce type de fichier ne peut pas être envoyé ici.",
+      "fileNotAvailable": "Ce fichier n’est plus disponible.",
+      "filesKept": "Fichiers pas encore envoyés : {count}. Ils sont toujours ici : vérifiez-les, puis envoyez-les à nouveau.",
+      "filesNotSent": "Fichiers non envoyés : {count}. Ouvrez cette discussion et ajoutez-les à nouveau.",
+      "filesStoppedAt": "L’envoi s’est arrêté à {name}. Vérifiez la discussion avant de le renvoyer.",
+      "linkPreview": "Aperçu du lien",
+      "removeLinkPreview": "Retirer l’aperçu du lien",
+      "linkPreviewHint": "WhatsApp décide de son apparence.",
       "moreActions": "Plus",
       "interactiveMessage": "Message interactif",
       "quickReplies": "Réponses rapides",
@@ -902,11 +916,13 @@
       "windowOpen": "{time} restant dans la fenêtre de 24 heures",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Réponses rapides (ou tapez /)",
-      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi."
+      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi.",
+      "nameShown": "Les clients voient votre nom : <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
       "deletedByCustomer": "Le client a supprimé ce message",
+      "edited": "Modifié",
       "deletedInPhoneApp": "Ce message a été supprimé dans l’application WhatsApp Business",
       "video": "Vidéo",
       "audio": "Audio",
@@ -938,6 +954,7 @@
         "sent": "Envoyé",
         "delivered": "Distribué",
         "read": "Lu",
+        "played": "Écouté",
         "failed": "Non distribué",
         "unknown": "Livraison non confirmée",
         "retrySent": "Envoyé après {count, plural, one {# nouvelle tentative automatique} other {# nouvelles tentatives automatiques}}",
@@ -949,7 +966,9 @@
         "sent": "Envoyé",
         "seen": "Vu"
       },
-      "deletedByCustomerKept": "Supprimé par le client"
+      "deletedByCustomerKept": "Supprimé par le client",
+      "sticker": "Sticker",
+      "sentAs": "Envoyé en tant que <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -987,7 +1006,9 @@
       "template": "[Modèle]",
       "message": "[Message]",
       "cancelReply": "Annuler la réponse",
-      "hidden": "Message masqué"
+      "hidden": "Message masqué",
+      "sticker": "[Sticker]",
+      "contactCard": "[Fiche contact]"
     },
     "templatePicker": {
       "allCategories": "Toutes",
@@ -1026,7 +1047,9 @@
       "couponLabel": "Code pour « {text} »",
       "couponHint": "Laissez vide pour utiliser le code enregistré avec le modèle.",
       "cardTitle": "Carte {n}",
-      "cardBodyVarLabel": "Carte {n}, corps {var}"
+      "cardBodyVarLabel": "Carte {n}, corps {var}",
+      "recentlyUsed": "Utilisés récemment",
+      "allTemplates": "Tous les modèles"
     },
     "sidebar": {
       "contactInfo": "Infos du contact",
@@ -1323,14 +1346,19 @@
         "tooFar": "Un rappel peut être fixé jusqu’à un an à l’avance.",
         "notFound": "Ce rappel n’existe plus.",
         "failed": "Impossible d’enregistrer le rappel. Réessayez.",
-        "forbidden": "Votre rôle ne permet pas de définir des rappels."
+        "forbidden": "Votre rôle ne permet pas de définir des rappels.",
+        "messageNotFound": "Ce message n’existe plus.",
+        "emailUnavailable": "Impossible d’envoyer des e-mails pour le moment. Décochez l’e-mail et enregistrez à nouveau."
       },
       "changeTitle": "Modifier le rappel",
       "followUp": "Relancer {when}",
       "done": "Terminé",
       "change": "Modifier",
       "woken": "Conversation réactivée",
-      "cleared": "Rappel effacé"
+      "cleared": "Rappel effacé",
+      "aboutMessage": "À propos du message choisi",
+      "alsoEmail": "Aussi par e-mail",
+      "alsoEmailHint": "À votre propre adresse, sans le nom ni le message du client."
     },
     "scheduled": {
       "title": "Réponses planifiées",
@@ -1350,14 +1378,21 @@
         "failed": "Échec",
         "unknown": "À vérifier",
         "cancelled": "Annulée",
-        "skipped": "Ignorée"
+        "skipped": "Ignorée",
+        "paused": "En pause"
       },
       "reason": {
         "window_closed": "La fenêtre de messagerie était fermée.",
         "conversation_closed": "La conversation a été résolue.",
         "channel_off": "Le canal a été désactivé.",
         "human_agent_off": "Les réponses après 24 heures ne sont pas disponibles.",
-        "send_failed": "Le message n’a pas pu être envoyé."
+        "send_failed": "Le message n’a pas pu être envoyé.",
+        "missed": "Il n’a pas pu partir à temps.",
+        "creator_left": "Le membre qui l’a créé ne peut plus travailler dans cette discussion.",
+        "contact_blocked": "Le contact est bloqué.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages.",
+        "spam": "La discussion est dans les spams.",
+        "other": "Le message n’est pas parti."
       },
       "reconcile": {
         "title": "Vérifiez ce message",
@@ -1378,9 +1413,51 @@
         "notPending": "Elle a déjà été envoyée ou annulée.",
         "failed": "Impossible de planifier la réponse. Réessayez.",
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
-        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé."
+        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé.",
+        "workspace_manual_blocked": "Le support Bodhinox a suspendu les réponses de cet espace de travail. Contactez le support Bodhinox pour en savoir plus.",
+        "notPaused": "Ce message n’est pas en pause.",
+        "newTimeNeeded": "Cette heure est passée. Choisissez-en une nouvelle.",
+        "repeatEndTooEarly": "Le dernier jour ne peut pas précéder le premier message.",
+        "repeatTooLong": "Le dernier jour peut être au plus à 90 jours d’aujourd’hui.",
+        "repeatWeekday": "Le premier message doit partir un jour du lundi au vendredi.",
+        "repeatExists": "Cette discussion a déjà un message répété.",
+        "repeatEnded": "Cette répétition est terminée.",
+        "repeatNotPossible": "Un message répété n’est pas possible ici pour le moment.",
+        "changeFailed": "Impossible d’enregistrer la modification. Réessayez."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Message répété arrêté",
+        "conversation_closed": "La discussion a été fermée, votre message répété ne sera donc plus envoyé.",
+        "contact_blocked": "Le contact a été bloqué, votre message répété ne sera donc plus envoyé.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages, votre message répété ne sera donc plus envoyé.",
+        "spam": "La discussion est dans les spams, votre message répété ne sera donc plus envoyé.",
+        "creator_left": "Vous ne pouvez plus travailler dans cette discussion, votre message répété ne sera donc plus envoyé.",
+        "skips": "3 messages de suite n’ont pas pu partir, votre message répété s’est donc arrêté.",
+        "send_failed": "Le dernier message n’a pas pu être envoyé, votre message répété s’est donc arrêté.",
+        "unclear": "Nous n’avons pas pu confirmer l’envoi du dernier message, votre message répété s’est donc arrêté. Vérifiez la discussion avant de le renvoyer.",
+        "merged": "Deux contacts ont été fusionnés et la discussion avait déjà un message répété, le vôtre ne sera donc plus envoyé."
+      },
+      "editTitle": "Modifier le message planifié",
+      "newTimeTitle": "Choisir une nouvelle heure",
+      "save": "Enregistrer",
+      "edit": "Modifier",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "duplicate": "Dupliquer",
+      "endRepeat": "Arrêter la répétition",
+      "options": "Options du message du {when}",
+      "repeat": {
+        "label": "Répéter",
+        "none": "Ne se répète pas",
+        "daily": "Chaque jour",
+        "weekdays": "Du lundi au vendredi",
+        "weekly": "Chaque semaine",
+        "until": "Dernier jour",
+        "line": "{rule}, jusqu’au {until}",
+        "skipped": "Ignorés de suite : {count}",
+        "hint": "Chaque message ne part que si le client a écrit dans les dernières 24 heures. Après {count} messages ignorés de suite, la répétition s’arrête."
+      }
     },
     "pause": {
       "running": "Les flux et les réponses de l’IA sont activés",
@@ -1429,7 +1506,12 @@
         "violet": "Violet",
         "pink": "Rose"
       },
-      "deleteAction": "Supprimer"
+      "deleteAction": "Supprimer",
+      "topic": "Sujet",
+      "topicHint": "Une discussion a au plus un sujet. Un nouveau le remplace.",
+      "topics": "Libellés de sujet",
+      "topicSwitch": "{name} est un sujet",
+      "topicNew": "En faire un sujet"
     },
     "favourites": {
       "add": "Ajouter aux favoris",
@@ -1467,7 +1549,8 @@
       "reopenedAuto": "Rouverte lorsque le client a écrit",
       "showAll": "Afficher les {count}",
       "showLess": "Afficher moins",
-      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible."
+      "notFound": "Cette discussion n’existe plus ou ne vous est pas visible.",
+      "reason": "Motif : <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1521,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Chat du site",
           "sms": "SMS",
           "all": "Tous les canaux"
@@ -1651,6 +1735,31 @@
       "pointError": "Collez le lien Google Maps complet, ou un point comme 17.4126, 78.4482.",
       "nameNeeded": "Donnez un nom au lieu pour l’enregistrer.",
       "checkOnMap": "Vérifier sur Google Maps"
+    },
+    "extras": {
+      "contactCard": "Fiche contact",
+      "sticker": "Sticker",
+      "title": "Envoyer des fiches contact",
+      "description": "Le client peut les enregistrer ou démarrer une discussion.",
+      "savedContacts": "Contacts enregistrés",
+      "typeCard": "Saisir une fiche",
+      "chosen": "Fiches : {count} sur {max}",
+      "addAnother": "Ajouter et en choisir d’autres",
+      "nameNeeded": "Donnez un nom à la fiche.",
+      "phoneOrEmail": "Ajoutez un numéro de téléphone ou un e-mail.",
+      "phoneError": "Saisissez le numéro avec + et l’indicatif du pays, par exemple +91 98765 43210.",
+      "emailError": "Vérifiez l’adresse e-mail.",
+      "loadFailed": "Impossible de charger vos contacts. Réessayez.",
+      "stickerNeedsWebp": "Ce navigateur ne peut pas transformer une image en sticker. Choisissez un fichier WebP.",
+      "refused": {
+        "contacts_invalid": "Chaque fiche doit avoir un nom et un numéro de téléphone avec l’indicatif du pays, ou un e-mail. Vous pouvez en envoyer jusqu’à 5.",
+        "contact_no_phone": "Ce contact n’a pas de numéro de téléphone à partager.",
+        "contact_not_found": "Ce contact n’est plus disponible.",
+        "phone_masked": "Les numéros de téléphone sont masqués pour votre compte, vous ne pouvez donc pas partager de contacts enregistrés.",
+        "sticker_invalid": "Un sticker doit être un fichier WebP.",
+        "sticker_too_large": "Le sticker est trop lourd : 100 Ko maximum, ou 500 Ko s’il est animé.",
+        "internal": "L’envoi est impossible pour le moment et rien n’est parti. Réessayez dans un instant."
+      }
     },
     "contactPanel": {
       "aiSummary": "Résumé de Khaga",
@@ -1857,6 +1966,15 @@
     "productInquiry": {
       "label": "Question sur ce produit",
       "notFound": "Produit introuvable"
+    },
+    "closeReason": {
+      "title": "Pourquoi cette discussion est-elle fermée ?",
+      "titleMany": "Pourquoi ces discussions sont-elles fermées ?",
+      "chats": "{count, plural, one {{shown} discussion} other {{shown} discussions}}",
+      "choose": "Choisissez un motif",
+      "skip": "Fermer sans motif",
+      "archived": "Ce motif n’est plus utilisé. Choisissez-en un autre.",
+      "required": "Un motif est maintenant obligatoire."
     }
   },
   "Contacts": {
@@ -2874,6 +2992,60 @@
         "tasks": "Tâches"
       }
     },
+    "activityStats": {
+      "title": "Activité, {days} derniers jours",
+      "period": "{days} derniers jours",
+      "status": {
+        "active": "Actif",
+        "inactive": "Inactif",
+        "none": "N’a pas encore écrit"
+      },
+      "lastWrote": "Dernier message écrit",
+      "received": "Messages reçus",
+      "templates": "Modèles envoyés",
+      "sent": "Autres messages envoyés",
+      "handedOver": "Transféré à une personne",
+      "note": "Actif signifie que le client a écrit au cours des {days} derniers jours. Seules les discussions que vous pouvez voir sont comptées.",
+      "failed": "Les chiffres n’ont pas pu être chargés."
+    },
+    "addresses": {
+      "title": "Adresses de livraison",
+      "hint": "Les mêmes adresses que le client voit dans votre boutique.",
+      "none": "Aucune adresse enregistrée pour le moment.",
+      "add": "Ajouter une adresse",
+      "edit": "Modifier l’adresse",
+      "editOne": "Modifier l’adresse : {address}",
+      "deleteOne": "Supprimer l’adresse : {address}",
+      "save": "Enregistrer l’adresse",
+      "saved": "Adresse enregistrée",
+      "deleted": "Adresse supprimée",
+      "deleteTitle": "Supprimer cette adresse ?",
+      "deleteText": "Le client ne la verra plus dans votre boutique. Les commandes qui la contiennent la conservent.",
+      "delete": "Supprimer",
+      "loadFailed": "Impossible de charger les adresses.",
+      "saveFailed": "Impossible d’enregistrer l’adresse. Réessayez.",
+      "deleteFailed": "Impossible de supprimer l’adresse. Réessayez.",
+      "limit": "Un client peut avoir jusqu’à {max} adresses enregistrées. Supprimez-en une pour en ajouter une autre.",
+      "masked": "Vous ne pouvez pas modifier les adresses, car les numéros de téléphone vous sont masqués.",
+      "gone": "Cette adresse n’existe plus.",
+      "checkField": "Vérifiez ce champ.",
+      "countryHint": "Deux lettres, par exemple IN.",
+      "deliverTo": "Livrer à",
+      "noAddress": "Sans adresse de livraison",
+      "deliverToHint": "Le total ne change pas. Aucuns frais de livraison ne sont ajoutés.",
+      "customerHasNone": "Ce client n’a aucune adresse enregistrée. Vous pouvez en ajouter une sur la page du contact.",
+      "fields": {
+        "name": "Nom complet",
+        "phone": "Téléphone",
+        "line1": "Adresse",
+        "line2": "Appartement, point de repère (facultatif)",
+        "city": "Ville",
+        "state": "État ou région",
+        "postal_code": "Code postal",
+        "country": "Code pays",
+        "instructions": "Instructions de livraison (facultatif)"
+      }
+    },
     "shopStats": {
       "paidOrders": "Commandes payées",
       "netSpend": "Dépenses nettes",
@@ -2884,6 +3056,62 @@
       "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
       "topCategories": "Catégories principales",
       "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
+    },
+    "views": {
+      "saveAsNew": "Enregistrer comme nouvelle vue",
+      "kept": "Une vue conserve les filtres, le tri, les colonnes et la disposition. Vous seul la voyez.",
+      "searchNotKept": "Votre texte de recherche n’est pas enregistré avec la vue.",
+      "manageHint": "Renommez vos vues, changez leur ordre ou supprimez-les. Vous seul les voyez.",
+      "rename": "Renommer la vue {name}",
+      "limit": "Vous pouvez enregistrer jusqu’à {max} vues.",
+      "gone": "Cette vue n’existe plus. Vous pouvez enregistrer le tableau comme nouvelle vue.",
+      "edited": "Modifiée",
+      "notes": {
+        "segment": "Le segment de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "list": "La liste de cette vue a été supprimée. Le tableau peut maintenant afficher plus de contacts.",
+        "tags": "Un tag de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "lead": "Vous ne pouvez pas utiliser le score des leads pour le moment ; cette vue fonctionne donc sans lui. Le tableau peut afficher plus de contacts."
+      }
+    },
+    "archive": {
+      "archive": "Archiver",
+      "restore": "Restaurer",
+      "view": "Archives",
+      "active": "Non archivés",
+      "archived": "Contacts archivés",
+      "exportAll": "Exporter les contacts archivés",
+      "on": "Archivé le {date}",
+      "onBy": "Archivé le {date} par {name}",
+      "hint": "Masqué dans la liste des contacts, les listes, les segments et les nouvelles campagnes. Un nouveau message de cette personne la fait revenir.",
+      "title": "Archiver {count, plural, =1 {# contact} other {# contacts}} ?",
+      "body": "Ils sont masqués dans la liste des contacts, les listes, les segments et les nouvelles campagnes jusqu’à ce qu’ils écrivent de nouveau ou que vous les restauriez. Les discussions, les commandes et l’historique restent. Les séquences en cours s’arrêtent et ne reprennent pas après une restauration. Une campagne déjà préparée est tout de même envoyée.",
+      "restoreTitle": "Restaurer {count, plural, =1 {# contact} other {# contacts}} ?",
+      "restoreBody": "Ils reviennent dans la liste des contacts, les listes et les segments, et peuvent de nouveau recevoir des campagnes. Les séquences arrêtées ne reprennent pas.",
+      "done": "Contact archivé",
+      "restored": "Contact restauré. Les séquences arrêtées ne reprennent pas.",
+      "failed": "Impossible d’enregistrer. Réessayez."
+    },
+    "bulkSequence": {
+      "action": "Ajouter à une séquence",
+      "body": "La séquence envoie ses messages à tous ceux qui la rejoignent, le premier dès qu’il est prévu. Personne ne rejoint deux fois la même séquence.",
+      "choose": "Choisir une séquence",
+      "empty": "Il n’y a pas encore de séquence à laquelle ajouter des contacts.",
+      "counting": "Calcul des contacts qui vont rejoindre la séquence…",
+      "willJoin": "{count, plural, =0 {Personne ne va la rejoindre} one {# contact va la rejoindre} other {# contacts vont la rejoindre}}",
+      "leftOut": "{count, plural, one {# contact est laissé de côté} other {# contacts sont laissés de côté}}",
+      "reasons": {
+        "archived": "Archivé",
+        "blocked": "Bloqué",
+        "opted_out": "Désinscrit",
+        "joined_before": "Dans cette séquence, maintenant ou avant",
+        "no_address": "Injoignable sur son canal"
+      },
+      "notRunning": "Cette séquence est désactivée. Ils la rejoignent maintenant et ses messages partiront quand elle sera activée.",
+      "tooMany": "Une séquence accepte au plus {max, number} contacts à la fois. Choisissez moins de contacts.",
+      "add": "{count, plural, =0 {Ajouter} one {Ajouter # contact} other {Ajouter # contacts}}",
+      "added": "{count, plural, one {# contact ajouté à {name}} other {# contacts ajoutés à {name}}}",
+      "failed": "Impossible de confirmer l’ajout. Vous pouvez réessayer : personne ne la rejoint deux fois.",
+      "gone": "Cette séquence n’existe plus. Choisissez-en une autre."
     }
   },
   "Broadcasts": {
@@ -3017,7 +3245,6 @@
       "integrations": "Intégrations",
       "audit-log": "Journal d’audit",
       "webchat": "Chat du site",
-      "sms": "SMS",
       "assignment": "Attribution des discussions",
       "invoices": "Factures",
       "billing-details": "Informations de facturation",
@@ -3028,7 +3255,8 @@
       "shop-store": "Boutique",
       "shop-selling": "Vente",
       "shop-customers": "Clients",
-      "shop-other": "Autre"
+      "shop-other": "Autre",
+      "sms": "SMS"
     },
     "groups": {
       "account": "Compte",
@@ -3110,7 +3338,11 @@
       "twoStepCode": "Code de validation en deux étapes",
       "twoStepCodeHint": "Depuis votre application d’authentification, ou un code de récupération.",
       "changePassword": "Changer le mot de passe",
-      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils."
+      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils.",
+      "customerName": "Nom vu par les clients",
+      "customerNameHint": "Affiché au-dessus des réponses texte WhatsApp que vous écrivez. Laissez vide pour utiliser votre prénom.",
+      "customerNameOff": "Les noms ne sont pas montrés aux clients pour le moment. Un administrateur peut l’activer dans l’attribution des discussions.",
+      "customerNameInvalid": "Utilisez au maximum {max} caractères : lettres, espaces, points, traits d’union et apostrophes. Commencez par une lettre et n’écrivez pas d’adresse web."
     },
     "appearance": {
       "title": "Apparence",
@@ -3289,11 +3521,6 @@
         "inbox": "Boîte de réception"
       }
     },
-    "plan": {
-      "features": {
-        "sms": "SMS"
-      }
-    },
     "unsavedChanges": "Modifications non enregistrées",
     "paneBack": "Précédent",
     "paneForward": "Suivant",
@@ -3312,6 +3539,168 @@
       "lawHint": "Dans certains pays, vous devez informer votre personnel ou lui demander son accord avant de commencer.",
       "memberNote": "Depuis le {date}, cet espace de travail enregistre quand Bodhinox est ouvert chez vous et quand votre statut est Absent ou Occupé. Les propriétaires, les admins et les rôles qui gèrent les rapports peuvent le voir. Vous voyez toujours vos propres temps ci-dessous.",
       "ownPast": "L’enregistrement est désactivé depuis le {date}. Vos temps antérieurs sont conservés jusqu’à 400 jours, ou jusqu’à ce qu’un propriétaire ou un admin les supprime."
+    },
+    "plan": {
+      "features": {
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
+      }
+    },
+    "routingRules": {
+      "enabledLabel": "Activer ou désactiver {name}",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "edit": "Modifier la règle",
+      "delete": "Supprimer la règle",
+      "add": "Ajouter une règle",
+      "deleteConfirm": "Supprimer la règle « {name} » ?",
+      "deleted": "Règle supprimée",
+      "saveFailed": "Impossible d’enregistrer la règle",
+      "saved": "Règle enregistrée",
+      "editTitle": "Modifier la règle",
+      "addTitle": "Ajouter une règle",
+      "keywordsPlaceholder": "remboursement, facture, prix",
+      "anyNumber": "N’importe quel numéro",
+      "hoursWithin": "Pendant les heures d’ouverture",
+      "hoursOutside": "En dehors des heures d’ouverture",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "channelWhatsapp": "WhatsApp",
+      "channelInstagram": "Instagram",
+      "fields": "Informations du contact",
+      "fieldLabel": "Champ du contact",
+      "opLabel": "Comparaison",
+      "field_name": "Nom",
+      "field_email": "E-mail",
+      "field_company": "Entreprise",
+      "field_city": "Ville",
+      "field_phone": "Téléphone",
+      "op_equals": "est",
+      "op_not_equals": "n’est pas",
+      "op_contains": "contient",
+      "op_starts_with": "commence par",
+      "op_is_set": "est rempli",
+      "op_is_not_set": "est vide",
+      "fieldValue": "Valeur",
+      "addField": "Ajouter une condition",
+      "removeField": "Retirer la condition",
+      "deletedField": "Champ supprimé",
+      "fieldsSummary": "{count, plural, one {# condition de contact} other {# conditions de contact}}",
+      "whichTitle": "Quelles discussions ?",
+      "whoAll": "Toutes les nouvelles discussions",
+      "sumNewChats": "Nouvelles discussions",
+      "addCondition": "Seulement les discussions qui…",
+      "removeCondition": "Retirer {name}",
+      "cond": {
+        "keywords": "Contiennent un mot",
+        "tags": "Ont un tag de contact",
+        "channel": "Viennent d’un canal",
+        "number": "Arrivent sur un numéro",
+        "hours": "Arrivent à un moment donné"
+      },
+      "nameOptional": "Nom de la règle (facultatif)",
+      "sumMention": "contiennent {words}",
+      "sumTagged": "avec le tag {tags}",
+      "sumOn": "sur {channel}",
+      "sumNumber": "vers {number}",
+      "sumWithin": "pendant les heures d’ouverture",
+      "sumOutside": "en dehors des heures d’ouverture",
+      "unnamedNumber": "Numéro {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "Adresse e-mail",
+      "emailHint": "Nous envoyons aussi le lien à cette adresse.",
+      "dialogDescEmail": "Créez un lien qui fonctionne une seule fois. Partagez-le vous-même ou envoyez-le par e-mail.",
+      "emailInvalid": "Saisissez une seule adresse e-mail correcte.",
+      "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
+      "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
+      "emailLimit": "L’e-mail n’a pas été envoyé, car la limite d’e-mails d’invitation est atteinte. Copiez le lien et partagez-le vous-même."
+    },
+    "tagsAndFields": {
+      "title": "Champs et tags",
+      "description": "Tags, champs personnalisés et attributs de l’espace de travail.",
+      "tagsTitle": "Tags",
+      "tagsDesc": "Des libellés de couleur pour regrouper et filtrer les contacts.",
+      "failedToLoadTags": "Impossible de charger les tags",
+      "nameRequired": "Le nom du tag est obligatoire",
+      "notAuthenticated": "Non connecté",
+      "tagCreated": "Tag créé",
+      "failedToCreateTag": "Impossible de créer le tag",
+      "tagDeleted": "Tag supprimé",
+      "failedToDeleteTag": "Impossible de supprimer le tag",
+      "deleteAria": "Supprimer {name}",
+      "noTags": "Aucun tag. Ajoutez le premier.",
+      "placeholder": "p. ex. Newsletter",
+      "useColor": "Utiliser {color}",
+      "addTag": "Ajouter un tag",
+      "deleteTag": "Supprimer le tag",
+      "deleteConfirm": "Supprimer le tag « {name} » ? Il sera retiré de tous les contacts. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "deleting": "Suppression...",
+      "categoryLabel": "Catégorie",
+      "categoryPlaceholder": "Catégorie (facultatif)",
+      "uncategorized": "Autres",
+      "editTag": "Modifier le tag",
+      "editTagDesc": "Regroupez « {name} » avec des tags proches dans une catégorie.",
+      "editAria": "Modifier {name}",
+      "save": "Enregistrer",
+      "tagUpdated": "Tag mis à jour",
+      "failedToUpdateTag": "Impossible de mettre à jour le tag",
+      "tagNameLabel": "Nom du tag",
+      "noTagsTitle": "Aucun tag",
+      "actionsFor": "Actions pour {name}",
+      "colors": {
+        "red": "Rouge",
+        "orange": "Orange",
+        "amber": "Ambre",
+        "emerald": "Émeraude",
+        "cyan": "Cyan",
+        "blue": "Bleu",
+        "violet": "Violet",
+        "pink": "Rose"
+      },
+      "aiMayRemove": "L’IA peut retirer ce tag",
+      "aiMayRemoveHelp": "L’IA le retire lorsque le message d’un client donne clairement la raison ci-dessous. Elle peut se tromper. Retirer un tag peut lancer des automatisations.",
+      "aiWhen": "Quand l’IA doit-elle le retirer ?",
+      "aiWhenPlaceholder": "Ex. : le client dit qu’il n’en veut plus",
+      "aiWhenRequired": "Indiquez quand l’IA doit retirer ce tag.",
+      "manage": {
+        "renameHint": "Les importations et les outils connectés utilisent désormais le nouveau nom.",
+        "nameTaken": "Un autre tag porte déjà ce nom.",
+        "emojiHint": "Affiché à la place de la couleur. Un seul emoji.",
+        "emojiInvalid": "Utilisez exactement un emoji.",
+        "descriptionHint": "À quoi sert le tag. Votre équipe le voit comme une aide.",
+        "editDesc": "La modification apparaît sur tous les contacts qui ont ce tag.",
+        "extrasNotSaved": "Le tag a été ajouté, mais sans son emoji ni sa description. Réessayez.",
+        "gone": "Un tag n’existe plus. La liste est maintenant à jour.",
+        "unsure": "La réponse n’est pas arrivée. La liste montre l’état actuel de vos tags.",
+        "tooFast": "Trop de modifications en peu de temps. Attendez une minute et réessayez.",
+        "barLabel": "Actions pour les tags sélectionnés",
+        "max": "{count} sélectionnés (le maximum à la fois)",
+        "change": "Modifier la couleur ou la catégorie",
+        "changeTitle": "{count, plural, one {Modifier # tag} other {Modifier # tags}}",
+        "changeDesc": "Ce que vous ne choisissez pas ici reste inchangé.",
+        "changeCategory": "Modifier la catégorie",
+        "categoryEmpty": "Laissez vide pour supprimer la catégorie.",
+        "changed": "{count, plural, one {# tag mis à jour} other {# tags mis à jour}}",
+        "notChanged": "{count, plural, one {# tag n’a pas été modifié} other {# tags n’ont pas été modifiés}}",
+        "deleteTitle": "{count, plural, one {Supprimer # tag ?} other {Supprimer # tags ?}}",
+        "deleteDesc": "Un tag supprimé est retiré de tous ses contacts. Cette action est irréversible.",
+        "delete": "{count, plural, one {Supprimer # tag} other {Supprimer # tags}}",
+        "deleted": "{count, plural, one {# tag supprimé} other {# tags supprimés}}",
+        "notDeleted": "{count, plural, one {# tag n’a pas été supprimé} other {# tags n’ont pas été supprimés}}",
+        "checking": "Vérification des utilisations des tags…",
+        "usesFailed": "Impossible de vérifier où les tags sont utilisés.",
+        "uses": "Où les tags sont utilisés",
+        "usedNote": "Ce qui utilise un tag supprimé est conservé, mais le tag n’y correspond plus à personne.",
+        "notUsed": "N’est utilisé nulle part ailleurs",
+        "inboxRule": "Règle de la boîte de réception",
+        "routingRule": "Règle de répartition",
+        "working": "En cours. Cela peut prendre une minute. Gardez cette fenêtre ouverte."
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "Description"
     }
   },
   "SignupPage": {
@@ -3426,6 +3815,16 @@
     "haveAccount": "J’ai déjà un compte"
   },
   "Notifications": {
+    "archive": {
+      "action": "Archiver",
+      "allRead": "Archiver toutes les notifications lues",
+      "filter": "Archivées",
+      "empty": "Aucune notification archivée",
+      "older": "Afficher les plus anciennes",
+      "failed": "Impossible d’archiver la notification. Réessayez.",
+      "allFailed": "Impossible d’archiver les notifications lues. Réessayez.",
+      "olderFailed": "Impossible de charger les notifications plus anciennes. Réessayez."
+    },
     "unreadCount": "{count} non lues",
     "expand": "Ouvrir la page Notifications",
     "seeAll": "Voir toutes les notifications",
@@ -3530,20 +3929,6 @@
     "notFoundTitle": "Page introuvable",
     "notFoundDesc": "Le lien est peut-être mal saisi ou obsolète."
   },
-  "Validation": {
-    "templates": {
-      "productsRequired": "Choisissez les produits de ce modèle : il ne peut être envoyé que par une campagne.",
-      "productCategory": "Les modèles de produits doivent utiliser la catégorie Marketing.",
-      "productNoButtons": "Les modèles de produits ont un bouton fixe de WhatsApp ; supprimez les autres boutons.",
-      "productNoHeader": "Ce modèle de produit ne peut pas avoir d’en-tête : WhatsApp affiche l’image du produit.",
-      "productListHeader": "Un modèle avec plusieurs produits a besoin d’un en-tête de texte.",
-      "productHeaderVariable": "L’en-tête d’un modèle de produit ne peut pas contenir de variable."
-    },
-    "templateSend": {
-      "productsOnlyCampaign": "Les modèles de produits ne peuvent être envoyés que par une campagne, où les produits sont choisis.",
-      "productsInvalid": "Choisissez jusqu’à 30 produits dans 10 sections au maximum, chaque produit une seule fois et des titres de section de 24 caractères au plus."
-    }
-  },
   "PageSearch": {
     "title": "Recherche",
     "description": "Trouvez des pages, contacts, commandes, produits et réservations.",
@@ -3628,13 +4013,16 @@
       "method_round_robin": "À tour de rôle",
       "method_fewest_open": "L’agent qui a le moins de discussions ouvertes",
       "ownerAuto": "Faire de la personne attribuée le responsable du contact",
-      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé."
+      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé.",
+      "routeToOwner": "Envoyer les nouvelles discussions au responsable du contact",
+      "routeToOwnerHint": "L’IA et les bots répondent toujours en premier. Si le responsable est absent ou a trop de discussions, vos autres réglages décident. Quand l’attribution automatique est désactivée, seuls les appels vont d’abord au responsable."
     },
     "visibility": {
       "title": "Ce que les agents peuvent voir",
       "description": "Les admins et les propriétaires voient toujours toutes les conversations.",
       "all": "Toutes les conversations",
       "assignedOrTeam": "Uniquement les leurs, celles de leur équipe et celles non attribuées",
+      "assigned": "Uniquement les leurs et celles non attribuées",
       "save": "Enregistrer",
       "saved": "Visibilité enregistrée.",
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
@@ -3672,6 +4060,116 @@
       "keep": "Conserver le message et le marquer comme supprimé",
       "save": "Enregistrer",
       "saved": "Paramètre des messages supprimés enregistré"
+    },
+    "closeReasons": {
+      "title": "Motifs de clôture",
+      "description": "Votre équipe choisit pourquoi une discussion est fermée. Le motif figure dans l’historique de la discussion.",
+      "mode": "Demander un motif",
+      "off": "Ne pas demander",
+      "ask": "Demander, mais on peut passer",
+      "compulsory": "Toujours obligatoire",
+      "compulsoryHint": "Les applis mobiles non mises à jour ne peuvent pas fermer de discussions tant qu’un motif est obligatoire.",
+      "empty": "Aucun motif pour l’instant.",
+      "name": "Nouveau motif",
+      "add": "Ajouter",
+      "rename": "Renommer",
+      "renameName": "Nouveau nom pour {name}",
+      "archive": "Archiver",
+      "restore": "Rétablir",
+      "restoreName": "Rétablir {name}",
+      "archived": "Archivés ({count})",
+      "moveUp": "Monter {name}",
+      "moveDown": "Descendre {name}",
+      "moved": "{name} est maintenant en position {position}",
+      "more": "Plus d’actions pour {name}",
+      "saved": "Enregistré",
+      "loadFailed": "Impossible de charger les motifs de clôture.",
+      "errors": {
+        "invalid_name": "Saisissez un nom de {max} caractères au maximum.",
+        "name_taken": "Ce nom est déjà pris. Regardez aussi dans les motifs archivés.",
+        "limit": "{max} motifs au maximum. Archivez-en un pour en ajouter un autre.",
+        "last_reason": "Gardez au moins un motif tant qu’il est obligatoire.",
+        "invalid_order": "La liste a changé. Réessayez.",
+        "not_found": "Ce motif n’existe plus.",
+        "close_reason_needed": "Ajoutez d’abord un motif."
+      }
+    },
+    "closeTime": {
+      "label": "Fermer les discussions calmes après",
+      "hint": "Seulement si votre équipe a écrit en dernier et qu’aucune réponse programmée n’attend. Cela peut prendre jusqu’à 5 minutes de plus.",
+      "unit": "Unité",
+      "minutes": "Minutes",
+      "hours": "Heures",
+      "days": "Jours",
+      "off": "Désactivé",
+      "invalid": "Choisissez entre 10 minutes et 30 jours, ou laissez vide."
+    },
+    "quietMessages": {
+      "title": "Messages Instagram discrets",
+      "description": "Ce que vous activez n’ouvre aucune discussion. Les flux continuent. La discussion reste sous {closed} jusqu’à ce que le client envoie un vrai message.",
+      "story_mention": "Mentions dans une story",
+      "story_emoji": "Un emoji sur votre story",
+      "shared_post": "Publications et reels partagés",
+      "saved": "Enregistré"
+    },
+    "rules": {
+      "title": "Règles de la boîte de réception",
+      "description": "Les règles ajoutent un libellé ou ignorent un expéditeur. Les nouvelles règles sont d’abord désactivées.",
+      "adminsOnly": "Seuls les administrateurs et propriétaires peuvent gérer ces règles.",
+      "loadFailed": "Impossible de charger les règles de la boîte de réception.",
+      "empty": "Aucune règle pour l’instant.",
+      "sheetHint": "Pour les discussions WhatsApp et Instagram.",
+      "result": "Que se passe-t-il ?",
+      "label": "Ajouter un libellé",
+      "ignore": "Archiver et ignorer",
+      "pickLabel": "Choisir un libellé",
+      "newLabel": "Nouveau libellé",
+      "labelSummary": "Libellé : {name}",
+      "labelNote": "Les discussions concernées ne reçoivent pas de libellés de l’IA. Une règle ne retire jamais un libellé et ne change pas le sujet.",
+      "wordsNote": "Sans mots, une règle ne regarde que le premier message d’une discussion nouvelle ou rouverte.",
+      "ignoreNote": "Ni marque de non-lu, ni alerte, ni réponse. Les mots d’arrêt, commandes, formulaires, appuis sur un bouton et réponses aux publicités arrivent toujours. Une discussion ouverte le reste jusqu’à sa fermeture.",
+      "ignoreWhere": "Les discussions ignorées sont sous {archived}, ou sous {closed} si vous n’avez pas la vue {archived}.",
+      "messages": "Messages",
+      "created": "Règle enregistrée. Activez-la quand vous êtes prêt.",
+      "errors": {
+        "invalid_conditions": "Vérifiez les conditions de la règle.",
+        "unknown_label": "Ce libellé n’existe plus. Choisissez-en un autre.",
+        "ignore_needs_sender": "Pour ignorer, il faut un tag de contact ou une information du contact avec l’une de ces comparaisons : {ops}.",
+        "unknown_tag": "Un tag n’existe plus. Retirez la condition de tag et ajoutez-la de nouveau.",
+        "unknown_number": "Ce numéro WhatsApp n’est plus connecté. Choisissez-en un autre.",
+        "unknown_field": "Un champ de contact n’existe plus. Retirez cette condition.",
+        "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier une condition de téléphone.",
+        "limit": "{max} règles au maximum.",
+        "not_found": "Cette règle n’existe plus.",
+        "invalid_name": "Saisissez un nom de {max} caractères au maximum.",
+        "invalid_order": "La liste a changé. Réessayez.",
+        "invalid_label": "Ce libellé n’existe plus. Choisissez-en un autre."
+      },
+      "more": "Plus d’actions pour {name}"
+    },
+    "agentName": {
+      "title": "Nom de l’agent",
+      "label": "Montrer aux clients le nom de l’agent",
+      "description": "Les réponses texte WhatsApp commencent par le nom du membre qui les écrit. Chaque membre peut choisir ce nom dans son profil. Les modèles, les fichiers, les bots et les réponses de l’IA n’ont pas de nom."
+    },
+    "waitReply": {
+      "title": "Réponse d’attente",
+      "description": "Un client qui attend trop longtemps une réponse pendant vos heures de travail reçoit ce seul texte. Il part une fois jusqu’à ce qu’une personne réponde, et au plus une fois en 12 heures.",
+      "limits": "Si l’attente se termine après la fermeture, rien n’est envoyé. Le texte part aussi quand le bot est en pause.",
+      "whatsapp": "Envoyer sur WhatsApp",
+      "instagram": "Envoyer sur Instagram",
+      "text": "Texte",
+      "useSuggestion": "Utiliser le texte proposé",
+      "textMissing": "Écrivez d’abord le texte.",
+      "textTooLong": "Ce texte est trop long. Raccourcissez-le.",
+      "textInvalid": "N’utilisez ni {marks} ni tabulations.",
+      "minutes": "Minutes d’attente",
+      "minutesInvalid": "Saisissez un nombre entier de {min} à {max}.",
+      "offline": "Plus tôt si personne n’est en ligne",
+      "offlineHint": "Il part alors après {count} minutes.",
+      "later": "Aussi plus tard dans la discussion",
+      "laterHint": "Aussi après la réponse d’une personne. Désactivé, il part seulement avant la première réponse.",
+      "incomplete": "Écrivez le texte et les minutes avant d’activer un canal."
     }
   },
   "Templates": {
@@ -3796,6 +4294,11 @@
     "task_due": {
       "label": "Rappels de tâches",
       "description": "Un rappel que vous ou un membre de l’équipe avez défini sur une tâche arrive à échéance."
+    },
+    "conversation_assigned": {
+      "label": "Discussions qui me sont attribuées",
+      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
+      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
     }
   },
   "TimeZonePicker": {
@@ -3825,7 +4328,8 @@
     "inAppFor": "Notifications dans l’application pour {event}",
     "emailFor": "Récapitulatif par e-mail pour {event}",
     "emailUnavailable": "Les récapitulatifs par e-mail ne sont pas disponibles, car l’envoi d’e-mails n’est pas configuré pour cet espace de travail.",
-    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages."
+    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages.",
+    "inAppAlways": "L’alerte dans l’application est toujours activée."
   },
   "InboxSearch": {
     "placeholder": "Rechercher des messages",
@@ -4125,7 +4629,22 @@
       "search": "Rechercher des réponses rapides",
       "noMatch": "Aucun résultat",
       "noMatchHint": "Essayez un autre mot.",
-      "clear": "Effacer la recherche"
+      "clear": "Effacer la recherche",
+      "audience": "Qui peut l’utiliser",
+      "audienceTeam": "Toute l’équipe",
+      "audienceMe": "Moi uniquement",
+      "audienceTeamHint": "Toute l’équipe peut l’utiliser. Vous ne pourrez plus la rendre privée.",
+      "audienceMeHint": "Vous seul pouvez la voir et l’utiliser. Vous pourrez la partager plus tard.",
+      "files": "Fichiers",
+      "filesHint": "Jusqu’à {max}. Chaque fichier est envoyé dans un message séparé.",
+      "addFile": "Ajouter un fichier",
+      "fileGone": "N’est plus disponible",
+      "fileUp": "Monter {name}",
+      "fileDown": "Descendre {name}",
+      "fileMoved": "{name} : {position} sur {count}",
+      "filesChanged": "Un fichier n’est plus dans la bibliothèque. Retirez-le et enregistrez à nouveau.",
+      "fileCount": "Fichiers : {count}",
+      "filesGone": "Fichiers plus disponibles"
     },
     "languages": {
       "en": "Anglais (English)",
@@ -4170,6 +4689,7 @@
       "resubscribeLabel": "Texte du bouton",
       "allChannels": "Appliquer STOP et START à tous les canaux",
       "allChannelsHelp": "Un STOP ou START sur WhatsApp ou Instagram vaut pour les deux.",
+      "allChannelsMessengerHelp": "Un STOP ou START sur WhatsApp, Instagram ou Messenger vaut pour tous.",
       "save": "Enregistrer",
       "saved": "Paramètres de désinscription enregistrés",
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
@@ -4305,7 +4825,6 @@
       "whatsapp-numbers": "Numéros de téléphone",
       "instagram": "Instagram",
       "webchat": "Chat du site",
-      "sms": "SMS",
       "members": "Équipe",
       "invite": "Inviter un collègue",
       "inbox": "Horaires de travail",
@@ -4352,7 +4871,15 @@
       "shop-store": "Boutique",
       "shop-selling": "Vente",
       "shop-customers": "Clients",
-      "shop-other": "Autre"
+      "shop-other": "Autre",
+      "sms": "SMS",
+      "inbox-rules": "Règles de la boîte de réception",
+      "close-reasons": "Motifs de clôture",
+      "quiet-messages": "Messages Instagram discrets",
+      "route-to-owner": "Envoyer les nouvelles discussions au responsable du contact",
+      "agent-name": "Nom de l’agent",
+      "customer-name": "Nom vu par les clients",
+      "wait-reply": "Réponse d’attente"
     }
   },
   "Workspaces": {
@@ -4542,6 +5069,43 @@
       "errors": {
         "pageRefused": "Facebook a refusé cette connexion pour la Page. Recommencez avec le compte Facebook qui a connecté Ads et acceptez toutes les autorisations."
       }
+    },
+    "collabInvites": {
+      "title": "Invitations à collaborer",
+      "intro": "Un autre compte Instagram peut vous demander d’être coauteur de sa publication. Vos invitations en attente sont lues sur Instagram quand vous les demandez.",
+      "show": "Afficher les invitations",
+      "again": "Regarder à nouveau",
+      "loading": "Demande à Instagram…",
+      "empty": "Aucune invitation en attente.",
+      "count": "Invitations en attente : {count}.",
+      "more": "Instagram en a d’autres. Répondez à celles-ci, puis regardez à nouveau.",
+      "unknownOwner": "Un compte Instagram",
+      "noText": "Sans texte",
+      "accept": "Accepter",
+      "decline": "Refuser",
+      "acceptTitle": "Accepter l’invitation de {owner} ?",
+      "acceptBody": "La publication apparaîtra aussi sur votre profil.",
+      "declineTitle": "Refuser l’invitation de {owner} ?",
+      "declineBody": "La publication n’apparaîtra pas sur votre profil.",
+      "accepted": "Invitation acceptée. La publication apparaît aussi sur votre profil.",
+      "declined": "Invitation refusée.",
+      "gone": "Instagram n’affiche plus cette invitation : elle a donc reçu une réponse.",
+      "openSettings": "Ouvrir les réglages Instagram",
+      "errors": {
+        "other_login": "Instagram ne montre les invitations qu’aux comptes connectés avec la connexion professionnelle Meta. Dans les réglages Instagram, choisissez « Connect another account », puis ce même compte.",
+        "reconnect": "Instagram n’accepte plus la connexion de ce compte. Reconnectez-le, puis réessayez.",
+        "no_permission": "Instagram ne laisse pas Bodhinox Connect voir les invitations de ce compte. Reconnectez-le et autorisez tout ce qui est demandé.",
+        "disconnected": "Ce compte est déconnecté. Reconnectez-le d’abord.",
+        "busy": "Trop de demandes pour ce compte Instagram. Réessayez plus tard.",
+        "refused": "Instagram n’a pas accepté. Rien n’a été modifié. L’invitation a peut-être déjà reçu une réponse ou a été retirée. Regardez à nouveau.",
+        "unclear": "Instagram n’a pas donné de réponse claire. Nous n’avons pas envoyé votre réponse une deuxième fois. Regardez à nouveau dans quelques minutes avant de répondre encore.",
+        "read_failed": "Les invitations n’ont pas pu être lues sur Instagram. Réessayez.",
+        "not_found": "Ce compte n’est pas connecté à cet espace de travail.",
+        "forbidden": "Seuls les administrateurs peuvent voir les invitations et y répondre.",
+        "signed_out": "Votre session est terminée. Reconnectez-vous.",
+        "plan": "Votre forfait n’inclut pas cela.",
+        "failed": "Une erreur s’est produite. Rien n’a été modifié. Réessayez."
+      }
     }
   },
   "FailureReasons": {
@@ -4649,7 +5213,9 @@
     "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
     "unknownDetail": "Inconnu",
     "mfaCodeSubject": "Votre code de connexion Bodhinox",
-    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant."
+    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant.",
+    "inviteSubject": "Invitation à rejoindre « {workspace} » sur Bodhinox Connect",
+    "inviteBody": "Vous êtes invité à rejoindre l'espace de travail « {workspace} » sur Bodhinox Connect.\nRôle : {role}\n\nOuvrez ce lien pour le rejoindre : {link}\nLe lien fonctionne une seule fois, jusqu'au {until}. Toute personne qui le possède peut l'utiliser, ne transférez donc pas cet e-mail.\n\nSi vous n'attendiez pas cette invitation, ignorez cet e-mail."
   },
   "MfaPage": {
     "title": "Sécurité du compte",
@@ -5576,7 +6142,8 @@
           "shopify_cart_too_long": "Le panier contient trop de produits pour un seul lien",
           "payment_open": "Le client peut déjà payer ce panier ici",
           "no_cart_link": "Les paniers WhatsApp ne reçoivent pas de lien (paramètres de la boutique)",
-          "shopify_link_off": "Les liens vers Shopify sont désactivés"
+          "shopify_link_off": "Les liens vers Shopify sont désactivés",
+          "contact_archived": "Le contact est archivé"
         }
       },
       "finished": {
@@ -5678,6 +6245,156 @@
       "title": "Le formulaire \"{form}\" a été rempli",
       "body": "Ouvrez les réponses pour les consulter."
     }
+  },
+  "ChatTools": {
+    "messageOptions": "Options du message",
+    "star": "Ajouter une étoile",
+    "unstar": "Retirer l’étoile",
+    "starredMark": "Avec étoile",
+    "starred": "Messages avec étoile",
+    "starredEmpty": "Aucun message avec étoile dans cette discussion",
+    "starredHint": "Vous seul voyez vos étoiles.",
+    "starFailed": "Impossible de modifier l’étoile. Réessayez.",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié",
+    "linkCopyFailed": "Impossible de copier le lien",
+    "chatUnavailable": "Cette discussion n’est pas disponible. Elle a peut-être été supprimée ou vous n’y avez pas accès.",
+    "messageUnavailable": "Ce message n’est pas disponible. Il a peut-être été supprimé ou masqué.",
+    "finding": "Recherche du message…",
+    "stop": "Arrêter",
+    "search": {
+      "open": "Rechercher dans cette discussion",
+      "count": "{index} sur {total}",
+      "countCapped": "{index} sur {total}+",
+      "none": "Aucun résultat. Saisissez des mots entiers.",
+      "next": "Résultat plus ancien",
+      "previous": "Résultat plus récent",
+      "close": "Fermer la recherche"
+    },
+    "files": {
+      "title": "Fichiers",
+      "kinds": "Type de fichier",
+      "image": "Photos",
+      "video": "Vidéos",
+      "document": "Documents",
+      "audio": "Notes vocales",
+      "search": "Rechercher par nom de fichier",
+      "empty": "Rien ici pour le moment",
+      "noMatch": "Aucun fichier ne porte ce nom",
+      "showInChat": "Afficher dans la discussion"
+    },
+    "forward": {
+      "action": "Transférer",
+      "title": "Transférer des messages",
+      "hint": "Seules les discussions WhatsApp dont la fenêtre de réponse est ouverte sont affichées.",
+      "effect": "Un transfert compte comme une réponse : il met le bot en pause et vous attribue la discussion si elle n’a pas de responsable.",
+      "search": "Rechercher des discussions",
+      "noChats": "Aucune discussion trouvée",
+      "chosen": "Discussions : {count} sur {max}",
+      "selected": "Sélection : {count} sur {max}",
+      "select": "Sélectionner : {text}",
+      "remove": "Retirer {name}",
+      "send": "Envoyer",
+      "progress": "Envoyés : {sent} sur {total}",
+      "done": "Terminé",
+      "unclearAdvice": "Certains messages ont peut-être été envoyés. Vérifiez ces discussions avant de transférer à nouveau.",
+      "gone": "Le message ou la discussion n’est plus disponible",
+      "targetUnsupported": "Cette discussion ne peut pas recevoir de messages transférés",
+      "state": {
+        "waiting": "En attente",
+        "sending": "Envoi…",
+        "sent": "Envoyé",
+        "failed": "Non envoyé",
+        "unclear": "Peut-être envoyé",
+        "not_sent": "Non tenté"
+      },
+      "refusal": {
+        "hidden": "Les messages masqués ne peuvent pas être transférés",
+        "deleted": "Les messages supprimés ne peuvent pas être transférés",
+        "unsupported": "Ce type de message ne peut pas être transféré",
+        "file_not_stored": "Le fichier n’est plus stocké et ne peut pas être transféré",
+        "sending": "Envoi encore en cours"
+      }
+    },
+    "list": {
+      "sort": "Trier",
+      "sortedBy": "Tri : {order}",
+      "newest": "Plus récentes d’abord",
+      "oldest": "Plus anciennes d’abord",
+      "waiting": "En attente de réponse depuis le plus longtemps",
+      "open": "Ouvertes depuis le plus longtemps",
+      "sortFailed": "Impossible d’enregistrer l’ordre. Réessayez.",
+      "mute": "Mettre en sourdine",
+      "unmute": "Réactiver",
+      "muted": "En sourdine",
+      "mutedDone": "En sourdine pour vous. Les mentions, attributions et appels vous alertent toujours.",
+      "unmutedDone": "Sourdine désactivée",
+      "unreadForMe": "Marquer comme non lue pour moi",
+      "unreadMark": "Marquée comme non lue pour vous",
+      "starredEmpty": "Aucun message avec étoile pour l’instant"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rôle introuvable",
+        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      },
+      "invitations": {
+        "emailInvalid": "Saisissez une seule adresse e-mail valide"
+      }
+    },
+    "templates": {
+      "productTemplatesOff": "Les modèles de produits ne sont pas disponibles.",
+      "unpause": {
+        "notPaused": "Ce modèle n'est pas en pause. Rechargez la page pour voir son statut.",
+        "notConfigured": "Connectez d'abord le numéro WhatsApp de ce modèle."
+      }
+    },
+    "send": {
+      "tooLongWithName": "Les clients voient votre nom au-dessus de ce message, il peut donc contenir au maximum {max} caractères. Raccourcissez-le et renvoyez-le."
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Retirer le rôle personnalisé",
+          "buttonNamed": "Retirer le rôle personnalisé de {name}",
+          "title": "Retirer le rôle personnalisé de {name} ?",
+          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
+          "reason": "Motif (au moins 10 caractères)",
+          "cancel": "Annuler",
+          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
+          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
+          "errors": {
+            "invalid": "Indiquez un motif de 10 à 500 caractères.",
+            "not_member": "Cette personne n’est plus dans l’espace de travail.",
+            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
+    "profile": "Ouvrir votre profil"
+  },
+  "VoicePlayer": {
+    "player": "Lecteur de messages vocaux",
+    "note": "Message vocal",
+    "play": "Lire le message vocal",
+    "pause": "Mettre le message vocal en pause",
+    "retry": "Réessayer",
+    "position": "Position dans le message vocal",
+    "positionOf": "{time} sur {length}",
+    "speed": "Vitesse : {speed}",
+    "close": "Fermer le lecteur",
+    "failed": "Impossible de lire ce message vocal. Réessayez.",
+    "offline": "Vous êtes hors ligne. Connectez-vous à Internet et réessayez."
   },
   "Sms": {
     "title": "SMS",
@@ -5960,135 +6677,203 @@
       "internal_error": "Un problème est survenu de notre côté avant l’envoi."
     }
   },
-  "ChatTools": {
-    "messageOptions": "Options du message",
-    "star": "Ajouter une étoile",
-    "unstar": "Retirer l’étoile",
-    "starredMark": "Avec étoile",
-    "starred": "Messages avec étoile",
-    "starredEmpty": "Aucun message avec étoile dans cette discussion",
-    "starredHint": "Vous seul voyez vos étoiles.",
-    "starFailed": "Impossible de modifier l’étoile. Réessayez.",
-    "copyLink": "Copier le lien",
-    "linkCopied": "Lien copié",
-    "linkCopyFailed": "Impossible de copier le lien",
-    "chatUnavailable": "Cette discussion n’est pas disponible. Elle a peut-être été supprimée ou vous n’y avez pas accès.",
-    "messageUnavailable": "Ce message n’est pas disponible. Il a peut-être été supprimé ou masqué.",
-    "finding": "Recherche du message…",
-    "stop": "Arrêter",
-    "search": {
-      "open": "Rechercher dans cette discussion",
-      "count": "{index} sur {total}",
-      "countCapped": "{index} sur {total}+",
-      "none": "Aucun résultat. Saisissez des mots entiers.",
-      "next": "Résultat plus ancien",
-      "previous": "Résultat plus récent",
-      "close": "Fermer la recherche"
-    },
-    "files": {
-      "title": "Fichiers",
-      "kinds": "Type de fichier",
-      "image": "Photos",
-      "video": "Vidéos",
-      "document": "Documents",
-      "audio": "Notes vocales",
-      "search": "Rechercher par nom de fichier",
-      "empty": "Rien ici pour le moment",
-      "noMatch": "Aucun fichier ne porte ce nom",
-      "showInChat": "Afficher dans la discussion"
-    },
-    "forward": {
-      "action": "Transférer",
-      "title": "Transférer des messages",
-      "hint": "Seules les discussions WhatsApp dont la fenêtre de réponse est ouverte sont affichées.",
-      "effect": "Un transfert compte comme une réponse : il met le bot en pause et vous attribue la discussion si elle n’a pas de responsable.",
-      "search": "Rechercher des discussions",
-      "noChats": "Aucune discussion trouvée",
-      "chosen": "Discussions : {count} sur {max}",
-      "selected": "Sélection : {count} sur {max}",
-      "select": "Sélectionner : {text}",
-      "remove": "Retirer {name}",
-      "send": "Envoyer",
-      "progress": "Envoyés : {sent} sur {total}",
-      "done": "Terminé",
-      "unclearAdvice": "Certains messages ont peut-être été envoyés. Vérifiez ces discussions avant de transférer à nouveau.",
-      "gone": "Le message ou la discussion n’est plus disponible",
-      "targetUnsupported": "Cette discussion ne peut pas recevoir de messages transférés",
-      "state": {
-        "waiting": "En attente",
-        "sending": "Envoi…",
-        "sent": "Envoyé",
-        "failed": "Non envoyé",
-        "unclear": "Peut-être envoyé",
-        "not_sent": "Non tenté"
-      },
-      "refusal": {
-        "hidden": "Les messages masqués ne peuvent pas être transférés",
-        "deleted": "Les messages supprimés ne peuvent pas être transférés",
-        "unsupported": "Ce type de message ne peut pas être transféré",
-        "file_not_stored": "Le fichier n’est plus stocké et ne peut pas être transféré",
-        "sending": "Envoi encore en cours"
-      }
-    },
-    "list": {
-      "sort": "Trier",
-      "sortedBy": "Tri : {order}",
-      "newest": "Plus récentes d’abord",
-      "oldest": "Plus anciennes d’abord",
-      "waiting": "En attente de réponse depuis le plus longtemps",
-      "open": "Ouvertes depuis le plus longtemps",
-      "sortFailed": "Impossible d’enregistrer l’ordre. Réessayez.",
-      "mute": "Mettre en sourdine",
-      "unmute": "Réactiver",
-      "muted": "En sourdine",
-      "mutedDone": "En sourdine pour vous. Les mentions, attributions et appels vous alertent toujours.",
-      "unmutedDone": "Sourdine désactivée",
-      "unreadForMe": "Marquer comme non lue pour moi",
-      "unreadMark": "Marquée comme non lue pour vous",
-      "starredEmpty": "Aucun message avec étoile pour l’instant"
-    }
-  },
-  "Api": {
-    "instagram": {
-      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
-    },
-    "account": {
-      "members": {
-        "customRoleNotFound": "Rôle introuvable",
-        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
-      }
-    },
+  "Validation": {
     "templates": {
-      "productTemplatesOff": "Les modèles de produits ne sont pas disponibles.",
-      "unpause": {
-        "notPaused": "Ce modèle n'est pas en pause. Rechargez la page pour voir son statut.",
-        "notConfigured": "Connectez d'abord le numéro WhatsApp de ce modèle."
+      "productsRequired": "Choisissez les produits de ce modèle : il ne peut être envoyé que par une campagne.",
+      "productCategory": "Les modèles de produits doivent utiliser la catégorie Marketing.",
+      "productNoButtons": "Les modèles de produits ont un bouton fixe de WhatsApp ; supprimez les autres boutons.",
+      "productNoHeader": "Ce modèle de produit ne peut pas avoir d’en-tête : WhatsApp affiche l’image du produit.",
+      "productListHeader": "Un modèle avec plusieurs produits a besoin d’un en-tête de texte.",
+      "productHeaderVariable": "L’en-tête d’un modèle de produit ne peut pas contenir de variable."
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "Les modèles de produits ne peuvent être envoyés que par une campagne, où les produits sont choisis.",
+      "productsInvalid": "Choisissez jusqu’à 30 produits dans 10 sections au maximum, chaque produit une seule fois et des titres de section de 24 caractères au plus."
+    },
+    "inboxSettings": {
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_wait_reply": "Les options de la réponse d'attente doivent être activées ou désactivées.",
+      "invalid_wait_reply_text": "La réponse d'attente peut contenir de 1 à 300 caractères. N'utilisez pas d'accolades doubles.",
+      "invalid_wait_reply_minutes": "Choisissez un délai d'attente de 5 à 720 minutes.",
+      "wait_reply_incomplete": "Rédigez une réponse d'attente et choisissez un délai avant de l'activer.",
+      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé.",
+      "invalid_show_agent_name": "L'affichage du nom du membre de l'équipe aux clients doit être activé ou désactivé."
+    },
+    "routingRules": {
+      "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."
+    }
+  },
+  "InboxWaitReply": {
+    "suggestion": "Merci pour votre message. Notre équipe vous répondra dès que possible."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Moi seulement",
+      "onlyMeHint": "Personne d’autre ne la voit.",
+      "team": "Toute l’équipe",
+      "teamHint": "Tout le monde dans l’espace de travail peut l’utiliser.",
+      "who": "Qui peut la voir",
+      "folder": "Dossier (facultatif)",
+      "folderPlaceholder": "ex. : Ventes",
+      "default": "Vue par défaut de l’équipe",
+      "defaultHint": "La boîte de réception s’ouvre sur cette vue pour ceux qui n’ont rien choisi d’autre.",
+      "options": "Options de la vue {name}",
+      "newTitle": "Enregistrer la vue",
+      "newDescription": "Enregistre les filtres actuels.",
+      "editTitle": "Options de la vue",
+      "editDescription": "Renommez-la, rangez-la dans un dossier ou choisissez qui la voit.",
+      "readOnly": "Un membre de l’équipe a partagé cette vue. Vous pouvez enregistrer votre propre copie.",
+      "manageDescription": "Vos vues et celles que votre équipe partage.",
+      "copy": "Enregistrer une copie",
+      "copyName": "{name} (copie)",
+      "deleteShared": "« {name} » sera retirée pour toute l’équipe.",
+      "errors": {
+        "phone_search": "Cette vue contient un numéro de téléphone et ne peut pas être partagée.",
+        "folder_invalid": "Un nom de dossier peut avoir jusqu’à 40 caractères.",
+        "invalid_request": "Impossible d’enregistrer la vue. Vérifiez les champs et réessayez.",
+        "default_not_shared": "Partagez d’abord la vue avec toute l’équipe.",
+        "share_forbidden": "Votre rôle ne permet pas de partager des vues.",
+        "view_forbidden": "Seule la personne qui a créé cette vue peut faire cela.",
+        "default_forbidden": "Seuls les administrateurs peuvent changer la vue par défaut de l’équipe.",
+        "shared_limit": "Votre équipe a déjà 50 vues partagées. Supprimez-en une d’abord."
+      }
+    },
+    "arrange": {
+      "title": "Organiser la boîte de réception",
+      "description": "Vous seul voyez ces changements, sur tous vos appareils.",
+      "opensOn": "La boîte de réception s’ouvre sur",
+      "opensOnHint": "Un lien vers une discussion ou un filtre ouvre toujours celui-ci.",
+      "sections": "Sections du menu",
+      "sectionsHint": "Une section masquée quitte seulement le menu. Ses filtres fonctionnent toujours.",
+      "cardsTitle": "Cartes à côté de la discussion",
+      "moveUp": "Monter {card}",
+      "moveDown": "Descendre {card}",
+      "moved": "{card} : place {place} sur {total}",
+      "reset": "Réinitialiser",
+      "failed": "Impossible d’enregistrer. Réessayez."
+    },
+    "counts": {
+      "open": "{open} en cours",
+      "openOfLimit": "{open} sur {limit} en cours"
+    },
+    "search": {
+      "hint": "Recherchez des messages, personnes, notes et tickets, ou un numéro de téléphone.",
+      "searching": "Recherche des personnes, notes et tickets…",
+      "people": "Personnes",
+      "tickets": "Tickets",
+      "messages": "Messages",
+      "failed": {
+        "error": "Impossible de rechercher les personnes, notes et tickets.",
+        "rate_limited": "Trop de recherches. Personnes, notes et tickets : réessayez dans une minute.",
+        "timeout": "La recherche des personnes, notes et tickets a pris trop de temps.",
+        "offline": "Vous êtes hors ligne. Les personnes, notes et tickets n’ont pas été recherchés."
+      }
+    },
+    "shortcuts": {
+      "title": "Raccourcis clavier",
+      "description": "Une touche pour chaque action courante dans la discussion ouverte. Inactifs pendant la saisie.",
+      "use": "Utiliser les raccourcis clavier",
+      "keys": {
+        "resolve": "Résoudre / Rouvrir",
+        "assign": "Ouvrir le menu d’attribution",
+        "assignMe": "M’attribuer",
+        "reply": "Écrire une réponse",
+        "preview": "Aperçu d’une discussion de la liste",
+        "help": "Afficher cette fenêtre"
+      }
+    },
+    "tabs": {
+      "label": "Discussions ouvertes",
+      "open": "Ouvrir dans un onglet",
+      "close": "Fermer l’onglet {name}",
+      "limit": "Vous pouvez avoir {count} discussions en onglets. Fermez-en une d’abord.",
+      "unread": "Messages non lus"
+    },
+    "preview": {
+      "action": "Aperçu",
+      "description": "Les derniers messages. La discussion n’est pas marquée comme lue.",
+      "messages": "Derniers messages",
+      "placeholder": "Écrire une réponse",
+      "sending": "Envoi…",
+      "openChat": "Ouvrir la discussion",
+      "tooLong": "Ce message est trop long."
+    }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "Nom d’utilisateur",
+      "title": "Nom d’utilisateur WhatsApp",
+      "current": "Nom d’utilisateur actuel",
+      "none": "Pas encore de nom d’utilisateur",
+      "reserved": "Réservé",
+      "reservedHint": "Ce nom est gardé pour vous. Les clients ne le voient pas encore.",
+      "active": "Actif",
+      "activeHint": "Les clients voient ce nom là où WhatsApp propose les noms d’utilisateur.",
+      "phoneApp": "Ce numéro est aussi utilisé dans l’application WhatsApp Business. Modifiez son nom d’utilisateur dans l’application.",
+      "suggested": "Suggérés par WhatsApp",
+      "suggestedHint": "WhatsApp acceptera plus facilement ceux-ci.",
+      "field": "Nouveau nom d’utilisateur",
+      "rules": "De 3 à 35 caractères : a à z, chiffres, points et tirets bas, avec au moins une lettre.",
+      "same": "C’est déjà le nom d’utilisateur de ce numéro.",
+      "save": "Réserver le nom d’utilisateur",
+      "saving": "Demande à WhatsApp…",
+      "confirmTitle": "Utiliser {username} pour {name} ?",
+      "confirmBody": "Vous pouvez le modifier au plus 2 fois en 14 jours.",
+      "confirmBodyReserved": "Tant qu’un nom d’utilisateur est seulement réservé, vous pouvez le modifier au plus 10 fois en 14 jours. WhatsApp peut vous demander de supprimer d’abord {username} dans WhatsApp Manager.",
+      "confirmOld": "WhatsApp vous garde votre ancien nom {username} pendant 60 jours.",
+      "confirm": "Réserver",
+      "savedReserved": "{username} est réservé",
+      "savedActive": "{username} est actif",
+      "adminsOnly": "Seuls les administrateurs peuvent modifier le nom d’utilisateur.",
+      "loading": "Chargement du nom d’utilisateur…",
+      "openManager": "Ouvrir WhatsApp Manager",
+      "newTab": "S’ouvre dans un nouvel onglet",
+      "problems": {
+        "length": "Utilisez de 3 à 35 caractères.",
+        "characters": "Utilisez uniquement a à z, des chiffres, des points et des tirets bas.",
+        "letter": "Utilisez au moins une lettre.",
+        "dots": "Un point ne peut pas être au début ni à la fin, et deux points ne peuvent pas se suivre.",
+        "www": "Un nom d’utilisateur ne peut pas commencer par www.",
+        "domain": "Un nom d’utilisateur ne peut pas finir comme une adresse web, par exemple .com."
+      },
+      "guide": {
+        "title": "Bon à savoir",
+        "what": "On peut trouver votre entreprise sur WhatsApp par son nom d’utilisateur, par exemple @yourshop.",
+        "number": "Votre numéro de téléphone reste visible.",
+        "each": "Chaque numéro a besoin de son propre nom d’utilisateur.",
+        "old": "Après une modification, WhatsApp vous garde l’ancien nom pendant 60 jours.",
+        "manager": "Vous pouvez aussi le modifier ou le supprimer dans WhatsApp Manager : Numéros de téléphone, votre numéro, Profil, Nom d’utilisateur."
+      },
+      "errors": {
+        "invalid_username": "WhatsApp n’accepte pas un nom d’utilisateur de cette forme. Essayez-en un autre.",
+        "taken": "Ce nom d’utilisateur est pris ou n’est pas autorisé. Essayez-en un autre.",
+        "limit_too_low": "Votre entreprise a besoin d’une limite de messages WhatsApp plus élevée pour avoir un nom d’utilisateur.",
+        "linked_page": "Ce nom d’utilisateur appartient à une Page Facebook. Associez d’abord ce numéro à cette Page dans Meta, puis réessayez.",
+        "linked_instagram": "Ce nom d’utilisateur appartient à un compte Instagram. Associez d’abord ce numéro à ce compte dans Meta, puis réessayez.",
+        "other_number": "Un autre numéro de votre entreprise utilise ce nom d’utilisateur. Vous pouvez le déplacer dans WhatsApp Manager.",
+        "other_reserved": "Ce numéro a déjà un autre nom d’utilisateur réservé. Utilisez celui-ci ou supprimez-le d’abord dans WhatsApp Manager.",
+        "too_many_changes": "Ce numéro a épuisé ses modifications de nom d’utilisateur. WhatsApp en permet une autre 14 jours après la plus ancienne.",
+        "not_registered": "Ce numéro n’est pas encore entièrement configuré avec WhatsApp. Terminez sa configuration, puis réessayez.",
+        "no_permission": "WhatsApp ne permet pas à Bodhinox Connect de gérer ce numéro. Donnez-lui un accès complet au compte WhatsApp dans les paramètres Meta Business, puis réessayez.",
+        "number_unknown": "WhatsApp ne trouve pas ce numéro avec la connexion actuelle. Reconnectez le numéro, puis réessayez.",
+        "reconnect": "WhatsApp n’accepte plus la connexion de ce numéro. Reconnectez le numéro, puis réessayez.",
+        "busy": "Trop de demandes en ce moment. Attendez une minute, puis réessayez.",
+        "refused": "WhatsApp n’a pas accepté. Rien n’a été modifié.",
+        "unclear": "WhatsApp n’a pas donné de réponse claire. Nous n’avons pas demandé une deuxième fois. Revenez voir ici dans quelques minutes avant de réessayer.",
+        "read_failed": "Impossible de lire le nom d’utilisateur dans WhatsApp. Réessayez.",
+        "disconnected": "Ce numéro est déconnecté. Reconnectez-le d’abord.",
+        "not_found": "Ce numéro n’est pas connecté à cet espace de travail.",
+        "signed_out": "Votre session est terminée. Reconnectez-vous.",
+        "plan": "Votre forfait n’inclut pas cela.",
+        "failed": "Une erreur s’est produite. Rien n’a été modifié. Réessayez."
       }
     }
   },
-  "Platform": {
-    "workspace": {
-      "team": {
-        "removeCustomRole": {
-          "button": "Retirer le rôle personnalisé",
-          "buttonNamed": "Retirer le rôle personnalisé de {name}",
-          "title": "Retirer le rôle personnalisé de {name} ?",
-          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
-          "reason": "Motif (au moins 10 caractères)",
-          "cancel": "Annuler",
-          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
-          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
-          "errors": {
-            "invalid": "Indiquez un motif de 10 à 500 caractères.",
-            "not_member": "Cette personne n’est plus dans l’espace de travail.",
-            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
-          }
-        }
-      }
+  "AutomationList": {
+    "kinds": {
+      "flow": "Flow",
+      "rule": "Règle",
+      "sequence": "Séquence"
     }
-  },
-  "NoAccess": {
-    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
-    "profile": "Ouvrir votre profil"
   }
 }

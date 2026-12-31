@@ -9,9 +9,12 @@
  * ./preferences must not import this file.
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import type { NotificationEvent } from '@/lib/inbox/notify';
+import { IN_APP_FIXED_EVENTS, type NotificationEvent } from '@/lib/inbox/notify';
 import { DEFAULT_SOUND_VOLUME, isSoundVolume, rowToSound, type MessageSound, type SoundRow } from './message-sound';
 import { visibleNotificationEvents } from './preferences';
+
+/** The events an admin can preset. Not the assignment alert (A03 236): only the member turns its email and push on, and in-app is always on. */
+export const memberDefaultEvents = (): readonly NotificationEvent[] => visibleNotificationEvents().filter((event) => !IN_APP_FIXED_EVENTS.includes(event));
 
 export interface MemberAlertDefaults {
   events: { event: NotificationEvent; in_app: boolean; email: boolean; push: boolean }[];
@@ -83,7 +86,7 @@ export function storedMemberAlertDefaults(json: unknown, visible: readonly strin
 type DefaultsRow = { member_default_alerts: unknown; member_defaults_since: Date | null };
 
 const toStored = (row?: DefaultsRow): StoredMemberAlertDefaults => ({
-  defaults: storedMemberAlertDefaults(row?.member_default_alerts, visibleNotificationEvents()),
+  defaults: storedMemberAlertDefaults(row?.member_default_alerts, memberDefaultEvents()),
   since: row?.member_defaults_since?.toISOString() ?? null,
 });
 
@@ -145,7 +148,7 @@ export async function loadMessageSoundApplyingDefaults(tenant: TenantContext): P
       SELECT s.member_default_alerts FROM workspace_alert_settings s
       JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=${userId}::uuid
       WHERE s.account_id=${accountId}::uuid AND s.member_default_alerts IS NOT NULL AND m.created_at >= s.member_defaults_since`;
-    const defaults = storedMemberAlertDefaults(found[0]?.member_default_alerts, visibleNotificationEvents());
+    const defaults = storedMemberAlertDefaults(found[0]?.member_default_alerts, memberDefaultEvents());
     if (defaults) {
       const { events } = defaults;
       if (events.length)

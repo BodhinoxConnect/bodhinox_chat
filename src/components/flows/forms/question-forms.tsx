@@ -25,13 +25,16 @@ import {
 } from "@/components/ui/select";
 import { listTimeZones } from "@/lib/automations/time-of-day";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { conditionRules } from "@/lib/flows/conditions";
+import { conditionRules, isFollowGate } from "@/lib/flows/conditions";
 import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelScope, FlowSaveTo } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
-import { NextNodeRow, TextRow } from "./fields";
-import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
+import { useOptionalFlowEditor } from "../flow-editor-state";
+import { ContactTimeZoneField, FieldError, NextNodeRow, TextRow, useFieldIssue } from "./fields";
+import { useCustomFields, useSegments, useSequences } from "./use-pickers";
+import { TagSelect } from "./tag-select";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { FollowGateOptions } from "./follow-gate-options";
 import { DateAnswerSettings } from "./date-answer-settings";
 import { DATE_ANSWER_DEFAULTS } from "@/lib/flows/date-answer";
 import { ANSWER_EXPIRY_MAX_HOURS } from "@/lib/flows/answer-expiry";
@@ -100,7 +103,7 @@ const NO_SAVE = "__none__";
  * "Save answer to": a contact field (name, email, phone, company) or a custom
  * field. A phone or email owned by another contact is not written (5B).
  */
-function SaveToField({ id, value, onChange, t }: { id: string; value: FlowSaveTo | undefined; onChange: (v: FlowSaveTo | undefined) => void; t: T }) {
+function SaveToField({ id, value, onChange }: { id: string; value: FlowSaveTo | undefined; onChange: (v: FlowSaveTo | undefined) => void }) {
   const ts = useTranslations("Flows.saveTo");
   const fields = useCustomFields();
   const selected = value ? `${value.target}:${value.key}` : NO_SAVE;
@@ -134,7 +137,32 @@ function SaveToField({ id, value, onChange, t }: { id: string; value: FlowSaveTo
           )}
         </SelectContent>
       </Select>
-      <p className={help}>{value && (value.key === "email" || value.key === "phone") ? ts("conflictNote") : t("varKeyHelp")}</p>
+      {value && (value.key === "email" || value.key === "phone") && <p className={help}>{ts("conflictNote")}</p>}
+    </div>
+  );
+}
+
+/**
+ * A05: "Skip if we already know the answer". The answer is looked up where it is saved, so the check
+ * asks for "Save answer to" first and says so here.
+ */
+function SkipKnownField({ node, onUpdateConfig }: { node: BuilderNode; onUpdateConfig: Patch }) {
+  const ts = useTranslations("Flows.saveTo");
+  const id = `skip-known-${node.node_key}`;
+  const error = useFieldIssue(node.node_key, "skip_if_known");
+  const saveTo = readSaveTo(node.config.save_to);
+  return (
+    <div>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+        <Checkbox checked={node.config.skip_if_known === true} aria-invalid={error ? true : undefined} aria-describedby={`${error ? `${id}-error ` : ""}${id}-help`}
+          onCheckedChange={(checked) => onUpdateConfig({ skip_if_known: checked === true ? true : undefined })} />
+        {ts("skipKnown")}
+      </label>
+      <FieldError id={`${id}-error`} message={error} />
+      <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">
+        {ts("skipKnownHelp")}
+        {saveTo?.target === "contact_field" && saveTo.key === "name" && <> {ts("skipKnownName")}</>}
+      </p>
     </div>
   );
 }
@@ -143,16 +171,23 @@ function SaveToField({ id, value, onChange, t }: { id: string; value: FlowSaveTo
 // Questions: collect_input (Ask question), ask_media, ask_location, ask_address
 // ============================================================
 
-export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false, messenger = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   t: T;
-  /** Instagram flows (Stage 5): "Save answer to" and actions on a valid answer. */
+  /** Instagram flows (Stage 5) and Messenger flows: "Save answer to" and actions on a valid answer. */
   instagram?: boolean;
+  messenger?: boolean;
 }) {
   const cfg = node.config as Record<string, unknown>;
   const key = node.node_key;
+  const editor = useOptionalFlowEditor();
+  // A05: WhatsApp and Instagram, while the switch is on. A tick already set always shows, so it can be taken off.
+  const knownOffered = editor?.extraSteps === true && editor.channelScope !== "webchat";
+  const showKnown = node.node_type === "collect_input" && (knownOffered || cfg.skip_if_known === true);
+  // A place already set always shows too: the engine saves the answer there whatever the switch says.
+  const saveTo = readSaveTo(cfg.save_to);
   const format = typeof cfg.validation === "string" ? cfg.validation : "any";
   const canSkip = node.node_type === "collect_input" || node.node_type === "ask_media";
   // Answer expiry (Ask Question only) follows the same "attempts used up" step.
@@ -165,6 +200,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
     number: "validationNumberHelp",
     date: "validationDateHelp",
     boolean: "validationBooleanHelp",
+    time: "validationTimeHelp",
+    url: "validationUrlHelp",
   };
   return (
     <>
@@ -185,9 +222,11 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
               <SelectItem value="any">{t("validationAny")}</SelectItem>
               <SelectItem value="number">{t("validationNumber")}</SelectItem>
               <SelectItem value="date">{t("validationDate")}</SelectItem>
+              <SelectItem value="time">{t("validationTime")}</SelectItem>
               <SelectItem value="boolean">{t("validationBoolean")}</SelectItem>
               <SelectItem value="email">{t("validationEmail")}</SelectItem>
               <SelectItem value="phone">{t("validationPhone")}</SelectItem>
+              <SelectItem value="url">{t("validationUrl")}</SelectItem>
               <SelectItem value="regex">{t("validationRegex")}</SelectItem>
             </SelectContent>
           </Select>
@@ -209,7 +248,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           )}
         </div>
       )}
-      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} />}
+      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} messenger={messenger} />}
       {node.node_type === "ask_media" && (
         <fieldset>
           <legend className={label}>{t("acceptedMedia")}</legend>
@@ -230,15 +269,16 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "ask_location" && <p className="text-xs text-muted-foreground">{t("locationHelp", { name: varName })}</p>}
       {node.node_type === "ask_address" && <p className="text-xs text-muted-foreground">{t("addressHelp", { name: varName })}</p>}
       <VarKeyField id={`var-${key}`} value={typeof cfg.var_key === "string" ? cfg.var_key : ""} onChange={(var_key) => onUpdateConfig({ var_key })} t={t} />
-      {instagram && node.node_type === "collect_input" && (
-        <>
-          <SaveToField id={`save-to-${key}`} value={readSaveTo(cfg.save_to)} onChange={(save_to) => onUpdateConfig({ save_to })} t={t} />
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-foreground">{tActions("onSuccess")}</p>
-            <ActionsEditor idBase={`on-success-${key}`} actions={readActions(cfg.on_success_actions)} allNodes={allNodes} currentKey={key}
-              onChange={(next) => onUpdateConfig({ on_success_actions: next.length ? next : undefined })} />
-          </div>
-        </>
+      {node.node_type === "collect_input" && (instagram || messenger || showKnown || saveTo) && (
+        <SaveToField id={`save-to-${key}`} value={saveTo} onChange={(save_to) => onUpdateConfig({ save_to })} />
+      )}
+      {showKnown && <SkipKnownField node={node} onUpdateConfig={onUpdateConfig} />}
+      {(instagram || messenger) && node.node_type === "collect_input" && (
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-foreground">{tActions("onSuccess")}</p>
+          <ActionsEditor idBase={`on-success-${key}`} actions={readActions(cfg.on_success_actions)} allNodes={allNodes} currentKey={key}
+            onChange={(next) => onUpdateConfig({ on_success_actions: next.length ? next : undefined })} />
+        </div>
       )}
       <NextNodeRow
         value={typeof cfg.next_node_key === "string" ? cfg.next_node_key : ""}
@@ -404,7 +444,6 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = node.config as unknown as ConditionNodeConfig;
   const rules = conditionRules(cfg);
-  const tags = useUserTags();
   const fields = useCustomFields();
   const usesClock = rules.some((r) => r.subject === "time" || r.subject === "date");
   // Rules are always saved in the grouped shape; the single-test fields are cleared.
@@ -419,6 +458,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
       value2: undefined,
       // A new clock test reads the workspace time zone (saved on the node, so it can be changed).
       ...(clock && !cfg.timezone ? { timezone: workspaceZone } : {}),
+      // v3.3-b: only "follows you" on its own may remember people or count tries; a step that asks more is refused with them.
+      ...(isFollowGate({ ...cfg, rules: next }) ? {} : { follow_remember: undefined, follow_max_tries: undefined }),
       ...extra,
     });
   };
@@ -467,6 +508,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           </div>
         )}
       </div>
+      {usesClock && <ContactTimeZoneField node={node} onChange={(on) => onUpdateConfig({ contact_timezone: on ? true : undefined })} />}
 
       {rules.map((rule, i) => {
         const id = `${node.node_key}-rule-${i}`;
@@ -474,7 +516,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
         // Stage 5 subjects (Instagram flows) have their own key, operator and value pickers.
         if (isStage5Subject(rule.subject)) {
           return (
-            <Stage5RuleRow key={i} id={id} n={i + 1} rule={rule} scope={scope} allNodes={allNodes} currentKey={node.node_key}
+            <Stage5RuleRow key={i} id={id} index={i} rule={rule} scope={scope} allNodes={allNodes} currentKey={node.node_key}
               canRemove={rules.length > 1} onRemove={() => save(rules.filter((_, j) => j !== i))}
               onChange={(next) => save(rules.map((r, j) => (j === i ? next : r)))} t={t} />
           );
@@ -493,7 +535,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
               <div>
                 <label htmlFor={`${id}-subject`} className={label}>{t("ifLabel")}</label>
                 <SubjectSelect id={`${id}-subject`} value={rule.subject} scope={scope} t={t}
-                  onChange={(subject) => save(rules.map((r, j) => (j !== i ? r : isStage5Subject(subject) ? ruleForSubject(subject) : {
+                  onChange={(subject) => save(rules.map((r, j) => (j !== i ? r : isStage5Subject(subject) ? ruleForSubject(subject, scope) : {
                     ...r,
                     subject,
                     subject_key: "",
@@ -505,11 +547,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                   <label htmlFor={`${id}-key`} className={label}>
                     {rule.subject === "var" ? t("varName") : rule.subject === "tag" ? t("tagLabel") : t("fieldLabel")}
                   </label>
-                  {rule.subject === "tag" && tags.length > 0 ? (
-                    <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
-                      <SelectTrigger id={`${id}-key`} className="bg-muted"><SelectValue placeholder={t("pickTag")} /></SelectTrigger>
-                      <SelectContent>{tags.map((tag) => <SelectItem key={tag.id} value={tag.id}>{tag.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                  {rule.subject === "tag" ? (
+                    <TagSelect id={`${id}-key`} value={rule.subject_key} onChange={(subject_key) => update(i, { subject_key })} />
                   ) : rule.subject === "contact_field" || rule.subject === "custom_field" ? (
                     <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
                       <SelectTrigger id={`${id}-key`} className="bg-muted">
@@ -526,7 +565,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                       id={`${id}-key`}
                       value={rule.subject_key}
                       onChange={(e) => update(i, { subject_key: e.target.value })}
-                      placeholder={rule.subject === "var" ? t("varKeyPlaceholder") : t("tagUuidPlaceholder")}
+                      placeholder={t("varKeyPlaceholder")}
                       className="bg-muted font-mono text-xs"
                     />
                   )}
@@ -579,6 +618,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
             </div>
             {rule.subject === "time" && <p className={help}>{t("timeHelp")}</p>}
             {rule.subject === "date" && <p className={help}>{t("dateHelp")}</p>}
+            <RuleKeyError nodeKey={node.node_key} index={i} id={`${id}-error`} />
           </div>
         );
       })}
@@ -595,6 +635,10 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           <Plus className="size-3.5" /> {t("addRule")}
         </Button>
       ))}
+      {isFollowGate(cfg) && (
+        <FollowGateOptions remember={cfg.follow_remember === true} tries={cfg.follow_max_tries}
+          onRemember={(follow_remember) => onUpdateConfig({ follow_remember })} onTries={(follow_max_tries) => onUpdateConfig({ follow_max_tries })} />
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <NextNodeRow
@@ -616,6 +660,17 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
   );
 }
 
+/** What is wrong with what a rule tests, at the rule; a condition from before rules has the field without a number. */
+function useRuleKeyIssue(nodeKey: string, index: number): string | undefined {
+  const grouped = useFieldIssue(nodeKey, `rules.${index}.subject_key`);
+  const single = useFieldIssue(nodeKey, "subject_key");
+  return grouped ?? (index === 0 ? single : undefined);
+}
+
+function RuleKeyError({ nodeKey, index, id }: { nodeKey: string; index: number; id: string }) {
+  return <FieldError id={id} message={useRuleKeyIssue(nodeKey, index)} />;
+}
+
 // ------------------------------------------------------------ Stage 5 condition subjects
 
 /** Subjects whose rule has its own pickers (Stage 5 rows), not the classic key / operator / value row. */
@@ -633,18 +688,25 @@ function useSubjectLabel(t: T): (subject: ConditionSubject) => string {
   return (subject) => (classic[subject] ? t(classic[subject]) : tc(`subjects.${subject}`));
 }
 
-/** The subject of one rule. WhatsApp flows list the original six, exactly as before; Instagram flows add grouped Stage 5 subjects. */
-function SubjectSelect({ id, value, scope, onChange, t }: {
+/**
+ * The subject of one rule. WhatsApp flows list the original six, exactly as before (and with the A05 switch
+ * "new or returning customer"); Instagram flows add grouped Stage 5 subjects.
+ */
+function SubjectSelect({ id, value, subjectKey, scope, onChange, t }: {
   id: string;
   value: ConditionSubject;
+  /** The rule's own system field, for its name outside Instagram. */
+  subjectKey?: string;
   scope: FlowChannelScope;
   onChange: (subject: ConditionSubject) => void;
   t: T;
 }) {
   const tc = useTranslations("Flows.conditions");
-  const labelOf = useSubjectLabel(t);
-  const subjects = conditionSubjectsFor(scope);
+  const subjectLabel = useSubjectLabel(t);
+  const extraSteps = useOptionalFlowEditor()?.extraSteps === true;
+  const subjects = conditionSubjectsFor(scope, extraSteps);
   const grouped = scope === "instagram";
+  const labelOf = (s: ConditionSubject) => (s === "system" && !grouped && (value !== "system" || subjectKey === "returning") ? tc("systemFacts.returning") : subjectLabel(s));
   return (
     <Select value={value} onValueChange={(subject) => onChange(subject as ConditionSubject)}>
       <SelectTrigger id={id} className="bg-muted"><SelectValue>{(v: ConditionSubject) => labelOf(v)}</SelectValue></SelectTrigger>
@@ -704,7 +766,8 @@ const OPERATOR_LABEL: Record<ConditionRule["operator"], string> = {
 };
 
 /** Yes / no wording per subject: "is in the segment", "clicked a link in this step", … */
-function yesNoLabels(subject: ConditionSubject, tc: T): { yes: string; no: string } {
+function yesNoLabels(subject: ConditionSubject, key: string, tc: T): { yes: string; no: string } {
+  if (subject === "system" && key === "returning") return { yes: tc("returningYes"), no: tc("returningNo") };
   switch (subject) {
     case "segment": return { yes: tc("inSegment"), no: tc("notInSegment") };
     case "link_click": return { yes: tc("clicked"), no: tc("notClicked") };
@@ -719,9 +782,9 @@ function yesNoLabels(subject: ConditionSubject, tc: T): { yes: string; no: strin
  * field or sequence), then a yes/no choice or an operator and value as the
  * subject's type allows (condition-subjects.ts operatorsFor).
  */
-function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, onRemove, onChange, t }: {
+function Stage5RuleRow({ id, index, rule, scope, allNodes, currentKey, canRemove, onRemove, onChange, t }: {
   id: string;
-  n: number;
+  index: number;
   rule: ConditionRule;
   scope: FlowChannelScope;
   allNodes: BuilderNode[];
@@ -736,7 +799,12 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
   const sequences = useSequences();
   const workspaceFields = useWorkspaceFields();
   const subject = rule.subject;
-  const facts = subjectKeys(subject);
+  const returning = subject === "system" && rule.subject_key === "returning";
+  const error = useRuleKeyIssue(currentKey, index);
+  const described = [error && `${id}-error`, returning && `${id}-help`].filter(Boolean).join(" ") || undefined;
+  // A rule that already asks it keeps its name when the switch goes off.
+  const extraSteps = useOptionalFlowEditor()?.extraSteps === true || returning;
+  const facts = subjectKeys(subject, extraSteps);
   const keyOptions: Array<{ id: string; name: string }> = facts
     ? facts.map((f) => ({ id: f, name: subject === "ig_profile" ? tc(`igFacts.${f}`) : tc(`systemFacts.${f}`) }))
     : subject === "segment" ? segments
@@ -745,7 +813,7 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
           : linkSteps(allNodes.filter((x) => x.node_key !== currentKey)).map((x) => ({ id: x.node_key, name: x.node_key }));
   const yesNo = isYesNoSubject(subject, rule.subject_key);
   const operators = operatorsFor(subject, rule.subject_key);
-  const words = yesNoLabels(subject, tc);
+  const words = yesNoLabels(subject, rule.subject_key, tc);
   const setKey = (subject_key: string) => {
     const nextOps = operatorsFor(subject, subject_key);
     const nextYesNo = isYesNoSubject(subject, subject_key);
@@ -760,7 +828,7 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
   return (
     <div className="space-y-3 rounded-xl border border-border/70 p-3" data-subject={subject}>
       <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-foreground">{t("ruleN", { n })}</p>
+        <p className="text-xs font-medium text-foreground">{t("ruleN", { n: index + 1 })}</p>
         {canRemove && (
           <Button type="button" variant="ghost" size="sm" aria-label={t("removeRule")} onClick={onRemove}>
             <Trash2 className="size-3.5" />
@@ -770,13 +838,14 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
           <label htmlFor={`${id}-subject`} className={label}>{t("ifLabel")}</label>
-          <SubjectSelect id={`${id}-subject`} value={subject} scope={scope} t={t}
-            onChange={(next) => onChange(isStage5Subject(next) ? ruleForSubject(next) : { subject: next, subject_key: "", operator: next === "time" ? "between" : "equals", value: "" })} />
+          <SubjectSelect id={`${id}-subject`} value={subject} subjectKey={rule.subject_key} scope={scope} t={t}
+            onChange={(next) => onChange(isStage5Subject(next) ? ruleForSubject(next, scope) : { subject: next, subject_key: "", operator: next === "time" ? "between" : "equals", value: "" })} />
         </div>
-        <div>
+        {/* Outside Instagram the rule's subject already says "new or returning customer". */}
+        {!(returning && scope !== "instagram") && <div>
           <label htmlFor={`${id}-key`} className={label}>{tc(`subjects.${subject}`)}</label>
           <Select value={rule.subject_key} onValueChange={(v) => setKey(v ?? "")}>
-            <SelectTrigger id={`${id}-key`} className="bg-muted">
+            <SelectTrigger id={`${id}-key`} className="bg-muted" aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}>
               <SelectValue placeholder={tc("search")}>{(v: string) => (v ? keyOptions.find((o) => o.id === v)?.name ?? v : tc("search"))}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -784,10 +853,10 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
               {rule.subject_key && !keyOptions.some((o) => o.id === rule.subject_key) && <SelectItem value={rule.subject_key}>{rule.subject_key}</SelectItem>}
             </SelectContent>
           </Select>
-        </div>
+        </div>}
       </div>
       {yesNo ? (
-        <div role="radiogroup" aria-label={tc(`subjects.${subject}`)} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
+        <div role="radiogroup" aria-label={returning ? tc("systemFacts.returning") : tc(`subjects.${subject}`)} aria-describedby={described} className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5">
           {(["true", "false"] as const).map((v) => {
             const active = (rule.value === "false" ? "false" : "true") === v;
             return (
@@ -822,6 +891,8 @@ function Stage5RuleRow({ id, n, rule, scope, allNodes, currentKey, canRemove, on
           )}
         </div>
       )}
+      {returning && <p id={`${id}-help`} className="text-xs text-muted-foreground">{tc("returningHelp")}</p>}
+      <FieldError id={`${id}-error`} message={error} />
     </div>
   );
 }

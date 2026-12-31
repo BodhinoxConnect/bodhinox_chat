@@ -10,7 +10,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('./member-alert-defaults-card', () => ({ MemberAlertDefaultsCard: () => 'member-defaults' }));
 
 import en from '../../../messages/en.json';
-import { MessageSoundSection, preferencesBody, preferencesDirty, PushPreviewGroup, toLoaded } from './notification-preferences';
+import { GROUPS, MessageSoundSection, preferencesBody, preferencesDirty, PushPreviewGroup, toLoaded } from './notification-preferences';
 
 const T = en.PushPreview;
 const view = { available: true, enabled: false, forbidden: false, can_manage: false };
@@ -20,6 +20,11 @@ const render = (preview: typeof view, checked = false) => renderToStaticMarkup(
   </NextIntlClientProvider>);
 /** The opening tag of the switch with this label. */
 const switchTag = (html: string, label: string) => html.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? '';
+
+it('keeps the alert on hot leads with the chats, named and explained (v3.4-a)', () => {
+  expect(GROUPS.find((group) => group.events.includes('hot_lead'))?.key).toBe('chats');
+  expect(en.NotificationEvents.hot_lead.label && en.NotificationEvents.hot_lead.description).toBeTruthy();
+});
 
 describe('message sound and default alerts (v3.0-g)', () => {
   const section = (sound?: { enabled: boolean; volume: number }) => renderToStaticMarkup(

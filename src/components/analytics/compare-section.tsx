@@ -36,6 +36,9 @@ interface ServiceRow {
   noShowRate: number | null;
 }
 
+/** Whether a campaign's answers are counted: a message is a reply to a WhatsApp campaign only. */
+export const countsReplies = (campaign: Pick<Campaign, 'channel'>): boolean => campaign.channel === 'whatsapp';
+
 /** Share of sent as a whole percent, or null without sends. */
 export function shareOfSent(counts: FunnelCounts, stage: (typeof FUNNEL_STAGES)[number]): number | null {
   return counts.sent > 0 ? Math.round((counts[stage] / counts.sent) * 1000) / 10 : null;
@@ -108,6 +111,8 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
       return visible.includes(id) ? visible.filter((x) => x !== id) : visible.length < MAX_CAMPAIGNS ? [...visible, id] : visible;
     });
   const percent = (value: number | null) => (value === null ? '–' : t('percent', { value: format.number(value) }));
+  // Answers are counted for WhatsApp only: a dash for the others, not 0%.
+  const share = (row: Campaign, stage: (typeof FUNNEL_STAGES)[number]) => (stage === 'replied' && !countsReplies(row) ? null : shareOfSent(row, stage));
 
   if (campaigns.length < 2) return <p className="text-sm text-muted-foreground">{t('campaigns.needTwo')}</p>;
   return (
@@ -145,7 +150,7 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
                 className="h-72"
                 data={FUNNEL_STAGES.map((stage) => ({
                   stage: stageT(stage),
-                  ...Object.fromEntries(rows.map((row, i) => [labels[i], shareOfSent(row, stage) ?? 0])),
+                  ...Object.fromEntries(rows.map((row, i) => [labels[i], share(row, stage) ?? 0])),
                 }))}
                 index="stage"
                 categories={labels}
@@ -159,7 +164,7 @@ function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
               labels[i],
               row.recipients,
               format.number(row.sent),
-              ...FUNNEL_STAGES.slice(1).map((stage) => percent(shareOfSent(row, stage))),
+              ...FUNNEL_STAGES.slice(1).map((stage) => percent(share(row, stage))),
             ])}
           />
           <p className="text-xs text-muted-foreground">{t('campaigns.hint')}</p>

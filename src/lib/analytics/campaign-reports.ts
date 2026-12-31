@@ -35,7 +35,7 @@ const TAG_LINES = 200;
 export interface CampaignPause {
   /** The campaign's status from then on: paused, cancelled, or what a paused one became. */
   state: string;
-  /** Why it was paused (broadcasts.pause_reason); null when a person did it. */
+  /** Why it was paused (broadcasts.pause_reason); null when a person did it, or the SMS worker for a cause without a reason of its own. */
   reason: string | null;
   person: string | null;
   /** A person who is no longer a member did it; their name may be gone. */

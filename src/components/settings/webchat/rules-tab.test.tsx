@@ -14,7 +14,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: null }) }));
 vi.mock('@/lib/data/client', () => ({ createClient: vi.fn() }));
 
-import { widgetOptions } from '../inbox/routing-rules-card';
+import { widgetOptions } from '../inbox/rule-conditions';
 import { draftOf, invalidPatterns, rulesOf, RulesTab, testPage } from './rules-tab';
 import { saveDisplayRules } from './webchat-actions';
 

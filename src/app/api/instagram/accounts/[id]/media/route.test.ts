@@ -20,6 +20,11 @@ vi.mock('@/lib/auth/session', () => ({
   assertMutation: async () => {},
 }));
 vi.mock('@/lib/instagram/media-picker', () => ({
+  findPostByLink: async (_actor: unknown, id: string, link: string) => {
+    if (h.fail) throw h.fail;
+    h.calls.push(`link:${id}:${link}`);
+    return { post: null, flows: [] };
+  },
   listPickerMedia: async (actor: { accountId: string; userId: string; role: string }, id: string, after?: string) => {
     if (h.fail) throw h.fail;
     h.calls.push(`media:${actor.accountId}:${actor.role}:${id}${after ? `:${after}` : ''}`);
@@ -107,6 +112,26 @@ describe('GET /api/instagram/accounts/{id}/media', () => {
       expect(res.status).toBe(status);
       expect((await res.json()).error).toBe(code);
     }
+  });
+
+  it('looks for a post link only while the flow tools are on, within the same limit', async () => {
+    enable();
+    const link = 'https://www.instagram.com/p/DAbc123/?igsh=1';
+    const query = `?link=${encodeURIComponent(link)}`;
+    vi.stubEnv('FLOW_MANAGE_TOOLS_ENABLED', '');
+    const off = await media(IG, query);
+    expect([off.status, (await off.json()).error]).toEqual([404, 'not_available']);
+    expect(h.calls).toEqual([]);
+    vi.stubEnv('FLOW_MANAGE_TOOLS_ENABLED', 'true');
+    const found = await media(IG, query);
+    expect([found.status, await found.json(), h.calls]).toEqual([200, { post: null, flows: [] }, [`link:${IG}:${link}`]]);
+    h.fail = new InstagramError('invalid_request');
+    expect((await media(IG, '?link=https://evil.example/')).status).toBe(400);
+    h.role = 'viewer';
+    expect((await media(IG, query)).status).toBe(403);
+    h.role = 'agent';
+    for (let i = 0; i < 8; i++) await media(IG, query);
+    expect((await media(IG, query)).status).toBe(429);
   });
 
   it('is rate limited per user', async () => {

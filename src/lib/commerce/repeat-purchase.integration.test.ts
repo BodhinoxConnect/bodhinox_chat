@@ -218,6 +218,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 9 repeat purchase and
     expect(audit).toEqual([{ metadata: { kind: 'repeat_purchase', cleared: false } }]);
   });
 
+  it('an archived contact gets no reorder reminder, and still the notices about the order (A07)', async () => {
+    const order = await deliveredOrder(contacts.buyer, true);
+    await customerWrote(contacts.buyer);
+    await db.query('UPDATE contacts SET archived_at=now() WHERE id=$1', [contacts.buyer]);
+    try {
+      expect(await handleOrderFollowupJob(account, { orderId: order, kind: 'repeat_purchase' }, meta)).toEqual({ status: 'skipped', reason: 'contact_archived' });
+      expect(sends.template).not.toHaveBeenCalled();
+      expect(await handleOrderFollowupJob(account, { orderId: order, kind: 'delivered' }, meta)).toEqual({ status: 'sent', reason: null });
+    } finally { await db.query('UPDATE contacts SET archived_at=NULL WHERE id=$1', [contacts.buyer]); }
+  });
+
   it('an agent takeover holds the reorder reminder back before any outbound intent, while order notices still go', async () => {
     const setNotice = (kind: string, name: string) => db.query(`INSERT INTO order_notice_templates(account_id,kind,template_name,language)
       VALUES($1,$2,$3,'en') ON CONFLICT(account_id,kind) DO UPDATE SET template_name=EXCLUDED.template_name`, [account, kind, name]);

@@ -204,17 +204,28 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** A03 (202): invites sent by email, per workspace, beside adminAction per admin (src/lib/auth/invite-email.ts). */
+  inviteEmailHour: { limit: 20, windowMs: 3_600_000 },
+  inviteEmailDay: { limit: 50, windowMs: 86_400_000 },
+  /** To one address, from all workspaces together. */
+  inviteEmailRecipient: { limit: 3, windowMs: 86_400_000 },
   /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
   crmRefreshUser: { limit: 30, windowMs: 60_000 },
   crmRefreshAccount: { limit: 120, windowMs: 60_000 },
+  /** v3.4-b: reading what the AI heard in calls about a contact, per member: every contact and chat opened reads it once. */
+  aiSuggestionsRead: { limit: 120, windowMs: 60_000 },
   /** v2.1-k: opening a chat by phone number (/inbox/open), per member. */
   inboxOpen: { limit: 60, windowMs: 60_000 },
   /** ie-c: saving a typed new number from New message (/api/inbox/new-number), per member. */
   inboxNewNumber: { limit: 20, windowMs: 10 * 60_000 },
+  /** A05: starting a flow, rule or sequence from the chat, per member; the window's list has a bucket of its own. */
+  memberStart: { limit: 30, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
   flowTestRequest: { limit: 10, windowMs: 60_000 },
+  /** A06: saving flows to a file, and loading one, each per member (src/lib/flows/flow-file.ts). */
+  flowFile: { limit: 10, windowMs: 3_600_000 },
   /** Public REST API (`/api/v1/*`), keyed per API key. 120/min ≈ 2
    *  req/s sustained — comfortable for a polling integration or an
    *  automation firing on inbound events, while bounding a runaway

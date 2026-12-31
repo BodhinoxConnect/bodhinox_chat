@@ -78,6 +78,11 @@ describe('on a shop’s own address', () => {
     for (const path of ['/f', '/f/old-promo']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
   });
 
+  it('leaves every address under /u to the seller\'s redirects: the stop link of an SMS is on the app\'s own address only (v2.3-b)', async () => {
+    for (const path of ['/u', '/u/old-promo', '/u/Ab3dE6gH9k', '/u/summersale']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
+    expect(passes(await open(APP, '/u/Ab3dE6gH9k'))).toBe(true);
+  });
+
   it('leaves /tickets to the seller\'s redirects until CUSTOMER_TICKETS_ENABLED is on (v2.2-e)', async () => {
     for (const path of ['/tickets', '/tickets/summer-fair']) expect(rewrite(await open(SHOP, path)), path).toBe(`/s/ayur${path}`);
     vi.stubEnv('CUSTOMER_TICKETS_ENABLED', 'true');

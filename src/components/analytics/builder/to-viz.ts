@@ -17,7 +17,7 @@ export interface VizWords {
 
 /** The stored words of the groupings that have a fixed list, in the order their parts are shown. 'none' is apart. */
 export const FIXED_VALUES: Partial<Record<GroupId, readonly string[]>> = {
-  channel: ['whatsapp', 'instagram', 'webchat'],
+  channel: ['whatsapp', 'instagram', 'webchat', 'messenger'],
   orderSource: ['whatsapp', 'storefront', 'ai', 'shopify', 'woocommerce', 'manual'],
   marketing: ['referral', 'ad', 'campaign'],
   buyer: ['new', 'returning'],
@@ -38,7 +38,7 @@ export function bucketOf(group: GroupId, key: string, days?: number): 'hour' | '
   return group === 'time' && days !== undefined && days > 90 ? 'week' : 'day';
 }
 
-const CHANNEL_COLORS: Record<string, string> = { whatsapp: 'var(--viz-whatsapp)', instagram: 'var(--viz-instagram)', webchat: 'var(--chart-2)' };
+const CHANNEL_COLORS: Record<string, string> = { whatsapp: 'var(--viz-whatsapp)', instagram: 'var(--viz-instagram)', webchat: 'var(--chart-2)', messenger: 'var(--viz-messenger)' };
 const MUTED = 'var(--muted-foreground)';
 const PART_KINDS: readonly string[] = ['pie', 'donut', 'treemap'];
 

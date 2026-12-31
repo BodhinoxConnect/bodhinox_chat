@@ -399,6 +399,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 6: shop
     expect((await unsubscribeRequest(token)).status).toBe(200);
     expect((await db.query('SELECT 1 FROM shop_email_prefs WHERE contact_id=$1 AND unsubscribed_at IS NOT NULL AND opted_in_at IS NOT NULL', [contacts.buyer3])).rowCount).toBe(1);
     expect(await handleEmailSendJob(account, { campaignId: campaigns.all, contactId: contacts.buyer3 })).toBe('skipped');
+    // Another contact with the same address: the unsubscribe counts for the address.
+    await db.query("UPDATE contacts SET email=' Buyer3@Example.com' WHERE id=$1", [contacts.s2]);
+    expect(await handleEmailSendJob(account, { campaignId: campaigns.all, contactId: contacts.s2 })).toBe('skipped');
+    expect(await one('SELECT reason FROM shop_email_recipients WHERE campaign_id=$1 AND contact_id=$2', [campaigns.all, contacts.s2])).toEqual({ reason: 'unsubscribed' });
+    await db.query('UPDATE contacts SET email=$2 WHERE id=$1', [contacts.s2, emails.s2]);
+    await db.query("UPDATE shop_email_recipients SET status='queued', reason=NULL, settled_at=NULL WHERE campaign_id=$1 AND contact_id=$2", [campaigns.all, contacts.s2]);
     expect(mail.send).not.toHaveBeenCalled();
     // The token names its own workspace: nothing was written in another.
     expect((await one<{ n: number }>('SELECT count(*)::int AS n FROM shop_email_prefs WHERE account_id=$1', [other])).n).toBe(0);

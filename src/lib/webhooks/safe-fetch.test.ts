@@ -83,7 +83,8 @@ describe("safeFetch", () => {
     try {
       expect(await safeFetch(`${base}/json`, { method: "GET", headers: {} })).toEqual({ ok: false, error: "blocked" });
     } finally { h.allow = true; }
-    for (const url of ["http://10.0.0.1/", "http://[::1]/", "http://167772161/", "http://metadata.google.internal/", "http://printer.local/"]) {
+    for (const url of ["http://10.0.0.1/", "http://[::1]/", "http://167772161/", "http://metadata.google.internal/", "http://printer.local/",
+      "http://localhost./", "http://web.railway.internal./", "http://printer.local../"]) {
       expect(await safeFetch(url, { method: "GET", headers: {} })).toEqual({ ok: false, error: "blocked" });
     }
   });

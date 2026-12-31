@@ -118,6 +118,14 @@ describe('[v1.5-i] website chat AI', () => {
     vi.unstubAllEnvs();
   });
 
+  it('tells the lifecycle when the AI answers later, so the contact\'s owner does not take the chat before it (A03 233)', async () => {
+    on();
+    h.ai.mockResolvedValueOnce('deferred');
+    await processInboundActions(message({ contentText: 'Do you ship to Pune?' }));
+    expect(h.lifecycle).toHaveBeenLastCalledWith(expect.objectContaining({ aiTurn: 'deferred' }));
+    vi.unstubAllEnvs();
+  });
+
   it('records a photo or PDF as unreadable instead of asking the AI', async () => {
     on();
     await processInboundActions(message({ contentType: 'image', contentText: null }));

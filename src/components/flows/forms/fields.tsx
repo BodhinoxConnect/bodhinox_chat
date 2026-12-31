@@ -21,6 +21,7 @@
 
 import { useId, useRef } from "react";
 import { CornerDownRight, Plus, Smile } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +41,40 @@ import { routableTargets } from "../nodes/ig-node-config";
 import { insertAtCursor, VariablePicker } from "./variable-picker";
 import { utf8Bytes } from "@/lib/instagram/graph-limits";
 
+/** The publish check's error about one setting of a step, shown at that setting (shownInPlace leaves it out of the list). Warnings stay in the list. */
+export function useFieldIssue(nodeKey: string, field: string): string | undefined {
+  return useOptionalFlowEditor()?.issues?.find((i) => i.severity === "error" && i.node_key === nodeKey && i.field === field)?.message;
+}
+
+/** A setting's own error, under it. */
+export function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  return message ? <p id={id} className="mt-1 text-xs text-destructive">{message}</p> : null;
+}
+
+/**
+ * A06: "Use the contact's own time zone" on a pause and a condition. Offered while FLOW_STEP_OPTIONS_ENABLED is on, never on
+ * website chat; a tick already set always shows, so it can be taken off.
+ */
+export function ContactTimeZoneField({ node, onChange }: { node: BuilderNode; onChange: (on: boolean) => void }) {
+  const t = useTranslations("Flows.contactTimezone");
+  const editor = useOptionalFlowEditor();
+  const error = useFieldIssue(node.node_key, "contact_timezone");
+  const on = node.config.contact_timezone === true;
+  if (!on && !error && (editor?.stepOptions !== true || editor.channelScope === "webchat")) return null;
+  const id = `contact-zone-${node.node_key}`;
+  return (
+    <div>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground pointer-coarse:min-h-11">
+        <Checkbox checked={on} aria-invalid={error ? true : undefined} aria-describedby={`${error ? `${id}-error ` : ""}${id}-help`}
+          onCheckedChange={(checked) => onChange(checked === true)} />
+        {t("label")}
+      </label>
+      <FieldError id={`${id}-error`} message={error} />
+      <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">{t("help")}</p>
+    </div>
+  );
+}
+
 export function TextRow({
   label,
   value,
@@ -51,6 +86,7 @@ export function TextRow({
   bare = false,
   placeholder,
   bytes = false,
+  error,
 }: {
   label: string;
   value: string;
@@ -66,6 +102,8 @@ export function TextRow({
   placeholder?: string;
   /** Count UTF-8 bytes against maxLength (Instagram's text limit is in bytes). */
   bytes?: boolean;
+  /** One line only: what is wrong with this text, shown under it. */
+  error?: string;
 }) {
   const tc = useTranslations("Flows.builder.composer");
   const autoId = useId();
@@ -129,8 +167,11 @@ export function TextRow({
         ref={ref}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         className="bg-muted"
       />
+      <FieldError id={`${id}-error`} message={error} />
     </div>
   );
 }

@@ -9,17 +9,19 @@
 //      it as unavailable; erasing somebody who only got a copy leaves it, unless no other message has it any more;
 //   2. deletes processed raw WhatsApp webhook copies (webhook_receipts) that name the
 //      contact's number on a phone number only this workspace has ever held (receipts on a
-//      number that moved between workspaces are left to the 30-day retention sweep);
+//      number that moved between workspaces are left to the 30-day retention sweep); takes the contact's events out of Messenger
+//      copies that still wait for their job, by (our Page connection, Page-scoped id): a processed one is empty (v2.3-f);
 //   3. clears finished job payloads of this workspace that mention the contact and
 //      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
 //      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
-//      removes the typed number and values from every test SMS job (sms.send) of the workspace, whatever its status (v2.3-a);
+//      removes the typed number and values from this contact's SMS jobs (sms.send) and every one that belongs to no contact, such as a
+//      test, whatever their status (v2.3-a);
 //   4. in one transaction: takes the contact's rows out of open bulk updates of the public API (v3.2-e); blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
 //      empties the stored results of its sends and AI steps (outbound_intents) and keeps each row, its key and its state, so nothing is sent twice;
-//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade; so do its shop
+//      deletes the contact (conversations, messages with their message_transcripts and message_translations, notes, tags, identities, SMS and backup rows cascade; so do its shop
 //      links with their cart, address, source and first load: storefront_sessions);
 //      the link to the person's CRM record goes with the contact, and the CRM fields copied into it (v2.1-h); the CRM itself is not touched;
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
@@ -150,9 +152,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
         ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
         WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
+    // v2.3-f: how waiting Messenger deliveries name this contact.
+    const messenger = await tx.$queryRaw<{ page: string; psid: string }[]>`SELECT messenger_page_id::text AS page, external_id AS psid
+      FROM contact_channel_identities WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND messenger_page_id IS NOT NULL`;
     const urls = new Set([...media.map((r) => r.media_url), ...revoked.map((r) => mediaObjectUrl(MEDIA_BUCKET, r.object_key))]);
     return { contact: contact[0], media: [...urls], phoneNumberIds: numbers.map((r) => r.phone_number_id),
-      commenterIds: commenters.map((r) => r.id) };
+      commenterIds: commenters.map((r) => r.id), messenger };
   }, worker);
   if (!found) {
     // A retry after the erasure committed: the step after it may not have run.
@@ -186,7 +191,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
 
   // 2. Raw inbound webhook copies on this workspace's numbers only (processed ones; never another tenant's).
   const ids = [found.contact.phone, found.contact.wa].filter((v): v is string => !!v && v.replace(/\D/g, '').length >= MIN_NUMBER_DIGITS);
-  const webhookReceipts = ids.length && found.phoneNumberIds.length ? await worker.$executeRaw`
+  let webhookReceipts = ids.length && found.phoneNumberIds.length ? await worker.$executeRaw`
     DELETE FROM webhook_receipts r WHERE r.provider='meta' AND r.status='processed' AND EXISTS (
       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.payload->'entry')='array' THEN r.payload->'entry' ELSE '[]'::jsonb END) e,
         jsonb_array_elements(CASE WHEN jsonb_typeof(e->'changes')='array' THEN e->'changes' ELSE '[]'::jsonb END) ch
@@ -198,6 +203,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
           OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(ch->'value'->'statuses')='array' THEN ch->'value'->'statuses' ELSE '[]'::jsonb END) s
                WHERE s->>'recipient_id' = ANY(${ids}::text[]))))` : 0;
 
+  // Before the contact goes: the job of such a copy creates nobody whose events are no longer in it (messenger/process-webhook.ts).
+  for (const { page, psid } of found.messenger) webhookReceipts += await worker.$executeRaw`UPDATE webhook_receipts r
+    SET payload=jsonb_set(r.payload, '{events}', COALESCE((SELECT jsonb_agg(e ORDER BY n) FROM jsonb_array_elements(r.payload->'events') WITH ORDINALITY AS x(e, n)
+      WHERE e->'sender'->>'id'<>${psid} AND e->'recipient'->>'id'<>${psid}), '[]'::jsonb))
+    WHERE r.provider='meta_messenger' AND r.status<>'processed' AND r.payload->>'messengerPageId'=${page}
+      AND (r.payload @> ${JSON.stringify({ events: [{ sender: { id: psid } }] })}::jsonb OR r.payload @> ${JSON.stringify({ events: [{ recipient: { id: psid } }] })}::jsonb)`;
+
   // 3. Job payloads of this workspace that mention the contact (finished: cleared; pending deliveries: cancelled).
   // A number matches only as a whole token (never inside a longer number, id or timestamp), and a
   // pending delivery is cancelled only when it names the contact's id: another contact's outbound
@@ -206,7 +218,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   const byId = Prisma.sql`strpos(payload::text, ${contactId}) > 0`;
   const mentions = ids.length ? Prisma.sql`(${byId} OR payload::text ~ ANY(${ids.map(wholeTokenPattern)}::text[]))` : byId;
   const jobPayloads = await worker.$executeRaw`UPDATE jobs SET payload='{}'::jsonb
-    WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}`;
+    WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}
+      AND type<>'inbox.message_edit_retry'`; // deleted below, by its sender
   const pendingDeliveries = await worker.$executeRaw`DELETE FROM jobs
     WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status='pending' AND ${byId}`;
   // v3.2-d: a comment webhook holds the comment's text and names only the commenter's Instagram id, never the contact's id.
@@ -217,12 +230,6 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       AND payload->>'event'='instagram.comment_received'
       AND EXISTS (SELECT 1 FROM unnest(${found.commenterIds}::text[]) AS c(id)
         WHERE strpos(payload->>'payload', '"from_instagram_user_id":"' || c.id || '"') > 0)` : 0;
-
-  // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go.
-  // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
-  // later turn or "Send again" finds none either. 'erased' tells Needs review that it cannot be sent again.
-  const testSms = await worker.$executeRaw`UPDATE jobs SET payload=(payload - 'sealed') || '{"erased":true}'::jsonb
-    WHERE tenant_id=${accountId}::uuid AND type='sms.send' AND payload->'sealed' IS NOT NULL`;
 
   // 4. Rows, in one transaction with the contact delete.
   const numbers = found.contact.phone ? phoneVariants(found.contact.phone) : [];
@@ -239,7 +246,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const conversations = await tx.$queryRaw<{ id: string }[]>`
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const c: ErasureCounts = { mediaFiles, webhookReceipts, apiContactJobs, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries + testSms };
+    const c: ErasureCounts = { mediaFiles, webhookReceipts, apiContactJobs, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
     // Send records whose key or result names the contact or one of its rows. Only the result goes: the key and the state still
     // refuse a second send. An open one is emptied too, so a send that finishes after this stores nothing (dispatch.ts).
     c.sendRecords = await tx.$executeRaw`WITH refs AS MATERIALIZED (
@@ -248,7 +255,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
           WHERE m.account_id=${accountId}::uuid AND m.conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
         UNION SELECT id::text FROM flow_runs WHERE ${where} UNION SELECT id::text FROM automation_logs WHERE ${where}
         UNION SELECT id::text FROM broadcast_recipients WHERE ${where} UNION SELECT id::text FROM whatsapp_calls WHERE ${where}
-        UNION SELECT id::text FROM sms_messages WHERE ${where})
+        UNION SELECT id::text FROM sms_messages WHERE ${where} UNION SELECT id::text FROM message_fallbacks WHERE ${where})
       UPDATE outbound_intents i SET result='{}'::jsonb
       WHERE i.account_id=${accountId}::uuid AND i.result IS DISTINCT FROM '{}'::jsonb AND (i.result IS NOT NULL OR i.status='dispatching')
         AND EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
@@ -296,7 +303,31 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
+    // v3.4-e: values the AI proposed for a CRM, with the customer's words; the cascade removes them. What was written stays in the CRM.
+    const [proposals] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ai_crm_proposals WHERE ${where}`;
+    c.crmProposals = proposals?.n ?? 0;
+    // v3.4-c: gone with their messages in the cascade below, also one still being made.
+    const [translations] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM message_translations t
+      JOIN messages m ON m.account_id=t.account_id AND m.id=t.message_id WHERE t.account_id=${accountId}::uuid AND m.conversation_id=ANY(${conversations.map((r) => r.id)}::uuid[])`;
+    c.messageTranslations = translations?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    // A04: edits this customer made that still look for their message (inbox/message-edit.ts), whatever the status: a running one
+    // finds its message gone and its row too. After the delete, so one that found the message before it is not missed. As they find
+    // their customer: also by the number with or without its trunk 0, unless another contact has exactly that number.
+    c.jobPayloads += await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbox.message_edit_retry'
+      AND (payload->'sender'->>'phone' = ANY(${ids}::text[]) OR (payload->'sender'->>'phone' = ANY(${numbers}::text[])
+          AND NOT EXISTS (SELECT 1 FROM contacts o WHERE o.account_id=${accountId}::uuid AND o.phone_normalized = payload->'sender'->>'phone'))
+        OR payload->'sender'->>'waUserId' = ANY(${ids}::text[])
+        OR payload->'sender'->>'igsid' = ANY(${found.commenterIds}::text[]))`;
+    // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go, as any other
+    // whose row names no contact or is gone. Only the SMS of another contact keeps its values: it has no typed number and must still go out.
+    // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
+    // later turn or "Send again" finds none either. 'erased' tells Needs review that it cannot be sent again.
+    // Directly after the delete: the contact's own SMS rows are gone with it and no new one can be queued for it, so no job is missed.
+    c.jobPayloads += await tx.$executeRaw`UPDATE jobs j SET payload=(j.payload - 'sealed') || '{"erased":true}'::jsonb
+      WHERE j.tenant_id=${accountId}::uuid AND j.type='sms.send' AND j.payload->'sealed' IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sms_messages m WHERE m.account_id=j.tenant_id AND m.id::text=j.payload->>'messageId'
+          AND m.source<>'test' AND m.contact_id<>${contactId}::uuid)`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];
     c.realtimeEvents = await tx.$executeRaw`DELETE FROM outbox_events WHERE account_id=${accountId}::uuid AND (

@@ -19,7 +19,7 @@ type ReportChannel = 'whatsapp' | 'instagram' | 'webchat';
 export function channelUsableSql(accountId: string, channel: ReportChannel, id: Prisma.Sql): Prisma.Sql {
   const only = (of: ReportChannel) => (channel === of ? id : Prisma.sql`NULL`);
   return Prisma.sql`EXISTS (SELECT 1 FROM (SELECT ${accountId}::uuid AS account_id, ${channel}::text AS channel,
-      ${only('whatsapp')}::uuid AS whatsapp_config_id, ${only('instagram')}::uuid AS instagram_account_id) uc
+      ${only('whatsapp')}::uuid AS whatsapp_config_id, ${only('instagram')}::uuid AS instagram_account_id, NULL::uuid AS messenger_page_id) uc
     WHERE ${Prisma.raw(memberChannelListedSql('uc'))})`;
 }
 

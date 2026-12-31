@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { messengerAutomationEnabled } from '@/lib/messenger/config'
+import { WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 
 const t = getT('Api')
 
@@ -50,7 +52,7 @@ export async function POST(request: Request, { params }: Params) {
     // Confirm the conversation is in the caller's account before writing.
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('id')
+      .select('id, channel')
       .eq('id', conversationId)
       .eq('account_id', accountId)
       .maybeSingle()
@@ -63,6 +65,11 @@ export async function POST(request: Request, { params }: Params) {
     }
     if (!conv) {
       return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
+    }
+
+    // Messenger while nothing answers there by itself (v2.3-g): there is nothing to hand back to and the assignee stays.
+    if ((conv as { channel?: string | null }).channel === 'messenger' && !messengerAutomationEnabled()) {
+      return NextResponse.json({ error: WEBCHAT_UNSUPPORTED, code: WEBCHAT_UNSUPPORTED }, { status: 409 })
     }
 
     const update: Record<string, unknown> = { ai_autoreply_disabled: paused, bot_paused: paused }

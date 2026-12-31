@@ -201,7 +201,7 @@ describe.skipIf(!databases)('opt-out strength on PostgreSQL (v1.1-i)', { timeout
       const id = await say('flowhello'), c = await chat();
       await processInboundActions(await inbound(c, 'flowhello'));
       const message = { kind: 'text' as const, text: '', meta_message_id: `start.${randomUUID()}` };
-      expect((await inJob(() => startFlowById({ ...base(c), flowId: id, message }))).outcome).toBe('unavailable');
+      expect((await inJob(() => startFlowById({ ...base(c), flowId: id, entryLimit: true, message }))).outcome).toBe('unavailable');
       expect(await runs(c)).toEqual([]);
       expect([await paused(c), await alerts(), meta.mock.calls.length]).toEqual([false, [], 0]);
       await q('UPDATE contacts SET opted_out_at=NULL WHERE id=$1', [c.contact]);

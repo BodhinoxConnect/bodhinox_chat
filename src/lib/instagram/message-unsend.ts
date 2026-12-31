@@ -69,7 +69,7 @@ function clearMessage({ accountId, instagramAccountId, igsid, mid, at }: UnsendI
       WHERE m.account_id=${accountId}::uuid AND m.message_id=ANY(${stored}::text[]) AND m.sender_type='customer'
         AND c.channel='instagram' AND c.instagram_account_id=${instagramAccountId}::uuid AND i.external_id=${igsid}
       ORDER BY m.id
-      FOR NO KEY UPDATE OF m, c`;
+      FOR NO KEY UPDATE OF c, m`;
     if (!rows.length) return 'not_found';
     const ids = rows.filter((row) => !row.deleted).map((row) => row.id);
     if (!ids.length) return 'already';
@@ -79,6 +79,10 @@ function clearMessage({ accountId, instagramAccountId, igsid, mid, at }: UnsendI
       WHERE account_id=${accountId}::uuid AND id=ANY(${ids}::uuid[])`;
     // What was said in a voice note goes with it; a transcript still being made finds no row and is dropped.
     await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=ANY(${ids}::uuid[])`;
+    // Its translation too (v3.4-c), also one still being made.
+    await tx.$executeRaw`DELETE FROM message_translations WHERE account_id=${accountId}::uuid AND message_id=ANY(${ids}::uuid[])`;
+    // A CRM value read from it (v3.4-e): a trigger dismisses one that waits and clears what the customer said.
+    await tx.$executeRaw`UPDATE ai_crm_proposals SET message_id=NULL WHERE account_id=${accountId}::uuid AND message_id=ANY(${ids}::uuid[])`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${DELETED_PREVIEW}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${rows[0].conversation_id}::uuid AND (
         SELECT n.id FROM messages n WHERE n.account_id=${accountId}::uuid AND n.conversation_id=${rows[0].conversation_id}::uuid

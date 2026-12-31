@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRefLinks, refsOfTrigger } from './ref-link-list';
+import { buildRefLinks, refsOfTrigger, refTriggersOf } from './ref-link-list';
 
 const A1 = '44444444-4444-4444-8444-444444444444';
 const A2 = '55555555-5555-4555-8555-555555555555';
@@ -11,6 +11,16 @@ describe('refsOfTrigger', () => {
       .toEqual({ keys: ['a', 'ok_2'], instagramAccountId: A1 });
     expect(refsOfTrigger({ refs: 'a', instagram_account_id: 'nope' })).toEqual({ keys: [], instagramAccountId: null });
     expect(refsOfTrigger(null)).toEqual({ keys: [], instagramAccountId: null });
+  });
+});
+
+describe('refTriggersOf (A06)', () => {
+  it('lists the keys of further triggers, and a key twice in one flow only once for each account', () => {
+    const flow = { id: 'f1', name: 'Many', status: 'active', trigger_type: 'keyword', trigger_config: { keywords: ['hi'], refs: ['not-a-link'] },
+      extra_triggers: [{ trigger_type: 'ig_ref', config: { refs: ['a'], instagram_account_id: A1 } }, { trigger_type: 'ig_ref', config: { refs: ['a', 'b'] } }, null] };
+    expect(buildRefLinks(refTriggersOf([flow]), accounts).map((r) => [r.key, r.instagramAccountId]))
+      .toEqual([['a', A1], ['a', A2], ['b', A1], ['b', A2]]);
+    expect(refTriggersOf([{ ...flow, extra_triggers: 'x' }])).toEqual([]);
   });
 });
 

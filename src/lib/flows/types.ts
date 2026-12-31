@@ -18,6 +18,8 @@
  * references in JSONB.
  */
 
+import type { SmsStepTemplate, SmsStepValue } from "./sms-step";
+
 // ============================================================
 // Node configs (discriminated union by node_type)
 // ============================================================
@@ -123,6 +125,26 @@ export interface SendMediaNodeConfig extends SendFailurePort {
   next_node_key: string;
 }
 
+/**
+ * A map pin (A05, WhatsApp only): name and address may hold {{placeholders}}, the numbers may not.
+ * A number may be stored as the text typed in the builder; "" is not filled in yet (location-step.ts reads both).
+ */
+export interface SendLocationNodeConfig extends SendFailurePort {
+  latitude: number | string;
+  longitude: number | string;
+  name?: string;
+  address?: string;
+  next_node_key: string;
+}
+
+/** v2.3-b: one SMS from a saved DLT template (sms-step.ts); `template` is a copy for the screens only. */
+export interface SendSmsNodeConfig extends SendFailurePort {
+  sms_template_id: string;
+  template?: SmsStepTemplate;
+  values: Record<string, SmsStepValue>;
+  next_node_key: string;
+}
+
 export interface HandoffNodeConfig {
   /** Optional internal note written to flow_run_events.payload.note. */
   note?: string;
@@ -160,7 +182,7 @@ export interface AskRetry {
   exhausted_next?: string;
 }
 
-export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date" | "boolean";
+export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date" | "boolean" | "time" | "url";
 
 /**
  * Ask Question: captures the customer's next reply into
@@ -178,7 +200,8 @@ export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
   var_key: string;
   /**
    * Defaults to any non-empty text. `number` stores the parsed number,
-   * `date` stores YYYY-MM-DD and `boolean` stores "true"/"false".
+   * `date` stores YYYY-MM-DD and `boolean` stores "true"/"false". v3.3-b:
+   * `time` stores HH:MM and `url` an http(s) link (input-formats.ts).
    */
   validation?: InputFormat;
   /** Used only when `validation === 'regex'`. */
@@ -199,6 +222,11 @@ export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
    * A phone or email owned by another contact is not written (event `save_conflict`).
    */
   save_to?: FlowSaveTo;
+  /**
+   * A05: at the first visit in a run, do not ask when `save_to` already holds a valid answer; the
+   * stored one is used and the run goes on (engine/known-answer.ts). Never on website chat.
+   */
+  skip_if_known?: boolean;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
   /**
@@ -370,6 +398,9 @@ export interface SendTemplateNodeConfig extends SendFailurePort {
   coupon_code?: string;
   /** Carousel templates: one list of body values per card, like body_params. */
   card_params?: string[][];
+  /** v2.3-d: the backup SMS when WhatsApp cannot deliver (fallback-step.ts); lib/fallback/rule names the shape. Marketing or not is never kept here. */
+  fallback_rule?: { steps: Array<{ channel: "sms"; template_id: string; values: Record<string, { type: "static"; value: string } | { type: "stop_link" }> }
+    | { channel: "email"; subject: string; text: string; values: Record<string, { type: "static"; value: string }> }>; on_marketing_limit?: boolean };
 }
 
 /** Calls an external HTTP API, maps the JSON reply into run variables and routes on the status. */
@@ -472,9 +503,13 @@ export const IG_PROFILE_FACTS = ["follows_business", "business_follows", "is_ver
 /**
  * System facts a `system` condition can test (Stage 5): the stored Instagram
  * username, the last inbound time, when the messaging window closes, whether the
- * contact is subscribed on the run's channel, and the contact id.
+ * contact is subscribed on the run's channel, the contact id, and (A05) whether
+ * the contact is a returning customer.
  */
-export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id"] as const;
+export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id", "returning"] as const;
+
+/** v3.3-b: the most tries "Ask to follow" can ask for before it lets people pass. */
+export const FOLLOW_TRIES_MAX = 5;
 
 /** One test. `time` and `date` read the clock in the node's timezone (HH:MM, YYYY-MM-DD). */
 export interface ConditionRule {
@@ -504,6 +539,15 @@ export interface ConditionNodeConfig extends Partial<ConditionRule> {
   rules?: ConditionRule[];
   /** IANA timezone for `time` / `date` rules; defaults to UTC. */
   timezone?: string;
+  /** A06: `time` / `date` rules read the contact's own clock when their number decides it (contact-time-zone.ts), else `timezone`. */
+  contact_timezone?: boolean;
+  /**
+   * v3.3-b (IG_FOLLOW_GATE_V2_ENABLED, engine/follow-gate.ts), only for a follow gate (conditions.ts isFollowGate): a person
+   * seen following in the last 30 days passes without asking Instagram again.
+   */
+  follow_remember?: boolean;
+  /** v3.3-b, as above: after this many tries (1 to FOLLOW_TRIES_MAX) the person passes without following. The first arrival is not a try. */
+  follow_max_tries?: number;
   /** Node to advance to when the predicate evaluates true. */
   true_next: string;
   /** Node to advance to when it evaluates false. */
@@ -863,7 +907,7 @@ export interface RandomizerPath {
 }
 
 /**
- * Splits traffic over 2–6 paths whose weights total 100. `sticky` keeps a
+ * Splits traffic over 2–12 paths whose weights total 100. `sticky` keeps a
  * contact on the same path (hash of contact id and node key); otherwise the
  * pick is written to the run before advancing so a replay follows it.
  */
@@ -900,6 +944,8 @@ export interface SmartDelayNodeConfig {
   offset_minutes?: number;
   send_window?: SendWindow;
   timezone?: string;
+  /** A06: the contact's own time zone when their number decides it (contact-time-zone.ts), else `timezone`. `date` is then wall time without a zone. */
+  contact_timezone?: boolean;
   next_node_key: string;
 }
 
@@ -931,7 +977,9 @@ export const FLOW_STEP_LIMITS = {
   actionsMax: 10,
   notifyNoteChars: 500,
   randomizerPathsMin: 2,
-  randomizerPathsMax: 6,
+  randomizerPathsMax: 12,
+  /** The most paths while FLOW_STEP_OPTIONS_ENABLED (A06) is off. */
+  randomizerPathsMaxOff: 6,
   smartDelayMaxDays: 365,
   sheetColumns: 26,
 } as const;
@@ -966,6 +1014,8 @@ export type FlowNodeConfig =
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "send_location"; config: SendLocationNodeConfig }
+  | { node_type: "send_sms"; config: SendSmsNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
@@ -1072,11 +1122,25 @@ export interface AdClickTriggerConfig {
 /** How a keyword list matches: anywhere in the text, or the whole text (case-insensitive, trimmed). */
 export type IgKeywordMode = "contains" | "exact";
 
+/**
+ * v3.3-a: the modes of a comment trigger's keywords: also a whole word, or the start of the comment
+ * (IG_COMMENT_MATCH_V2_ENABLED). Story replies and Live comments keep IgKeywordMode.
+ */
+export type IgCommentKeywordMode = IgKeywordMode | "word" | "starts_with";
+
 /** Which posts a comment trigger listens on. */
 export type IgPostScope = "any" | "specific" | "next" | "caption_code" | "ad";
 
 /** v2.4-d: a caption code is 'bx' plus 4 lowercase letters or digits. */
 export const CAPTION_CODE_PATTERN = /^bx[a-z0-9]{4}$/;
+/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
+const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
+export function newCaptionCode(): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
+}
 /** v2.4-d: a caption code stops being polled this many days after it was chosen. */
 export const CAPTION_CODE_WAIT_DAYS = 30;
 
@@ -1085,12 +1149,16 @@ export const CAPTION_CODE_WAIT_DAYS = 30;
  * - `post_scope`: `any` post; `specific` posts (`media_ids`); or the `next`
  *   post published after `next_after`, resolved on its first comment and kept
  *   in `resolved_media_id`; or (v2.4-d) `caption_code`, the first post published
- *   after `code_after` whose caption has `#caption_code` (bound by the worker);
+ *   after `code_after` whose caption has `#caption_code` (bound by the worker), or (v3.3-e) the post made
+ *   here that the automation is attached to, bound when it is published;
  *   or (v2.4-c) `ad` with `any_ad`, any of the account's ads.
  * - `include_keywords`: empty or absent matches any comment; `exclude_keywords`
  *   wins over a match. Each list has its own mode.
- * - `public_replies`: 0–3 variants; one is posted under the comment (rotated),
- *   when the run starts or only as a backup (`public_reply_when`).
+ * - v3.3-a (IG_COMMENT_MATCH_V2_ENABLED; while it is off a trigger that uses any of this starts nothing):
+ *   the modes `word` and `starts_with`; `include_typos` forgives one typing mistake in a keyword of 5 letters or
+ *   more (modes `contains` and `word` only); `include_keywords_2`: the comment needs one of these words too.
+ * - `public_replies`: 0–3 variants (0–5 with IG_PUBLIC_REPLY_V2_ENABLED); one is posted under the comment
+ *   (rotated), when the run starts or only as a backup (`public_reply_when`).
  */
 export interface IgCommentTriggerConfig {
   /** instagram_accounts.id; absent listens on every connected account of the workspace. */
@@ -1109,9 +1177,11 @@ export interface IgCommentTriggerConfig {
   /** v2.4-d: ISO time the code was chosen; only posts published at or after it bind. */
   code_after?: string;
   include_keywords?: string[];
-  include_mode?: IgKeywordMode;
+  include_mode?: IgCommentKeywordMode;
+  include_typos?: boolean;
+  include_keywords_2?: string[];
   exclude_keywords?: string[];
-  exclude_mode?: IgKeywordMode;
+  exclude_mode?: IgCommentKeywordMode;
   public_replies?: string[];
   /**
    * igp-c: absent or `always` posts one of `public_replies` when the run starts; `dm_refused` posts one only when
@@ -1160,11 +1230,30 @@ export interface IgStoryMentionTriggerConfig {
  * it per contact. On Instagram, `instagram_account_id` makes it that account's
  * own default reply; one without it is the workspace-wide reply, used for an
  * account that has no own (triggers.ts defaultReplyForAccount).
+ * v3.3-b (IG_DEFAULT_REPLY_V2_ENABLED): `every_days` (1 to DEFAULT_REPLY_DAYS_MAX) answers a person once in that many days.
+ * It is stored beside `once_per_24h`, so with the switch off, and in older code, it is once per 24 hours. `skip_story_replies`
+ * (Instagram only) leaves replies and reactions to a story unanswered.
  */
 export interface DefaultReplyTriggerConfig {
   frequency: TriggerFrequency;
   instagram_account_id?: string;
+  every_days?: number;
+  skip_story_replies?: boolean;
 }
+
+export const DEFAULT_REPLY_DAYS_MAX = 90;
+
+/** v3.3-b: a default reply's "once per person every N days"; null when it has none, or a number it cannot use. */
+export function defaultReplyDays(cfg: { every_days?: unknown } | null | undefined): number | null {
+  const days = cfg?.every_days;
+  return typeof days === "number" && Number.isInteger(days) && days >= 1 && days <= DEFAULT_REPLY_DAYS_MAX ? days : null;
+}
+
+/**
+ * v3.3-b: a run variable the engine keeps for itself about one step ("_known:ask", "_follow_tries:check"). Lists of a run's
+ * answers leave it out. A customer's variable never has a colon, and neither can a {{vars.x}} in a text.
+ */
+export const isInternalRunVar = (key: string): boolean => /^_[a-z_]+:/.test(key);
 
 // ------------------------------------------------------------ Automation-list triggers
 
@@ -1218,12 +1307,16 @@ export interface IgLiveCommentTriggerConfig {
  * src/lib/instagram/ref-links.ts). `refs` lists the keys that start this flow:
  * 1 to IG_TRIGGER_LIMITS.refs, each matching IG_REF_KEY, compared without
  * case. The key is also kept on the contact's Instagram identity (last_ref).
+ * A06: a link may carry data (`?ref=<key>=<data>`); the run gets `ig_ref` (the
+ * key) and `ig_ref_data`. Anybody can write that data, so it proves nothing.
  * Needs live capture: the referral payload on an Instagram Login app.
  */
 export interface IgRefTriggerConfig {
   instagram_account_id?: string;
   refs: string[];
 }
+/** The data a dry run gives a ref link, and the example in the screens. */
+export const IG_REF_DATA_EXAMPLE = "partner42";
 
 // ------------------------------------------------------------ Stage 4 triggers
 
@@ -1262,6 +1355,8 @@ export const IG_TRIGGER_LIMITS = {
   keywords: 50,
   keywordChars: 100,
   publicReplies: 3,
+  /** v3.3-a: with IG_PUBLIC_REPLY_V2_ENABLED. */
+  publicRepliesV2: 5,
   /** Ref keys per ig_ref trigger (Stage 3). */
   refs: 20,
 } as const;
@@ -1444,6 +1539,8 @@ export function startsFromComment(trigger: FlowTriggerType | string | null | und
 export const FLOW_TRIGGER_LIMITS = {
   /** `flows.extra_triggers` entries (so at most 5 triggers in total). */
   extraTriggers: 4,
+  /** `flows.extra_triggers` as JSON text. */
+  extraTriggersChars: 65_536,
   /** `flows.test_usernames` entries. */
   testUsernames: 3,
   /** ig_comment / ig_live_comment `reply_delay_seconds`. */
@@ -1505,17 +1602,18 @@ export interface FlowTemplateMeta {
 
 /**
  * Which channels a flow runs on (flows.channel_scope, Phase 11). Existing flows are 'whatsapp'. left-e: 'webchat'
- * is the website chat (WEBCHAT_FLOWS_ENABLED); 'any' never covers it.
+ * is the website chat (WEBCHAT_FLOWS_ENABLED), v2.3-g: 'messenger' is Facebook Messenger (MESSENGER_AUTOMATION_ENABLED); 'any' never
+ * covers either.
  */
-export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat";
-export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat"];
+export type FlowChannelScope = "whatsapp" | "instagram" | "any" | "webchat" | "messenger";
+export const FLOW_CHANNEL_SCOPES: readonly FlowChannelScope[] = ["whatsapp", "instagram", "any", "webchat", "messenger"];
 /**
  * Scopes a new flow may get (Stage 1): each flow belongs to one channel's
  * section. 'any' stays legal in the database for legacy flows, which keep
- * running on both channels until the user splits them. A 'webchat' flow is
- * created from Settings > Channels > Website chat, behind its own switch.
+ * running on both channels until the user splits them. A 'webchat' or
+ * 'messenger' flow is created from its channel's settings, behind its own switch.
  */
-export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat">[] = ["whatsapp", "instagram"];
+export const CREATABLE_CHANNEL_SCOPES: readonly Exclude<FlowChannelScope, "any" | "webchat" | "messenger">[] = ["whatsapp", "instagram"];
 
 export interface FlowRow {
   id: string;
@@ -1630,7 +1728,12 @@ export interface FlowFallbackPolicy {
   on_exhaust: "handoff" | "end";
   /** Sent whenever a reply is off-script, before the action above. */
   fallback_message?: FallbackMessage;
+  /** A05: how often one person may enter the flow. The key is there only when a limit is set. */
+  entry_limit?: FlowEntryLimit;
 }
+
+/** Once ever, or once in this many whole hours (1 to FLOW_ENTRY_LIMIT_MAX_HOURS, from the start of the last run). */
+export type FlowEntryLimit = "once_ever" | number;
 
 /** The default reply to an off-script message: text, or an image / video with the text as caption. */
 export interface FallbackMessage {
@@ -1681,6 +1784,8 @@ export type ParsedInbound = (
       text: string;
       /** Meta's `messages[0].id` — used for idempotency. */
       meta_message_id: string;
+      /** A tap on a button the AI wrote: matched as its label, but not a typed word (A06, keyword replies off). */
+      tap?: true;
     }
   | {
       kind: "interactive_reply";
@@ -1773,5 +1878,7 @@ export interface DispatchInboundResult {
     | "ai_fallback"
     | "duplicate_inbound_ignored"
     | "waiting"
+    /** A05: the flow's entry limit kept this person out; nothing started, as if the flow did not match. */
+    | "held_back"
     | "no_match";
 }

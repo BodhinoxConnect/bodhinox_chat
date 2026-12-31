@@ -31,8 +31,17 @@ describe('resolveChannelAccess', () => {
 
   it('gives a scoped member whose grants are all gone no channels, never every channel', () => {
     const access = resolveChannelAccess('agent', true, []);
-    expect(access).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set(), webchat: false });
+    expect(access).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set(), messenger: new Set(), webchat: false });
     expect(allowsConversation(access, { channel: 'whatsapp', whatsapp_config_id: WA })).toBe(false);
+  });
+  it('opens a Messenger chat only through its own Facebook Page, never through a number (v2.3-f)', () => {
+    const page = '44444444-4444-4444-8444-444444444444';
+    const chat = { channel: 'messenger', messenger_page_id: page.toUpperCase(), whatsapp_config_id: null };
+    const none = { whatsapp_config_id: null, instagram_account_id: null };
+    expect(allowsConversation(resolveChannelAccess('agent', true, [{ ...none, messenger_page_id: page }]), chat)).toBe(true);
+    expect(allowsConversation(resolveChannelAccess('agent', true, [{ ...none, whatsapp_config_id: page }], true), chat)).toBe(false);
+    expect(allowsConversation(resolveChannelAccess('agent', true, [{ ...none, messenger_page_id: page }]), { ...chat, messenger_page_id: null })).toBe(false);
+    expect(allowsConversation(resolveChannelAccess('admin', true, []), chat)).toBe(true);
   });
 });
 

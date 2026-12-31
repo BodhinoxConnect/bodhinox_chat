@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { noteMaskedCustomMember } from '@/lib/auth/session-cache';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { withLeaseScope } from '@/lib/jobs/lease';
@@ -84,6 +85,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect((await listNeedsReview(asB)).items.map((i) => i.id)).not.toContain(a.id);
     expect((await listNeedsReview(asA, { kind: 'flow' })).items.map((i) => i.id)).not.toContain(a.id);
     expect(await countNeedsReview(asA)).toBe(pageA.total);
+  });
+
+  it('masks a contact name that is a phone number for a masked admin by custom role only (v3.2-a)', async () => {
+    const contact = randomUUID();
+    await db.query("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'+91 98765 43210','919876543210')", [contact, accountA, ownerA]);
+    const a = await intent(accountA, `order:${await order(accountA, contact)}:dispatched`);
+    const name = async () => (await listNeedsReview({ ...asA, role: 'admin' })).items.find((i) => i.id === a.id)!.contact!.name;
+    expect(await name()).toBe('+91 98765 43210');
+    noteMaskedCustomMember(accountA, ownerA, true);
+    try {
+      expect(await name()).toBe('+91 98•••••210');
+    } finally {
+      noteMaskedCustomMember(accountA, ownerA, false);
+      await db.query("UPDATE outbound_intents SET status='failed' WHERE id=$1", [a.id]);
+    }
   });
 
   it('another workspace can neither resolve nor change a send', async () => {

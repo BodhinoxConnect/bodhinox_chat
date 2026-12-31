@@ -2,6 +2,7 @@
 import { withoutDiscountCodes } from "../discount-code-vars";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
 import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { conversionValue, isConversionEventName } from "../conversion-node";
@@ -15,9 +16,11 @@ import { AI_REPLY_LIMITS, aiReplyMaxTurns } from "../ai-reply-node";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
 import { planSmartDelay } from "../nodes/smart-delay";
+import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { storeOrderVars } from "@/lib/commerce/store-order-marketing";
+import { messengerRunRefusal } from "@/lib/messenger/automation";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
 import { databaseAdmin } from "../admin-client";
@@ -115,6 +118,8 @@ export async function aiReplyTurn(
   node: FlowNodeRow,
   intentKey: string,
   answerNumber: number,
+  /** Only when the run enters the step: runFlowAiReply's no_message_yet. */
+  enteringRunId?: string,
 ): Promise<{ next: string | null; vars?: Record<string, unknown>; ended?: true }> {
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig>;
   const outcome = await runFlowAiReply({
@@ -124,6 +129,7 @@ export async function aiReplyTurn(
     contactId: run.contact_id!,
     config: cfg,
     intentKey,
+    runId: enteringRunId,
   });
   if (outcome.kind === "answered") {
     await logEvent(db, run.id, "ai_replied", node.node_key, {
@@ -150,6 +156,11 @@ export async function aiReplyTurn(
     // hand-over port; the next customer message after the pause ends is answered.
     // A reply timeout that falls inside the pause is moved past it (handleFlowTimer).
     await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
+    return { next: null };
+  }
+  if (outcome.kind === "unavailable" && outcome.reason === "no_message_yet") {
+    // A06: a ref link started the run; the first message the customer writes is answered.
+    await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "no_message_yet", turn: answerNumber, waiting: true });
     return { next: null };
   }
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
@@ -292,7 +303,7 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
     try {
       const started = await startFlowById({
         accountId, userId: row.user_id as string, contactId: row.contact_id,
-        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth },
+        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth }, entryLimit: false,
         message: { kind: "text", text: "", meta_message_id: `start-flow:${row.id as string}:${flowId}` },
       });
       if (started.outcome === "started") break;
@@ -368,7 +379,9 @@ export async function scheduleDelay(
     return "lost";
   }
   Object.assign(run, { current_node_key: node.node_key, transition_seq: seq, reprompt_count: 0, delay_until: until.toISOString(), ...vars });
-  await logEvent(db, run.id, "delay_scheduled", node.node_key, { seconds, until: until.toISOString() });
+  // A06: the end of a pause in the contact's own time zone would tell every member that zone, so only the setting is logged.
+  await logEvent(db, run.id, "delay_scheduled", node.node_key,
+    usesContactTimeZone(node.config) ? { contact_timezone: true } : { seconds, until: until.toISOString() });
   return "scheduled";
 }
 
@@ -486,6 +499,12 @@ export async function handleFlowTimer(payload: {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "fired";
   }
+  // v2.3-g: Messenger was switched off, left the plan, or the person sent STOP there while the run waited.
+  const refusal = scopeIncludes(flow?.channel_scope, "messenger") ? await messengerRunRefusal(run) : null;
+  if (refusal) {
+    await endRun(db, run.id, "cancelled", refusal);
+    return "fired";
+  }
   if (payload.kind === "delay") {
     if (due) {
       let claim = db
@@ -585,17 +604,19 @@ export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: Flo
   return result;
 }
 
-/** A smart delay's plan for this run: the step's (or workspace's) time zone and, when it reads one, the custom field's value. */
+/** A smart delay's plan for this run: the contact's own (A06), the step's or the workspace's time zone and, when it reads one, the custom field's value. */
 export async function planSmartDelayFor(db: AdminClient, run: FlowRunRow, cfg: SmartDelayNodeConfig): Promise<ReturnType<typeof planSmartDelay>> {
   const fieldId = cfg.mode === "duration" ? cfg.amount_field_id : cfg.date_field_id;
-  const [timezone, fieldValue] = await withTenant({ accountId: run.account_id, role: "owner" }, async (tx) => {
+  const now = new Date();
+  const [contactZone, timezone, fieldValue] = await withTenant({ accountId: run.account_id, role: "owner" }, async (tx) => {
+    const own = usesContactTimeZone(cfg) ? await contactTimeZone(tx, run.account_id, run.contact_id, now) : null;
     const zone = await workspaceTimezone(tx, run.account_id);
-    if (!fieldId || !run.contact_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fieldId)) return [zone, null] as const;
+    if (!fieldId || !run.contact_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fieldId)) return [own, zone, null] as const;
     const [row] = await tx.$queryRaw<{ value: string | null }[]>`SELECT value FROM contact_custom_values
       WHERE account_id=${run.account_id}::uuid AND contact_id=${run.contact_id}::uuid AND custom_field_id=${fieldId}::uuid`;
-    return [zone, row?.value ?? null] as const;
+    return [own, zone, row?.value ?? null] as const;
   }, getWorkerPrisma());
-  return planSmartDelay(cfg, { now: new Date(), timezone, fieldValue });
+  return planSmartDelay(contactZone ? { ...cfg, timezone: contactZone } : cfg, { now, timezone, fieldValue });
 }
 
 /**
@@ -613,6 +634,9 @@ export async function goalTurn(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     return { next: cfg.handoff_next ?? "" };
   }
   switch (result.outcome) {
+    case "waiting":
+      await logEvent(db, run.id, "ai_handoff", node.node_key, { goals: true, reason: "no_message_yet", waiting: true });
+      return { next: null };
     case "continue":
       await logEvent(db, run.id, "ai_replied", node.node_key, { goals: true });
       return { next: null, vars: result.vars };
@@ -638,11 +662,13 @@ export function channelFailurePort(config: Record<string, unknown>): string | nu
 /** A step this channel cannot run and no failure port: the conversation goes to a person. */
 export async function handOffUnavailable(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<{ outcome: "handed_off" }> {
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     await db
       .from("conversations")
       .update({ status: "pending", bot_paused: true, updated_at: new Date().toISOString() })
       .eq("account_id", run.account_id)
       .eq("id", run.conversation_id);
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", node.node_key, { reason: "unavailable_on_channel" });
   await endRun(db, run.id, "handed_off", "unavailable_on_channel");

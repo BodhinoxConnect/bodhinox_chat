@@ -38,9 +38,9 @@ export function routeError(error: unknown): NextResponse {
 }
 
 /** Reads a JSON body; an empty body is {}; anything unparsable is null. */
-export async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request, maxLength = 16_384): Promise<unknown> {
   const text = await request.text().catch(() => null);
-  if (text === null || text.length > 16_384) return null;
+  if (text === null || text.length > maxLength) return null;
   if (!text.trim()) return {};
   try {
     return JSON.parse(text);

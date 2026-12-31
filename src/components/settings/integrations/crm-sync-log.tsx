@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { AreaLink } from '@/components/auth/area-link';
+import { useCrmCodeText } from '@/components/inbox/crm-proposals';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
@@ -15,7 +17,7 @@ import { TablePagination } from '@/components/ui/table-pagination';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { formatDate } from '@/lib/format/date';
-import { CRM_LOG_CODES, CRM_PROVIDER_NAMES, type CrmLogCode, type CrmLogPage, type CrmLogRow, type CrmProvider } from '@/lib/integrations/crm/providers';
+import { CRM_PROVIDER_NAMES, type CrmLogPage, type CrmLogRow, type CrmProvider } from '@/lib/integrations/crm/providers';
 import { useCrmErrorText } from './crm-card';
 
 export function CrmSyncLogSheet({ provider, open, onClose }: { provider: CrmProvider; open: boolean; onClose: () => void }) {
@@ -89,14 +91,17 @@ export function CrmLogItem({ row, provider, busy, onRetry }: { row: CrmLogRow; p
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const name = CRM_PROVIDER_NAMES[provider];
-  const reason = row.status === 'unknown' ? t('log.unknownHint', { provider: name })
-    : row.code ? t(`codes.${(CRM_LOG_CODES as readonly string[]).includes(row.code) ? (row.code as CrmLogCode) : 'other'}`) : null;
+  const codeText = useCrmCodeText(provider);
+  // v3.4-e: a value the AI proposed is never sent again from here; an unclear one is settled under Needs review.
+  const review = row.kind === 'ai_update' && row.status === 'unknown';
+  const reason = review ? <>{t('proposals.unclear')} <Link href="/settings?tab=needs-review" className="text-primary hover:underline">{t('proposals.openReview')}</Link></>
+    : row.status === 'unknown' ? t('log.unknownHint', { provider: name }) : row.code ? codeText(row.code) : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3" data-crm-log-status={row.status}>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
           {row.contact
-            ? <Link className="truncate text-primary hover:underline" href={`/contacts/${encodeURIComponent(row.contact.id)}`}>{row.contact.name || t('log.unnamed')}</Link>
+            ? <AreaLink className="truncate text-primary hover:underline" href={`/contacts/${encodeURIComponent(row.contact.id)}`}>{row.contact.name || t('log.unnamed')}</AreaLink>
             : <span className="truncate text-muted-foreground">{t('log.deleted')}</span>}
           <Badge variant={row.status === 'done' ? 'secondary' : 'outline'}>{t(`statuses.${row.status}`)}</Badge>
         </div>

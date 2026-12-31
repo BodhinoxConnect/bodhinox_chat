@@ -1,4 +1,6 @@
 import inventory from '../../../prisma/schema-inventory.json';
+import { aiContactDetailsEnabled } from '@/lib/ai/contact-details-flag';
+import { findToolsEnabled } from '@/lib/inbox/find-tools';
 import type { Filter, QuerySpec, Row, TenantContext } from './types';
 
 export class ContractError extends Error {
@@ -96,6 +98,12 @@ const sensitive = new Set([
   'cost_micro_usd',
   'input_price',
   'output_price',
+  // When a flow's pause ends (flow_runs): in the contact's own time zone (A06) it would tell a masked member where they live.
+  'delay_until',
+  // Why a chat was closed (A04): set only by the resolve and bulk routes, shown only in the chat's history.
+  'close_reason_id',
+  // Whether one chat's messages are translated (v3.4-c): read and set only through the translation routes, which check the switch and 'ai.assist'.
+  'auto_translate',
 ]);
 const settings = new Set([
   'tags',
@@ -191,11 +199,19 @@ const immutable = new Set([
   // Written only by message-revoke.ts (v1.1-r): no caller may set or clear a message's deleted mark.
   'deleted_by_customer_at',
   'deleted_in_phone_app_at',
+  // Written only by message-edit.ts (A04): no caller may mark a message as edited, or clear the mark.
+  'edited_by_customer_at',
   // Written only by message-hide.ts (v2.4-j)
   'hidden_at',
   'hidden_by',
   // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
   'referred_product_retailer_id',
+  // Written only by lib/whatsapp/ingest (A02, 226): when the customer first played a voice message.
+  'played_at',
+  // messages (A03, 235): the name the customer saw. Only send-message.ts gives it, with a new message (senderName in validateWrite).
+  'sender_name',
+  // quick_replies (A02): written only by the quick reply routes, from library file ids they check. owner_user_id, above, is theirs too.
+  'files',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
@@ -296,6 +312,7 @@ export function columnFor(resource: Resource, name: string): Column {
 }
 const jsonTextFilters: Record<string, Record<string, readonly string[]>> = {
   flow_run_events: { payload: ['meta_message_id'] },
+  messages: { interactive_payload: ['contacts'] },
 };
 export function jsonTextFilter(
   resource: Resource,
@@ -557,9 +574,11 @@ export function validateWrite(
     const invitationRole = !browser && name === 'account_invitations' &&
       operation === 'insert' && field === 'role' &&
       typeof value === 'string' && ['admin', 'agent', 'viewer'].includes(value);
+    const senderName = !browser && name === 'messages' && operation === 'insert' && field === 'sender_name';
     if (
       !resource.writable.includes(field) &&
       !invitationRole &&
+      !senderName &&
       !(field === 'id' && ['insert', 'upsert'].includes(operation)) &&
       !(!browser && worker && internalFields.has(field)) &&
       !(!browser && ['created_at', 'updated_at'].includes(field))
@@ -638,19 +657,22 @@ export function validateWrite(
     )
       throw new ContractError(`Field ${field} is server-managed`);
     // A notification's destination and idempotency key are chosen by the server
-    // that raised it; a browser may only mark its own notifications read.
-    if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
+    // that raised it; a browser may only mark its own notifications read or, while
+    // INBOX_FIND_TOOLS_ENABLED is on (A03), archive them (the database wants them read).
+    if (browser && name === 'notifications' && (operation === 'update'
+      ? field !== 'read_at' && !(field === 'archived_at' && findToolsEnabled())
+      : ['link', 'dedupe_key', 'instagram_account_id', 'archived_at'].includes(field)))
       throw new ContractError(`Field ${field} is server-managed`);
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // A conversation's channel, Instagram account and website chat widget are fixed by
+    // A conversation's channel, Instagram account, website chat widget and Messenger Page are fixed by
     // the inbound pipeline that created it; every send route derives the channel from the row.
-    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))
+    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id', 'messenger_page_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the
-    // Instagram subscription only through the consent paths
+    // Instagram and Messenger subscriptions only through the consent paths
     // (src/lib/contacts/channel-consent.ts), which keep their audit and rules.
     if (browser && name === 'conversations' && ['bot_paused_until', 'bot_paused_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
@@ -662,6 +684,18 @@ export function validateWrite(
     // Tags too: readable so pickers can leave archived ones out.
     if (browser && (name === 'conversations' || name === 'tags') && field === 'archived_at')
       throw new ContractError(`Field ${field} is server-managed`);
+    // v3.4-b: "AI may remove this tag" and when. Saved together, so the reason is checked here and not by a database error.
+    if (browser && name === 'tags' && ['ai_may_remove', 'ai_remove_when'].includes(field)) {
+      if (!aiContactDetailsEnabled())
+        throw new ContractError(`Field ${field} is server-managed`);
+      const when = row.ai_remove_when;
+      if (field === 'ai_may_remove' ? value === true && typeof when !== 'string'
+        : value !== null && (typeof value !== 'string' || value !== value.trim() || !value || value.length > 160 || /[\r\n]/.test(value)))
+        throw new ContractError('A tag the AI may remove needs one line of 1 to 160 characters that says when');
+    }
+    // A07 (150): a tag's emoji and description are checked by /api/tags (src/lib/contacts/tag-manage.ts).
+    if (browser && name === 'tags' && ['emoji', 'description'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')
@@ -669,7 +703,11 @@ export function validateWrite(
     // WhatsApp consent is changed only by STOP/START and the audited consent route
     // (/api/contacts/[id]/consent), so a browser cannot forge an opt-in or its source.
     if (browser && name === 'contacts' && ['instagram_opted_out_at', 'instagram_opted_in_at', 'opted_out_at', 'opt_out_source', 'opted_in_at', 'opt_in_source',
-      'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
+      'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
+    // A07 (152): a contact is archived and brought back only by POST /api/contacts/[id]/archive and the bulk route (both audited), a
+    // customer's message, a merge and an import (src/lib/contacts/archive.ts).
+    if (browser && name === 'contacts' && ['archived_at', 'archived_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // A contact's owner must be a member of the workspace, which PATCH /api/contacts/[id]
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).

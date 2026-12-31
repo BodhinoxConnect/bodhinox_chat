@@ -11,7 +11,7 @@ import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { addContactTagIfAbsent } from './tag-write';
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
-import { isWebchat } from '@/lib/webchat/channel-guard';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 
 export { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
 
@@ -53,7 +53,7 @@ async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Ch
       .maybeSingle();
     if (error) throw error;
     const channel = (data as { channel?: string | null } | null)?.channel;
-    if (isWebchat(channel)) return null;
+    if (runsNoAutomation(channel)) return null;
     return channel === 'instagram' ? 'instagram' : 'whatsapp';
   } catch {
     // Ids only: never the error text, which can carry query values.

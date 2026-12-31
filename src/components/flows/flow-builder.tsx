@@ -69,7 +69,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
-import type { ConversationChannel } from '@/types';
+import type { FlowChannel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
@@ -86,15 +86,17 @@ import { addExtraTrigger, addTriggerBlock, MAX_TRIGGERS, removeTrigger, setTrigg
 import { useSharedPostTriggerEnabled, useShareToStoryEnabled } from './triggers/ig-post-picker';
 import { applyTriggerType, offeredTriggerTypes } from './triggers/ig-trigger-config';
 import { entryLocked } from './nodes/ig-node-config';
+import { ToFillNote } from './to-fill-note';
 import { IssueLine, shownInPlace } from './validation-panel';
 import { commentTriggerOf, uniqueNodeKey, useFlowEditor, type BuilderState } from './flow-editor-state';
 import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
-import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { useTagNames } from './forms/use-pickers';
 
 // ============================================================
@@ -119,6 +121,7 @@ export function FlowBuilder() {
     dirty,
     section,
     nodeTypes,
+    extraSteps,
     triggerTypes,
     flashKey,
     flashSeq,
@@ -259,7 +262,8 @@ export function FlowBuilder() {
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
-              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' ? undefined : () => duplicate(selected.node_key)}
+              // The server refuses a new map pin or SMS step while its switch is off (step_not_enabled), and with it the whole draft.
+              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' || (selected.node_type === 'send_location' && !extraSteps) || (selected.node_type === 'send_sms' && !smsCampaignsUiEnabled()) ? undefined : () => duplicate(selected.node_key)}
               t={t}
             />
           ) : (
@@ -385,7 +389,7 @@ function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: Bu
   const tb = useTranslations('Flows.builder.basic');
   const { account } = useAuth();
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
-  const channel = scope === 'instagram' ? 'instagram' : 'whatsapp';
+  const channel = phoneChannelOf(scope);
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   const asideRef = useRef<HTMLElement>(null);
   // Like Preview, the whole phone fits the column's height, so nothing scrolls.
@@ -467,7 +471,7 @@ function ChannelScopePanel({
   published: boolean;
   /** Unsaved edits: a split copies the saved draft, so it waits for Save. */
   dirty: boolean;
-  section: ConversationChannel;
+  section: FlowChannel;
   onSaved: (scope: FlowChannelScope) => void;
 }) {
   const t = useTranslations('Flows.channelSection');
@@ -480,7 +484,7 @@ function ChannelScopePanel({
       <div className="flex items-center gap-2" data-flow-channel={scope}>
         <span className="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium">
           <ChannelGlyph channel={scope} />
-          {t(scope === 'webchat' ? 'chipWebchat' : scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
+          {t(({ whatsapp: 'chipWhatsapp', instagram: 'chipInstagram', webchat: 'chipWebchat', messenger: 'chipMessenger' } as const)[scope])}
         </span>
       </div>
     );
@@ -586,6 +590,7 @@ function TriggerPanel({
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="empty:hidden md:col-span-2"><ToFillNote place={{ trigger: 0 }} /></div>
         <div className="md:col-span-2">
           <label className="text-muted-foreground mb-1 block text-xs">
             {t('whenLabel')}
@@ -604,13 +609,13 @@ function TriggerPanel({
           </Select>
         </div>
         <TriggerForm type={state.trigger_type} config={state.trigger_config} onChange={setConfig}
-          instagramOnly={instagramOnly} webchat={scope === 'webchat'} shareToStoryOn={shareToStoryOn} />
+          instagramOnly={instagramOnly} webchat={scope === 'webchat'} messenger={scope === 'messenger'} shareToStoryOn={shareToStoryOn} />
       </div>
       <ExtraTriggersList state={state} setState={setState} triggerTypes={offered} scope={own}
         instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn} />
-      {triggerIssues.length > 0 && (
+      {triggerIssues.some((i) => !shownInPlace(i)) && (
         <div className="mt-3 flex flex-col gap-1">
-          {triggerIssues.map((i, ix) => (
+          {triggerIssues.filter((i) => !shownInPlace(i)).map((i, ix) => (
             <IssueLine key={ix} issue={i} />
           ))}
         </div>
@@ -656,6 +661,7 @@ function ExtraTriggersList({ state, setState, triggerTypes, scope, instagramOnly
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            <div className="px-3 pb-3 empty:hidden"><ToFillNote place={{ trigger: index }} /></div>
             {open === index && (
               <div className="grid grid-cols-1 gap-3 border-t border-border p-3 md:grid-cols-2">
                 <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn}
@@ -721,7 +727,7 @@ function StepEditor({
   canMoveDown: boolean;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  /** Absent for a step a flow has only one of (start, private reply). */
+  /** Absent for a step a flow has only one of (start, private reply), and for a map pin while its switch is off. */
   onDuplicate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -730,7 +736,7 @@ function StepEditor({
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
   // A button or list option without a next step says so on its own row ("Choose what happens next").
-  const listed = issues.filter((i) => !shownInPlace(i));
+  const listed = issues.filter((i) => !shownInPlace(i, node.node_type));
   return (
     <section
       aria-label={t(`nodes.${node.node_type}.label`)}
@@ -769,10 +775,11 @@ function StepEditor({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="px-4 py-4">
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <ToFillNote place={{ step: node.node_key }} />
         <NodeConfigWithAdvanced node={node} allNodes={allNodes} onUpdate={onUpdate} onUpdateConfig={onUpdateConfig} t={t} />
         {listed.length > 0 && (
-          <div className="mt-3 flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
+          <div className="flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
             {listed.map((i, ix) => (
               <IssueLine key={ix} issue={i} />
             ))}

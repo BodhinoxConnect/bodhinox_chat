@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   queries: [] as string[],
   tenants: [] as unknown[],
   health: false,
+  language: 'en',
 }))
 
 const CONFIG = {
@@ -42,6 +43,7 @@ function fakeTx() {
       if (sql.includes('FROM messages')) return [...h.messages].reverse()
       if (sql.includes('SELECT name, company FROM contacts')) return [{ name: 'Asha', company: null }]
       if (sql.includes('appointment_services')) return [{ has: h.health }]
+      if (sql.includes('FROM ai_workspace_settings')) return [{ translation_language: h.language }]
       return []
     },
   }
@@ -53,7 +55,7 @@ vi.mock('@/lib/db/tenant', () => ({
 vi.mock('@/lib/db/prisma', () => ({ getPrisma: () => ({ app: true }), getWorkerPrisma: () => ({ worker: true }) }))
 vi.mock('@/lib/data/server', () => ({ createScopedClient: () => ({ scoped: true }) }))
 vi.mock('../admin-client', () => ({ databaseAdmin: () => ({ admin: true }) }))
-vi.mock('../settings', () => ({ isAiFeatureAvailable: h.isAiFeatureAvailable }))
+vi.mock('../settings', async (original) => ({ ...(await original<typeof import('../settings')>()), isAiFeatureAvailable: h.isAiFeatureAvailable }))
 vi.mock('../budget', () => ({ requireAiBudget: h.requireAiBudget, reserveAi: h.reserveAi, settleAi: h.recordAiMessage, failAi: async () => {} }))
 vi.mock('../config', () => ({ loadAiConfig: async () => CONFIG, loadEmbeddingsKey: async () => ({ key: null, corrupt: false }) }))
 vi.mock('../usage', () => ({ promptCharsOf: () => 0, usageLog: (a: Record<string, unknown>) => ({ ...a, totalTokens: 0 }) }))
@@ -91,6 +93,7 @@ beforeEach(() => {
   h.queries = []
   h.tenants = []
   h.health = false
+  h.language = 'en'
   h.messages = [
     msg('m1', 'customer', 'Hi, how much is the 2 kg coffee pack? My number is +919876543210.'),
     msg('m2', 'agent', 'Let me check for you.'),
@@ -140,6 +143,20 @@ describe('summarizeConversation', () => {
     // Staff summaries read the order and appointment records (labelled as data).
     expect(h.queries.some((q) => q.includes('FROM orders'))).toBe(true)
     expect(h.isAiFeatureAvailable).toHaveBeenCalledWith(expect.anything(), member, 'summary')
+  })
+
+  it('writes in the team language while AI_AUTO_TRANSLATE_ENABLED is on, and by the old rule while it is off (v3.4-c)', async () => {
+    reply = JSON.stringify({ summary: 'ok', openQuestions: [], nextSteps: [] })
+    h.language = 'hi'
+    await summarizeConversation(member, CONV)
+    expect(sentToModel()).toContain('English unless the transcript is entirely in another language')
+    expect(h.inserts.at(-1)?.values).toContain('summary.v1')
+    resetFakeCalls()
+    vi.stubEnv('AI_AUTO_TRANSLATE_ENABLED', 'true')
+    await summarizeConversation(member, CONV)
+    expect(sentToModel()).toContain('Write in Hindi, whatever language')
+    expect(sentToModel()).not.toContain('English unless')
+    expect(h.inserts.at(-1)?.values).toContain('summary.v2')
   })
 
   it('is not_found for a conversation outside the workspace, before any check or call', async () => {

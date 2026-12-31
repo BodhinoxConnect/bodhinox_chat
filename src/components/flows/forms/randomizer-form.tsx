@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Randomizer step (Stage 5): 2 to 6 paths (A, B, …), each a share of
+ * The Randomizer step (Stage 5): 2 to 12 paths (A, B, …; 6 while FLOW_STEP_OPTIONS_ENABLED is off), each a share of
  * contacts and its own next step; the shares must total 100. "Same path for
  * the same contact" keeps a contact on one path (the engine hashes contact
  * and step); off, each run picks at random and the pick is stored in the run.
@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { FLOW_STEP_LIMITS, type RandomizerPath } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
+import { useOptionalFlowEditor } from "../flow-editor-state";
 import { NodeKeySelect } from "./fields";
 
 type Patch = (patch: Record<string, unknown>) => void;
-const PATH_IDS = ["A", "B", "C", "D", "E", "F"] as const;
+const PATH_IDS = [..."ABCDEFGHIJKL"];
+const MAX_OFF: number = FLOW_STEP_LIMITS.randomizerPathsMaxOff;
 
 export function readPaths(value: unknown): RandomizerPath[] {
   return (Array.isArray(value) ? value : []).filter((p): p is RandomizerPath =>
@@ -30,16 +32,16 @@ export function readPaths(value: unknown): RandomizerPath[] {
 }
 
 /** Sum of the shares, and whether it is exactly 100 with every share a whole 0–100. */
-export function randomizerTotal(paths: readonly RandomizerPath[]): { total: number; valid: boolean } {
+export function randomizerTotal(paths: readonly RandomizerPath[], max = MAX_OFF): { total: number; valid: boolean } {
   const total = paths.reduce((sum, p) => sum + p.weight, 0);
-  const valid = paths.length >= FLOW_STEP_LIMITS.randomizerPathsMin && paths.length <= FLOW_STEP_LIMITS.randomizerPathsMax &&
+  const valid = paths.length >= FLOW_STEP_LIMITS.randomizerPathsMin && paths.length <= max &&
     paths.every((p) => Number.isInteger(p.weight) && p.weight >= 0 && p.weight <= 100) && total === 100;
   return { total, valid };
 }
 
 /** Adds the next free letter, taking its share from the largest path so the total stays 100 when it was. */
-export function addPath(paths: readonly RandomizerPath[]): RandomizerPath[] {
-  if (paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax) return [...paths];
+export function addPath(paths: readonly RandomizerPath[], max = MAX_OFF): RandomizerPath[] {
+  if (paths.length >= max) return [...paths];
   const id = PATH_IDS.find((letter) => !paths.some((p) => p.id === letter));
   if (!id) return [...paths];
   const even = Math.floor(100 / (paths.length + 1));
@@ -61,8 +63,10 @@ export function removePath(paths: readonly RandomizerPath[], i: number): Randomi
 export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch }) {
   const t = useTranslations("Flows.nodes.randomizer");
   const tf = useTranslations("Flows.builder.form");
+  const stepOptions = useOptionalFlowEditor()?.stepOptions === true;
+  const max = stepOptions ? FLOW_STEP_LIMITS.randomizerPathsMax : MAX_OFF;
   const paths = readPaths(node.config.paths);
-  const { total, valid } = randomizerTotal(paths);
+  const { total, valid } = randomizerTotal(paths, max);
   const sticky = node.config.sticky === true;
   const save = (next: RandomizerPath[]) => onUpdateConfig({ paths: next });
   const id = (s: string) => `randomizer-${node.node_key}-${s}`;
@@ -78,19 +82,23 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
       </div>
       <div className="space-y-2">
         {paths.map((path, i) => (
-          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
+          <div key={path.id} className="grid grid-cols-[2rem_minmax(0,1fr)_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
-            <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={t("weight")}
+            <input id={id(`share-${path.id}`)} type="range" min={0} max={100} step={1} value={path.weight} aria-label={`${t("path", { id: path.id })} · ${t("weight")}`}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}
-              className="accent-[var(--primary)]" />
+              className="w-full min-w-0 accent-[var(--primary)]" />
             <div className="flex items-center gap-1">
               <Input id={id(`weight-${path.id}`)} type="number" inputMode="numeric" min={0} max={100} value={String(path.weight)}
                 aria-label={`${t("path", { id: path.id })} · ${t("weight")}`} className="h-8 bg-muted px-1.5 text-xs"
                 onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)) } : p)))} />
               <span className="text-xs text-muted-foreground">%</span>
             </div>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
-              onClick={() => save(removePath(paths, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("path", { id: path.id })} · ${tf("removeButton")}`} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
+              onClick={() => {
+                // The bin goes with its row, so the keyboard's place moves to the next path first.
+                document.getElementById(id(`share-${(paths[i + 1] ?? paths[i - 1]).id}`))?.focus();
+                save(removePath(paths, i));
+              }} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
               <Trash2 className="size-3.5" />
             </Button>
             <div className="col-span-4">
@@ -101,12 +109,13 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
         ))}
       </div>
       <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-amber-700 dark:text-amber-400"} aria-live="polite">
-        {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax ? t("limit") : t("totalInvalid")}`}
+        {t("total", { total })}{valid ? "" : ` · ${paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > max ? t("limit", { max }) : t("totalInvalid")}`}
       </p>
-      <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= FLOW_STEP_LIMITS.randomizerPathsMax}
-        onClick={() => save(addPath(paths))}>
+      <Button type="button" variant="outline" size="sm" className="self-start" disabled={paths.length >= max}
+        onClick={() => save(addPath(paths, max))}>
         <Plus className="size-3.5" />{t("addPath")}
       </Button>
+      {stepOptions && <p className="text-xs text-muted-foreground">{t("pathsMove")}</p>}
     </>
   );
 }

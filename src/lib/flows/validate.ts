@@ -30,7 +30,7 @@ import { isValidTimeZone } from "@/lib/automations/time-of-day";
 import { WRITABLE_CONTACT_FIELDS } from "@/lib/contacts/writable-fields";
 import { parseScheduledAudience, validCronSchedule } from "@/lib/automations/scheduled-contract";
 import { commerceNodeIssues, isCommerceNodeType } from "./commerce-nodes";
-import { FALLBACK_MESSAGE_MAX, resolveFallbackMessage, resolveFallbackPolicy } from "./fallback";
+import { FALLBACK_MESSAGE_MAX, FLOW_ENTRY_LIMIT_MAX_HOURS, resolveFallbackMessage, resolveFallbackPolicy, validEntryLimit } from "./fallback";
 import { PAY_IN_CHAT_VARS, PAYMENT_LINK_VARS, paymentLinkEdges, paymentLinkIssues } from "./payment-node";
 import { BOOK_APPOINTMENT_VARS, bookAppointmentEdges, bookAppointmentIssues, bookAppointmentPaidIssues } from "./appointment-node";
 import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai-reply-node";
@@ -41,18 +41,24 @@ import { conditionRules } from "./conditions";
 import { maxWaitMs } from "./nodes/smart-delay";
 import { readOneTimeCode } from "@/lib/flows/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
-import { nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
+import { isOwnScope, nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
+import { messengerIssues, messengerStepIssue } from "./messenger-validation";
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems, eventTriggerVars } from "@/lib/events/trigger-filters";
 import { daysBeforeOf } from "./date-days-before";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionNodeConfig, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, isUuid, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
-import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits, type CommentPublishContext } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
+import { locationFromStep } from "./location-step";
+import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
+import { smsStepProblems, type SmsTemplateLookup } from "./sms-step";
+import { returningRuleFields } from "./conditions";
+import { openToFill } from "./to-fill";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
@@ -61,6 +67,7 @@ const tIntent = getT("Flows.triggers.intent");
 const tChannel = getT("Flows.channel");
 const tSection = getT("Flows.channelSection");
 const tNames = getT("Channels.names");
+const tFill = getT("Flows.file.fill");
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -70,8 +77,8 @@ export interface ValidationIssue {
   /** Dotted path to the bad field, e.g. 'buttons.0.title'. */
   field?: string;
   message: string;
-  /** A machine-readable reason for the Phase 12 publish checks. */
-  code?: "capabilityUnavailable" | "crossFlowLoop" | "shopifyMessageAlsoOn";
+  /** A machine-readable reason for the Phase 12 publish checks. `toFill`: a flow file could not bring `field` over (to-fill.ts). */
+  code?: "capabilityUnavailable" | "crossFlowLoop" | "shopifyMessageAlsoOn" | "toFill";
   /** With code 'capabilityUnavailable': the workspace capability the node needs. */
   capability?: string;
 }
@@ -151,6 +158,37 @@ export interface FlowValidationContext {
   dateDaysBefore?: boolean;
   /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
   shopifyMessages?: readonly string[];
+  /** v3.3-a: the comment keyword and public reply switches and the accounts' fewest wordings (instagram/comment-publish.ts). Without it, the rules from before v3.3-a.
+   * v3.3-b: also the switches of the default reply and "Ask to follow" options. */
+  comments?: CommentPublishContext;
+  /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
+  extraSteps?: boolean;
+  /** A06: FLOW_STEP_OPTIONS_ENABLED, given by the server where a flow goes live and by the builder. False refuses a random split with more than 6 paths. */
+  stepOptions?: boolean;
+  /** v2.3-b: SMS_CAMPAIGNS_ENABLED, given by the server where a flow goes live. False refuses a Send SMS step. */
+  smsSteps?: boolean;
+  /** v2.3-b: given by the server where a flow goes live: the workspace's own SMS templates. A step that names any other is an error. */
+  smsTemplates?: SmsTemplateLookup;
+  /** v2.3-b: true where a member who is not an admin makes a flow live: a promotional SMS without the stop link is then an error. Only an
+   * admin may answer for the approved text saying how to stop, as for a campaign. */
+  smsNeedsStopLink?: boolean;
+}
+
+/**
+ * A06 (127): what a flow file could not bring over and nobody has filled in or confirmed yet, whatever FLOW_FILES_ENABLED says. The number of a
+ * flow counts only where flows have one (WhatsApp).
+ */
+function toFillIssues(flow: FlowInput, nodes: NodeInput[]): ValidationIssue[] {
+  const issue = (scope: ValidationIssue["scope"], field: string, node_key?: string): ValidationIssue =>
+    ({ severity: "error", scope, ...(node_key === undefined ? {} : { node_key }), field, code: "toFill", message: tFill("issue") });
+  const extras = Array.isArray(flow.extra_triggers) ? flow.extra_triggers as Array<{ config?: unknown } | null> : [];
+  const numbered = flow.channel_scope !== "instagram" && !isOwnScope(flow.channel_scope);
+  return [
+    ...openToFill(flow.trigger_config).map((path) => issue("trigger", `trigger_config.${path}`)),
+    ...extras.flatMap((entry, i) => openToFill(entry?.config).map((path) => issue("trigger", `extra_triggers.${i}.config.${path}`))),
+    ...openToFill(flow.fallback_policy).filter((path) => path !== "number" || numbered).map((path) => issue("flow", path === "number" ? path : `fallback_policy.${path}`)),
+    ...nodes.flatMap((n) => openToFill(n.config).map((path) => issue("node", path, n.node_key))),
+  ];
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -180,8 +218,8 @@ export function validateFlowForActivation(
 
   // ---- trigger ----
   issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured, "trigger_config", context.dateDaysBefore),
-    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
-  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
+    ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments, context.comments));
+  issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments, context.comments));
 
   // ---- graph integrity ----
   if (!flow.entry_node_id) {
@@ -231,15 +269,35 @@ export function validateFlowForActivation(
   if (rawFallback !== undefined && rawFallback !== null && !resolveFallbackMessage(rawFallback)) {
     issues.push({ severity: "error", scope: "flow", field: "fallback_policy.fallback_message", message: t("fallbackMessageInvalid", { max: FALLBACK_MESSAGE_MAX }) });
   }
+  // A05: the engine ignores a limit it cannot read, so a wrong one is refused.
+  const rawLimit = (flow.fallback_policy as { entry_limit?: unknown } | undefined | null)?.entry_limit;
+  if (rawLimit !== undefined && !validEntryLimit(rawLimit)) {
+    issues.push({ severity: "error", scope: "flow", field: "fallback_policy.entry_limit", message: t("entryLimitInvalid", { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }) });
+  }
+
+  issues.push(...toFillIssues(flow, nodes));
 
   // Per-node rules (Meta limits + dead-end + edge resolution).
   const runTimeoutHours = flow.fallback_policy === undefined ? undefined : resolveFallbackPolicy(flow.fallback_policy).on_timeout_hours;
   for (const n of nodes) {
-    issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
+    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys, context.comments, flow));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
+    if (n.node_type === "send_location" && context.extraSteps === false)
+      issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
+    if (n.node_type === "send_sms") {
+      if (context.smsSteps === false) issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
+      for (const p of smsStepProblems(n.config, context.smsTemplates)) {
+        const adminOnly = p.key === "smsNoStopLink" && context.smsNeedsStopLink === true;
+        issues.push({ severity: adminOnly ? "error" : p.severity, scope: "node", node_key: n.node_key, field: p.field, message: t(adminOnly ? "smsNoStopLinkAdmin" : p.key, p.values) });
+      }
+    }
+    if (context.extraSteps === false) {
+      for (const field of [...returningRuleFields(n), ...(n.node_type === "collect_input" && n.config.skip_if_known === true ? ["skip_if_known"] : [])])
+        issues.push({ severity: "error", scope: "node", node_key: n.node_key, field, message: t("settingNotEnabled") });
+    }
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
     if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
@@ -251,7 +309,8 @@ export function validateFlowForActivation(
   if (context.oneTimeCodes) issues.push(...discountCodeBlankIssues(nodes));
   issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders }));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
-  issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
+  if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
+  issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
   issues.push(...eventFlowIssues(flow, nodes));
 
   // Warn rather than block: explicit starts may supply variables externally.
@@ -409,7 +468,7 @@ function isAutoNode(n: NodeInput): boolean {
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
   // A failed send moves on through its Failed path (v1.3-f), on a waiting step too.
   return timesOut || sendFailureNext(n) !== null || autoTemplate || autoAiReply || autoIg ||
-    ["start", "send_message", "send_media", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
+    ["start", "send_message", "send_media", "send_location", "send_sms", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
       // Stage 5 logic steps move on by themselves (a smart delay too: a loop of waits would message forever).
       "actions", "randomizer", "smart_delay", "google_sheets"].includes(n.node_type) ||
     isCommerceNodeType(n.node_type);
@@ -583,9 +642,10 @@ export function channelScopeIssues(
     }
     for (const node of nodes) {
       const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {});
-      const webchatIssue = channel === "webchat" ? webchatStepIssue(node, availability) : null;
-      if (webchatIssue) {
-        issues.push(webchatIssue);
+      const ownIssue = channel === "webchat" ? webchatStepIssue(node, availability)
+        : channel === "messenger" ? messengerStepIssue(node, availability) : null;
+      if (ownIssue) {
+        issues.push(ownIssue);
         continue;
       }
       if (!availability.ok) {
@@ -617,7 +677,7 @@ export function channelScopeIssues(
  * same checks as a primary one. A flow without extra triggers gets none.
  */
 export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra_triggers" | "channel_scope">, aiConfigured?: boolean,
-  adComments?: boolean): ValidationIssue[] {
+  adComments?: boolean, comments?: CommentPublishContext): ValidationIssue[] {
   const raw = flow.extra_triggers;
   if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return [];
   const issues: ValidationIssue[] = [];
@@ -640,7 +700,7 @@ export function extraTriggerIssues(flow: Pick<FlowInput, "trigger_type" | "extra
     }
     const base = `extra_triggers.${i}.config`;
     issues.push(...validateTrigger(type as FlowTriggerType, config, aiConfigured, base));
-    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments).map((issue) => ({
+    issues.push(...igTriggerIssues(type as FlowTriggerType, config, adComments, comments).map((issue) => ({
       ...issue, field: issue.field?.replace(/^trigger_config/, base),
     })));
   });
@@ -780,6 +840,7 @@ function validateTrigger(
 function validateNode(
   node: NodeInput,
   knownKeys: Set<string>,
+  scope?: FlowChannelScope | null,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
@@ -1044,7 +1105,8 @@ function validateNode(
           message: t("sendListNeedsRow"),
         });
       }
-      if (totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
+      // v2.3-g: on Messenger a list goes out as up to 13 quick replies; messenger-validation.ts refuses more.
+      if (scope !== "messenger" && totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
         issues.push({
           severity: "error",
           scope: "node",
@@ -1086,7 +1148,7 @@ function validateNode(
               message: t("rowNeedsTitle", { n: ri + 1 }),
             });
           } else if (
-            row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
+            scope !== "messenger" && row.title.length > INTERACTIVE_LIMITS.listRowTitleMaxLength
           ) {
             issues.push({
               severity: "error",
@@ -1194,6 +1256,10 @@ function validateNode(
       if (cfg.skip_label && typeof errorText === 'string' && errorText.length > INTERACTIVE_LIMITS.bodyMaxLength) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'error_text', message: t('promptTooLongForInteractive', { max: INTERACTIVE_LIMITS.bodyMaxLength }) });
       }
+      // A05: the answer is looked up in the field it is saved to.
+      if (legacy && node.config.skip_if_known === true && !node.config.save_to) {
+        issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'skip_if_known', message: t('knownAnswerNeedsSave') });
+      }
       if (!cfg.var_key?.trim()) {
         issues.push({
           severity: "error",
@@ -1274,6 +1340,7 @@ function validateNode(
         match?: unknown;
         rules?: unknown;
         timezone?: unknown;
+        contact_timezone?: unknown;
         true_next?: string;
         false_next?: string;
       } & Partial<Record<keyof ConditionRule, unknown>>;
@@ -1292,6 +1359,8 @@ function validateNode(
           cfg.timezone !== undefined && !isValidTimeZone(cfg.timezone)) {
         issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'timezone', message: t('conditionBadTimezone') });
       }
+      if (cfg.contact_timezone !== undefined && typeof cfg.contact_timezone !== "boolean")
+        issues.push({ severity: 'error', scope: 'node', node_key: node.node_key, field: 'contact_timezone', message: t('conditionBadTimezone') });
       for (const branch of ["true_next", "false_next"] as const) {
         const key = cfg[branch];
         if (!key) {
@@ -1441,7 +1510,8 @@ function validateNode(
           message: t("setTagNeedsMode"),
         });
       }
-      if (!cfg.tag_id) {
+      // Not checked before: a live flow with anything else goes on as it is (the step does nothing, as always) until it is set live again.
+      if (!isUuid(cfg.tag_id)) {
         issues.push({
           severity: "error",
           scope: "node",
@@ -1478,6 +1548,22 @@ function validateNode(
 
     case "send_form":
       // Checked by sendFormIssues, which also knows the account's forms.
+      break;
+
+    case "send_location":
+      if (!locationFromStep({ latitude: node.config.latitude, longitude: node.config.longitude }))
+        issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "latitude", message: t("sendLocationNeedsPoint") });
+      for (const [field, max] of [["name", LOCATION_NAME_MAX], ["address", LOCATION_ADDRESS_MAX]] as const) {
+        const text = node.config[field];
+        if (typeof text === "string" && text.trim().length > max)
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field, message: t("formTextTooLong", { max }) });
+      }
+      issues.push(...portIssues(node, knownKeys, "next_node_key", "nodeNeedsNext", "nodeMissingNext"));
+      break;
+
+    case "send_sms":
+      // Its template and values: smsStepProblems, which also knows the workspace's templates.
+      issues.push(...portIssues(node, knownKeys, "next_node_key", "nodeNeedsNext", "nodeMissingNext"));
       break;
 
     case "payment_link":
@@ -1561,7 +1647,7 @@ export function reachableFromEntry(
 const VAR_KEY = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean"];
+const INPUT_FORMATS: string[] = ["any", "email", "phone", "regex", "number", "date", "boolean", "time", "url"];
 const MEDIA_REPLY_TYPES: unknown[] = ["image", "video", "document", "audio"];
 const CONDITION_SUBJECTS: unknown[] = ["var", "tag", "contact_field", "custom_field", "time", "date", "ig_profile", ...STAGE5_CONDITION_SUBJECTS];
 /** Stage 5 subjects that hold or not ("true"/"false"), so only these operators make sense. */
@@ -1618,7 +1704,7 @@ export function eventFlowIssues(flow: Pick<FlowInput, "trigger_type" | "channel_
   }
   // A message_received run starts on a message just received: the window is open, no template needed.
   if (flow.trigger_type !== "message_received" && scopeChannels(flow.channel_scope).includes("whatsapp")
-    && !nodes.some((n) => n.node_type === "send_template")) {
+    && !nodes.some((n) => n.node_type === "send_template" || n.node_type === "send_sms")) {
     // Business-initiated on a date or a schedule: nearly always outside the window, so a template is required.
     issues.push(flow.trigger_type === "contact_date"
       ? { severity: "error", scope: "flow", message: t("eventFlowNeedsTemplate") }
@@ -1673,7 +1759,7 @@ function waitsForReply(node: NodeInput): boolean {
   return WAITING_TYPES.includes(node.node_type);
 }
 /** Config keys that hold routing or patterns rather than customer-visible text. */
-const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "true_next", "false_next", "after_timeout", "exhausted_next", "skip_next", "key", "target", "paid_next", "expired_next", "failed_next", "success_next", "unavailable_next", "cancelled_next", "service_ids", "location_id", "currency", "handoff_next", "instructions", "finish_next", "failure_next", "flow_id", "tag_id", "sequence_id", "event_type_id", "spreadsheet_id", "date"];
+const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "true_next", "false_next", "after_timeout", "exhausted_next", "skip_next", "key", "target", "paid_next", "expired_next", "failed_next", "success_next", "unavailable_next", "cancelled_next", "service_ids", "location_id", "currency", "handoff_next", "instructions", "finish_next", "failure_next", "flow_id", "tag_id", "sequence_id", "event_type_id", "spreadsheet_id", "date", "template"];
 
 /** Variables a node stores for the nodes after it. */
 function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
@@ -1872,7 +1958,8 @@ function ruleIssues(nodeKey: string, rule: Record<string, unknown>, prefix: stri
   const { subject, operator } = rule;
   const clock = subject === "time" || subject === "date";
   if (!CONDITION_SUBJECTS.includes(subject)) at("subject", t("conditionNeedsSubject"));
-  if (!clock && !(typeof rule.subject_key === "string" && rule.subject_key.trim())) at("subject_key", t("conditionNeedsSubjectKey"));
+  // A tag is checked as in "Set tag": a live flow with anything else goes on as it is until it is set live again.
+  if (subject === "tag" ? !isUuid(rule.subject_key) : !clock && !(typeof rule.subject_key === "string" && rule.subject_key.trim())) at("subject_key", t("conditionNeedsSubjectKey"));
   else {
     const problem = stage5SubjectProblem(rule, knownKeys);
     if (problem) at("subject_key", problem);
@@ -1901,7 +1988,7 @@ function ruleIssues(nodeKey: string, rule: Record<string, unknown>, prefix: stri
   return issues;
 }
 
-function outgoingEdges(node: NodeInput): string[] {
+export function outgoingEdges(node: NodeInput): string[] {
   const cfg = node.config;
   const out: string[] = [];
   const add = (key: unknown) => {
@@ -1911,6 +1998,8 @@ function outgoingEdges(node: NodeInput): string[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_location":
+    case "send_sms":
     case "set_tag":
     case "set_attribute":
     case "assign_agent":

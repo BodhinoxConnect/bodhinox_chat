@@ -32,6 +32,8 @@
 // and the generators are limited by the plan only. Every metered call's tokens
 // count toward the cap (aiTokensUsed), whichever path spent them.
 // A plan-limit refusal records the 100% usage notice (notifyLimitRefused).
+// Automatic translation (v3.4-c, `stopsFirst`) gives way to everything else: translationRoom refuses it from 80% of the limits on,
+// and it never holds or draws AI packs and never causes a usage notice.
 // Everything runs on the worker client inside the workspace's tenant scope.
 // settleAi, releaseAi and failAi never throw: the reply must not fail on accounting.
 //
@@ -49,7 +51,7 @@ import {
 } from '@/lib/billing/usage-ledger';
 import { notifyLimitRefused, recordUsageNotices } from '@/lib/billing/usage-notices';
 import type { LimitKey } from '@/lib/billing/entitlements-catalogue';
-import { usagePeriod } from '@/lib/billing/usage';
+import { BILLING_TIME_ZONE, usagePeriod } from '@/lib/billing/usage';
 import { AI_CREDIT_QUARTERS, callQuarters, creditsToQuarters, type AiCallSite } from './credits';
 import { MAX_OUTPUT_TOKENS } from './defaults';
 import { promptTokenBound } from './feature-budgets';
@@ -77,6 +79,8 @@ export interface AiReservation {
   /** Finite plan limits for the usage notices (the workspace cap sends none); ai_messages in credits. */
   planLimits: { ai_messages: number | null; ai_tokens_monthly: number | null };
   planName: string;
+  /** Automatic translation: no usage notice comes from this call (the next call of another feature records it). */
+  stopsFirst?: boolean;
   db: PrismaClient;
 }
 
@@ -88,7 +92,7 @@ async function workspaceTokenCap(tx: TenantTransaction, accountId: string): Prom
 }
 
 /** True when the workspace's chat runs on its own key (key_mode 'own', not Gemini's server key): no credits. */
-async function workspaceOwnKey(tx: TenantTransaction, accountId: string): Promise<boolean> {
+export async function workspaceOwnKey(tx: TenantTransaction, accountId: string): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ own: boolean }[]>`SELECT (key_mode = 'own' AND provider <> 'gemini') AS own
     FROM ai_configs WHERE account_id=${accountId}::uuid`;
   return row?.own === true;
@@ -111,9 +115,11 @@ class AiPlanLimitError extends PlanLimitError {
  * or, with `workspaceCap` (assistant features, auto-replies and flow AI
  * replies), AiWorkspaceCapError when the workspace's own token cap would be.
  * Live reservations of other calls count, so concurrent calls cannot overshoot.
+ * With `stopsFirst` only the plan's own credits are held, never packs, and a refusal records no notice. What it holds
+ * also stays inside TRANSLATION_STOPS_AT of each limit, so a reply asked for during the call still finds its room.
  */
 export async function reserveAi(accountId: string, sourceKey: string,
-  input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource },
+  input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource; stopsFirst?: boolean },
   db: PrismaClient = getWorkerPrisma()): Promise<AiReservation> {
   const tokens = Math.max(1, Math.ceil(Number.isFinite(input.tokens) ? input.tokens : 1));
   const keySource = input.keySource;
@@ -130,14 +136,17 @@ export async function reserveAi(accountId: string, sourceKey: string,
       const credits = e.limits.ai_messages;
       const tokenLimit = planTokens === null ? cap : cap === null ? planTokens : Math.min(planTokens, cap);
       const held = { credits: false, tokens: false };
+      const room = (limit: number) => (input.stopsFirst ? Math.floor(limit * TRANSLATION_STOPS_AT) : limit);
       if (credits !== null && quarters > 0) {
-        if (await reserveAiCredits(tx, sourceKey, quarters, creditsToQuarters(credits)) === 'over_limit') {
+        const plan = creditsToQuarters(credits);
+        if (await (input.stopsFirst ? reserveUsage(tx, 'ai_credit_quarters', sourceKey, quarters, room(plan))
+          : reserveAiCredits(tx, sourceKey, quarters, plan)) === 'over_limit') {
           throw new AiPlanLimitError(limitMessage(e.planName, 'ai_messages', credits), 'ai_messages');
         }
         held.credits = true;
       }
       if (tokenLimit !== null) {
-        if (await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, tokenLimit) === 'over_limit') {
+        if (await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, room(tokenLimit)) === 'over_limit') {
           // Throwing rolls back the credit reservation above too.
           throw cap !== null && (planTokens === null || cap <= planTokens)
             ? new AiWorkspaceCapError()
@@ -145,13 +154,39 @@ export async function reserveAi(accountId: string, sourceKey: string,
         }
         held.tokens = true;
       }
-      return { accountId, sourceKey, quarters, keySource, held, planName: e.planName, db, planLimits: { ai_messages: credits, ai_tokens_monthly: planTokens } };
+      return { accountId, sourceKey, quarters, keySource, held, planName: e.planName, db, ...(input.stopsFirst ? { stopsFirst: true } : {}), planLimits: { ai_messages: credits, ai_tokens_monthly: planTokens } };
     }, db);
   } catch (error) {
     // Outside the rolled-back reserve transaction; the workspace's own cap sends no notice.
-    if (error instanceof AiPlanLimitError) await notifyLimitRefused(accountId, error.limitKey);
+    if (error instanceof AiPlanLimitError && !input.stopsFirst) await notifyLimitRefused(accountId, error.limitKey);
     throw error;
   }
+}
+
+/** The share of the month's limits from which automatic translation stops, so the rest is left for AI replies. */
+const TRANSLATION_STOPS_AT = 0.8;
+export type TranslationStop = 'credits' | 'tokens' | 'daily';
+
+/**
+ * v3.4-c: whether one more message may be translated by itself now; null when it may, else what stops it: 80% of the plan's own
+ * credits used (packs are kept for replies; credits do not count on the workspace's own key), 80% of the plan's or the workspace's
+ * tokens, or the workspace's daily number. Read-only, sends no notice. Inside the caller's tenant transaction, before the call.
+ */
+export async function translationRoom(tx: TenantTransaction, accountId: string, dailyLimit: number): Promise<TranslationStop | null> {
+  const { limits } = await getEntitlements(tx, accountId);
+  if (limits.ai_messages !== null && !await workspaceOwnKey(tx, accountId)
+    && (await aiCreditState(tx, accountId)).usedQuarters >= creditsToQuarters(limits.ai_messages) * TRANSLATION_STOPS_AT) return 'credits';
+  const tokenLimits = [limits.ai_tokens_monthly, await workspaceTokenCap(tx, accountId)].filter((n) => n !== null);
+  if (tokenLimits.length && await aiTokensUsed(tx, accountId) >= Math.min(...tokenLimits) * TRANSLATION_STOPS_AT) return 'tokens';
+  return await translatedToday(tx, accountId) >= dailyLimit ? 'daily' : null;
+}
+
+/** Messages sent to the model by automatic translation this IST day (a retry counts once; what never got that far does not count). */
+export async function translatedToday(tx: TenantTransaction, accountId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM message_translations
+    WHERE account_id=${accountId}::uuid AND updated_at >= date_trunc('day', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE}
+      AND status<>'pending' AND (error_code IS NULL OR error_code NOT IN ('limit', 'switched_off', 'deleted'))`;
+  return row?.n ?? 0;
 }
 
 export interface AiUsageLog {
@@ -191,7 +226,7 @@ export async function settleAi(r: AiReservation, input: { tokens: number; credit
       }
       if (r.held.tokens) await settleUsage(tx, 'ai_tokens', r.sourceKey, tokens);
       else if (tokens > 0) await recordUsage(tx, 'ai_tokens', r.sourceKey, tokens);
-      await usageNotices(tx, r);
+      if (!r.stopsFirst) await usageNotices(tx, r);
     }, r.db);
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'usage_settle_failed', accountId: r.accountId, error });

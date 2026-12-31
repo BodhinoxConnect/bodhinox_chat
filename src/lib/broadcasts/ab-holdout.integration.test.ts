@@ -321,6 +321,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('A/B hold-out on PostgreSQL'
     expect((await campaign(second)).status).toBe('sending');
   });
 
+  it('a "Retry failed" stopped because the number was disconnected puts the timer back and finishes nothing', async () => {
+    vi.stubEnv('CAMPAIGN_DAILY_LIMIT_ENABLED', 'true');
+    const id = await create();
+    fetchMock.mockImplementation(async () => Response.json({ error: { message: '(#131000) no', code: 131000 } }, { status: 400 }));
+    await sample(id);
+    // The timer fired while the campaign was held.
+    await owner.query("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`broadcast:${id}:ab_decide`]);
+    hooks.dispatch.mockClear();
+    fetchMock.mockImplementation(async () => {
+      await owner.query("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE account_id=$1", [A]);
+      return Response.json({ messages: [{ id: `wamid.ho.${randomUUID()}` }] });
+    });
+    try {
+      await handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: A, payload: { broadcastId: id, scope: 'failed', retryId: randomUUID() }, attempts: 1, max_attempts: 5, lease_token: randomUUID() } as Job);
+    } finally {
+      await owner.query("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE account_id=$1", [A, encrypt('test-only-token')]);
+    }
+    expect(await campaign(id)).toMatchObject({ status: 'sending' });
+    expect([(await heldRows(id)).length, (await state(id)).state, (await job(id, 'ab_decide'))!.status]).toEqual([7, 'waiting', 'pending']);
+    expect(hooks.dispatch).not.toHaveBeenCalled();
+  });
+
   it('cancels held people with "Cancel remaining", for good', async () => {
     const id = await create();
     await sample(id);

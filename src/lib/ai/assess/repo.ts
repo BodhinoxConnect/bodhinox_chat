@@ -20,6 +20,8 @@ export interface AssessmentQualification extends QualificationFlags {
   route_to_staff: boolean;
   /** Guard flags from the model call (pii_redacted, claim_replaced, evidence_dropped, ...). */
   flags: string[];
+  /** The workspace's scoring rules that counted (v3.4-a), as they read then; absent when none did. */
+  rules?: { text: string; points: number }[];
 }
 
 export interface NewAssessment {
@@ -64,7 +66,7 @@ export async function readConversationForAssessment(
   const rows = await tx.$queryRaw<MessageRow[]>`SELECT id::text AS id, sender_type, content_text, created_at FROM messages
     WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
       AND content_text IS NOT NULL AND btrim(content_text) <> ''
-      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL
+      AND deleted_by_customer_at IS NULL AND deleted_in_phone_app_at IS NULL AND (interactive_payload->'contacts') IS NULL
     ORDER BY created_at DESC, id DESC LIMIT ${n}`;
   const messages = rows.reverse().map((r) => ({
     id: r.id,
@@ -91,8 +93,12 @@ export async function readCrmFacts(tx: TenantTransaction, accountId: string, con
  * Supersedes the conversation's current assessment and inserts the new one, in
  * the caller's (worker) transaction. Two writers race on the partial unique
  * index; the loser raises a unique violation (isUniqueViolation) and retries.
+ * The insert needs the contact and the chat, so both are locked before the
+ * current row: a hot lead, a merge and a chat's deletion lock them in this order.
  */
 export async function replaceAssessment(tx: TenantTransaction, row: NewAssessment): Promise<string> {
+  await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${row.accountId}::uuid AND id=${row.contactId}::uuid FOR KEY SHARE`;
+  await tx.$queryRaw`SELECT 1 FROM conversations WHERE account_id=${row.accountId}::uuid AND id=${row.conversationId}::uuid FOR KEY SHARE`;
   await tx.$executeRaw`UPDATE ai_assessments SET superseded_at=now()
     WHERE account_id=${row.accountId}::uuid AND conversation_id=${row.conversationId}::uuid AND superseded_at IS NULL`;
   const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO ai_assessments(account_id, contact_id, conversation_id,
@@ -102,6 +108,15 @@ export async function replaceAssessment(tx: TenantTransaction, row: NewAssessmen
       ${row.rationale.slice(0, 400)}, ${row.sourceMessageIds.slice(-40)}::uuid[], ${row.source}, ${row.model}, ${row.promptVersion})
     RETURNING id::text AS id`;
   return inserted[0].id;
+}
+
+/** The newest score of the contact, or of one chat of it, among all its assessments; null when it never had one. Rows without a score do not count. */
+export async function readLastLeadScore(tx: TenantTransaction, accountId: string, contactId: string, conversationId?: string): Promise<number | null> {
+  const chat = conversationId ? Prisma.sql`AND conversation_id=${conversationId}::uuid` : Prisma.empty;
+  const [row] = await tx.$queryRaw<{ score: number }[]>`SELECT lead_score::int AS score FROM ai_assessments
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid ${chat} AND lead_score IS NOT NULL
+    ORDER BY created_at DESC LIMIT 1`;
+  return row?.score ?? null;
 }
 
 /** True for a Postgres unique violation surfaced by Prisma raw queries. */

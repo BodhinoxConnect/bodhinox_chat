@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { useFeature } from "@/hooks/use-feature";
 import { authFetch } from "@/lib/auth/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,8 @@ export function EmailCampaignsCard({ canEdit, connected }: { canEdit: boolean; c
   const [attest, setAttest] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  // v3.2-b: a custom role may prepare a campaign without the feature that sends it.
+  const maySend = useFeature("campaigns.send");
   useReportDirty("email-campaign", [form.name, form.subject, form.body].some((v) => v.trim() !== ""));
 
   const { failed, load } = useCardLoad(useCallback(async () => {
@@ -165,7 +168,7 @@ export function EmailCampaignsCard({ canEdit, connected }: { canEdit: boolean; c
               {c.counts.unknown > 0 && <p role="alert" className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("unknown", { count: c.counts.unknown })}</p>}
               {canEdit && (
                 <div className="flex flex-wrap gap-2">
-                  {c.status === "draft" && (confirm === c.id
+                  {maySend && c.status === "draft" && (confirm === c.id
                     ? <>
                         <Button size="sm" onClick={() => send(c.id)} disabled={busy === `send:${c.id}`}>{t("confirmSend")}</Button>
                         <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>{t("back")}</Button>
@@ -173,7 +176,7 @@ export function EmailCampaignsCard({ canEdit, connected }: { canEdit: boolean; c
                     : <Button size="sm" variant="outline" disabled={!connected} onClick={() => setConfirm(c.id)}>{t("send")}</Button>)}
                   {c.status === "sending" && (
                     <>
-                      <Button size="sm" variant="outline" onClick={() => send(c.id)} disabled={busy === `send:${c.id}`}>{t("requeue")}</Button>
+                      {maySend && <Button size="sm" variant="outline" onClick={() => send(c.id)} disabled={busy === `send:${c.id}`}>{t("requeue")}</Button>}
                       <Button size="sm" variant="ghost" onClick={() => cancel(c.id)} disabled={busy === `cancel:${c.id}`}>{t("cancel")}</Button>
                     </>
                   )}

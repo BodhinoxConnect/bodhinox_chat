@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
 import type { Filter } from './types';
@@ -224,6 +224,13 @@ describe('fixed CRM resource authorization', () => {
       )
     ).not.toThrow();
   });
+  it('takes the name a customer saw only with a new message from the server (A03 235)', () => {
+    const write = (browser: boolean, operation: string) => () => validateWrite('messages', { sender_name: 'Asha' }, tenant, browser, operation);
+    expect(getResource('messages', true).read).toContain('sender_name');
+    expect(getResource('messages').writable).not.toContain('sender_name');
+    expect(write(false, 'insert')()).toEqual({ sender_name: 'Asha' });
+    for (const [browser, operation] of [[true, 'insert'], [true, 'update'], [false, 'update'], [false, 'upsert']] as const) expect(write(browser, operation)).toThrow();
+  });
   it('keeps a conversation number and the AI handoff stamps out of browser writes', () => {
     const id = [{ field: 'id', op: 'eq', value: '33333333-3333-4333-8333-333333333333' }] as Filter[];
     for (const [field, value] of [
@@ -311,7 +318,7 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const) {
       for (const [field, value] of [['bot_paused_until', '2026-11-20T10:00:00.000Z'], ['bot_paused_by', tenant.userId]] as const)
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
-      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
+      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
         expect(() => validateWrite('contacts', { [field]: '2026-11-20T10:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
     }
     // The server (routes and the flow engine) may still write them inside withTenant.
@@ -319,7 +326,7 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('contacts', { instagram_opted_out_at: null }, tenant, false, 'update')).not.toThrow();
     // Browsers still read them (the inbox shows who paused and until when).
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
-    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
   });
   it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
     const admin = { ...tenant, role: 'admin' as const };
@@ -348,6 +355,18 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const)
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);
     expect(getResource('conversations', true).read).toContain('resolved_by');
+  });
+  it('A04: no browser reads, filters by or sets the closing reason of a chat', () => {
+    expect(getResource('conversations', true).read).not.toContain('close_reason_id');
+    for (const operation of ['insert', 'update', 'upsert'] as const)
+      for (const value of [null, tenant.userId]) expect(() => validateWrite('conversations', { close_reason_id: value }, tenant, true, operation)).toThrow(/server-managed/);
+    expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'close_reason_id', op: 'is', value: null }] }, tenant, true)).toThrow();
+  });
+  it('v3.4-c: no browser reads, filters by or sets the translation choice of a chat', () => {
+    expect(getResource('conversations', true).read).not.toContain('auto_translate');
+    for (const operation of ['insert', 'update', 'upsert'] as const)
+      for (const value of [null, true, false]) expect(() => validateWrite('conversations', { auto_translate: value }, tenant, true, operation)).toThrow(/server-managed/);
+    expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'auto_translate', op: 'is', value: null }] }, tenant, true)).toThrow();
   });
   it('keeps conversation lifecycle and SLA stamps out of browser writes while status stays writable', () => {
     for (const [field, value] of [
@@ -388,6 +407,18 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('notifications', { user_id: tenant.userId, type: 'mention', title: 'x', [field]: value }, tenant, true)).toThrow(/server-managed/);
     }
   });
+  it('lets a browser archive its notifications only while INBOX_FIND_TOOLS_ENABLED is on, and change nothing else (A03)', () => {
+    const archive = () => validateWrite('notifications', { archived_at: '2026-12-26T10:00:00.000Z', read_at: '2026-12-26T10:00:00.000Z' }, tenant, true, 'update');
+    expect(archive).toThrow(/server-managed/);
+    vi.stubEnv('INBOX_FIND_TOOLS_ENABLED', 'true');
+    try {
+      expect(archive).not.toThrow();
+      expect(() => validateWrite('notifications', { title: 'x' }, tenant, true, 'update')).toThrow(/server-managed/);
+      expect(() => validateWrite('notifications', { user_id: tenant.userId, title: 'x', archived_at: null }, tenant, true)).toThrow(/server-managed/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('keeps knowledge documents read-only for browsers: writes go through the routes that gate the knowledge base size', () => {
     expect(() => validateWrite('ai_knowledge_documents', { title: 'FAQ', content: 'Hours 9-5' }, tenant, true, 'update')).toThrow();
     expect(() => validateWrite('ai_knowledge_documents', { title: 'x', content: 'y' }, tenant, true)).toThrow();
@@ -409,8 +440,10 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Stage 2 Instagram columns out of browser writes', () => {
     const owner = { ...tenant, role: 'owner' as const };
     // The Instagram AI switch is readable like the WhatsApp one and written only by /api/ai/config.
-    expect(getResource('ai_configs', true).read).toContain('instagram_auto_reply_enabled');
-    expect(() => validateWrite('ai_configs', { instagram_auto_reply_enabled: true }, owner, true, 'update')).toThrow();
+    for (const column of ['instagram_auto_reply_enabled', 'messenger_auto_reply_enabled']) {
+      expect(getResource('ai_configs', true).read).toContain(column);
+      expect(() => validateWrite('ai_configs', { [column]: true }, owner, true, 'update')).toThrow();
+    }
     // Webhook endpoints (and their channels) are server-only.
     expect(() => getResource('webhook_endpoints', true)).toThrow();
     expect(getResource('webhook_endpoints').columns.map((c) => c.name)).toContain('channels');
@@ -471,6 +504,14 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
+  it('keeps the Facebook Pages (v2.3-f) off the generic API and a chat\'s Page server-managed', () => {
+    expect(() => getResource('messenger_pages', true)).toThrow();
+    expect(() => getResource('messenger_pages')).toThrow();
+    expect(() => resourceBySlug('messenger-pages')).toThrow();
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { messenger_page_id: '33333333-3333-4333-8333-333333333333' }, { ...tenant, role: 'owner' }, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
   it('keeps call recordings, their settings and transcripts off the generic API (v2.0-e, v2.0-e2)', () => {
     for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings', 'whatsapp_call_transcripts']) {
       expect(() => getResource(table, true), table).toThrow();
@@ -478,9 +519,20 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps the CRM values the AI proposes off the generic API: a member sees them only with the chat (v3.4-e)', () => {
+    expect(() => getResource('ai_crm_proposals', true)).toThrow();
+    expect(() => getResource('ai_crm_proposals')).toThrow();
+  });
+  it('keeps the suggestions AI heard in a call off the generic API: a member sees them only with the call (v3.4-b)', () => {
+    expect(() => getResource('ai_contact_suggestions', true)).toThrow();
+    expect(() => getResource('ai_contact_suggestions')).toThrow();
+    expect(() => resourceBySlug('ai-contact-suggestions')).toThrow();
+  });
   it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
     expect(() => getResource('message_transcripts', true)).toThrow();
     expect(() => getResource('message_transcripts')).toThrow();
+    expect(() => getResource('message_translations', true)).toThrow();
+    expect(() => getResource('message_translations')).toThrow();
     expect(() => resourceBySlug('message-transcripts')).toThrow();
   });
   it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
@@ -517,6 +569,9 @@ describe('fixed CRM resource authorization', () => {
     for (const table of [
       'conversation_notes',
       'routing_rules',
+      'inbox_rules',
+      // A06: the switch for keyword replies and the order of flows, through /api/flows/settings.
+      'automation_settings',
       'media_objects',
       'saved_filters',
       'notification_preferences',
@@ -540,9 +595,38 @@ describe('fixed CRM resource authorization', () => {
       ).toThrow();
     }
   });
+  it('takes "AI may remove this tag" from an admin only with one line that says when, and only while its switch is on (v3.4-b)', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    const save = (row: Record<string, unknown>, context: Parameters<typeof validateWrite>[2] = admin) => () => validateWrite('tags', row, context, true, 'update');
+    const good = { ai_may_remove: true, ai_remove_when: 'the customer no longer wants offers' };
+    expect(save(good)).toThrow(/server-managed/);
+    expect(save({ ai_remove_when: 'x' })).toThrow(/server-managed/);
+    vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true');
+    try {
+      for (const row of [good, { ai_may_remove: false, ai_remove_when: null }, { ai_may_remove: false }, { ai_remove_when: 'x'.repeat(160) }]) expect(save(row)).not.toThrow();
+      for (const row of [{ ai_may_remove: true }, { ai_may_remove: true, ai_remove_when: null }, { ...good, ai_remove_when: '' }, { ...good, ai_remove_when: ' x' },
+        { ...good, ai_remove_when: 'two\nlines' }, { ...good, ai_remove_when: 'x'.repeat(161) }, { ai_may_remove: 'yes' }]) expect(save(row), JSON.stringify(row)).toThrow();
+      expect(save(good, tenant)).toThrow(/permission/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it('lets a browser leave archived tags out but never archive one itself', () => {
     expect(() => validateQuery('tags', { projection: 'id,name,archived_at', filters: [{ field: 'archived_at', op: 'is', value: null }] }, tenant, true)).not.toThrow();
     expect(() => validateWrite('tags', { archived_at: '2026-12-24T00:00:00Z' }, { ...tenant, role: 'owner' }, true, 'update')).toThrow(/server-managed/);
+  });
+  it('lets a browser read the emoji and description of a tag, and change them only through /api/tags (A07)', () => {
+    const admin = { ...tenant, role: 'owner' as const };
+    expect(compileSelect(validateQuery('tags', { projection: 'id,emoji,description' }, tenant, true), tenant, true).text).toMatch(/emoji[\s\S]*description/);
+    for (const field of ['emoji', 'description']) for (const operation of ['insert', 'update', 'upsert'] as const)
+      expect(() => validateWrite('tags', { [field]: 'x' }, admin, true, operation)).toThrow(/server-managed/);
+    expect(() => validateWrite('tags', { name: 'x', color: '#112233', category: null }, admin, true, 'update')).not.toThrow();
+  });
+  it('lets a browser read when and by whom a contact was archived, and never write either (A07)', () => {
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['archived_at', 'archived_by']));
+    for (const [field, value] of [['archived_at', '2026-12-27T00:00:00Z'], ['archived_at', null], ['archived_by', tenant.userId], ['archived_by', null]] as const)
+      for (const operation of ['insert', 'update', 'upsert'] as const)
+        expect(() => validateWrite('contacts', { [field]: value }, { ...tenant, role: 'owner' }, true, operation)).toThrow(/server-managed/);
   });
   it('rejects arbitrary resources and injected filter identifiers', () => {
     expect(() =>
@@ -612,6 +696,12 @@ describe('fixed CRM resource authorization', () => {
     expect(() =>
       validateQuery('contacts', { limit: 100001 }, tenant)
     ).toThrow();
+  });
+  it("keeps the end of a flow's pause from the browser: it can tell a masked member where the contact lives (A06)", () => {
+    expect(getResource('flow_runs', true).read).not.toContain('delay_until');
+    expect(() => compileSelect(validateQuery('flow_runs', { projection: 'delay_until' }, tenant, true), tenant, true)).toThrow();
+    for (const query of [{ projection: 'id', orders: [{ field: 'delay_until', ascending: true }] }, { projection: 'id', filters: [{ field: 'delay_until', op: 'is', value: null }] }])
+      expect(() => validateQuery('flow_runs', query as never, tenant, true)).toThrow();
   });
   it('masks all WhatsApp and AI secrets from browser wildcard projections', () => {
     for (const resource of ['whatsapp_config', 'ai_configs']) {

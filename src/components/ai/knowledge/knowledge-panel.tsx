@@ -19,6 +19,7 @@ import {
   BookOpen, Copy, Eye, FileText, Globe, HelpCircle, Loader2, Lock, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2, Users,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { useFeature } from '@/hooks/use-feature';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -62,7 +63,8 @@ const GROUP_ICON = {
 } as const;
 const GROUPS = SOURCE_GROUPS.filter((g) => g !== 'all');
 
-export function KnowledgePanel({ canEdit, onChange, canManageAccess = canEdit, canAsk = false, addRequest = null }: KnowledgePanelProps) {
+export function KnowledgePanel({ canEdit, onChange, canManageAccess: accessAllowed = canEdit, canAsk = false, addRequest = null }: KnowledgePanelProps) {
+  const canManageAccess = useFeature('ai.knowledge') && accessAllowed;
   const t = useTranslations('AiStudio.knowledge');
   const tc = useTranslations('AiStudio.common');
   const tk = useTranslations('AiKnowledgeSources');

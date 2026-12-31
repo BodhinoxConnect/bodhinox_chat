@@ -8,7 +8,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import { SettingsRail } from './settings-rail';
-import { CHANNEL_SECTIONS, hiddenSections, isRailSection, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
+import { CHANNEL_SECTIONS, hiddenSections, isRailSection, messengerHidden, railSection, resolveSection, SECTION_META, SETTINGS_SECTIONS, visibleSection,
   webchatHidden } from './settings-sections';
 import { CHANNELS_SETTINGS_PATH, channelSettingsPath } from '@/lib/channels/routes';
 
@@ -48,6 +48,11 @@ describe('settings sections per channel', () => {
   it('opens Your profile for the old Appearance link', () => {
     expect(SETTINGS_SECTIONS).not.toContain('appearance');
     expect(resolveSection('appearance')).toBe('profile');
+  });
+
+  it('opens the permissions table where it is: a tab of Team members, or Roles with custom roles on', () => {
+    expect(resolveSection('permissions')).toBe('members');
+    expect(resolveSection('permissions', true)).toBe('roles');
   });
 
   it('opens Plan & billing for the link in billing notices', () => {
@@ -142,6 +147,13 @@ describe('redesign sections', () => {
     expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
   });
 
+  it('lists Roles under Team, and opens General for its link while custom roles are off', () => {
+    expect(render()).toContain('Settings.sections.roles<');
+    expect(render(new Set(['roles']))).not.toContain('Settings.sections.roles<');
+    expect(visibleSection(resolveSection('roles'), new Set(['roles']))).toBe('workspace');
+    expect(visibleSection(resolveSection('roles'), new Set())).toBe('roles');
+  });
+
   it('sends a hidden AI behaviour or AI usage link to General', () => {
     for (const s of ['ai', 'ai-usage'] as const) expect(visibleSection(resolveSection(s), new Set([s]))).toBe('workspace');
   });
@@ -169,5 +181,17 @@ describe('website chat section (V1.2, WEBCHAT_ENABLED)', () => {
     expect(webchatHidden({ ...today, webchat: { available: true, unavailableReason: null } })).toBe(false);
     // An old ?tab=webchat link while hidden opens WhatsApp, the first channel.
     expect(visibleSection(resolveSection('webchat'), new Set(['webchat']))).toBe('whatsapp');
+  });
+});
+
+describe('Messenger section (v2.3-f, MESSENGER_ENABLED)', () => {
+  it('is a Channels entry of its own at ?tab=messenger, hidden unless the channel state carries messenger', () => {
+    expect(SECTION_META.messenger).toMatchObject({ group: 'channels' });
+    expect(resolveSection('messenger')).toBe('messenger');
+    expect(railSection('messenger')).toBe('messenger');
+    expect(render(new Set(['messenger']))).not.toContain('Settings.sections.messenger');
+    for (const state of [null, undefined, { channels: {} }]) expect(messengerHidden(state)).toBe(true);
+    expect(messengerHidden({ messenger: { available: false, unavailableReason: 'plan', inUse: false } })).toBe(false);
+    expect(visibleSection('messenger', new Set(['messenger']))).toBe('whatsapp');
   });
 });

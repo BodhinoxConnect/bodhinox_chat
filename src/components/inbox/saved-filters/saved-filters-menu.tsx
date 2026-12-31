@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, Loader2, Settings2, Trash2, X } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, Loader2, Settings2, SlidersHorizontal, Trash2, Users, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -35,6 +35,7 @@ import {
   type SavedFilter,
 } from '@/lib/inbox/saved-filters';
 import { cn } from '@/lib/utils';
+import { groupViews } from './view-groups';
 
 export type { InboxFilters } from '@/lib/inbox/saved-filters';
 
@@ -52,6 +53,8 @@ interface SavedFiltersMenuProps {
   store?: SavedFiltersStore;
   /** A square icon button (the list header); the name stays its accessible label. */
   iconOnly?: boolean;
+  /** A03, only while the find tools are on: opens the window of one view, or of a new one for null. */
+  onEditView?: (view: SavedFilter | null) => void;
 }
 
 /** The current filters narrow the list and are not a saved view yet (a channel inbox's own channel is not a filter the member chose). */
@@ -60,20 +63,41 @@ export function canSaveInboxView(allViews: SavedFilter[], current: InboxFilters,
   return !viewsForScope(allViews, scope).some((view) => sameInboxFilters(filtersInScope(view.filters, scope), current));
 }
 
-async function errorMessage(res: Response, fallback: string): Promise<string> {
-  const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  return typeof data?.error === 'string' ? data.error : fallback;
+async function errorMessage(res: Response, fallback: string, byCode?: (code: string) => string | null): Promise<string> {
+  const data = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+  const known = typeof data?.code === 'string' ? byCode?.(data.code) : null;
+  return known ?? (typeof data?.error === 'string' ? data.error : fallback);
+}
+
+/** A03: the server's refusals with a text of their own (FindTools.views.errors). */
+export const VIEW_ERROR_CODES = [
+  'phone_search', 'folder_invalid', 'invalid_request', 'default_not_shared', 'share_forbidden', 'view_forbidden', 'default_forbidden', 'shared_limit',
+] as const;
+
+/** A03: the mark before a view: the team default, a shared one, or the member's own; with its name for screen readers. */
+export function ViewMark({ view, className }: { view: SavedFilter; className?: string }) {
+  const t = useTranslations('FindTools.views');
+  const Icon = view.shared ? Users : Bookmark;
+  return (
+    <>
+      <Icon className={cn(className, view.is_default && 'text-primary')} aria-hidden />
+      {view.shared && <span className="sr-only">{t(view.is_default ? 'default' : 'team')}: </span>}
+    </>
+  );
 }
 
 /**
  * The member's private saved inbox views: pick one to apply its filters,
  * save the current filters under a name, or delete views. Views live in
- * /api/inbox/saved-filters and are never shared with other members.
+ * /api/inbox/saved-filters. Other members' views show only while the find
+ * tools (A03) are on; they are then grouped, and `onEditView` opens the window
+ * that names, shares, moves, copies and deletes one.
  */
-export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconOnly = false }: SavedFiltersMenuProps) {
+export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconOnly = false, onEditView: edit }: SavedFiltersMenuProps) {
   const t = useTranslations('Inbox.savedFilters');
+  const tFind = useTranslations('FindTools.views');
   const ownStore = useSavedFilters(!store);
-  const { allViews, loaded, saving, deletingId, save: saveView, remove } = store ?? ownStore;
+  const { allViews, loaded, saving, deletingId, save: saveView, remove, team, reload } = store ?? ownStore;
   const views = viewsForScope(allViews, scope);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState('');
@@ -92,9 +116,29 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
     if (await saveView(trimmed, current)) setName('');
   };
 
+  const viewItem = (view: SavedFilter) => {
+    const on = active?.id === view.id;
+    return (
+      <DropdownMenuItem
+        key={view.id}
+        onClick={() => onApply(filtersInScope(view.filters, scope))}
+        className={cn('gap-2.5 text-[13px]', on && 'text-primary')}
+      >
+        <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', on ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+          {on ? <BookmarkCheck className="size-3.5" aria-hidden /> : view.shared ? <Users className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{view.name}</span>
+        {view.is_default && <span className="text-muted-foreground shrink-0 text-[11px]">{tFind('default')}</span>}
+        {on && <Check className="text-primary size-4" aria-hidden />}
+      </DropdownMenuItem>
+    );
+  };
+  const groups = groupedViews(views, team, tFind);
+
   return (
     <>
-      <DropdownMenu>
+      {/* Someone may have shared a view since the inbox opened. */}
+      <DropdownMenu onOpenChange={(open) => { if (open && team) void reload(); }}>
         <DropdownMenuTrigger
           aria-label={active ? `${t('views')}: ${active.name}` : t('views')}
           className={cn(
@@ -124,25 +168,15 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
           ) : views.length === 0 ? (
             <p className="text-muted-foreground px-2 pb-1.5 text-[12px] leading-4">{t('empty')}</p>
           ) : (
-            views.map((view) => {
-              const on = active?.id === view.id;
-              return (
-                <DropdownMenuItem
-                  key={view.id}
-                  onClick={() => onApply(filtersInScope(view.filters, scope))}
-                  className={cn('gap-2.5 text-[13px]', on && 'text-primary')}
-                >
-                  <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', on ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                    {on ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{view.name}</span>
-                  {on && <Check className="text-primary size-4" aria-hidden />}
-                </DropdownMenuItem>
-              );
-            })
+            groups.map((group) => (
+              <Fragment key={group.key}>
+                {group.title && <p className="text-muted-foreground truncate px-2 pt-1.5 pb-1 text-[11px] font-semibold">{group.title}</p>}
+                {group.views.map(viewItem)}
+              </Fragment>
+            ))
           )}
           <DropdownMenuSeparator className="my-1.5" />
-          <DropdownMenuItem disabled={!canSave} onClick={openDialog} className="gap-2.5 text-[13px]">
+          <DropdownMenuItem disabled={!canSave} onClick={edit ? () => edit(null) : openDialog} className="gap-2.5 text-[13px]">
             <BookmarkPlus className="size-4" aria-hidden />
             {t('saveCurrent')}
           </DropdownMenuItem>
@@ -159,10 +193,10 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('dialogTitle')}</DialogTitle>
-            <DialogDescription>{t('dialogDescription')}</DialogDescription>
+            <DialogDescription>{edit ? tFind('manageDescription') : t('dialogDescription')}</DialogDescription>
           </DialogHeader>
 
-          {canSave && (
+          {canSave && !edit && (
             <form
               className="flex items-center gap-2"
               onSubmit={(event) => {
@@ -192,8 +226,14 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
                   key={view.id}
                   className="border-border bg-muted/40 flex items-center gap-2 rounded-md border px-2.5 py-1.5"
                 >
+                  {edit && <ViewMark view={view} className="text-muted-foreground size-3.5 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate text-sm">{view.name}</span>
-                  <Button
+                  {edit ? (
+                    <Button type="button" variant="ghost" size="icon" className="size-8 pointer-coarse:size-11" aria-label={tFind('options', { name: view.name })}
+                      data-view-options={view.id} onClick={() => { setDialogOpen(false); edit(view); }}>
+                      <SlidersHorizontal className="size-4" aria-hidden />
+                    </Button>
+                  ) : <Button
                     type="button"
                     variant="ghost"
                     size="icon"
@@ -207,7 +247,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
                     ) : (
                       <Trash2 className="h-4 w-4" />
                     )}
-                  </Button>
+                  </Button>}
                 </li>
               ))}
             </ul>
@@ -224,56 +264,97 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
   );
 }
 
+/** The menus' groups with their headings: none while there is only the member's own list. */
+export function groupedViews(views: SavedFilter[], team: boolean, t: (key: 'team' | 'onlyMe') => string) {
+  const groups = team ? groupViews(views) : [{ key: 'mine', kind: 'mine' as const, folder: null, views }];
+  const plain = groups.every((group) => group.kind === 'mine');
+  return groups.map((group) => ({
+    ...group,
+    title: plain ? undefined : group.kind === 'folder' ? group.folder! : t(group.kind === 'team' ? 'team' : 'onlyMe'),
+  }));
+}
+
+/** A03: what the window of a view may change. */
+export type SavedViewPatch = { name?: string; shared?: boolean; folder?: string | null; is_default?: boolean };
+
 export interface SavedFiltersStore {
   allViews: SavedFilter[];
   loaded: boolean;
   saving: boolean;
   deletingId: string | null;
   /** Saves the filters under a name; resolves false when the server refused it. */
-  save: (name: string, filters: InboxFilters) => Promise<boolean>;
-  remove: (view: SavedFilter) => Promise<void>;
+  save: (name: string, filters: InboxFilters, sharing?: { shared: boolean; folder: string | null }) => Promise<boolean>;
+  /** Resolves true once the view is gone. */
+  remove: (view: SavedFilter) => Promise<boolean>;
+  /** A03: the server offers team views; the four below mean nothing without it. */
+  team: boolean;
+  canShare: boolean;
+  canSetDefault: boolean;
+  update: (view: SavedFilter, patch: SavedViewPatch) => Promise<boolean>;
+  /** Reads the list again (another member may have shared a view). */
+  reload: () => Promise<void>;
 }
+
+interface SavedFiltersAnswer { saved_filters?: SavedFilter[]; can_share?: boolean; can_set_default?: boolean }
 
 /** The member's saved views (/api/inbox/saved-filters), loaded once when `enabled`. */
 export function useSavedFilters(enabled = true): SavedFiltersStore {
   const t = useTranslations('Inbox.savedFilters');
+  const tFind = useTranslations('FindTools.views');
   const [allViews, setViews] = useState<SavedFilter[]>([]);
+  const [rights, setRights] = useState<{ share: boolean; setDefault: boolean } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // A read that a newer one overtook is ignored; one that a change overtook is asked again.
+  const reads = useRef(0);
+  const changes = useRef(0);
+  const byCode = useCallback((code: string) => {
+    const known = VIEW_ERROR_CODES.find((one) => one === code);
+    return known ? tFind(`errors.${known}`) : null;
+  }, [tFind]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    void (async () => {
-      try {
+  const reload = useCallback(async () => {
+    const mine = ++reads.current;
+    try {
+      let before: number;
+      let data: SavedFiltersAnswer;
+      do {
+        before = changes.current;
         const res = await authFetch('/api/inbox/saved-filters', { cache: 'no-store' });
-        const data = (await res.json().catch(() => ({}))) as { saved_filters?: SavedFilter[] };
-        if (!cancelled && res.ok) setViews(data.saved_filters ?? []);
-      } catch {
-        // The menu still offers saving; the list simply stays empty.
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
-    })();
+        data = (await res.json().catch(() => ({}))) as SavedFiltersAnswer;
+        if (mine !== reads.current || !res.ok) return;
+      } while (before !== changes.current);
+      setViews(data.saved_filters ?? []);
+      setRights(data.can_share === undefined ? null : { share: data.can_share, setDefault: data.can_set_default === true });
+    } catch {
+      // The menu still offers saving; the list simply stays as it is.
+    } finally {
+      // Not after a read that a newer one overtook: the list is not there yet.
+      if (mine === reads.current) setLoaded(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (enabled) void reload();
     return () => {
-      cancelled = true;
+      reads.current += 1;
     };
-  }, [enabled]);
+  }, [enabled, reload]);
 
-  const save = useCallback(async (name: string, filters: InboxFilters) => {
+  const save = useCallback(async (name: string, filters: InboxFilters, sharing?: { shared: boolean; folder: string | null }) => {
     setSaving(true);
     try {
       const res = await authFetch('/api/inbox/saved-filters', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, filters }),
+        body: JSON.stringify({ name, filters, ...sharing }),
       });
       if (!res.ok) {
-        toast.error(await errorMessage(res, t('saveFailed')));
+        toast.error(await errorMessage(res, t('saveFailed'), byCode));
         return false;
       }
       const { saved_filter } = (await res.json()) as { saved_filter: SavedFilter };
+      changes.current += 1;
       setViews((prev) => [...prev, saved_filter]);
       toast.success(t('saved', { name: saved_filter.name }));
       return true;
@@ -283,7 +364,33 @@ export function useSavedFilters(enabled = true): SavedFiltersStore {
     } finally {
       setSaving(false);
     }
-  }, [t]);
+  }, [t, byCode]);
+
+  const update = useCallback(async (view: SavedFilter, patch: SavedViewPatch) => {
+    try {
+      const res = await authFetch(`/api/inbox/saved-filters/${encodeURIComponent(view.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        toast.error(await errorMessage(res, t('saveFailed'), byCode));
+        // Gone, or no longer theirs to change: show how it stands now.
+        if (res.status === 404 || res.status === 403) void reload();
+        return false;
+      }
+      const { saved_filter } = (await res.json()) as { saved_filter: SavedFilter };
+      changes.current += 1;
+      setViews((prev) => prev.map((one) => (one.id === saved_filter.id ? saved_filter
+        // A workspace has one team default.
+        : saved_filter.is_default && one.is_default ? { ...one, is_default: false } : one)));
+      toast.success(t('saved', { name: saved_filter.name }));
+      return true;
+    } catch {
+      toast.error(t('saveFailed'));
+      return false;
+    }
+  }, [t, byCode, reload]);
 
   const remove = useCallback(async (view: SavedFilter) => {
     setDeletingId(view.id);
@@ -291,18 +398,24 @@ export function useSavedFilters(enabled = true): SavedFiltersStore {
       const res = await authFetch(`/api/inbox/saved-filters/${encodeURIComponent(view.id)}`, { method: 'DELETE' });
       // 404 means it is already gone; drop it from the list either way.
       if (!res.ok && res.status !== 404) {
-        toast.error(await errorMessage(res, t('deleteFailed')));
-        return;
+        toast.error(await errorMessage(res, t('deleteFailed'), byCode));
+        return false;
       }
+      changes.current += 1;
       setViews((prev) => prev.filter((v) => v.id !== view.id));
+      return true;
     } catch {
       toast.error(t('deleteFailed'));
+      return false;
     } finally {
       setDeletingId(null);
     }
-  }, [t]);
+  }, [t, byCode]);
 
-  return { allViews, loaded, saving, deletingId, save, remove };
+  return {
+    allViews, loaded, saving, deletingId, save, remove, update, reload,
+    team: rights !== null, canShare: rights?.share === true, canSetDefault: rights?.setDefault === true,
+  };
 }
 
 /**

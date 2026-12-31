@@ -21,6 +21,7 @@ import { INSTAGRAM_LIMITS, validHttpsUrl } from "@/lib/instagram/graph-limits";
 import { isCurrencyCode, MoneyError } from "@/lib/commerce/money";
 import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { useWorkspaceCapabilities } from "../palette";
+import { useOptionalFlowEditor } from "../flow-editor-state";
 import { NextNodeRow, NodeKeySelect } from "../forms/fields";
 import type { BuilderNode } from "../shared";
 import { addCard, addCardButton, MAX_BUTTONS, MAX_CARDS, postbackIds, readCard, removeCard, setButtonType, storeCard } from "./ig-node-config";
@@ -57,7 +58,9 @@ function CardFields({ id, card, used, allNodes, currentKey, onChange, t }: {
   const caps = useWorkspaceCapabilities();
   const buttons = card.buttons ?? [];
   // Stage 5: a buy button needs a payment provider; one already placed stays editable.
-  const canBuy = !!caps?.payments;
+  // Messenger has no send path for one (publishing refuses it there).
+  const onMessenger = useOptionalFlowEditor()?.channelScope === "messenger";
+  const canBuy = !!caps?.payments && !onMessenger;
   const set = (patch: Partial<IgCard>) => onChange({ ...card, ...patch });
   const setButton = (i: number, next: IgCardButton) => set({ buttons: buttons.map((b, j) => (j === i ? next : b)) });
   return (

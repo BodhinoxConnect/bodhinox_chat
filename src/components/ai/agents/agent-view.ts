@@ -7,7 +7,7 @@ export const AGENT_ROLES = ['sales', 'support', 'bookings', 'orders', 'general']
 export type AgentRole = (typeof AGENT_ROLES)[number]
 export const AGENT_TONES = ['friendly', 'professional', 'concise', 'enthusiastic', 'formal'] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
-export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat'] as const
+export const AGENT_CHANNELS = ['whatsapp', 'instagram', 'webchat', 'messenger'] as const
 export type AgentChannel = (typeof AGENT_CHANNELS)[number]
 export type HoursMode = 'always' | 'during' | 'outside'
 /** Instagram quick replies under an agent's answers: at most 3, each at most 20 characters (Meta's limit). */

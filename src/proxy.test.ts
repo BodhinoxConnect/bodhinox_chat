@@ -339,6 +339,16 @@ describe('incoming webhook link exemption (v1.2-d)', () => {
   });
 });
 
+describe('stop promotional SMS (v2.3-b)', () => {
+  it('passes the button with a stale staff cookie to the route, whatever the switches say, and nothing that only looks like it', async () => {
+    const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
+    expect((await post('/api/public/sms-stop/Ab3dE6gH9k')).status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect((await post('/api/public/sms-stopx/Ab3dE6gH9k')).status).toBe(401);
+    expect((await proxy(new NextRequest('https://crm.test/u/Ab3dE6gH9k'))).status).toBe(200);
+  });
+});
+
 describe('public status page exemption (v1.4-n)', () => {
   const post = (url: string) => proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=stale' } }));
   afterEach(() => vi.unstubAllEnvs());

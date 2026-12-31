@@ -2,6 +2,7 @@ import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
 import { aiContextMessageLimit } from './defaults'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
+import { isContactCards } from '@/lib/whatsapp/contact-cards'
 import { VOICE_NOTE_PREFIX } from './voice-note'
 
 interface DbMessage {
@@ -23,6 +24,8 @@ export interface ContextOptions {
    * follow-up answers it, so this reply must not answer it too.
    */
   claimedOnly?: boolean
+  /** Only what was written after this moment. */
+  since?: Date
 }
 
 const MAX_MESSAGE_CHARACTERS = 4000
@@ -38,6 +41,8 @@ function record(value: unknown): Record<string, unknown> {
 /** Read only customer-visible labels; never serialize actions, IDs or media. */
 function visibleText(message: DbMessage): string {
   const text = typeof message.content_text === 'string' ? message.content_text.trim() : ''
+  // Contact cards (A02) hold a stranger's text and nothing to answer.
+  if (isContactCards(message.interactive_payload)) return ''
   // An Instagram story reply the customer typed words into; an emoji reaction to a story is left out.
   if (message.content_type === 'story_reply') {
     return message.sender_type === 'customer' && isTypedStoryReply(message.content_type, text)
@@ -107,12 +112,14 @@ export async function buildConversationContext(
   options: ContextOptions = {},
 ): Promise<ChatMessage[]> {
   const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(MAX_CONTEXT_MESSAGES, Math.floor(limit))) : aiContextMessageLimit()
-  const { data, error } = await db
+  let query = db
     .from('messages')
     .select(`${options.voiceAccountId ? 'id, created_at, ' : ''}sender_type, content_type, content_text, interactive_payload, ai_generated`)
     .eq('conversation_id', conversationId)
     // v1.1-r: a deleted message is empty and must not use up one of the limited slots.
     .is('deleted_by_customer_at', null).is('deleted_in_phone_app_at', null)
+  if (options.since) query = query.gt('created_at', options.since.toISOString())
+  const { data, error } = await query
     .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
     .limit(boundedLimit)
 

@@ -11,6 +11,7 @@
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { dealStageNames } from '@/lib/contacts/profile';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { maskPhone } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
@@ -56,6 +57,8 @@ export interface BoardDeal {
   assignee: { id: string; full_name: string; email: string } | null;
   /** v1.3-i: open tasks on the deal this member can see; absent while TASKS_ON_LEADS_ENABLED is off. */
   open_tasks?: number;
+  /** v3.4-d, one deal only (getDeal): the steps the AI took, newest first, at most 20. A deleted stage has no name. Absent: none. */
+  ai_moves?: { from: string | null; to: string | null; at: string }[];
 }
 
 export interface CurrencyTotal { currency: string; count: number; total: number }
@@ -230,6 +233,13 @@ export async function getDeal(ctx: TenantContext, dealId: string): Promise<Board
       SELECT ${DEAL_COLUMNS} FROM deals d ${DEAL_JOINS}
       WHERE d.account_id=${ctx.accountId}::uuid AND d.id=${dealId}::uuid`);
     if (!rows[0]) throw new BoardError('not_found', 404);
-    return (await withOpenTasks(tx, ctx, [toDeal(rows[0], await loadPhoneMask(tx, ctx))]))[0];
+    const [deal] = await withOpenTasks(tx, ctx, [toDeal(rows[0], await loadPhoneMask(tx, ctx))]);
+    const moves = deal.contact_id ? await tx.$queryRaw<{ detail: Record<string, unknown>; created_at: Date }[]>`
+      SELECT detail, created_at FROM contact_activity WHERE account_id=${ctx.accountId}::uuid AND contact_id=${deal.contact_id}::uuid
+        AND kind='deal_stage_moved' AND detail->>'deal_id'=${deal.id} ORDER BY created_at DESC LIMIT 20` : [];
+    if (!moves.length) return deal;
+    const names = await dealStageNames(tx, ctx.accountId, moves);
+    return { ...deal, ai_moves: moves.map(({ detail, created_at }) => ({
+      from: names.get(String(detail.from_stage_id)) ?? null, to: names.get(String(detail.to_stage_id)) ?? null, at: created_at.toISOString() })) };
   });
 }

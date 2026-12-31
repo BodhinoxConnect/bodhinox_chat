@@ -3,7 +3,8 @@
 //   200 { events: [{ id, kind, from, to, actor, at }] } where kind is
 //   assigned | unassigned | resolved | reopened, and from / to / actor are
 //   { id, name } (name null for a former member) or null (actor null: done
-//   automatically). 404 when the conversation is not visible to the member
+//   automatically). A 'resolved' event also has close_reason { id, name } when
+//   the member gave one (A04, while INBOX_CLOSE_TOOLS_ENABLED is on). 404 when the conversation is not visible to the member
 //   (another workspace's id, or another agent's chat under assigned_or_team).
 //   Read-only; the log is written only by the database.
 

@@ -59,6 +59,12 @@ describe('settings index', () => {
       ['src', 'app', '(dashboard)', 'settings', 'page.tsx'],
       ['src', 'components', 'settings', 'inbox-settings.tsx'],
       ['src', 'components', 'settings', 'inbox', 'working-hours-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'inbox-rules-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'close-reasons-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'quiet-messages-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'agent-name-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'wait-reply-card.tsx'],
+      ['src', 'components', 'settings', 'customer-name-group.tsx'],
       ['src', 'components', 'settings', 'consent-keywords-card.tsx'],
       ['src', 'components', 'settings', 'consent-policy-section.tsx'],
       ['src', 'components', 'settings', 'send-guard-card.tsx'],
@@ -70,7 +76,7 @@ describe('settings index', () => {
   it('opens the chat-assignment cards on Chat assignment, and hours on Working hours', () => {
     const byId = new Map(SETTINGS_INDEX.map((e) => [e.id, e]));
     for (const id of ['routing', 'automation-pause', 'assignment-mode', 'visibility']) expect(byId.get(id)?.section, id).toBe('assignment');
-    for (const id of ['away-message', 'reply-target']) expect(byId.get(id)?.section, id).toBe('inbox');
+    for (const id of ['away-message', 'reply-target', 'wait-reply']) expect(byId.get(id)?.section, id).toBe('inbox');
     expect(byId.has('appearance')).toBe(false);
     expect(byId.has('channels')).toBe(false);
   });
@@ -112,7 +118,9 @@ describe('settings index', () => {
 
 describe('searchSettings', () => {
   it('finds a section by its name, title matches first', () => {
-    expect(ids(searchSettings('inbox'))[0]).toBe('inbox');
+    // Inbox rules is listed only while the server offers it (A04); the page leaves it out otherwise.
+    expect(ids(searchSettings('inbox', { entries: SETTINGS_INDEX.filter((e) => e.id !== 'inbox-rules') }))[0]).toBe('inbox');
+    expect(ids(searchSettings('inbox'))).toEqual(expect.arrayContaining(['inbox-rules', 'inbox']));
     expect(ids(searchSettings('templ'))[0]).toBe('templates');
   });
 

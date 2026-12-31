@@ -11,6 +11,9 @@ describe('routing channel condition', () => {
     expect(parseConditions({ channel: 'whatsapp' })).toEqual({ channel: 'whatsapp' });
     expect(parseConditions({ channel: null })).toEqual({});
     expect(parseConditions({ channel: 'sms' })).toBeNull();
+    // v2.3-f: only for a caller that allows it, as routing rules do and inbox rules do not.
+    expect(parseConditions({ channel: 'messenger' }, true, true)).toBeNull();
+    expect(parseConditions({ channel: 'messenger' }, false, false, true)).toEqual({ channel: 'messenger' });
     expect(parseConditions({ channel: ['instagram'] })).toBeNull();
   });
 

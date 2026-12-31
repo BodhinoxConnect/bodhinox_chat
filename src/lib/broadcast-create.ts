@@ -4,6 +4,7 @@ import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
+import type { SavedFallback } from '@/lib/fallback/flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
 export type VariableMapping = {
@@ -64,6 +65,8 @@ export interface BroadcastCreationInput {
   missingValues?: MissingValueMode;
   /** The CSV column with each person's own header picture or file (v3.1-a). */
   headerMediaColumn?: string;
+  /** The backup SMS (v2.3-d). */
+  fallback?: SavedFallback;
 }
 
 export async function requestBroadcastCreation(input: BroadcastCreationInput, send: typeof authFetch = authFetch): Promise<string> {
@@ -78,7 +81,8 @@ export async function requestBroadcastCreation(input: BroadcastCreationInput, se
   });
   const result = await response.json().catch(() => ({}));
   // The reason code, when there is one, lets the wizard show a translated message.
-  if (!response.ok) throw Object.assign(new Error(result.error || 'Could not create broadcast'), { code: result.code });
+  // `field`: only a refused backup SMS names one (v2.3-d); the wizard shows it there.
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Could not create broadcast'), { code: result.code, field: result.field });
   if (typeof result.id !== 'string') throw new Error('Campaign creation returned no identifier');
   return result.id;
 }

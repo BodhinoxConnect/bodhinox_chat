@@ -3,11 +3,14 @@ import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { areaRole } from '@/lib/auth/custom-roles';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
+import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled, instagramRefExtrasEnabled } from '@/lib/flows/extra-steps-flag';
+import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, makesDiscountCodes, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
@@ -19,11 +22,16 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { gateWithinLimit } from '@/lib/billing/limits';
 import { requirePermission } from '@/lib/auth/permissions';
-import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
+import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, smsTemplatesFor, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
+import { addsFallbackWhileOff, flowFallbackIssues } from '@/lib/flows/fallback-step';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { keepToFill, withToFill } from '@/lib/flows/to-fill';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
+import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
-import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, ownScopeSwitchOn, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { isOwnScope } from '@/lib/channels/capabilities';
 
 const t = getT('Api');
 
@@ -50,7 +58,7 @@ function parseExtraTriggers(raw: unknown): FlowTriggerConfig[] | null {
     && typeof (entry as Record<string, unknown>).trigger_type === 'string'
     && (entry as Record<string, unknown>).config !== null && typeof (entry as Record<string, unknown>).config === 'object'
     && !Array.isArray((entry as Record<string, unknown>).config));
-  if (!ok || JSON.stringify(raw).length > 65_536) return null;
+  if (!ok || JSON.stringify(raw).length > FLOW_TRIGGER_LIMITS.extraTriggersChars) return null;
   return raw.map((entry) => ({ trigger_type: (entry as FlowTriggerConfig).trigger_type, config: (entry as FlowTriggerConfig).config }) as FlowTriggerConfig);
 }
 
@@ -88,6 +96,11 @@ const builderSwitches = () => ({
   ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
   ...(oneTimeCodesEnabled() ? { one_time_codes: true } : {}),
+  ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
+  ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
+  ...(flowStepOptionsEnabled() ? { step_options: true } : {}),
+  ...(instagramRefExtrasEnabled() ? { ref_extras: true } : {}),
+  ...(sendFallbackEnabled() ? { backup_sms: true } : {}),
 });
 
 /**
@@ -115,6 +128,16 @@ const builderSwitches = () => ({
  *
  * v1.3-f: GET and PUT add `send_failure_path: true` while
  * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
+ * A05: and `extra_steps: true` while FLOW_EXTRA_STEPS_ENABLED is on; off, PUT refuses a new map pin step (400
+ * step_not_enabled) and keeps the ones the draft already has.
+ * v2.3-d: and `backup_sms: true` while SEND_FALLBACK_ENABLED is on: a send_template step may keep `config.fallback_rule`. Off, PUT refuses a new or
+ * changed one (400 fallback_off) and keeps the one the draft already has.
+ * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
+ * (400 entry_limit_invalid) whatever the switch says.
+ * A06: and `step_options: true` while FLOW_STEP_OPTIONS_ENABLED is on (7 to 12 paths, the contact's own time zone).
+ * A06: and `ref_extras: true` while INSTAGRAM_REF_EXTRAS_ENABLED is on (QR code and data of ref links).
+ * A06: a field that a flow file could not bring over is marked in the config it is in (`to_fill`, src/lib/flows/to-fill.ts). The mark stays until
+ * the field has a value or the body says `to_fill: { "<field>": false }`; leaving it out changes nothing. Going live is refused while one is open.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
@@ -159,7 +182,8 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const guard = await requireOwnership(id);
+  const guard = await requireOwnership(id).catch(toErrorResponse);
+  if (guard instanceof Response) return guard;
   if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status });
   const { db } = guard;
 
@@ -260,6 +284,10 @@ export async function PUT(
   }
   const canvasNotes = body.canvas_notes === undefined ? undefined : parseCanvasNotes(body.canvas_notes);
   if (canvasNotes === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
+  // A05: how often one person may enter; the key is left out when there is no limit.
+  if (body.fallback_policy?.entry_limit !== undefined && !validEntryLimit(body.fallback_policy.entry_limit)) {
+    return NextResponse.json({ error: getT('Validation.flows')('entryLimitInvalid', { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }), code: 'entry_limit_invalid' }, { status: 400 });
+  }
   const baseUpdatedAt = body.base_updated_at === undefined || body.base_updated_at === null ? undefined : parseBaseUpdatedAt(body.base_updated_at);
   if (baseUpdatedAt === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
 
@@ -277,17 +305,20 @@ export async function PUT(
     if (secrets?.size || discounts) {
       const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,config').eq('flow_id', id);
       if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
-      const kept = new Set((before ?? []).map((n: { node_key: string; config: unknown }) => `${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
-      const changed = !!secrets && body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
-        !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
+      // A mark "still to fill in" is not part of what the step does.
+      const print = (n: { node_key: string; config: unknown }) => JSON.stringify([n.node_key, canonicalJson(withToFill((n.config ?? {}) as object, {}))]);
+      const kept = new Set((before ?? []).map(print));
+      const changed = !!secrets && body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) && !kept.has(print(n)));
       if (changed) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
-      if (discounts && body.nodes.some((n) => makesDiscountCodes(n.config) && !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`)))
+      if (discounts && body.nodes.some((n) => makesDiscountCodes(n.config) && !kept.has(print(n))))
         return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
     }
   }
   const { data: current, error: readError } = await admin.from('flows').select('*').eq('id', id).maybeSingle();
   if (readError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
   const currentScope = (current as FlowRow | null)?.channel_scope ?? 'whatsapp';
+  // v2.3-g: while Messenger automation is off its flows can be read, paused, archived and deleted, not changed.
+  if (currentScope === 'messenger' && !ownScopeSwitchOn('messenger')) return flowChannelErrorResponse(new FlowChannelError('channel_disabled', 'messenger'))!;
   const channelScope = parseChannelScope(body.channel_scope, currentScope);
   if (channelScope === null) {
     return NextResponse.json({ error: getT('Flows.channelSection')('anyNotAllowed') }, { status: 400 });
@@ -300,8 +331,8 @@ export async function PUT(
   if (testUsernames?.length && (channelScope ?? currentScope) !== 'instagram') {
     return NextResponse.json({ error: getT('Flows.testUsernames')('invalid') }, { status: 400 });
   }
-  // left-e: a website visitor has no number to test with; a website chat draft never runs.
-  if (testNumbers?.length && currentScope === 'webchat') {
+  // left-e, v2.3-g: a website visitor or a Messenger person has no number to test with; such a draft never runs.
+  if (testNumbers?.length && isOwnScope(currentScope)) {
     return NextResponse.json({ error: t('flows.testNumbersInvalid', { max: MAX_TEST_NUMBERS }) }, { status: 400 });
   }
   // A published flow (Phase 12) runs its version, so editing its draft changes nothing live:
@@ -311,6 +342,23 @@ export async function PUT(
   // P3 row 10a: switching to a Rules-into-Flows trigger only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
   if (body.trigger_type !== undefined && body.trigger_type !== (current as FlowRow | null)?.trigger_type && flowTriggerGatedOff(body.trigger_type)) {
     return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
+  }
+  // A05: a step that is not available yet cannot be added; one the draft already has may stay (a live flow keeps it).
+  const gatedSteps = Array.isArray(body.nodes) ? body.nodes.filter((n) => flowStepGatedOff(n?.node_type)) : [];
+  if (gatedSteps.length) {
+    const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,node_type').eq('flow_id', id);
+    if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
+    if (gatedSteps.some((n) => !(before ?? []).some((b: { node_key: string; node_type: string }) => b.node_key === n.node_key && b.node_type === n.node_type))) {
+      return NextResponse.json({ error: getT('Validation.flows')('stepNotEnabled'), code: 'step_not_enabled' }, { status: 400 });
+    }
+  }
+  // v2.3-d: the same for the backup SMS of a template step: none can be added while it is switched off.
+  if (Array.isArray(body.nodes) && !sendFallbackEnabled() && body.nodes.some((n) => n?.config?.fallback_rule != null)) {
+    const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,node_type,config').eq('flow_id', id);
+    if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
+    if (addsFallbackWhileOff(body.nodes, before ?? [])) {
+      return NextResponse.json({ error: getT('Validation.flows')('settingNotEnabled'), code: 'fallback_off' }, { status: 400 });
+    }
   }
   // New test numbers start a draft running on real phones: that publishes flow behaviour
   // too, so it needs 'flows.publish' like /activate.
@@ -331,21 +379,26 @@ export async function PUT(
   const testing = (current as FlowRow | null)?.status === 'draft' &&
     ((testNumbers ?? storedNumbers).length > 0 || (testUsernames ?? storedUsernames).length > 0);
   if (draftIsLive || testing) {
-    const existing = body.nodes === undefined
-      ? await admin.from('flow_nodes').select('*').eq('flow_id', id)
-      : { data: body.nodes, error: null };
+    const existing = await admin.from('flow_nodes').select('*').eq('flow_id', id);
     if (existing.error) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
     const flow = current as FlowRow;
+    const stored = (existing.data ?? []) as FlowNodeRow[];
+    // As it will be stored: a field a flow file left open stays open unless this save fills it in or confirms it (A06).
+    const next = keepToFill({ ...flow, nodes: stored }, { trigger_type: body.trigger_type, trigger_config: body.trigger_config, extra_triggers: extraTriggers, fallback_policy: body.fallback_policy }, body.nodes);
+    const liveNodes = (next.nodes ?? stored) as FlowNodeRow[];
+    const [smsTemplates, backupIssues, comments] = await withTenant(tenantOf(ctx), async (tx) => [await smsTemplatesFor(tx, ctx.accountId, liveNodes),
+      await flowFallbackIssues(tx, ctx.accountId, liveNodes, hasMinRole(role, 'admin')), await commentPublishContext(tx, ctx.accountId)] as const);
     const issues = validateFlowForActivation({
       name: body.name !== undefined ? body.name.trim() : flow.name,
       trigger_type: body.trigger_type ?? flow.trigger_type,
-      trigger_config: body.trigger_config ?? { ...flow.trigger_config },
-      extra_triggers: extraTriggers ?? flow.extra_triggers ?? [],
+      trigger_config: next.patch.trigger_config ?? { ...flow.trigger_config },
+      extra_triggers: next.patch.extra_triggers ?? flow.extra_triggers ?? [],
       entry_node_id: body.entry_node_id !== undefined ? body.entry_node_id : flow.entry_node_id,
-      fallback_policy: body.fallback_policy ?? flow.fallback_policy,
+      fallback_policy: next.patch.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+    }, liveNodes, { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments, extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    issues.push(...backupIssues);
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

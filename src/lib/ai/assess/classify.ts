@@ -166,8 +166,9 @@ const DAY_MS = 86_400_000;
 /**
  * Lead score 0..100 from qualification flags plus CRM facts. Computed in code
  * only; a complaint or a health topic lowers it, recency and an open deal raise it.
+ * `rulePoints` (v3.4-a, leadRulePoints) moves the built-in score; the result stays 0..100.
  */
-export function computeLeadScore(flags: QualificationFlags, intent: AssessIntent, facts: CrmFacts, now: number = Date.now()): number {
+export function computeLeadScore(flags: QualificationFlags, intent: AssessIntent, facts: CrmFacts, now: number = Date.now(), rulePoints = 0): number {
   let score = 10;
   if (flags.purchase_intent) score += 25;
   if (flags.asked_price) score += 15;
@@ -185,5 +186,6 @@ export function computeLeadScore(flags: QualificationFlags, intent: AssessIntent
   else if (facts.customerMessages >= 5) score += 5;
   if (intent === 'complaint' || flags.complaint) score -= 15;
   if (intent === 'sensitive_health') score -= 10;
-  return Math.max(0, Math.min(100, Math.round(score)));
+  const builtIn = Math.max(0, Math.min(100, Math.round(score)));
+  return Math.max(0, Math.min(100, builtIn + rulePoints));
 }

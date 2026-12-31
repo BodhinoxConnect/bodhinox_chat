@@ -1,6 +1,6 @@
 // v1.2-w2: flows, automations, AI auto-reply, the API v1 start-flow and scheduled replies refuse a
-// website chat at their entry (the WhatsApp send core refuses it again).
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// website chat at their entry (the WhatsApp send core refuses it again). v2.3-f: the same for Messenger.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '00000000-0000-4000-8000-000000000001';
 const CONTACT = '00000000-0000-4000-8000-000000000002';
@@ -8,7 +8,7 @@ const CONVERSATION = '00000000-0000-4000-8000-000000000003';
 const FLOW = '00000000-0000-4000-8000-000000000004';
 const USER = '00000000-0000-4000-8000-000000000005';
 
-const h = vi.hoisted(() => ({ reads: [] as string[], tables: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => ({ channel: 'webchat', reads: [] as string[], tables: {} as Record<string, unknown> }));
 
 function fakeDb() {
   return {
@@ -28,9 +28,10 @@ function fakeDb() {
 }
 vi.mock('@/lib/flows/admin-client', () => ({ databaseAdmin: () => fakeDb() }));
 vi.mock('@/lib/automations/admin-client', () => ({ databaseAdmin: () => fakeDb() }));
-vi.mock('@/lib/whatsapp/bot-pause', () => ({ botRepliesPaused: async () => false }));
+vi.mock('@/lib/whatsapp/bot-pause', () => ({ botRepliesPaused: async () => false, assertBotRepliesEnabled: async () => undefined }));
+vi.mock('@/lib/db/prisma', async (original) => ({ ...(await original<typeof import('@/lib/db/prisma')>()), getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) =>
-  fn({ $queryRaw: async () => [{ channel: 'webchat' }], $executeRaw: async () => 0 }) }));
+  fn({ $queryRaw: async () => [{ channel: h.channel }], $executeRaw: async () => 0 }) }));
 
 import { startEventRun, startFlowById, startTagAddedFlows } from '@/lib/flows/engine/start';
 import { runAutomationById, runAutomationsForTrigger } from '@/lib/automations/engine';
@@ -38,6 +39,8 @@ import { autoReplyOn } from '@/lib/ai/auto-reply';
 import { prepareStartFlow } from '@/lib/api/v1/start-flow';
 import { findEntryFlow } from '@/lib/flows/engine/entry';
 import { handleFlowContactEvent } from '@/lib/flows/contact-event-start';
+import { flowSend } from '@/lib/flows/channel-send';
+import { conversationChannelOf, conversationInboxPath, inboxRedirectTarget } from '@/lib/inbox/inbox-scope';
 import { createScheduledReply, ScheduledReplyError } from '@/lib/inbox/scheduled-replies';
 import type { DataClient } from '@/lib/data/types';
 
@@ -55,7 +58,7 @@ describe('[SEC-01] website chat entry guards', () => {
   it('flows: explicit, tag and event starts refuse a web chat', async () => {
     const base = { accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION,
       message: { kind: 'text' as const, text: '', meta_message_id: 'x' } };
-    expect(await startFlowById({ ...base, flowId: FLOW })).toEqual({ outcome: 'unavailable' });
+    expect(await startFlowById({ ...base, flowId: FLOW, entryLimit: true })).toEqual({ outcome: 'unavailable' });
     expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 }))
       .toEqual({ outcome: 'none' });
     expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' }))
@@ -69,7 +72,7 @@ describe('[SEC-01] website chat entry guards', () => {
     try {
       const base = { accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION,
         message: { kind: 'text' as const, text: '', meta_message_id: 'x' } };
-      expect(await startFlowById({ ...base, flowId: FLOW })).toEqual({ outcome: 'unavailable' });
+      expect(await startFlowById({ ...base, flowId: FLOW, entryLimit: true })).toEqual({ outcome: 'unavailable' });
       expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 }))
         .toEqual({ outcome: 'none' });
       expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' })).toBe('unavailable');
@@ -140,5 +143,46 @@ describe('[SEC-01] website chat entry guards', () => {
     await expect(createScheduledReply({ accountId: ACCOUNT, userId: USER, role: 'agent' },
       { conversationId: CONVERSATION, content: 'later', sendAt: new Date(Date.now() + 3_600_000) }))
       .rejects.toMatchObject({ constructor: ScheduledReplyError, code: 'invalid_request', status: 400 });
+  });
+});
+
+describe('[SEC-01] Messenger entry guards (v2.3-f): a Messenger chat is never treated as WhatsApp', () => {
+  beforeEach(() => { h.channel = 'messenger'; h.tables.conversations = { ...(h.tables.conversations as object), channel: 'messenger' }; });
+  afterEach(() => { h.channel = 'webchat'; vi.unstubAllEnvs(); });
+
+  it('no flow, automation or API start, with every switch on', async () => {
+    for (const key of ['WEBCHAT_ENABLED', 'WEBCHAT_FLOWS_ENABLED', 'AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'MESSENGER_ENABLED']) vi.stubEnv(key, 'true');
+    const message = { kind: 'text' as const, text: 'hi', meta_message_id: 'm_x' };
+    expect(await startFlowById({ accountId: ACCOUNT, userId: USER, contactId: CONTACT, conversationId: CONVERSATION, message, flowId: FLOW, entryLimit: true }))
+      .toEqual({ outcome: 'unavailable' });
+    expect(await startTagAddedFlows({ accountId: ACCOUNT, contactId: CONTACT, conversationId: CONVERSATION, tagId: FLOW, chainDepth: 0 })).toEqual({ outcome: 'none' });
+    expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' })).toBe('unavailable');
+    const db = fakeDb() as unknown as Parameters<typeof findEntryFlow>[0];
+    expect(await findEntryFlow(db, ACCOUNT, CONVERSATION, CONTACT, message as Parameters<typeof findEntryFlow>[4], true, async () => '')).toBeNull();
+    expect(await handleFlowContactEvent(ACCOUNT, { kind: 'message_received', contactId: CONTACT, eventId: FLOW, at: Date.now(), conversationId: CONVERSATION })).toBe(0);
+    expect(await runAutomationById({ accountId: ACCOUNT, automationId: FLOW, contactId: CONTACT, context: { conversation_id: CONVERSATION } }))
+      .toEqual({ outcome: 'unavailable' });
+    expect(await prepareStartFlow(fakeDb() as unknown as DataClient, ACCOUNT, CONTACT, FLOW)).toEqual({ ok: false, reason: 'no_conversation' });
+    expect(h.reads).not.toContain('flow_runs');
+    expect(h.reads).not.toContain('automation_logs');
+  });
+
+  it('no AI reply, no scheduled reply, and a flow step refuses before any send record', async () => {
+    const config = { autoReplyEnabled: true, instagramAutoReplyEnabled: true, webchatAutoReplyEnabled: true } as Parameters<typeof autoReplyOn>[0];
+    expect(autoReplyOn(config, 'messenger')).toBe(false);
+    await expect(createScheduledReply({ accountId: ACCOUNT, userId: USER, role: 'agent' },
+      { conversationId: CONVERSATION, content: 'later', sendAt: new Date(Date.now() + 3_600_000) })).rejects.toBeInstanceOf(ScheduledReplyError);
+    await expect(flowSend({ account_id: ACCOUNT, conversation_id: CONVERSATION }, 'flow:x', { kind: 'text',
+      args: { accountId: ACCOUNT, userId: USER, conversationId: CONVERSATION, contactId: CONTACT, text: 'hi' } } as unknown as Parameters<typeof flowSend>[2]))
+      .rejects.toMatchObject({ code: 'channel_not_supported' });
+    expect(h.reads).not.toContain('outbound_intents');
+  });
+
+  it('opens in the All view, never in the WhatsApp inbox', () => {
+    expect(conversationChannelOf({ channel: 'messenger' })).toBe('messenger');
+    expect(conversationInboxPath('messenger', ['whatsapp', 'instagram'], CONVERSATION)).toBe(`/inbox?c=${CONVERSATION}`);
+    const search = new URLSearchParams({ c: CONVERSATION });
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: 'messenger', search })).toBeNull();
+    expect(inboxRedirectTarget({ scope: 'whatsapp', enabled: ['whatsapp'], conversationChannel: 'messenger', search })).toBe(`/inbox?c=${CONVERSATION}`);
   });
 });

@@ -4,20 +4,20 @@ import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/data/client';
 import type { Channel, Conversation } from '@/types';
 
-/** Conversations with at least one unread inbound message: per channel, and in all. */
+/** Conversations with at least one unread inbound message: per channel, and in all (Messenger, which has no inbox of its own, only there). */
 export interface UnreadCounts {
   all: number;
   whatsapp: number;
   instagram: number;
 }
 
-type Row = { unread: number; channel: Channel };
+type Row = { unread: number; channel: Channel | 'messenger' };
 
 export const NO_UNREAD: UnreadCounts = { all: 0, whatsapp: 0, instagram: 0 };
 
 /** A conversation's channel; legacy rows with no channel are WhatsApp. */
-export function rowChannel(channel: unknown): Channel {
-  return channel === 'instagram' ? 'instagram' : 'whatsapp';
+export function rowChannel(channel: unknown): Row['channel'] {
+  return channel === 'instagram' || channel === 'messenger' ? channel : 'whatsapp';
 }
 
 /** Pure: the counts from the {id: row} mirror. */
@@ -26,7 +26,7 @@ export function countUnread(rows: Iterable<Row>): UnreadCounts {
   for (const row of rows) {
     if (row.unread <= 0) continue;
     counts.all += 1;
-    counts[row.channel] += 1;
+    if (row.channel !== 'messenger') counts[row.channel] += 1;
   }
   return counts;
 }

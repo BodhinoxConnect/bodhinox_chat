@@ -39,6 +39,7 @@ export type FormSendRefusal =
   | 'no_address'
   | 'window_closed'
   | 'not_configured'
+  | 'channel_not_supported'
   | 'form_wrong_number'
   | 'form_key_missing'
   | 'invalid_message';
@@ -51,6 +52,7 @@ const REFUSAL_STATUS: Record<FormSendRefusal, number> = {
   no_address: 400,
   window_closed: 409,
   not_configured: 400,
+  channel_not_supported: 409,
   form_wrong_number: 409,
   form_key_missing: 409,
   invalid_message: 400,
@@ -59,7 +61,7 @@ const REFUSAL_STATUS: Record<FormSendRefusal, number> = {
 export class FormSendError extends Error {
   readonly status: number;
   constructor(readonly code: FormSendRefusal) {
-    super(getT('Validation.formSend')(code));
+    super(code === 'channel_not_supported' ? getT('whatsappNumbers.errors')('otherChannel') : getT('Validation.formSend')(code));
     this.name = 'FormSendError';
     this.status = REFUSAL_STATUS[code];
   }
@@ -218,7 +220,8 @@ async function prepare(tx: TenantTransaction, args: SendFormArgs): Promise<Prepa
     WHERE c.account_id=${args.accountId}::uuid AND c.id=${args.conversationId}::uuid AND ${conversationVisible('c')}`;
   const conversation = conversations[0] ?? null;
   // WhatsApp Flows forms exist only on WhatsApp.
-  if (conversation?.channel && conversation.channel !== 'whatsapp') throw new FormSendError('not_configured');
+  if (conversation?.channel && conversation.channel !== 'whatsapp')
+    throw new FormSendError(conversation.channel === 'messenger' ? 'channel_not_supported' : 'not_configured');
   const refusal = formSendRefusal({ form: forms[0] ?? null, contact: conversation,
     lastCustomerMessageAt: conversation?.last_customer_message_at ?? null });
   if (refusal) throw new FormSendError(refusal);

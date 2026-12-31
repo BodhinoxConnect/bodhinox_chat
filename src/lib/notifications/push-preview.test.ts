@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getLocaleT } from '@/lib/i18n/email-locale';
 import { APP_LOCALES } from '@/lib/i18n/locales';
 import { visibleNotificationEvents } from './preferences';
-import { buildPayload, groupForPreview, previewBody, previewTitle, pushPreviewEnabled, serializePayload, summaryPayload, type PreviewEntry } from './push-preview';
+import { assignmentPayload, buildPayload, groupForPreview, previewBody, previewTitle, pushPreviewEnabled, serializePayload, summaryPayload, type PreviewEntry } from './push-preview';
 import { encryptPushPayload } from './web-push';
 
 const t = getLocaleT('en', 'PushPreview'), tEvents = getLocaleT('en', 'NotificationEvents');
@@ -105,6 +105,17 @@ describe('payloads', () => {
   it('links to the chat, or to the list for the summary', () => {
     expect(JSON.parse(serializePayload(chat)!)).toEqual({ v: 1, title: 'Asha', body: 'Hi', link: '/inbox?c=abc', tag: 'conv-abc', count: 2 });
     expect(summaryPayload(7, t)).toMatchObject({ title: '', body: '7 new notifications', link: '/notifications', count: 7 });
+  });
+
+  it('tells assignments (A03 236) by their number only, and links to the chat when it is one', () => {
+    const given = (id: string | null, chatCount?: number) => ({ ...entry('e', id, 1, 'conversation_assigned'), chatCount });
+    expect(assignmentPayload([given('abc'), given('abc')], tEvents)).toEqual({ v: 1, title: '', body: 'A chat was assigned to you', link: '/inbox?c=abc', tag: 'bodhinox-assigned', count: 1 });
+    expect(assignmentPayload([given('abc'), given(null, 12)], tEvents)).toMatchObject({ title: '', body: '13 chats were assigned to you', link: '/inbox' });
+    for (const locale of APP_LOCALES) for (const count of [1, 2, 12]) {
+      const text = getLocaleT(locale, 'NotificationEvents')('conversation_assigned.alert', { count });
+      expect(text, locale).not.toMatch(/[{}]|conversation_assigned/);
+      if (count > 1) expect(text, locale).toMatch(/2|٢/);
+    }
   });
 
   it('is refused when its link leaves the app or it is too large', () => {

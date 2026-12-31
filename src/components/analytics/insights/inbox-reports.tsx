@@ -128,7 +128,7 @@ export function InboxReportsBody() {
   // Only what the list still holds: a chat that left it is no longer ticked.
   const ids = rows.filter((row) => selected.has(row.id)).map((row) => row.id);
   const canChange = chats !== null && canSendMessages(chats);
-  const channelOf = (row: UnansweredChat) => (row.channel === 'instagram' || row.channel === 'webchat' ? row.channel : 'whatsapp');
+  const channelOf = (row: UnansweredChat) => (row.channel === 'instagram' || row.channel === 'webchat' || row.channel === 'messenger' ? row.channel : 'whatsapp');
   const customer = (row: UnansweredChat) => row.name || row.phone || tn('noName');
   const closedAt = (row: UnansweredChat) => format.dateTime(new Date(row.at), { dateStyle: 'medium', timeStyle: 'short', timeZone: range?.timezone });
   const tick = (id: string, on: boolean) => setSelected((now) => {

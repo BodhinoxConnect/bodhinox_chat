@@ -16,6 +16,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getResource } from '@/lib/data/contracts';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
+import { notHolding } from './holding-mark';
 import { labelOfFilter, listOrder, showsSnoozed, type InboxFilter, type InboxListQuery, type ListOrder } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { chatToolsEnabled } from './chat-tools-flag';
@@ -27,8 +28,9 @@ import { messageSearchVector, transcriptSearchVector } from './message-search';
 import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
 import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { archivedSql, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from './resolve-flags';
+import { archivedSql, closeToolsEnabled, inboxRulesEnabled, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled, scheduleToolsEnabled } from './resolve-flags';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -55,10 +57,10 @@ const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 /** Latest customer message (the 24-hour window), as the conversations resource computes it (repositories/query.ts). */
 const LAST_CUSTOMER = Prisma.raw(`(SELECT max(lcm.created_at) FROM messages lcm
   WHERE lcm.account_id = c.account_id AND lcm.conversation_id = c.id AND lcm.sender_type = 'customer')`);
-/** Latest successful business reply, as the conversations resource computes it. */
+/** Latest successful business reply, as the conversations resource computes it. A holding reply (A04) is not one. */
 const LAST_REPLY = Prisma.raw(`(SELECT max(lr.created_at) FROM messages lr
   WHERE lr.account_id = c.account_id AND lr.conversation_id = c.id AND lr.sender_type IN ('agent','bot')
-    AND lr.status IN ('sent','delivered','read') AND lr.content_type NOT IN ('template','system'))`);
+    AND lr.status IN ('sent','delivered','read') AND lr.content_type NOT IN ('template','system') AND ${notHolding('lr')})`);
 /**
  * The 24-hour window is open. last_message_at is never older than the latest
  * customer message, so the cheap indexed bound (with an hour of slack for
@@ -151,7 +153,7 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
   }
 }
 
-/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, the v3.0-b filters, search. */
+/** The narrowing beside the view: channel tab, number, Instagram account, Facebook Page, agent, tags, company, consent, the v3.0-b filters, search. */
 export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (query.channel) parts.push(Prisma.sql`c.channel = ${query.channel}`);
@@ -159,6 +161,7 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   else if (query.numberId) parts.push(Prisma.sql`(c.channel = 'whatsapp' AND c.whatsapp_config_id = ${query.numberId}::uuid)`);
   if (query.instagramAccountId === 'none') parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id IS NULL)`);
   else if (query.instagramAccountId) parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id = ${query.instagramAccountId}::uuid)`);
+  if (query.messengerPageId) parts.push(Prisma.sql`(c.channel = 'messenger' AND c.messenger_page_id = ${query.messengerPageId}::uuid)`);
   if (query.agent?.mode === 'handled') parts.push(handledBySql(query.agent.memberId));
   else if (query.agent) parts.push(Prisma.sql`c.assigned_agent_id = ${query.agent.memberId}::uuid`);
   if (query.tagIds.length)
@@ -367,8 +370,11 @@ function toListRow(raw: RawRow, maskPhones: boolean): ListRow {
   return { ...conversation, id: String(raw.id), contact };
 }
 
+/**
+ * The time limit, and JIT off, for this transaction only. The visibility subplans make the estimate of the counts large
+ * enough for full JIT compilation in a big workspace: 2.3 of 2.4 s for one count of 100,000 chats, against 0.1 to 0.2 s without.
+ */
 async function prepare(tx: TenantTransaction, ctx: TenantContext): Promise<boolean> {
-  // jit off: compiling these queries took ten times as long as running them (50,000 chats: 2 s instead of 0.2 s a page).
   await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true), set_config('jit', 'off', true)`;
   return loadPhoneMask(tx, ctx);
 }
@@ -379,7 +385,7 @@ export interface InboxListCounts {
   /** Conversations of this inbox with an open 24-hour window. */
   activeWindow: number;
   /** The current view per channel (the All view's channel tabs). */
-  channels: { all: number; whatsapp: number; instagram: number; webchat?: number };
+  channels: { all: number; whatsapp: number; instagram: number; webchat?: number; messenger?: number };
   /** The current view and narrowing, without the window filter: open and closed windows. */
   windows: { active: number; expired: number };
   /** Every conversation the whole query matches (what "Select all" reaches). */
@@ -395,7 +401,7 @@ export interface InboxListPage {
   /** Companies of this inbox's contacts, for the company filter (first page only). */
   companies?: string[];
   /** First page: the optional inbox parts that are switched on (absent when none is). */
-  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; archive?: true; filters_v2?: true };
+  features?: { spam: boolean; whatsapp_block: boolean; voice_transcripts?: true; ad_chats?: true; resolve_actions?: true; close_reasons?: true; inbox_rules?: true; schedule_tools?: true; archive?: true; filters_v2?: true };
 }
 
 async function countsFor(tx: TenantTransaction, accountId: string, query: InboxListQuery, maskPhones: boolean): Promise<InboxListCounts> {
@@ -415,11 +421,14 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
   const narrowing = narrowingSql(query, maskPhones);
   // Website chat (v1.2-w3): its own count only while WEBCHAT_ENABLED is on (off: the body is unchanged).
   const withWebchat = webchatEnabled();
+  // Messenger (v2.3-f): the same, with MESSENGER_ENABLED.
+  const withMessenger = messengerEnabled();
   const [view] = await tx.$queryRaw<Record<string, number>[]>(Prisma.sql`
     SELECT count(*)::int AS "all",
       count(*) FILTER (WHERE c.channel = 'whatsapp')::int AS "whatsapp",
       count(*) FILTER (WHERE c.channel = 'instagram')::int AS "instagram",
       ${withWebchat ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'webchat')::int AS "webchat",` : Prisma.empty}
+      ${withMessenger ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'messenger')::int AS "messenger",` : Prisma.empty}
       count(*) FILTER (WHERE ${narrowing})::int AS "matched",
       count(*) FILTER (WHERE ${narrowing} AND ${WINDOW_OPEN})::int AS "matched_active"
     FROM ${FROM} WHERE ${inboxSql(accountId, query)} AND ${snoozeSql(query)} AND ${folderSql(query.filter)}`);
@@ -431,9 +440,8 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
     ...(spam ? { spam: spam.count } : {}),
     views: viewCounts as InboxListCounts['views'],
     activeWindow,
-    channels: withWebchat
-      ? { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram, webchat: view.webchat }
-      : { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
+    channels: { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram,
+      ...(withWebchat ? { webchat: view.webchat } : {}), ...(withMessenger ? { messenger: view.messenger } : {}) },
     windows,
     total: query.session === 'active' || query.session === 'current' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
   };
@@ -540,10 +548,16 @@ export async function listInboxConversations(
         ...(voiceTranscriptsEnabled() ? { voice_transcripts: true as const } : {}),
         ...(adLeadFollowupEnabled() ? { ad_chats: true as const } : {}),
         // v3.0-a: a resolve has follow-ups (use POST /api/conversations/{id}/resolve), and chats can be archived.
-        ...(resolveHandbackEnabled() || resolveSummaryEnabled() ? { resolve_actions: true as const } : {}),
+        // A04: the resolve route also takes the closing reason, and /api/inbox/close-reasons has the list and the mode.
+        ...(resolveHandbackEnabled() || resolveSummaryEnabled() || closeToolsEnabled() ? { resolve_actions: true as const } : {}),
+        ...(closeToolsEnabled() ? { close_reasons: true as const } : {}),
+        // A04: labels can be topics, and /api/inbox/rules exists.
+        ...(inboxRulesEnabled() ? { inbox_rules: true as const } : {}),
+        // A04: scheduled replies can be paused and repeated, reminders can be about one message and come by email.
+        ...(scheduleToolsEnabled() ? { schedule_tools: true as const } : {}),
         ...(inboxArchiveEnabled() ? { archive: true as const } : {}),
         ...(inboxFiltersV2Enabled() ? { filters_v2: true as const } : {}) };
-      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || features.archive || features.filters_v2) result.features = features;
+      if (features.spam || features.whatsapp_block || voiceTranscriptsEnabled() || adLeadFollowupEnabled() || features.resolve_actions || inboxRulesEnabled() || scheduleToolsEnabled() || features.archive || features.filters_v2) result.features = features;
     }
     return result;
   });

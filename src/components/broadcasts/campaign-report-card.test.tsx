@@ -20,9 +20,9 @@ import { CampaignReportCard } from './campaign-report-card';
 const details = (over: Partial<CampaignDetails> = {}): CampaignDetails => ({
   pauses: { since: null, lines: [], more: false }, reactions: { people: 1200, sent: 5000, known: 5000, top: [{ emoji: '👍', people: 1000 }] }, optOuts: 1, ...over,
 });
-const render = (over?: Partial<CampaignDetails>, status = 'sent') => {
+const render = (over?: Partial<CampaignDetails>, status = 'sent', sms = false) => {
   if (over) h.report = { data: { details: details(over) } };
-  return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><CampaignReportCard campaignId="c1" status={status} /></NextIntlClientProvider>);
+  return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><CampaignReportCard campaignId="c1" sms={sms} status={status} /></NextIntlClientProvider>);
 };
 const text = (html: string) => html.split(/<[^>]+>/).filter(Boolean).join(' ');
 beforeEach(() => Object.assign(h, { report: {}, asked: [] }));
@@ -56,6 +56,17 @@ describe('campaign report card', () => {
     h.report = { refreshing: true, data: { details: details() } };
     expect(text(render(undefined, 'cancelled'))).not.toMatch(/Cancelled|Never/);
     expect(text(render({ pauses: { since: null, more: false, lines: [{ ...line, former: true }] } }))).toContain('Former member');
+  });
+
+  it('does not blame Meta for the pauses of an SMS campaign, nor leave a pause by the worker unexplained', () => {
+    const line = { state: 'paused', reason: null as string | null, person: null as string | null, former: false, at: '2026-12-20T10:00:00.000Z' };
+    const lines = [{ ...line, reason: 'payment_issue' }, { ...line, reason: 'template_unavailable' }, { ...line, reason: 'token_invalid' }, { ...line, reason: 'template_changed' }, line, { ...line, state: 'sending' }, { ...line, person: 'Ravi' }];
+    const html = text(render({ reactions: null, optOuts: null, pauses: { since: null, more: false, lines } }, 'paused', true));
+    expect(html).not.toMatch(/Meta|reconnected/);
+    expect(html.match(/Other reason/g)).toHaveLength(4);
+    for (const part of ['Template changed', 'Ravi']) expect(html).toContain(part);
+    // On WhatsApp a line without either stays as it was.
+    expect(text(render({ pauses: { since: null, more: false, lines: [line] } }, 'paused'))).not.toContain('Other reason');
   });
 
   it('says nothing about reactions and opt-outs on other channels or before a message went out', () => {

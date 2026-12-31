@@ -25,11 +25,16 @@ import { AutomationPauseCard } from './inbox/automation-pause-card';
 import { HandoffReminderCard } from './inbox/handoff-reminder-card';
 import { ReadReceiptsCard } from './inbox/read-receipts-card';
 import { DeletedMessagesCard } from './inbox/deleted-messages-card';
+import { AgentNameCard } from './inbox/agent-name-card';
 import { ResolveCard } from './inbox/resolve-card';
+import { CloseReasonsCard } from './inbox/close-reasons-card';
+import { InboxRulesCard } from './inbox/inbox-rules-card';
+import { QuietMessagesCard } from './inbox/quiet-messages-card';
+import { WaitReplyCard } from './inbox/wait-reply-card';
 import { SpamProtectionCard } from './inbox/spam-protection-card';
 
 /**
- * Settings › Working hours: the hours and time zone with the away reply (one save), then the
+ * Settings › Working hours: the hours and time zone with the away reply (one save), the holding reply, then the
  * reply-time alert. Ids are the settings search's anchors (settings-index.ts).
  */
 export function InboxHoursPanel() {
@@ -39,6 +44,8 @@ export function InboxHoursPanel() {
     <div className="space-y-8" data-support-area="settings.inbox">
       <SettingsPanelHead title={t('hoursTitle')} description={t('hoursDescription')} />
       <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
+      {/* A04: renders nothing while INBOX_WAIT_REPLY_ENABLED is off. */}
+      <WaitReplyCard canEdit={canEditSettings} />
       {/* v3.0-c: renders nothing (its own #holidays wrapper included) while WORKING_HOURS_V2_ENABLED is off. */}
       <HoursExceptionsCard canEdit={canEditSettings} />
       <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
@@ -58,6 +65,8 @@ export function InboxAssignmentPanel() {
       <SettingsPanelHead title={t('assignmentTitle')} description={t('assignmentDescription')} />
       <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
       <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      {/* A04: renders nothing while INBOX_RULES_ENABLED is off (the same for the quiet messages below). */}
+      <InboxRulesCard canEdit={canEditSettings} />
       <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
       <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
@@ -65,8 +74,13 @@ export function InboxAssignmentPanel() {
       <ReadReceiptsCard canEdit={canEditSettings} />
       {/* left-c: the same, while WHATSAPP_MESSAGE_DELETE_ENABLED is off. */}
       <DeletedMessagesCard canEdit={canEditSettings} />
+      {/* A03: renders nothing while INBOX_TEAM_TOOLS_ENABLED is off. */}
+      <AgentNameCard canEdit={canEditSettings} />
       {/* v3.0-a: renders nothing while RESOLVE_HANDBACK_ENABLED and RESOLVE_SUMMARY_ENABLED are both off. */}
       <ResolveCard canEdit={canEditSettings} />
+      {/* A04: renders nothing while INBOX_CLOSE_TOOLS_ENABLED is off. */}
+      <CloseReasonsCard canEdit={canEditSettings} />
+      <QuietMessagesCard canEdit={canEditSettings} />
       {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
       {canEditSettings && <SpamProtectionCard />}
     </div>

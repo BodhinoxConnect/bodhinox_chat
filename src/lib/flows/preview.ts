@@ -15,13 +15,16 @@
  * translates the note codes; this file carries no user-facing English.
  */
 
+import { locationFromStep } from "./location-step";
+import { smsStepText } from "./sms-step";
 import type { BuilderNode } from "@/components/flows/shared";
 import { SAMPLE_ONE_TIME_CODE } from "@/lib/flows/one-time-code-config";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { discountCodeVars } from "./types";
 import { extraPorts } from "./edges";
 import { sendFailureNext } from "./send-failure-port";
-import { parseDateInput, parseNumberInput } from "./input-formats";
+import { parseDateInput, parseNumberInput, parseTimeInput, parseUrlInput } from "./input-formats";
+import { followMaxTries, isFollowGate } from "./conditions";
 
 /** Automatic steps allowed between two customer choices before we call it a loop. */
 export const PREVIEW_STEP_LIMIT = 50;
@@ -48,10 +51,14 @@ export type PreviewNote =
   | "book_appointment"
   /** Dry run only: a condition evaluated for the sample contact ("true"/"false"). */
   | "condition_result"
+  /** Dry run only (v3.3-b): the tries of "Ask to follow" are used up, so the person passes without following. */
+  | "follow_gate_sent_anyway"
   /** Dry run only: the API port the author picked up front. */
   | "api_port"
   /** Dry run only: a send the author marked as refused; the walk goes on at the step's Failed path. */
   | "send_failed"
+  /** Dry run only: a question skipped because the sample contact's answer is already known (A05). */
+  | "known_answer"
   // Stage 5 logic steps (they send nothing).
   | "actions"
   | "randomizer"
@@ -70,6 +77,10 @@ export interface PreviewMessage {
   footer?: string;
   /** send_media: the media kind and optional document filename. */
   media?: { type: string; filename?: string };
+  /** send_location (A05): the map pin; `text` already names the place, or its numbers when it has no name or address. */
+  place?: { latitude: number; longitude: number; name?: string; address?: string };
+  /** send_sms (v2.3-b): goes to the phone's messages, not into the chat. */
+  sms?: boolean;
   /** Quick-reply buttons under the bubble (send_buttons, templates, skip). */
   buttons?: string[];
   /** send_list: the tap-to-open button label and its rows. */
@@ -117,6 +128,8 @@ export interface PreviewWaiting {
  * passes none and behaves exactly as before.
  */
 export interface PreviewOptions {
+  /** The variables the start already sets (A06: a ref link's key and data). */
+  vars?: Record<string, string>;
   /** Fills placeholders in text the customer would see; `vars` are the answers collected so far. */
   interpolate?: (text: string, vars: Readonly<Record<string, string>>) => string;
   /** The port an api_request node takes ("route:<i>" or "fallback"), or undefined to wait for the author. */
@@ -125,6 +138,10 @@ export interface PreviewOptions {
   condition?: (node: BuilderNode, vars: Readonly<Record<string, string>>) => boolean | undefined;
   /** Whether a step's send is simulated as refused; it matters only when the step's Failed path is connected. */
   sendFails?: (nodeKey: string) => boolean;
+  /** v3.3-b: "Ask to follow" lets people pass after its number of tries (the server's IG_FOLLOW_GATE_V2_ENABLED). */
+  followTries?: boolean;
+  /** The variables a "skip if we already know the answer" question fills by itself, or undefined to ask it. */
+  known?: (node: BuilderNode) => Record<string, string> | undefined;
 }
 
 export interface PreviewState {
@@ -138,6 +155,10 @@ export interface PreviewState {
   attempts: number;
   /** Internal: answers collected so far, by var_key (used only to fill placeholders). */
   vars?: Record<string, string>;
+  /** Internal: the questions visited so far; only a first visit may be skipped as already known. */
+  visited?: readonly string[];
+  /** Internal: how often the author picked "does not follow" at each follow gate. */
+  notFollowing?: Readonly<Record<string, number>>;
   /** Internal: the dry run's hooks, carried from step to step. */
   options?: PreviewOptions;
 }
@@ -183,6 +204,10 @@ export function previewAcceptsText(node: BuilderNode, text: string): boolean {
     }
     case "date":
       return parseDateInput(value) !== null;
+    case "time":
+      return parseTimeInput(value) !== null;
+    case "url":
+      return parseUrlInput(value) !== null;
     case "boolean": {
       const word = value.toLowerCase().replace(/[.!]+$/, "");
       return YES.has(word) || NO.has(word);
@@ -190,6 +215,12 @@ export function previewAcceptsText(node: BuilderNode, text: string): boolean {
     default:
       return false;
   }
+}
+
+/** What the engine stores for a reply it accepts: a time as HH:MM and a link with its https://. Other answers are kept as typed here. */
+export function previewStoredText(node: BuilderNode, text: string): string {
+  const format = node.node_type === "collect_input" ? node.config.validation : undefined;
+  return (format === "time" ? parseTimeInput(text) : format === "url" ? parseUrlInput(text) : null) ?? text;
 }
 
 /** The Skip button the engine sends: only with both a label and a wired port (engine.ts sendAskPrompt). */
@@ -231,7 +262,7 @@ export function openingMessages(nodes: ReadonlyArray<{ node_key: string; node_ty
 }
 
 export function startPreview(nodes: BuilderNode[], entry: string | null, options?: PreviewOptions): PreviewState {
-  const state: PreviewState = { messages: [], waiting: null, ended: false, nodes, at: null, attempts: 0, ...(options ? { vars: {}, options } : {}) };
+  const state: PreviewState = { messages: [], waiting: null, ended: false, nodes, at: null, attempts: 0, ...(options ? { vars: { ...options.vars }, options } : {}) };
   if (!entry || !nodes.some((n) => n.node_key === entry)) {
     return { ...state, ended: true };
   }
@@ -288,7 +319,7 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
     if (!said) return state;
     push({ from: "customer", text: said });
     if (!previewAcceptsText(node, said)) return reject();
-    remember(said);
+    remember(previewStoredText(node, said));
     return go(str(cfg.next_node_key));
   }
 
@@ -311,6 +342,16 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
   const option = waiting.options.find((o) => o.id === optionId);
   if (!option) return state;
   if (waiting.kind !== "branch") push({ from: "customer", text: option.label });
+  // engine/follow-gate.ts: the first "does not follow" is not a try; each one after it is.
+  const maxTries = state.options?.followTries && optionId === "false" && node.node_type === "condition" && isFollowGate(node.config) ? followMaxTries(node.config) : null;
+  if (maxTries !== null) {
+    const tries = state.notFollowing?.[nodeKey] ?? 0;
+    if (tries >= maxTries) {
+      push({ from: "system", nodeKey, note: "follow_gate_sent_anyway" });
+      return go(nextFor(node, "true"));
+    }
+    return walk({ ...state, messages, vars, waiting: null, at: null, notFollowing: { ...state.notFollowing, [nodeKey]: tries + 1 } }, nextFor(node, optionId));
+  }
   return go(nextFor(node, optionId));
 }
 
@@ -366,12 +407,13 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
   const messages = [...start.messages];
   const push = (m: Omit<PreviewMessage, "id">) => messages.push({ id: messages.length, ...m });
   let vars = start.vars;
+  let visited = start.visited;
   const stop = (note: PreviewNote, detail?: string, nodeKey?: string): PreviewState => {
     push({ from: "system", nodeKey, note, detail });
-    return { ...start, messages, vars, waiting: null, ended: true, at: null };
+    return { ...start, messages, vars, visited, waiting: null, ended: true, at: null };
   };
   const wait = (key: string, waiting: Omit<PreviewWaiting, "simulate">, simulate: PreviewOption[] = []): PreviewState =>
-    ({ ...start, messages, vars, waiting: { ...waiting, simulate }, ended: false, at: key, attempts: 0 });
+    ({ ...start, messages, vars, visited, waiting: { ...waiting, simulate }, ended: false, at: key, attempts: 0 });
   const fill = (text: string) => fillText({ options: start.options, vars }, text);
   const fillOpt = (text: string | undefined) => (text === undefined ? undefined : fill(text));
   const byKey = new Map(start.nodes.map((n) => [n.node_key, n]));
@@ -394,6 +436,17 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
     const skip = fill(skipLabel(node));
     const ports = simulatedPorts(node);
 
+    if (node.node_type === "collect_input" && start.options?.known && !visited?.includes(nodeKey)) {
+      visited = [...(visited ?? []), nodeKey];
+      const known = start.options.known(node);
+      if (known) {
+        push({ from: "system", nodeKey, note: "known_answer" });
+        vars = { ...vars, ...known };
+        key = str(cfg.next_node_key);
+        continue;
+      }
+    }
+
     const failureNext = sendFailureNext(node);
     if (failureNext && start.options?.sendFails?.(nodeKey)) {
       push({ from: "system", nodeKey, note: "send_failed" });
@@ -413,6 +466,19 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
 
       case "send_media":
         push({ from: "bot", nodeKey, text: fill(str(cfg.caption)), media: { type: str(cfg.media_type) || "image", filename: str(cfg.filename) || undefined } });
+        key = str(cfg.next_node_key);
+        continue;
+
+      case "send_location": {
+        const place = locationFromStep(cfg, fill);
+        push({ from: "bot", nodeKey, text: [place?.name, place?.address].filter(Boolean).join("\n") || (place ? `${place.latitude}, ${place.longitude}` : ""),
+          ...(place ? { place: { latitude: place.latitude, longitude: place.longitude, name: place.name ?? undefined, address: place.address ?? undefined } } : {}) });
+        key = str(cfg.next_node_key);
+        continue;
+      }
+
+      case "send_sms":
+        push({ from: "bot", nodeKey, text: smsStepText(cfg, fill), sms: true });
         key = str(cfg.next_node_key);
         continue;
 

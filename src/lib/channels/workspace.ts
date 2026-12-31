@@ -21,10 +21,15 @@ import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { salesReportsEnabled } from '@/lib/analytics/sales-config';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
+import { composerToolsEnabled } from '@/lib/inbox/composer-tools';
+import { findToolsEnabled } from '@/lib/inbox/find-tools';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
+import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
 import { paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { messengerAutomationEnabled, messengerConfig, messengerHumanAgentEnabled } from '@/lib/messenger/config';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -65,6 +70,13 @@ export interface WorkspaceChannels {
     /** left-e: present only while WEBCHAT_FLOWS_ENABLED is on; the Website chat settings then list its flows. */
     flows?: true;
   };
+  /**
+   * v2.3-f Facebook Messenger: present only while MESSENGER_ENABLED is on and the login is configured (the /api/messenger
+   * routes answer then). Like website chat not a Channel. inUse: a Page is or was connected, so its chats are in the All view.
+   * humanAgent: a person may answer up to 7 days after the customer's last message (else 24 hours); present only while that is on.
+   * automation (v2.3-g): flows and the AI may answer there; present only while MESSENGER_AUTOMATION_ENABLED is on.
+   */
+  messenger?: { available: boolean; unavailableReason: 'plan' | null; inUse: boolean; humanAgent?: true; automation?: true };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
   /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */
@@ -83,12 +95,22 @@ export interface WorkspaceChannels {
   crm?: true;
   /** v2.4-j: present only while HIDE_MESSAGE_ENABLED is on; the thread then offers hide and unhide. */
   hideMessages?: true;
+  /** A02: present only while INBOX_COMPOSER_TOOLS_ENABLED is on; the composer then offers its new tools (link preview). */
+  composerTools?: true;
+  /** A02: present only while INBOX_WHATSAPP_EXTRAS_ENABLED is on; WhatsApp chats then offer contact cards and stickers, and recordings go as voice messages. */
+  whatsappExtras?: true;
+  /** A02: present only while INBOX_CUSTOMER_TYPING_ENABLED is on; the composer then tells the server that a reply is being written. */
+  customerTyping?: true;
   /** A01 225: present only while INBOX_CHAT_DELETE_ENABLED is on; the chat menu then offers Clear messages and Delete chat to admins. */
   chatDelete?: true;
   /** A01: present only while INBOX_CHAT_TOOLS_ENABLED is on; the inbox then offers stars, mute and mark unread for me. */
   chatTools?: true;
   /** A01: present only while INBOX_FORWARD_ENABLED is on; the inbox then offers forwarding. */
   forwardMessages?: true;
+  /** A03: present only while INBOX_FIND_TOOLS_ENABLED is on; shared views, "Arrange inbox" and archived alerts then work. */
+  findTools?: true;
+  /** A03 (235): present only while INBOX_TEAM_TOOLS_ENABLED is on; /api/account/preferences/customer-name then answers. */
+  teamTools?: true;
   /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
   commentCatchup?: true;
 }
@@ -104,6 +126,8 @@ export interface ChannelFacts {
   instagramPlan: boolean;
   /** The plan includes the 'web_chat' feature (V1.2 website chat). */
   webchatPlan?: boolean;
+  /** The plan includes the 'messenger' feature (v2.3-f). */
+  messengerPlan?: boolean;
 }
 
 function unavailableReason(channel: Channel, facts: ChannelFacts): ChannelUnavailableReason | null {
@@ -181,6 +205,7 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     instagramPlatform,
     instagramPlan,
     webchatPlan,
+    messengerPlan: entitlements.features.messenger === true,
   };
 }
 
@@ -191,9 +216,18 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}), ...(salesReportsEnabled(env) ? { salesReports: true } : {}), ...(paymentEventTriggersEnabled(env) ? { paymentEvents: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}),
+    ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),
-    ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}) };
+    ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}),
+    ...(findToolsEnabled(env) ? { findTools: true } : {}), ...(teamToolsEnabled(env) ? { teamTools: true } : {}) };
+  if (messengerConfig(env)) {
+    const [pages] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
+      SELECT 1 FROM messenger_pages WHERE account_id=${accountId}::uuid) AS in_use`);
+    state.messenger = { available: facts.messengerPlan === true, unavailableReason: facts.messengerPlan ? null : 'plan', inUse: pages?.in_use === true,
+      ...(messengerHumanAgentEnabled(env) ? { humanAgent: true as const } : {}),
+      ...(messengerAutomationEnabled(env) ? { automation: true as const } : {}) };
+  }
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

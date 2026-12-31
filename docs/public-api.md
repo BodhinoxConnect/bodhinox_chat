@@ -306,6 +306,23 @@ or phone) and `?tag=<tagId>`.
 }
 ```
 
+**Usernames.** While `CONTACT_TOOLS_ENABLED=true` on the installation, every
+contact in the API and in the `contact.*` webhook events also has
+`"wa_username": "jane.doe"` (the WhatsApp username, or `null`) and
+`"instagram_usernames": ["jane_doe"]` (each once, the oldest first, or `[]`).
+Both can only be read. `phone` is an empty string for a customer who has not
+shared a number. `?search=` then also matches usernames, with or without a
+leading `@`; a search that takes over 10 seconds answers `503 unavailable`.
+Without the switch the two fields are missing.
+
+**Archived contacts.** While `CONTACT_ARCHIVE_ENABLED=true` on the installation,
+every contact in the API and in the `contact.*` webhook events also has
+`"archived_at"` (a time, or `null`), which can only be read. `GET /api/v1/contacts`
+and `GET /api/v1/contacts/{id}` still return archived contacts; the contacts of a
+list or a segment do not, and campaigns made through the API count them as
+rejected. A message from the customer brings the contact back. Archiving and
+restoring send no webhook.
+
 ### `POST /api/v1/contacts`
 
 Create a contact. Scope: `contacts:write`. `phone` (E.164, leading `+`
@@ -481,7 +498,9 @@ contact's most recent conversation on a channel the flow covers. The
 start is queued before the `202`; the flow's own steps then apply every
 channel rule (on Instagram the 24-hour window is checked before each
 send, and a contact who unsubscribed from Instagram automation gets
-nothing there).
+nothing there). A flow that limits how often one person may enter it does
+not start again for a contact before that time is over; the answer is still
+`202`.
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
 repeated request with the same key queues once. A key is used up for
@@ -687,6 +706,11 @@ List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Each conversation embeds its contact + tags.
 
+`channel` says where the chat is: `whatsapp`, `instagram`, `webchat` (website
+chat) or `messenger` (Facebook Messenger), also on
+`GET /api/v1/conversations/{id}`. Only `whatsapp` and `instagram` chats can be
+answered through the API. A `webchat` or `messenger` contact may have no phone.
+
 Only while `WEBHOOK_SOURCE_ENABLED=true` on the installation, each
 conversation also has `source`, how the chat started: its first ad, its first
 tracked link and the product its first message asked about. Same four keys as
@@ -772,6 +796,9 @@ fails with `400 bad_request`. Response (202):
 Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
+`channel` is `whatsapp`, `instagram` or `sms`; an SMS campaign has an empty
+`template_name`, and its `read_count` stays 0. `replied_count` counts for
+WhatsApp campaigns only.
 
 ### `GET /api/v1/calls`
 
@@ -918,7 +945,7 @@ subscribing to one answers `400`. Good to know:
 - `contact.updated` is sent at most once per contact every 10 seconds,
   with the contact as it is when the 10 seconds end. Several changes
   within 10 seconds can send a second event for the next 10 seconds with
-  the same contact data. Changes to custom
+  the same contact data. Changes to usernames, custom
   fields, tags, city, owner or opt-out do not send it.
 - Contact imports, bulk actions, contacts uploaded with a campaign and
   contact merges send none of these events, and neither does bulk
@@ -955,6 +982,15 @@ arrives without one is not sent, and nothing is sent while the account's own
 username is not known yet. After you rename the Instagram account, your own
 comments can be sent until Bodhinox reads the new name (its daily check), so an
 automatic reply must not answer its own replies.
+
+### Channels
+
+An endpoint receives message and conversation events only of the channels in
+its `channels`: `whatsapp` (the default), `instagram`, and, where the
+installation has them on, `webchat` and `messenger` (Facebook Messenger; adding
+it elsewhere is refused with `400`). A Messenger `message.received` has
+`channel: "messenger"`, `conversation_id`, `contact_id`, `messenger_message_id`,
+`content_type` and `content_text`.
 
 ### Managing endpoints
 
@@ -1040,7 +1076,7 @@ absent on workspace events.
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
 // call.transcript_ready: never the text; language is null when the provider does not name one
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "language": "en", "occurred_at": "…" }
-// contact.created, contact.updated: the contact as GET /api/v1/contacts/{id} returns it
+// contact.created, contact.updated: the contact as GET /api/v1/contacts returns it, with wa_username, instagram_usernames and archived_at while they are on
 { "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
   "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }
 // contact.tag_added, contact.tag_removed: tag.name is null when the tag no longer exists

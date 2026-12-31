@@ -3,7 +3,8 @@
 // POST /api/v1/contacts  — create a contact  (scope: contacts:write)
 //
 // List is keyset-paginated (see src/lib/api/v1/pagination.ts) and
-// supports `?search=` (name/phone) and `?tag=<tagId>` filters. Create
+// supports `?search=` (name/phone, with CONTACT_TOOLS_ENABLED also
+// usernames) and `?tag=<tagId>` filters. Create
 // is find-or-create by phone: an existing match returns 200 with
 // `created: false`; a new row returns 201 with `created: true`.
 // ============================================================
@@ -18,13 +19,15 @@ import {
 } from '@/lib/api/v1/pagination';
 import {
   CONTACT_SELECT,
-  serializeContact,
+  serializeContacts,
   findOrCreateContact,
   setContactTags,
   getContactById,
   resolveAuditUserId,
   ContactError,
 } from '@/lib/api/v1/contacts';
+import { searchContactPage } from '@/lib/api/v1/audience';
+import { contactToolsEnabled } from '@/lib/contacts/tools-flag';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 
 // PostgREST filter values are comma/paren-delimited; strip anything
@@ -41,6 +44,12 @@ export const GET = withApiLog('/api/v1/contacts', async function GET(request: Re
     const url = new URL(request.url);
     const search = sanitizeSearch(url.searchParams.get('search') ?? '');
     const tag = url.searchParams.get('tag');
+
+    // Usernames live in a table the data client does not offer.
+    if (search && contactToolsEnabled()) {
+      const { contacts, nextCursor } = await searchContactPage(ctx, request, search, tag);
+      return okList(contacts, nextCursor);
+    }
 
     // When filtering by tag, add an aliased INNER join on contact_tags
     // used purely for the WHERE — the parent is kept only if it has the
@@ -87,7 +96,7 @@ export const GET = withApiLog('/api/v1/contacts', async function GET(request: Re
       limit
     );
     return okList(
-      items.map((r) => serializeContact(r as Record<string, unknown>)),
+      await serializeContacts(ctx.accountId, items as unknown as Record<string, unknown>[]),
       nextCursor
     );
   } catch (err) {

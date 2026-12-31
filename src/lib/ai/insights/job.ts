@@ -91,7 +91,9 @@ export async function handleInsightRunJob(
       if (!isInsightKey(key) || !role || !insightAllowed(role, key)) return { ok: false as const, reason: 'no_permission' };
       if (!(await can(tx, { accountId, role, memberId: claimed.requested_by }, 'ai.insights'))) return { ok: false as const, reason: 'no_permission' };
       if (!(await readAiSettings(tx, accountId)).insights_enabled) return { ok: false as const, reason: 'feature_off' };
-      return { ok: true as const, key, role };
+      // Whose figures it may name is decided at the reports level of a custom role; without one it is the same role.
+      const reports = await memberAreaRole(tx, accountId, claimed.requested_by, 'reports') ?? 'viewer';
+      return { ok: true as const, key, role, reports };
     }, prisma);
     if (!access.ok) {
       await finish('skipped', access.reason);
@@ -107,7 +109,7 @@ export async function handleInsightRunJob(
       const timezone = await workspaceTimezone(tx, accountId);
       const range = parseRange({ preset: 'custom', from: claimed.range_from, to: claimed.range_to, bucket: 'day' }, timezone);
       const createdDay = await accountCreatedDay(tx, accountId, timezone);
-      const result = await computeInsight(tx, accountId, key, range);
+      const result = await computeInsight(tx, accountId, key, range, { userId: claimed.requested_by, role: access.reports });
       return { range, createdDay, today: localDay(new Date(), timezone), result };
     }, prisma);
     const { range, createdDay, today, result } = computed;

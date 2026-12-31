@@ -14,9 +14,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 import {
-  ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
-  Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays,
+  Archive, ArchiveRestore, ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
+  Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays, GitBranch,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +30,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
+import { reportTemplateUsed } from '@/components/inbox/template-state';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -43,6 +45,7 @@ import { formatMoney } from '@/lib/format/money';
 import { conversationChannelOf, conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { MASK_CHAR } from '@/lib/inbox/masking';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { SMS_OPT_OUT_LOCK_DAYS, smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { ConsentHistory } from '@/components/inbox/consent';
@@ -56,12 +59,19 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
 import CrmSection from '@/components/inbox/crm-section';
+import { AiSuggestionsCard } from './ai-suggestions-card';
+import { ArchivedBar, useArchiveContact } from './archive-contact';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
+import { TagMark, useTagHint } from './tag-mark';
+import { ContactAddresses } from './contact-addresses';
 import { ContactPayments } from './contact-payments';
-import { ContactShopStats } from './contact-shop-stats';
+import { ActivityPill, ActivityStatsBlock, ActivityTitle } from './activity-stats';
+import { useContactSummary } from './contact-shop-stats';
+import { ShopStatsBlock } from './shop-stats';
 import { ContactTimeline } from './contact-timeline';
+import { aiMoveText } from '@/components/pipelines/ai-moves';
 import { ActivityRow, AskWindow, EmptyLine, FieldRow, MoreRow, ProfileSection, ROW_CONTROL } from './profile-section';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
 import { bookingTimelineEvent } from '@/lib/appointments/contact-bookings';
@@ -75,6 +85,8 @@ import { formatDay, formatLastSeen, formatWhen } from './format';
 const TIMELINE_PREVIEW = 5;
 
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
+/** The brand name of a chat's channel. */
+const chatName = (channel: unknown, webchat: string) => (channel === 'instagram' ? 'Instagram' : channel === 'messenger' ? 'Messenger' : channel === 'webchat' ? webchat : 'WhatsApp');
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
 /**
@@ -90,8 +102,11 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tArchive = useTranslations('Contacts.archive');
+  const tMoves = useTranslations('Pipelines.aiMoves');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
+  const tChannel = useTranslations('Inbox.channel');
   const tOrder = useTranslations('Commerce.orders.statuses');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
@@ -99,13 +114,16 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const searchParams = useSearchParams();
   const db = createClient();
   const { accountId, defaultCurrency } = useAuth();
+  const archiveContact = useArchiveContact();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
+  const tagHint = useTagHint();
   // v3.2-a: parts of this page that belong to other areas.
   const { isOpen } = useAreaAccess();
   const canShop = useCan('send-messages', 'shop');
+  const canMessage = useCan('send-messages', 'chats');
   const plan = usePlan();
-  const canExport = canEditSettings && planAllows(plan, 'contact_export');
+  const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
   const members = useContactMembers();
   const { fields: customFields } = useCustomFields();
   const { data: channels } = useWorkspaceChannels();
@@ -119,6 +137,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const [draft, setDraft] = useState<Record<DetailKey, string>>({ name: '', phone: '', email: '', company: '', city: '' });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<DetailKey | 'owner', string>>>({});
   const [overview, setOverview] = useState<ContactOverview | null>(null);
+  const showShopStats = shopStats && canShop;
+  const showActivity = overview?.contact_tools === true;
+  const summary = useContactSummary(contactId, showShopStats || showActivity);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [savingTag, setSavingTag] = useState(false);
@@ -133,12 +154,15 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const [showAll, setShowAll] = useState(false);
   const [savingConsent, setSavingConsent] = useState<string | null>(null);
   const [optInAsk, setOptInAsk] = useState(false);
+  const [smsAsk, setSmsAsk] = useState<'opted_in' | 'opted_out' | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [igOnlyOpen, setIgOnlyOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** Goes up when the contact changes here, for the AI suggestions: they show the value it has now. */
+  const [changes, setChanges] = useState(0);
   const messageAsked = useRef(false);
 
   const phoneMasked = !!contact?.phone?.includes(MASK_CHAR);
@@ -203,6 +227,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   }, [loadContact, loadOverview, loadTags, loadNotes, loadValues, loadDeals]);
 
   const refreshAfterChange = useCallback(() => {
+    setChanges((n) => n + 1);
     void loadOverview();
     onChanged?.();
   }, [loadOverview, onChanged]);
@@ -273,7 +298,15 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     refreshAfterChange();
   }
 
-  async function setConsent(channel: 'whatsapp' | 'instagram', state: 'opted_in' | 'opted_out' | 'cleared') {
+  async function setArchived(on: boolean) {
+    if (!contact) return;
+    const row = await archiveContact(contact.id, on);
+    if (!row) return;
+    setContact((prev) => (prev ? { ...prev, ...row } : prev));
+    refreshAfterChange();
+  }
+
+  async function setConsent(channel: 'whatsapp' | 'instagram' | 'sms', state: 'opted_in' | 'opted_out' | 'cleared') {
     if (!contact) return;
     setSavingConsent(channel);
     const res = await authFetch(`/api/contacts/${encodeURIComponent(contact.id)}/consent`, {
@@ -282,6 +315,10 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
       body: JSON.stringify({ state, channel }),
     }).catch(() => null);
     setSavingConsent(null);
+    if (channel === 'sms' && res?.status === 409) {
+      toast.error(t('profile.consent.smsLocked', { days: SMS_OPT_OUT_LOCK_DAYS }));
+      return;
+    }
     const data = res?.ok ? ((await res.json()) as { contact: Partial<Contact> }) : null;
     if (!data) {
       toast.error(td('toastUpdateFailed'));
@@ -382,8 +419,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   useEffect(() => {
     if (messageAsked.current || !contact || !overview || searchParams.get('message') !== '1') return;
     messageAsked.current = true;
-    if (canEdit) message(overview);
-  }, [contact, overview, searchParams, canEdit, message]);
+    if (canMessage) message(overview);
+  }, [contact, overview, searchParams, canMessage, message]);
 
   async function sendTemplate(template: MessageTemplate, sendValues: TemplateSendValues) {
     if (!contact) return;
@@ -409,6 +446,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         return;
       }
       toast.success(td('toastTemplateSent', { name: template.name }));
+      if (channels?.composerTools) void reportTemplateUsed(template.id);
       // Jump to the chat the send opened (the reload also shows the send on the timeline).
       const fresh = await loadOverview();
       // The most recent WhatsApp chat: the one the send just wrote to.
@@ -483,7 +521,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     return <PageLoading rows={6} />;
   }
 
-  const displayName = safeName(contact.name) || contactHandle(contact) || tp('unnamed');
+  const displayName = safeName(contact.name) || contactHandle(contact)
+    || (overview?.conversations.some((c) => c.channel === 'messenger') ? tl('facebookUser') : tp('unnamed'));
   const firstName = safeName(contact.name).split(' ')[0] || displayName;
   const lastSeen = overview?.conversations.reduce<string | null>((max, c) => (c.last_message_at && (!max || c.last_message_at > max) ? c.last_message_at : max), null) ?? null;
   const ownerOptionMissing = !!contact.owner_id && members.length > 0 && !members.some((m) => m.user_id === contact.owner_id);
@@ -508,6 +547,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         {t('profile.backToPeople')}
       </Link>}
 
+      {overview?.contact_archive && contact.archived_at && (
+        <ArchivedBar date={formatDay(contact.archived_at, locale, timeZone)}
+          by={contact.archived_by && members.length > 0 ? memberName(members, contact.archived_by) ?? (members.some((m) => m.user_id === contact.archived_by) ? t('owner.unnamedMember') : t('owner.formerMember')) : null}
+          blocked={!!contact.blocked_at} onRestore={canEdit ? () => void setArchived(false) : undefined} />
+      )}
+
       {/* Header: who this is and their labels, then what to do. Centred where it is narrow, like a contact card on a phone. */}
       <header className="flex flex-col items-center gap-4 text-center @2xl:flex-row @2xl:gap-5 @2xl:text-start" data-support-area="contacts.profile.header">
         {picture('size-20 text-[28px]')}
@@ -521,8 +566,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             {contact.opted_out_at && <span className={cn(pill, 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>{t('badges.optedOut')}</span>}
             {contact.blocked_at && <span data-testid="contact-blocked-badge" className={cn(pill, 'bg-destructive/10 text-destructive')}>{t('badges.blocked')}</span>}
             {contactTags.map((tag) => (
-              <span key={tag.id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
-                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+              <span key={tag.id} title={tagHint(tag)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
+                <TagMark tag={tag} />
                 <span className="truncate"><Bdi>{tag.name}</Bdi></span>
                 {canEdit && (
                   <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
@@ -543,7 +588,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                     <p className="px-3 py-2 text-xs text-muted-foreground">{td('tagsTab.noTagsAvailable')}</p>
                   ) : allTags.map((tag) => (
                     <DropdownMenuCheckboxItem key={tag.id} checked={tagIds.includes(tag.id)} disabled={savingTag} onCheckedChange={() => void toggleTag(tag.id)}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                      <TagMark tag={tag} />
                       {tag.name}
                     </DropdownMenuCheckboxItem>
                   ))}
@@ -554,7 +599,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </div>
         </div>
         <div className="flex items-center justify-center gap-2">
-          {canEdit && (
+          {canMessage && (
             <Button onClick={() => message()} disabled={sending}>
               {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
               {t('profile.message.button')}
@@ -590,6 +635,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
               {canEdit && (
                 <>
                   <DropdownMenuSeparator />
+                  {overview?.contact_archive && (
+                    <DropdownMenuItem onClick={() => void setArchived(!contact.archived_at)}>
+                      {contact.archived_at ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                      {contact.archived_at ? tArchive('restore') : tArchive('archive')}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
                     <Trash2 className="size-4" />
                     {tp('deleteAction')}
@@ -603,6 +654,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 
       <div className={cn('grid grid-cols-1 items-start gap-x-5 gap-y-7', !embedded && '@4xl:grid-cols-[minmax(0,1fr)_360px]')}>
         <div className="flex min-w-0 flex-col gap-7">
+          <AiSuggestionsCard key={contactId} contactId={contactId} refreshToken={changes}
+            onUsed={() => { void loadContact(); void loadValues(); void loadOverview(); onChanged?.(); }} />
           <ProfileSection id="ct-details" title={t('profile.details')} area="contacts.profile.details">
             {DETAIL_KEYS.map((key) => (
               <FieldRow key={key} htmlFor={`ct-${key}`} label={t(`fields.${key}`)} error={fieldErrors[key]} errorId={`ct-${key}-error`}>
@@ -748,8 +801,32 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                 onCheckedChange={(on) => void setConsent('instagram', on ? 'opted_in' : 'opted_out')}
               />
             </div>
+            {smsCampaignsUiEnabled() && (
+              <div className={cn(ROW_HAIRLINE, 'flex min-h-14 items-center gap-3 px-4 py-2.5 before:start-14!')}>
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><MessageSquareText className="size-4" /></span>
+                <div className="min-w-0 flex-1">
+                  <strong className="block text-[15px] font-normal text-foreground">{t('profile.consent.smsName')}</strong>
+                  <small className="block text-xs text-muted-foreground">
+                    {contact.sms_opted_out_at ? t('profile.consent.smsOptedOutOn', { date: formatDay(contact.sms_opted_out_at, locale, timeZone), days: SMS_OPT_OUT_LOCK_DAYS })
+                      : contact.sms_opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.sms_opted_in_at, locale, timeZone) })
+                        : t('profile.consent.smsUnknown')}
+                  </small>
+                  {!contact.sms_opted_in_at && !contact.sms_opted_out_at && canEdit && (
+                    <Button variant="link" size="sm" className="h-auto min-h-6 p-0 text-xs" disabled={savingConsent !== null} onClick={() => setSmsAsk('opted_out')}>
+                      {t('profile.consent.smsRefused')}
+                    </Button>
+                  )}
+                </div>
+                <Switch
+                  checked={!!contact.sms_opted_in_at && !contact.sms_opted_out_at}
+                  disabled={!canEdit || savingConsent !== null}
+                  aria-label={t('profile.consent.smsName')}
+                  onCheckedChange={(on) => setSmsAsk(on ? 'opted_in' : 'opted_out')}
+                />
+              </div>
+            )}
             <div className="border-t border-separator px-4 pb-1.5 empty:hidden">
-              <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
+              <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at, contact.messenger_opted_out_at, contact.messenger_opted_in_at, contact.sms_opted_out_at, contact.sms_opted_in_at].join(':')} contactId={contact.id} />
             </div>
             <div className="space-y-3 px-4 pb-3 empty:hidden">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />
@@ -757,21 +834,27 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             </div>
           </ProfileSection>
 
+          {showActivity && (
+            <ProfileSection id="ct-activity-stats" title={<ActivityTitle stats={summary?.activity} />} area="contacts.profile.activity-stats" action={summary?.activity ? <ActivityPill stats={summary.activity} /> : null}>
+              {summary === undefined ? <EmptyLine>{t('loading')}</EmptyLine> : <div className="px-4 pt-3 pb-1"><ActivityStatsBlock stats={summary?.activity ?? null} /></div>}
+            </ProfileSection>
+          )}
+
           <ProfileSection id="ct-convos" title={t('profile.conversations')} area="contacts.profile.conversations">
             {overview && overview.conversations.length > 0 ? overview.conversations.map((c) => (
               <GroupedListRow
                 key={c.id}
                 href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
-                leading={<ChannelGlyph channel={c.channel === 'instagram' ? 'instagram' : c.channel === 'webchat' ? 'webchat' : 'whatsapp'} className="size-7" />}
-                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}
+                leading={<ChannelGlyph channel={conversationChannelOf(c)} className="size-7" />}
+                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || chatName(c.channel, tChannel('webchat'))}
                 subtitle={
                   <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     <span className="shrink-0">
-                      {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
+                      {[chatName(c.channel, tChannel('webchat')), c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
                     </span>
                     {c.channel === 'instagram'
                       ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
-                      : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
+                      : c.channel !== 'messenger' && <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
                   </span>
                 }
                 trailing={
@@ -781,7 +864,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                 }
               />
             )) : (
-              <EmptyLine action={canEdit ? (
+              <EmptyLine action={canMessage ? (
                 <Button variant="outline" size="sm" onClick={() => message()}>
                   <MessageSquare className="size-3.5" />
                   {t('profile.startConversation')}
@@ -791,7 +874,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </ProfileSection>
 
           <ProfileSection id="ct-orders" title={t('profile.orders')} area="contacts.profile.orders">
-            {shopStats && canShop && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
+            {showShopStats && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ShopStatsBlock stats={summary?.shop_stats} /></div>}
             {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
               <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
                 subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}
@@ -801,6 +884,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 
           {/* Payments (agents and above, like orders) */}
           {canShop && <ContactPayments contactId={contactId} />}
+          {canShop && overview?.contact_addresses && <ContactAddresses contactId={contact.id} name={contact.name} phone={contact.phone} />}
 
           <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} contactName={contact.name} /></AreaScope>
 
@@ -847,6 +931,16 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         <Button variant="outline" onClick={() => setOptInAsk(false)} data-ask-cancel>{t('cancel')}</Button>
       </AskWindow>
 
+      {/* SMS consent: a yes needs the person's word, and a no holds for 90 days */}
+      <AskWindow open={smsAsk !== null} onOpenChange={(open) => { if (!open) setSmsAsk(null); }} picture={<MessageSquareText aria-hidden className="size-10 text-muted-foreground" />}
+        title={t(smsAsk === 'opted_out' ? 'profile.consent.smsStopTitle' : 'profile.consent.smsAskTitle', { name: firstName })}
+        text={smsAsk === 'opted_out' ? t('profile.consent.smsStopText', { days: SMS_OPT_OUT_LOCK_DAYS }) : t('profile.consent.smsAskText')}>
+        <Button onClick={() => { const state = smsAsk; setSmsAsk(null); if (state) void setConsent('sms', state); }}>
+          {t(smsAsk === 'opted_out' ? 'profile.consent.smsStopYes' : 'profile.consent.yesAgreed')}
+        </Button>
+        <Button variant="outline" onClick={() => setSmsAsk(null)} data-ask-cancel>{t('cancel')}</Button>
+      </AskWindow>
+
       {/* Delete, or (admins) erase everything stored about the person */}
       <AskWindow open={deleteOpen} onOpenChange={setDeleteOpen} picture={picture('size-12 text-[17px]')}
         title={tp('deleteContactTitle')} text={tp('deleteContactDesc', { name: displayName })} note={canEditSettings ? tp('eraseHint') : undefined}>
@@ -874,31 +968,36 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     const d = event.detail as Record<string, unknown>;
     const who = memberName(members, event.actor_id);
     const by = (text: string) => (who ? t('timeline.by', { text, name: who }) : text);
+    // v3.4-b: the AI filled it, or a member took over what the AI heard.
+    const byAi = (field: string) => (d.by !== 'ai' ? null : event.actor_id ? by(t('timeline.aiUsed', { field })) : t('timeline.aiFilled', { field }));
     switch (event.kind) {
       case 'created':
         return t('timeline.created');
       case 'conversation_started':
-        return t('timeline.conversation', { channel: d.channel === 'instagram' ? 'Instagram' : 'WhatsApp' });
+        return t('timeline.conversation', { channel: chatName(d.channel, tChannel('webchat')) });
       case 'order_placed':
         return t('timeline.order');
       case 'tag_added':
         return t('timeline.tagAdded', { name: String(d.tag_name ?? '') });
       case 'tag_removed':
+        if (d.by === 'ai') return d.tag_name ? t('timeline.aiTagRemoved', { name: String(d.tag_name) }) : t('timeline.aiTagRemovedDeleted');
         return by(d.tag_name ? t('timeline.tagRemoved', { name: String(d.tag_name) }) : t('timeline.tagRemovedDeleted'));
       case 'note_added':
         return by(t('timeline.note'));
-      case 'field_changed':
-        return by(t('timeline.fieldChanged', { field: DETAIL_KEYS.includes(d.field as DetailKey) ? t(`fields.${d.field as DetailKey}`) : String(d.field ?? '') }));
+      case 'field_changed': {
+        const field = DETAIL_KEYS.includes(d.field as DetailKey) ? t(`fields.${d.field as DetailKey}`) : String(d.field ?? '');
+        return byAi(field) ?? by(t('timeline.fieldChanged', { field }));
+      }
       case 'custom_field_changed': {
         const name = customFields.find((f) => f.id === d.field_id)?.field_name ?? t('timeline.deletedField');
-        return by(d.cleared ? t('timeline.customCleared', { field: name }) : t('timeline.customSet', { field: name }));
+        return byAi(name) ?? by(d.cleared ? t('timeline.customCleared', { field: name }) : t('timeline.customSet', { field: name }));
       }
       case 'owner_changed': {
         const owner = memberName(members, typeof d.owner_id === 'string' ? d.owner_id : null);
         return by(d.owner_id ? t('timeline.assigned', { name: owner ?? t('owner.formerMember') }) : t('timeline.ownerRemoved'));
       }
       case 'consent_changed': {
-        const channel = d.channel === 'instagram' ? 'Instagram' : 'WhatsApp';
+        const channel = d.channel === 'instagram' ? 'Instagram' : d.channel === 'sms' ? 'SMS' : 'WhatsApp';
         const key = d.state === 'opted_out' ? 'timeline.optedOut' : d.state === 'cleared' ? 'timeline.optOutCleared' : 'timeline.optedIn';
         return by(t(key, { channel }));
       }
@@ -910,6 +1009,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         return by(t(`timeline.booking.${bookingTimelineEvent(d)}`, { service: String(d.service_name ?? '') }));
       case 'template_sent':
         return by(typeof d.template === 'string' && d.template ? t('timeline.templateSentNamed', { name: d.template }) : t('timeline.templateSent'));
+      case 'deal_stage_moved':
+        return aiMoveText(tMoves, d.from_stage, d.to_stage);
       default:
         return '';
     }
@@ -931,6 +1032,7 @@ function EventIcon({ kind }: { kind: TimelineEvent['kind'] }) {
     case 'template_sent': return <Send className={`${cls} rtl:-scale-x-100`} />;
     case 'booking': return <CalendarDays className={cls} />;
     case 'created': return <Upload className={cls} />;
+    case 'deal_stage_moved': return <GitBranch className={cls} />;
     case 'field_changed':
     case 'custom_field_changed': return <Pencil className={cls} />;
     default: return <CircleDot className={cls} />;

@@ -3,11 +3,13 @@
 // The chat side panel's Orders, Payments and Deals: the newest few of each with
 // a count and "See all" (the contact's profile), every row opening its record.
 // Data comes from GET /api/contacts/[id]/summary in one round trip; orders and
-// payments are null for a viewer, and their blocks are then left out.
+// payments are null for a viewer, and their blocks are then left out. Above them, while the answer has it
+// (CONTACT_TOOLS_ENABLED), how active the contact is.
 import { orderRef } from '@/lib/commerce/order-state';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { Activity, CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { ActivityPill, ActivityStatsBlock } from '@/components/contacts/activity-stats';
 import { ShopStatsBlock } from '@/components/contacts/shop-stats';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import type { PanelTone } from '@/components/inbox/panel-icon';
@@ -69,6 +71,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
   const tSource = useTranslations('Commerce.orders.sources');
   const tPay = useTranslations('Payments.customer.statuses');
   const tDeal = useTranslations('Pipelines.card');
+  const tActivity = useTranslations('Contacts.activity');
   const locale = useLocale();
   const format = useFormatter();
   const profile = `/contacts/${encodeURIComponent(contactId)}`;
@@ -85,6 +88,16 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
   const date = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium' });
   return (
     <>
+      {summary.activity !== undefined && (
+        <details data-support-area="inbox.contact-sidebar.activity">
+          <summary className={SUMMARY}>
+            <PanelIcon icon={Activity} tone="blue" />
+            <h3>{tActivity('title')}</h3>
+            {summary.activity && <span className="ms-auto flex min-w-0"><ActivityPill stats={summary.activity} /></span>}
+          </summary>
+          <ActivityStatsBlock stats={summary.activity} period />
+        </details>
+      )}
       {summary.orders && (
         <Section icon={ShoppingBag} tone="orange" lead={<ShopStatsBlock stats={summary.shop_stats} />} title={t('orders')} count={summary.orders.count} empty={t('emptyOrders')} seeAll={`${profile}#ct-orders`}>
           {summary.orders.items.map((o) => (

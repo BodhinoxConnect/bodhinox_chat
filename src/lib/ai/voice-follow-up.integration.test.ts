@@ -194,6 +194,25 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       expect(await burstsOf(note)).toHaveLength(1)
     })
 
+    it('its last attempt gives the chat to a person only while the AI has not taken the note (A03)', async () => {
+      vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+      // The contact's owner, who waits for the AI's turn.
+      await q("INSERT INTO workspace_inbox_settings(account_id,route_to_contact_owner,auto_assign_mode) VALUES($1,true,'rules')", [t.a.accountId])
+      for (const answers of [true, false]) {
+        const c = await chat()
+        await q('UPDATE contacts SET owner_id=$2 WHERE id=$1', [c.contactId, t.a.users.agent.userId])
+        const note = await receive(c)
+        await finish(note, 'Do you ship to Iceland?')
+        const job = await followUpOf(note)
+        if (answers) await handleJob(job)
+        // As if the step after the AI's had failed, then the last attempt before its first step.
+        let checks = 0
+        await expect(handleJob({ ...job, attempts: job.max_attempts }, () => { if (checks++) throw new Error('database down') })).rejects.toThrow('database down')
+        expect((await state(note)).assigned_agent_id, String(answers)).toBe(answers ? null : t.a.users.agent.userId)
+        expect(await burstsOf(note)).toHaveLength(answers ? 1 : 0)
+      }
+    })
+
     it('an unclear stage is never repeated: it ends uncertain, with the chat routed', async () => {
       await q(`INSERT INTO routing_rules(account_id,name,assign_to) VALUES($1,'All',$2)`, [t.a.accountId, JSON.stringify({ mode: 'member', user_id: t.a.users.agent.userId })])
       const note = await receive(await chat())
@@ -289,6 +308,24 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
         await speak(note, 'zebra')
         expect(sends).toEqual(flow ? ['Flow answer'] : [])
       }
+    })
+
+    it('a contact card sent after a text or a note takes neither its answer (A02)', async () => {
+      const card = (c: { conversationId: string }) => q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_payload,message_id)
+        VALUES($1,$2,'customer','interactive','Asha','{"contacts":[{"name":"Asha","phones":[]}]}',$3)`, [t.a.accountId, c.conversationId, `wamid.in-${randomUUID()}`])
+      const typed = await chat()
+      await receive(typed, 'Do you ship to Iceland?')
+      // More of them than the few newest rows the reply looks through.
+      for (let i = 0; i < 6; i++) await card(typed)
+      await bursts(typed)
+      expect(sends).toHaveLength(1)
+      expect(JSON.stringify(fakeCalls().filter((call) => call.kind === 'chat').at(-1)!.messages)).not.toContain('Asha')
+      sends = []
+      const spoken = await chat()
+      const note = await receive(spoken)
+      await card(spoken)
+      await speak(note, 'zebra')
+      expect(sends).toEqual(['Flow answer'])
     })
 
     it('two voice notes get one answer that read both', async () => {

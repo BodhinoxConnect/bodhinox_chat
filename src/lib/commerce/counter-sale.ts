@@ -44,6 +44,8 @@ export interface CounterSaleInput {
 export function parseCounterSale(body: unknown): CounterSaleInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ManualOrderError('invalid', 400);
   const { method, reference, contact_id: contactId, ...rest } = body as Record<string, unknown>;
+  // Handed over at the counter: nothing to deliver.
+  if ('address_id' in rest) throw new ManualOrderError('invalid', 400);
   if (!(COUNTER_METHODS as readonly unknown[]).includes(method)) throw new ManualOrderError('invalid', 400);
   if (reference !== undefined && reference !== null && (typeof reference !== 'string' || reference.length > REFERENCE_MAX || /[\u0000-\u001f]/.test(reference)))
     throw new ManualOrderError('invalid', 400);

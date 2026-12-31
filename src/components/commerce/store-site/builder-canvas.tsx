@@ -533,7 +533,7 @@ export function PagePreview({ on: other, example }: { on?: PreviewPage; example?
       : isPageSlug(kind) ? <ShopPageView slug={kind} base={ctx.base} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
           facts={preview.facts} shopName={preview.name} t={tShop} locale={locale} contactDetails={!!(contact.phone || contact.email || contact.address || contact.hours)} />
       : kind === "track" ? <OrderTracking view={sampleOrder(preview.currency, preview.products)} locale={locale} timeZone={timeZone} />
-      : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} />
+      : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} otpBySms={preview.otpBySms} otpByBoth={preview.otpByBoth} />
       : kind === "catalogue" || kind === "search" ? (
         <div className="flex flex-col gap-5">
           <h1 className={`text-2xl font-semibold @2xl:text-3xl ${shopCss.heading}`}>

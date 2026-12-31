@@ -6,11 +6,11 @@
  * nothing: the reply goes out only after the visitor sends the WhatsApp message first. The server checks everything again.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -211,7 +211,7 @@ export function PopupLeads({ leads }: { leads: PopupLead[] }) {
           </p>
           {lead.page_path && <p className="text-xs break-all text-muted-foreground">{lead.page_path}</p>}
           {lead.typed_phone && <p className="text-xs text-muted-foreground">{t('typedPhone', { phone: lead.typed_phone })}</p>}
-          {lead.contact_id && <Link href={`/contacts/${lead.contact_id}`} className="text-xs text-primary hover:underline">{t('openContact')}</Link>}
+          {lead.contact_id && <AreaLink hide href={`/contacts/${lead.contact_id}`} className="text-xs text-primary hover:underline">{t('openContact')}</AreaLink>}
         </li>
       ))}
     </ul>

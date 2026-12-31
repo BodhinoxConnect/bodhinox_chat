@@ -31,6 +31,8 @@ type Props = {
   min?: string
   /** The last day that can be picked. */
   max?: string
+  /** Which day "Today" is, where that is not the device's own (the workspace's time zone). */
+  today?: string
   disabled?: boolean
   /** "pill": the grey capsule of a toolbar; "field": a full-width box like the other fields of a form. */
   variant?: "pill" | "field"
@@ -63,7 +65,7 @@ function monthGrid(year: number, month: number): Date[] {
   return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - lead + i))
 }
 
-export function DatePicker({ value, onChange, label, placeholder, invalid, className, id, time = false, min, max, disabled, variant = "pill", "aria-describedby": describedBy }: Props) {
+export function DatePicker({ value, onChange, label, placeholder, invalid, className, id, time = false, min, max, today: todayIs, disabled, variant = "pill", "aria-describedby": describedBy }: Props) {
   const t = useTranslations("DatePicker")
   const locale = useLocale()
   const selected = fromIso(value.slice(0, 10))
@@ -72,7 +74,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
   const maxDay = max?.slice(0, 10) ?? ""
   const outside = (iso: string) => (!!minDay && iso < minDay) || (!!maxDay && iso > maxDay)
   const [wheel, setWheel] = useState(false)
-  const today = new Date()
+  const today = fromIso(todayIs ?? "") ?? new Date()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState(() => {
     const base = selected ?? today
@@ -220,7 +222,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
           </div>
         )}
         <div className="mt-1 flex items-center justify-between border-t border-separator pt-2">
-          <button type="button" onClick={() => pick(new Date())}
+          <button type="button" onClick={() => pick(today)}
             className="rounded-md px-1.5 py-1 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
             {t("today")}
           </button>
@@ -251,7 +253,7 @@ export function DatePicker({ value, onChange, label, placeholder, invalid, class
  * A time field in the same style: the time in the person's own format ("9:30 AM" or "09:30"), opening the iOS wheel.
  * The value is "HH:mm", as <input type="time">.
  */
-export function TimePicker({ value, onChange, label, placeholder, invalid, className, id, disabled, variant = "pill" }: Omit<Props, "time" | "min" | "max">) {
+export function TimePicker({ value, onChange, label, placeholder, invalid, className, id, disabled, variant = "pill" }: Omit<Props, "time" | "min" | "max" | "today">) {
   const t = useTranslations("DatePicker")
   const locale = useLocale()
   const [open, setOpen] = useState(false)

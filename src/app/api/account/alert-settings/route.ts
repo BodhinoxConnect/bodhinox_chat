@@ -1,6 +1,6 @@
 // GET /api/account/alert-settings (any member): which urgent alerts the workspace emails at once:
 //   200 { settings: { instant_events }, urgent_events, can_manage, email_available, limits: { per_hour } }
-//   (every urgent event when never saved). Read as the member, under RLS.
+//   (DEFAULT_INSTANT_EVENTS when never saved). Read as the member, under RLS.
 // PUT (admins and owners): { instant_events: string[] }, a subset of urgent_events, replaces the list. Same
 //   answer. Writes one audit row (event names only). 400 { error, code: invalid_events }.
 //   CSRF/mutation origin is enforced by src/proxy.ts. Behind INSTANT_ALERT_EMAIL_ENABLED (404 when off,

@@ -31,7 +31,8 @@ import {
 export const MESSAGE_SOURCE_SQL = `CASE
     WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 'campaign'
     WHEN m.ai_generated THEN 'ai'
-    WHEN m.coexistence_origin IS NOT NULL OR m.interactive_payload->'ig'->>'external_echo' = 'true' THEN 'phone_app'
+    WHEN m.coexistence_origin IS NOT NULL OR m.interactive_payload->'ig'->>'external_echo' = 'true'
+      OR m.interactive_payload->'messenger'->>'external_echo' = 'true' THEN 'phone_app'
     WHEN m.interactive_payload->>'sent_via' = 'api' THEN 'api'
     WHEN m.sender_type = 'bot' THEN 'automation'
     WHEN m.sender_type = 'agent' AND m.sender_id IS NOT NULL THEN 'team'

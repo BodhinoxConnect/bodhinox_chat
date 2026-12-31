@@ -16,7 +16,7 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import { isWebchat } from '@/lib/webchat/channel-guard';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 
 export const API_START_FLOW_JOB = 'api.start_flow';
 
@@ -40,8 +40,9 @@ export function idempotencyKeyOf(request: Request): string | null | 'invalid' {
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 40);
 
-/** Which channels a flow's channel_scope runs on. */
+/** Which channels a flow's channel_scope runs on, of those the API starts a flow in: none for a website chat or Messenger flow. */
 export function scopeChannels(scope: unknown): Array<'whatsapp' | 'instagram'> {
+  if (scope === 'webchat' || scope === 'messenger') return [];
   if (scope === 'instagram') return ['instagram'];
   if (scope === 'any') return ['whatsapp', 'instagram'];
   return ['whatsapp'];
@@ -70,7 +71,7 @@ export async function prepareStartFlow(db: DataClient, accountId: string, contac
   if (conversations.error) throw new Error('Conversation lookup failed');
   for (const c of (conversations.data ?? []) as Array<{ id: string; channel: string | null }>) {
     // Website chat runs no flows (v1.2-w2): a contact with only a web chat ends in no_conversation.
-    if (isWebchat(c.channel)) continue;
+    if (runsNoAutomation(c.channel)) continue;
     const channel = c.channel === 'instagram' ? 'instagram' : 'whatsapp';
     if (channels.includes(channel)) return { ok: true, conversationId: c.id, channel };
   }
@@ -151,7 +152,7 @@ export async function handleApiStartFlowJob(accountId: string, payload: Record<s
   // Imported lazily: the engine's module graph is large.
   const { startFlowById } = await import('@/lib/flows/engine');
   const result = await startFlowById({
-    accountId, userId: flow[0].user_id, contactId, conversationId, flowId,
+    accountId, userId: flow[0].user_id, contactId, conversationId, flowId, entryLimit: true,
     // The synthetic start event, written on the run: what startedRunStatus looks for.
     message: { kind: 'text', text: '', meta_message_id: startId },
   });

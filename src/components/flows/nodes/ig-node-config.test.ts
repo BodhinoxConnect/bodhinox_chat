@@ -18,6 +18,8 @@ import {
   readCard,
   removeCard,
   removeVariant,
+  insertUsername,
+  maxReplyVariants,
   replyVariants,
   routableTargets,
   setButtonType,
@@ -144,8 +146,26 @@ describe("message limits", () => {
     expect(addVariant(["a"])).toEqual(["a", ""]);
     expect(removeVariant(["a"], 0, true)).toEqual(["a"]);
     expect(removeVariant(["a", "b"], 0, true)).toEqual(["b"]);
-    expect(replyVariants(["a", 2, "b", "c", "d"])).toEqual(["a", "b", "c"]);
+    // v3.3-a: 5 with the switch; a saved list is never cut, also not while the switch is off.
+    expect([maxReplyVariants(true), maxReplyVariants(false), maxReplyVariants(null)]).toEqual([5, 3, 3]);
+    expect(addVariant(["a", "b", "c"], 5)).toEqual(["a", "b", "c", ""]);
+    expect(addVariant(["a", "b", "c", "d", "e"], 5)).toHaveLength(5);
+    expect(replyVariants(["a", 2, "b", "c", "d", "e"])).toEqual(["a", "b", "c", "d", "e"]);
     expect([...setVariant([""], 0, "x".repeat(3000))[0]].length).toBe(2200);
+  });
+});
+
+describe("Add @username (v3.3-a)", () => {
+  it("puts the name at the caret with a space where a word touches it", () => {
+    expect(insertUsername("", 0, 0)).toEqual({ text: "@{{username}}", caret: 13 });
+    expect(insertUsername("Thanks", 6, 6)).toEqual({ text: "Thanks @{{username}}", caret: 20 });
+    expect(insertUsername("Thanks!", 6, 6)?.text).toBe("Thanks @{{username}}!");
+    expect(insertUsername("Hi NAME check your DMs", 3, 7)?.text).toBe("Hi @{{username}} check your DMs");
+    expect(insertUsername("check", 0, 0)?.text).toBe("@{{username}} check");
+  });
+  it("adds nothing when the reply would be too long, so the name is never cut", () => {
+    expect(insertUsername("x".repeat(2186), 2186, 2186)?.text).toHaveLength(2200);
+    expect(insertUsername("x".repeat(2187), 2187, 2187)).toBeNull();
   });
 });
 

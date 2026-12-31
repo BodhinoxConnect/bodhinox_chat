@@ -1,5 +1,6 @@
 // PATCH  /api/inbox/labels/:id (agents and above) — rename or recolour { name?, color? }:
 //   200 { label }; 400 invalid_name | invalid_color; 404 not in this workspace; 409 name_taken.
+//   A04, while INBOX_RULES_ENABLED is on: { is_topic? } too, for owners and admins (400 invalid_topic; 403 forbidden).
 // DELETE /api/inbox/labels/:id (owners and admins, decision D3) — removes it from every
 //   conversation: 200 { ok: true }; 403 for agents and viewers; 404 not in this workspace.
 // Another workspace's label id is a 404. CSRF/mutation origin is enforced by src/proxy.ts.

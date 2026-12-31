@@ -4,8 +4,8 @@ import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestUsername } from "../triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply } from "@/lib/instagram/private-reply";
-import { instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
-import { BACKUP_REPLY_VAR, pickPublicReply } from "@/lib/instagram/comment-matching";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
+import { BACKUP_REPLY_VAR, usablePublicReplies } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
@@ -16,11 +16,20 @@ import { databaseAdmin } from "../admin-client";
 import { scopeIncludes, type Channel } from "@/lib/channels/capabilities";
 import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type TagAddedTriggerConfig, type IgCommentTriggerConfig, type IgLiveCommentTriggerConfig, startsFromComment, isEventRunTrigger, FLOW_TRIGGER_LIMITS } from "../types";
 import { closureForActiveRun } from "./helpers";
-import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
+import { type AdminClient, flowEntryLimit, flowListensOnConversation, insertRun, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
 import { endRun, scheduleDelay, stoppedOnInstagram } from "./control";
 import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
-import { isWebchat } from "@/lib/webchat/channel-guard";
+import { messengerAutomationRefusal, messengerRunRefusal } from "@/lib/messenger/automation";
+import { runsNoAutomation } from "@/lib/webchat/channel-guard";
+import type { ConversationChannel } from "@/lib/channels/capabilities";
+
+/** The channel a flow may start on in this chat now; null for a website chat (v1.2-w2), and on Messenger while nothing may answer there. */
+export async function startChannel(accountId: string, contactId: string, stored: string | null | undefined): Promise<Exclude<ConversationChannel, "webchat"> | null> {
+  if (stored === "messenger") return (await messengerAutomationRefusal(accountId, contactId)) ? null : "messenger";
+  if (runsNoAutomation(stored)) return null;
+  return stored === "instagram" ? "instagram" : "whatsapp";
+}
 
 /**
  * Continues a failed run that the replay route has re-opened (Phase 12,
@@ -57,8 +66,15 @@ export async function replayRun(args: {
   const { data: contact, error: contactError } = await db.from("contacts").select("blocked_at,opted_out_at")
     .eq("account_id", run.account_id).eq("id", run.contact_id!).maybeSingle();
   if (contactError) throw new Error("Flow replay contact lookup failed");
+  // v2.3-g: Messenger has a STOP of its own (the contact's WhatsApp STOP is not Messenger's), a switch and a place in the plan.
+  const messenger = scopeIncludes(flow?.channel_scope, "messenger");
+  const refusal = messenger ? await messengerRunRefusal(run) : null;
+  if (refusal) {
+    await endRun(db, run.id, "cancelled", refusal);
+    return "replayed";
+  }
   // STOP since the failure: the replay sends nothing, like a STOP during an active run.
-  if ((contact as { opted_out_at?: string | null } | null)?.opted_out_at) {
+  if (!messenger && (contact as { opted_out_at?: string | null } | null)?.opted_out_at) {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "replayed";
   }
@@ -81,12 +97,22 @@ export async function handleFlowReplay(payload: { accountId: string; runId: stri
   return replayRun(payload);
 }
 
-/** Start only the selected active flow; never hijack an existing contact run. */
-export async function startFlowById(input: DispatchInboundInput & {
+export type StartFlowInput = DispatchInboundInput & {
   flowId: string;
   /** Stage 5: variables the new run starts with (a start_flow action passes its chain depth only). */
   vars?: Record<string, unknown>;
-}): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' }> {
+  /**
+   * A05: whether the flow's entry limit holds for this start. True where something happened to the contact
+   * (a tag, an event, the API, a webhook); false for a clear choice by a member or customer, a step that starts
+   * another flow, a sequence step and the flows after STOP and START. Only a start it holds for answers 'held'.
+   */
+  entryLimit: boolean;
+};
+
+/** Start only the selected active flow; never hijack an existing contact run. */
+export async function startFlowById(input: StartFlowInput & { entryLimit: false }): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' }>;
+export async function startFlowById(input: StartFlowInput): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' | 'held' }>;
+export async function startFlowById(input: StartFlowInput): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' | 'held' }> {
   const db = databaseAdmin();
   const contact = await db.from('contacts').select('id').eq('account_id', input.accountId).eq('id', input.contactId).maybeSingle();
   const conversation = await db.from('conversations').select('id, channel').eq('account_id', input.accountId)
@@ -100,9 +126,8 @@ export async function startFlowById(input: DispatchInboundInput & {
   const flow = target.data as FlowRow | null;
   // Entry and channel scope are checked on the graph the run will start on (its published version).
   if (!flow || flow.id !== input.flowId || flow.account_id !== input.accountId || flow.status !== 'active') return { outcome: 'unavailable' };
-  // Website chat runs no flows (v1.2-w2).
-  if (isWebchat((conversation.data as { channel?: string | null }).channel)) return { outcome: 'unavailable' };
-  const channel: Channel = (conversation.data as { channel?: string | null }).channel === 'instagram' ? 'instagram' : 'whatsapp';
+  const channel = await startChannel(input.accountId, input.contactId, (conversation.data as { channel?: string | null }).channel);
+  if (!channel) return { outcome: 'unavailable' };
   // Same policy as inbound dispatch: only a run on this conversation conflicts.
   const existing = await db.from('flow_runs').select('id').eq('account_id', input.accountId).eq('contact_id', input.contactId)
     .eq('conversation_id', input.conversationId).eq('status', 'active').neq('run_kind', 'event').limit(1);
@@ -111,11 +136,13 @@ export async function startFlowById(input: DispatchInboundInput & {
   const graph = await startGraph(db, flow);
   if (!graph || !graph.flow.entry_node_id || !graph.nodes.has(graph.flow.entry_node_id)) return { outcome: 'unavailable' };
   if (!scopeIncludes(graph.flow.channel_scope, channel)) return { outcome: 'unavailable' };
-  const result = await startNewRun(db, graph.flow, input, graph.nodes, input.vars ?? {}).catch((err: unknown) => {
+  const result = await startNewRun(db, graph.flow, input, graph.nodes, input.vars ?? {}, undefined, false,
+    input.entryLimit ? flowEntryLimit(graph.flow) : undefined).catch((err: unknown) => {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });
   if (result.outcome === 'duplicate_inbound_ignored') return { outcome: 'conflict' };
+  if (result.outcome === 'held_back') return { outcome: 'held' };
   if (result.flow_run_id) {
     const run = await db.from('flow_runs').select('status').eq('account_id', input.accountId).eq('id', result.flow_run_id).maybeSingle();
     if (run.error) throw new Error('Explicit flow run outcome lookup failed');
@@ -136,7 +163,8 @@ export type TagAddedFlowStart = "started" | "none" | "unavailable" | "conflict";
  * conversation still holds (startFlowById answers "conflict" while a run is
  * active, so a flow's own set_tag step never starts a second run). The chain
  * depth goes into the run's variables, so tag steps in the new run keep
- * counting towards MAX_TAG_CHAIN_DEPTH.
+ * counting towards MAX_TAG_CHAIN_DEPTH. A flow its entry limit holds back counts
+ * as not matching: the next oldest one is tried (A05).
  */
 export async function startTagAddedFlows(input: {
   accountId: string;
@@ -154,7 +182,7 @@ export async function startTagAddedFlows(input: {
   const [conversation, contact] = await Promise.all([
     input.conversationId
       ? conversationQuery.eq("id", input.conversationId).maybeSingle()
-      : conversationQuery.order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      : conversationQuery.neq("channel", "messenger").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     db.from("contacts").select("id, blocked_at, opted_out_at").eq("account_id", input.accountId).eq("id", input.contactId).maybeSingle(),
   ]);
   if (conversation.error || contact.error) throw new Error("Tag flow ownership lookup failed");
@@ -164,7 +192,7 @@ export async function startTagAddedFlows(input: {
   // sent STOP (opted_out_at, either channel), gets no flow, like a template send.
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
   if (!row || !person || person.blocked_at || person.opted_out_at) return { outcome: "none" };
-  if (isWebchat(row.channel)) return { outcome: "none" };
+  if (runsNoAutomation(row.channel)) return { outcome: "none" };
   const channel: Channel = row.channel === "instagram" ? "instagram" : "whatsapp";
   if (channel === "instagram" && !(await instagramAutomationAllowed(input.accountId, input.contactId))) return { outcome: "none" };
 
@@ -177,23 +205,26 @@ export async function startTagAddedFlows(input: {
   // Matched on the published version (what the run starts on), like an inbound message.
   const versions = await loadPublishedVersions(input.accountId, live.map((f) => f.published_version_id as string));
   const target = { channel, whatsappConfigId: row.whatsapp_config_id ?? null };
-  const match = live.flatMap((f) => {
+  const matches = live.flatMap((f) => {
     const version = versions.get(f.published_version_id as string);
     return version && version.flow_id === f.id ? [effectiveFlow(f, version)] : [];
-  }).find((flow) => flow.trigger_type === "tag_added" && flowListensOnConversation(flow, target)
+  }).filter((flow) => flow.trigger_type === "tag_added" && flowListensOnConversation(flow, target)
     && (flow.trigger_config as unknown as TagAddedTriggerConfig | null)?.tag_id === input.tagId);
-  if (!match) return { outcome: "none" };
-  const result = await startFlowById({
-    accountId: input.accountId,
-    userId: match.user_id,
-    contactId: input.contactId,
-    conversationId: row.id,
-    flowId: match.id,
-    // A synthetic start event: no customer text.
-    message: { kind: "text", text: "", meta_message_id: `tag-added:${row.id}:${input.tagId}:${Date.now()}` },
-    vars: { _tag_chain_depth: input.chainDepth, ...(input.contactEventId ? { _contact_event_id: input.contactEventId } : {}) },
-  });
-  return { outcome: result.outcome, flowId: match.id };
+  for (const match of matches) {
+    const { outcome } = await startFlowById({
+      accountId: input.accountId,
+      userId: match.user_id,
+      contactId: input.contactId,
+      conversationId: row.id,
+      flowId: match.id,
+      entryLimit: true,
+      // A synthetic start event: no customer text.
+      message: { kind: "text", text: "", meta_message_id: `tag-added:${row.id}:${input.tagId}:${Date.now()}` },
+      vars: { _tag_chain_depth: input.chainDepth, ...(input.contactEventId ? { _contact_event_id: input.contactEventId } : {}) },
+    });
+    if (outcome !== "held") return { outcome, flowId: match.id };
+  }
+  return { outcome: "none" };
 }
 
 /**
@@ -202,7 +233,8 @@ export async function startTagAddedFlows(input: {
  * payload is only a claim, so the flow must still be listed among the starters
  * of this conversation's own Instagram account, be live in this workspace and
  * run on Instagram. Null when the message is not such a tap or the flow is
- * gone; the message then goes through the ordinary triggers.
+ * gone; the message then goes through the ordinary triggers. The customer chose
+ * this flow, so its entry limit does not hold (A05).
  */
 export async function startIceBreakerFlow(db: AdminClient, input: DispatchInboundInput): Promise<DispatchInboundResult | null> {
   if (input.message.kind !== "interactive_reply") return null;
@@ -244,7 +276,9 @@ export type CommentFlowStart =
   /** The flow is no longer live, not a comment flow, not on Instagram or not for this account. */
   | "unavailable"
   /** Stage 5: the commenter unsubscribed on Instagram; no automated DM goes out (no rule either). */
-  | "opted_out";
+  | "opted_out"
+  /** A05: the flow's entry limit keeps this person out, as if the comment did not match it. Nothing was sent or posted. */
+  | "held";
 
 /**
  * Starts an ig_comment flow for one recorded comment (private-reply.ts's
@@ -308,7 +342,7 @@ export async function startCommentFlow(args: {
   const backupOnly = comment?.public_reply_when === "dm_refused";
 
   const flow = graph.flow;
-  const { data: inserted, error: insErr } = await db.from("flow_runs").insert({
+  const { data: inserted, error: insErr, held } = await insertRun(db, {
     flow_id: flow.id,
     account_id: flow.account_id,
     user_id: flow.user_id,
@@ -323,7 +357,8 @@ export async function startCommentFlow(args: {
       ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
       ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
-  }).select("*").maybeSingle();
+  }, flowEntryLimit(flow));
+  if (held) return "held";
   if (insErr) {
     const msg = insErr.message ?? "";
     if (!(msg.includes("23505") || msg.includes("duplicate key"))) throw new Error("Comment flow run insert failed");
@@ -350,16 +385,16 @@ export async function startCommentFlow(args: {
     return "taken";
   }
   committedRuns.add(run);
-  // The trigger's public reply (0-3 variants, one picked per comment); a failure never stops the DM.
-  const reply = comment && !backupOnly ? pickPublicReply(comment.public_replies, event.comment_id, validCommentReply) : null;
+  // The trigger's public reply (0-5 variants, one chosen per comment in postCommentPublicReply); a failure never stops the DM.
+  const replies = comment && !backupOnly ? usablePublicReplies(comment.public_replies, validCommentReply, igPublicReplyV2Enabled()) : [];
   const input: DispatchInboundInput = {
     accountId, userId: flow.user_id, contactId: thread.contactId, conversationId: thread.conversationId,
     message: { kind: "text", text: "", meta_message_id: `igc:${event.comment_id}` },
   };
   try {
     await guardCommitted(run, async () => {
-      if (reply) {
-        const posted = await postCommentPublicReply(accountId, eventId, reply).catch(() => "failed");
+      if (replies.length) {
+        const posted = await postCommentPublicReply(accountId, eventId, replies).catch(() => "failed");
         // Skipped by one of the account's own limits (igp-b): not a failure, and the DM still goes.
         // v2.4-a: a DM-only catch-up comment: the admin's choice, not a limit, so nothing is logged.
         if (posted === "capped_catchup") { /* nothing to log */ }
@@ -423,7 +458,7 @@ export async function resumeCommentRun(db: AdminClient, accountId: string, runId
 }
 
 /** What startEventRun did. */
-export type EventRunStart = "started" | "duplicate" | "unavailable";
+export type EventRunStart = "started" | "duplicate" | "unavailable" | /** A05: kept out by the flow's entry limit. */ "held";
 
 /**
  * Starts an event run (P3 row 10a, Rules into Flows) of one live flow for a
@@ -434,7 +469,8 @@ export type EventRunStart = "started" | "duplicate" | "unavailable";
  * entry is carried on (every send in it is keyed, so nothing goes twice);
  * any other is left alone ("duplicate"). The flow must still be live, start on
  * an event-run trigger and run on the conversation's channel; a paused bot
- * (a person took over) gets no run. `accepts` (backlog 73) may refuse the very
+ * (a person took over) gets no run, nor does a contact the flow's entry limit
+ * keeps out (A05). `accepts` (backlog 73) may refuse the very
  * version that would be started; a run this start already made is then left to
  * the rules above, and only a start without one is "unavailable". Ids only, never
  * customer content.
@@ -451,25 +487,25 @@ export async function startEventRun(input: {
   if (!conversation.data || await botRepliesPaused(input.accountId, input.conversationId)
     // v1.1-i: opted out of every automated message.
     || await automatedConsentRefusal(input.accountId, { conversationId: input.conversationId }, 'automated')) return "unavailable";
-  // Website chat runs no flows (v1.2-w2).
-  if (isWebchat((conversation.data as { channel?: string | null }).channel)) return "unavailable";
+  const channel = await startChannel(input.accountId, input.contactId, (conversation.data as { channel?: string | null }).channel);
+  if (!channel) return "unavailable";
   const target = await db.from("flows").select("*").eq("account_id", input.accountId).eq("id", input.flowId).eq("status", "active").maybeSingle();
   if (target.error) throw new Error("Event flow lookup failed");
   const row = target.data as FlowRow | null;
   if (!row || row.account_id !== input.accountId) return "unavailable";
   const graph = await startGraph(db, row);
   if (!graph || !graph.flow.entry_node_id || !graph.nodes.has(graph.flow.entry_node_id) || !isEventRunTrigger(graph.flow.trigger_type)) return "unavailable";
-  const channel: Channel = (conversation.data as { channel?: string | null }).channel === "instagram" ? "instagram" : "whatsapp";
   if (!scopeIncludes(graph.flow.channel_scope, channel)) return "unavailable";
   const accepted = !input.accepts || input.accepts((graph.flow.trigger_config ?? {}) as Record<string, unknown>);
   const result = accepted && await startNewRun(db, graph.flow, {
     accountId: input.accountId, userId: graph.flow.user_id, contactId: input.contactId, conversationId: input.conversationId,
     // A synthetic start event: no customer text.
     message: { kind: "text", text: "", meta_message_id: input.startKey },
-  }, graph.nodes, input.vars ?? {}, { startKey: input.startKey }).catch((err: unknown) => {
+  }, graph.nodes, input.vars ?? {}, { startKey: input.startKey }, false, flowEntryLimit(graph.flow)).catch((err: unknown) => {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });
+  if (result && result.outcome === "held_back") return "held";
   if (result && result.outcome !== "duplicate_inbound_ignored") return "started";
   // The start key is taken: this start already ran (a retry) or another start in the same 30 s did.
   const existing = await db.from("flow_runs").select("*").eq("account_id", input.accountId).eq("flow_id", input.flowId)

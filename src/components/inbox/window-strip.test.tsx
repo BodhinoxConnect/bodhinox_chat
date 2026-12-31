@@ -62,6 +62,11 @@ describe('WindowStrip', () => {
     expect(text(html)).toContain('Expiring soon');
   });
 
+  it('calls a Messenger chat without a name a Facebook user, any other Unknown', () => {
+    const html = render({ conversations: [chat({ name: null, channel: 'messenger' }), chat({ name: null })], compact: true });
+    expect(avatars(html).map((tag) => attr(tag, 'aria-label'))).toEqual([expect.stringMatching(/^Unknown/), expect.stringMatching(/^Facebook user/)]);
+  });
+
   it('shows pins first, ten at most, with one tab stop and arrows past five', () => {
     const pins = [chat(), chat()];
     const rest = Array.from({ length: 12 }, () => chat());

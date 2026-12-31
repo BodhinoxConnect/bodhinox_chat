@@ -121,8 +121,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics CSV reports on Po
   it('builds the campaign day-wise funnel per campaign and day', async () => {
     const rows = await asApp(ownerCtx, (tx) => campaignDailyRows(tx, A, range));
     expect(rows).toEqual([
-      { day: '2026-10-04', campaignId: b1, campaign: 'October', template: 'promo', recipients: 3, sent: 2, delivered: 2, read: 1, replied: 1, clicked: 1, failed: 1 },
-      { day: '2026-10-05', campaignId: b2, campaign: '=Second', template: 'offer', recipients: 1, sent: 1, delivered: 0, read: 0, replied: 0, clicked: 0, failed: 0 },
+      { day: '2026-10-04', campaignId: b1, campaign: 'October', template: 'promo', recipients: 3, sent: 2, delivered: 2, read: 1, replied: 1, answerable: 2, clicked: 1, failed: 1 },
+      { day: '2026-10-05', campaignId: b2, campaign: '=Second', template: 'offer', recipients: 1, sent: 1, delivered: 0, read: 0, replied: 0, answerable: 0, clicked: 0, failed: 0 },
     ]);
   });
 

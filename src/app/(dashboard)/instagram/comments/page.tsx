@@ -32,6 +32,8 @@ import { InlineError } from '@/components/ui/inline-error';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { ClosedPart } from '@/components/auth/no-access';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { channelPath } from '@/lib/channels/routes';
@@ -46,6 +48,9 @@ export default function InstagramCommentsPage() {
   const router = useRouter();
   const { accountId } = useAuth();
   const canEdit = useCan('edit-settings');
+  const canEditChannel = useCan('edit-settings', 'channels');
+  // The accounts are a channels read: without that area only the flows are shown.
+  const channelsClosed = useAreaAccess().isClosed('channels');
   const canCreateFlow = useCan('send-messages');
   const [picked, setView] = useState<'flows' | 'ai' | 'moderate'>('flows');
   const [status, setStatus] = useState<InstagramStatus | null>(null);
@@ -70,8 +75,8 @@ export default function InstagramCommentsPage() {
   useEffect(() => {
     if (!accountId) return;
     setStatus(null);
-    void load();
-  }, [accountId, load]);
+    if (!channelsClosed) void load();
+  }, [accountId, load, channelsClosed]);
 
   const newFlow = async () => {
     if (creating) return;
@@ -137,7 +142,8 @@ export default function InstagramCommentsPage() {
               <h2 id="ig-comment-rules" className="text-foreground text-base font-semibold">{tRules('title')}</h2>
               <p className="text-muted-foreground mt-1 text-sm">{tRules('help')}</p>
             </div>
-            <InstagramCommentAccounts status={status} failed={failed} canEdit={canEdit} onRetry={() => void load()} />
+            {channelsClosed ? <ClosedPart className="px-1" />
+              : <InstagramCommentAccounts status={status} failed={failed} canEdit={canEdit} canEditChannel={canEditChannel} onRetry={() => void load()} />}
           </section>
         </div>
       ) : view === 'moderate' ? (

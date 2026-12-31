@@ -13,7 +13,10 @@
 
 import { Prisma } from '@prisma/client';
 
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import type { Area } from '@/lib/auth/route-areas';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -71,6 +74,21 @@ export interface MediaListQuery {
 export interface Viewer {
   userId?: string;
   role?: AccountRole;
+}
+
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat. */
+const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
+
+/**
+ * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
+ * adds files with Use in one, and is an admin over other members' files only with Manage in chats. 403 without any.
+ */
+export function forLibrary<T extends RoleHolder>(member: T): T {
+  if (!member.customRole) return member;
+  if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
+  const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
+  return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }
 
 export class MediaLibraryError extends Error {
@@ -184,6 +202,18 @@ export async function listLibraryMedia(tx: TenantTransaction, accountId: string,
   };
 }
 
+/**
+ * Library items by id, for a record that is about to point at them. Files of another workspace, deleted files and files
+ * outside the library are left out. The rows stay locked against a delete until the transaction ends.
+ */
+export async function lockLibraryMedia(tx: TenantTransaction, accountId: string, ids: string[], viewer: Viewer): Promise<MediaLibraryItem[]> {
+  const rows = await tx.$queryRaw<MediaRow[]>`
+    SELECT id, bucket, object_key, content_type, byte_size, original_name, uploaded_by, created_at FROM media_objects
+    WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_LIBRARY_BUCKET} AND id = ANY(${ids}::uuid[]) AND in_library AND deleted_at IS NULL
+    ORDER BY id FOR SHARE`;
+  return rows.map((row) => toItem(row, viewer));
+}
+
 /** Marks an object this request just stored as a library item and records its display name. */
 export async function addToLibrary(tx: TenantTransaction, accountId: string, objectKey: string, filename: string, viewer: Viewer): Promise<MediaLibraryItem> {
   const rows = await tx.$queryRaw<MediaRow[]>`
@@ -210,6 +240,8 @@ export async function getStorageUsage(tx: TenantTransaction, accountId: string):
  * Which kinds of record still point at this object. A reference is any
  * stored text containing the object's proxy URL or its raw key, so an
  * absolute URL or a JSON config that embeds either one is found too.
+ * Another member's private quick reply is not seen here (row-level security):
+ * it never keeps a file, and nobody learns that it exists.
  * `messages` false leaves the (slow) scan of the messages out, for a caller that looked them up itself.
  */
 export async function findMediaReferences(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, now = new Date(), messages = true): Promise<MediaReferenceSource[]> {
@@ -240,7 +272,8 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
       WHERE m.account_id=${accountId}::uuid AND s.status<>'archived' AND (${has(Prisma.sql`m.wa_media_url`)} OR ${has(Prisma.sql`m.template_params::text`)}))
     UNION ALL SELECT 'template' WHERE EXISTS (SELECT 1 FROM instagram_message_templates WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`payload::text`)})
     UNION ALL SELECT 'automation' WHERE EXISTS (SELECT 1 FROM automation_steps WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`step_config::text`)})
-    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`interactive_payload::text`)})
+    UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid
+      AND (${has(Prisma.sql`interactive_payload::text`)} OR ${has(Prisma.sql`files::text`)}))
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM products WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`image_url`)})
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM shop_product_images i WHERE i.account_id=${accountId}::uuid AND (${has(Prisma.sql`i.url`)}
       OR EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=i.account_id AND m.id=i.media_id AND m.bucket=${bucket} AND m.object_key=${objectKey})))

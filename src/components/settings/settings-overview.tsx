@@ -109,8 +109,7 @@ export function SettingsOverview({
             .eq('status', 'PENDING'),
           db
             .from('tags')
-            .select('id', { count: 'exact', head: true })
-            .eq('user_id', userId),
+            .select('id', { count: 'exact', head: true }),
           db.from('custom_fields').select('id', { count: 'exact', head: true }),
         ]);
 
@@ -310,9 +309,9 @@ export function SettingsOverview({
           ) : null}
         </div>
         {roleMeta && RoleIcon ? (
-          <SettingsChip variant={roleMeta.variant}>
+          <SettingsChip variant={roleMeta.variant} className={access ? 'max-w-[45%] min-w-0 [&_svg]:shrink-0' : undefined}>
             <RoleIcon />
-            {access?.name ?? tRoles(accountRole!)}
+            {access?.name ? <span className="truncate" title={access.name}>{access.name}</span> : tRoles(accountRole!)}
           </SettingsChip>
         ) : null}
       </SettingsPanel>

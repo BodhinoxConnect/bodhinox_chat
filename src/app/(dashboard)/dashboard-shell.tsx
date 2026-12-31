@@ -139,7 +139,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
               plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
           {/* v3.2-a: a custom role without access to the page's area sees why, not the page (and is not sent elsewhere). */}
-          <AreaScope area={areaOfPage(pathname)} fallback={<NoAccess />}>
+          <AreaScope area={areaOfPage(pathname)} href={pathname} fallback={<NoAccess />}>
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
             : plan === undefined ? <PageLoading />
             : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>

@@ -66,8 +66,13 @@ describe('areaOfPath', () => {
     expect(areaOfPath('/api/whatsapp/config')).toBe('channels');
     expect(areaOfPath('/api/whatsapp/numbers/abc/calling/hours')).toBe('calls');
     expect(areaOfPath('/api/whatsapp/numbers/abc/profile')).toBe('channels');
+    expect(areaOfPath('/api/whatsapp/numbers/abc/username')).toBe('channels');
+    expect(areaOfPath('/api/instagram/accounts/abc/collaboration-invites')).toBe('channels');
     expect(areaOfPath('/api/contacts/abc/payments')).toBe('shop');
+    expect(areaOfPath('/api/contacts/abc/addresses')).toBe('shop');
+    expect(areaOfPath('/api/contacts/abc/addresses/def')).toBe('shop');
     expect(areaOfPath('/api/contacts/abc')).toBe('contacts');
+    for (const path of ['/api/contacts/abc/archive', '/api/contacts/views', '/api/contacts/views/abc', '/api/tags', '/api/tags/abc', '/api/tags/bulk']) expect(areaOfPath(path), path).toBe('contacts');
     expect(areaOfPath('/api/account/members/abc')).toBe('own');
     expect(areaOfPath('/api/account/mobile-config')).toBe('own');
     // Role management and "what may I do" run with the standing role: never an admin, and never closed.
@@ -77,6 +82,9 @@ describe('areaOfPath', () => {
     for (const path of ['test', 'messages']) expect(areaOfPath(`/api/sms/${path}`), path).toBe('chats');
     expect(areaOfPath('/api/sms/templates/abc')).toBe('templates');
     expect(areaOfPath('/api/integrations/sms/webhook/abc')).toBe('outside');
+    // v2.3-b: the stop button has no member behind it; a member's SMS consent change belongs to contacts.
+    expect(areaOfPath('/api/public/sms-stop/Ab3dE6gH9k')).toBe('outside');
+    expect(areaOfPath('/api/contacts/abc/consent')).toBe('contacts');
   });
 
   it('knows nothing about an address nobody listed', () => {

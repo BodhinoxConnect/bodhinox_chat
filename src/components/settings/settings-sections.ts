@@ -12,6 +12,7 @@ import {
   Shield,
   Tags,
   User,
+  UserCog,
   UsersRound,
   Zap,
   type LucideIcon,
@@ -33,6 +34,7 @@ import {
   Smartphone,
   ChartColumn,
   MessageSquareReply,
+  MessageCircle,
   MessageCircleHeart,
 } from 'lucide-react';
 import { AiSparkles } from '@/components/ui/ai-sparkles';
@@ -59,9 +61,13 @@ export const SETTINGS_SECTIONS = [
   'instagram',
   // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
   'webchat',
+  // v2.3-f Facebook Messenger (MESSENGER_ENABLED): hidden unless the channel state carries `messenger`.
+  'messenger',
   // v2.3-a SMS (NEXT_PUBLIC_SMS_ENABLED): hidden while the switch is off, and from viewers.
   'sms',
   'members',
+  // v3.2-b custom roles (CUSTOM_ROLES_ENABLED): hidden unless the server offers them.
+  'roles',
   'inbox',
   // Inbox › Chat assignment: who gets each chat, what agents see, when automations pause.
   'assignment',
@@ -122,8 +128,10 @@ export const SECTION_TONE: Record<SettingsSection, TileTone> = {
   whatsapp: 'green',
   instagram: 'pink',
   webchat: 'teal',
+  messenger: 'blue',
   sms: 'indigo',
   members: 'blue',
+  roles: 'purple',
   inbox: 'indigo',
   assignment: 'orange',
   media: 'pink',
@@ -204,6 +212,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
   webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'channels' },
+  messenger: { id: 'messenger', label: 'Messenger', icon: MessageCircle, group: 'channels' },
   sms: { id: 'sms', label: 'SMS', icon: Smartphone, group: 'channels' },
   inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
   assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
@@ -249,6 +258,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     icon: UsersRound,
     group: 'workspace',
   },
+  roles: { id: 'roles', label: 'Roles', icon: UserCog, group: 'workspace' },
   integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'connections' },
   payments: { id: 'payments', label: 'Payment providers', icon: CreditCard, group: 'connections' },
   connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'connections', parent: 'integrations' },
@@ -284,8 +294,8 @@ export const RAIL_GROUPS: {
   sections: readonly SettingsSection[];
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
-  { group: 'workspace', sections: ['workspace', 'members', 'plan', 'audit-log', 'media'] },
-  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat', 'sms'] },
+  { group: 'workspace', sections: ['workspace', 'members', 'roles', 'plan', 'audit-log', 'media'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat', 'messenger', 'sms'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
   { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
@@ -311,12 +321,14 @@ function isSection(value: string | null): value is SettingsSection {
  * new home: Tags + Custom fields → the merged "Fields & tags" section, the old
  * Appearance page → Your profile (its accent colour lives there now), and the
  * old "All channels" page → WhatsApp (each channel page has its own on/off
- * switch). Anything unknown falls back to General.
+ * switch). The permissions table is on Roles with custom roles on, else a tab of Team members.
+ * Anything unknown falls back to General.
  */
-export function resolveSection(raw: string | null): SettingsSection {
+export function resolveSection(raw: string | null, customRolesOn = false): SettingsSection {
   if (raw === 'tags' || raw === 'custom-fields') return 'fields';
   if (raw === 'appearance') return 'profile';
   if (raw === 'channels') return 'whatsapp';
+  if (raw === 'permissions') return customRolesOn ? 'roles' : 'members';
   // Billing notices already sent link to ?tab=billing.
   if (raw === 'billing') return 'plan';
   if (isSection(raw)) return raw;
@@ -340,6 +352,11 @@ export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
  */
 export function webchatHidden(state: object | null | undefined): boolean {
   return !(state && (state as { webchat?: unknown }).webchat);
+}
+
+/** v2.3-f Messenger: the same, while the channel state carries `messenger` (MESSENGER_ENABLED on and the login configured). */
+export function messengerHidden(state: object | null | undefined): boolean {
+  return !(state && (state as { messenger?: unknown }).messenger);
 }
 
 /** v2.3-a SMS: shown only with NEXT_PUBLIC_SMS_ENABLED, to members who may do something there (useSmsRights: an agent reads the templates; a viewer gets none of it). */
@@ -369,8 +386,8 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log and the admin-only AI pages are hidden from members who may not read them; they land on General.
-  if (section === 'audit-log' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
+  // The audit log, Roles and the admin-only AI pages are hidden from members who may not read them; they land on General.
+  if (section === 'audit-log' || section === 'roles' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
   // Invoices and billing details are hidden from members; they land on Plan & usage.
   if (section === 'invoices' || section === 'billing-details') return 'plan';
   return 'whatsapp';

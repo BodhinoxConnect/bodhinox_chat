@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 // send-window.ts reaches the database (server only); the same clock helpers live in this client-safe module.
 import { formatClock, parseClock } from '@/lib/notifications/quiet-hours';
@@ -56,6 +56,7 @@ import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-fl
 import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
+import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { DatePicker, TimePicker } from '@/components/ui/date-picker';
@@ -112,6 +113,8 @@ interface Step4Props {
   /** The campaign's cost cap in paise; null = off, 0 = on with no valid amount yet. */
   costCap?: { capMinor: number } | null;
   onCostCapChange?: (cap: { capMinor: number } | null) => void;
+  /** The backup SMS or email (v2.3-d, v2.3-e); absent while it is off. `max`: the most people it may reach, null without a rule. `check`: false keeps the confirmation closed. */
+  backup?: { form: ReactNode; max: number | null; by?: 'sms' | 'email' | 'both'; check: () => boolean };
   onBack: () => void;
   isProcessing: boolean;
 }
@@ -146,6 +149,7 @@ export function Step4ScheduleSend({
   costCapInfo = null,
   costCap = null,
   onCostCapChange,
+  backup,
   onBack,
   isProcessing,
 }: Step4Props) {
@@ -158,6 +162,7 @@ export function Step4ScheduleSend({
   const guard = useSendGuard()?.settings;
   const tl = useTranslations('Campaigns.dailyLimit');
   const tAb = useTranslations('Campaigns.abTest');
+  const tBackup = useTranslations('Sms.backup');
   const tn = useTranslations('whatsappNumbers');
   const tnum = useTranslations('Campaigns.numbers');
   const te = useTranslations('Campaigns.actions.errors');
@@ -215,15 +220,16 @@ export function Step4ScheduleSend({
   // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
   // depends on it (the app-wide one if that read fails).
   const { timeZone: appZone } = useWorkspaceTime();
+  const customRole = !!useAuth().access;
   const locale = useLocale();
   const [timeZone, setTimeZone] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetchWorkspaceTimeZone()
+    fetchWorkspaceTimeZone(customRole)
       .then((zone) => { if (live) setTimeZone(zone); })
       .catch(() => { if (live) setTimeZone(appZone); });
     return () => { live = false; };
-  }, [appZone]);
+  }, [appZone, customRole]);
   // With a time per person only the day is chosen; the server starts at its beginning, for the people further east.
   const timedBlocked = awaiting ? 'awaiting' as const : versionB && holdout ? 'holdout' as const : null;
   const timed = timedBlocked ? null : sendTime?.value ?? null;
@@ -323,6 +329,9 @@ export function Step4ScheduleSend({
   }) }] : []).sort((a, b) => Number(!!b.refusal) - Number(!!a.refusal) || b.days - a.days)[0] ?? null;
 
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
+
+  // The same number the reach route answers for `fallbackMax`, without a new count for every digit typed.
+  const backupPeople = backup && backup.max !== null && reachState === 'ready' ? tBackup(({ sms: 'people', email: 'peopleEmail', both: 'peopleBoth' } as const)[backup.by ?? 'sms'], { count: Math.min(estimatedReach, backup.max) }) : null;
 
   const audienceLabel =
     audience.type === 'all'
@@ -601,6 +610,8 @@ export function Step4ScheduleSend({
         </div>
       )}
       {replies && <CampaignRepliesField value={replies.value} onChange={replies.onChange} quiet={replies.quiet} onQuietChange={replies.onQuietChange} people={people} />}
+      {backup?.form}
+      {backupPeople && <p className="text-sm text-foreground">{backupPeople}</p>}
       {/* Creating the campaign: the server answers once it is queued; sent counts show on the campaign page. */}
       {isProcessing && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -635,7 +646,7 @@ export function Step4ScheduleSend({
             </Button>
           )}
 
-          <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+          <Dialog open={showConfirm} onOpenChange={(open) => setShowConfirm(open && (!backup || backup.check()))}>
           <DialogTrigger
             render={
               <Button
@@ -681,6 +692,7 @@ export function Step4ScheduleSend({
                 {repliesName && (
                   <span className="mt-2 block">{tr('confirm', { name: repliesName })}</span>
                 )}
+                {backupPeople && <span className="mt-2 block">{backupPeople}</span>}
                 {scheduledDate && (
                   <span className="mt-2 block">
                     {t('scheduleSend.confirmScheduled', {

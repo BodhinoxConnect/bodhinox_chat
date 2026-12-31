@@ -121,7 +121,13 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
       const both = await contact(a);
       await applyConsentAllChannels(a.accountId, both, 'opted_out', 'whatsapp');
       await applyConsentAllChannels(a.accountId, both, 'opted_out', 'whatsapp');
-      expect((await short(both)).sort()).toEqual(['instagram marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
+      expect((await short(both)).sort()).toEqual(['instagram marketing opted_out keyword', 'messenger marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
+      // Messenger's part is shown only while Messenger is switched on.
+      const shown = async () => (await listContactConsentEvents(a.users.viewer.context, both))!.map((event) => event.channel).sort();
+      expect(await shown()).toEqual(['instagram', 'whatsapp']);
+      vi.stubEnv('MESSENGER_ENABLED', 'true');
+      expect(await shown()).toEqual(['instagram', 'messenger', 'whatsapp']);
+      vi.unstubAllEnvs();
     });
 
     it('a change whose contact columns say it came from the API', async () => {
@@ -377,6 +383,13 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
     const history = await short(keep);
     expect(history).toEqual(expect.arrayContaining(['sms marketing opted_in system', 'sms marketing opted_out system', 'all privacy opted_in system']));
     expect(await q('SELECT 1 FROM contacts WHERE id=$1', [merged])).toEqual([]);
+  });
+
+  it('a merge keeps the later of two SMS opt-outs, because the 90 days count from it', async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const keep = await contact(a, { sms_opted_out_at: ago(100) }), merged = await contact(a, { phone: '', sms_opted_out_at: ago(10) });
+    await mergeContacts({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' } as Parameters<typeof mergeContacts>[0], keep, merged);
+    expect(((await row(keep)).sms_opted_out_at as Date).getTime()).toBeGreaterThan(ago(11).getTime());
   });
 
   it('erasure removes the history with the contact and counts it; another contact keeps its own', async () => {

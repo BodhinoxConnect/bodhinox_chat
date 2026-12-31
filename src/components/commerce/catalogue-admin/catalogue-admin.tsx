@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { CategoriesPanel } from "./categories-panel";
 import { BulkEditDialog } from "./bulk-edit-dialog";
 import { CollectionsPanel } from "./collections-panel";
@@ -122,6 +123,7 @@ export function CatalogueAdmin() {
   const [tab, setTab] = useState<Tab>("products");
   const [stockSection, setStockSection] = useState<StockSection>("inventory");
   const canManage = useCan("edit-settings");
+  const canStock = useFeature("commerce.inventory") && canManage;
   // The page title (with the tab's own actions) and the tabs; the Products tab adds its menu and Add product.
   const head = (actions?: HeadActions) => (
     <PageHeader className="mb-0" titleInBar title={t("title")} {...actions}>
@@ -143,10 +145,10 @@ export function CatalogueAdmin() {
               {head({ primaryAction: (["locations", "purchaseOrders"] as const).map((key) => (
                 <Button key={key} type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setStockSection(key)}>{t(`tabs.${key}`)}</Button>
               )) })}
-              <div className="mt-5"><InventoryPanel canManage={canManage} /></div>
+              <div className="mt-5"><InventoryPanel canManage={canStock} /></div>
             </>
           ) : (
-            <StockPanel canManage={canManage} back={
+            <StockPanel canManage={canStock} back={
               <span className="me-auto flex items-center gap-1">
                 <Button type="button" variant="ghost" size="icon" aria-label={t("tabs.inventory")} title={t("tabs.inventory")} onClick={() => setStockSection("inventory")}>
                   <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
@@ -224,6 +226,8 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
   const [inlineError, setInlineError] = useState<Record<string, string>>({});
   // The product form sheet: undefined = closed, null = Add product, id = edit.
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
+  const mayCampaign = useFeature("campaigns.send");
+  const mayStock = useFeature("commerce.inventory");
   const [arrivalsOpen, setArrivalsOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [platformOpen, setPlatformOpen] = useState(false);
@@ -341,7 +345,7 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
   ) : <span className="font-medium tabular-nums">{price(p)}</span>);
   const stockCell = (p: ShopProductSummary) => {
     const { text, tone } = stockText(p, t);
-    return canManage && p.single_on_hand !== null && p.status !== "archived" ? (
+    return canManage && mayStock && p.single_on_hand !== null && p.status !== "archived" ? (
       <InlineEdit className={`text-xs ${tone}`} text={text} initial={String(p.single_on_hand)} label={`${tl("editStock", { name: p.name })}: ${text}`}
         inputMode="numeric" error={inlineError[`${p.id}:stock`]} onCommit={(v) => void commitStock(p, v)} />
     ) : <span className={`text-xs tabular-nums ${tone}`}>{text}</span>;
@@ -501,7 +505,7 @@ function ProductsTab({ canManage, head }: { canManage: boolean; head: (actions?:
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {arrivalsReady && <DropdownMenuItem onClick={() => setArrivalsOpen(true)}>{tNa("action")}</DropdownMenuItem>}
+              {arrivalsReady && mayCampaign && <DropdownMenuItem onClick={() => setArrivalsOpen(true)}>{tNa("action")}</DropdownMenuItem>}
               <DropdownMenuItem variant="destructive" onClick={() => void runBulk("archive")}><Archive className="h-4 w-4" /> {tl("bulkArchive")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

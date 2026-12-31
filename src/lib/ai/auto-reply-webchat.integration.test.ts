@@ -274,4 +274,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('website chat AI auto-reply 
     expect(JSON.stringify(errors.mock.calls)).not.toMatch(/burst_enqueue_failed|dedupe identity/);
     errors.mockRestore();
   });
+
+  it('v3.4-d: an anonymous visitor gets neither CRM records nor a deal step, whatever is linked to the chat\'s contact', async () => {
+    vi.stubEnv('AI_CRM_READ_ENABLED', 'true');
+    vi.stubEnv('AI_DEAL_STAGES_ENABLED', 'true');
+    const prompts: string[] = [];
+    setAiTransportForTests({ embed: async (inputs) => inputs.map(() => [0]), chat: async ({ systemPrompt }) => {
+      prompts.push(systemPrompt);
+      return { text: 'We open at ten. [[ACTION {"type":"deal_stage","id":"D1"}]]', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } };
+    } });
+    await owner.query(`UPDATE web_widgets SET settings='{"ai_replies":true}'::jsonb WHERE id=$1`, [widgetB]);
+    const payload = await write(accountB, widgetB, await visitor(accountB, widgetB), 'When do you open?');
+    const id = async (sql: string, values: unknown[]) => (await owner.query(`${sql} RETURNING id`, values)).rows[0].id as string;
+    const pipeline = await id("INSERT INTO pipelines(account_id,user_id,name) VALUES($1,$2,'Sales')", [accountB, ownerB]);
+    const from = await id("INSERT INTO pipeline_stages(account_id,pipeline_id,name) VALUES($1,$2,'New')", [accountB, pipeline]);
+    const to = await id("INSERT INTO pipeline_stages(account_id,pipeline_id,name) VALUES($1,$2,'Qualified')", [accountB, pipeline]);
+    await owner.query("INSERT INTO ai_deal_moves(account_id,pipeline_id,from_stage_id,to_stage_id,when_text) VALUES($1,$2,$3,$4,'asks')", [accountB, pipeline, from, to]);
+    const deal = await id("INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,contact_id,title,status) VALUES($1,$2,$3,$4,$5,'Deal','open')", [accountB, ownerB, pipeline, from, payload.contactId]);
+    await run(accountB, payload);
+    expect((await aiMessages(payload.conversationId)).map((m) => m.content_text)).toEqual(['We open at ten.']);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toMatch(/deal_stage|deal stage|Qualified|untrusted-/);
+    expect((await owner.query('SELECT stage_id FROM deals WHERE id=$1', [deal])).rows[0].stage_id).toBe(from);
+  });
 });

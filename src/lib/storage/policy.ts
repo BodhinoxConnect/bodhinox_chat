@@ -45,6 +45,22 @@ export function supportStorageKey(accountId: string, path: string): string {
 }
 
 /**
+ * Files of Instagram posts (v3.3-d): a logical bucket of its own, deliberately NOT in `buckets` above, so the generic media
+ * routes can neither read nor write it. Objects live under the workspace prefix, so deleteWorkspaceObjects removes them with
+ * the workspace. Keys come from the ids only. Only src/lib/instagram/post-media.ts stores and links them.
+ */
+export const INSTAGRAM_POSTS_BUCKET = 'instagram-posts';
+/** The object path of one file (instagram_scheduled_post_media.object_key and media_objects.object_key). */
+export function instagramPostObjectPath(accountId: string, mediaId: string): string {
+  if (!uuid.test(accountId) || !uuid.test(mediaId)) throw new Error('Invalid post file identity');
+  return `account-${accountId.toLowerCase()}/posts/${mediaId.toLowerCase()}`;
+}
+/** The storage key of one file. */
+export function instagramPostStorageKey(accountId: string, mediaId: string): string {
+  return `${accountId.toLowerCase()}/${INSTAGRAM_POSTS_BUCKET}/${instagramPostObjectPath(accountId, mediaId)}`;
+}
+
+/**
  * Call recordings (v2.0-e): customer audio, a logical bucket of its own, deliberately NOT in `buckets` above, so
  * the generic media routes can neither read nor write it and no signed URL is ever made for it. Objects live under
  * the workspace prefix, so deleteWorkspaceObjects removes them with the workspace. Keys come from the ids only.

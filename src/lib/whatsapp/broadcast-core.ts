@@ -58,7 +58,8 @@ import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import type { CampaignControl } from '@/lib/broadcasts/daily-limit';
-import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
+import { recordFailedRecipient, recordSkippedRecipients, recordSentRecipient } from '@/lib/broadcasts/failed-tags';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { repeatOnDeadlock } from '@/lib/db/deadlock';
@@ -394,7 +395,7 @@ export async function createBroadcast(
 
 /**
  * Resolve public-API recipients to contacts: invalid numbers, repeats and
- * opted-out/blocked contacts are dropped and counted as rejected. Throws
+ * opted-out/blocked/archived contacts are dropped and counted as rejected. Throws
  * BroadcastError when nobody is left to send to.
  */
 export async function resolveApiRecipients(
@@ -441,26 +442,26 @@ export async function resolveApiRecipients(
     return true;
   });
 
-  // Opted-out and blocked contacts never receive broadcasts; they count
+  // Opted-out, blocked and archived (A07, 152) contacts never receive broadcasts; they count
   // as rejected (lib/contacts/consent).
   const { data: consentRows, error: consentError } = unique.length
     ? await db
         .from('contacts')
-        .select('id,opted_out_at,blocked_at')
+        .select('id,opted_out_at,blocked_at,archived_at')
         .eq('account_id', accountId)
         .in('id', unique.map((r) => r.contactId))
     : { data: [], error: null };
   if (consentError) throw new BroadcastError('internal', 'Failed to check contact consent', 500);
   const suppressed = new Set(
-    ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null }[])
-      .filter((row) => sendSuppression(row))
+    ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null; archived_at: string | null }[])
+      .filter((row) => sendSuppression(row) || row.archived_at)
       .map((row) => row.id)
   );
   rejected += suppressed.size;
   const deduped = unique.filter((r) => !suppressed.has(r.contactId));
 
   if (deduped.length === 0 && suppressed.size > 0) {
-    throw new BroadcastError('bad_request', 'Every valid recipient has opted out or is blocked', 400);
+    throw new BroadcastError('bad_request', 'Every valid recipient has opted out, is blocked or is archived', 400);
   }
   if (deduped.length === 0) {
     throw new BroadcastError(
@@ -525,6 +526,8 @@ interface DeliverOptions {
    * message takes. Omitted (switch off and no limit), `shouldStop` alone decides.
    */
   control?: CampaignControl;
+  /** Ends the campaign when nobody is left; finalizeBroadcastStatus when left out. */
+  settle?: () => Promise<void>;
   /** Backlog 81 (lib/broadcasts/parallel-sends): how many messages may be under way at once; 1 when left out. */
   parallel?: number;
 }
@@ -842,7 +845,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
   if (linksLeft.length) return finish({ throttled: false, linksLeft, ...(dayFull.length ? { dayFull } : {}) });
   if (dayFull.length) return finish({ throttled: false, dayFull });
   const result = await finish();
-  if (!result.throttled && !result.halted) await finalizeBroadcastStatus(db, plan.broadcastId);
+  // People held for quiet hours still get their pass, which settles the campaign: it completes once.
+  if (!result.throttled && !result.halted && !guardHeldUntil) await (options?.settle ?? (() => finalizeBroadcastStatus(db, plan.broadcastId)))();
   return result;
 
   /** One person's message: the call to Meta (their phone number written in each possible way) and saving the answer. Returns why the pass must end. */
@@ -1019,6 +1023,10 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       }
       priceAnswers.push({ key: priceKey, position, refused: false });
       const sentAt = new Date().toISOString();
+      if (options && sendFallbackEnabled()) {
+        await save(() => recordSentRecipient(options.accountId, recipient.recipientRowId, sentMessageId, heldAt));
+        return;
+      }
       await save(() => db
         .from('broadcast_recipients')
         .update({
@@ -1038,8 +1046,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       // The answers about a maximum price have codes of their own (backlog 95).
       if (price) errorCode = price.code;
       const errorMessage = price?.message ?? (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
-      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
-      if (options && !uncertain && campaignFailureTagEnabled()) {
+      // With the campaign failure tag (v1.3-p) or the backup SMS (v2.3-d) on, the failure commits together with them.
+      if (options && !uncertain && (campaignFailureTagEnabled() || sendFallbackEnabled())) {
         await save(() => recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode }));
         return;
       }
@@ -1095,11 +1103,19 @@ export function throttleDelayMs(n: number): number {
  *
  * Per-status counts stay trigger-owned (migrations 003/005) — only the
  * terminal `status` is written here.
+ *
+ * `onlySending`: for a pass that did not run; a paused, scheduled or finished campaign stays as it is.
  */
 export async function finalizeBroadcastStatus(
   db: DataClient,
-  broadcastId: string
+  broadcastId: string,
+  onlySending = false
 ): Promise<void> {
+  if (onlySending) {
+    const { data, error } = await db.from('broadcasts').select('status').eq('id', broadcastId).maybeSingle();
+    if (error) throw new Error('Broadcast status read failed');
+    if (data?.status !== 'sending') return;
+  }
   const countWhere = async (status: string): Promise<number> => {
     const { count, error } = await db
       .from('broadcast_recipients')
@@ -1135,20 +1151,22 @@ export async function finalizeBroadcastStatus(
   const status = failed > 0 && failed === (total ?? 0) ? 'failed' : 'sent';
   // Only a real transition returns a row, so the completion event fires
   // once per finished pass; a failed enqueue fails the job, which retries.
-  const final = await db
+  const settled = db
     .from('broadcasts')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', broadcastId)
     .neq('status', status)
     // "Cancel remaining" is final: a later settle never turns it into sent or failed.
-    .neq('status', 'cancelled')
-    .select('id,account_id,name,status,kind,total_recipients,sent_count,delivered_count,read_count,replied_count,failed_count');
+    .neq('status', 'cancelled');
+  const final = await (onlySending ? settled.eq('status', 'sending') : settled)
+    .select('id,account_id,name,status,kind,channel,total_recipients,sent_count,delivered_count,read_count,replied_count,failed_count');
   if (final.error) throw new Error('Broadcast completion persistence failed');
   const row = (final.data as Record<string, unknown>[] | null)?.[0];
   // An API campaign settles after every batch and never "completes", so it fires no completion event.
   // The creator's in-app/email alert never throws, so it cannot fail the job after the commit above.
   if (row && row.kind !== 'api') await notifyCampaignFinished(row as unknown as FinishedCampaign);
-  if (row && row.kind !== 'api')
+  // broadcast.completed is an event of WhatsApp campaigns: a receiver could not tell an SMS campaign in it (v2.3-b).
+  if (row && row.kind !== 'api' && row.channel !== 'sms')
     await dispatchWebhookEvent(db, row.account_id as string, 'broadcast.completed', {
       broadcast_id: row.id,
       name: row.name,

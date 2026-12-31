@@ -36,8 +36,9 @@ import { EditorHeader } from "./header";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
 import { PreviewFromContext } from "./preview-context";
+import { ToFillBar } from "./to-fill-note";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 
 /**
  * Below this viewport width the canvas needs its touch layout
@@ -62,15 +63,24 @@ interface Props {
   initialNodes: FlowNodeRow[];
   initialDraftHash?: string | null;
   /** The channel section the editor is open in (Stage 1). */
-  section?: ConversationChannel;
+  section?: FlowChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
   oneTimeCodes?: boolean;
+  /** A05: the server's FLOW_EXTRA_STEPS_ENABLED and FLOW_ENTRY_LIMIT_ENABLED. */
+  extraSteps?: boolean;
+  entryLimit?: boolean;
+  /** A06: the server's FLOW_STEP_OPTIONS_ENABLED. */
+  stepOptions?: boolean;
+  /** A06: the server's INSTAGRAM_REF_EXTRAS_ENABLED. */
+  refExtras?: boolean;
   /** v2.2-c: the server's FLOW_PHONE_CANVAS_ENABLED. */
   phoneCanvas?: boolean;
+  /** v2.3-d: the server's SEND_FALLBACK_ENABLED. */
+  backupSms?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, phoneCanvas = false }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, extraSteps, entryLimit, stepOptions, refExtras, phoneCanvas = false, backupSms }: Props) {
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -114,7 +124,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   };
 
   return (
-    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes}>
+    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes} extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} backupSms={backupSms}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
             switch ("Simple builder"), Dry run and Settings (a side panel). Without the
@@ -133,6 +143,8 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           );
           return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;
         })()}
+
+        <ToFillBar />
 
         {/* ---- stage: the active view, edge to edge, owning its own overflow ---- */}
         <div className={`relative min-h-0 flex-1 overflow-hidden border-border bg-card-2${inHeader ? "" : " border-t"}`}>

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ send: vi.fn(), fetch: vi.fn(), beforeClaim: null as null | (() => Promise<unknown>) }));
+const h = vi.hoisted(() => ({ finished: [] as string[], send: vi.fn(), fetch: vi.fn(), beforeClaim: null as null | (() => Promise<unknown>) }));
 // What another member does between a pass's plan and its start.
 vi.mock('./schedule', async (original) => {
   const schedule = await original<typeof import('./schedule')>();
@@ -15,6 +15,9 @@ vi.mock('./schedule', async (original) => {
     return schedule.claimBroadcastStart(...args);
   } };
 });
+vi.mock('@/lib/notifications/emit', async (original) => ({
+  ...(await original<typeof import('@/lib/notifications/emit')>()), notifyCampaignFinished: async (row: { status: string }) => { h.finished.push(row.status); },
+}));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: h.send,
 }));
@@ -513,6 +516,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
           AND dedupe_key<>ALL($3::text[]) ORDER BY payload->>'scope'='pending' DESC, created_at LIMIT 1`, [A, id, ran]);
         if (!next) break;
         ran.push(next.dedupe_key);
+        await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [next.dedupe_key]);
         await pass(id, next.payload);
         seen.push([(await broadcast(id)).status, h.send.mock.calls.length]);
       }
@@ -521,6 +525,51 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
       const urls = h.send.mock.calls.map(([args]) => args.messageParams.headerMediaUrl).sort();
       // A failed person beyond the cap needs another "Retry failed", as in any campaign.
       expect(urls).toEqual(last === 'pending' ? [link('last'), link('one'), link('two')] : [link('one'), link('two')]);
+    });
+
+    describe('a "Retry failed" whose later pass is held', () => {
+      const start = async () => {
+        const id = await create(photos([link('one'), link('two')]));
+        await q("UPDATE jobs SET status='done' WHERE payload->>'broadcastId'=$1", [id]);
+        await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [id]);
+        await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [id]);
+        h.finished.length = 0;
+        const clock = Date.now.bind(Date);
+        // The first link takes longer than a pass may open links, so the second one is left for the next pass.
+        h.fetch.mockImplementationOnce(async () => { vi.spyOn(Date, 'now').mockImplementation(() => clock() + 60_000); return file(); });
+        await pass(id, { scope: 'failed', retryId: randomUUID() });
+        vi.mocked(Date.now).mockRestore();
+        expect((await broadcast(id)).status).toBe('sending');
+        return id;
+      };
+      /** Runs the campaign's next job, as the worker does. */
+      const next = async (id: string) => {
+        const [job] = await q("UPDATE jobs SET status='done' WHERE id=(SELECT id FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1 ORDER BY run_at, created_at LIMIT 1) RETURNING payload", [id]);
+        await pass(id, job.payload);
+      };
+
+      it.each([
+        ['its number was disconnected', "UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE account_id=$1"],
+        ['the workspace was suspended', "INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'x','x@example.invalid')"],
+      ])('does not leave the campaign sending for ever: %s', async (_why, hold) => {
+        const id = await start();
+        try {
+          await q(hold, [A]);
+          await next(id);
+        } finally {
+          await q("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE account_id=$1", [A, encrypt('test-only-token')]);
+          await q('DELETE FROM account_lifecycle WHERE account_id=$1', [A]);
+        }
+        expect(await broadcast(id)).toMatchObject({ status: 'sent', sent_count: 1, failed_count: 1 });
+        expect([h.finished, h.send.mock.calls.length]).toEqual([['sent'], 1]);
+      });
+
+      it('leaves a paused campaign paused', async () => {
+        const id = await start();
+        await q("UPDATE broadcasts SET status='paused' WHERE id=$1", [id]);
+        await next(id);
+        expect([(await broadcast(id)).status, h.finished]).toEqual(['paused', []]);
+      });
     });
 
     it('checks an unreachable link again on "Retry failed" and then sends that person their file', async () => {

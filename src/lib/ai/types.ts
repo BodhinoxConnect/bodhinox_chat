@@ -43,6 +43,8 @@ export interface AiConfig {
   instagramAutoReplyEnabled?: boolean
   /** v1.5-i: the website chat AI switch (absent or false = off; also needs WEBCHAT_AI_ENABLED and the widget's ai_replies). */
   webchatAutoReplyEnabled?: boolean
+  /** v2.3-g: the Messenger AI switch (absent or false = off; also needs MESSENGER_AUTOMATION_ENABLED and an agent chosen for the Page). */
+  messengerAutoReplyEnabled?: boolean
   autoReplyMaxPerConversation: number
   /** Where auto-reply hands a conversation off when the model bails: an
    *  agent's `auth.users.id`, or null to leave it unassigned (drop into
@@ -88,6 +90,8 @@ export interface GenerateResult {
   noAnswer?: boolean
   /** The message the model asked for (v1.5-d, stripped from `text`): only with an answer, never with `handoff` or `noAnswer`. */
   action?: ReplyAction
+  /** The deal step the model named, D1 to D6 (v3.4-d, stripped from `text`): only with an answer, as `action`. */
+  dealStep?: string
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }
@@ -113,11 +117,11 @@ export class AiError extends Error {
 // ------------------------------------------------------------------
 
 /** The assistant features that each have a workspace switch (ai_workspace_settings). */
-export const AI_ASSIST_FEATURES = ['summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite'] as const
+export const AI_ASSIST_FEATURES = ['summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite', 'call_details', 'crm_proposals'] as const
 export type AiAssistFeature = (typeof AI_ASSIST_FEATURES)[number]
 
 /** ai_usage_log.mode values (DB CHECK ai_usage_log_mode_check). 'embedding' is knowledge indexing and search: platform cost only, never credits or the workspace's AI tokens. */
-export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite', 'transcribe', 'embedding'] as const
+export const AI_USAGE_MODES = ['auto_reply', 'draft', 'summary', 'suggest', 'assess', 'insights', 'label', 'translate', 'rewrite', 'transcribe', 'call_details', 'crm_proposals', 'embedding'] as const
 export type AiUsageMode = (typeof AI_USAGE_MODES)[number]
 
 /** Why an assistant task produced no model output (each has an AiFallback.<reason> message). */

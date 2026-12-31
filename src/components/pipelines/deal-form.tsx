@@ -11,7 +11,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
@@ -19,7 +18,9 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { useAreaAccess } from "@/hooks/use-area";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { AreaLink } from "@/components/auth/area-link";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
+import { DealAiMoves } from "./ai-moves";
 import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
 import type { ContactOption } from "@/lib/contacts/contact-search";
@@ -273,7 +274,7 @@ export function DealForm({
     void loadNotes(deal.id);
   }, [open, deal, loadNotes]);
 
-  // Fetch linked conversation for the selected contact (newest open one).
+  // Fetch linked conversation for the selected contact (the newest; a Messenger one only when there is no other).
   // Clearing on no-selection is sync with prop state; the populated
   // case runs setLinkedConversation inside the async fetch callback.
   useEffect(() => {
@@ -289,10 +290,10 @@ export function DealForm({
         .select("*")
         .eq("contact_id", contactId)
         .order("last_message_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .limit(20);
       if (cancelled) return;
-      setLinkedConversation((data as Conversation | null) ?? null);
+      const chats = (data ?? []) as Conversation[];
+      setLinkedConversation(chats.find((chat) => chat.channel !== "messenger") ?? chats[0] ?? null);
     })();
     return () => {
       cancelled = true;
@@ -529,13 +530,13 @@ export function DealForm({
                 {contact && (
                   <>
                     {linkedConversation && (
-                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <AreaLink hide href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                         <MessageSquare aria-hidden /> {ts("chatButton")}
-                      </Link>
+                      </AreaLink>
                     )}
-                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <AreaLink hide href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                       <User aria-hidden /> {ts("profileButton")}
-                    </Link>
+                    </AreaLink>
                   </>
                 )}
               </ContactField>
@@ -683,6 +684,8 @@ export function DealForm({
                 <LeadTasks key={deal.id} filter={{ dealId: deal.id }} link={{ deal_id: deal.id }} canWrite={canTask} onCount={countTasks} />
               </section>
             )}
+
+            {open && deal && <DealAiMoves key={`${deal.id}-moves`} dealId={deal.id} />}
           </div>
 
           <div className="border-t border-border/70 bg-popover p-4">

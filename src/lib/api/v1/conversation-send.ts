@@ -78,9 +78,9 @@ export async function sendApiConversationText(args: {
   if (conversation.error) throw new Error('Conversation lookup failed');
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
   if (!row) return refuse('not_found', 404, 'Conversation not found');
-  // Website chat (v1.2-w3): not sendable through the public API in this version. Refused here,
+  // Website chat (v1.2-w3) and Messenger (v2.3-f): not sendable through the public API in this version. Refused here,
   // before any outbound intent exists (the same code and status the WhatsApp core answered).
-  if (row.channel === 'webchat') return refuse('channel_not_supported', 409, 'This conversation\'s channel cannot be messaged through the API');
+  if (row.channel === 'webchat' || row.channel === 'messenger') return refuse('channel_not_supported', 409, 'This conversation\'s channel cannot be messaged through the API');
   const channel: ApiSent['channel'] = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
   const fingerprint = digest(`${conversationId}:${text}`);
   const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
@@ -173,13 +173,14 @@ async function sendInstagram(accountId: string, target: InstagramTarget, text: s
     throw error;
   }
   await worker(accountId, async (tx) => {
+    // The chat before the message, as hiding, editing and erasing one lock them.
+    await tx.$executeRaw`UPDATE conversations SET last_message_text=${text}, last_message_at=now(), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${target.conversationId}::uuid`;
     // An echo of this send processed first holds the same mid; this row is the one kept.
     await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${target.conversationId}::uuid
       AND message_id=${mid} AND id<>${messageId}::uuid AND sender_type='agent' AND interactive_payload->'ig'->>'external_echo'='true'`;
     await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid}
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='sending'`;
-    await tx.$executeRaw`UPDATE conversations SET last_message_text=${text}, last_message_at=now(), updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${target.conversationId}::uuid`;
   });
   return { message_id: messageId, provider_message_id: mid, conversation_id: target.conversationId, channel: 'instagram' };
 }

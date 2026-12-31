@@ -14,16 +14,24 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { appOrigin } from '@/lib/auth/csrf';
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { gateWithinLimit } from '@/lib/billing/limits';
 import { loadFlowFormLookup } from '@/lib/whatsapp/forms/flow-lookup';
 import { paidBookingReady } from '@/lib/appointments/booking';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
+import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
+import type { SmsStepTemplate, SmsTemplateLookup } from './sms-step';
+import { flowFallbackIssues } from './fallback-step';
+import { keepToFill } from './to-fill';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
 import type { CanvasNote, FlowChannelScope, FlowNodeRow, FlowNodeType, FlowRow, FlowTriggerConfig } from './types';
@@ -273,6 +281,8 @@ export interface PublishArgs {
   accountId: string;
   flowId: string;
   userId: string;
+  /** The publisher's role; left out counts as no admin (smsNeedsStopLink in validate.ts). */
+  role?: AccountRole;
   /** The draft hash the author saw; a different draft is refused with draft_changed (409). */
   expectedDraftHash?: string;
   /** The workspace's provider capabilities (loaded on the worker connection before the transaction). */
@@ -295,6 +305,14 @@ export async function paidServicesFor(tx: TenantTransaction, accountId: string, 
   return new Set(rows.map((r) => r.id.toLowerCase()));
 }
 
+/** The account's own SMS templates, read only when the graph has a Send SMS step (v2.3-b): another workspace's id is not among them. */
+export async function smsTemplatesFor(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<{ node_type: string }>): Promise<SmsTemplateLookup | undefined> {
+  if (!nodes.some((n) => n.node_type === 'send_sms')) return undefined;
+  const rows = await tx.$queryRaw<(SmsStepTemplate & { id: string; archived: boolean; tested: boolean; is_code: boolean; stop_link: boolean })[]>(Prisma.sql`SELECT id::text AS id, name, body, category, variables, url_host, is_code,
+    archived_at IS NOT NULL AS archived, tested_at IS NOT NULL AS tested, COALESCE(url_host=${new URL(appOrigin()).hostname}, false) AS stop_link FROM sms_templates WHERE account_id=${accountId}::uuid`);
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
 /**
  * Publishes (or resumes) a flow inside the caller's tenant transaction, which
  * must carry the publisher's live session (app connection, role >= agent):
@@ -314,6 +332,7 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
   }
   const forms = nodes.some((n) => n.node_type === 'send_form') ? await loadFlowFormLookup(tx, accountId) : undefined;
   const paidServices = await paidServicesFor(tx, accountId, nodes);
+  const smsTemplates = await smsTemplatesFor(tx, accountId, nodes);
   const otherFlows = await otherFlowSnapshots(tx, accountId, flowId);
   const issues: ValidationIssue[] = validateFlowForActivation({
     id: flowId,
@@ -324,7 +343,8 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     entry_node_id: flow.entry_node_id,
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
-  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments: await commentPublishContext(tx, accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+  issues.push(...await flowFallbackIssues(tx, accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -444,7 +464,7 @@ export async function archiveFlow(tx: TenantTransaction, args: { accountId: stri
  * 12 meaning: a draft, which runs only for its test numbers, so a draft with
  * test numbers must pass validation and take a plan slot like a live flow.
  */
-export async function moveToDraft(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string }):
+export async function moveToDraft(tx: TenantTransaction, args: { accountId: string; flowId: string; userId: string; role?: AccountRole }):
   Promise<{ flow: FlowRow; paused: boolean }> {
   // The account publish lock first (publishFlow's order), so the active-flow count below is
   // serialised with every publish and test start: two cannot take the same plan slot.
@@ -460,10 +480,12 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
     const nodes = await readDraftNodes(tx, args.accountId, args.flowId);
     const forms = nodes.some((n) => n.node_type === 'send_form') ? await loadFlowFormLookup(tx, args.accountId) : undefined;
     const paidServices = await paidServicesFor(tx, args.accountId, nodes);
+    const smsTemplates = await smsTemplatesFor(tx, args.accountId, nodes);
     const issues = validateFlowForActivation({
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
-    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments: await commentPublishContext(tx, args.accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+    issues.push(...await flowFallbackIssues(tx, args.accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows
       WHERE account_id=${args.accountId}::uuid AND id<>${args.flowId}::uuid
@@ -632,7 +654,7 @@ export async function saveDraft(tx: TenantTransaction, args: {
    */
   baseUpdatedAt?: string;
 }): Promise<void> {
-  const { accountId, flowId, patch } = args;
+  const { accountId, flowId } = args;
   if (!isUuid(flowId)) throw new FlowVersionError('not_found', 404);
   if (args.baseUpdatedAt !== undefined) {
     // Under the row lock, so two saves from two tabs cannot both pass the check.
@@ -647,6 +669,9 @@ export async function saveDraft(tx: TenantTransaction, args: {
       throw new FlowVersionError('draft_changed', 409, { stale_draft: true, updated_at: row.updated_at ? new Date(row.updated_at).toISOString() : null });
     }
   }
+  // Fields a flow file left open stay marked, whatever the sender knows of them (to-fill.ts).
+  const stored = await lockFlow(tx, accountId, flowId);
+  const { patch, nodes } = keepToFill({ ...stored, nodes: args.nodes ? await readDraftNodes(tx, accountId, flowId) : [] }, args.patch, args.nodes);
   const sets: Prisma.Sql[] = [Prisma.sql`updated_at=now()`, Prisma.sql`draft_saved_at=now()`];
   if (patch.name !== undefined) sets.push(Prisma.sql`name=${patch.name}`);
   if (patch.description !== undefined) sets.push(Prisma.sql`description=${patch.description}`);
@@ -662,10 +687,10 @@ export async function saveDraft(tx: TenantTransaction, args: {
   const updated = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE flows SET ${Prisma.join(sets, ', ')}
     WHERE account_id=${accountId}::uuid AND id=${flowId}::uuid RETURNING id::text`);
   if (!updated.length) throw new FlowVersionError('not_found', 404);
-  if (args.nodes === undefined) return;
+  if (nodes === undefined) return;
   await tx.$executeRaw(Prisma.sql`DELETE FROM flow_nodes WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid`);
-  if (!args.nodes.length) return;
-  const rows = args.nodes.map((n) => ({ node_key: n.node_key, node_type: n.node_type, config: n.config ?? {},
+  if (!nodes.length) return;
+  const rows = nodes.map((n) => ({ node_key: n.node_key, node_type: n.node_type, config: n.config ?? {},
     position_x: Number(n.position_x ?? 0) || 0, position_y: Number(n.position_y ?? 0) || 0 }));
   // created_at follows the list order, which GET returns the nodes in.
   await tx.$executeRaw(Prisma.sql`INSERT INTO flow_nodes(account_id, flow_id, node_key, node_type, config, position_x, position_y, created_at)

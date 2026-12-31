@@ -119,6 +119,7 @@ import {
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { WINDOW_STEPS } from './forms/message-bubble';
+import { ToFillNote } from './to-fill-note';
 import { IssueLine, shownInPlace } from './validation-panel';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { canRouteInto, entryLocked } from './nodes/ig-node-config';
@@ -637,7 +638,9 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       setSelectedNodeKeyRaw(reveal.key);
       setSelectedTrigger(null);
     } else if (reveal.target === 'trigger') {
-      setSelectedTrigger(0);
+      // What a flow file left open in a further trigger (`extra_triggers.0.config...`) is shown there; every other error is listed at the first one.
+      const further = issues.some((i) => i.code === 'toFill' && i.field === reveal.field) ? /^extra_triggers\.(\d+)\./.exec(reveal.field ?? '') : null;
+      setSelectedTrigger(further ? Number(further[1]) + 1 : 0);
       setSelectedNodeKeyRaw(null);
     }
   }
@@ -1269,7 +1272,7 @@ function FlowCanvasInner({ phone }: { phone: boolean }) {
       ) : selectedTrigger !== null ? (
         // Keyed by trigger, so opening another trigger starts on its summary, not the last one's form.
         <TriggerInspector key={`${selectedTrigger}:${reveal?.target === 'trigger' ? reveal.seq : 0}`} index={selectedTrigger}
-          revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger')} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
+          revealed={reveal?.target === 'trigger'} issues={issues.filter((i) => i.scope === 'trigger' && !shownInPlace(i))} onClose={() => setSelectedTrigger(null)} onRemove={removeTriggerAt}
           triggerTypes={triggerTypes} readOnly={locked} sheet={phone} />
       ) : null}
         {/* With nothing selected, the automation's summary floats over the canvas as a card the size of its content. */}
@@ -1625,10 +1628,10 @@ function NodeInspector({
         <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <h3 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-semibold text-foreground">
               <span>{label}</span>
               {isEntry && (
-                <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
+                <span className="whitespace-nowrap rounded-full bg-primary-soft px-2 py-0.5 text-[10px] font-semibold text-primary">
                   {t('badgeEntry')}
                 </span>
               )}
@@ -1658,12 +1661,13 @@ function NodeInspector({
           {readOnly && <p className="text-muted-foreground flex items-center gap-1.5 text-xs"><Lock className="h-3.5 w-3.5" />{t('studioLockedHint')}</p>}
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
-          {issues.some((i) => !shownInPlace(i)) && (
+          {issues.some((i) => !shownInPlace(i, node.node_type)) && (
             <div data-support-area="automation.flow-builder.validation" data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
               hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
-              {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
+              {issues.filter((i) => !shownInPlace(i, node.node_type)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
           )}
+          <ToFillNote place={{ step: node.node_key }} disabled={readOnly} />
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={outlined || undefined}
             className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', outlined && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
             <NodeConfigForm
@@ -1718,7 +1722,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-[11px] font-semibold text-muted-foreground">{index === 0 ? tm('primary') : tm('when')}</h3>
-          <p className="mt-0.5 truncate text-sm font-medium text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
+          <p className="mt-0.5 text-sm font-medium break-words text-foreground">{t(triggerTitleKey(trigger.trigger_type, channelScope))}</p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('studioClose')}><X className="h-4 w-4" /></Button>
       </div>
@@ -1727,13 +1731,14 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
           <div>
             <label htmlFor="canvas-trigger-type" className="mb-1 block text-xs text-muted-foreground">{tm('triggerType')}</label>
             <Select value={trigger.trigger_type} onValueChange={(type) => setState((s) => applyTriggerType(s, type as FlowTriggerType), { key: null })}>
-              <SelectTrigger id="canvas-trigger-type" className="bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
+              <SelectTrigger id="canvas-trigger-type" className="max-w-full bg-muted"><SelectValue>{t(triggerTitleKey(trigger.trigger_type, channelScope))}</SelectValue></SelectTrigger>
               <SelectContent className="w-auto min-w-(--anchor-width) max-w-[min(24rem,var(--available-width))]">
                 <TriggerTypeOptions offered={triggerTypes} scope={channelScope} value={trigger.trigger_type} />
               </SelectContent>
             </Select>
           </div>
         )}
+        <ToFillNote place={{ trigger: index }} disabled={readOnly} />
         {index === 0 && issues.length > 0 && (
           <div data-testid="trigger-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
             issues.some((i) => i.severity === 'error') ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
@@ -1743,7 +1748,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, sh
         {editing ? (
           <fieldset disabled={readOnly} inert={readOnly} data-invalid={(revealed && issues.some((i) => i.severity === 'error')) || undefined}
             className={cn('m-0 grid min-w-0 grid-cols-1 gap-3 border-0 p-0', revealed && issues.some((i) => i.severity === 'error') && 'rounded-xl outline-2 outline-offset-4 outline-red-500/60 outline-dashed')}>
-            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} webchat={channelScope === 'webchat'} shareToStoryOn={shareToStoryOn}
+            <TriggerForm type={trigger.trigger_type} config={trigger.config} instagramOnly={channelScope === 'instagram'} webchat={channelScope === 'webchat'} messenger={channelScope === 'messenger'} shareToStoryOn={shareToStoryOn}
               onChange={(config) => setState((s) => setTriggerConfig(s, index, config))} />
           </fieldset>
         ) : (

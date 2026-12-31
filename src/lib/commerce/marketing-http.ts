@@ -4,6 +4,8 @@
  */
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
+import { requireCustomFeature } from '@/lib/auth/custom-roles';
+import type { FeaturePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
 import type { TenantContext } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -14,9 +16,10 @@ export async function readerOf(): Promise<TenantContext> {
   return tenantOf(await requireRole('agent'));
 }
 
-/** An admin, inside the write limit; or the ready 429 response. Throws the auth errors storeErrorResponse maps. */
-export async function writerOf(scope: string): Promise<{ staff: Staff } | { response: NextResponse }> {
+/** An admin (a custom role: with `feature`), inside the write limit; or the ready 429 response. Throws the auth errors storeErrorResponse maps. */
+export async function writerOf(scope: string, feature?: FeaturePermission): Promise<{ staff: Staff } | { response: NextResponse }> {
   const ctx = await requireRole('admin');
+  if (feature) await requireCustomFeature(ctx, feature);
   const limit = await checkRateLimit(`commerce:${scope}:${ctx.userId}`, RATE_LIMITS.adminAction);
   if (!limit.success) return { response: rateLimitResponse(limit) };
   return { staff: { ...tenantOf(ctx), userId: ctx.userId } };

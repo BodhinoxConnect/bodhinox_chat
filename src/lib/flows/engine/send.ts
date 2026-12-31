@@ -1,12 +1,14 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
-import { backupReplyText } from "@/lib/instagram/comment-matching";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
 import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
+import { backUpSend, type WhatsAppOutcome } from "@/lib/fallback/after-send";
+import { countsAsMarketing } from "@/lib/fallback/rule";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
@@ -24,6 +26,8 @@ import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
+import { flowSendFailurePathEnabled } from "../send-failure-flag";
+import { BACKUP_SMS_REASON, sendFailureNext } from "../send-failure-port";
 import { advanceCurrentNodeKey } from "../engine";
 import { nodeWordings, pickWording, privateReplyIntentKey, recordWordingSend } from "../wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
@@ -43,9 +47,9 @@ export async function sendButtonsAndSuspend(
   // and the caller logs it — we never truncate silently.
   const ws = await textValues(run, JSON.stringify(cfg));
   const intentKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
-  // Instagram with link buttons: a button template (real buttons; a link tap does not continue the run).
+  // Instagram and Messenger with link buttons: a button template (real buttons; a link tap does not continue the run).
   const links = Array.isArray(cfg.link_buttons) ? cfg.link_buttons : [];
-  if (links.length && (await runChannel(run)) === "instagram") {
+  if (links.length && ["instagram", "messenger"].includes(await runChannel(run))) {
     const text = [cfg.header_text, cfg.text, cfg.footer_text].map((part) => (part ? interpolateVars(part, run.vars, ws).trim() : ""))
       .filter(Boolean).join("\n\n");
     // Stage 5: with track_clicks, each link goes out as its own /r/<token> (one per run, step and slot).
@@ -61,7 +65,7 @@ export async function sendButtonsAndSuspend(
     await rememberPrompt(db, run, sent.whatsapp_message_id);
     return { outcome: "advanced", node_key: node.node_key };
   }
-  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", args: {
+  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", menu: true, args: {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -194,7 +198,7 @@ export async function cardButtonUrls(db: AdminClient, run: FlowRunRow, node: Flo
   return urls;
 }
 
-/** Sends a send_card / send_gallery step (Instagram only) under the step's intent key. */
+/** Sends a send_card / send_gallery step (Instagram and Messenger) under the step's intent key. */
 export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<string> {
   const cards = nodeCards(node);
   const ws = await textValues(run, JSON.stringify(cards));
@@ -300,7 +304,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
  * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
  * keeps one, and nobody replied on the Moderate page) is posted under the comment,
  * through the same once-per-comment intent and the account's own limits. An unclear result is never sent again.
- * The text is the trigger's own, never interpolated. A failure is logged and
+ * The text is the trigger's own, never interpolated (only {{username}}, where it is posted). A failure is logged and
  * never changes how the run ends; an error while posting may follow a reply Meta
  * accepted, so it is logged as unknown, not failed.
  */
@@ -309,10 +313,10 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   let outcome = "failed";
   try {
     const { flow } = await loadRunGraph(db, run);
-    const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
-    if (!text || (await staffReplied(run.account_id, eventId))) return;
+    const replies = flow ? backupReplies(effectiveTriggers(flow), run.vars, validCommentReply, igPublicReplyV2Enabled()) : [];
+    if (!replies.length || (await staffReplied(run.account_id, eventId))) return;
     outcome = "unknown";
-    outcome = await postCommentPublicReply(run.account_id, eventId, text);
+    outcome = await postCommentPublicReply(run.account_id, eventId, replies);
   } catch {
     // The outcome of the stage that threw.
   }
@@ -348,7 +352,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
   const base = { accountId: run.account_id, userId: run.user_id, conversationId: run.conversation_id!, contactId: run.contact_id! };
   // An ordinary DM needs the 24-hour window (the advance loop does not check it for this step type).
   const open = run.conversation_id ? await withTenant({ accountId: run.account_id, role: "owner" },
-    (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma()) : false;
+    (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!, new Date(), run.id), getWorkerPrisma()) : false;
   if (!open) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "window_closed", node_type: node.node_type });
     await endRun(db, run.id, "cancelled", "window_closed");
@@ -423,14 +427,41 @@ export async function flowTemplateGuard(db: AdminClient, run: FlowRunRow, node: 
 /** After the step failed: its weekly-limit slot is free again when the send was never tried. */
 export const releaseUntriedTemplate = (run: FlowRunRow, node: FlowNodeRow) => releaseUntried(run.account_id, flowTemplateIntentKey(run, node));
 
-export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<void> {
+/**
+ * v2.3-d: the step's backup SMS, after its template was accepted or refused. True: a backup stands in for a refused template and the run goes on
+ * as after a normal send. A connected Failed path answers a refusal itself, so the backup never does then; a failure that Meta reports later can
+ * only start the backup, because the run has moved on. A job that runs the step again after a crash finds the backup and goes the same way.
+ */
+async function backUpTemplate(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, outcome: WhatsAppOutcome): Promise<boolean> {
+  const cfg = node.config as unknown as SendTemplateNodeConfig;
+  if (!cfg.fallback_rule || !run.contact_id) return false;
+  const refused = "error" in outcome;
+  if (refused && sendFailureNext(node) && flowSendFailurePathEnabled()) return false;
+  const key = flowTemplateIntentKey(run, node);
+  const started = await backUpSend({ accountId: run.account_id, kind: "flow", sourceKey: key, sourceId: run.id, contactId: run.contact_id }, outcome,
+    async () => ({
+      stored: cfg.fallback_rule,
+      marketing: countsAsMarketing((await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language)).row?.category),
+      lookup: async (rule) => {
+        const ws = await textValues(run, JSON.stringify(rule.steps.map((s) => s.values)));
+        return (v) => (v.type === "static" ? interpolateVars(v.value, run.vars, ws) : "");
+      },
+    }));
+  if (started || !refused) return started;
+  const found = await withTenant({ accountId: run.account_id, role: "owner" }, (tx) => tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM message_fallbacks WHERE account_id=${run.account_id}::uuid AND source_key=${key}`, getWorkerPrisma()).catch(() => []);
+  return found.length > 0;
+}
+
+/** False: the template surely did not arrive and its backup SMS stands in, so nobody will tap a button. */
+export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<boolean> {
   await assertWhatsAppRun(run);
   const cfg = node.config as unknown as SendTemplateNodeConfig;
   const raw = cfg.body_params ?? [];
   const ws = await textValues(run, JSON.stringify([raw, cfg.card_params ?? [], cfg.coupon_code ?? ""]));
   const params = raw.map((p) => interpolateVars(p, run.vars, ws).trim() || "-");
   const buttonParams = Object.fromEntries((cfg.buttons ?? []).map((b) => [b.index, b.reply_id]));
-  const { whatsapp_message_id } = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
+  const sent = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -444,14 +475,21 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
       ...flowTemplateSendExtras(cfg, (s) => interpolateVars(s, run.vars, ws)),
       flowTokens: await templateFormTokens(db, run, cfg),
     },
+  }).catch(async (error: unknown) => {
+    if (await backUpTemplate(db, run, node, { error })) return null;
+    throw error;
   });
-  await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_template", whatsapp_message_id });
-  if (!templateWaits(node.config)) return;
-  const { data: msg } = await db.from("messages").select("id").eq("message_id", whatsapp_message_id).maybeSingle();
+  if (sent) {
+    await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_template", whatsapp_message_id: sent.whatsapp_message_id });
+    await backUpTemplate(db, run, node, { messageId: sent.whatsapp_message_id });
+  } else await logEvent(db, run.id, "error", node.node_key, { reason: BACKUP_SMS_REASON, node_type: "send_template" });
+  if (!templateWaits(node.config)) return !!sent;
+  const { data: msg } = sent ? await db.from("messages").select("id").eq("message_id", sent.whatsapp_message_id).maybeSingle() : { data: null };
   await db
     .from("flow_runs")
     .update({ last_prompt_message_id: (msg as { id: string } | null)?.id ?? null })
     .eq("id", run.id);
+  return !!sent;
 }
 
 /**

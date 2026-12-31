@@ -16,6 +16,7 @@ import {
   FLOW_STEP_LIMITS,
   PAUSE_MINUTES_CHOICES,
   SYSTEM_FACTS,
+  type FlowActionType,
   type FlowChannelScope,
   makesDiscountCodes,
 } from "./types";
@@ -28,6 +29,15 @@ const tDelay = getT("Flows.nodes.smartDelay");
 const tSheets = getT("Flows.nodes.googleSheets");
 const tGoals = getT("Flows.aiGoals");
 const tSaveTo = getT("Flows.saveTo");
+const tMessenger = getT("Flows.messenger");
+
+/**
+ * v2.3-g: actions a Messenger flow may not have. Consent is WhatsApp's or Instagram's own and must never change from a Messenger chat,
+ * conversions are logged for those two channels only (analytics/conversion-log.ts), there are no sequences on Messenger, and a discount
+ * code is for the shop, which no Messenger step opens.
+ */
+export const MESSENGER_REFUSED_ACTIONS: ReadonlySet<FlowActionType> = new Set(["set_channel_consent", "log_conversion", "subscribe_sequence", "unsubscribe_sequence",
+  "create_discount_code"]);
 
 export interface Stage5Issue {
   severity: "error" | "warning";
@@ -52,7 +62,7 @@ const SET_VALUE_MAX = 1000;
 /** Contact fields a flow may write (set_field, "save answer to"). Phone only fills a contact without one. */
 export const FLOW_WRITABLE_CONTACT_FIELDS = ["name", "email", "phone", "company"] as const;
 
-const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** Where a set_field action or "save answer to" writes: a contact field or a custom field of this workspace. */
@@ -75,6 +85,8 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
   if (!raw || typeof raw !== "object") return tActions("invalid");
   const a = raw as Record<string, unknown>;
   if (!(FLOW_ACTION_TYPES as readonly unknown[]).includes(a.type)) return tActions("invalid");
+  if (consent.channelScope === "messenger" && MESSENGER_REFUSED_ACTIONS.has(a.type as FlowActionType))
+    return tMessenger("issueAction", { action: tActions(a.type === "set_channel_consent" && a.channel === "whatsapp" ? "recordConsent" : `types.${a.type as FlowActionType}`) });
   switch (a.type) {
     case "add_tag":
     case "remove_tag":
@@ -266,6 +278,8 @@ export interface Stage5NodeContext {
   channelScope?: FlowChannelScope | null;
   consentV2?: boolean;
   oneTimeCodes?: boolean;
+  /** False (FLOW_STEP_OPTIONS_ENABLED off) keeps a random split to 6 paths. */
+  stepOptions?: boolean;
 }
 
 /** Checks for one Stage 5 step, or for the Stage 5 settings on an older step. */
@@ -284,10 +298,11 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
     case "randomizer": {
       const raw = Array.isArray(cfg.paths) ? cfg.paths : [];
       const paths = randomizerPaths(cfg);
-      if (paths.length !== raw.length) at("paths", tRandomizer("limit"));
-      if (paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > FLOW_STEP_LIMITS.randomizerPathsMax) at("paths", tRandomizer("limit"));
+      const max = ctx.stepOptions === false ? FLOW_STEP_LIMITS.randomizerPathsMaxOff : FLOW_STEP_LIMITS.randomizerPathsMax;
+      if (paths.length !== raw.length) at("paths", tRandomizer("limit", { max }));
+      if (paths.length < FLOW_STEP_LIMITS.randomizerPathsMin || paths.length > max) at("paths", tRandomizer("limit", { max }));
       else if (paths.reduce((sum, p) => sum + p.weight, 0) !== 100) at("paths", tRandomizer("totalInvalid"));
-      if (cfg.sticky !== undefined && typeof cfg.sticky !== "boolean") at("sticky", tRandomizer("limit"));
+      if (cfg.sticky !== undefined && typeof cfg.sticky !== "boolean") at("sticky", tRandomizer("limit", { max }));
       paths.forEach((p, i) => {
         if (!p.next_node_key) at(`paths.${i}.next_node_key`, tFlows("nodeNeedsNext"));
         else if (!knownKeys.has(p.next_node_key)) at(`paths.${i}.next_node_key`, tFlows("nodeMissingNext", { key: p.next_node_key }));
@@ -368,25 +383,27 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   }
   if (cfg.send_window !== undefined && cfg.send_window !== null && !sendWindowOf(cfg.send_window)) at("send_window", tDelay("invalid"));
   if (cfg.timezone !== undefined && cfg.timezone !== "" && !isValidTimeZone(cfg.timezone)) at("timezone", tFlows("conditionBadTimezone"));
+  if (cfg.contact_timezone !== undefined && typeof cfg.contact_timezone !== "boolean") at("contact_timezone", tFlows("conditionBadTimezone"));
   // A long wait usually ends with the 24-hour window closed (a warning, not a block). Instagram then
   // sends nothing; WhatsApp refuses any message but an approved template.
   const longest = maxWaitMs(cfg);
   const long = longest === null || longest > INSTAGRAM_LONG_WAIT_MS;
   if (long && scopeIncludes(scope, "instagram")) at("mode", tDelay("instagramWarning"), "warning");
   if (long && scopeIncludes(scope, "whatsapp")) at("mode", tDelay("whatsappWarning"), "warning");
+  if (long && scopeIncludes(scope, "messenger")) at("mode", tDelay("messengerWarning"), "warning");
   return issues;
 }
 
 /**
  * Row 8 (P3 B5): the AI step runs on both channels, but "grow followers" is
- * met only by Instagram's follow fact. On a WhatsApp flow it could never be
+ * met only by Instagram's follow fact. On a WhatsApp or Messenger flow it could never be
  * met (an error); on a flow for both channels it is given up on WhatsApp only
  * after the step's answer limit (a warning).
  */
 function growFollowersIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
   const goals = Array.isArray(node.config?.goals) ? node.config.goals : [];
   if (!goals.some((g) => g && typeof g === "object" && (g as Record<string, unknown>).type === "grow_followers")) return [];
-  if (!scopeIncludes(scope, "whatsapp")) return [];
+  if (!scopeIncludes(scope, "whatsapp") && scope !== "messenger") return [];
   return [{ severity: scopeIncludes(scope, "instagram") ? "warning" : "error", scope: "node", node_key: node.node_key, field: "goals",
     message: tGoals("errors.instagramOnly") }];
 }
