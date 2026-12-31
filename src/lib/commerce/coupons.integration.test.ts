@@ -33,7 +33,7 @@ const ADDRESS = { name: 'Buyer', phone: '+919876543210', line1: '1 MG Road', cit
 async function couponSession(contactId: string, code: string) {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
   await worker((tx) => setAddressTx(tx, account, sessionId, { expectedVersion: 2, address: ADDRESS }));
@@ -115,7 +115,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phase 8 coupons and WhatsAp
     expect((await db.query(`SELECT count(*)::int AS n FROM jobs WHERE dedupe_key=$1`, [`prep:${orderId}`])).rows[0].n).toBe(1);
     const sessionId = randomUUID();
     await worker((tx) => issueSessionTx(tx, account, {
-      sessionId, contactId: contacts[7], conversationId: conversation, whatsappConfigId: null, purpose: 'order', orderId, ttlHours: 24, createdBy: null,
+      sessionId, contactId: contacts[7], conversationId: conversation, whatsappConfigId: null, purpose: 'order', source: 'order', orderId, ttlHours: 24, createdBy: null,
     }));
     // The cart of a WhatsApp order is fixed.
     await expect(worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 5 }] })))

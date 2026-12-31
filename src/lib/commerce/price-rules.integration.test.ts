@@ -58,7 +58,7 @@ async function shop(contactId: string, lines: Array<{ variantId: string; qty: nu
   options: { cod?: boolean; credit?: boolean; points?: boolean; coupon?: string } = {}): Promise<Shop> {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   const version = async () => (await worker((tx) => loadSession(tx, account, sessionId)))!.version;
   await worker(async (tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines }));

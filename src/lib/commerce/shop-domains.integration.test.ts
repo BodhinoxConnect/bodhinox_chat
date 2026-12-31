@@ -520,7 +520,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('a shop’s 
       "INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Asha','14155559001') RETURNING id", [accountId, owner]))[0].id;
     const contacts = { [account]: await buyer(account), [other]: await buyer(other) };
     const issue = async (accountId: string) => (await work(accountId, (tx) => issueSessionTx(tx, accountId, {
-      sessionId: randomUUID(), contactId: contacts[accountId], conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: randomUUID(), contactId: contacts[accountId], conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }))).url.split('/shop/')[1];
     const [own, theirs] = [await issue(account), await issue(other)];
     const params = (token: string) => ({ params: Promise.resolve({ token }) });
