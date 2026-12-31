@@ -101,6 +101,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('automations.channel on Post
     expect([await runsOf(waAutomation), await runsOf(igAutomation)]).toEqual([0, 0]);
   });
 
+  it('a condition never reads a field the browser may not see (S7c)', async () => {
+    await owner.query("UPDATE contacts SET first_message_text='hello' WHERE id=$1", [contactA]);
+    for (const [operand, value, company] of [['name', 'Both channels', 'yes'], ['first_message_text', 'hello', 'no']]) {
+      const id = (await owner.query(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active)
+        VALUES($1,$2,$3,'new_message_received','{}',true) RETURNING id`, [accountA, ownerA, operand])).rows[0].id;
+      const parent = (await owner.query(`INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position)
+        VALUES($1,$2,'condition',$3,1) RETURNING id`, [accountA, id, { subject: 'contact_field', operand, value }])).rows[0].id;
+      for (const branch of ['yes', 'no'])
+        await owner.query(`INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position,parent_step_id,branch)
+          VALUES($1,$2,'update_contact_field',$3,0,$4,$5)`, [accountA, id, { field: 'company', value: branch }, parent, branch]);
+      await owner.query('UPDATE automations SET is_active=false WHERE id=$1', [waAutomation]);
+      await dispatch(accountA, 'whatsapp', waConvA);
+      expect((await owner.query('SELECT company FROM contacts WHERE id=$1', [contactA])).rows[0].company).toBe(company);
+      await owner.query('DELETE FROM automations WHERE id=$1', [id]);
+      await owner.query('UPDATE automations SET is_active=true WHERE id=$1', [waAutomation]);
+    }
+  });
+
   it('never runs or reveals another workspace\'s automations', async () => {
     // B's job scope with A's contact and conversation: refused, nothing logged anywhere.
     await dispatch(accountB, 'instagram', igConvA);

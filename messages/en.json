@@ -2355,7 +2355,11 @@
         "shop_bought": "Shop purchase",
         "shop_rfm": "Best customers",
         "campaign_button": "Tapped a campaign button",
-        "form_answer": "Answered a form question"
+        "form_answer": "Answered a form question",
+        "source": "Source",
+        "first_message": "First message",
+        "lead_stage": "Lead stage",
+        "last_seen": "Last active"
       },
       "ops": {
         "has_any": "has any of",
@@ -2494,7 +2498,8 @@
       "campaignOpsSms": {
         "received": "was sent it",
         "not_received": "was not sent it"
-      }
+      },
+      "noStages": "No deal stages yet"
     },
     "identity": {
       "title": "Channel identities",

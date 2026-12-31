@@ -18,6 +18,9 @@ describe('segment builder fields', () => {
     expect(campaignOpKey('whatsapp', 'received')).toBe('campaignOps.received');
     expect(campaignOpKey(undefined, 'not_received')).toBe('campaignOps.not_received');
   });
+  it('always offers the four S7c rules, so a segment saved in the phone app opens here', () => {
+    expect(segmentFields(false)).toEqual(expect.arrayContaining(['source', 'first_message', 'lead_stage', 'last_seen']));
+  });
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
     expect(segmentFields(false)).not.toContain('consent');
     expect(segmentFields(true)).toContain('consent');

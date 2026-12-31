@@ -1,6 +1,7 @@
 // WhatsApp consent recorded by a member (inbox contact panel, contact sheet).
 // STOP / START from customers go through applyConsentKeyword in ./consent.
 import { withTenant } from '@/lib/db/tenant';
+import { contactBulkConsentEnabled } from './bulk-consent-flag';
 import { setConsentSource } from './consent-events';
 import { recordContactActivity } from './profile';
 
@@ -26,7 +27,8 @@ export async function setWhatsAppConsent(
       ? await tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, updated_at=now()
           WHERE account_id=${tenant.accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NOT NULL`
       : state === 'opted_out'
-      ? await tx.$executeRaw`UPDATE contacts SET opted_out_at=now(), opt_out_source='agent', updated_at=now()
+      ? await tx.$executeRaw`UPDATE contacts SET opted_out_at=now(), opt_out_source='agent',
+            opt_out_by_member_at=CASE WHEN ${contactBulkConsentEnabled()}::boolean THEN now() END, updated_at=now()
           WHERE account_id=${tenant.accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NULL`
       : await tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='agent', updated_at=now()
           WHERE account_id=${tenant.accountId}::uuid AND id=${contactId}::uuid

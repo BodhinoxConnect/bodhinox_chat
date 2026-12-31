@@ -6,6 +6,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import type { TenantContext } from '@/lib/db/tenant';
 import type { QuerySpec } from '@/lib/data/types';
 import { executeQuery } from '@/lib/repositories/crm';
+import { internalFields } from '@/lib/data/contracts';
 import { executeRpc } from '@/lib/repositories/rpc';
 import { AudienceFilterError } from '@/lib/audience/filter';
 import { changeListMembers, createList, listContacts } from '@/lib/audience/lists';
@@ -150,6 +151,12 @@ describe.skipIf(!ownerUrl || !appUrl)('phone masking on PostgreSQL', { timeout: 
     expect((await rpc(last4)).data!.map((r) => r.contact.id)).toEqual([contact]);
     expect((await rpc(digits)).data).toEqual([]);
     expect((await rpc(digits, asPlain)).data![0].contact.phone).toBe(phone);
+    // The function returns the whole row: what the customer first wrote (S7c) and the other server-only fields stay here.
+    for (const context of [asMasked, asPlain]) {
+      const [row] = (await rpc(null, context)).data!;
+      expect(row.contact).toHaveProperty('name');
+      for (const field of internalFields) expect(row.contact).not.toHaveProperty(field);
+    }
   });
 
   it('masks list and segment pages and refuses number-probing filters', async () => {

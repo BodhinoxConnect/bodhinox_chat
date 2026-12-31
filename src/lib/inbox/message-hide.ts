@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
+import { FIRST_MESSAGE_CHARS } from '@/lib/contacts/first-message';
 import { visibilityRestricted } from './inbox-scope';
 import { conversationVisible } from './visibility-sql';
 import { HIDDEN_PREVIEW } from './hidden-message';
@@ -61,6 +62,11 @@ export async function hideMessage(tx: TenantTransaction, ctx: TenantContext, mes
       SELECT 1 FROM messages d JOIN messages n ON n.account_id=d.account_id AND n.conversation_id=d.conversation_id
         AND (n.created_at, n.arrival_sequence) > (d.created_at, d.arrival_sequence)
       WHERE d.account_id=${ctx.accountId}::uuid AND d.id=${target.id}::uuid)`;
+  // The copy kept for the segment rule "first message contains" (S7c) goes too, or its words could still be tested. Not restored either.
+  await tx.$executeRaw`UPDATE contacts c SET first_message_text=NULL
+    FROM messages m JOIN conversations v ON v.account_id=m.account_id AND v.id=m.conversation_id
+    WHERE m.account_id=${ctx.accountId}::uuid AND m.id=${target.id}::uuid AND m.sender_type='customer'
+      AND c.account_id=m.account_id AND c.id=v.contact_id AND c.first_message_text=left(m.content_text, ${FIRST_MESSAGE_CHARS}::int)`;
   await audit(tx, ctx, 'inbox.message_hidden', target);
   return 'hidden';
 }

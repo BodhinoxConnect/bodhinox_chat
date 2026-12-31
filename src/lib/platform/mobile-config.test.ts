@@ -37,7 +37,7 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ SHOPIFY_API_SECRET: 'test-only-secret' }, ['handoff_integration']],
   [{ NEXT_PUBLIC_META_APP_ID: '1234' }, ['handoff_whatsapp_signup']],
   [{ NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID: '5678' }, ['handoff_whatsapp_signup']],
-  [{ META_APP_SECRET: 'test-only-secret' }, ['ads', 'ad_leads', 'handoff_meta_ads', 'handoff_whatsapp_signup']],
+  [{ META_APP_SECRET: 'test-only-secret' }, ['ads', 'ad_leads', 'ad_request_key', 'handoff_meta_ads', 'handoff_whatsapp_signup']],
   [{ KHAGA_SUPPORT_ENABLED: 'true' }, ['assistant', 'support', 'feedback']],
   [{ WHATSAPP_CONSENT_SETTINGS_ENABLED: 'true' }, ['opt_ins']],
   [{ CHAT_SOURCE_TRACKING_ENABLED: 'true' }, ['chat_links']],
@@ -55,9 +55,10 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ PHONE_PUSH_ENABLED: 'true' }, ['push']],
   // A picture has to be kept somewhere.
   [{ S3_BUCKET: 'bucket-test' }, ['create_image']],
+  [{ CONTACT_BULK_CONSENT_ENABLED: 'true' }, ['bulk_consent']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
-const NOT_YET: MobileFeature[] = ['bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
+const NOT_YET: MobileFeature[] = ['import_history', 'quick_reply_media',
   'display_name', 'usage_by_day', 'badge_apply',
   'support_actions', 'google_sign_in'];
 
@@ -91,7 +92,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses', 'sign_up',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'keyed_sends', 'keyed_schedule', 'ad_request_key', 'push', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'keyed_sends', 'keyed_schedule', 'ad_request_key', 'push', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration', 'contact_source', 'bulk_consent', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);
@@ -119,7 +120,7 @@ describe('mobileConfig', () => {
 
   it('follows the member\'s role', async () => {
     const adminOnly = ['ad_request_key', 'billing_details', 'campaign_settings', 'connect_number', 'handoff_integration', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'needs_review'];
-    const agentOnly = ['ai_assist', 'ai_rewrite', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'keyed_schedule', 'keyed_sends', 'payments', 'whatsapp_block'];
+    const agentOnly = ['ai_assist', 'ai_rewrite', 'bulk_consent', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'keyed_schedule', 'keyed_sends', 'payments', 'whatsapp_block'];
     expect(await off('admin')).toEqual(['allowed_addresses']);
     expect(await off('agent')).toEqual([...adminOnly, 'allowed_addresses'].sort());
     expect(await off('viewer')).toEqual([...adminOnly, ...agentOnly, 'allowed_addresses'].sort());

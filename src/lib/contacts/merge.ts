@@ -66,7 +66,12 @@ function counts(raw: unknown): MergeCounts {
   return Object.fromEntries(COUNT_KEYS.map((key) => [key, Number(source[key] ?? 0)])) as unknown as MergeCounts;
 }
 
-interface MergedConsent {
+interface Carried {
+  source: string | null;
+  first_message_text: string | null;
+  opted_out_at: Date | null;
+  opt_out_source: string | null;
+  by_member: boolean;
   messenger_opted_in_at: Date | null;
   messenger_opted_out_at: Date | null;
   sms_opted_in_at: Date | null;
@@ -106,7 +111,7 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     if (clash?.clash) throw new MergeError('identity_conflict');
     // A04 (218): where the merge folds two chats that each have a live repeat into one, the kept chat's goes on and the other ends.
     const endedRepeats = apply ? await repeatsEndedByMerge(tx, actor.accountId, keepId, mergedId) : [];
-    // v1.1-i: crm_merge_contacts predates the SMS, privacy and Messenger consent columns, so they are carried over here in the
+    // v1.1-i: crm_merge_contacts predates the SMS, privacy and Messenger consent columns, the source (S7b) and the first message (S7c), so they are carried over here in the
     // same transaction, with its rule: an opt-out on either contact wins, a missing value is filled. Of two SMS opt-outs the later one
     // stays: the days without a new opt-in (sms/consent.ts) count from it. Messenger follows the function's rule for Instagram.
     // Both are locked first, in the order of crm_merge_contacts: an opt-out that is saved until then is read here, a later one finds the kept contact.
@@ -132,10 +137,16 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
           AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL
       ) SELECT EXISTS(SELECT 1 FROM pages GROUP BY messenger_page_id HAVING count(*) > 1) AS clash`);
     if (samePage?.clash) throw new MergeError('identity_conflict');
-    const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
-      SELECT messenger_opted_in_at, messenger_opted_out_at, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
-      WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
-        AND num_nonnulls(messenger_opted_in_at, messenger_opted_out_at, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, messages_removed_at) > 0`) : [];
+    // S7a: the function keeps the kept contact's opt-out source. A member's opt-out gives way to the other contact's own STOP,
+    // and of two members' opt-outs the earlier time counts, so a STOP written after it is still found (bulk.ts). An opt-in for
+    // many contacts may clear the result only when it could have cleared each opt-out before.
+    const byMember = (c: Prisma.Sql) => Prisma.sql`COALESCE(${c}.opt_out_source='agent' AND ${c}.opt_out_by_member_at=${c}.opted_out_at, false)`;
+    const [carry] = apply ? await tx.$queryRaw<Carried[]>(Prisma.sql`
+      SELECT m.source, m.first_message_text, m.opted_out_at, m.opt_out_source, m.messenger_opted_in_at, m.messenger_opted_out_at, m.sms_opted_in_at, m.sms_opted_out_at, m.privacy_consent_at,
+        m.privacy_policy_version, m.messages_removed_at, ${byMember(Prisma.raw('m'))} AND (k.opted_out_at IS NULL OR ${byMember(Prisma.raw('k'))}) AS by_member
+      FROM contacts m JOIN contacts k ON k.account_id=m.account_id AND k.id=${keepId}::uuid
+      WHERE m.account_id=${actor.accountId}::uuid AND m.id=${mergedId}::uuid
+        AND num_nonnulls(m.source, m.first_message_text, m.opted_out_at, m.messenger_opted_in_at, m.messenger_opted_out_at, m.sms_opted_in_at, m.sms_opted_out_at, m.privacy_consent_at, m.messages_removed_at) > 0`) : [];
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     if (!row.result.error && await chatDeletePending(tx, actor.accountId, [...chatsBefore, ...await chatIds()])) throw new MergeError('contact_busy');
@@ -150,6 +161,13 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET
           messenger_opted_in_at=COALESCE(messenger_opted_in_at, ${carry.messenger_opted_in_at}::timestamptz),
           messenger_opted_out_at=COALESCE(messenger_opted_out_at, ${carry.messenger_opted_out_at}::timestamptz),
+          source=COALESCE(NULLIF(source, ''), ${carry.source}::text),
+          first_message_text=COALESCE(first_message_text, ${carry.first_message_text}::text),
+          opt_out_source=CASE WHEN opt_out_source='agent' AND ${carry.opted_out_at}::timestamptz IS NOT NULL
+            THEN ${carry.opt_out_source}::text ELSE opt_out_source END,
+          opt_out_by_member_at=CASE WHEN ${carry.opted_out_at}::timestamptz IS NULL THEN opt_out_by_member_at
+            WHEN ${carry.by_member}::boolean THEN LEAST(opted_out_at, ${carry.opted_out_at}::timestamptz) END,
+          opted_out_at=CASE WHEN opt_out_source='agent' THEN LEAST(opted_out_at, ${carry.opted_out_at}::timestamptz) ELSE opted_out_at END,
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),
           sms_opted_out_at=GREATEST(sms_opted_out_at, ${carry.sms_opted_out_at}::timestamptz),
           messages_removed_at=GREATEST(messages_removed_at, ${carry.messages_removed_at}::timestamptz),

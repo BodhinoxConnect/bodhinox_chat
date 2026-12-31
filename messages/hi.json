@@ -2354,7 +2354,11 @@
         "shop_bought": "शॉप से खरीदारी",
         "shop_rfm": "सबसे अच्छे ग्राहक",
         "campaign_button": "कैंपेन का बटन दबाया",
-        "form_answer": "फ़ॉर्म के सवाल का जवाब दिया"
+        "form_answer": "फ़ॉर्म के सवाल का जवाब दिया",
+        "source": "स्रोत",
+        "first_message": "पहला संदेश",
+        "lead_stage": "लीड का चरण",
+        "last_seen": "आखिरी बार सक्रिय"
       },
       "ops": {
         "has_any": "इनमें से कोई भी है",
@@ -2493,7 +2497,8 @@
       "campaignOpsSms": {
         "received": "को यह भेजा गया",
         "not_received": "को यह नहीं भेजा गया"
-      }
+      },
+      "noStages": "अभी कोई डील चरण नहीं"
     },
     "identity": {
       "title": "चैनल पहचान",

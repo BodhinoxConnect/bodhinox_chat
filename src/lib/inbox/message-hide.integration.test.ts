@@ -116,6 +116,18 @@ describe('hide a message from the team (v2.4-j)', () => {
     expect((await thread(asAgent, c)).map((r) => r.id).sort()).toEqual([m.id, other.id].sort());
   });
 
+  it('takes the first message kept for segments along, and only that one (S7c)', async () => {
+    const c = await chat(A, ownerA);
+    const first = await message(A, c), later = await message(A, c);
+    const mine = `c.id=(SELECT contact_id FROM conversations WHERE id='${c}')`;
+    await q(`UPDATE contacts c SET first_message_text=(SELECT content_text FROM messages WHERE id=$1) WHERE ${mine}`, [first.id]);
+    const kept = async () => (await one(`SELECT first_message_text AS t FROM contacts c WHERE ${mine}`)).t;
+    expect(await hide(asAgent, later.id)).toBe('hidden');
+    expect(await kept()).toBe(`${first.word} secret`);
+    expect(await hide(asAgent, first.id)).toBe('hidden');
+    expect(await kept()).toBeNull();
+  });
+
   it('lets no viewer write the columns and keeps the pair check', async () => {
     const c = await chat(A, ownerA);
     const m = await message(A, c);

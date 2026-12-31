@@ -54,7 +54,7 @@ describe.skipIf(!fixtureDatabaseUrls())('hand-off of an integration on PostgreSQ
     const url = String(input instanceof Request ? input.url : input);
     if (/access_token$|\/token$/.test(url)) exchanges++;
     if (url === `https://${SHOP}/admin/oauth/access_token`) return json({ access_token: 'shop-token', scope: 'read_orders' });
-    if (url.startsWith(`https://${SHOP}/`)) return json({ webhook: { id: 1 } }, 201);
+    if (url.startsWith(`https://${SHOP}/`)) return json({ data: { webhookSubscriptions: { nodes: [] }, webhookSubscriptionCreate: { webhookSubscription: { id: 'gid://1' }, userErrors: [] } } });
     if (url === 'https://oauth2.googleapis.com/token') return json({ access_token: 'a', refresh_token: 'r', expires_in: 3600, id_token: email, scope: 'https://www.googleapis.com/auth/spreadsheets openid email' });
     if (url === 'https://zoom.us/oauth/token') return json({ access_token: 'a', refresh_token: 'r', expires_in: 3600 });
     if (url === 'https://api.zoom.us/v2/users/me') return json({ id: 'u1', account_id: ZOOM_ACCOUNT });

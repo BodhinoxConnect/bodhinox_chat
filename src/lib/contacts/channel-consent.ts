@@ -126,7 +126,8 @@ export function endChannelRunsTx(tx: TenantTransaction, accountId: string, conta
 /**
  * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide), Instagram and
  * Messenger consent together, in one worker transaction, also while Messenger is not in use, so that it holds once it is. Opting
- * out keeps the first opt-out times and ends every active flow run and parked Instagram automation run. Opting in clears all; only
+ * out keeps the first opt-out times
+ * (one a member recorded becomes the customer's own) and ends every active flow run and parked Instagram automation run. Opting in clears all; only
  * the channel the customer wrote on is stamped as a fresh opt-in, the others only when they had been opted out. Returns whether a row changed.
  */
 export async function applyConsentAllChannels(accountId: string, contactId: string, state: ConsentState,
@@ -136,11 +137,11 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
     if (state === 'opted_in') return optInAllChannelsTx(tx, accountId, contactId, origin);
     await setConsentSource(tx, 'keyword');
     const changed = await tx.$executeRaw`UPDATE contacts SET
-        opt_out_source=CASE WHEN opted_out_at IS NULL THEN 'keyword' ELSE opt_out_source END,
+        opt_out_source=CASE WHEN opted_out_at IS NULL OR opt_out_source='agent' THEN 'keyword' ELSE opt_out_source END,
         opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()),
         messenger_opted_out_at=COALESCE(messenger_opted_out_at, now()), updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
-        AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL OR messenger_opted_out_at IS NULL)` > 0;
+        AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL OR messenger_opted_out_at IS NULL OR opt_out_source='agent')` > 0;
     if (changed) {
       await tx.$executeRaw`UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
         WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND status='active'`;

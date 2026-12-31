@@ -615,6 +615,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
     });
   });
 
+  it('a chat that moves takes the first message with it, and what was written after a member\'s opt-out keeps that opt-out', async () => {
+    const [here, moved] = [await addInstagramCustomer(accountA, ownerA, igA1, `901${seed}`, 'Stays'), await addInstagramCustomer(accountA, ownerA, igA1, `902${seed}`, 'Moves')];
+    const target = await addContact(accountA, ownerA, `+91903${seed.slice(-7)}`, 'Target');
+    await owner.query(`UPDATE contacts SET first_message_text='hi', opted_out_at=now()-interval '1 hour', opt_out_source='agent', opt_out_by_member_at=now()-interval '1 hour'
+      WHERE id=ANY($1::uuid[])`, [[here.contact, moved.contact]]);
+    await linkIdentity(asOwner, { contactId: moved.contact, identityId: moved.identity, targetContactId: target, note: 'same person' });
+    const kept = async (id: string) => (await owner.query(`SELECT first_message_text AS first, opt_out_by_member_at IS NOT NULL AS marked, opted_out_at IS NOT NULL AS out
+      FROM contacts WHERE id=$1`, [id])).rows[0];
+    expect(await kept(moved.contact)).toEqual({ first: null, marked: false, out: true });
+    expect(await kept(here.contact)).toEqual({ first: 'hi', marked: true, out: true });
+  });
+
   it('filters an audience by Instagram identity inside the workspace', async () => {
     const igOnly = await addInstagramCustomer(accountA, ownerA, igA2, `51${seed}`, 'Audience IG');
     const phoneOnly = await addContact(accountA, ownerA, `+1434${seed.slice(-7)}`, 'Audience phone');

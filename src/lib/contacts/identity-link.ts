@@ -11,6 +11,7 @@ import type { AccountRole } from '@/lib/auth/roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { INSTAGRAM_PHOTO_PATTERN } from '@/lib/instagram/profile-photo';
+import { FIRST_MESSAGE_CHARS } from './first-message';
 import { CONSENT_COLUMNS, customKeywords, endChannelRunsTx, readConsentSettings } from './channel-consent';
 import { consentKeyword, type ConsentKeyword } from './consent';
 import { withConsentSource, type ConsentSource } from './consent-events';
@@ -334,6 +335,13 @@ async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, ide
     await tx.$executeRaw(Prisma.sql`UPDATE conversations SET contact_id=${toContactId}::uuid, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (${Prisma.join(conversationIds.map((id) => Prisma.sql`${id}::uuid`))})
         AND ${chat}`);
+  // The chat's words and what was written after a member's opt-out go with it: the first message kept for the segment rule (S7c) does not
+  // stay on the contact it leaves, and an opt-in for many contacts (S7a, bulk.ts) no longer clears that opt-out, as when a chat is deleted.
+  if (conversationIds.length)
+    await tx.$executeRaw(Prisma.sql`UPDATE contacts c SET opt_out_by_member_at=NULL,
+        first_message_text=CASE WHEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=ANY(${conversationIds}::uuid[])
+          AND m.sender_type='customer' AND left(m.content_text, ${FIRST_MESSAGE_CHARS}::int)=c.first_message_text) THEN NULL ELSE c.first_message_text END
+      WHERE c.account_id=${accountId}::uuid AND c.id=${fromContactId}::uuid AND (c.opt_out_by_member_at IS NOT NULL OR c.first_message_text IS NOT NULL)`);
   if (!messenger) await tx.$executeRaw(Prisma.sql`UPDATE contacts SET avatar_url=NULL
     WHERE account_id=${accountId}::uuid AND id=${fromContactId}::uuid AND avatar_url ~ ${INSTAGRAM_PHOTO_PATTERN}`);
 }

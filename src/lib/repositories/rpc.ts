@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { ContractError } from '@/lib/data/contracts';
+import { ContractError, internalFields } from '@/lib/data/contracts';
 import type {
   QueryResult,
   Row,
@@ -21,6 +21,12 @@ import {
   maskContactRow,
   maskedPhoneSearchSql,
 } from '@/lib/inbox/masking-apply';
+
+/** A filter_contacts_by_tags row without the contact's server-only fields: the function returns the whole contacts row. */
+const withoutInternals = (row: Row): Row => ({
+  ...row,
+  contact: Object.fromEntries(Object.entries(row.contact ?? {}).filter(([field]) => !internalFields.has(field))),
+});
 
 /**
  * filter_contacts_by_tags for a member whose numbers are masked: the same
@@ -50,10 +56,10 @@ async function maskedContactsByTags(
     SELECT jsonb_build_object('contact', to_jsonb(c), 'total_count', page.total_count) AS result
     FROM page JOIN contacts c ON c.id = page.id AND c.account_id = ${accountId}::uuid
     ORDER BY c.created_at DESC, c.id`);
-  return rows.map(({ result }) => ({
-    ...result,
-    contact: maskContactRow(result.contact, true),
-  }));
+  return rows.map(({ result }) => {
+    const row = withoutInternals(result);
+    return { ...row, contact: maskContactRow(row.contact, true) };
+  });
 }
 
 export async function executeRpc<T = LegacyData>(
@@ -166,7 +172,9 @@ export async function executeRpc<T = LegacyData>(
         return {
           data: (contract.scalar
             ? (result[0]?.result ?? null)
-            : result.map((row) => row.result)) as T,
+            : name === 'filter_contacts_by_tags'
+              ? result.map((row) => withoutInternals(row.result as Row))
+              : result.map((row) => row.result)) as T,
           error: null,
         };
       },

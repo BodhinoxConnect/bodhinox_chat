@@ -2355,7 +2355,11 @@
         "shop_bought": "Compra na loja",
         "shop_rfm": "Melhores clientes",
         "campaign_button": "Tocou em um botão de campanha",
-        "form_answer": "Respondeu a uma pergunta de formulário"
+        "form_answer": "Respondeu a uma pergunta de formulário",
+        "source": "Origem",
+        "first_message": "Primeira mensagem",
+        "lead_stage": "Etapa do lead",
+        "last_seen": "Última atividade"
       },
       "ops": {
         "has_any": "tem alguma de",
@@ -2494,7 +2498,8 @@
       "campaignOpsSms": {
         "received": "recebeu o envio",
         "not_received": "não recebeu o envio"
-      }
+      },
+      "noStages": "Ainda não há etapas de negócio"
     },
     "identity": {
       "title": "Identidades de canal",

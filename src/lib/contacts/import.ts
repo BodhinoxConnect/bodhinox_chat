@@ -143,7 +143,8 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
       // Blank cells keep what is stored; only a changed value counts as an
       // update. An opt-out or block is added when the contact has none; an
       // import never clears one (SET expressions read the row's old values). An SMS opt-in is added only when
-      // nothing is recorded for SMS, so an import never reverses an SMS opt-out either.
+      // nothing is recorded for SMS, so an import never reverses an SMS opt-out either. An opt-out in the file on a contact a
+      // member already opted out keeps its time and source, but an opt-in for many no longer clears it (S7a, bulk.ts).
       const changes = others.filter((row) => row.name || row.email || row.company || row.city || row.optedOutAt || row.blockedAt
         || row.smsOptInAt || row.smsOptOutAt);
       if (changes.length > 0)
@@ -153,6 +154,7 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
             city=COALESCE(x.city, c.city),
             opted_out_at=COALESCE(c.opted_out_at, x."optedOutAt"),
             opt_out_source=CASE WHEN c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL THEN 'import' ELSE c.opt_out_source END,
+            opt_out_by_member_at=CASE WHEN x."optedOutAt" IS NULL THEN c.opt_out_by_member_at END,
             blocked_at=COALESCE(c.blocked_at, x."blockedAt"),
             sms_opted_out_at=COALESCE(c.sms_opted_out_at, x."smsOptOutAt"),
             sms_opted_in_at=CASE WHEN c.sms_opted_out_at IS NULL THEN COALESCE(c.sms_opted_in_at, x."smsOptInAt") ELSE c.sms_opted_in_at END,
@@ -163,7 +165,8 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
           WHERE c.account_id=${ctx.accountId}::uuid AND c.phone_normalized=x.phone
             AND (c.name IS DISTINCT FROM COALESCE(x.name, c.name) OR c.email IS DISTINCT FROM COALESCE(x.email, c.email)
               OR c.company IS DISTINCT FROM COALESCE(x.company, c.company) OR c.city IS DISTINCT FROM COALESCE(x.city, c.city)
-              OR (c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL) OR (c.blocked_at IS NULL AND x."blockedAt" IS NOT NULL)
+              OR (c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL) OR (x."optedOutAt" IS NOT NULL AND c.opt_out_by_member_at IS NOT NULL)
+              OR (c.blocked_at IS NULL AND x."blockedAt" IS NOT NULL)
               OR (c.sms_opted_out_at IS NULL AND (x."smsOptOutAt" IS NOT NULL OR (c.sms_opted_in_at IS NULL AND x."smsOptInAt" IS NOT NULL))))`;
     }
     skipped += others.length - updated;
