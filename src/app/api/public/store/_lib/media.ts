@@ -8,8 +8,10 @@
 
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { galleryKind } from '@/lib/commerce/link-page-limits';
 import type { ShopImageWidth } from '@/lib/commerce/shop-images';
-import { getMedia, putMedia } from '@/lib/storage/server';
+import { singleRange } from '@/lib/media/byte-range';
+import { getMedia, getMediaRange, putMedia } from '@/lib/storage/server';
 import { notFound } from '../../shop/_lib/public';
 
 export const IMMUTABLE = 'public, max-age=31536000, immutable';
@@ -61,6 +63,26 @@ async function streamVariant(accountId: string, mediaId: string, original: Media
     console.warn('[store:image] variant not stored', error instanceof Error ? error.name : 'error');
   }
   return new Response(webp, { headers: imageHeaders('image/webp') });
+}
+
+/**
+ * Backlog 302: an MP4 video of a link page's gallery; the caller checked that the open page names it. A player asks for it in parts (an
+ * iPhone plays nothing without 206); no other site can embed it.
+ */
+export async function streamShopVideo(accountId: string, mediaId: string, rangeHeader: string | null): Promise<Response> {
+  const media = await findMedia(accountId, { id: mediaId });
+  if (!media || galleryKind(media.content_type) !== 'video') return notFound();
+  const headers = { ...imageHeaders('video/mp4'), 'Accept-Ranges': 'bytes', 'Cross-Origin-Resource-Policy': 'same-origin' };
+  const range = singleRange(rangeHeader);
+  if (range) {
+    const { size, part } = await getMediaRange({ accountId, role: 'owner' }, media.bucket, media.object_key, range);
+    if (!part) return new Response(null, { status: 416, headers: { 'Cache-Control': 'no-store', 'Content-Range': `bytes */${size}` } });
+    return new Response(part.body, { status: 206, headers: { ...headers, 'Content-Range': part.contentRange, 'Content-Length': String(part.length) } });
+  }
+  const { object } = await getMedia({ accountId, role: 'owner' }, media.bucket, media.object_key);
+  if (!object.Body) return notFound();
+  return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+    { headers: { ...headers, ...(object.ContentLength === undefined ? {} : { 'Content-Length': String(object.ContentLength) }) } });
 }
 
 /** `kept` false: seen through a preview link, so only this browser may keep it, and not for long. */

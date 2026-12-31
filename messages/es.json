@@ -16136,7 +16136,19 @@
           "standaloneSave": "Esta página aún no es pública. Guárdala para hacerla pública, incluso sin una tienda publicada.",
           "standaloneStays": "Una vez guardada, esta página seguirá siendo pública aunque dejes de publicar tu tienda. Para ocultarla, desactívala aquí.",
           "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
-          "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda."
+          "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda.",
+          "sharing": "Búsqueda y enlaces compartidos",
+          "gallery": "Galería",
+          "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, con un máximo de {videos} vídeos.",
+          "galleryAdd": "Añadir imagen o vídeo",
+          "galleryCaption": "Pie de foto (opcional)",
+          "galleryAlt": "Pie de foto de {name}",
+          "galleryRemove": "Quitar {name}",
+          "galleryType": "Elige una imagen PNG, JPEG, WebP o GIF, o un vídeo MP4.",
+          "galleryTwice": "Este archivo ya está en la galería.",
+          "galleryVideosFull": "La galería admite hasta {videos} vídeos.",
+          "sharingHint": "Cómo se ve esta página en Google y al compartir su enlace. Deja un campo vacío para usar el título, la descripción y la imagen de la tienda.",
+          "sharingAlone": "Los buscadores no muestran esta página mientras no tengas una tienda publicada. Estos campos cambian la vista previa que se ve al compartir su enlace."
         },
         "cartSeries": {
           "title": "Serie de carrito abandonado",
@@ -20453,7 +20465,8 @@
         "product": "Producto",
         "category": "Categoría",
         "collection": "Colección",
-        "post": "Artículo"
+        "post": "Artículo",
+        "link_page": "Página de enlaces"
       },
       "copyLink": "Copiar enlace",
       "copied": "Enlace copiado. Solo lo abre tu equipo con sesión iniciada.",
@@ -32452,6 +32465,9 @@
       "visitShop": "Visitar la tienda",
       "featured": "Destacados",
       "gridHeading": "En Instagram",
+      "galleryHeading": "Galería",
+      "galleryPicture": "Imagen {n}",
+      "galleryVideo": "Vídeo {n}",
       "postAlt": "Publicación de Instagram {n}",
       "formHeading": "Formulario",
       "formOpen": "Abrir el formulario"
