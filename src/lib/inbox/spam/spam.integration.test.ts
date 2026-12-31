@@ -277,7 +277,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('spam protection on PostgreS
       await q(`INSERT INTO consent_settings(account_id,opt_out_reply) VALUES($1,'You are unsubscribed.') ON CONFLICT(account_id) DO UPDATE SET opt_out_reply=EXCLUDED.opt_out_reply`, [A]);
       const c = await chat();
       await receive(c, LINK);
-      const stop = await receive(c, 'STOP');
+      // Sent earlier than START: on WhatsApp a STOP counts over every START of its second (consent-order.ts).
+      const stop = await receive(c, 'STOP', { createdAt: new Date(Date.now() - 5_000) });
       expect(stop.spam).toBe(true);
       await processInboundActions(stop);
       await processInboundActions(stop);
