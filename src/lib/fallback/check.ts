@@ -118,7 +118,7 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
     (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${smsStepOf(rule)?.template_id ?? null}::uuid) AS category`;
   if (now.replied) return stop('person_replied');
   // A07 (152): archived since: no marketing by another way. A notice about their order still goes.
-  if (rule.marketing && now.archived) return stop('source_stopped');
+  if ((rule.marketing || row.reason_code === MARKETING_LIMIT_CODE) && now.archived) return stop('source_stopped');
   // It may have waited since last night.
   const stopped = await sourceStop(tx, accountId, row, rule.marketing);
   if (stopped) return stop(stopped);
