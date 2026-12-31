@@ -4,7 +4,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn(), createAuthClient: vi.fn() }));
@@ -23,11 +23,11 @@ const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
   <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>).replaceAll('&#x27;', "'");
 const none = () => undefined;
 const link = (over: Partial<TrackedLink> = {}): TrackedLink => ({
-  id: 'l1', code: 'ABC2345', url: 'https://crm.test/c/ABC2345', name: 'Shop poster', whatsapp_config_id: 'n1', number: '919876543210', prefill: 'Hi',
+  id: 'l1', code: 'ABC2345', url: 'https://crm.test/c/ABC2345', name: 'Shop poster', whatsapp_config_id: 'n1', number: '919876543210', web_url: null, prefill: 'Hi',
   tag_id: 't1', tag_name: 'Walk-in', archived_at: null, created_at: '2026-12-17T00:00:00.000Z', clicks_90d: 12, chats: 1, contacts: 1, last_click_at: null,
   assign_to: null, assign_mode: 'if_unassigned', assignee_label: null, assignee_ok: false, ...over,
 });
-const draft = (over: Partial<LinkDraft> = {}): LinkDraft => ({ id: null, name: '', numberId: 'n1', prefill: '', tagId: '', assign: '', mode: 'if_unassigned', ...over });
+const draft = (over: Partial<LinkDraft> = {}): LinkDraft => ({ id: null, name: '', web: false, webUrl: '', numberId: 'n1', prefill: '', tagId: '', assign: '', mode: 'if_unassigned', ...over });
 const LOCALES = ['en', 'es', 'ko', 'pt', 'hi'];
 const rows = (links: TrackedLink[], locale = 'en') => render(<TrackedLinkRows links={links} busy={false} onEdit={none} onDetails={none} onArchive={none} />, locale);
 const number = (over: Partial<WhatsAppNumberDto>) => ({ id: 'n1', display_name: 'Support', display_phone_number: '919876543210', removed: false, accessible: true, ...over }) as WhatsAppNumberDto;
@@ -114,6 +114,51 @@ describe('tracked links card', () => {
     }} />, locale);
     for (const part of ['shop.test/menu', text.directPage, text.device.mobile, text.device.other, text.topPages]) expect(html).toContain(part);
     expect(render(<LinkDetailsView link={link()} details={{ pages: [], devices: [], days: [] }} />, locale)).toContain(text.noClicks);
+  });
+});
+
+describe('links that open a web address (backlog 299)', () => {
+  const form = (over: Partial<LinkDraft>, locale = 'en', badAddress = false) => render(<Sheet><TrackedLinkForm draft={draft(over)} numbers={[number({})]} tags={[]} savedTagName={null}
+    people={[]} savedAssignee={null} badAddress={badAddress} busy={false} onChange={none} onSave={none} /></Sheet>, locale);
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_QR_WEB_LINKS_ENABLED', 'true');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('offers the choice for a new link only, and not while the switch is off', () => {
+    expect(form({})).toMatch(/role="radiogroup" aria-label="Opens"/);
+    expect(form({ id: 'l1' })).not.toContain('radiogroup');
+    vi.stubEnv('NEXT_PUBLIC_QR_WEB_LINKS_ENABLED', '');
+    expect(form({})).not.toContain('radiogroup');
+    expect(form({})).toContain('id="chat-link-number"');
+  });
+
+  it.each(['en', 'es', 'ko', 'pt', 'hi', 'bn', 'gu', 'kn', 'ml', 'mr', 'pa', 'ta', 'te'])('asks for the address and nothing of a chat, with the error linked to the field (%s)', (locale) => {
+    const text = messages(locale).ChatLinks;
+    const html = form({ web: true, webUrl: 'https://example.com' }, locale);
+    for (const id of ['chat-link-number', 'chat-link-prefill', 'chat-link-tag', 'chat-link-assign']) expect(html).not.toContain(id);
+    expect(html).not.toContain('aria-invalid="');
+    expect(html).toContain(text.webAddressHint);
+    const bad = form({ web: true, webUrl: 'x' }, locale, true);
+    expect(bad).toContain('aria-invalid="true"');
+    expect(bad).toContain('aria-describedby="chat-link-web-hint chat-link-web-error"');
+    expect(bad).toMatch(/id="chat-link-web-error" role="alert"/);
+    expect(bad).toContain(text.errors.web_address);
+  });
+
+  it('sends only the name and the address', () => {
+    expect(toBody(draft({ web: true, name: ' Menu ', webUrl: ' https://example.com/menu ', prefill: 'x', tagId: 't1', assign: 'member:u1' }))).toEqual({ name: 'Menu', webUrl: 'https://example.com/menu' });
+  });
+
+  it('lists the address and the clicks, and says nothing about chats or a removed number', () => {
+    const web = link({ web_url: 'https://example.com/menu', whatsapp_config_id: null, number: null, prefill: '', tag_id: null, tag_name: null, chats: 0, contacts: 0 });
+    const html = rows([web]);
+    for (const part of ['https://crm.test/c/ABC2345', 'Opens https://example.com/menu', '12 clicks']) expect(html).toContain(part);
+    expect(html).not.toMatch(/0 chats|does not open/);
+    const details = render(<LinkDetailsView link={web} details={{ pages: [], devices: [{ device: 'mobile', clicks: 2 }], days: [] }} />);
+    expect(details).not.toMatch(/0 chats|0 contacts/);
+    expect(details).toContain('Phone');
   });
 });
 

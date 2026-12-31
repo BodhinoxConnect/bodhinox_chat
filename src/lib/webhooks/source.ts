@@ -41,7 +41,7 @@ export async function messageWebhookSource(input: {
           WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.conversation_id=${conversationId}::uuid) AS product_id,
         COALESCE(
           (SELECT a.link_id FROM chat_link_attributions a WHERE a.account_id=${accountId}::uuid AND a.message_id=${messageId}::uuid),
-          (SELECT l.id FROM chat_links l WHERE l.account_id=${accountId}::uuid AND l.code=${code}::text))::text AS chat_link_id
+          (SELECT l.id FROM chat_links l WHERE l.account_id=${accountId}::uuid AND l.code=${code}::text AND l.web_url IS NULL))::text AS chat_link_id
       FROM (SELECT 1) one
       LEFT JOIN ad_referrals r ON r.account_id=${accountId}::uuid AND r.wa_message_id=${metaMessageId} AND r.source_type='ad'
       LEFT JOIN meta_ad_objects o ON o.account_id=r.account_id AND o.level='ad' AND o.object_id=r.source_id`, getWorkerPrisma());
