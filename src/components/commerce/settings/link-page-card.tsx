@@ -25,15 +25,28 @@ import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/li
 import type { LinkPageView } from "@/lib/commerce/link-page";
 import { ListingArtFields, listingArtBody, listingArtValues } from "@/components/commerce/catalogue-admin/listing-art-fields";
 import { LoadFailedCard, useCardLoad } from "./card-load";
-import { LinkPageGalleryFields } from "./link-page-gallery-fields";
+import { LinkPageGalleryFields, type GalleryRefusal } from "./link-page-gallery-fields";
 
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
 const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
 
-/** What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. */
-export function linkPageBody(page: LinkPageView, handle: string) {
+const galleryBody = (page: LinkPageView | null) => page?.gallery?.map(({ id, alt }) => ({ id, alt }));
+
+/**
+ * What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. The gallery goes only when it
+ * differs from the one the server gave (`saved`), so an older tab never undoes another admin's change to it.
+ */
+export function linkPageBody(page: LinkPageView, handle: string, saved: LinkPageView | null) {
+  const gallery = galleryBody(page);
   return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...listingArtBody(listingArtValues(page)),
-    ...(page.gallery ? { gallery: page.gallery.map(({ id, alt }) => ({ id, alt })) } : {}), ...(choosesHandle(page) ? { handle } : {}) };
+    ...(gallery && JSON.stringify(gallery) !== JSON.stringify(galleryBody(saved)) ? { gallery } : {}), ...(choosesHandle(page) ? { handle } : {}) };
+}
+
+/** The gallery item a refused save names (`gallery.<n>.id` or `.alt`), by the list that was sent. */
+export function galleryRefusal(page: LinkPageView, field: unknown): GalleryRefusal | null {
+  const [, n, part] = /^gallery\.(\d+)\.(id|alt)$/.exec(String(field)) ?? [];
+  const item = page.gallery?.[Number(n)];
+  return item ? { id: item.id, part: part as GalleryRefusal["part"] } : null;
 }
 
 /** Before the store is set up (standaloneOnly) the card shows only when the page works without a shop: the switch is on. */
@@ -43,6 +56,8 @@ export function LinkPageCard({ canEdit, standaloneOnly = false }: { canEdit: boo
   const t = useTranslations("Commerce.settings.marketing.linkPage");
   const te = useTranslations("Commerce.settings.errors");
   const [page, setPage] = useState<LinkPageView | null>(null);
+  const [saved, setSaved] = useState<LinkPageView | null>(null);
+  const [refused, setRefused] = useState<GalleryRefusal | null>(null);
   const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [handle, setHandle] = useState("");
@@ -52,6 +67,7 @@ export function LinkPageCard({ canEdit, standaloneOnly = false }: { canEdit: boo
     if (res.ok) {
       const loaded = ((await res.json()) as { page: LinkPageView }).page;
       setPage(loaded);
+      setSaved(loaded);
       setHandle(loaded.handle_suggestion ?? "");
     }
     return res;
@@ -65,22 +81,25 @@ export function LinkPageCard({ canEdit, standaloneOnly = false }: { canEdit: boo
 
   const save = async () => {
     setBusy(true);
+    setRefused(null);
     const res = await authFetch("/api/commerce/link-page", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(linkPageBody(page, handle)),
+      body: JSON.stringify(linkPageBody(page, handle, saved)),
     }).catch(() => null);
     setBusy(false);
-    const data = (await res?.json().catch(() => ({}))) as { page?: LinkPageView; code?: string };
-    if (!res?.ok || !data.page) { toast.error(data.code && te.has(data.code as never) ? te(data.code as never) : te("invalid")); return; }
+    const data = (await res?.json().catch(() => ({}))) as { page?: LinkPageView; code?: string; field?: string } | undefined;
+    if (!res?.ok || !data?.page) { setRefused(galleryRefusal(page, data?.field)); toast.error(data?.code && te.has(data.code as never) ? te(data.code as never) : te("invalid")); return; }
     setPage(data.page);
+    setSaved(data.page);
     toast.success(t("saved"));
   };
 
-  return <LinkPageForm page={page} products={products} handle={handle} canEdit={canEdit} busy={busy} onChange={setPage} onHandle={setHandle} onSave={save} />;
+  return <LinkPageForm page={page} products={products} handle={handle} canEdit={canEdit} busy={busy} refused={refused}
+    onChange={(next) => { if (next.gallery !== page.gallery) setRefused(null); setPage(next); }} onHandle={setHandle} onSave={save} />;
 }
 
-export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, onHandle, onSave }: {
-  page: LinkPageView; products: { id: string; name: string }[]; handle: string; canEdit: boolean; busy: boolean;
+export function LinkPageForm({ page, products, handle, canEdit, busy, refused, onChange, onHandle, onSave }: {
+  page: LinkPageView; products: { id: string; name: string }[]; handle: string; canEdit: boolean; busy: boolean; refused?: GalleryRefusal | null;
   onChange: (page: LinkPageView) => void; onHandle: (handle: string) => void; onSave: () => void;
 }) {
   const t = useTranslations("Commerce.settings.marketing.linkPage");
@@ -140,7 +159,7 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, onChange, 
           )}
           {!linksOk && <p className="text-xs text-red-700">{t("linkInvalid")}</p>}
         </div>
-        {page.gallery && <LinkPageGalleryFields items={page.gallery} canEdit={canEdit} onChange={(gallery) => set({ gallery })} />}
+        {page.gallery && <LinkPageGalleryFields items={page.gallery} refused={refused} canEdit={canEdit} onChange={(gallery) => set({ gallery })} />}
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("featured", { max: LINK_PAGE_LIMITS.featured })}</h3>
           <div className="flex flex-wrap gap-1">

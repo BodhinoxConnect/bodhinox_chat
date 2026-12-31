@@ -13,27 +13,27 @@ vi.stubGlobal("window", { location: { origin: "https://app.example.test" } });
 afterAll(() => vi.unstubAllGlobals());
 
 import { addToGallery } from "./link-page-gallery-fields";
-import { linkPageBody, LinkPageForm, linkPageShown } from "./link-page-card";
+import { galleryRefusal, linkPageBody, LinkPageForm, linkPageShown } from "./link-page-card";
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, "utf8"));
 const off: LinkPageView = { enabled: false, bio: "Hi", links: [], featured_product_ids: [], url: null, image: null, image_url: null, seo_title: null, seo_description: null };
 const fresh: LinkPageView = { ...off, max_links: 100, handle: null, handle_suggestion: "my-shop", shop_published: false, standalone_allowed: true };
-const form = (page: LinkPageView, locale = "en", canEdit = true) => renderToStaticMarkup(
+const form = (page: LinkPageView, locale = "en", canEdit = true, refused: ReturnType<typeof galleryRefusal> = null) => renderToStaticMarkup(
   <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">
-    <LinkPageForm page={page} products={[]} handle="my-shop" canEdit={canEdit} busy={false} onChange={() => {}} onHandle={() => {}} onSave={() => {}} />
+    <LinkPageForm page={page} products={[]} handle="my-shop" canEdit={canEdit} busy={false} refused={refused} onChange={() => {}} onHandle={() => {}} onSave={() => {}} />
   </NextIntlClientProvider>);
 const FIELD = 'id="lp-handle"';
 
 describe("link page card", () => {
   it("sends and asks for an address only when the page is being turned on", () => {
     const saved = { enabled: false, bio: "Hi", links: [], featured_product_ids: [], image: null, seo_title: null, seo_description: null };
-    expect(linkPageBody(fresh, "my-shop")).toEqual(saved);
+    expect(linkPageBody(fresh, "my-shop", null)).toEqual(saved);
     expect(form(fresh)).not.toContain(FIELD);
-    expect(linkPageBody({ ...fresh, enabled: true }, "my-shop")).toEqual({ ...saved, enabled: true, handle: "my-shop" });
+    expect(linkPageBody({ ...fresh, enabled: true }, "my-shop", null)).toEqual({ ...saved, enabled: true, handle: "my-shop" });
     expect(form({ ...fresh, enabled: true })).toContain(FIELD);
     // An address already claimed, a plan without the page, and the switch off.
     for (const page of [{ ...fresh, handle: "tea" }, { ...fresh, standalone_allowed: false }, off]) {
-      expect(linkPageBody({ ...page, enabled: true }, "my-shop")).toEqual({ ...saved, enabled: true });
+      expect(linkPageBody({ ...page, enabled: true }, "my-shop", null)).toEqual({ ...saved, enabled: true });
       expect(form({ ...page, enabled: true })).not.toContain(FIELD);
     }
   });
@@ -59,8 +59,8 @@ describe("link page card", () => {
 
   it("shows and sends the own title, description and picture; agents only read them (backlog 307)", () => {
     const own = { ...fresh, image: "media:abc", image_url: "/signed/abc.png", seo_title: "Tea links ", seo_description: "All our teas" };
-    expect(linkPageBody(own, "my-shop")).toMatchObject({ image: "media:abc", seo_title: "Tea links", seo_description: "All our teas" });
-    expect(linkPageBody(own, "my-shop")).not.toHaveProperty("image_url");
+    expect(linkPageBody(own, "my-shop", null)).toMatchObject({ image: "media:abc", seo_title: "Tea links", seo_description: "All our teas" });
+    expect(linkPageBody(own, "my-shop", null)).not.toHaveProperty("image_url");
     const texts = messages("en").Commerce;
     const html = form(own);
     expect(html).toContain('src="/signed/abc.png"');
@@ -74,17 +74,36 @@ describe("link page card", () => {
 
   it("shows and sends the gallery only when the server gives one; agents only read it (backlog 302)", () => {
     const texts = messages("en").Commerce.settings.marketing.linkPage as Record<string, string>;
-    expect(linkPageBody(fresh, "x")).not.toHaveProperty("gallery");
+    expect(linkPageBody(fresh, "x", null)).not.toHaveProperty("gallery");
     expect(form(fresh)).not.toContain(texts.galleryAdd);
     const gallery = [{ id: "b", alt: "Brewing", kind: "video" as const, filename: "brew.mp4", url: "/v" }, { id: "a", alt: null, kind: "image" as const, filename: "tea.png", url: "/a.png" }];
     const page = { ...fresh, gallery };
-    expect(linkPageBody(page, "x").gallery).toEqual([{ id: "b", alt: "Brewing" }, { id: "a", alt: null }]);
-    expect(linkPageBody({ ...fresh, gallery: [] }, "x").gallery).toEqual([]);
+    expect(linkPageBody(page, "x", null).gallery).toEqual([{ id: "b", alt: "Brewing" }, { id: "a", alt: null }]);
+    expect(linkPageBody({ ...fresh, gallery: [] }, "x", null).gallery).toEqual([]);
     const html = form(page);
     for (const text of [texts.galleryAdd, 'aria-label="Caption for brew.mp4"', 'value="Brewing"', 'src="/a.png"', 'aria-label="Move tea.png up"', 'aria-label="Remove tea.png"']) expect(html).toContain(text);
     const read = form(page, "en", false);
     expect(read).toContain("tea.png");
     for (const text of [texts.galleryAdd, "Move tea.png up", "Remove tea.png"]) expect(read).not.toContain(text);
+  });
+
+  it("sends the gallery only when it differs from the one the server gave (backlog 302)", () => {
+    const [a, b] = ["a", "b"].map((id) => ({ id, alt: null as string | null, kind: "image" as const, filename: id, url: `/${id}` }));
+    const saved = { ...fresh, gallery: [a, b] };
+    // Another signed address of the same file is no change.
+    expect(linkPageBody({ ...saved, bio: "New", gallery: [{ ...a, url: "/again" }, b] }, "x", saved)).not.toHaveProperty("gallery");
+    for (const gallery of [[b, a], [a], [], [a, { ...b, alt: "Tea" }]])
+      expect(linkPageBody({ ...saved, gallery }, "x", saved).gallery).toEqual(gallery.map(({ id, alt }) => ({ id, alt })));
+  });
+
+  it("shows a refused gallery file or caption at its own row (backlog 302)", () => {
+    const text = messages("en").SettingsRedesign.quickReplies.filesChanged as string;
+    const page = { ...fresh, gallery: ["a", "b"].map((id) => ({ id, alt: null, kind: "image" as const, filename: `${id}.png`, url: `/${id}` })) };
+    for (const field of [undefined, "gallery", "links.0.url", "gallery.7.id", "gallery.0.idx"]) expect(galleryRefusal(page, field)).toBeNull();
+    const rows = (field?: string) => form(page, "en", true, galleryRefusal(page, field)).split("<li").slice(1);
+    expect(rows("gallery.1.id").map((row) => row.includes(text))).toEqual([false, true]);
+    expect(rows("gallery.0.alt").map((row) => row.includes('aria-invalid="true"'))).toEqual([true, false]);
+    expect(rows().some((row) => row.includes(text) || row.includes('aria-invalid="true"'))).toBe(false);
   });
 
   it("adds only a picture or MP4 that is not there yet, up to 6 videos (backlog 302)", () => {

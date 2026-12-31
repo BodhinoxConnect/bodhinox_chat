@@ -12,6 +12,9 @@ import { Input } from "@/components/ui/input";
 import type { LinkPageGalleryItem } from "@/lib/commerce/link-page";
 import { galleryKind, LINK_PAGE_LIMITS } from "@/lib/commerce/link-page-limits";
 
+/** What the server refused in the last save: a file that is no longer in the library, or a caption. */
+export interface GalleryRefusal { id: string; part: "id" | "alt" }
+
 /** The gallery with the picked file at its end, or the text that says why not. */
 export function addToGallery(items: LinkPageGalleryItem[], media: PickedMedia): LinkPageGalleryItem[] | "galleryType" | "galleryTwice" | "galleryVideosFull" {
   const kind = galleryKind(media.content_type);
@@ -21,8 +24,11 @@ export function addToGallery(items: LinkPageGalleryItem[], media: PickedMedia): 
   return [...items, { id: media.id, alt: null, kind, filename: media.filename, url: media.url }];
 }
 
-export function LinkPageGalleryFields({ items, canEdit, onChange }: { items: LinkPageGalleryItem[]; canEdit: boolean; onChange: (items: LinkPageGalleryItem[]) => void }) {
+export function LinkPageGalleryFields({ items, refused, canEdit, onChange }: {
+  items: LinkPageGalleryItem[]; refused?: GalleryRefusal | null; canEdit: boolean; onChange: (items: LinkPageGalleryItem[]) => void;
+}) {
   const t = useTranslations("Commerce.settings.marketing.linkPage");
+  const tFiles = useTranslations("SettingsRedesign.quickReplies");
   const [picking, setPicking] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
   const limits = { max: LINK_PAGE_LIMITS.gallery, videos: LINK_PAGE_LIMITS.galleryVideos };
@@ -54,9 +60,10 @@ export function LinkPageGalleryFields({ items, canEdit, onChange }: { items: Lin
           )}
           // Under the row, so a phone has the whole width for it.
           after={(item) => (
-            <div className="px-2 pb-3">
+            <div className="space-y-1 px-2 pb-3">
               <Input aria-label={t("galleryAlt", { name: item.filename })} placeholder={t("galleryCaption")} maxLength={LINK_PAGE_LIMITS.galleryAlt} disabled={!canEdit}
-                value={item.alt ?? ""} onChange={(e) => onChange(items.map((i) => (i.id === item.id ? { ...i, alt: e.target.value || null } : i)))} />
+                aria-invalid={refused?.id === item.id && refused.part === "alt"} value={item.alt ?? ""} onChange={(e) => onChange(items.map((i) => (i.id === item.id ? { ...i, alt: e.target.value || null } : i)))} />
+              {refused?.id === item.id && refused.part === "id" && <p role="alert" className="text-xs text-red-700">{tFiles("filesChanged")}</p>}
             </div>
           )} />
       )}
