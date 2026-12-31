@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
 import type { RunTimes } from '@/lib/meta-ads/graph';
+import { windowRange } from '@/lib/meta-ads/run-times';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
 import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
@@ -114,9 +115,13 @@ const AGES = Array.from({ length: 48 }, (_, i) => 18 + i);
 const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 type Step = (typeof SECTIONS)[number];
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'currency_not_supported', 'token_invalid', 'manage_not_enabled',
-  'over_total_cap', 'not_connected', 'rate_limited', 'meta_error']);
+  'over_total_cap', 'no_scheduled_time', 'not_connected', 'rate_limited', 'meta_error']);
 
 const HTTPS = /^https:\/\/\S+$/;
+
+/** Chosen days of which none falls between start and end, in any time zone: the ad would never show. */
+const neverRuns = (runTimes: RunTimes | null | undefined, startAt: Date | null, endAt: Date | null) =>
+  !!runTimes?.days.length && !!startAt && !!endAt && windowRange(runTimes, startAt.getTime(), endAt.getTime()).most === 0;
 
 /**
  * Which accordion sections are complete: [goal, audience, ad, review]. Review
@@ -134,7 +139,7 @@ export function adSectionsValid(f: {
   return [
     !!f.account,
     !!f.name.trim() && f.budgetMinor !== null && f.countries.length > 0 && f.ageMin <= f.ageMax && f.startAt !== null
-      && (!f.total || !!f.end) && (!f.runTimes || f.runTimes.days.length > 0)
+      && (!f.total || !!f.end) && (!f.runTimes || f.runTimes.days.length > 0) && !neverRuns(f.runTimes, f.startAt, f.endAt)
       && (!f.end || (f.endAt !== null && f.endAt.getTime() > f.startAt.getTime() + 86_400_000))
       && (!f.bidCap.trim() || (f.bidCapMinor !== null && f.bidCapMinor <= f.budgetMinor)),
     !!f.primaryText.trim() && (f.kind !== 'website' || HTTPS.test(f.linkUrl.trim())) && (f.kind !== 'lead_form' || !!f.leadFormId)
@@ -753,7 +758,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const missingIn = (i: number): string | null => {
     if (stepValid[i]) return null;
     if (i === 0) return 'account';
-    if (i === 1) return countries.length === 0 ? 'country' : budgetMinor === null ? (total ? 'totalBudget' : 'budget') : bidCapBad ? 'cap' : runTimes?.days.length === 0 ? 'days' : 'dates';
+    if (i === 1) return countries.length === 0 ? 'country' : budgetMinor === null ? (total ? 'totalBudget' : 'budget') : bidCapBad ? 'cap' : runTimes?.days.length === 0 ? 'days'
+      : runDays && neverRuns(runTimes, startAt, endAt) ? 'noScheduledTime' : 'dates';
     if (format === 'carousel' && !cards.every((c) => !!c.image)) return 'cards';
     if (format === 'video' && !(video && image)) return 'video';
     if (format === 'image' && !image) return 'image';
@@ -919,7 +925,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       <section className="space-y-4 border-t border-separator pt-5">
         <h3 className="text-[15px] font-semibold text-foreground">{t('budgetTitle')}</h3>
         {canTotal && (
-          <SegmentedControl aria-label={t('budgetTitle')} wrap value={budgetKind} onValueChange={setBudgetKind}
+          <SegmentedControl aria-label={t('budgetTitle')} wrap value={budgetKind}
+            // An amount for the whole run is not one for a day: it is typed again.
+            onValueChange={(kind) => { if (kind !== budgetKind) { setBudgetKind(kind); setBudget(''); } }}
             options={[{ value: 'daily', label: t('dailyBudgetPlain') }, { value: 'total', label: t('totalBudgetPlain') }]} />
         )}
         <div className="grid gap-4 @md:grid-cols-2">

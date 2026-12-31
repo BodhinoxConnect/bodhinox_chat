@@ -25,7 +25,8 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { adAccountCurrencyTx } from './accounts';
-import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
+import { exceedsCap, windowRange } from './run-times';
 import { moneyMatchesMeta } from './currency';
 import {
   AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
@@ -59,6 +60,8 @@ const COUNTRY = /^[A-Z]{2}$/;
 const HASH = /^[0-9a-f]{16,64}$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const DAY_MS = 86_400_000;
+/** The queue's own delay, not held against a total budget: an ad for exactly one day is still made. */
+const LATE_MS = 3_600_000;
 /** Largest budget accepted, in minor units (inside the column CHECK). */
 export const MAX_DAILY_BUDGET_MINOR = 999_999_999_999_999;
 /** Image bytes accepted for upload (Meta's own limit is larger; this keeps requests small). */
@@ -430,11 +433,25 @@ async function resolveAudiencesTx(tx: TenantTransaction, accountId: string, adAc
 const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, draft: Pick<DraftRow, 'ad_account_id' | 'currency'>) =>
   moneyMatchesMeta((await adAccountCurrencyTx(tx, accountId, draft.ad_account_id)) ?? draft.currency);
 
+/**
+ * Why a budget may not be spent on these dates, counted from `now` (or a later start), or null: a total one needs a day
+ * left and, with days and hours, one of them before the end; each budget has to fit the workspace cap.
+ */
+function budgetRefusal(capMinor: bigint | null, draft: Pick<DraftRow, 'daily_budget_minor' | 'lifetime_budget_minor' | 'run_times' | 'start_time' | 'end_time'>,
+  now: number = Date.now()): MetaAdsErrorCode | null {
+  const from = Math.max(now, draft.start_time.getTime());
+  if (draft.lifetime_budget_minor !== null) {
+    const end = draft.end_time!.getTime();
+    if (end < from + DAY_MS) return 'end_date_passed';
+    if (draft.run_times && windowRange(draft.run_times, from, end).most === 0) return 'no_scheduled_time';
+  }
+  return exceedsCap(minor(capMinor), { daily: minor(draft.daily_budget_minor), lifetime: minor(draft.lifetime_budget_minor) }, draft, now) ? 'over_budget_cap' : null;
+}
+
 /** Records the draft and queues its creation (admin). */
 export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput): Promise<AdDraftDto> {
   requireCreator(actor);
   if (input.lifetimeBudgetMinor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
-  const { exceedsCap } = await import('./manage');
   const pageId = input.pageId ? await checkedPage(actor, input.pageId, input.kind) : null;
   return worker(actor.accountId, async (tx) => {
     const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
@@ -448,9 +465,13 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${conn.id}::uuid AND ad_account_id=${input.adAccountId}`;
     if (!account) throw new MetaAdsError('invalid_choice');
     if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
-    const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
-    if (exceedsCap(cap, { daily: input.dailyBudgetMinor, lifetime: input.lifetimeBudgetMinor },
-      { start_time: new Date(input.startTime), end_time: input.endTime ? new Date(input.endTime) : null })) throw new MetaAdsError('over_budget_cap');
+    const start = new Date(input.startTime);
+    const refusal = budgetRefusal(conn.max_daily_budget_minor, {
+      daily_budget_minor: input.dailyBudgetMinor === null ? null : BigInt(input.dailyBudgetMinor),
+      lifetime_budget_minor: input.lifetimeBudgetMinor === null ? null : BigInt(input.lifetimeBudgetMinor),
+      run_times: input.runTimes, start_time: start, end_time: input.endTime ? new Date(input.endTime) : null,
+    }, start.getTime());
+    if (refusal) throw new MetaAdsError(refusal);
     const audiences = await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds);
     const [row] = await tx.$queryRaw<DraftRow[]>`
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
@@ -650,10 +671,12 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
       const conn = await loadActiveConnectionTx(tx, accountId);
-      return { draft, step, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
+      const [limit] = await tx.$queryRaw<{ cap: bigint | null }[]>`SELECT max_daily_budget_minor AS cap FROM meta_ad_connections
+        WHERE account_id=${accountId}::uuid AND id=${conn?.id ?? null}::uuid`;
+      return { draft, step, cap: limit?.cap ?? null, intent: intent?.status ?? null, conn, moneyMatches: await draftMoneyMatchesTx(tx, accountId, draft) };
     });
     if (!state) return;
-    const { draft, step, intent, conn, moneyMatches } = state;
+    const { draft, step, cap, intent, conn, moneyMatches } = state;
     const key = `adcreate:${draftId}:${step}`;
     // 'dispatching' or 'unknown': a send may have reached Meta. 'accepted': dispatchOnce returns its result.
     const claimed = intent === 'dispatching' || intent === 'unknown';
@@ -672,6 +695,11 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     // A draft stored before this was refused: nothing more is sent, so no ad ever runs on a wrong budget. A step Meta
     // already accepted is still recorded first.
     if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
+    // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them.
+    if (step === 'adset' && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
+      const refusal = budgetRefusal(cap, draft, Date.now() - LATE_MS);
+      if (refusal) return settle(accountId, draftId, 'failed', refusal);
+    }
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.
     if (lastAttempt && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'attempts_exhausted');
     if (!metaAdsManageEnabled() || missingCreateScopes(conn.scopes).length) return settle(accountId, draftId, 'failed', 'missing_scope');
@@ -951,18 +979,15 @@ const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string
 export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): Promise<AdDraftDto> {
   requireCreator(actor);
   if (!UUID.test(sourceId)) throw new MetaAdsError('not_found');
-  const { exceedsCap } = await import('./manage');
   return worker(actor.accountId, async (tx) => {
     const conn = await lockCreatorConnectionTx(tx, actor.accountId);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
     if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
-    if (source.lifetime_budget_minor !== null) {
-      if (!adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
-      if (source.end_time!.getTime() <= Math.max(source.start_time.getTime(), Date.now()) + DAY_MS) throw new MetaAdsError('end_date_passed');
-    }
-    if (exceedsCap(minor(conn.max_daily_budget_minor), { daily: minor(source.daily_budget_minor), lifetime: minor(source.lifetime_budget_minor) }, source)) throw new MetaAdsError('over_budget_cap');
+    if (source.lifetime_budget_minor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
+    const refusal = budgetRefusal(conn.max_daily_budget_minor, source);
+    if (refusal) throw new MetaAdsError(refusal);
     const name = `${source.name} (copy)`.slice(0, 200);
     const [row] = await tx.$queryRaw<DraftRow[]>`
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,

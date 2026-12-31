@@ -30,6 +30,7 @@ const MESSAGE: Record<MetaAdsErrorCode, string> = {
   over_budget_cap: 'overBudgetCap',
   currency_not_supported: 'currencyNotSupported',
   end_date_passed: 'endDatePassed',
+  no_scheduled_time: 'noScheduledTime',
   not_found: 'notFound',
   name_taken: 'nameTaken',
   limit_reached: 'limitReached',

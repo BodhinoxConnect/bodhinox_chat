@@ -15,7 +15,8 @@
 //     it is an edit of a running ad: the source ad is paused once the new one exists.
 // 503 meta_ads_not_enabled / manage_not_enabled, 400 invalid_request /
 // invalid_choice, 403, 404, 409 missing_scope / token_invalid, 422
-// over_budget_cap / end_date_passed (a copy of a total budget ad with under a day left), 429, 502 meta_error.
+// over_budget_cap / no_scheduled_time (no chosen day between start and end) / end_date_passed (a copy of a
+// total budget ad with under a day left), 429, 502 meta_error.
 
 import { NextResponse } from 'next/server';
 import { assertMutation, requireSession } from '@/lib/auth/session';

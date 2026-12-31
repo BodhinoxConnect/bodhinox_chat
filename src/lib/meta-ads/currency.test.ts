@@ -22,10 +22,10 @@ vi.mock('@/lib/db/tenant', () => {
       if (/^\s*INSERT/.test(sql)) h.writes.push(sql);
       if (/FROM outbound_intents/.test(sql)) return h.intent ? [{ status: h.intent }] : [];
       if (/INTO meta_ad_changes|FROM meta_ad_changes/.test(sql)) return [h.change];
-      if (/INTO meta_ad_drafts|FROM meta_ad_drafts/.test(sql)) return [h.draft];
-      if (/FROM meta_ad_accounts/.test(sql)) return [{ currency: h.currency }];
       if (/FROM meta_ad_objects/.test(sql)) return [{ level: 'campaign', object_id: '73', ad_account_id: '555', campaign_id: '73', adset_id: null, name: 'Diwali',
         status: 'ACTIVE', daily_budget_minor: BigInt(50000), lifetime_budget_minor: BigInt(90000), start_time: null, end_time: null }];
+      if (/INTO meta_ad_drafts|FROM meta_ad_drafts/.test(sql)) return [h.draft];
+      if (/FROM meta_ad_accounts/.test(sql)) return [{ currency: h.currency }];
       if (/FROM meta_ad_connections/.test(sql)) return [{ id: 'c', status: 'active', page_id: '9', scopes: ['ads_read', 'ads_management', 'pages_manage_ads'], max_daily_budget_minor: null }];
       throw new Error(`Unexpected query: ${sql}`);
     },

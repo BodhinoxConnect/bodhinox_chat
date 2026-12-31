@@ -28,7 +28,7 @@ import {
   requestAdCreate, requestAdVariant,
 } from './create';
 import { adSetForm, type AdSetInput } from './graph';
-import { getAdManageView, setBudgetCap } from './manage';
+import { getAdManageView, requestAdChange, setBudgetCap } from './manage';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -51,6 +51,7 @@ const nextId = () => `6${seed}${String(++n).padStart(3, '0')}`;
 
 const failure = async (promise: Promise<unknown>) => promise.then(() => 'resolved', (e) => (e instanceof MetaAdsError ? e.code : e));
 const HOURS = { days: [1, 5], fromHour: 9, toHour: 18 };
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 const input = (over: Record<string, unknown> = {}) => parseAdCreateInput({
   adAccountId: ID.adAccount, kind: 'whatsapp', name: `Ad ${randomUUID().slice(0, 6)}`, lifetimeBudgetMinor: 300000, endTime: inDays(10),
@@ -60,8 +61,8 @@ const row = async (id: string) => (await owner.query(
   'SELECT status, step, publish, last_error_code, daily_budget_minor, lifetime_budget_minor, run_times, end_time FROM meta_ad_drafts WHERE id=$1', [id])).rows[0];
 const TOTAL = { daily_budget_minor: null, lifetime_budget_minor: '300000', run_times: HOURS };
 const audited = async (id: string) => (await owner.query('SELECT action, metadata FROM audit_logs WHERE resource_id=$1 ORDER BY created_at', [id])).rows;
-const makeAd = async () => {
-  const draft = await requestAdCreate(asA, input());
+const makeAd = async (over: Record<string, unknown> = {}) => {
+  const draft = await requestAdCreate(asA, input(over));
   await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
   return draft;
 };
@@ -142,15 +143,104 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Total budgets on PostgreSQL
   });
 
   it('holds a total to the daily cap times the days, on creation and on a copy', async () => {
-    const made = await makeAd();
+    const made = await makeAd({ runTimes: null });
     await setBudgetCap(asA, 30000);
-    expect(await failure(requestAdCreate(asA, input({ lifetimeBudgetMinor: 300001 })))).toBe('over_budget_cap');
-    expect((await requestAdCreate(asA, input())).totalBudget).toBe(300000);
-    // The same total over fewer days is more a day.
-    expect(await failure(requestAdCreate(asA, input({ endTime: inDays(5) })))).toBe('over_budget_cap');
+    for (const runTimes of [null, { ...HOURS, days: ALL_DAYS }]) {
+      expect(await failure(requestAdCreate(asA, input({ runTimes, lifetimeBudgetMinor: 300001 })))).toBe('over_budget_cap');
+      expect((await requestAdCreate(asA, input({ runTimes }))).totalBudget).toBe(300000);
+      // The same total over fewer days is more a day.
+      expect(await failure(requestAdCreate(asA, input({ runTimes, endTime: inDays(5) })))).toBe('over_budget_cap');
+    }
     await setBudgetCap(asA, 29000);
     expect(await failure(duplicateAdDraft(asA, made.id))).toBe('over_budget_cap');
     expect(await failure(requestAdCreate(asA, input({ lifetimeBudgetMinor: undefined, runTimes: undefined, dailyBudgetMinor: 29001 })))).toBe('over_budget_cap');
+  });
+
+  it('with chosen days, holds it to the cap for each of them, also later in Campaigns', async () => {
+    const mondays = { runTimes: { ...HOURS, days: [1] }, endTime: inDays(7) };
+    const made = await makeAd({ ...mondays, lifetimeBudgetMinor: 210000 });
+    await setBudgetCap(asA, 30000);
+    expect(await failure(requestAdCreate(asA, input({ ...mondays, lifetimeBudgetMinor: 210000 })))).toBe('over_budget_cap');
+    expect(await failure(requestAdCreate(asA, input({ ...mondays, lifetimeBudgetMinor: 30001 })))).toBe('over_budget_cap');
+    expect((await requestAdCreate(asA, input({ ...mondays, lifetimeBudgetMinor: 30000 }))).totalBudget).toBe(30000);
+    expect(await failure(requestAdCreate(asA, input()))).toBe('over_budget_cap');
+    expect(await failure(duplicateAdDraft(asA, made.id))).toBe('over_budget_cap');
+
+    const adset = (await owner.query('SELECT adset_id FROM meta_ad_drafts WHERE id=$1', [made.id])).rows[0].adset_id;
+    await owner.query(`INSERT INTO meta_ad_objects(account_id, connection_id, ad_account_id, level, object_id, campaign_id, name, status, effective_status, lifetime_budget_minor, start_time, end_time)
+      SELECT account_id, connection_id, ad_account_id, 'adset', adset_id, campaign_id, name, 'PAUSED', 'PAUSED', lifetime_budget_minor, start_time, end_time FROM meta_ad_drafts WHERE id=$1`, [made.id]);
+    const change = (field: 'status' | 'lifetime_budget' | 'end_time', value: string) => failure(requestAdChange(asA, { objectId: adset, field, value }));
+    expect(await change('status', 'ACTIVE')).toBe('over_budget_cap');
+    expect(await change('lifetime_budget', '30001')).toBe('over_budget_cap');
+    expect(await change('end_time', inDays(14))).toBe('over_budget_cap');
+    expect(await change('lifetime_budget', '30000')).toBe('resolved');
+    expect(await change('end_time', inDays(60))).toBe('resolved');
+  });
+
+  it('refuses days of which none falls in the run, new or copied', async () => {
+    const day = (from: number) => (new Date().getUTCDay() + from) % 7;
+    // Four days ahead is outside a run of a day or two in every time zone.
+    const never = { runTimes: { ...HOURS, days: [day(4)] } };
+    expect(await failure(requestAdCreate(asA, input({ ...never, endTime: inDays(1.1) })))).toBe('no_scheduled_time');
+    expect((await requestAdCreate(asA, input({ ...never, endTime: inDays(7) }))).status).toBe('queued');
+    const made = await makeAd(never);
+    await owner.query("UPDATE meta_ad_drafts SET end_time=now() + interval '26 hours' WHERE id=$1", [made.id]);
+    expect(await failure(duplicateAdDraft(asA, made.id))).toBe('no_scheduled_time');
+  });
+
+  describe('sent late, after a re-check', () => {
+    /** A draft whose campaign was unclear, re-checked when only `left` of its ten days is left. */
+    const late = async (left: string) => {
+      const draft = await requestAdCreate(asA, input({ runTimes: null }));
+      graph.createCampaign.mockRejectedValueOnce(new Error('timeout'));
+      await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+      await owner.query("UPDATE meta_ad_drafts SET start_time=now() - interval '8 days', end_time=now() + $2::interval WHERE id=$1", [draft.id, left]);
+      graph.find.mockResolvedValueOnce([nextId()]);
+      expect((await recheckAdDraft(asA, draft.id)).step).toBe('adset');
+      return draft.id;
+    };
+    const intent = (id: string, status: string, result: string | null = null) => owner.query(
+      'INSERT INTO outbound_intents(account_id, idempotency_key, status, result) VALUES($1, $2, $3, $4::jsonb)', [accountA, `${accountA}:adcreate:${id}:adset`, status, result]);
+
+    it('is not sent into too few days', async () => {
+      await setBudgetCap(asA, 30000);
+      for (const [left, code] of [['2 days', 'over_budget_cap'], ['20 hours', 'end_date_passed'], ['-1 hour', 'end_date_passed']]) {
+        const id = await late(left);
+        await handleAdCreateJob(accountA, { draftId: id }, attempt);
+        expect(await row(id), left).toMatchObject({ status: 'failed', step: 'adset', last_error_code: code });
+      }
+      expect(graph.createAdSet).not.toHaveBeenCalled();
+      // Without a cap two days are enough.
+      await setBudgetCap(asA, null);
+      const id = await late('2 days');
+      await handleAdCreateJob(accountA, { draftId: id }, attempt);
+      expect((await row(id)).status).toBe('created');
+    });
+
+    it('leaves an ad set alone that Meta already has, or may have', async () => {
+      await setBudgetCap(asA, 30000);
+      const accepted = await late('2 days'), adset = nextId();
+      await intent(accepted, 'accepted', JSON.stringify({ id: adset }));
+      await handleAdCreateJob(accountA, { draftId: accepted }, attempt);
+      expect((await owner.query('SELECT status, adset_id FROM meta_ad_drafts WHERE id=$1', [accepted])).rows[0]).toEqual({ status: 'created', adset_id: adset });
+      const claimed = await late('20 hours');
+      await intent(claimed, 'dispatching');
+      graph.find.mockResolvedValueOnce([nextId()]);
+      await handleAdCreateJob(accountA, { draftId: claimed }, attempt);
+      expect((await row(claimed)).status).toBe('created');
+      const unclear = await late('20 hours');
+      await intent(unclear, 'unknown');
+      await handleAdCreateJob(accountA, { draftId: unclear }, attempt);
+      expect(await row(unclear)).toMatchObject({ status: 'unknown', step: 'adset' });
+      expect(graph.createAdSet).not.toHaveBeenCalled();
+    });
+
+    it('still makes an ad for exactly one day', async () => {
+      const draft = await requestAdCreate(asA, input({ runTimes: null, endTime: inDays(1.0001) }));
+      await owner.query("UPDATE meta_ad_drafts SET start_time=now() - interval '10 minutes', end_time=now() + interval '23 hours 50 minutes' WHERE id=$1", [draft.id]);
+      await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+      expect((await row(draft.id)).status).toBe('created');
+    });
   });
 
   it('belongs to admins of its own workspace', async () => {
@@ -256,6 +346,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Total budgets on PostgreSQL
       await handleAdCreateJob(accountA, { draftId: draft.id }, { attempts: 5, maxAttempts: 5 });
       expect(await row(draft.id)).toMatchObject({ status: 'failed', last_error_code: 'attempts_exhausted' });
       expect(graph.createCampaign).not.toHaveBeenCalled();
+    });
+
+    it('records what Meta already took on that last attempt, and never sends a step again', async () => {
+      const last = { attempts: 5, maxAttempts: 5 };
+      const withIntent = async (status: string, result: string | null) => {
+        const draft = await requestAdCreate(asA, input());
+        await owner.query('INSERT INTO outbound_intents(account_id, idempotency_key, status, result) VALUES($1, $2, $3, $4::jsonb)',
+          [accountA, `${accountA}:adcreate:${draft.id}:campaign`, status, result]);
+        return draft.id;
+      };
+      const step = async (id: string) => (await owner.query('SELECT status, step, campaign_id, last_error_code FROM meta_ad_drafts WHERE id=$1', [id])).rows[0];
+      // Accepted: its id is kept; the ad set is not started.
+      const campaign = nextId();
+      const accepted = await withIntent('accepted', JSON.stringify({ id: campaign }));
+      await handleAdCreateJob(accountA, { draftId: accepted }, last);
+      expect(await step(accepted)).toEqual({ status: 'failed', step: 'adset', campaign_id: campaign, last_error_code: 'attempts_exhausted' });
+      // Claimed: looked up. Found, it is kept; not found, an admin has to check.
+      const found = nextId();
+      const claimed = await withIntent('dispatching', null);
+      graph.find.mockResolvedValueOnce([found]);
+      await handleAdCreateJob(accountA, { draftId: claimed }, last);
+      expect(await step(claimed)).toEqual({ status: 'failed', step: 'adset', campaign_id: found, last_error_code: 'attempts_exhausted' });
+      const unclear = await withIntent('dispatching', null);
+      await handleAdCreateJob(accountA, { draftId: unclear }, last);
+      expect(await step(unclear)).toEqual({ status: 'unknown', step: 'campaign', campaign_id: null, last_error_code: null });
+      for (const send of [graph.createCampaign, graph.createAdSet]) expect(send).not.toHaveBeenCalled();
     });
   });
 });

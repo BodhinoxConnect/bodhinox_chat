@@ -87,7 +87,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       const known = code === 'over_budget_cap' && draft.totalBudget !== null ? 'over_total_cap' : code;
-      toast.error(['currency_not_supported', 'end_date_passed', 'over_total_cap'].includes(known) ? tAds(`create.errors.${known}`) : t('actionFailed'));
+      toast.error(['currency_not_supported', 'end_date_passed', 'no_scheduled_time', 'over_total_cap'].includes(known) ? tAds(`create.errors.${known}`) : t('actionFailed'));
     } finally {
       setBusy(null);
     }
