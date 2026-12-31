@@ -68,7 +68,7 @@ export async function applyInstagramConsent(accountId: string, contactId: string
 }
 
 /** Ends the contact's active Instagram flow runs and expires its parked Instagram automation runs. */
-async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, contactId: string): Promise<void> {
+export async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, contactId: string): Promise<void> {
   await tx.$executeRaw`UPDATE flow_runs r SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
     WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.status='active'
       AND (EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=r.account_id AND v.id=r.conversation_id AND v.channel='instagram')

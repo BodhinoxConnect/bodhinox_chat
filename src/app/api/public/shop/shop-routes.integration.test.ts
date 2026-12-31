@@ -60,7 +60,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('public storefront routes on
     await db.query(`INSERT INTO shop_variants(id,account_id,product_id,sku,price_minor) VALUES($1,$2,$3,'FOR-1',100)`, [foreignVariant, other, otherProduct]);
     await db.query(`INSERT INTO inventory_levels(account_id,variant_id,on_hand) VALUES($1,$2,3)`, [account, variant]);
     const issue = (acct: string, contactId: string) => withTenant({ accountId: acct, role: 'owner' }, (tx) => issueSessionTx(tx, acct, {
-      sessionId: randomUUID(), contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: randomUUID(), contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }), getWorkerPrisma());
     token = (await issue(account, contact)).url.split('/shop/')[1];
     otherToken = (await issue(other, otherContact)).url.split('/shop/')[1];
@@ -167,7 +167,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('public storefront routes on
     await db.query(`INSERT INTO shop_variants(account_id,product_id,sku,price_minor)
       SELECT $2, p, 'TUL-' || n, 9900 FROM unnest($1::uuid[]) WITH ORDINALITY AS t(p, n)`, [many, account]);
     const fresh = (await withTenant({ accountId: account, role: 'owner' }, (tx) => issueSessionTx(tx, account, {
-      sessionId: randomUUID(), contactId: contact, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+      sessionId: randomUUID(), contactId: contact, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
     }), getWorkerPrisma())).url.split('/shop/')[1];
     const list = async (t: string, query: Record<string, string>) => {
       const res = await products(new Request(`${ORIGIN}/api/public/shop/x/products?${new URLSearchParams(query)}`,
