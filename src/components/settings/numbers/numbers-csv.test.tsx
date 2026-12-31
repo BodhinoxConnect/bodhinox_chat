@@ -21,7 +21,7 @@ const number = (over: Partial<WhatsAppNumberDto> = {}): WhatsAppNumberDto => ({
 });
 /** The row of one number, by column name. */
 const row = (over: Partial<WhatsAppNumberDto> = {}) => {
-  const { columns, rows } = numbersTable([number(over)], t);
+  const { columns, rows } = numbersTable([number(over)], t, (iso) => iso);
   expect(rows[0]).toHaveLength(columns.length);
   return Object.fromEntries(columns.map((c, i) => [c, rows[0][i]]));
 };
@@ -46,6 +46,7 @@ describe('numbersTable', () => {
     expect(row({ needs_reconnect: true })['Number status']).toBe('Reconnect needed');
     const issue = { event: 'ACCOUNT_VIOLATION', detail: 'SCAM', at: '2027-01-01T00:00:00.000Z', until: null };
     expect(row({ account_issue: issue }).Problem).toMatch(/policy violation.*SCAM/);
+    expect(row({ account_issue: { ...issue, until: '2027-02-01T00:00:00.000Z' } }).Problem).toContain('Until 2027-02-01');
     expect(row({ account_issue: { ...issue, event: 'SOMETHING_NEW' } }).Problem).toBe('');
   });
 
@@ -57,7 +58,7 @@ describe('numbersTable', () => {
   });
 
   it('a name that a spreadsheet would run as a formula stays text', () => {
-    const { columns, rows } = numbersTable([number({ display_name: '=1+1' })], t);
+    const { columns, rows } = numbersTable([number({ display_name: '=1+1' })], t, (iso) => iso);
     expect(toCsvText(columns, rows)).toContain("\r\n'=1+1,");
   });
 });

@@ -527,7 +527,8 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
       onChanged={handleNumbersChanged}
       onPin={onPin}
       action={
-        <div className="flex flex-wrap items-center gap-2">
+        // The header does not let its action shrink, so on a phone the buttons wrap within the card's width.
+        <div className="flex max-w-[calc(100vw-3.5rem)] flex-wrap items-center justify-end gap-2">
           <NumbersCsvButton numbers={numbers} />
           {canEditSettings && <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} />}
         </div>

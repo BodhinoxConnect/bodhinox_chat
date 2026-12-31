@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { Download } from 'lucide-react';
 import { downloadCsv } from '@/components/analytics/insights/csv';
 import { Button } from '@/components/ui/button';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
 import { accountStatusKey, qualityKey, tierText } from './numbers-list';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
@@ -27,14 +28,16 @@ function numberStatus(n: WhatsAppNumberDto, t: T): string {
   return n.needs_reconnect ? t('settings.reconnectNeeded') : t('settings.statusConnected');
 }
 
-function problem(n: WhatsAppNumberDto, t: T): string {
+function problem(n: WhatsAppNumberDto, t: T, when: (iso: string) => string): string {
   const issue = n.account_issue;
   if (!issue || !ACCOUNT_ISSUE_EVENTS.has(issue.event)) return '';
   const detail = issue.detail ? ` ${t('settings.metaIssue.detail', { detail: issue.detail })}` : '';
-  return `${t(`settings.metaIssue.${issue.event}` as 'settings.metaIssue.PAYMENT_ISSUE')}${detail}`;
+  const until = issue.until ? ` ${t('settings.metaIssue.until', { date: when(issue.until) })}` : '';
+  return `${t(`settings.metaIssue.${issue.event}` as 'settings.metaIssue.PAYMENT_ISSUE')}${detail}${until}`;
 }
 
-export function numbersTable(numbers: WhatsAppNumberDto[], t: T): { columns: string[]; rows: string[][] } {
+/** `when` writes a time as the page does, in the workspace's zone. */
+export function numbersTable(numbers: WhatsAppNumberDto[], t: T, when: (iso: string) => string): { columns: string[]; rows: string[][] } {
   return {
     columns: [
       t('summary.displayName'), t('settings.phoneNumber'), t('defaultBadge'), t('summary.status'), t('summary.quality'), t('summary.limit'),
@@ -54,7 +57,7 @@ export function numbersTable(numbers: WhatsAppNumberDto[], t: T): { columns: str
         n.business_verification_status ? t(`settings.accountStatus.${accountStatusKey(n.business_verification_status)}`) : '',
         n.account_review_status ? t(`settings.accountStatus.${accountStatusKey(n.account_review_status)}`) : '',
         payment === 'added' || payment === 'missing' ? t(`settings.paymentStatus.${payment}`) : '',
-        problem(n, t),
+        problem(n, t, when),
       ];
     }),
   };
@@ -62,6 +65,7 @@ export function numbersTable(numbers: WhatsAppNumberDto[], t: T): { columns: str
 
 export function NumbersCsvButton({ numbers }: { numbers: WhatsAppNumberDto[] }) {
   const t = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   if (numbers.length === 0) return null;
   return (
     <Button
@@ -69,11 +73,11 @@ export function NumbersCsvButton({ numbers }: { numbers: WhatsAppNumberDto[] }) 
       variant="outline"
       className="min-h-11 sm:min-h-9"
       onClick={() => {
-        const { columns, rows } = numbersTable(numbers, t);
+        const { columns, rows } = numbersTable(numbers, t, (iso) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' }));
         downloadCsv('whatsapp-numbers', columns, rows);
       }}
     >
-      <Download className="size-4" aria-hidden />
+      <Download className="hidden size-4 sm:block" aria-hidden />
       {t('settings.downloadCsv')}
     </Button>
   );
