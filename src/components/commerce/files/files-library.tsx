@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { webFormsNote } from "@/components/inbox/media-library/media-picker";
 import { RowPlaceholders } from "@/components/commerce/orders/list-states";
 import type { FileUse } from "@/lib/commerce/shop-files";
+import { webFormsUiEnabled } from "@/lib/web-forms/config";
 import type { MediaKind, MediaLibraryItem, MediaLibraryPage } from "@/lib/inbox/media-library";
 
 const KINDS: MediaKind[] = ["image", "video", "audio", "document"];
@@ -222,7 +223,7 @@ function FileDialog({ item, onClose, onDeleted }: { item: MediaLibraryItem; onCl
         </DialogFooter>
       </DialogContent>
       <ConfirmDialog open={confirming} onOpenChange={setConfirming} destructive title={t("deleteTitle")}
-        body={uses?.length ? t("deleteUsedBody") : t("deleteBody")} confirmLabel={t("delete")} onConfirm={remove} />
+        body={`${t(uses?.length ? "deleteUsedBody" : "deleteBody")}${webFormsUiEnabled() ? ` ${t("deleteWebForm")}` : ""}`} confirmLabel={t("delete")} onConfirm={remove} />
     </Dialog>
   );
 }

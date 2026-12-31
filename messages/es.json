@@ -20282,6 +20282,7 @@
       "deleteError": "No se pudo eliminar el archivo.",
       "deleteTitle": "¿Eliminar este archivo?",
       "deleteBody": "Saldrá de tu biblioteca. Si mensajes u otras funciones aún lo usan, el archivo se conserva para ellos.",
+      "deleteWebForm": "Un formulario web que ofrezca este archivo mostrará entonces solo su mensaje.",
       "deleteUsedBody": "Tu tienda usa este archivo. Saldrá de la biblioteca y la tienda seguirá mostrándolo hasta que lo sustituyas allí."
     },
     "shopifyLinkFailed": {

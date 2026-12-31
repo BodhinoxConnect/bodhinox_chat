@@ -20282,6 +20282,7 @@
       "deleteError": "Could not delete the file.",
       "deleteTitle": "Delete this file?",
       "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
+      "deleteWebForm": "A web form that offers this file will then show only its message.",
       "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
     },
     "shopifyLinkFailed": {

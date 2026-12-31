@@ -73,12 +73,12 @@ export function FinishedCard({ name, message, after }: { name?: string; message:
   return (
     <div className="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">
       <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden />
-      <h1 ref={heading} tabIndex={-1} aria-describedby="wf-finished" className="text-lg font-semibold text-foreground outline-none!">{name}</h1>
+      <h1 ref={heading} tabIndex={-1} aria-describedby={after ? "wf-finished wf-after" : "wf-finished"} className="text-lg font-semibold text-foreground outline-none!">{name}</h1>
       <p id="wf-finished" className="text-sm text-muted-foreground">{message}</p>
       {after && (
         <>
           <p id="wf-after" className="text-sm break-words text-foreground">{after.type === "url" ? t("goingTo", { site: new URL(after.url).host }) : after.name}</p>
-          <a ref={link} href={after.url} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-describedby="wf-after" onClick={() => stay.current?.()} className={buttonVariants()}>
+          <a ref={link} href={after.url} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-describedby="wf-after" onClick={() => stay.current?.()} onAuxClick={() => stay.current?.()} className={buttonVariants()}>
             {after.type === "file" && <Download aria-hidden />}
             {t(after.type === "url" ? "continue" : "download")}
           </a>
