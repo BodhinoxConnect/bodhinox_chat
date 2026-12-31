@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.bodhinoxconnect.app",
+      "sha256_cert_fingerprints": [
+        "4B:BE:BE:C6:E3:72:7B:5E:4E:32:C4:DE:6E:EB:EE:7E:91:F7:B7:5D:73:EC:27:3D:F7:6D:E8:E2:19:D5:8E:AC"
+      ]
+    }
+  }
+]
