@@ -30,8 +30,8 @@ const saved = process.env.MEMBER_AI_LIMITS_ENABLED;
 let owner: pg.Client;
 
 const log = (tokens: number) => ({ conversationId: null, mode: 'draft' as const, provider: 'openai' as const, model: 'm', promptTokens: tokens, completionTokens: 0, totalTokens: tokens });
-const reserve = (memberId: string | null, tokens: number, key = randomUUID(), account = A) => reserveAi(account, key, { site: 'draft', tokens, memberId });
-const spend = async (memberId: string | null, tokens: number, key = randomUUID()) => settleAi(await reserve(memberId, tokens, key), { tokens, log: log(tokens) });
+const reserve = (memberId: string | null, tokens: number, key: string = randomUUID(), account = A) => reserveAi(account, key, { site: 'draft', tokens, memberId });
+const spend = async (memberId: string | null, tokens: number, key: string = randomUUID()) => settleAi(await reserve(memberId, tokens, key), { tokens, log: log(tokens) });
 const setLimit = (userId: string | null, tokens: number | null) => withTenant(asOwner, (tx) => writeMemberLimit(tx, by, { userId, tokens }));
 const usedBy = async (userId: string) => (await withTenant(asOwner, (tx) => readMemberLimits(tx, A))).members.find((m) => m.user_id === userId)?.used;
 const events = async (key: string) => (await owner.query('SELECT state, requested_by, quantity::int AS quantity FROM usage_events WHERE account_id=$1 AND source_key=$2 AND metric=$3', [A, key, 'ai_tokens'])).rows;
