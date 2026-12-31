@@ -2778,6 +2778,36 @@ model meta_lead_followup_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// 20270427130000 (backlog 55): the Google Sheet that gets each new lead of one form. A CHECK refuses enabled without enabled_at.
+model meta_lead_sheet_rules {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  form_id String
+  enabled Boolean @default(false)
+  spreadsheet_id String
+  sheet String
+  enabled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, form_id])
+  @@unique([account_id, id])
+}
+
+/// 20270427130000 (backlog 55): what became of one lead's row in the sheet; ids and codes only, worker writes.
+model meta_lead_sheet_rows {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  lead_id String @db.Uuid
+  form_id String
+  status String @default("queued")
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, lead_id])
+  @@unique([account_id, id])
+  @@index([account_id, form_id, settled_at(sort: Desc)], map: "meta_lead_sheet_rows_form_idx")
+}
+
 model meta_ad_insights {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   connection_id String @db.Uuid

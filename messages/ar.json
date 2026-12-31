@@ -4786,7 +4786,8 @@
       "sms": "SMS",
       "other": "رسالة",
       "crm": "جهة اتصال أُرسلت إلى نظام CRM لديك",
-      "shopify_cancel": "إلغاء طلب في Shopify"
+      "shopify_cancel": "إلغاء طلب في Shopify",
+      "lead_sheet": "عميل محتمل من إعلان أُضيف إلى جدول Google لديك"
     },
     "reasons": {
       "outcome_unknown": "لا إجابة من المزود",

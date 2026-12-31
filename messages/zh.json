@@ -4789,7 +4789,8 @@
       "sms": "SMS",
       "other": "消息",
       "crm": "联系人已发送到您的 CRM",
-      "shopify_cancel": "在 Shopify 中取消订单"
+      "shopify_cancel": "在 Shopify 中取消订单",
+      "lead_sheet": "广告潜在客户已添加到您的 Google 表格"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",

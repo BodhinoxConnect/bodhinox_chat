@@ -24207,6 +24207,31 @@
       "statusHelp": {
         "pending": "Obteniendo las respuestas de Facebook",
         "failed": "Facebook no envió las respuestas. Siguen en el Centro de clientes potenciales de Meta."
+      },
+      "sheet": {
+        "queued": "En espera de añadirse a la hoja de Google",
+        "added": "En la hoja de Google",
+        "skipped": "No añadido a la hoja de Google",
+        "failed": "No añadido a la hoja de Google",
+        "unclear": "Hoja de Google sin confirmar",
+        "reason": {
+          "disabled": "la función de añadir a una hoja está desactivada",
+          "lead_erased": "el cliente potencial se eliminó",
+          "workspace_suspended": "el espacio de trabajo está suspendido o en cierre",
+          "plan_locked": "tu plan no incluye anuncios de Meta o exportaciones",
+          "no_rule": "la hoja se quitó de este formulario",
+          "rule_disabled": "se desactivó para este formulario",
+          "not_connected": "Google Sheets no está conectado. Conéctalo en Ajustes",
+          "no_access": "la cuenta de Google conectada no puede editar esta hoja de cálculo",
+          "sheet_not_found": "no se encontró la hoja de cálculo",
+          "tab_not_found": "no se encontró la pestaña en la hoja de cálculo",
+          "columns_changed": "la fila 1 debe empezar en la columna A y tener las columnas Lead ID y Other answers. Guarda de nuevo la hoja de Google del formulario",
+          "no_room": "la pestaña tiene muy pocas columnas. Añade columnas a la derecha y guarda de nuevo",
+          "google_refused": "Google no aceptó la fila",
+          "google_unavailable": "no se pudo contactar con Google. Inténtalo más tarde",
+          "outcome_unknown": "puede que esté en la hoja; mira Por revisar en Ajustes",
+          "error": "hubo un error de nuestro lado"
+        }
       }
     },
     "conversions": {
@@ -25276,7 +25301,30 @@
         }
       },
       "search": "Buscar formularios",
-      "searchEmpty": "Ningún formulario coincide."
+      "searchEmpty": "Ningún formulario coincide.",
+      "sheet": {
+        "button": "Hoja de Google",
+        "on": "Hoja de Google activada",
+        "attention": "La hoja de Google necesita atención",
+        "title": "Hoja de Google: {form}",
+        "description": "Cada nuevo cliente potencial de este formulario se convierte en una fila de tu hoja. También se queda aquí.",
+        "notConnected": "Conecta primero una cuenta de Google.",
+        "link": "Enlace de la hoja de cálculo",
+        "linkHint": "Pega el enlace de tu navegador. La cuenta de Google conectada debe poder editar la hoja de cálculo.",
+        "linkInvalid": "Este no es un enlace a una hoja de cálculo de Google",
+        "tab": "Nombre de la pestaña",
+        "tabHint": "Como aparece en la parte inferior de la hoja de cálculo. Lo mejor es una pestaña vacía.",
+        "columnsHint": "Al guardar se escriben los nombres de las columnas en la fila 1. Conserva las columnas Lead ID y Other answers: sin ellas no se añade ningún cliente potencial.",
+        "enable": "Añadir los nuevos clientes potenciales a esta hoja",
+        "enableHint": "Solo los que lleguen después de activarlo.",
+        "erasureHint": "Los nombres y teléfonos van a esta hoja. Si eliminas un cliente potencial aquí, elimina también su fila allí.",
+        "problem": "El último cliente potencial no se añadió: {reason}",
+        "saved": "Hoja de Google guardada",
+        "saveFailed": "No se pudo guardar la configuración de la hoja de Google.",
+        "loadFailed": "No se pudo cargar la configuración de la hoja de Google.",
+        "removeTitle": "¿Dejar de añadir clientes potenciales a esta hoja?",
+        "removeBody": "Las filas que ya están en la hoja se quedan. Puedes volver a configurarla más tarde."
+      }
     },
     "tabsLabel": "Vistas de anuncios",
     "actionsFor": "Acciones de {name}",
@@ -32781,7 +32829,8 @@
       "sms": "SMS",
       "other": "Mensaje",
       "shopify_cancel": "Cancelación de pedido en Shopify",
-      "email": "Correo de respaldo"
+      "email": "Correo de respaldo",
+      "lead_sheet": "Cliente potencial de anuncio añadido a tu hoja de Google"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",

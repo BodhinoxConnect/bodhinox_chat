@@ -4789,7 +4789,8 @@
       "sms": "SMS",
       "other": "Message",
       "crm": "Contact envoyé à votre CRM",
-      "shopify_cancel": "Annulation de commande dans Shopify"
+      "shopify_cancel": "Annulation de commande dans Shopify",
+      "lead_sheet": "Prospect publicitaire ajouté à votre feuille Google"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn() }));
 const handlers = vi.hoisted(() => ({
   page: vi.fn(), fetch: vi.fn(), sync: vi.fn(), insights: vi.fn(), capi: vi.fn(), objects: vi.fn(), change: vi.fn(),
-  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(), followup: vi.fn(),
+  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(), followup: vi.fn(), sheet: vi.fn(),
 }));
 const plan = vi.hoisted(() => ({ metaAds: true, checked: [] as string[] }));
 vi.mock('@/lib/billing/feature-gate', () => ({
@@ -22,6 +22,7 @@ vi.mock('./leads', () => ({
   handleLeadsSyncJob: handlers.sync,
 }));
 vi.mock('./lead-followup', () => ({ handleLeadFollowupJob: handlers.followup }));
+vi.mock('./lead-sheet', () => ({ handleLeadSheetJob: handlers.sheet }));
 vi.mock('./insights', () => ({ handleInsightsSyncJob: handlers.insights }));
 vi.mock('./capi', () => ({ handleCapiEventJob: handlers.capi }));
 vi.mock('./manage', () => ({ handleAdObjectsSyncJob: handlers.objects, handleAdChangeJob: handlers.change }));
@@ -62,6 +63,13 @@ describe('meta ads job router', () => {
     expect(handlers.followup).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' }, { attempts: 3, maxAttempts: 3 });
     await expect(handleMetaAdsJob(ACCOUNT, 'meta.lead_followup', { accountId: RECEIPT, leadId: 'x' })).rejects.toThrow('tenant mismatch');
     expect(handlers.followup).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes a lead to its Google Sheet on any plan (its handler settles the row itself), and refuses another workspace', async () => {
+    plan.metaAds = false;
+    await handleMetaAdsJob(ACCOUNT, 'meta.lead_sheet', { accountId: ACCOUNT, leadId: 'x' }, { attempts: 1, maxAttempts: 8 });
+    expect(handlers.sheet).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' }, { attempts: 1, maxAttempts: 8 });
+    await expect(handleMetaAdsJob(ACCOUNT, 'meta.lead_sheet', { accountId: RECEIPT, leadId: 'x' })).rejects.toThrow('tenant mismatch');
   });
 
   it('rejects unknown types, the account-less webhook type and a tenant mismatch', async () => {

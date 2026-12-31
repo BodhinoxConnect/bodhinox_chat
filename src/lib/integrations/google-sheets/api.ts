@@ -82,6 +82,12 @@ export function buildReadRequest(spreadsheetId: string, sheet: string, rows: num
   return { method: 'GET', url: `${base(spreadsheetId)}/values/${range}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE` };
 }
 
+/** Reads one whole column, however many rows it has (one array of its cells). */
+export function buildColumnReadRequest(spreadsheetId: string, sheet: string, index: number): SheetsRequest {
+  const range = encodeURIComponent(`${quoteSheet(sheet)}!${columnLetter(index)}:${columnLetter(index)}`);
+  return { method: 'GET', url: `${base(spreadsheetId)}/values/${range}?majorDimension=COLUMNS&valueRenderOption=FORMATTED_VALUE` };
+}
+
 /** Appends one row. RAW input: a value starting with "=" is stored as text, never run as a formula. */
 export function buildAppendRequest(spreadsheetId: string, sheet: string, row: readonly string[]): SheetsRequest {
   const range = encodeURIComponent(`${quoteSheet(sheet)}!A1`);

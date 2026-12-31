@@ -24207,6 +24207,31 @@
       "statusHelp": {
         "pending": "Buscando as respostas no Facebook",
         "failed": "O Facebook não enviou as respostas. Elas continuam na Central de Leads da Meta."
+      },
+      "sheet": {
+        "queued": "Aguardando para entrar na planilha Google",
+        "added": "Na planilha Google",
+        "skipped": "Não adicionado à planilha Google",
+        "failed": "Não adicionado à planilha Google",
+        "unclear": "Planilha Google sem confirmação",
+        "reason": {
+          "disabled": "a função de adicionar a uma planilha está desligada",
+          "lead_erased": "o lead foi excluído",
+          "workspace_suspended": "o espaço de trabalho está suspenso ou em encerramento",
+          "plan_locked": "seu plano não inclui anúncios da Meta ou exportações",
+          "no_rule": "a planilha foi removida deste formulário",
+          "rule_disabled": "foi desligado para este formulário",
+          "not_connected": "o Google Sheets não está conectado. Conecte em Configurações",
+          "no_access": "a conta do Google conectada não pode editar esta planilha",
+          "sheet_not_found": "a planilha não foi encontrada",
+          "tab_not_found": "a aba não foi encontrada na planilha",
+          "columns_changed": "a linha 1 precisa começar na coluna A e ter as colunas Lead ID e Other answers. Salve de novo a planilha Google do formulário",
+          "no_room": "a aba tem poucas colunas. Adicione colunas à direita e salve de novo",
+          "google_refused": "o Google não aceitou a linha",
+          "google_unavailable": "não foi possível acessar o Google. Tente mais tarde",
+          "outcome_unknown": "pode estar na planilha; veja Para revisar em Configurações",
+          "error": "houve um erro do nosso lado"
+        }
       }
     },
     "conversions": {
@@ -25276,7 +25301,30 @@
         }
       },
       "search": "Buscar formulários",
-      "searchEmpty": "Nenhum formulário corresponde."
+      "searchEmpty": "Nenhum formulário corresponde.",
+      "sheet": {
+        "button": "Planilha Google",
+        "on": "Planilha Google ligada",
+        "attention": "A planilha Google precisa de atenção",
+        "title": "Planilha Google: {form}",
+        "description": "Cada novo lead deste formulário vira uma linha na sua planilha. O lead também fica aqui.",
+        "notConnected": "Conecte uma conta do Google primeiro.",
+        "link": "Link da planilha",
+        "linkHint": "Cole o link do seu navegador. A conta do Google conectada precisa poder editar a planilha.",
+        "linkInvalid": "Este não é um link de uma planilha Google",
+        "tab": "Nome da aba",
+        "tabHint": "Como aparece na parte de baixo da planilha. O melhor é uma aba vazia.",
+        "columnsHint": "Ao salvar, os nomes das colunas são escritos na linha 1. Mantenha as colunas Lead ID e Other answers: sem elas nenhum lead é adicionado.",
+        "enable": "Adicionar novos leads a esta planilha",
+        "enableHint": "Só os leads que chegarem depois de você ligar.",
+        "erasureHint": "Nomes e telefones vão para esta planilha. Se você excluir um lead aqui, exclua também a linha dele lá.",
+        "problem": "O lead mais recente não foi adicionado: {reason}",
+        "saved": "Planilha Google salva",
+        "saveFailed": "Não foi possível salvar as configurações da planilha Google.",
+        "loadFailed": "Não foi possível carregar as configurações da planilha Google.",
+        "removeTitle": "Parar de adicionar leads a esta planilha?",
+        "removeBody": "As linhas que já estão na planilha ficam. Você pode configurar de novo depois."
+      }
     },
     "tabsLabel": "Visualizações de anúncios",
     "actionsFor": "Ações de {name}",
@@ -32781,7 +32829,8 @@
       "sms": "SMS",
       "other": "Mensagem",
       "shopify_cancel": "Cancelamento de pedido na Shopify",
-      "email": "E-mail de reserva"
+      "email": "E-mail de reserva",
+      "lead_sheet": "Lead de anúncio adicionado à sua planilha Google"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",

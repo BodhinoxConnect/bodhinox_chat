@@ -4789,7 +4789,8 @@
       "sms": "SMS",
       "other": "Nachricht",
       "crm": "Kontakt an Ihr CRM gesendet",
-      "shopify_cancel": "Stornierung in Shopify"
+      "shopify_cancel": "Stornierung in Shopify",
+      "lead_sheet": "Lead aus einer Anzeige, in Ihr Google Sheet eingetragen"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",

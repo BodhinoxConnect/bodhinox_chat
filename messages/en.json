@@ -24207,6 +24207,31 @@
       "statusHelp": {
         "pending": "Getting the answers from Facebook",
         "failed": "Facebook did not send the answers. They are still in Meta’s Leads Center."
+      },
+      "sheet": {
+        "queued": "Waiting to be added to the Google Sheet",
+        "added": "In the Google Sheet",
+        "skipped": "Not added to the Google Sheet",
+        "failed": "Not added to the Google Sheet",
+        "unclear": "Google Sheet unclear",
+        "reason": {
+          "disabled": "adding leads to a sheet is switched off",
+          "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing",
+          "plan_locked": "your plan does not include Meta ads or exports",
+          "no_rule": "the sheet was removed from this form",
+          "rule_disabled": "it was switched off for this form",
+          "not_connected": "Google Sheets is not connected. Connect it in Settings",
+          "no_access": "the connected Google account cannot edit this spreadsheet",
+          "sheet_not_found": "the spreadsheet was not found",
+          "tab_not_found": "the tab was not found in the spreadsheet",
+          "columns_changed": "row 1 must start in column A and have the columns Lead ID and Other answers. Save the form's Google Sheet again",
+          "no_room": "the tab has too few columns. Add columns on the right and save again",
+          "google_refused": "Google did not accept the row",
+          "google_unavailable": "Google could not be reached. Try again later",
+          "outcome_unknown": "it may be in the sheet; check Needs review in Settings",
+          "error": "something went wrong on our side"
+        }
       }
     },
     "conversions": {
@@ -25276,7 +25301,30 @@
         }
       },
       "search": "Search forms",
-      "searchEmpty": "No forms match."
+      "searchEmpty": "No forms match.",
+      "sheet": {
+        "button": "Google Sheet",
+        "on": "Google Sheet on",
+        "attention": "Google Sheet needs attention",
+        "title": "Google Sheet: {form}",
+        "description": "Every new lead of this form becomes one row in your sheet. The lead also stays here.",
+        "notConnected": "Connect a Google account first.",
+        "link": "Spreadsheet link",
+        "linkHint": "Paste the link from your browser. The connected Google account must be able to edit the spreadsheet.",
+        "linkInvalid": "This is not a link to a Google spreadsheet",
+        "tab": "Tab name",
+        "tabHint": "As shown at the bottom of the spreadsheet. An empty tab works best.",
+        "columnsHint": "Saving writes the column names in row 1. Keep the columns Lead ID and Other answers: without them no lead is added.",
+        "enable": "Add new leads to this sheet",
+        "enableHint": "Only leads that come in after you switch it on.",
+        "erasureHint": "Names and phone numbers go to this sheet. If you delete a lead here, delete its row there too.",
+        "problem": "The newest lead was not added: {reason}",
+        "saved": "Google Sheet saved",
+        "saveFailed": "Could not save the Google Sheet settings.",
+        "loadFailed": "Could not load the Google Sheet settings.",
+        "removeTitle": "Stop adding leads to this sheet?",
+        "removeBody": "The rows already in the sheet stay. You can set it up again later."
+      }
     },
     "tabsLabel": "Ads views",
     "actionsFor": "Actions for {name}",
@@ -32781,7 +32829,8 @@
       "sms": "SMS",
       "other": "Message",
       "shopify_cancel": "Order cancel in Shopify",
-      "email": "Backup email"
+      "email": "Backup email",
+      "lead_sheet": "Ad lead added to your Google Sheet"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
