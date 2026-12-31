@@ -1,5 +1,6 @@
 // The public side of a tracked chat link. Worker role: the visitor is nobody's member. Nothing about the visitor
 // (address, user agent, query string) is stored or logged, only the page they came from and a device class.
+import { suspensionReason } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
@@ -25,7 +26,8 @@ type Click = ResolvedChatLink & { record: boolean; host: string | null; path: st
 /**
  * Where the click goes, and the click itself when `record`: wa.me with the link's own number, or the link's own web address
  * (backlog 299), read and checked now, so nothing in the request can change it. Null (and no click) when the link or its
- * number is gone, or a web address may not be opened (any more); removing a number in Settings keeps its row, disconnected
+ * number is gone, or a web address may not be opened (any more): also while staff have suspended the workspace or its owner
+ * is deleting it, so nobody keeps a page of theirs open on our domain (an unpaid bill does not stop printed codes). Removing a number in Settings keeps its row, disconnected
  * and without a token (lib/whatsapp/number-admin).
  */
 export const recordClickAndTarget = async (input: Click): Promise<string | null> => (await openLink(input))?.target ?? null;
@@ -43,6 +45,7 @@ async function openLink(input: Click): Promise<{ target: string; web: boolean } 
     const digits = waMeDigits(link.phone);
     const target = web ? (qrWebLinksEnabled() ? webLinkUrl(link.web_url) : null) : digits && waMeLink(digits, withRef(link.prefill, link.code));
     if (!target) return null;
+    if (web && ['admin', 'closing'].includes(await suspensionReason(tx, accountId) ?? '')) return null;
     if (input.record)
       await tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,host,path,device)
         VALUES(${accountId}::uuid,${linkId}::uuid,${input.host},${input.path},${input.device})`;

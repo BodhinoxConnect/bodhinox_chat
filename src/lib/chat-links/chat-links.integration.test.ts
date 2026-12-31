@@ -371,6 +371,27 @@ describe.skipIf(!fixtureDatabaseUrls())('tracked chat links on PostgreSQL', { ti
       expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toEqual([]);
     });
 
+    it('stays closed while staff have suspended the workspace or it is being deleted, not for an unpaid bill, and opens again after', async () => {
+      const link = await makeWeb(b);
+      const uncounted = async () => (await click(link.code, { [UNCOUNTED_HEADER]: '1' })).status;
+      try {
+        await q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'integration test','ops@example.invalid')", [b.accountId]);
+        expect([(await click(link.code)).status, await uncounted()]).toEqual([404, 404]);
+        expect(await q('SELECT 1 FROM chat_link_clicks WHERE link_id=$1', [link.id])).toEqual([]);
+        await q('DELETE FROM account_lifecycle WHERE account_id=$1', [b.accountId]);
+        await q("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now() + interval '30 days')", [b.accountId]);
+        expect((await click(link.code)).status).toBe(404);
+        await q('DELETE FROM account_lifecycle WHERE account_id=$1', [b.accountId]);
+        expect((await click(link.code)).headers.get('location')).toBe(MENU);
+        await q("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,'basic','suspended')", [b.accountId]);
+        expect((await click(link.code)).status).toBe(302);
+      } finally {
+        await q('DELETE FROM account_lifecycle WHERE account_id=$1', [b.accountId]);
+        await q('DELETE FROM account_subscriptions WHERE account_id=$1', [b.accountId]);
+        await q('DELETE FROM chat_links WHERE id=$1', [link.id]);
+      }
+    });
+
     it('is on the CSV and the QR sheet, and nowhere a link means a chat', async () => {
       const link = await makeWeb(a), context = a.users.admin.context;
       expect(await page(EXPORT)).toContain(`"${link.url}"`);

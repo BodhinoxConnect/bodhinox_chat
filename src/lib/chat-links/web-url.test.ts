@@ -18,8 +18,10 @@ describe('webLinkUrl', () => {
     ['HTTPS://Shop.Example.COM/Menu?table=4&x=%20#today', 'https://shop.example.com/Menu?table=4&x=%20#today'],
     ['https://example.com:8443/a', 'https://example.com:8443/a'],
     ['https://example.com/मेनू', 'https://example.com/%E0%A4%AE%E0%A5%87%E0%A4%A8%E0%A5%82'],
+    ['https://example.com/ന\u200d?q=\u200c', 'https://example.com/%E0%B4%A8%E2%80%8D?q=%E2%80%8C'],
     ['https://उदाहरण.भारत/', 'https://xn--p1b6ci4b4b3a.xn--h2brj9c/'],
-    // Our own pages are fine, only our /c/ links are not; another site may have a /c/ of its own.
+    // Our own pages are fine, only our links that send on are not; another site may have a /c/ of its own.
+    ['https://crm.test/s/shop/links', 'https://crm.test/s/shop/links'],
     ['https://crm.test/s/shop', 'https://crm.test/s/shop'],
     ['https://crm.test/contact', 'https://crm.test/contact'],
     ['https://example.com/c/ABC2345', 'https://example.com/c/ABC2345'],
@@ -33,7 +35,7 @@ describe('webLinkUrl', () => {
     'https:\\\\example.com', 'https://example.com\\@evil.test', 'javascript:alert(1)', 'data:text/html,x', 'https://', 'https://?x',
     'https://user@example.com', 'https://user:pass@example.com', 'https://:pass@example.com',
     ' https://example.com', 'https://example.com/a b', 'https://example.com/\r\nSet-Cookie: x=1', 'https://exa\tmple.com', 'https://example.com/\u0000', 'https://example.com/\u007f',
-    `https://example.com/${BIDI}gnp.exe`, `https://example.com/${ZERO_WIDTH}`, `https://example.com/${NBSP}`, 'https://example.com/\ud800',
+    `https://example.com/${BIDI}gnp.exe`, `https://example.com/${ZERO_WIDTH}`, `https://example.com/${NBSP}`, 'https://exa\u200dmple.com/', 'https://exa\u200cmple.com', 'https://example.com/\ud800',
   ])('refuses %j', (value) => expect(webLinkUrl(value)).toBeNull());
 
   it.each([
@@ -44,6 +46,7 @@ describe('webLinkUrl', () => {
   it.each([
     'https://crm.test/c/ABC2345', 'https://CRM.test/c/abc2345?p=/x', 'https://crm.test:443/c/ABC2345', 'https://crm.test:8443/c/ABC2345', 'https://go.crm.test/c/ABC2345',
     'https://crm.test/%63/ABC2345', 'https://crm.test//c/ABC2345', 'https://crm.test/x/../c/ABC2345', 'https://crm.test/c%2FABC2345', 'https://crm.test/%zz',
+    'https://crm.test/r/abc', 'https://crm.test/s/shop/links/go/k1', 'https://crm.test/S/shop//links/go/k1', 'https://old-name.up.railway.app/c/ABC2345',
   ])('refuses our own link %s', (value) => expect(webLinkUrl(value)).toBeNull());
 
   it('refuses our own link also without a short address', () => {
