@@ -2657,6 +2657,17 @@ Lets the phone app create an account and ask for a password reset or a new verif
 - **Check:** as an admin, `ad_request_key` is true in `/api/account/mobile-config` when `META_ADS_MANAGE_ENABLED=true` and the plan has Meta ads; as an agent it is false.
 - **Rollback:** roll the code back and leave the migration in place. The previous release ignores the field, so while it runs a repeated request makes a second ad; it also reports `ad_request_key` false.
 
+### Phones for push alerts, off by default
+
+Stores which phones of a member may get push alerts. Nothing is sent yet, and nothing changes in the web app.
+
+- **Migrations (additive, four):** `20270424120000_push_devices` (new table `push_devices` with forced RLS, one function), `20270424120001_push_devices_member` and `20270424120002_push_devices_session` (its foreign keys to `account_memberships` and `auth_sessions`, and a trigger on `auth_sessions` that removes a phone when its session is revoked), `20270424120003_push_devices_validate`. No table is rewritten; each file waits at most 5 seconds for its lock. If one gives up: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **One new variable (Bodhinox-Web only):** `PHONE_PUSH_ENABLED=true` (exactly). Read at run time. The web service needs its existing `WORKER_DATABASE_URL` and `ENCRYPTION_KEY`. No job, dependency or build variable; the worker does not read it yet.
+- **Before turning it on:** wait for the change that sends the alerts, or members turn on something that does nothing.
+- **Check:** signed in, open `/api/notifications/devices`: `available` is false, then true with the variable set. Register a phone from the app, sign out there: `SELECT count(*) FROM push_devices` goes back down.
+- **Watch:** `Account context operation failed` on these routes. A registration that meets a sign-out or another change of the same session gives up after half a second (500) and the app tries again at the next sign-in or workspace change.
+- **Rollback:** unset the variable. Leave the migrations in place; stored phones go with their sign-ins.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

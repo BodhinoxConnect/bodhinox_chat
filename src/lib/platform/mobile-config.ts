@@ -28,6 +28,7 @@ import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared'
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
 import { metaAdsManageEnabled, metaAdsStatus } from '@/lib/meta-ads/config';
+import { phonePushEnabled } from '@/lib/notifications/phone-devices';
 import { khagaSupportEnabled } from '@/lib/support/enabled';
 
 /** The workspace's AI setup, as far as the features below need it. */
@@ -112,7 +113,7 @@ const RULES = {
   collision: { role: 'viewer', area: 'chats', on: () => inboxCollisionEnabled() },
   ai_rewrite: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
   ai_assist: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
-  push: notYet,
+  push: { role: 'viewer', area: 'own', on: () => phonePushEnabled() },
   // A client_request_id on POST /api/whatsapp/send and on POST /api/inbox/scheduled-replies: a repeat never makes a second one.
   keyed_sends: keyed,
   keyed_schedule: keyed,
