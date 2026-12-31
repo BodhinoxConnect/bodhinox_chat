@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   sent: [] as { url: string; body: Record<string, unknown> }[],
   error: vi.fn(),
   payInChat: false,
+  requestItems: undefined as true | undefined,
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -32,10 +33,11 @@ vi.mock('next-intl', () => ({
   useTranslations: (ns: string) => (key: string, values?: Record<string, unknown>) => `${ns}.${key}${values ? `:${Object.values(values).join()}` : ''}`,
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ defaultCurrency: 'EUR' }) }));
+vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: 'Asia/Kolkata', zoneShort: 'IST' }) }));
 vi.mock('@/lib/payments/whatsapp-pay/enabled', () => ({ whatsappPayUiEnabled: () => h.payInChat }));
 vi.mock('@/lib/auth/client', () => ({
   authFetch: async (url: string, init?: { body?: string }) => {
-    if (!init?.body) return Response.json({ pay_in_chat: h.payInChat });
+    if (!init?.body) return Response.json({ pay_in_chat: h.payInChat, request_items: h.requestItems });
     h.sent.push({ url, body: JSON.parse(init.body) });
     return Response.json({ refund_id: 'r', payment_id: 'p', link: { id: 'l', status: 'created', short_url: null }, send: { status: 'sent' } });
   },
@@ -44,6 +46,7 @@ vi.mock('@/lib/auth/client', () => ({
 import { SendPaymentLinkDialog } from '@/components/inbox/send-payment-link-dialog';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import { CreatePaymentLinkDialog, initialAmountText } from './create-payment-link-dialog';
+import type { ItemDraft } from './payment-items-fields';
 import type { CustomerPaymentItem } from './customer-payments-api';
 import { OfflinePaymentDialog } from './offline-payment-dialog';
 import { RefundDialog } from './refund-dialog';
@@ -90,7 +93,7 @@ function use(dialog: { draw: () => ReactNode; field: string; submit: string | nu
 }
 
 beforeEach(() => {
-  h.cells = []; h.next = 0; h.ran.clear(); h.sent = []; h.payInChat = false;
+  h.cells = []; h.next = 0; h.ran.clear(); h.sent = []; h.payInChat = false; h.requestItems = undefined;
 });
 afterEach(() => { off(); vi.unstubAllGlobals(); });
 
@@ -147,4 +150,63 @@ it('never shows a machine amount the region would read as another one', () => {
   off();
   expect(initialAmountText('499.999', 'EUR')).toBe('499.999');
   expect(initialAmountText('499.5', '')).toBe('499.5');
+});
+
+describe('item lines and an expiry date in the create dialog (backlog 332)', () => {
+  const draw = () => { h.next = 0; return elements(DIALOGS.create.draw()); };
+  const itemFields = () => draw().find((p) => Array.isArray(p.items) && typeof p.onChange === 'function') as { items: ItemDraft[]; currency: string; onChange: (items: ItemDraft[]) => void } | undefined;
+  const picker = () => draw().find((p) => p.id === 'new-link-expires') as { onChange: (value: string) => void; min: string; max: string } | undefined;
+  const submit = async () => {
+    (draw().find((p) => typeof p.onClick === 'function' && texts(p).includes('Payments.create.submit'))!.onClick as () => void)();
+    await settle();
+  };
+  const start = async () => { draw(); await settle(); };
+  const line = (change: Partial<ItemDraft> = {}): ItemDraft => ({ id: 'a', name: 'Rose soap', quantity: '2', price: '250,00', ...change });
+
+  it('is the dialog of today until the server says it takes them', async () => {
+    await start();
+    expect(itemFields()).toBeUndefined();
+    expect(picker()).toBeUndefined();
+    await submit();
+    expect(h.sent[0].body).not.toHaveProperty('items');
+    expect(h.sent[0].body).not.toHaveProperty('expires_at');
+  });
+
+  it('sends the lines in minor units, with their sum in place of the typed amount', async () => {
+    region('de-DE');
+    h.requestItems = true;
+    await start();
+    itemFields()!.onChange([line(), line({ id: 'b', name: 'Candle', quantity: '1', price: '100,5' })]);
+    expect(draw().some((p) => p.id === 'new-link-amount')).toBe(false);
+    await submit();
+    expect(h.sent[0].body).toMatchObject({ amount: '600.50', currency: 'EUR', items: [
+      { name: 'Rose soap', quantity: 2, unit_amount_minor: 25_000 }, { name: 'Candle', quantity: 1, unit_amount_minor: 10_050 }] });
+  });
+
+  it('sends nothing while a line is not complete, and the typed amount again once the lines are gone', async () => {
+    region('de-DE');
+    h.requestItems = true;
+    await start();
+    for (const bad of [{ name: ' ' }, { quantity: '' }, { quantity: '0' }, { price: '' }, { price: '2.5' }]) {
+      itemFields()!.onChange([line(bad)]);
+      await submit();
+    }
+    expect(h.sent).toEqual([]);
+    expect(h.error).toHaveBeenCalledTimes(5);
+    expect(h.error).toHaveBeenLastCalledWith('Payments.create.itemIncomplete:1234,50');
+    itemFields()!.onChange([]);
+    await submit();
+    expect(h.sent[0].body.amount).toBe('1234.50');
+    expect(h.sent[0].body).not.toHaveProperty('items');
+  });
+
+  it('reads the expiry in the workspace time zone', async () => {
+    h.requestItems = true;
+    await start();
+    expect(picker()!.min < picker()!.max).toBe(true);
+    picker()!.onChange('2027-01-05T18:30');
+    await submit();
+    expect(h.sent[0].body.expires_at).toBe('2027-01-05T13:00:00.000Z');
+    expect(h.sent[0].body).not.toHaveProperty('expire_minutes');
+  });
 });

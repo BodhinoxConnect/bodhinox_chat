@@ -1,4 +1,5 @@
 import { authFetch } from "@/lib/auth/client";
+import type { PaymentItem } from "@/lib/payments/link-items";
 import type { WaPayRequestStatus, WaPayRequestView } from "@/lib/payments/whatsapp-pay/requests";
 
 /** A payment link as the API returns it (lib/payments/links PaymentLinkView). */
@@ -10,6 +11,8 @@ export interface PaymentLinkItem {
   amount_minor: number;
   currency: string;
   description: string | null;
+  /** The lines the amount is the sum of (backlog 332); none for most links. */
+  items?: PaymentItem[] | null;
   contact_id: string | null;
   conversation_id: string | null;
   order_id: string | null;
@@ -45,6 +48,16 @@ export async function listPaymentLinks(params: { status?: string; before?: strin
   return (await json<{ links: PaymentLinkItem[] }>(res, fallback)).links;
 }
 
+/** Whether this server takes item lines and an expiry date for a new link (backlog 332); no answer means no. */
+export async function requestItemsEnabled(): Promise<boolean> {
+  try {
+    const res = await authFetch("/api/payments/links?limit=1", { cache: "no-store" });
+    return res.ok && ((await res.json()) as { request_items?: unknown }).request_items === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function paymentLinkAction(id: string, action: "reconcile" | "cancel", fallback: string): Promise<PaymentLinkItem> {
   const res = await authFetch(`/api/payments/links/${id}`, {
     method: "POST",
@@ -59,6 +72,10 @@ export interface CreateLinkBody {
   currency: string;
   description?: string;
   expire_minutes?: number;
+  /** These two only when requestItemsEnabled. With lines, `amount` must be their sum: the server works it out again. */
+  items?: PaymentItem[];
+  /** An ISO time, instead of expire_minutes. */
+  expires_at?: string;
   order_id?: string;
   contact_id?: string;
   /** With send: the chat the link is sent into (its own number, the 24-hour window rule applies). */

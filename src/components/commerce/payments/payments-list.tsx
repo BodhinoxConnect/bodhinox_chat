@@ -43,7 +43,7 @@ import { CustomerPaymentsTable } from "./customer-payments-table";
 import { ExceptionsQueue } from "./exceptions-queue";
 import { ReconciliationReport } from "./reconciliation-report";
 import {
-  createPaymentLinkWithSend, fetchLinkStats, listPaymentLinks, LIVE_LINK, PAYMENT_LINK_STATUSES, paymentLinkAction, RECONCILABLE, sendPaymentLink,
+  createPaymentLinkWithSend, fetchLinkStats, listPaymentLinks, LIVE_LINK, PAYMENT_LINK_STATUSES, paymentLinkAction, RECONCILABLE, requestItemsEnabled, sendPaymentLink,
   type LinkStatsRow, type PaymentLinkItem, type PaymentLinkStatus,
 } from "./payment-api";
 import { PaymentStatusBadge } from "./payment-status-badge";
@@ -130,6 +130,36 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
   );
 }
 
+
+/** The item lines of a link (backlog 332), folded away under what it is for. */
+export function LinkItems({ link }: { link: PaymentLinkItem }) {
+  const t = useTranslations("Payments.list");
+  const locale = useLocale();
+  if (!link.items?.length) return null;
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="min-h-6 w-fit cursor-pointer rounded-md py-1 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{t("itemsCount", { count: link.items.length })}</summary>
+      <ul className="space-y-0.5 pb-1 whitespace-normal">
+        {link.items.map((item, i) => (
+          <li key={i} className="wrap-anywhere">{item.name}: <span className="tabular-nums">{item.quantity} &times; {formatMoney(item.unit_amount_minor, link.currency, { locale })}</span></li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** What a link is for: its description, else the names of its items. */
+const linkTitle = (link: PaymentLinkItem) => link.description || link.items?.map((item) => item.name).join(", ");
+
+/** The request for a new link like a closed one. Without its lines (the switch was turned off meanwhile) it is for the same amount. */
+export const sendAgainBody = (link: PaymentLinkItem, withItems: boolean) => ({
+  amount: minorToDecimalString(link.amount_minor, link.currency), currency: link.currency,
+  description: link.description ?? undefined,
+  ...(link.items && withItems ? { items: link.items } : {}),
+  ...(link.order_id ? { order_id: link.order_id } : {}),
+  ...(link.conversation_id ? { conversation_id: link.conversation_id, send: true }
+    : link.contact_id && !link.order_id ? { contact_id: link.contact_id } : {}),
+});
 
 /** Payment links, newest first (agents and above). */
 export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpen: boolean; onCreateOpenChange: (open: boolean) => void }) {
@@ -231,11 +261,7 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
     setWorking(link.id);
     try {
       const { link: fresh, send } = await createPaymentLinkWithSend({
-        amount: minorToDecimalString(link.amount_minor, link.currency), currency: link.currency,
-        description: link.description ?? undefined,
-        ...(link.order_id ? { order_id: link.order_id } : {}),
-        ...(link.conversation_id ? { conversation_id: link.conversation_id, send: true }
-          : link.contact_id && !link.order_id ? { contact_id: link.contact_id } : {}),
+        ...sendAgainBody(link, !!link.items && await requestItemsEnabled()),
         client_request_id: crypto.randomUUID(),
       }, t("actionFailed"));
       setLinks((prev) => [fresh, ...prev.filter((l) => l.id !== fresh.id)]);
@@ -360,8 +386,9 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="truncate text-sm">
                     <span className="font-semibold tabular-nums text-foreground">{formatMoney(link.amount_minor, link.currency, { locale })}</span>
-                    {link.description && <span className="text-muted-foreground"> · {link.description}</span>}
+                    {linkTitle(link) && <span className="text-muted-foreground"> · {linkTitle(link)}</span>}
                   </p>
+                  <LinkItems link={link} />
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <PaymentStatusBadge status={link.status} />
                     <span>{format.dateTime(new Date(link.created_at), { dateStyle: "medium" })}</span>
@@ -388,7 +415,8 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
                 return (
                   <TableRow key={link.id}>
                     <TableCell className="max-w-[18rem]">
-                      <div className="truncate font-medium text-foreground">{link.description || t("noDescription")}</div>
+                      <div className="truncate font-medium text-foreground">{linkTitle(link) || t("noDescription")}</div>
+                      <LinkItems link={link} />
                       <div className="text-xs text-muted-foreground">
                       {link.conversation_id ? (
                         <AreaLink href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</AreaLink>
