@@ -201,6 +201,8 @@ const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270416100400_ai_bindings_messenger": ["ai_agent_account_bindings", "messenger_pages"],
   // v3.3-e: a deleted automation, and a deleted workspace, reach flows first and then the posts.
   "20270420100050_instagram_post_automation_flow_fkey": ["flows", "instagram_scheduled_posts"],
+  // Backlog 189: a deleted workspace, and a save of the form, reach the stored files first and then the web forms.
+  "20270425160100_web_form_after_submit_media_fkey": ["media_objects", "web_forms"],
 };
 
 export function checksum(sql: string): string {

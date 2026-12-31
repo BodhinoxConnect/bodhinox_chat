@@ -71,6 +71,12 @@ export function deleteOutcomeKey(result: { outcome?: unknown; references?: unkno
   return Array.isArray(result.references) && result.references.includes("ai_agent") ? "hiddenByAgent" : "hidden";
 }
 
+/** The web forms that offered a deleted file and now show only their message, as a message key and their names; null when none did. */
+export function webFormsNote(result: { web_forms?: unknown }): { key: "webFormStopped" | "webFormsStopped"; names: string } | null {
+  if (!Array.isArray(result.web_forms)) return null;
+  return { key: result.web_forms.length ? "webFormsStopped" : "webFormStopped", names: result.web_forms.join(", ") };
+}
+
 const TILE = "flex w-full flex-col rounded-md text-start hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
 function TileBody({ item }: { item: LibraryItem }) {
@@ -177,7 +183,8 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
         toast.error(res.status === 403 ? t("deleteForbidden") : t("deleteFailed"));
         return;
       }
-      toast.success(t(deleteOutcomeKey(json)));
+      const forms = webFormsNote(json);
+      toast.success(t(deleteOutcomeKey(json)), forms ? { description: t(forms.key, { forms: forms.names }) } : undefined);
       await load(null);
     } catch {
       toast.error(t("deleteFailed"));

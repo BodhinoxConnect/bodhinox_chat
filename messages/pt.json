@@ -20459,6 +20459,7 @@
       "deleteError": "Não foi possível excluir o arquivo.",
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
+      "deleteWebForm": "Um formulário web que ofereça este arquivo passará a mostrar só a mensagem.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
     },
     "shopifyLinkFailed": {
@@ -21270,6 +21271,8 @@
     "deleted": "Arquivo excluído",
     "hidden": "Removido da biblioteca. O arquivo foi mantido porque uma mensagem recente, um modelo ou um fluxo ainda o usa.",
     "hiddenByAgent": "Removido da biblioteca, mas um agente de IA ainda envia este arquivo. Para parar, remova-o também do agente.",
+    "webFormStopped": "O formulário web que oferecia este arquivo agora mostra só a mensagem.",
+    "webFormsStopped": "Formulários web que agora mostram só a mensagem: {forms}",
     "deleteForbidden": "Somente um administrador ou quem enviou este arquivo pode excluí-lo.",
     "deleteFailed": "Não foi possível excluir o arquivo. Tente novamente.",
     "settingsTitle": "Biblioteca de mídia",
@@ -35590,7 +35593,22 @@
       "tabResponses": "Respostas",
       "screens": "Etapas",
       "notFound": "Formulário web não encontrado",
-      "notFoundDesc": "Ele pode ter sido excluído ou pertencer a outro espaço de trabalho."
+      "notFoundDesc": "Ele pode ter sido excluído ou pertencer a outro espaço de trabalho.",
+      "after": "Depois de enviar",
+      "afterOptions": {
+        "message": "Mostrar a mensagem",
+        "url": "Abrir um endereço web",
+        "file": "Oferecer um arquivo"
+      },
+      "afterUrl": "Endereço web",
+      "afterUrlHint": "As pessoas veem a mensagem e depois vão para este endereço. As respostas não são repassadas.",
+      "afterUrlInvalid": "Digite um endereço completo que comece com https://, sem nome de usuário nem senha.",
+      "afterFileHint": "As pessoas podem baixar o arquivo depois de enviar o formulário. O link funciona por 24 horas.",
+      "afterChooseFile": "Escolher um arquivo",
+      "afterChangeFile": "Trocar arquivo",
+      "afterFileMissing": "Escolha um arquivo.",
+      "afterFileGone": "Este arquivo não está mais na biblioteca de mídia. As pessoas veem só a mensagem.",
+      "afterFileRefused": "Este arquivo não está mais na biblioteca de mídia. Escolha outro."
     },
     "settings": {
       "name": "Nome",
@@ -35670,6 +35688,11 @@
       "savedNote": "Suas respostas são salvas durante o preenchimento.",
       "optional": "(opcional)",
       "choose": "Escolha uma opção",
+      "continue": "Continuar",
+      "goingTo": "Levando você para {site}",
+      "download": "Baixar",
+      "fileExpired": "Este link de download expirou. Envie o formulário de novo para receber outro.",
+      "fileGone": "Este arquivo não está mais disponível.",
       "errors": {
         "required": "Campo obrigatório.",
         "too_short": "Muito curto.",

@@ -7116,6 +7116,11 @@ model web_forms {
   email_tool_email_field String?
   /// v2.4-g: the 'opt_in' field that must be true before anything is sent.
   email_tool_consent_field String?
+  /// Backlog 189 (20270425160000): what the visitor gets after sending: message | url | file.
+  after_submit String @default("message")
+  after_submit_url String?
+  /// A file of the media library (composite key to media_objects, SET NULL).
+  after_submit_media_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }
