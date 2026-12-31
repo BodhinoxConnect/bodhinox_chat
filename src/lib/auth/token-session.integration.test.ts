@@ -271,7 +271,7 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
   it.each([[false, 7], [true, 60]])('people with SMS codes, while codes are accepted and SMS is %s', async (allowSms, days) => {
     const p = await person();
     const s = await phone(p);
-    await query("INSERT INTO auth_mfa_factors(user_id,kind,secret_encrypted,phone,verified_at) VALUES($1,'sms','','+919876543210',now())", [p.id]);
+    await query("INSERT INTO auth_mfa_factors(user_id,kind,secret_encrypted,verified_at) VALUES($1,'sms','',now())", [p.id]);
     await query('UPDATE auth_sessions SET mfa_verified_at=now() WHERE user_id=$1', [p.id]);
     await saveMfaRule(ownerOf(t.a), { requireMfa: true, allowEmail: true, allowSms }, true);
     expect(await daysLeft(p.id)).toBeCloseTo(days, 2);
