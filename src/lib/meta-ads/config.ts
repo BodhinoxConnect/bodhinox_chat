@@ -64,6 +64,15 @@ export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
   return env.ADS_QUALIFIED_LEADS_ENABLED === 'true';
 }
 
+/**
+ * AD_LEAD_DEALS_ENABLED (exactly "true", web only; default off): the pipeline stage on the Ads > Leads lists, the filter by
+ * stage, making a deal from a lead, and the CSV of people from chats (backlog 57). Off: no answer or CSV has a new part, a
+ * `stage` in the address is refused, and the two new routes answer 404.
+ */
+export function adLeadDealsEnabled(env: Env = process.env): boolean {
+  return env.AD_LEAD_DEALS_ENABLED === 'true';
+}
+
 /** The full config, or null unless the flag is on and every required value is set. */
 export function metaAdsConfig(env: Env = process.env): MetaAdsConfig | null {
   if (!metaAdsEnabled(env)) return null;

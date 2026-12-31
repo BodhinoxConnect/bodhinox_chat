@@ -24211,6 +24211,15 @@
       "statusHelp": {
         "pending": "Facebook에서 답변을 가져오는 중",
         "failed": "Facebook에서 답변을 보내지 않았습니다. Meta 잠재 고객 센터에는 남아 있습니다."
+      },
+      "pipeline": {
+        "add": "파이프라인에 추가",
+        "open": "파이프라인에서 열기",
+        "none": "파이프라인에 없음",
+        "added": "파이프라인에 추가했습니다",
+        "already": "이미 파이프라인에 진행 중인 리드가 있습니다",
+        "failed": "파이프라인에 추가하지 못했습니다",
+        "campaignStage": "한 단계에만 캠페인을 보낼 수 없습니다. 보내려면 단계 필터를 지우세요."
       }
     },
     "conversions": {

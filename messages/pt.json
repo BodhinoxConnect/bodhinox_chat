@@ -24211,6 +24211,15 @@
       "statusHelp": {
         "pending": "Buscando as respostas no Facebook",
         "failed": "O Facebook não enviou as respostas. Elas continuam na Central de Leads da Meta."
+      },
+      "pipeline": {
+        "add": "Adicionar ao funil",
+        "open": "Abrir no funil",
+        "none": "Fora do funil",
+        "added": "Adicionado ao funil",
+        "already": "Já está aberto em um funil",
+        "failed": "Não foi possível adicionar ao funil",
+        "campaignStage": "Uma campanha não pode ir para uma única etapa. Limpe o filtro de etapa para enviar."
       }
     },
     "conversions": {

@@ -24211,6 +24211,15 @@
       "statusHelp": {
         "pending": "Getting the answers from Facebook",
         "failed": "Facebook did not send the answers. They are still in Meta’s Leads Center."
+      },
+      "pipeline": {
+        "add": "Add to pipeline",
+        "open": "Open in pipeline",
+        "none": "Not in a pipeline",
+        "added": "Added to the pipeline",
+        "already": "Already open in a pipeline",
+        "failed": "Could not add to the pipeline",
+        "campaignStage": "A campaign cannot go to one stage only. Clear the stage filter to send one."
       }
     },
     "conversions": {
