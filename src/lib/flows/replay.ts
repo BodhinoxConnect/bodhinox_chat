@@ -85,7 +85,7 @@ export function replayEligibility(input: {
   failedReason?: string | null;
   nodeIntents: ReadonlyArray<{ status: IntentStatus }>;
   conversationBusy: boolean;
-  /** The contact sent STOP (opted_out_at): STOP ends their flows, so a replay would send after it. */
+  /** The contact sent STOP (opted_out_at, or on an Instagram chat instagram_opted_out_at): STOP ends their flows, so a replay would send after it. */
   contactOptedOut?: boolean;
   now?: Date;
 }): Replayable {
@@ -268,8 +268,12 @@ async function evaluate(tx: TenantTransaction, accountId: string, flowId: string
   if (failedNode && run.end_reason === 'send_sms_failed') nodeIntents.push(...await readNodeSms(accountId, run.id, failedNode, run.transition_seq));
   if (failedNode && run.end_reason === 'send_template_failed') nodeIntents.push(...await readNodeBackups(tx, accountId, run.id, failedNode, run.transition_seq));
   const busy = await conversationBusy(tx, accountId, run);
+  // On an Instagram chat the STOP sent there counts too, on the contact the chat is on now: a link can have moved it since.
   const optedOut = run.contact_id ? await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM contacts
-    WHERE account_id=${accountId}::uuid AND id=${run.contact_id}::uuid AND opted_out_at IS NOT NULL`) : [];
+    WHERE account_id=${accountId}::uuid AND id=${run.contact_id}::uuid AND opted_out_at IS NOT NULL
+    UNION ALL SELECT 1 FROM conversations v JOIN contacts c ON c.account_id=v.account_id AND c.id=v.contact_id
+    WHERE v.account_id=${accountId}::uuid AND v.id=${run.conversation_id}::uuid AND v.channel='instagram'
+      AND c.instagram_opted_out_at IS NOT NULL`) : [];
   return {
     replayable: replayEligibility({ run, flowStatus: status, failedNode, failedReason: failed?.reason ?? null, nodeIntents,
       conversationBusy: busy, contactOptedOut: optedOut.length > 0, now }),
