@@ -8394,7 +8394,7 @@
         "otherPortfolio": "Este número está em um portfólio empresarial que você não administra. Peça a um administrador acesso de administrador ou que remova o número e tente novamente.",
         "managed": "Outro provedor administra a conta deste número. Peça que ele remova o número e tente novamente.",
         "ownAccount": "Este número está em outra conta do WhatsApp Business do seu portfólio empresarial. Remova-o dela no WhatsApp Manager e tente novamente.",
-        "billed": "Este número é cobrado por outro provedor. Use outro número. Ou faça backup das conversas, desconecte-o desse provedor no app WhatsApp Business e conecte-o de novo aqui.",
+        "billed": "Este número é cobrado por outro provedor. Use outro número. Ou faça backup das conversas, desconecte-o e reconecte-o no app WhatsApp Business e comece aqui de novo.",
         "twoStepOn": "A confirmação em duas etapas está ativada neste número. Desative-a no WhatsApp Manager e tente novamente.",
         "notEligible": "Este número ainda não pode ser conectado. Continue usando-o no app WhatsApp Business e tente mais tarde, ou use outro número."
       }

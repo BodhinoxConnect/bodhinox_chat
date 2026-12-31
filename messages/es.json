@@ -8394,7 +8394,7 @@
         "otherPortfolio": "Este número está en un portafolio comercial que no administras. Pide a un administrador acceso de administrador o que quite el número y vuelve a intentarlo.",
         "managed": "Otro proveedor administra la cuenta de este número. Pídele que quite el número y vuelve a intentarlo.",
         "ownAccount": "Este número está en otra cuenta de WhatsApp Business de tu portafolio comercial. Quítalo de ella en WhatsApp Manager y vuelve a intentarlo.",
-        "billed": "Este número se factura a través de otro proveedor. Usa otro número. O haz una copia de sus chats, desconéctalo de ese proveedor en la app WhatsApp Business y vuelve a conectarlo aquí.",
+        "billed": "Este número se factura a través de otro proveedor. Usa otro número. O haz una copia de sus chats, desconéctalo y vuelve a conectarlo en la app WhatsApp Business, y empieza aquí de nuevo.",
         "twoStepOn": "La verificación en dos pasos está activada en este número. Desactívala en WhatsApp Manager y vuelve a intentarlo.",
         "notEligible": "Este número aún no se puede conectar. Sigue usándolo en la app WhatsApp Business e inténtalo más tarde, o usa otro número."
       }
