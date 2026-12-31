@@ -210,6 +210,7 @@ test.describe('Instagram posts', () => {
     await window.getByRole('button', { name: /^Date and time/ }).press('Enter');
     await expect(page.locator(`[data-iso="${nextMonth(12)}"]`)).toBeFocused();
     await page.keyboard.press('ArrowRight');
+    await expect(page.locator(`[data-iso="${nextMonth(13)}"]`)).toBeFocused(); // the focus moves one frame later
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await window.getByRole('button', { name: 'Move', exact: true }).press('Enter');
