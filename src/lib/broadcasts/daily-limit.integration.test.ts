@@ -307,6 +307,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     ['its number was disconnected: the campaign ends, once', () => q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE id=$1", [number]), 'sent', 1],
     ['a member paused it: it stays paused', (id: string) => pauseBroadcast(pair.a.users.owner.context, id), 'paused', 0],
   ] as const)('a "Retry failed" stopped between two people because %s', async (_why, stop, status, ended) => {
+    // One at a time, or all are under way when the stop comes.
+    vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
     const { id } = await create(3);
     answer = () => refuse(131000);
     await work(id);
@@ -319,8 +321,30 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     } finally {
       await q("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE id=$1", [number, encrypt('test-only-token')]);
     }
-    expect(accepted.length).toBeGreaterThan(0);
+    expect(accepted).toHaveLength(1);
     expect([(await campaign(id)).status, await jobs(id), await finished() - before]).toEqual([status, [], ended]);
+  });
+
+  it('a "Retry failed" stopped because its send window closed goes on when it opens, and only then ends the campaign', async () => {
+    vi.stubEnv('CAMPAIGN_PARALLEL_SENDS', '');
+    const { id, targets } = await create(3);
+    answer = () => refuse(131000);
+    await work(id);
+    expect((await resume(id, 'failed')).status).toBe(202);
+    const now = new Date(), minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+    answer = async () => {
+      await q("UPDATE broadcasts SET send_window_start=$2, send_window_end=$3, send_window_time_zone='UTC' WHERE id=$1", [id, (minute + 120) % 1440, (minute + 180) % 1440]);
+      return accept();
+    };
+    await work(id, new Date(Date.now() + 1000));
+    const [job, ...more] = await jobs(id);
+    expect([accepted.length, more, (await campaign(id)).status, await alerts(id)]).toEqual([1, [], 'sending', [expect.objectContaining({ dedupe_key: `campaign-finished:${id}:failed` })]]);
+    expect(job.payload).toEqual({ broadcastId: id, scope: 'failed' });
+    answer = accept;
+    await work(id, new Date(job.run_at.getTime() + 60_000));
+    expect(accepted).toEqual(targets);
+    expect([(await campaign(id)).status, await jobs(id), (await alerts(id)).map((a) => a.dedupe_key).sort()])
+      .toEqual(['sent', [], [`campaign-finished:${id}:failed`, `campaign-finished:${id}:sent`]]);
   });
 
   it('cancelled while waiting: everyone left is cancelled, the job is removed and nothing goes out', async () => {
