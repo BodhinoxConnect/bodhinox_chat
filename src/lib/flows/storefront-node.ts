@@ -77,7 +77,7 @@ export async function runStorefrontLinkNode(input: StorefrontNodeInput): Promise
       return issueSessionTx(tx, accountId, {
         sessionId: seededUuid(`storefront:flow:${accountId}:${step}`), contactId,
         conversationId: conversation ? input.conversationId : null, whatsappConfigId: conversation?.whatsapp_config_id ?? null,
-        purpose, orderId, ttlHours: ttl, createdBy: null,
+        purpose, source: 'flow', orderId, ttlHours: ttl, createdBy: null,
       });
     }, getWorkerPrisma());
     const sent = await sendStorefrontText({
