@@ -16,6 +16,10 @@
 //     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
 //   - website chat (v1.2-w2), per workspace: visitors and sessions that never chatted (no contact) and
 //     were last seen more than 30 days ago; a visitor's sessions cascade with it;
+//   - bulk contact updates of the public API (v3.2-e), per workspace: one still open after 24 hours fails and loses its
+//     contact data; every row goes after 7 days;
+//   - files uploaded through the public API (v3.2-e), per workspace: uploads that did not finish within a day, and deleted
+//     files whose object is still stored (src/lib/api/v1/media.ts); a finished file never goes by itself;
 //   - website pop-up codes (v2.2-f), per workspace: never claimed and expired more than 30 days ago;
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
@@ -40,12 +44,14 @@
 //   - Meta's WhatsApp figures per number, and the days read (backlog 321), per workspace: older than 25 months;
 //   - when members were online, away or busy (backlog 315), per workspace: lines that ended more than 400 days ago, also
 //     those left open by somebody who has not been here since;
+//   - when campaigns were paused, went on or were cancelled (backlog 312), per workspace: older than 400 days;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
+import { CAMPAIGN_HISTORY_DAYS } from '@/lib/analytics/report-switches';
 import { NUMBER_COST_KEEP_MONTHS, whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
 import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
@@ -95,12 +101,17 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
+  /** v3.2-e: a bulk contact update still open after this long fails; its row (counts, row numbers and codes) goes after 7 days. */
+  apiContactJobOpenHours: 24,
+  apiContactJobDays: 7,
   /** Backlog 333: finished runs of the product sync (imports by hand stay). */
   productSyncRunDays: 14,
   /** Backlog 321: Meta's figures per number and the days read. The figures by country stay. */
   numberCostMonths: NUMBER_COST_KEEP_MONTHS,
   /** Backlog 315: when members were online, away or busy. */
   presenceSpanDays: 400,
+  /** Backlog 312: the pause history of campaigns. */
+  campaignStateDays: CAMPAIGN_HISTORY_DAYS,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -161,7 +172,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; productSyncRuns: number; numberCosts: number; presenceSpans: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -224,9 +235,12 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let linkPageClicks = 0;
   let instagramInsights = 0;
   let emailToolPushes = 0;
+  let apiContactJobs = 0;
+  let apiUploads = 0;
   let productSyncRuns = 0;
   let numberCosts = 0;
   let presenceSpans = 0;
+  let campaignStates = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -332,6 +346,15 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {
+      await tx.$executeRaw`UPDATE api_contact_jobs SET status='failed', items=NULL, finished_at=now()
+        WHERE account_id=${accountId}::uuid AND items IS NOT NULL
+          AND created_at < now() - make_interval(hours => ${DATA_RETENTION.apiContactJobOpenHours}::int)`;
+      return tx.$executeRaw`DELETE FROM api_contact_jobs WHERE id IN (
+        SELECT id FROM api_contact_jobs WHERE account_id=${accountId}::uuid
+          AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiContactJobDays}::int) LIMIT ${batchSize})`;
+    }, db)));
+    apiUploads += await step('api_uploads', failed, async () => (await import('@/lib/api/v1/media')).sweepUnfinishedUploads(accountId));
     productSyncRuns += await step('product_sync_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_platform_imports WHERE id IN (
       SELECT id FROM shop_platform_imports WHERE account_id=${accountId}::uuid AND trigger='automatic' AND status IN ('done','failed','canceled')
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.productSyncRunDays}::int) LIMIT ${batchSize})`, db)));
@@ -351,6 +374,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
           AND s.started_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)
           AND COALESCE(s.ended_at, p.last_seen_at, s.started_at) < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)) o
       WHERE m.account_id=${accountId}::uuid LIMIT ${batchSize})`, db)));
+    campaignStates += await step('campaign_states', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM broadcast_state_events WHERE id IN (
+      SELECT id FROM broadcast_state_events WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.campaignStateDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -376,7 +402,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, productSyncRuns, numberCosts, presenceSpans, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, productSyncRuns, numberCosts, presenceSpans, campaignStates, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

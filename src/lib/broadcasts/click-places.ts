@@ -6,8 +6,9 @@ import { withTenant } from '@/lib/db/tenant';
 import { errorCode } from './failed-tags';
 
 /**
- * CLICK_DETAILS_ENABLED, read on the web service (/r/<token> runs there): exactly "true". Off: clicks are counted as before,
- * robots and link checks included, and neither device nor country is stored.
+ * CLICK_DETAILS_ENABLED: exactly "true". Read on the web service (/r/<token> runs there), and on both for the source of a checkout
+ * link (commerce/checkout-links.ts). Off: clicks are counted as before, robots and link checks included, and neither device,
+ * country, source nor first load is stored.
  */
 export function clickDetailsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CLICK_DETAILS_ENABLED === 'true';
@@ -69,8 +70,8 @@ export const CLICK_GROUP_MIN = 5;
 
 /**
  * Adds up lines with the same key (a device, or a country) and puts those with fewer than CLICK_GROUP_MIN people into "other".
- * For 313 b: "other" itself can still hold fewer than 5 people, and next to a total it can be worked out. Decide there what is
- * shown then, and add up on the server: the app role cannot read the table.
+ * "other" itself can still hold fewer than 5 people: it says only that they are in none of the lines shown. Added up on the
+ * server: the app role cannot read the table.
  */
 export function foldSmallGroups(lines: readonly { key: string; people: number }[]): Map<string, number> {
   const sums = new Map<string, number>(), shown = new Map<string, number>();
@@ -80,4 +81,22 @@ export function foldSmallGroups(lines: readonly { key: string; people: number }[
     shown.set(name, (shown.get(name) ?? 0) + people);
   }
   return shown;
+}
+
+/** One line of the campaign page: a device or country, "other", or null for clicks without one (from before the switch, or no country header). */
+export interface PlaceLine { key: string | null; people: number }
+
+/** The lines of one list, largest first, "other" and not known last; they add up to `clicked`. Empty when no device or country is large enough to be named. */
+export function placeLines(lines: readonly PlaceLine[], clicked: number): PlaceLine[] {
+  const known = lines.filter((line): line is { key: string; people: number } => line.key !== null);
+  const shown = foldSmallGroups(known);
+  const other = shown.get('other') ?? 0;
+  shown.delete('other');
+  if (!shown.size) return [];
+  const unknown = clicked - known.reduce((total, line) => total + line.people, 0);
+  return [
+    ...[...shown].map(([key, people]) => ({ key, people })).sort((a, b) => b.people - a.people),
+    ...(other ? [{ key: 'other', people: other }] : []),
+    ...(unknown > 0 ? [{ key: null, people: unknown }] : []),
+  ];
 }

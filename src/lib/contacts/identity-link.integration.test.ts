@@ -16,8 +16,11 @@ import { pickContactConversationId } from '@/lib/whatsapp/contact-conversation';
 import { sendStorefrontText } from '@/lib/commerce/storefront';
 import { sendPaymentLinkMessage } from '@/lib/payments/links';
 import { compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
+import { applyConsentAllChannels, applyInstagramConsent, instagramAutomationAllowed } from './channel-consent';
 import { linkIdentity, listContactIdentities, unlinkIdentity, type IdentityLinkActor } from './identity-link';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
+import { resumePendingExecution } from '@/lib/automations/engine';
+import { withJobScope } from '@/lib/jobs/scope';
 
 const webhook = vi.hoisted(() => ({ dispatch: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: webhook.dispatch }));
@@ -184,6 +187,46 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
       expect(await errorCode(unlinkIdentity(asOwner, { contactId: ig.contact, identityId: ig.identity }))).toBe('invalid_request');
     });
 
+    it('the contact an identity leaves loses its Instagram photo, and only that', async () => {
+      const photo = 'https://scontent-bom1-1.cdninstagram.com/v/t51/p.jpg?oe=7FFFFFFF', other = 'https://example.com/me.jpg';
+      const setPhoto = (id: string, url: string) => owner.query('UPDATE contacts SET avatar_url=$2 WHERE id=$1', [id, url]);
+      const photoOf = async (id: string) => (await owner.query('SELECT avatar_url FROM contacts WHERE id=$1', [id])).rows[0].avatar_url;
+      const customer = await addInstagramCustomer(accountA, ownerA, igA2, `66${seed}`, 'With a photo');
+      const target = await addContact(accountA, ownerA, `+1452${seed.slice(-7)}`, 'Photo target');
+      const bystander = await addContact(accountA, ownerA, `+1453${seed.slice(-7)}`, 'Bystander');
+      const foreign = await addContact(accountB, ownerB, `+1452${seed.slice(-7)}`, 'Foreign');
+      await setPhoto(bystander, photo); await setPhoto(foreign, photo);
+      const move = { contactId: customer.contact, identityId: customer.identity, targetContactId: target };
+      const back = { contactId: target, identityId: customer.identity };
+
+      // Linked: the contact it left no longer shows it; the refresh then saves the photo on the target.
+      await setPhoto(customer.contact, photo);
+      await linkIdentity(asOwner, move);
+      expect(await photoOf(customer.contact)).toBeNull();
+      await setPhoto(target, photo);
+      await unlinkIdentity(asOwner, back);
+      expect(await photoOf(target)).toBeNull();
+
+      // A photo set another way stays, on either side.
+      await setPhoto(customer.contact, other); await setPhoto(target, other);
+      await linkIdentity(asOwner, move);
+      await unlinkIdentity(asOwner, back);
+      expect([await photoOf(customer.contact), await photoOf(target)]).toEqual([other, other]);
+
+      // The target has an Instagram identity of its own: whose photo it shows is not known, so it goes too.
+      await linkIdentity(asOwner, move);
+      await owner.query(`INSERT INTO contact_channel_identities(account_id,contact_id,instagram_account_id,external_id) VALUES($1,$2,$3,$4)`,
+        [accountA, target, igA1, `67${seed}`]);
+      await setPhoto(target, photo);
+      await unlinkIdentity(asOwner, back);
+      expect(await photoOf(target)).toBeNull();
+
+      // A refused move changes nothing, and nobody else's photo was touched.
+      await setPhoto(customer.contact, photo);
+      expect(await errorCode(linkIdentity(asAgent, move))).toBe('forbidden');
+      expect([await photoOf(customer.contact), await photoOf(bystander), await photoOf(foreign)]).toEqual([photo, photo, photo]);
+    });
+
     it('refuses a target that already has a conversation or identity on the same Instagram account', async () => {
       const other = await addInstagramCustomer(accountA, ownerA, igA1, `72${seed}`, 'Other');
       expect(await errorCode(linkIdentity(asOwner, { contactId: ig.contact, identityId: ig.identity, targetContactId: other.contact })))
@@ -269,6 +312,209 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
       await owner.query('DELETE FROM contacts WHERE id=$1', [handleOnly.contact]);
       const result = await unlinkIdentity(asOwner, { contactId: target, identityId: handleOnly.identity });
       expect((await owner.query('SELECT phone,name FROM contacts WHERE id=$1', [result.contactId])).rows[0]).toEqual({ phone: '', name: null });
+    });
+
+    describe('an opt-out on Instagram goes with the person', () => {
+      let n = 0;
+      const T = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+      const person = (ago = '3 hours') => addInstagramCustomer(accountA, ownerA, igA1, `79${seed}${++n}`, 'Stopped', ago);
+      const other = () => addContact(accountA, ownerA, '', 'Other contact');
+      /** As recorded at these times, by the customer's own words. */
+      const consent = async (contact: string, out: Date | null, started: Date | null = null) => {
+        await owner.query("SELECT set_config('app.consent_source','keyword',false)");
+        await owner.query('UPDATE contacts SET instagram_opted_out_at=$2, instagram_opted_in_at=$3 WHERE id=$1', [contact, out, started]);
+        await owner.query("SELECT set_config('app.consent_source','',false)");
+      };
+      const out = async (contact: string) => (await owner.query('SELECT instagram_opted_out_at AS at, opted_out_at AS whatsapp FROM contacts WHERE id=$1', [contact])).rows[0] as { at: Date | null; whatsapp: Date | null };
+      const link = (from: Awaited<ReturnType<typeof person>>, to: string) => linkIdentity(asOwner, { contactId: from.contact, identityId: from.identity, targetContactId: to });
+      /** The customer writes in this chat. */
+      const say = (conversation: string, text: string, at = new Date()) => owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at)
+        VALUES($1,$2,'customer','text',$3,$4,$5)`, [accountA, conversation, text, `mid.${randomUUID()}`, at]);
+      const history = async (contact: string) => (await owner.query("SELECT channel || ' ' || state || ' ' || source AS e FROM contact_consent_events WHERE contact_id=$1", [contact])).rows.map((row) => row.e);
+
+      it('linked to a contact without one: no bot answers them there, until they send START', async () => {
+        const [a, to, stop] = [await person(), await other(), T(60)];
+        await consent(a.contact, stop);
+        await link(a, to);
+        expect(await out(to)).toEqual({ at: stop, whatsapp: null });
+        expect((await out(a.contact)).at).toEqual(stop);
+        expect(await history(to)).toEqual(['instagram opted_out keyword']);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(false);
+        expect(await applyInstagramConsent(accountA, to, 'opted_in')).toBe(true);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(true);
+      });
+
+      it('unlinked after a STOP under the other contact: back on the old contact, or on a new one', async () => {
+        for (const gone of [false, true]) {
+          const [a, to] = [await person(), await other()];
+          await link(a, to);
+          await applyInstagramConsent(accountA, to, 'opted_out');
+          if (gone) await owner.query('DELETE FROM contacts WHERE id=$1', [a.contact]);
+          const back = await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+          expect(back.contactId === a.contact).toBe(!gone);
+          expect((await out(back.contactId)).at).toEqual((await out(to)).at);
+          expect(await instagramAutomationAllowed(accountA, back.contactId)).toBe(false);
+        }
+      });
+
+      it('STOP, linked, START, unlinked: the START counts on the original contact too; a STOP it got after the link stays', async () => {
+        for (const again of [false, true]) {
+          const [a, to] = [await person(), await other()];
+          await applyInstagramConsent(accountA, a.contact, 'opted_out');
+          await link(a, to);
+          await say(a.conversation, 'START');
+          expect(await applyInstagramConsent(accountA, to, 'opted_in')).toBe(true);
+          if (again) await consent(a.contact, new Date());
+          await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+          expect(await instagramAutomationAllowed(accountA, a.contact)).toBe(!again);
+          if (!again) expect((await history(a.contact)).sort()).toEqual(['instagram opted_in keyword', 'instagram opted_out keyword']);
+        }
+      });
+
+      it('nobody opted out: nothing changes; the target opted out: that stays, with its own time, also when the person sent START', async () => {
+        const [a, to] = [await person(), await other()];
+        await link(a, to);
+        expect([await out(to), await history(to)]).toEqual([{ at: null, whatsapp: null }, []]);
+        for (const [mine, started] of [[null, null], [null, T(10)], [T(60), null]]) {
+          const [b, stopped, first] = [await person(), await other(), T(30)];
+          await consent(b.contact, mine, started);
+          await consent(stopped, first);
+          await link(b, stopped);
+          expect((await out(stopped)).at).toEqual(first);
+        }
+      });
+
+      it('unlinked after a START of somebody else on the other contact, or a switch by a member: the person stays opted out', async () => {
+        const theirs = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Somebody else');
+        const a = await person();
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await link(a, theirs.contact);
+        await say(theirs.conversation, 'START');
+        await applyInstagramConsent(accountA, theirs.contact, 'opted_in');
+        await unlinkIdentity(asOwner, { contactId: theirs.contact, identityId: a.identity });
+        expect(await instagramAutomationAllowed(accountA, a.contact)).toBe(false);
+        expect(await instagramAutomationAllowed(accountA, theirs.contact)).toBe(true);
+      });
+
+      it('a wrong link that is undone opts out nobody else, whichever side had sent STOP', async () => {
+        const [a, to] = [await person(), await other()];
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await link(a, to);
+        await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+        expect([(await out(a.contact)).at !== null, (await out(to)).at]).toEqual([true, null]);
+
+        const [b, stopped] = [await person(), await other()];
+        await applyInstagramConsent(accountA, stopped, 'opted_out');
+        await link(b, stopped);
+        await say(b.conversation, 'hello');
+        await unlinkIdentity(asOwner, { contactId: stopped, identityId: b.identity });
+        expect([(await out(b.contact)).at, (await out(stopped)).at !== null]).toEqual([null, true]);
+      });
+
+      it('a STOP sent while the contact was opted out already still counts for the one who sent it, when undone', async () => {
+        const [b, stopped] = [await person(), await other()];
+        await applyInstagramConsent(accountA, stopped, 'opted_out');
+        await link(b, stopped);
+        await say(b.conversation, 'Stop.');
+        await unlinkIdentity(asOwner, { contactId: stopped, identityId: b.identity });
+        expect(await instagramAutomationAllowed(accountA, b.contact)).toBe(false);
+
+        const theirs = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Also stopped');
+        const a = await person();
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await link(a, theirs.contact);
+        await say(theirs.conversation, 'STOP');
+        await unlinkIdentity(asOwner, { contactId: theirs.contact, identityId: a.identity });
+        expect(await instagramAutomationAllowed(accountA, theirs.contact)).toBe(false);
+      });
+
+      it('a START of the wrongly linked person does not lift the STOP of the contact they leave', async () => {
+        for (const own of [false, true]) {
+          const theirs = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Stopped before');
+          await applyInstagramConsent(accountA, theirs.contact, 'opted_out');
+          const b = await person();
+          await link(b, theirs.contact);
+          await say(b.conversation, 'START');
+          await applyInstagramConsent(accountA, theirs.contact, 'opted_in');
+          // Their own START counts, also when nothing was left to lift.
+          if (own) await say(theirs.conversation, 'START');
+          await unlinkIdentity(asOwner, { contactId: theirs.contact, identityId: b.identity });
+          expect(await instagramAutomationAllowed(accountA, theirs.contact)).toBe(own);
+          expect(await instagramAutomationAllowed(accountA, b.contact)).toBe(true);
+        }
+      });
+
+      it('the same for WhatsApp, where STOP and START count on every channel', async () => {
+        await owner.query('INSERT INTO consent_settings(account_id,all_channels) VALUES($1,true) ON CONFLICT(account_id) DO UPDATE SET all_channels=true', [accountA]);
+        try {
+          const [b, stopped] = [await person(), await other()];
+          await applyConsentAllChannels(accountA, stopped, 'opted_out', 'whatsapp');
+          await link(b, stopped);
+          await say(b.conversation, 'START');
+          await applyConsentAllChannels(accountA, stopped, 'opted_in', 'instagram');
+          await unlinkIdentity(asOwner, { contactId: stopped, identityId: b.identity });
+          const now = await out(stopped);
+          expect([now.at !== null, now.whatsapp !== null]).toEqual([true, true]);
+          expect(await out(b.contact)).toEqual({ at: null, whatsapp: null });
+        } finally {
+          await owner.query('DELETE FROM consent_settings WHERE account_id=$1', [accountA]);
+        }
+      });
+
+      it('the opt-out of the link stays while somebody else opted out is still linked to the contact', async () => {
+        const [a, to] = [await person(), await other()];
+        const second = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'Switched off by a member');
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await consent(second.contact, T(60));
+        await link(a, to);
+        await link(second, to);
+        await unlinkIdentity(asOwner, { contactId: to, identityId: a.identity });
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(false);
+      });
+
+      it('only the customer\'s own START on the target beats the STOP, not a member\'s switch', async () => {
+        const [a, to] = [await person(), await other()];
+        await consent(a.contact, T(60));
+        await consent(to, T(90));
+        await owner.query("SELECT set_config('app.consent_source','agent',false)");
+        await owner.query('UPDATE contacts SET instagram_opted_out_at=NULL, instagram_opted_in_at=$2 WHERE id=$1', [to, T(30)]);
+        await owner.query("SELECT set_config('app.consent_source','',false)");
+        await link(a, to);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(false);
+      });
+
+      it('ends what is running on Instagram for the contact that gets the STOP, and a waiting automation follows the chat', async () => {
+        const theirs = await addInstagramCustomer(accountA, ownerA, igA2, `78${seed}${++n}`, 'In a flow');
+        const flow = (await owner.query("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Running','keyword') RETURNING id", [accountA, ownerA])).rows[0].id;
+        const run = (await owner.query("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status) VALUES($1,$2,$3,$4,$5,'active') RETURNING id",
+          [accountA, flow, ownerA, theirs.contact, theirs.conversation])).rows[0].id;
+        const a = await person();
+        await applyInstagramConsent(accountA, a.contact, 'opted_out');
+        await link(a, theirs.contact);
+        expect((await owner.query('SELECT status,end_reason FROM flow_runs WHERE id=$1', [run])).rows[0]).toEqual({ status: 'cancelled', end_reason: 'contact_opted_out' });
+
+        const [b, to] = [await person(), await other()];
+        const automation = (await owner.query("INSERT INTO automations(account_id,user_id,name,trigger_type,channel,is_active) VALUES($1,$2,'Waiting','new_message_received','instagram',true) RETURNING id",
+          [accountA, ownerA])).rows[0].id;
+        const pending = (await owner.query(`INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,next_step_position,status,run_at,context)
+          VALUES($1,$2,$3,$4,0,'pending',now(),$5) RETURNING *`, [accountA, automation, ownerA, b.contact, { conversation_id: b.conversation }])).rows[0];
+        await link(b, to);
+        await applyInstagramConsent(accountA, to, 'opted_out');
+        await withJobScope({ accountId: accountA, role: 'owner' }, () => resumePendingExecution(pending));
+        expect((await owner.query('SELECT status FROM automation_pending_executions WHERE id=$1', [pending.id])).rows[0].status).toBe('expired');
+      });
+
+      it.each([
+        ['a START after the STOP wins', '3 hours', 60, 30, false],
+        ['a START before the STOP does not', '3 hours', 30, 60, true],
+        ['a START after the STOP does not when the person wrote again since: that may be a second STOP', '5 minutes', 60, 30, true],
+      ])('the target sent START: %s', async (_name, wrote, stop, start, stays) => {
+        const [a, to] = [await person(wrote), await other()];
+        await consent(a.contact, T(stop));
+        await consent(to, null, T(start));
+        await link(a, to);
+        expect(await instagramAutomationAllowed(accountA, to)).toBe(!stays);
+      });
     });
 
     it('refuses agents, other workspaces\' ids and a link onto the same contact', async () => {

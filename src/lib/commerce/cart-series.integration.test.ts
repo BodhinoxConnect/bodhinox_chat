@@ -61,7 +61,7 @@ async function buyer({ open = false } = {}) {
   await db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at)
     VALUES($1,$2,'customer','text','hi', now() - $3::interval)`, [account, rows[0].id, open ? '1 minute' : '2 days']);
   await worker((tx) => issueSessionTx(tx, account, {
-    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+    sessionId, contactId, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
   await worker((tx) => updateCartTx(tx, account, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
   return { contactId, sessionId };
 }

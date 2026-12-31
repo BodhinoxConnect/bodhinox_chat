@@ -27,7 +27,12 @@ export interface MetaSendResult {
   messageId: string
   /** Set when the message went out through the Marketing Messages endpoint (v1.4-e). */
   route?: 'marketing_api'
+  /** A template message Meta accepted but holds back to check the reactions first (backlog 70 b). Absent = not held. */
+  held?: true
 }
+
+/** Meta's `messages[0].message_status` for a held template message; else "accepted", or no such field (template and portfolio pacing pages). */
+const HELD_MESSAGE_STATUS = 'held_for_quality_assessment'
 
 export interface MetaPhoneInfo {
   id: string
@@ -804,7 +809,12 @@ export async function sendTemplateMessage(
     await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
   }
   const data = await response.json()
-  return { messageId: data.messages[0].id, ...(marketing ? { route: 'marketing_api' as const } : {}) }
+  const [message] = data.messages
+  return {
+    messageId: message.id,
+    ...(marketing ? { route: 'marketing_api' as const } : {}),
+    ...(message.message_status === HELD_MESSAGE_STATUS ? { held: true as const } : {}),
+  }
 }
 
 // ============================================================
@@ -1477,6 +1487,7 @@ function validateInteractiveHeaderFooter(
 export interface GetMediaUrlArgs {
   mediaId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 /**
@@ -1492,9 +1503,10 @@ export interface GetMediaUrlArgs {
 export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
-  const { mediaId, accessToken } = args
+  const { mediaId, accessToken, signal } = args
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
   })
   if (!response.ok) {
     await throwMetaError(response, `Media fetch failed: ${response.status}`)

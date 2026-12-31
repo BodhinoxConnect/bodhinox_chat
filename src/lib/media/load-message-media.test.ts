@@ -1,4 +1,4 @@
-// v1.5-a: where a voice note may be read from. media_url comes from a webhook, so every other address is refused.
+// v1.5-a, v3.2-e: where a message's file may be read from. media_url comes from a webhook, so every other address is refused.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ object: vi.fn(), mediaUrl: vi.fn(), rows: [] as unknown[] }));
@@ -9,14 +9,14 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => h.rows }) }));
 
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { MAX_AUDIO_BYTES } from './audio';
-import { loadMessageAudio, metaMediaUrl } from './fetch-audio';
+import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
+import { loadMessageMedia, metaMediaUrl } from './load-message-media';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const CDN = 'https://lookaside.fbsbx.com/ig/voice?id=1';
 const fetchMock = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>();
-const load = (url: string) => loadMessageAudio(ACCOUNT, url).then((b) => Buffer.from(b).toString(), (e) => `!${e.code}`);
+const load = (url: string) => loadMessageMedia(ACCOUNT, url).then((b) => Buffer.from(b).toString(), (e) => `!${e.code}`);
 const sentAuth = () => fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get('authorization'));
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 const object = (key: string, bucket = 'chat-media') => `/api/media/object?bucket=${bucket}&key=${encodeURIComponent(key)}`;
@@ -72,7 +72,7 @@ describe("Meta's media endpoint", () => {
     h.mediaUrl.mockRejectedValueOnce(new MetaApiError('no', { code: 100, subcode: 33, httpStatus: 400 } as never));
     fetchMock.mockResolvedValueOnce(redirect('https://scontent.fbcdn.net/v')).mockResolvedValueOnce(new Response('audio'));
     expect(await load(WA)).toBe('audio');
-    expect(h.mediaUrl.mock.calls.map(([args]) => args)).toEqual([{ mediaId: '123456', accessToken: 'tok-1' }, { mediaId: '123456', accessToken: 'tok-2' }]);
+    expect(h.mediaUrl.mock.calls.map(([args]) => args)).toMatchObject([{ mediaId: '123456', accessToken: 'tok-1' }, { mediaId: '123456', accessToken: 'tok-2' }]);
     expect(sentAuth()).toEqual(['Bearer tok-2', null]);
   });
 
@@ -121,5 +121,18 @@ describe('redirects, size and time', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await result).toBe('!timeout');
     expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+  });
+
+  it('stops the read from storage and the question for the address too', async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    h.object.mockResolvedValueOnce({ body: new ReadableStream({ pull: () => new Promise(() => {}), cancel }), size: 6 });
+    const stored = load(object(`account-${ACCOUNT}/a.ogg`));
+    h.mediaUrl.mockImplementationOnce(() => new Promise(() => {}));
+    const asked = load('/api/whatsapp/media/123456');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([await stored, await asked]).toEqual(['!timeout', '!timeout']);
+    expect(cancel).toHaveBeenCalled();
+    expect([h.object.mock.calls[0][1].aborted, h.mediaUrl.mock.calls[0][0].signal.aborted]).toEqual([true, true]);
   });
 });

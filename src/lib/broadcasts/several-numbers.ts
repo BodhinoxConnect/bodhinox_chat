@@ -65,6 +65,16 @@ export async function numbersInUse(tx: TenantTransaction, accountId: string, bro
   return rows as { id: string; people: number }[];
 }
 
+/** People of a sending campaign with several numbers wait, and no job other than `jobId` goes on with them. */
+export async function waitsWithoutPass(tx: TenantTransaction, accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts b
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND b.number_mode IS NOT NULL
+      AND EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=b.account_id AND r.broadcast_id=b.id AND r.status='pending')
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.status IN ('pending','running')
+        AND j.id<>${jobId}::uuid AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'scope' IS DISTINCT FROM 'failed')`;
+  return rows.length > 0;
+}
+
 /**
  * The failed people of a campaign with several numbers that "Retry failed" can try, and the numbers it leaves out because they
  * cannot send (disconnected, or Meta refuses their access). Null with one number; with none that works nothing is left out, and

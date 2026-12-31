@@ -131,9 +131,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign paused and resumed goes on, 
   it('another pass at work both times: the job that comes back a minute later is queued both times', async () => {
     const id = await create('2027-06-01T06:00:00Z');
     const whileLocked = async (moment: string) => {
-      expect(await lockBroadcastDelivery(pair.a.accountId, id)).toBe(true);
+      const lock = (await lockBroadcastDelivery(pair.a.accountId, id))!;
+      expect(lock).toBeTruthy();
       await work(id, moment);
-      await unlockBroadcastDelivery(pair.a.accountId, id);
+      await unlockBroadcastDelivery(pair.a.accountId, id, lock);
     };
     await whileLocked('2027-06-01T06:00:00Z');
     expect((await jobs(id)).map((j) => j.run_at.toISOString())).toEqual(['2027-06-01T06:01:00.000Z']);

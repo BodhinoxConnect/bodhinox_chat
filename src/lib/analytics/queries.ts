@@ -51,7 +51,8 @@ import { campaignUsableSql } from './usable-channels';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
-const REPLY_WINDOW = Prisma.sql`interval '72 hours'`;
+/** How long after a campaign message a reply (and an opt-out, campaign-reports.ts) counts for it. */
+export const REPLY_WINDOW = Prisma.sql`interval '72 hours'`;
 /**
  * Before this instant agent rows never carried sender_id, so analytics falls
  * back to the current assignee; from it on, a NULL sender_id means a non-member
@@ -84,6 +85,23 @@ export async function runAnalytics<T>(context: TenantContext,
     await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(ANALYTICS_STATEMENT_TIMEOUT_MS)}, true)`;
     return operation(tx, await workspaceTimezone(tx, context.accountId));
   });
+}
+
+/**
+ * For queries that read each table once and join whole sets (campaign-reports.ts, the version lines): no comparing row by row. For a
+ * workspace the table statistics do not know, the planner expects one row and would compare every person with every message.
+ */
+export async function joinSets(tx: TenantTransaction): Promise<void> {
+  await withoutJit(tx);
+  await tx.$queryRaw`SELECT set_config('enable_nestloop', 'off', true)`;
+}
+
+/** The first message of a campaign, and the end of the reply window of its last one; null when none went out. As text, to the microsecond. */
+export async function campaignSpan(tx: TenantTransaction, accountId: string, campaignId: string): Promise<{ first: string | null; until: string | null }> {
+  const [span] = await tx.$queryRaw<{ first: string | null; until: string | null }[]>(Prisma.sql`SELECT min(COALESCE(sent_at, delivered_at))::text AS first,
+      (max(COALESCE(delivered_at, sent_at)) + ${REPLY_WINDOW})::text AS until
+    FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND broadcast_id=${campaignId}::uuid`);
+  return span;
 }
 
 /**
@@ -312,6 +330,8 @@ export interface FunnelCounts {
 export interface CampaignFunnel {
   totals: FunnelCounts;
   broadcasts: (FunnelCounts & { id: string; name: string; templateName: string; at: string | null })[];
+  /** Asked for one campaign: a line per A/B version, adding up to `totals`; null without a test. Position null: people without a version. */
+  versions?: (FunnelCounts & { position: number | null; templateName: string | null })[] | null;
 }
 
 export const FUNNEL_BROADCAST_LIMIT = 100;
@@ -337,7 +357,8 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
  * A range's totals are the workspace's; its rows are the campaigns the member may open one by one.
  */
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
-  scope: { range: AnalyticsRange } | { broadcastId: string } | { ids: string[] }): Promise<CampaignFunnel> {
+  scope: { range: AnalyticsRange } | { broadcastId: string; versions?: boolean } | { ids: string[] }): Promise<CampaignFunnel> {
+  const byVersion = 'versions' in scope && scope.versions === true;
   let match: Prisma.Sql;
   let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {
@@ -352,19 +373,36 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
     match = Prisma.sql`COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
     listed = campaignUsableSql(accountId);
   }
+  // The versions ask the same as the EXISTS below, for all people at once.
+  let answered = Prisma.empty;
+  if (byVersion) {
+    const span = await campaignSpan(tx, accountId, scope.broadcastId);
+    await joinSets(tx);
+    answered = Prisma.sql`, wrote AS MATERIALIZED (
+      SELECT conversation_id, created_at FROM messages WHERE account_id=${accountId}::uuid AND sender_type='customer'
+        AND created_at >= ${span.first}::timestamptz AND created_at <= ${span.until}::timestamptz
+    ), answered AS MATERIALIZED (
+      SELECT DISTINCT r.id FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id
+        JOIN conversations c ON c.account_id=r.account_id AND c.contact_id=r.contact_id AND c.channel='whatsapp'
+          AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
+        JOIN wrote ON wrote.conversation_id=c.id AND wrote.created_at >= COALESCE(r.sent_at, r.delivered_at)
+          AND wrote.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}
+      WHERE r.account_id=${accountId}::uuid
+    )`;
+  }
   const rows = await tx.$queryRaw<{ funnel: CampaignFunnel }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, b AS (
       SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id, ${listed} AS listed
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
-    ), r AS (
-      SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
-        r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+    )${answered}, r AS (
+      SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,${byVersion ? Prisma.sql` r.variant_id,` : Prisma.empty}
+        ${byVersion ? Prisma.sql`answered.id IS NOT NULL` : Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
-            AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
-      FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
+            AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW})`} AS replied
+      FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id${byVersion ? Prisma.sql` LEFT JOIN answered ON answered.id=r.id` : Prisma.empty} WHERE r.account_id=${accountId}::uuid
     ), per AS (
       SELECT b.id, b.name, b.template_name, b.at, json_build_object(${funnelColumns}) AS counts
       FROM b LEFT JOIN r ON r.broadcast_id=b.id GROUP BY b.id, b.name, b.template_name, b.at
@@ -373,9 +411,15 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       'totals', (SELECT json_build_object(${funnelColumns}) FROM r),
       'broadcasts', COALESCE((SELECT json_agg(x) FROM (
         SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at)::jsonb || counts::jsonb) AS x
-        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
+        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)${byVersion ? Prisma.sql`,
+      'versions', (SELECT json_agg(x ORDER BY (x->>'position')::int NULLS LAST) FROM (
+        SELECT json_build_object('position', v.position, 'templateName', v.template_name)::jsonb || json_build_object(${funnelColumns})::jsonb AS x
+        FROM (SELECT bv.id, bv.position, bv.template_name FROM broadcast_variants bv JOIN b ON b.id=bv.broadcast_id WHERE bv.account_id=${accountId}::uuid) v
+          FULL JOIN r ON r.variant_id=v.id GROUP BY v.id, v.position, v.template_name) y)` : Prisma.empty}
     ) AS funnel`);
-  return rows[0].funnel;
+  const { funnel } = rows[0];
+  if (byVersion && !funnel.versions?.some((v) => v.position !== null)) funnel.versions = null;
+  return funnel;
 }
 
 // ------------------------------------------------------------------ flows

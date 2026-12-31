@@ -3121,6 +3121,9 @@
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
       "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
+      "heldByMetaTitle": "Meta retiene {count, plural, one {# mensaje} other {# mensajes}} para comprobar las reacciones.",
+      "heldByMetaHint": "Meta los envía o los descarta por su cuenta. El primero está retenido desde el {date}.",
+      "heldByMeta": "Retenido por Meta",
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
@@ -3197,6 +3200,7 @@
         "products_missing": "Pausada porque no se eligieron productos adecuados para la plantilla de esta campaña. Duplica la campaña y elige los productos, o usa otra plantilla.",
         "products_unavailable": "Pausada porque un producto de esta campaña está oculto o ya no está en el catálogo de su número. Muéstralo de nuevo y pulsa Reanudar, o duplica la campaña con otros productos.",
         "max_price": "Pausada porque Meta rechazó la plantilla: tiene un precio máximo configurado en Meta (131061). Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para este número en Ajustes, WhatsApp, si aparece ahí. Luego reanuda, o duplica la campaña con otra plantilla.",
+        "held_dropped": "Pausada porque Meta retuvo mensajes de tu empresa y luego los descartó por las reacciones (135000). No se envían de nuevo. Mira la revisión de Meta en WhatsApp Manager antes de reanudar.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
         "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
@@ -18578,6 +18582,25 @@
           "row": "{ratio}, {spend} gastado",
           "unnamed": "Campaña sin nombre"
         }
+      },
+      "checkoutLinks": {
+        "title": "Enlaces de pago",
+        "description": "Enlaces al pago de tu tienda creados en este período, según su origen, y qué pasó con ellos.",
+        "source": "Origen",
+        "made": "Creados",
+        "opened": "Abiertos",
+        "ordered": "Con pedido",
+        "paid": "Pagados",
+        "notMeasured": "Sin medir",
+        "sources": {
+          "flow": "Flujo",
+          "ai": "IA",
+          "team": "Equipo",
+          "order": "Pedido",
+          "quote": "Presupuesto",
+          "shop": "Tienda"
+        },
+        "note": "Abierto significa que la página se cargó en tu tienda al menos una vez. Un pedido que la IA hace en el chat puede existir sin que se abra la página. «Pedido» es el enlace de pago de un pedido hecho en el chat. Los enlaces creados antes de activar esto no tienen un origen conocido. Los enlaces de estado del pedido no se cuentan. Un enlace desaparece cuando se borran los datos de su cliente. Un enlace que la IA prepara para el resumen de un pedido cuenta como creado aunque el cliente nunca confirme."
       }
     },
     "counter": {
@@ -22798,6 +22821,45 @@
       "spamNote": "Los chats en Spam no se incluyen.",
       "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento.",
       "numberRefused": "Sin acceso a este número"
+    },
+    "campaignReports": {
+      "title": "Reacciones, bajas y pausas",
+      "reactions": "{count, plural, one {# persona reaccionó} other {# personas reaccionaron}}",
+      "topEmojis": "Emojis más usados",
+      "reactionsKnown": "Se conocen las reacciones de {known} de {sent} mensajes.",
+      "optOuts": "{count, plural, one {# persona se dio de baja después de esta campaña} other {# personas se dieron de baja después de esta campaña}}",
+      "optOutsNote": "Se dieron de baja del marketing por WhatsApp en las 72 horas posteriores al mensaje. Si encajan varias campañas, cuenta la más reciente. No se cuentan las importaciones ni los cambios en bloque.",
+      "history": "Pausas y cancelación",
+      "historyEmpty": "Nunca se pausó ni se canceló",
+      "historyMore": "Solo se muestran las últimas {count}.",
+      "since": "Se registra desde el {date}. Las pausas anteriores no se muestran.",
+      "reasons": {
+        "spam_limit": "Límite de spam de Meta",
+        "payment_issue": "Problema de pago en Meta",
+        "products_unavailable": "Un producto no estaba disponible",
+        "max_price": "Precio máximo fijado en Meta",
+        "template_unavailable": "Plantilla pausada o rechazada por Meta",
+        "token_invalid": "Hay que volver a conectar el número",
+        "awaiting_template": "Esperando la aprobación de la plantilla",
+        "template_changed": "La plantilla cambió",
+        "cost_cap": "Límite de coste alcanzado",
+        "offer_ended": "La oferta terminó",
+        "plan_limit": "Límite del plan alcanzado",
+        "not_sending": "El envío se detuvo",
+        "held_dropped": "Meta descartó mensajes retenidos",
+        "other": "Otro motivo"
+      },
+      "noVersion": "Sin versión",
+      "versionsFailed": "No se pudieron cargar las versiones. El archivo solo tiene las cifras de toda la campaña.",
+      "tagTitle": "Mensajes fuera de campañas por etiqueta",
+      "tagSub": "{messages, plural, one {# mensaje} other {# mensajes}} a {customers, plural, one {# cliente} other {# clientes}}",
+      "tag": "Etiqueta",
+      "noTag": "Sin etiqueta",
+      "customers": "Clientes",
+      "tagNote": "Usa las etiquetas que los clientes tienen hoy. Un cliente con dos etiquetas está en ambas líneas, así que las líneas no suman el total.",
+      "tagMore": "{count, plural, one {Hay # etiqueta más que no aparece.} other {Hay # etiquetas más que no aparecen.}}",
+      "tagEmpty": "No hay mensajes fuera de campañas en este periodo",
+      "limited": "Solo se cuentan los números y canales a los que tienes acceso."
     }
   },
   "Ads": {
@@ -28801,7 +28863,8 @@
       "templatePreview": "Vista previa",
       "cancelRemaining": "Cancelar el resto",
       "cancelRemainingTitle": "¿Cancelar el resto de esta campaña?",
-      "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Quienes ya lo recibieron no cambian. No se puede deshacer.",
+      "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Los mensajes que se están enviando ahora mismo aún pueden llegar. Quienes ya lo recibieron no cambian. No se puede deshacer.",
+      "cancelRemainingHeld": "Los mensajes que Meta retiene aún pueden llegar.",
       "toastCancelled": "Campaña cancelada",
       "heldForReview": "{count, plural, one {# mensaje tiene un resultado desconocido y queda para revisión} other {# mensajes tienen un resultado desconocido y quedan para revisión}}",
       "createSegment": "Añadir segmento",
@@ -28942,6 +29005,15 @@
           "failed": "No se pudo enviar esta versión. Inténtalo de nuevo."
         }
       }
+    },
+    "buttonClicks": {
+      "title": "Clics por botón",
+      "linkButton": "Botón de enlace",
+      "opened": "{people, plural, one {# persona lo abrió} other {# personas lo abrieron}}",
+      "opens": "{count, plural, one {# apertura} other {# aperturas}}",
+      "tapped": "{people, plural, one {# persona lo pulsó} other {# personas lo pulsaron}}",
+      "note": "Una persona puede pulsar varios botones, así que las filas no se suman.",
+      "placesNote": "Se cuenta en el primer clic de cada persona. Los grupos de menos de 5 personas van a Otros. El país es el de la conexión, no el de residencia."
     },
     "costCap": {
       "spentSoFar": "Gasto estimado hasta ahora",
@@ -32104,6 +32176,14 @@
       "campaign_price_country": {
         "title": "Precio máximo no disponible en este país",
         "advice": "Meta no envía plantillas con precio máximo al país de esta persona. Usa para ella una plantilla sin precio máximo."
+      },
+      "campaign_held_template": {
+        "title": "Descartado por Meta: malas reacciones a la plantilla",
+        "advice": "Meta retuvo este mensaje y luego lo descartó por las malas reacciones a la plantilla. Mejora la plantilla o usa otra antes de volver a intentarlo."
+      },
+      "campaign_held_business": {
+        "title": "Descartado por Meta: reacciones a tu empresa",
+        "advice": "Meta retuvo este mensaje y luego lo descartó por las reacciones a los mensajes de tu empresa. No se envía de nuevo en esta campaña. Mira en WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "No entregado por precio o calidad",

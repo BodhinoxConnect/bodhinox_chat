@@ -44,7 +44,9 @@ import {
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
+import { parallelSends } from '@/lib/broadcasts/parallel-sends';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
+import { waitsWithoutPass } from '@/lib/broadcasts/several-numbers';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
@@ -334,7 +336,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       if (job.attempts >= job.max_attempts) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       // Quiet hours: outside the campaign's send window this pass waits for it to open (lib/broadcasts/send-window).
       if (await requeueForSendWindow(accountId, broadcastId, job.payload, job.id)) return;
-      if (!(await lockBroadcastDelivery(accountId, broadcastId))) {
+      const lock = await lockBroadcastDelivery(accountId, broadcastId);
+      if (!lock) {
         // Another pass is running; try again shortly instead of sending in parallel.
         await enqueueJob('broadcast.dispatch', job.payload, {
           tenantId: accountId,
@@ -367,6 +370,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           requeueCompleted: true,
           dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
         });
+      };
+      // A pass that stopped goes on when its send window opens. When its people were moved to another number (backlog 74), which only
+      // happens to a pass that lost its lock, nobody else would go on with them.
+      const afterStop = async (payload: Record<string, unknown>) => {
+        if (await requeueForSendWindow(accountId, broadcastId, payload, job.id)) return;
+        if (await withTenant({ accountId, role: 'owner' }, (tx) => waitsWithoutPass(tx, accountId, broadcastId, job.id), getWorkerPrisma())) await queuePendingPass();
       };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
@@ -431,7 +440,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (scope === 'pending' && plan.personMediaKind) {
           const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
             { deadline: deadline!, assertLease, shouldStop });
-          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (phase.stopped) return await afterStop(job.payload);
           if (!phase.done) {
             await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
@@ -451,7 +460,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         const templates = [{ versionId: null as string | null, row: plan.templateRow },
           ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
           .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
-        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId), scope === 'failed'))) {
           // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
           const pending = scope !== 'failed' || pendingAfter;
           const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
@@ -503,6 +512,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           pace: (phoneNumberId) => paceBulkSend(accountId, phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
+          parallel: parallelSends(),
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
         if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;
@@ -524,8 +534,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
-          await requeueForSendWindow(accountId, broadcastId, rest, job.id);
-          return;
+          return await afterStop(rest);
         }
         // Backlog 79: the campaign goes on tomorrow.
         if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
@@ -614,7 +623,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
         throw error;
       } finally {
-        await unlockBroadcastDelivery(accountId, broadcastId);
+        await unlockBroadcastDelivery(accountId, broadcastId, lock);
         // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
         if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       }
@@ -1152,6 +1161,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'api.contacts_bulk')
+      // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
+      await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
     else if (job.type === 'hooks.incoming')
       // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
       await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);

@@ -62,3 +62,25 @@ describe('call scopes on a new key (fix-j)', () => {
     expect(inserted[0].scopes).toEqual(['calls:read', 'calls:write']);
   });
 });
+
+describe('the scopes of the public API additions (v3.2-e)', () => {
+  const create = (scopes: string[]) => POST(new Request('http://localhost/api/account/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Key', scopes }) }));
+  const extras = ['lists:read', 'lists:write', 'media:read', 'media:write'];
+
+  it('switch off: refused like an unknown scope, and the list says nothing new', async () => {
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', '');
+    for (const scope of extras) expect((await create(['messages:send', scope])).status).toBe(400);
+    expect(inserted).toEqual([]);
+    expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k' }] });
+  });
+  it('switch on: accepted, and the list says which scopes can be offered (the call ones follow calling)', async () => {
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', 'true');
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    expect((await create(extras)).status).toBe(201);
+    expect(inserted[0].scopes).toEqual(extras);
+    expect((await create(['calls:read'])).status).toBe(400);
+    const { offered_scopes: offered } = await (await GET()).json();
+    expect(offered).toEqual(expect.arrayContaining(['contacts:write', ...extras]));
+    expect(offered).not.toContain('calls:read');
+  });
+});

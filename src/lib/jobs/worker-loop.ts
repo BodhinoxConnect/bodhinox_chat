@@ -3,6 +3,7 @@ import { claimJob, finishJob, heartbeat as extendLease, withLaneLock, type Job }
 import { retryDecision } from './retry';
 import { reportError } from '@/lib/ops/error-report';
 import { idleDelayMs, laneIdleMaxMs, laneSlots, runLockKey, workerConnections, workerLanes, type JobLane } from './lanes';
+import { parallelSends, wantedParallelSends } from '@/lib/broadcasts/parallel-sends';
 import { startWorkerHeartbeat, type HeartbeatHandle, type HeartbeatState } from './heartbeat';
 
 /**
@@ -177,6 +178,9 @@ export async function runWorkerLoop(options: WorkerLoopOptions): Promise<WorkerL
       if (needed - 2 > pool) console.error('[worker] lane slots need more connections than DB_POOL_SIZE', { needed, pool });
       else if (needed > pool) console.warn('[worker] lane slots leave no spare connection for the scheduler and heartbeat', { needed, pool });
     }
+    // Backlog 81: the pool allows fewer messages of a campaign at once than asked for.
+    if (parallelSends() < wantedParallelSends())
+      console.warn('[worker] campaign sends side by side need more connections', { wanted: wantedParallelSends(), used: parallelSends() });
     // A scheduling pass in flight shares the same drain bound as the jobs (measured from the abort,
     // not after the slots), and counts toward `drained`: the caller must not wait on the pool for it.
     const scheduler = settleWithinDrain(schedule(), signal, drainMs);

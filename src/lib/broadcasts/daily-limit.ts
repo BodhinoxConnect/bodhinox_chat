@@ -274,6 +274,14 @@ export async function numbersOfPass(accountId: string, broadcastId: string, scop
   });
 }
 
+/** Some failed people of a campaign with several numbers can be tried again today: one of their numbers still has a place. */
+export async function retryHasRoom(accountId: string, broadcastId: string, allowed?: readonly string[]): Promise<boolean> {
+  return worker(accountId, async (tx) => {
+    const numbers = (await numbersToRetry(tx, accountId, broadcastId, allowed))?.all ?? [];
+    return (await fullNumbers(tx, accountId, numbers)).length < numbers.length;
+  });
+}
+
 /** Somebody waits on a number of this campaign that still has a place today, so the campaign as a whole does not wait. */
 export async function othersHaveRoom(accountId: string, broadcastId: string): Promise<boolean> {
   const waiting = await numbersOfPass(accountId, broadcastId, 'pending');

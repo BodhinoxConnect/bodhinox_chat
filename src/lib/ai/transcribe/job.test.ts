@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ rows: [] as unknown[], available: vi.fn(), offered
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: h.tx }));
 vi.mock('./repo', () => ({ transcriptsAvailable: h.available, transcribeOffered: h.offered, finishTranscript: h.finish }));
-vi.mock('./fetch-audio', () => ({ loadMessageAudio: h.load }));
+vi.mock('@/lib/media/load-message-media', () => ({ loadMessageMedia: h.load }));
 vi.mock('./index', async () => ({ ...(await vi.importActual<object>('./errors')), transcribeAudio: h.transcribe }));
 
 import { enqueueTranscriptionForInbound } from './enqueue';

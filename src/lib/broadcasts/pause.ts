@@ -14,6 +14,7 @@
 // ============================================================
 
 import { AuthError } from '@/lib/auth/errors';
+import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -133,9 +134,13 @@ export interface CancelRemainingResult {
  * reconciliation; nothing clears an intent here. Returns null when the
  * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
+ *
+ * It takes the campaign and then its people; saving a refused send takes the person and then, for the counts, the campaign. When
+ * PostgreSQL ends the cancel to resolve that deadlock, nothing of it is stored, so it is simply done again. More sends can be
+ * saved meanwhile (several under way, backlog 81), hence more than one more try.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
-  return withTenant(scope, async (tx) => {
+  return repeatOnDeadlock(() => withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
@@ -160,5 +165,5 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
       VALUES(${scope.accountId}::uuid,${scope.userId ?? null}::uuid,'campaigns.cancelled_remaining',${broadcastId},
         ${JSON.stringify({ broadcast_id: broadcastId, cancelled, held_for_review: n })}::jsonb)`;
     return { cancelled, heldForReview: n };
-  }, getWorkerPrisma());
+  }, getWorkerPrisma()));
 }

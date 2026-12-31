@@ -53,8 +53,8 @@ const KINDS = ['team', 'ai', 'automation', 'campaign', 'sequence', 'api', 'phone
 const REASONS = ['service', 'freeTier', 'exempt', 'entryPoint', 'other'] as const;
 const MUTED = 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)';
 
-/** The reports once they come near the window; they stay from then on. */
-export function InboxReports() {
+/** Whether the element with this ref has come near the window; true from then on. */
+export function useNear() {
   const [near, setNear] = useState(false);
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -63,6 +63,11 @@ export function InboxReports() {
     observer.observe(place.current);
     return () => observer.disconnect();
   }, [near]);
+  return [near, place] as const;
+}
+
+export function InboxReports() {
+  const [near, place] = useNear();
   return near ? <InboxReportsBody /> : <div ref={place} className="mt-7" data-support-area="analytics.inbox-reports"><Skeleton className="h-64 w-full" /></div>;
 }
 

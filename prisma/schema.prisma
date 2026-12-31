@@ -520,6 +520,21 @@ model broadcasts {
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
 
+/// Backlog 312 (20270411070000): when a campaign was paused, went on or was cancelled. Only the triggers of 20270411070200 write it.
+/// (account_id, broadcast_id) references broadcasts and goes with it.
+model broadcast_state_events {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  /// The campaign's new status: paused, cancelled, or what a paused one became.
+  state String
+  /// broadcasts.pause_reason at that moment; empty when a person paused it.
+  reason String?
+  user_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(dbgenerated("clock_timestamp()"))
+  @@index([account_id, broadcast_id, created_at], map: "broadcast_state_events_campaign_idx")
+}
+
 /// 20270128120000: the earliest start of the next bulk send per sending number (lib/whatsapp/send-pacing).
 /// Worker-only writes (forced RLS).
 model whatsapp_send_pacing {
@@ -630,6 +645,8 @@ model broadcast_recipients {
   send_after DateTime? @db.Timestamptz(6)
   /// 20270411054100: the number this person is sent to from (lib/broadcasts/several-numbers; no foreign key); NULL = the campaign's.
   whatsapp_config_id String? @db.Uuid
+  /// 20270411093000: since when Meta holds this person's message to check the reactions (lib/broadcasts/held-messages); NULL = not held.
+  held_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1045,6 +1062,29 @@ model api_request_log {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270411200000 (v3.2-e): one bulk contact update asked for through the public API. Worker role only. items (contact data)
+/// is null once the job is done or failed; errors holds row numbers and codes. 7 days.
+/// api_contact_jobs_open_idx (account_id) WHERE status IN ('queued','running') is built by the SQL.
+model api_contact_jobs {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  api_key_id String @db.Uuid
+  request_hash String
+  fingerprint String
+  status String @default("queued")
+  items Json? @db.JsonB
+  total Int
+  next_index Int @default(0)
+  updated_count Int @default(0)
+  unchanged_count Int @default(0)
+  errors Json @default("[]") @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  finished_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, request_hash])
+  @@index([account_id, created_at(sort: Desc)], map: "api_contact_jobs_account_created_idx")
 }
 
 /// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
@@ -3176,6 +3216,8 @@ model storefront_sessions {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   extras Json?
+  source String?
+  opened_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
