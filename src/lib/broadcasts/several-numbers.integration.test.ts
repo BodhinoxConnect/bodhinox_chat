@@ -22,10 +22,12 @@ import type { AnalyticsRange } from '@/lib/analytics/range';
 import { combinedReport } from './combined-report';
 import { campaignReach, createCampaign } from './create-campaign';
 import { loadCampaignDraft, saveCampaignDraft } from './drafts';
+import { retryHasRoom } from './daily-limit';
 import { moveCampaignNumber, numberForContactSql, readCampaignNumbers } from './number-choice';
 import { pauseBroadcast } from './pause';
 import { releaseAwaitingCampaigns } from './awaiting-template';
 import { priceRefusedBefore } from './price-refusals';
+import { broadcastWindowWait, localClock } from './send-window';
 import { waitsOnSql } from './several-numbers';
 
 const seed = String(Date.now()).slice(-5);
@@ -345,6 +347,39 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(sentFrom()).toEqual(await byNumber(id));
   });
 
+  it('Retry failed does not wait for the next day with a campaign whose other number is full', async () => {
+    await limit(B, 1);
+    const { id } = await create(4);
+    answer = (_to, from) => (from === A ? refuse(131000) : accept());
+    await work(id);
+    const waiting = async () => (await q('SELECT status, waiting_reason, waiting_until FROM broadcasts WHERE id=$1', [id]))[0];
+    const before = await waiting(), queued = await jobs(id);
+    expect(before).toMatchObject({ status: 'sending', waiting_reason: 'daily_limit' });
+    expect(queued).toHaveLength(1);
+    expect(accepted.map((a) => a.from)).toEqual([B]);
+    answer = accept;
+    // Asked for by a member who may use only the full number, or by another workspace: no room.
+    const now = new Date();
+    expect(await broadcastWindowWait(pair.a.accountId, id, now)).toEqual(before.waiting_until);
+    expect(await broadcastWindowWait(pair.a.accountId, id, now, { allowed: [B] })).toEqual(before.waiting_until);
+    expect(await broadcastWindowWait(pair.a.accountId, id, now, { allowed: [A] })).toBeNull();
+    expect(await retryHasRoom(pair.b.accountId, id)).toBe(false);
+    // Its own hours still count.
+    const zone = 'Asia/Kolkata', minute = localClock(now, zone);
+    await q('UPDATE broadcasts SET send_window_start=$2, send_window_end=$3, send_window_time_zone=$4 WHERE id=$1', [id, (minute + 60) % 1440, (minute + 120) % 1440, zone]);
+    expect((await broadcastWindowWait(pair.a.accountId, id, now, {}))!.getTime()).toBeLessThan(now.getTime() + 61 * 60_000);
+    await q('UPDATE broadcasts SET send_window_start=NULL, send_window_end=NULL, send_window_time_zone=NULL WHERE id=$1', [id]);
+    expect((await resume(id, 'failed')).status).toBe(202);
+    await work(id);
+    expect(accepted.map((a) => a.from).sort()).toEqual([A, A, B].sort());
+    // The person of the full number still waits, with the same job, and the page still says so.
+    expect(await waiting()).toEqual(before);
+    expect(await jobs(id)).toEqual(queued);
+    await work(id, queued[0].run_at);
+    expect(sentFrom()).toEqual(await byNumber(id));
+    expect(await campaign(id)).toMatchObject({ status: 'sent' });
+  });
+
   /** `number` has sent all it may today. */
   const fill = async (number: string) => {
     await limit(number, 1);
@@ -522,9 +557,6 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       // The person being sent to is unclear at that moment; the two others are moved, and the running pass does not send to them from B.
       expect(moved).toEqual({ moved: 2, review: 1 });
       expect(calls.filter((c) => c.from === B)).toHaveLength(1);
-      await q('UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1', [again.id]);
-      await resume(again.id);
-      await work(again.id);
       expect(accepted.filter((a) => a.from === C)).toHaveLength(2);
       expect(accepted).toHaveLength(6);
     });
@@ -544,11 +576,10 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
         };
         await work(id);
         expect(moved).toEqual({ moved: 3, review: 1 });
-        expect(calls.map((c) => c.from)).toEqual([A]);
-        await q('UPDATE broadcasts SET delivery_locked_at=NULL WHERE id=$1', [id]);
-        await resume(id);
-        await work(id);
+        // It stopped at once, and the pass it queued goes on from the new number without anybody pressing Resume.
         expect(calls.map((c) => c.from)).toEqual([A, C, C, C]);
+        expect(await jobs(id)).toEqual([]);
+        expect(await campaign(id)).toMatchObject({ status: 'sent' });
       }
     });
 

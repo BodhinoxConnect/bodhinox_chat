@@ -29973,7 +29973,7 @@
       "templatePreview": "Vista previa",
       "cancelRemaining": "Cancelar el resto",
       "cancelRemainingTitle": "¿Cancelar el resto de esta campaña?",
-      "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Quienes ya lo recibieron no cambian. No se puede deshacer.",
+      "cancelRemainingBody": "No se enviarán más mensajes de \"{name}\". Los mensajes que se están enviando ahora mismo aún pueden llegar. Quienes ya lo recibieron no cambian. No se puede deshacer.",
       "toastCancelled": "Campaña cancelada",
       "heldForReview": "{count, plural, one {# mensaje tiene un resultado desconocido y queda para revisión} other {# mensajes tienen un resultado desconocido y quedan para revisión}}",
       "createSegment": "Añadir segmento",

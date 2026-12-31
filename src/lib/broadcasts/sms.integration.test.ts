@@ -260,11 +260,12 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
   it('two workers: the second waits for the delivery lock, and even without the lock nobody gets two', async () => {
     await people(3, {});
     const id = await campaign(ids.service);
-    expect(await lockBroadcastDelivery(a.accountId, id)).toBe(true);
+    const lock = (await lockBroadcastDelivery(a.accountId, id))!;
+    expect(lock).toBeTruthy();
     await run(id);
     expect(sent).toEqual([]);
     expect((await waiting(id)).length).toBe(1);
-    await unlockBroadcastDelivery(a.accountId, id);
+    await unlockBroadcastDelivery(a.accountId, id, lock);
     const pass = () => deliverSmsBroadcast(a.accountId, id, { assertLease: () => {}, pace: async () => {} });
     reply = async () => { await new Promise((resolve) => setTimeout(resolve, 60)); return took(); };
     await at(NOON, () => Promise.all([pass(), pass()]));

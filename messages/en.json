@@ -29973,7 +29973,7 @@
       "templatePreview": "Preview",
       "cancelRemaining": "Cancel remaining",
       "cancelRemainingTitle": "Cancel the rest of this campaign?",
-      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. Messages being sent right now can still arrive. People already sent stay as they are. This cannot be undone.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",
       "createSegment": "Add segment",
