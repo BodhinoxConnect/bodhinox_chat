@@ -20276,7 +20276,8 @@
         "product": "Product",
         "category": "Category",
         "collection": "Collection",
-        "post": "Post"
+        "post": "Post",
+        "link_page": "Link page"
       },
       "copyLink": "Copy link",
       "copied": "Link copied. Only signed-in team members can open it.",

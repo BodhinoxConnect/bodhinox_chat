@@ -20276,7 +20276,8 @@
         "product": "Producto",
         "category": "Categoría",
         "collection": "Colección",
-        "post": "Artículo"
+        "post": "Artículo",
+        "link_page": "Página de enlaces"
       },
       "copyLink": "Copiar enlace",
       "copied": "Enlace copiado. Solo lo abre tu equipo con sesión iniciada.",

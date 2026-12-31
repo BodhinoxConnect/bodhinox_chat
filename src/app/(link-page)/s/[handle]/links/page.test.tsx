@@ -151,6 +151,9 @@ describe('/s/<handle>/links', () => {
     const meta = await metadata({ openGraph: null, twitter: null });
     expect(meta).toMatchObject({ title: { absolute: 'Tea links | Veda' }, openGraph: { type: 'website', siteName: 'Veda', title: 'Tea links' }, twitter: { card: 'summary_large_image' } });
     expect(meta).not.toHaveProperty('robots');
+    // Only a picture: the shared link is named after the workspace, not after the app.
+    h.alone.mockResolvedValue({ ...base, standalone: true, listing: { ...NONE, image: `media:${PRODUCT}` } });
+    expect(await metadata({ openGraph: null, twitter: null })).toMatchObject({ openGraph: { title: 'Veda' } });
   });
 
   it('shows none of it through a preview link or when no page is open (backlog 307)', async () => {

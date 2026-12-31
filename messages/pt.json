@@ -15957,9 +15957,9 @@
           "standaloneStays": "Depois de salva, esta página continua pública mesmo se você despublicar a loja. Para ocultá-la, desative-a aqui.",
           "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
           "standaloneLocked": "Seu plano não inclui uma página de links sem loja.",
-          "sharing": "Pesquisa e partilha",
-          "sharingHint": "Como esta página aparece no Google e quando o link é partilhado. Deixe um campo vazio para usar o título, a descrição e a imagem da loja.",
-          "sharingAlone": "Os motores de busca não mostram esta página enquanto não tiver uma loja publicada. Estes campos mudam a pré-visualização que as pessoas veem quando partilha o link."
+          "sharing": "Pesquisa e compartilhamento",
+          "sharingHint": "Como esta página aparece no Google e quando o link é compartilhado. Deixe um campo vazio para usar o título, a descrição e a imagem da loja.",
+          "sharingAlone": "Os motores de busca não mostram esta página enquanto não tiver uma loja publicada. Estes campos mudam a pré-visualização que as pessoas veem quando você compartilha o link."
         },
         "cartSeries": {
           "title": "Série de carrinho abandonado",
@@ -20276,7 +20276,8 @@
         "product": "Produto",
         "category": "Categoria",
         "collection": "Coleção",
-        "post": "Post"
+        "post": "Post",
+        "link_page": "Página de links"
       },
       "copyLink": "Copiar link",
       "copied": "Link copiado. Só a equipe conectada consegue abrir.",

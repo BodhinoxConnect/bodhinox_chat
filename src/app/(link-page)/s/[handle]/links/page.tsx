@@ -32,8 +32,8 @@ export async function generateMetadata({ params }: Props, parent: ResolvingMetad
   const above = await parent;
   const path = `/s/${handle}/links`;
   return { ...meta, ...listingMetadata({ title: own.seo_title, description: own.seo_description, image: own.image }, {
-    // The layout of a page without a shop sets no openGraph to carry over.
-    handle, path, parent: { ...above, openGraph: above.openGraph ?? { type: 'website', siteName: page.shop.name } } as ResolvedMetadata,
+    // The layout of a page without a shop sets no openGraph to carry over; without a title Next would put the app's name there.
+    handle, path, parent: { ...above, openGraph: above.openGraph ?? { type: 'website', siteName: page.shop.name, title: page.shop.name } } as ResolvedMetadata,
     name: page.shop.name, url: (await shopLinker(handle))(path),
   }) };
 }

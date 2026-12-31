@@ -5870,7 +5870,8 @@
         "product": "商品",
         "category": "分类",
         "collection": "专辑",
-        "post": "文章"
+        "post": "文章",
+        "link_page": "链接页面"
       },
       "copyLink": "复制链接",
       "copied": "链接已复制。只有已登录的团队成员可以打开。",

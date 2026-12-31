@@ -5870,7 +5870,8 @@
         "product": "Produit",
         "category": "Catégorie",
         "collection": "Collection",
-        "post": "Article"
+        "post": "Article",
+        "link_page": "Page de liens"
       },
       "copyLink": "Copier le lien",
       "copied": "Lien copié. Seuls les membres connectés peuvent l’ouvrir.",

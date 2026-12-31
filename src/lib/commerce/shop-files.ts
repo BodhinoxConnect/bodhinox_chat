@@ -7,9 +7,9 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { canDeleteMedia, isMediaId, MediaLibraryError, prepareLibraryDelete, type DeleteDecision, type Viewer } from '@/lib/inbox/media-library';
 
-export const FILE_USE_KINDS = ['design', 'draft', 'product', 'category', 'collection', 'post'] as const;
+export const FILE_USE_KINDS = ['design', 'draft', 'product', 'category', 'collection', 'post', 'link_page'] as const;
 export type FileUseKind = (typeof FILE_USE_KINDS)[number];
-/** `name` is empty for the design and the drafts. */
+/** `name` is empty for the design, the drafts and the link page. */
 export interface FileUse { kind: FileUseKind; name: string }
 
 async function selectUses(tx: TenantTransaction, accountId: string, id: string): Promise<FileUse[]> {
@@ -29,7 +29,8 @@ async function selectUses(tx: TenantTransaction, accountId: string, id: string):
       ORDER BY p.name LIMIT 20)
     UNION ALL (SELECT 'category', name FROM shop_categories WHERE account_id=${accountId}::uuid AND image=${ref} ORDER BY name LIMIT 20)
     UNION ALL (SELECT 'collection', title FROM shop_collections WHERE account_id=${accountId}::uuid AND image=${ref} ORDER BY title LIMIT 20)
-    UNION ALL (SELECT 'post', title FROM shop_posts WHERE account_id=${accountId}::uuid AND (image=${ref} OR body LIKE ${like}) ORDER BY title LIMIT 20)`;
+    UNION ALL (SELECT 'post', title FROM shop_posts WHERE account_id=${accountId}::uuid AND (image=${ref} OR body LIKE ${like}) ORDER BY title LIMIT 20)
+    UNION ALL SELECT 'link_page', '' FROM shop_link_page WHERE account_id=${accountId}::uuid AND image=${ref}`;
 }
 
 export async function fileUses(ctx: TenantContext, id: string): Promise<FileUse[]> {
