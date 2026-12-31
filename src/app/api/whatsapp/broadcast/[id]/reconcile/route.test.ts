@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   masked: false,
   calls: [] as unknown[],
   notFound: false,
+  usable: true,
   rateLimited: false,
 }));
 
@@ -42,6 +43,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => new Response(null, { status: 429 }),
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: unknown, op: (tx: unknown) => unknown) => op({ ctx }) }));
+vi.mock('@/lib/analytics/usable-channels', () => ({ campaignUsable: async () => h.usable }));
 vi.mock('@/lib/inbox/masking-apply', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/masking-apply')>()), loadPhoneMask: async () => h.masked,
 }));
@@ -69,7 +71,7 @@ const post = (body: unknown, id = BID) =>
   POST(new Request(`http://x/api/whatsapp/broadcast/${id}/reconcile`, { method: 'POST', body: JSON.stringify(body) }), params(id));
 
 beforeEach(() => {
-  h.role = 'admin'; h.mutationOk = true; h.permissionDenied = false; h.calls = []; h.notFound = false; h.rateLimited = false;
+  h.role = 'admin'; h.mutationOk = true; h.permissionDenied = false; h.calls = []; h.notFound = false; h.usable = true; h.rateLimited = false;
 });
 
 describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
@@ -104,6 +106,12 @@ describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
     h.notFound = true;
     expect((await GET(new Request('http://x'), params())).status).toBe(404);
   });
+
+  it("follows the member's channel access: 404 like an unknown campaign", async () => {
+    h.usable = false;
+    expect((await GET(new Request('http://x'), params())).status).toBe(404);
+    expect(h.calls).toEqual([]);
+  });
 });
 
 describe('POST /api/whatsapp/broadcast/[id]/reconcile', () => {
@@ -112,6 +120,12 @@ describe('POST /api/whatsapp/broadcast/[id]/reconcile', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ resolved: 1 });
     expect(h.calls).toEqual([['reconcile', { accountId: ACCT, userId: USER, broadcastId: BID, recipientIds: [R1], resolution: 'not_sent' }]]);
+  });
+
+  it("follows the member's channel access: 404 like an unknown campaign, nothing recorded", async () => {
+    h.usable = false;
+    expect((await post({ resolution: 'sent', recipientIds: [R1] })).status).toBe(404);
+    expect(h.calls).toEqual([]);
   });
 
   it('refuses an agent, a member without campaigns.send, and a cross-site request', async () => {

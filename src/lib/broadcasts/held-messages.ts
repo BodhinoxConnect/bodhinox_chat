@@ -11,6 +11,8 @@
  *
  * Only campaigns: flows, the inbox and the API keep their normal status.
  */
+import { Prisma } from '@prisma/client';
+import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { MetaSendResult } from '@/lib/whatsapp/meta-api';
 import { HELD_BUSINESS_DROPPED_CODE, HELD_TEMPLATE_DROPPED_CODE } from '@/lib/whatsapp/send-refusal-codes';
@@ -36,10 +38,10 @@ export function heldDrop(code: number | null | undefined): { code: number; messa
   return null;
 }
 
-/** How many messages of a campaign Meta holds now, and since when the first; null when it is not in this workspace. */
+/** How many messages of a campaign Meta holds now, and since when the first; null when it is not in this workspace or outside the member's channel access. */
 export async function heldSummary(ctx: TenantContext, broadcastId: string): Promise<{ count: number; since: string | null } | null> {
   const [row] = await withTenant(ctx, (tx) => tx.$queryRaw<{ found: boolean; count: number; since: Date | null }[]>`
-    SELECT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=${ctx.accountId}::uuid AND b.id=${broadcastId}::uuid) AS found,
+    SELECT ${campaignIdUsableSql(ctx.accountId, Prisma.sql`${broadcastId}::uuid`)} AS found,
       count(*)::int AS count, min(r.held_at) AS since
     FROM broadcast_recipients r
     WHERE r.account_id=${ctx.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.held_at IS NOT NULL`);

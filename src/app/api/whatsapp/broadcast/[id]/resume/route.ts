@@ -66,8 +66,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // check their account per recipient when they send.
     // "Retry failed" of a campaign with several numbers leaves out the people of one that cannot send, and says how many.
     const retry = !notWhatsapp && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => numbersToRetry(tx, accountId, id)) : null
-    // The member's channel access covers every number this request sends from; people an A/B test holds back follow later.
-    if (!notWhatsapp) await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
+    // The member's channel access covers every number or Instagram account this request sends from; people an A/B test holds back follow later.
+    await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
       retry ? { numbers: retry.all } : { statuses: [...scopeStatuses(scope), 'held'] }))
     // The worker keeps to the member's numbers as well: another one may work again until it runs, or people may wait on it.
     const limited = retry ? await withTenant({ accountId, userId, role }, (tx) => limitedCampaignNumbers(tx, { accountId, userId, role })) : null

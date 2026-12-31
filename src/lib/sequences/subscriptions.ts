@@ -47,6 +47,16 @@ export async function subscribeInTx(tx: TenantTransaction, accountId: string, co
   return rows.length ? 'subscribed' : 'already_subscribed';
 }
 
+/** The chat an Instagram sequence writes in: the contact's most recently active one. (WhatsApp: pickConversation.) */
+export async function instagramSequenceChat(tx: TenantTransaction, accountId: string, contactId: string):
+  Promise<{ id: string; channel: string; instagram_account_id: string | null } | null> {
+  const [row] = await tx.$queryRaw<{ id: string; channel: string; instagram_account_id: string | null }[]>`
+    SELECT id::text AS id, channel, instagram_account_id::text AS instagram_account_id FROM conversations
+    WHERE account_id = ${accountId}::uuid AND contact_id = ${contactId}::uuid AND channel = 'instagram'
+    ORDER BY last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
+  return row ?? null;
+}
+
 /** Ends the contact's subscription. True when one was running. */
 export async function unsubscribeInTx(tx: TenantTransaction, accountId: string, contactId: string, sequenceId: string): Promise<boolean> {
   const ended = await tx.$executeRaw`UPDATE sequence_subscriptions

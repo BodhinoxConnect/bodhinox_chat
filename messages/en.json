@@ -29826,7 +29826,8 @@
         "daily_limit": "The number has no messages left today under its own daily limit. An admin can raise it on the Campaigns page; otherwise the campaign goes on by itself the next day.",
         "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.",
         "number_not_allowed": "You do not have access to a WhatsApp number this campaign uses. Choose a number you can send from, or ask an admin for access.",
-        "sms_off": "SMS campaigns are switched off, so nothing can be sent now."
+        "sms_off": "SMS campaigns are switched off, so nothing can be sent now.",
+        "instagram_not_allowed": "You do not have access to an Instagram account this campaign uses. Ask an admin for access."
       },
       "labels": "Labels",
       "archive": "Archive",

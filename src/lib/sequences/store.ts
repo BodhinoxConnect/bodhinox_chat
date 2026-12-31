@@ -15,7 +15,10 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requireItemRoom } from '@/lib/billing/limits';
+import { campaignNumberAccess } from '@/lib/broadcasts/number-access';
+import { pickConversation } from '@/lib/commerce/cart-followup-jobs';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { allowsConversation } from '@/lib/inbox/channel-access';
 import { instagramConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import {
@@ -25,7 +28,7 @@ import {
   type SequenceSubscriptionStatus,
 } from '@/types';
 import { delayMs, dueAt, parseDelay, ratePercent, reorderPositions, type SequenceDelay } from './schedule';
-import { subscribeInTx, unsubscribeInTx } from './subscriptions';
+import { instagramSequenceChat, subscribeInTx, unsubscribeInTx } from './subscriptions';
 import { loadStepTemplate, stepTemplateRefusal } from './templates';
 import {
   parseExitPatch,
@@ -568,16 +571,21 @@ export async function reorderMessages(ctx: TenantContext, id: string, order: unk
   });
 }
 
-/** A member subscribes or unsubscribes one contact of the workspace by hand. */
+/**
+ * A member subscribes or unsubscribes one contact of the workspace by hand. Subscribing follows the member's channel access: the
+ * chat the worker would write in now must be on a channel of theirs. Without a chat it writes to nobody, so that stays possible.
+ */
 export async function changeSubscriber(ctx: TenantContext, id: string, input: SubscriberAction): Promise<{ status: string }> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
-    await lockSequence(tx, ctx.accountId, id, false);
+    const { channel } = await lockSequence(tx, ctx.accountId, id, false);
     const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${input.contactId}::uuid`;
     if (!contact) throw notFound();
     if (input.action === 'unsubscribe')
       return { status: (await unsubscribeInTx(tx, ctx.accountId, input.contactId, id)) ? 'unsubscribed' : 'not_subscribed' };
+    const chat = await (channel === 'instagram' ? instagramSequenceChat(tx, ctx.accountId, input.contactId) : pickConversation(tx, ctx.accountId, input.contactId, null));
+    if (chat && !allowsConversation(await campaignNumberAccess(tx, ctx), chat)) throw new SequenceError('forbidden', 403);
     return { status: await subscribeInTx(tx, ctx.accountId, input.contactId, id) };
   });
 }

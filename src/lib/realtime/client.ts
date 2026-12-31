@@ -18,8 +18,6 @@ const allowed = new Set([
   'member_presence',
   'contacts',
   'deals',
-  'broadcasts',
-  'broadcast_recipients',
   // Note events carry ids only (src/lib/realtime/projection.ts).
   'conversation_notes',
 ]);

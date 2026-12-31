@@ -29826,7 +29826,8 @@
         "daily_limit": "Al número no le quedan mensajes hoy según su propio límite diario. Un administrador puede subirlo en la página Campañas; si no, la campaña continúa sola al día siguiente.",
         "offer_ended": "La oferta de esta campaña ha terminado. Duplica la campaña con un nuevo final de la oferta o cancela el resto.",
         "number_not_allowed": "No tienes acceso a un número de WhatsApp que usa esta campaña. Elige un número desde el que puedas enviar o pide acceso a un administrador.",
-        "sms_off": "Las campañas de SMS están desactivadas, así que ahora no se puede enviar nada."
+        "sms_off": "Las campañas de SMS están desactivadas, así que ahora no se puede enviar nada.",
+        "instagram_not_allowed": "No tienes acceso a una cuenta de Instagram que usa esta campaña. Pide acceso a un administrador."
       },
       "labels": "Etiquetas",
       "archive": "Archivar",

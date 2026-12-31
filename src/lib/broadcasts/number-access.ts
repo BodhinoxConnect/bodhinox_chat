@@ -1,10 +1,11 @@
 // Campaign sending follows the member's channel access (lib/inbox/channel-access): one check for every campaign route that sends
 // from a number or reads its figures. Server only. Without a member (public API, worker) nothing is limited.
-import { AuthError, NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
+import { AuthError, INSTAGRAM_NOT_ALLOWED, NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 import { memberAreaRole } from '@/lib/auth/custom-roles';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { ALL_CHANNELS, allowsNumber, loadChannelAccess, type ChannelAccess } from '@/lib/inbox/channel-access';
 import { getT } from '@/lib/i18n/translate';
+import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { pickDefaultNumber } from '@/lib/whatsapp/sender-config';
 import { numbersInUse } from './several-numbers';
 
@@ -24,6 +25,12 @@ export async function campaignNumberAccess(tx: TenantTransaction, scope: TenantC
 export async function limitedCampaignNumbers(tx: TenantTransaction, scope: TenantContext): Promise<string[] | null> {
   const access = await campaignNumberAccess(tx, scope);
   return access.restricted ? [...access.whatsapp] : null;
+}
+
+/** The Instagram accounts this member may send from; null without a limit. */
+export async function limitedInstagramAccounts(tx: TenantTransaction, scope: TenantContext): Promise<string[] | null> {
+  const access = await campaignNumberAccess(tx, scope);
+  return access.restricted ? [...access.instagram] : null;
 }
 
 /** The number a campaign without one of its own goes out from, as when sending; null when there is none, or it is not clear which. */
@@ -48,13 +55,25 @@ export async function assertCampaignNumbers(tx: TenantTransaction, scope: Tenant
 
 /**
  * The same for a stored campaign that starts, goes on or moves: every number its people in these statuses have, else its own.
- * `numbers` replaces the look-up. An Instagram or SMS campaign has none.
+ * `numbers` replaces the look-up. An Instagram campaign sends from the account of each person's chat, an SMS campaign from none.
  */
 export async function assertStoredCampaignNumbers(tx: TenantTransaction, scope: TenantContext, broadcastId: string,
   { statuses = ['pending', 'held'], numbers }: { statuses?: readonly string[]; numbers?: readonly string[] } = {}): Promise<void> {
   const [campaign] = await tx.$queryRaw<{ channel: string; number: string | null }[]>`
     SELECT channel, whatsapp_config_id::text AS number FROM broadcasts WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid`;
-  if (!campaign || campaign.channel !== 'whatsapp') return;
+  if (!campaign) return;
+  if (campaign.channel === 'instagram') {
+    const accounts = await limitedInstagramAccounts(tx, scope);
+    // The people deliverInstagramBroadcast takes up.
+    const [other] = !accounts ? [] : await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM broadcast_recipients r JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
+      WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${[...statuses]}::text[])
+        AND r.outcome_uncertain_at IS NULL AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
+        AND (c.instagram_account_id = ANY(${accounts}::uuid[])) IS NOT TRUE LIMIT 1`;
+    if (other) throw new AuthError(t(INSTAGRAM_NOT_ALLOWED), 403, INSTAGRAM_NOT_ALLOWED);
+    return;
+  }
+  if (campaign.channel !== 'whatsapp') return;
   await assertCampaignNumbers(tx, scope, numbers
     ?? (await numbersInUse(tx, scope.accountId, broadcastId, statuses))?.map((n) => n.id) ?? [campaign.number]);
 }

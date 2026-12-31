@@ -8,6 +8,7 @@
 
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -110,7 +111,7 @@ export interface CampaignNumbersView {
 export async function readCampaignNumbers(scope: TenantContext, broadcastId: string): Promise<CampaignNumbersView | null> {
   return withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<Campaign[]>(campaignSql(scope.accountId, broadcastId));
-    if (!campaign) return null;
+    if (!campaign || !(await campaignUsable(tx, scope.accountId, broadcastId))) return null;
     if (!movable(campaign) && !campaign.number_mode) return { mode: null, numbers: [], targets: [], active: false };
     const rows = await tx.$queryRaw<CampaignNumber[]>`
       SELECT w.id::text AS id, n.people, n.waiting,

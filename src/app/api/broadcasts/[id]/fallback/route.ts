@@ -3,6 +3,7 @@
 // for one outside the caller's workspace. Read-only (withTenant + account_id filter); no contact, value or number of a person.
 import { NextResponse } from 'next/server';
 
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { campaignFallbackView } from '@/lib/broadcasts/campaign-fallback';
@@ -15,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     const ctx = await getCurrentAccount();
     const { id } = await params;
-    const view = UUID.test(id) ? await withTenant(tenantOf(ctx), (tx) => campaignFallbackView(tx, ctx.accountId, id)) : null;
+    const view = UUID.test(id) ? await withTenant(tenantOf(ctx), async (tx) => (await campaignUsable(tx, ctx.accountId, id)) ? campaignFallbackView(tx, ctx.accountId, id) : null) : null;
     if (!view) return NextResponse.json({ error: 'No backup SMS for this campaign' }, { status: 404, headers: NO_STORE });
     return NextResponse.json(view, { headers: NO_STORE });
   } catch (error) {
