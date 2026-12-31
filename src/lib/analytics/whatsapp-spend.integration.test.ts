@@ -513,7 +513,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await removed(mine, n.id, `${ago(80)}T10:00:00Z`);
     await number(other, waba, '911000000041', { phoneId: n.phoneId, status: 'disconnected', split: true, addedAt: `${ago(70)}T10:00:00Z` });
     await number(other, waba, '911000000042', { split: true, connectedAt: `${ago(70)}T10:00:00Z` });
-    for (let d = 0; d < 30; d++) meta.sent.push({ waba, phone: '911000000041', day: ago(d), volume: 1, cost: 1 }, { waba, phone: '911000000042', day: ago(d), volume: 100, cost: 500 });
+    // 31 days: on the 31st the alert's month is longer than the card's 30 days, and a day without messages is no gap.
+    for (let d = 0; d < 31; d++) meta.sent.push({ waba, phone: '911000000041', day: ago(d), volume: 1, cost: 1 }, { waba, phone: '911000000042', day: ago(d), volume: 100, cost: 500 });
     await q("INSERT INTO workspace_alert_settings(account_id,usage_thresholds,spend_alert_amount,spend_alert_currency) VALUES($1,'{80,100}',400,'INR')", [mine.id]);
     const readers = async () => {
       const { card, price } = await as(mine, 'admin', async (tx) => ({ card: await messageCostSummary(tx, mine.id, LAST_30()), price: await ownRateEstimate(tx, mine.id, 'marketing', { IN: 10 }) }));
