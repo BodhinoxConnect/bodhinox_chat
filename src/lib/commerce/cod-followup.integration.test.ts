@@ -116,7 +116,7 @@ const setSent = (id: string, kind: string) => q("INSERT INTO order_messages(acco
 /** Placed through the shop checkout, so it holds stock. */
 async function checkoutOrder(): Promise<{ id: string; buyer: Person }> {
   const buyer = await person(), sessionId = randomUUID();
-  await worker((tx) => issueSessionTx(tx, A, { sessionId, contactId: buyer.id, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
+  await worker((tx) => issueSessionTx(tx, A, { sessionId, contactId: buyer.id, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null }));
   await worker((tx) => updateCartTx(tx, A, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty: 1 }] }));
   await worker((tx) => setAddressTx(tx, A, sessionId, { expectedVersion: 2, address: ADDRESS }));
   await worker((tx) => setPaymentMethodTx(tx, A, sessionId, { expectedVersion: 3, paymentMethod: 'cod' }));

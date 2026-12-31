@@ -117,6 +117,8 @@ export async function aiReplyTurn(
   node: FlowNodeRow,
   intentKey: string,
   answerNumber: number,
+  /** Only when the run enters the step: runFlowAiReply's no_message_yet. */
+  enteringRunId?: string,
 ): Promise<{ next: string | null; vars?: Record<string, unknown>; ended?: true }> {
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig>;
   const outcome = await runFlowAiReply({
@@ -126,6 +128,7 @@ export async function aiReplyTurn(
     contactId: run.contact_id!,
     config: cfg,
     intentKey,
+    runId: enteringRunId,
   });
   if (outcome.kind === "answered") {
     await logEvent(db, run.id, "ai_replied", node.node_key, {
@@ -152,6 +155,11 @@ export async function aiReplyTurn(
     // hand-over port; the next customer message after the pause ends is answered.
     // A reply timeout that falls inside the pause is moved past it (handleFlowTimer).
     await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
+    return { next: null };
+  }
+  if (outcome.kind === "unavailable" && outcome.reason === "no_message_yet") {
+    // A06: a ref link started the run; the first message the customer writes is answered.
+    await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "no_message_yet", turn: answerNumber, waiting: true });
     return { next: null };
   }
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
@@ -397,6 +405,19 @@ export async function scheduleReplyTimeout(db: AdminClient, run: FlowRunRow, nod
 }
 
 /**
+ * Whether the person of the run's Instagram chat sent STOP there. Asked of the contact the chat is on now: a link can
+ * have moved it since the run started. False on any other channel.
+ */
+export async function stoppedOnInstagram(db: AdminClient, run: FlowRunRow): Promise<boolean> {
+  if ((await runChannel(run)) !== "instagram") return false;
+  const { data, error } = await db.from("conversations").select("contact_id")
+    .eq("account_id", run.account_id).eq("id", run.conversation_id!).maybeSingle();
+  if (error) throw new Error("Flow conversation contact lookup failed");
+  const contactId = (data as { contact_id?: string | null } | null)?.contact_id;
+  return !contactId || !(await instagramAutomationAllowed(run.account_id, contactId));
+}
+
+/**
  * Runs a due `flow.timer` job. Every check repeats here because the
  * run may have moved, ended or been taken over while the job waited.
  */
@@ -473,8 +494,7 @@ export async function handleFlowTimer(payload: {
     return "fired";
   }
   // Stage 5: unsubscribed on Instagram while the run waited (a smart delay, a reply delay): nothing more is sent.
-  if (scopeIncludes(flow?.channel_scope, "instagram") && (await runChannel(run)) === "instagram" && run.contact_id
-    && !(await instagramAutomationAllowed(run.account_id, run.contact_id))) {
+  if (scopeIncludes(flow?.channel_scope, "instagram") && (await stoppedOnInstagram(db, run))) {
     await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "fired";
   }
@@ -607,6 +627,9 @@ export async function goalTurn(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     return { next: cfg.handoff_next ?? "" };
   }
   switch (result.outcome) {
+    case "waiting":
+      await logEvent(db, run.id, "ai_handoff", node.node_key, { goals: true, reason: "no_message_yet", waiting: true });
+      return { next: null };
     case "continue":
       await logEvent(db, run.id, "ai_replied", node.node_key, { goals: true });
       return { next: null, vars: result.vars };

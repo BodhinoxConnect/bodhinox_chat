@@ -28,6 +28,7 @@ import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import type { Channel } from '@/lib/channels/capabilities';
+import { runOpenedAt } from '@/lib/channels/sender';
 import { webchatSessionOpen } from '@/lib/ai/webchat-send';
 import { flowSend } from '../channel-send';
 import { windowOpenUntil } from '../conditions/system';
@@ -70,7 +71,8 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
           AND (${Prisma.join(like, ' OR ')}) LIMIT 1`;
       return {
         channel: (conversation.channel === 'instagram' ? 'instagram' : 'whatsapp') as Channel,
-        last: messages?.last_customer_at ? new Date(messages.last_customer_at) : null,
+        last: await runOpenedAt(tx, accountId, conversationId, conversation.channel === 'instagram' ? runId : undefined,
+          messages?.last_customer_at ? new Date(messages.last_customer_at) : null),
         ad: messages?.ad_referral_at ? new Date(messages.ad_referral_at) : null,
         // left-e: a website chat is open while its visit lasts, not for 24 hours (null: not a website chat).
         webOpen: conversation.channel === 'webchat' ? await webchatSessionOpen(tx, accountId, conversationId) : null,
@@ -93,7 +95,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   if (state.paused) return 'bot_paused';
   try {
     const text = await resolveHoldingMessage(accountId);
-    await flowSend({ account_id: accountId, conversation_id: conversationId }, holdingIntentKey(runId), {
+    await flowSend({ account_id: accountId, conversation_id: conversationId, id: runId }, holdingIntentKey(runId), {
       kind: 'text',
       args: { accountId, userId: run.userId, conversationId, contactId: run.contactId, text },
     });

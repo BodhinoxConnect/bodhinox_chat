@@ -1,5 +1,6 @@
 // A customer's STOP and START count in the order they were sent (consent-order.ts), on PostgreSQL. Messages come in through the real webhook
 // processing of both channels and their jobs run in the order the real queue gives them. Meta is never called (fetch is stubbed).
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { config } from 'dotenv';
@@ -414,6 +415,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     await q('DELETE FROM conversations WHERE id=$1', [stop.chat]);
     await run(job);
     expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([channel === 'whatsapp', channel === 'instagram']);
+  });
+
+  it('a website chat message whose chat is gone is no STOP on Instagram', async () => {
+    for (const [id, stopped] of [['wc_', false], ['mid', true]] as const) {
+      const stop = await customer('instagram').write('STOP', at(5));
+      await q("UPDATE jobs SET payload=jsonb_set(payload, '{metaMessageId}', to_jsonb($2::text)) WHERE payload->>'messageId'=$1", [stop.id, id + stop.id]);
+      await q('DELETE FROM conversations WHERE id=$1', [stop.chat]);
+      await recordWaitingStops(A, Prisma.sql`j.payload->>'messageId'=${stop.id}`);
+      expect(await out(stop.contact, 'instagram')).toBe(stopped);
+    }
   });
 
   it.each([null, 'messenger'])('a waiting STOP of a chat that is gone counts on the channel its job names: %s', async (channel) => {
