@@ -6,6 +6,7 @@
  */
 
 import { useRef } from "react";
+import { flushSync } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -57,6 +58,7 @@ export function PaymentItemsFields({ items, currency, onChange }: {
 }) {
   const t = useTranslations("Payments.create");
   const locale = useLocale();
+  /** Focused at once after a removal: a moment later the sheet has already put the focus on itself. */
   const addButton = useRef<HTMLButtonElement>(null);
   const edit = (id: string, change: Partial<ItemDraft>) => onChange(items.map((item) => (item.id === id ? { ...item, ...change } : item)));
   // While typing, the lines that can be read already count.
@@ -74,7 +76,7 @@ export function PaymentItemsFields({ items, currency, onChange }: {
             <Input autoFocus value={item.name} maxLength={ITEM_LIMITS.nameChars} placeholder={t("itemName")} aria-label={t("itemName")}
               className="min-w-0 flex-1 border-transparent bg-card" onChange={(e) => edit(item.id, { name: e.target.value })} />
             <Button type="button" variant="ghost" size="icon-sm" className="max-sm:size-11" title={t("removeItem", { number: index + 1 })} aria-label={t("removeItem", { number: index + 1 })}
-              onClick={() => { onChange(items.filter((other) => other.id !== item.id)); requestAnimationFrame(() => addButton.current?.focus()); }}>
+              onClick={() => { flushSync(() => onChange(items.filter((other) => other.id !== item.id))); addButton.current?.focus(); }}>
               <X className="h-4 w-4" />
             </Button>
           </div>
