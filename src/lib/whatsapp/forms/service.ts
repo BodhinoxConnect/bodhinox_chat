@@ -48,8 +48,10 @@ import {
 } from '@/lib/whatsapp/meta-api';
 import { emptyFormDefinition, validateFormDefinition } from './definition';
 import { compileFlowJson, formInputFields } from './flow-json';
-import { workspaceTimezone } from '@/lib/analytics/range';
-import { toZonedIso } from '@/lib/time/workspace-time';
+import { addDays, workspaceTimezone } from '@/lib/analytics/range';
+import { isCalendarDate } from '@/lib/appointments/time';
+import { toXlsx } from '@/lib/reports/xlsx';
+import { startOfDayInZone, toZonedIso } from '@/lib/time/workspace-time';
 import {
   FORM_CATEGORIES,
   type FormCategory,
@@ -731,10 +733,45 @@ function formLabels(definition: unknown): { ids: string[]; labels: Record<string
   };
 }
 
+/** Calendar days (YYYY-MM-DD) in the workspace's time zone, both included; either may stand alone. */
+export interface ResponseDates {
+  from?: string;
+  to?: string;
+}
+
+/** `from` and `to` of a request; a day that does not exist or a start after the end is a 400. */
+export function parseResponseDates(query: URLSearchParams): ResponseDates {
+  const from = query.get('from') ?? undefined;
+  const to = query.get('to') ?? undefined;
+  if ([from, to].some((day) => day !== undefined && !isCalendarDate(day)) || (from && to && from > to)) {
+    throw new FormServiceError(400, t('forms.invalidDates'));
+  }
+  return { ...(from && { from }), ...(to && { to }) };
+}
+
+export type ResponseFileFormat = 'csv' | 'xlsx';
+/** `format` of a download; CSV when it is not given. */
+export function parseResponseFormat(query: URLSearchParams): ResponseFileFormat {
+  const format = query.get('format') ?? 'csv';
+  if (format !== 'csv' && format !== 'xlsx') throw new FormServiceError(400, t('forms.invalidFormat'));
+  return format;
+}
+
+/** One form's responses submitted on those days. The end is the start of the next day, so a 23 or 25 hour day is whole. */
+function responsesWhere(ctx: TenantContext, formId: string, { from, to }: ResponseDates, timeZone: string) {
+  return {
+    account_id: ctx.accountId,
+    form_id: formId,
+    ...(from || to
+      ? { created_at: { ...(from && { gte: startOfDayInZone(from, timeZone) }), ...(to && { lt: startOfDayInZone(addDays(to, 1), timeZone) }) } }
+      : {}),
+  };
+}
+
 export async function listResponses(
   ctx: TenantContext,
   id: string,
-  opts: { cursor?: string | null; limit?: number | null },
+  opts: { cursor?: string | null; limit?: number | null } & ResponseDates,
 ): Promise<{ responses: FormResponseItem[]; next_cursor: string | null }> {
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? RESPONSES_PAGE_DEFAULT) || RESPONSES_PAGE_DEFAULT, 1), RESPONSES_PAGE_MAX);
   const after = opts.cursor ? decodeCursor(opts.cursor) : null;
@@ -744,8 +781,7 @@ export async function listResponses(
     const { ids, labels } = formLabels(form.definition);
     const rows = await tx.whatsapp_form_responses.findMany({
       where: {
-        account_id: ctx.accountId,
-        form_id: form.id,
+        ...responsesWhere(ctx, form.id, opts, await workspaceTimezone(tx, ctx.accountId)),
         ...(after ? { OR: [{ created_at: { lt: after.createdAt } }, { created_at: after.createdAt, id: { lt: after.id } }] } : {}),
       },
       select: { id: true, created_at: true, contact_id: true, response: true },
@@ -772,22 +808,28 @@ export async function listResponses(
   });
 }
 
-/** A CSV cell for one answer: option ids become their titles, lists are joined. */
+/** The text of one answer in a download: option ids become their titles, lists are joined. */
 function answerCell(value: unknown, options: Map<string, string> | undefined): string {
   const one = (v: unknown) => (typeof v === 'string' && options?.get(v)) || (v === null || v === undefined ? '' : String(v));
   return Array.isArray(value) ? value.map(one).join('; ') : one(value);
 }
 
 /**
- * Every response of one form as CSV: submitted-at, contact name and phone,
- * then one column per question label. Formula-safe and audit-logged (row
- * count only, never answers).
+ * One form's responses, all or those of the chosen days, as CSV or Excel:
+ * submitted-at, contact name and phone, then one column per question label.
+ * Formula-safe (csvCell and toXlsx see to it) and audit-logged (row count,
+ * format and days only, never answers).
  */
-export async function exportResponsesCsv(ctx: TenantContext, id: string): Promise<{ csv: string; rows: number; name: string }> {
+export async function exportResponses(
+  ctx: TenantContext,
+  id: string,
+  { format = 'csv', ...dates }: { format?: ResponseFileFormat } & ResponseDates = {},
+): Promise<{ file: string | Uint8Array<ArrayBuffer>; rows: number }> {
   assertAdmin(ctx);
-  return withTenant(ctx, async (tx) => {
+  const { name, columns, rows } = await withTenant(ctx, async (tx) => {
     const form = await findForm(tx, ctx, id);
-    const where = { account_id: ctx.accountId, form_id: form.id };
+    const tz = await workspaceTimezone(tx, ctx.accountId);
+    const where = responsesWhere(ctx, form.id, dates, tz);
     const count = await tx.whatsapp_form_responses.count({ where });
     if (count > MAX_RESPONSE_EXPORT_ROWS) {
       throw new FormServiceError(413, t('forms.exportTooLarge', { max: MAX_RESPONSE_EXPORT_ROWS }));
@@ -806,20 +848,20 @@ export async function exportResponsesCsv(ctx: TenantContext, id: string): Promis
 
     // Raw insert: the app role may write audit rows but not read them back.
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-      VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'whatsapp_forms.responses_export',${form.id},${JSON.stringify({ rows: rows.length })}::jsonb)`;
+      VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'whatsapp_forms.responses_export',${form.id},${JSON.stringify({ rows: rows.length, format, ...dates })}::jsonb)`;
 
-    const tz = await workspaceTimezone(tx, ctx.accountId);
-    const header = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
-    const lines = rows.map((r) => {
+    const columns = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
+    const table = rows.map((r) => {
       const contact = r.contact_id ? byId.get(r.contact_id) : undefined;
       const answers = answersOf(r.response, ids);
-      return [toZonedIso(r.created_at, tz), contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))]
-        .map(csvCell)
-        .join(',');
+      return [toZonedIso(r.created_at, tz), contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))];
     });
-    // BOM so spreadsheet apps read UTF-8 names correctly.
-    return { csv: `﻿${[header.map(csvCell).join(','), ...lines].join('\r\n')}\r\n`, rows: rows.length, name: form.name };
+    return { name: form.name, columns, rows: table };
   });
+  // The file is made after the transaction, so a large one holds no database connection.
+  if (format === 'xlsx') return { file: new Uint8Array(await toXlsx({ name, columns, rows })), rows: rows.length };
+  // BOM so spreadsheet apps read UTF-8 names correctly.
+  return { file: `﻿${[columns, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`, rows: rows.length };
 }
 
 // ---------------------------------------------------------------- HTTP

@@ -102,13 +102,26 @@ export async function loadEncryptionStatus(): Promise<{ configured: boolean; upl
   }
 }
 
+/** Days (YYYY-MM-DD) in the workspace's time zone, both included; "" is an open end. */
+export interface ResponseRange {
+  from: string;
+  to: string;
+}
+
+function addDates(params: URLSearchParams, { from, to }: ResponseRange) {
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+}
+
 export async function listResponses(
   id: string,
   cursor: string | null,
-  limit = 50,
+  limit: number,
+  dates: ResponseRange,
 ): Promise<{ responses: FormResponseRow[]; next_cursor: string | null }> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
+  addDates(params, dates);
   const res = await authFetch(`/api/whatsapp/forms/${id}/responses?${params}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`responses ${res.status}`);
   const json = await readJson(res);
@@ -118,14 +131,16 @@ export async function listResponses(
   };
 }
 
-/** Downloads the CSV export; resolves false when the server refused it. */
-export async function exportResponses(id: string): Promise<boolean> {
-  const res = await authFetch(`/api/whatsapp/forms/${id}/responses/export`);
+/** Downloads the responses of those days as a file; resolves false when the server refused it. */
+export async function exportResponses(id: string, format: "csv" | "xlsx", dates: ResponseRange): Promise<boolean> {
+  const params = new URLSearchParams({ format });
+  addDates(params, dates);
+  const res = await authFetch(`/api/whatsapp/forms/${id}/responses/export?${params}`);
   if (!res.ok) return false;
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement("a");
   link.href = url;
-  link.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "form-responses.csv";
+  link.download = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `form-responses.${format}`;
   link.click();
   URL.revokeObjectURL(url);
   return true;

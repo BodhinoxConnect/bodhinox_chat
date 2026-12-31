@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
+import JSZip from 'jszip';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +27,7 @@ import {
   createForm,
   deleteForm,
   duplicateForm,
-  exportResponsesCsv,
+  exportResponses,
   getForm,
   listForms,
   listResponses,
@@ -230,7 +231,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp forms service on P
     // An agent is refused before Meta is called.
     expect((await refusal(deleteForm(asAgent, live.id))).status).toBe(403);
     expect((await refusal(publishForm(asAgent, live.id))).status).toBe(403);
-    expect((await refusal(exportResponsesCsv(asAgent, live.id))).status).toBe(403);
+    expect((await refusal(exportResponses(asAgent, live.id))).status).toBe(403);
     expect(meta.deprecateFlow).toHaveBeenCalledTimes(1);
     await deleteForm(asAdmin, live.id);
     expect(meta.deprecateFlow).toHaveBeenLastCalledWith({ flowId: 'flow-live', accessToken: 'plain-token' });
@@ -273,14 +274,119 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp forms service on P
     expect((await refusal(listResponses(asB, form.id, {}))).status).toBe(404);
     expect((await listForms(asViewer)).find((f) => f.id === form.id)?.response_count).toBe(4);
 
-    const { csv, rows } = await exportResponsesCsv(asAdmin, form.id);
+    const { file, rows } = await exportResponses(asAdmin, form.id);
+    const csv = file as string;
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(rows).toBe(4);
     const lines = csv.replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(lines[0].endsWith('"Name","Plan"')).toBe(true);
     expect(csv).toContain(`"'=HYPERLINK(""x"")","15550002222","'=cmd|""/c calc""!A1","Pro"`);
     expect(csv).not.toContain('secret-token');
     const audit = await owner.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='whatsapp_forms.responses_export' AND resource_id=$2", [accountA, form.id]);
-    expect(audit.rows).toEqual([{ metadata: { rows: 4 } }]);
-    expect((await refusal(exportResponsesCsv(asB, form.id))).status).toBe(404);
+    expect(audit.rows).toEqual([{ metadata: { rows: 4, format: 'csv' } }]);
+    expect((await refusal(exportResponses(asB, form.id))).status).toBe(404);
+  });
+
+  describe('chosen days', () => {
+    /** Answers named by the instant they were sent. */
+    const answersAt = async (name: string, instants: string[]) => {
+      const form = await createForm(asAdmin, { name, category: 'SURVEY', definition });
+      for (const at of instants) {
+        const messageId = `wamid.${randomUUID()}`;
+        await addResponse(form.id, messageId, { name: at });
+        await owner.query('UPDATE whatsapp_form_responses SET created_at=$1 WHERE message_id=$2', [at, messageId]);
+      }
+      return form.id;
+    };
+    const zone = (timezone: string) => owner.query(`INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,$2)
+      ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone`, [accountA, timezone]);
+    const listed = async (id: string, dates: { from?: string; to?: string }) =>
+      (await listResponses(asViewer, id, dates)).responses.map((r) => r.answers.name);
+
+    it('counts days in the workspace zone, both included, either alone', async () => {
+      await zone('Asia/Kolkata');
+      // 10 November in India is 9 November 18:30 to 10 November 18:30 UTC.
+      const [before, first, last, after] = ['2026-11-09T18:29:59.999Z', '2026-11-09T18:30:00.000Z', '2026-11-10T18:29:59.999Z', '2026-11-10T18:30:00.000Z'];
+      const id = await answersAt('Kolkata days', [before, first, last, after]);
+      expect(await listed(id, { from: '2026-11-10', to: '2026-11-10' })).toEqual([last, first]);
+      expect(await listed(id, { from: '2026-11-10' })).toEqual([after, last, first]);
+      expect(await listed(id, { to: '2026-11-10' })).toEqual([last, first, before]);
+      expect(await listed(id, { from: '2026-11-12' })).toEqual([]);
+      expect((await refusal(listResponses(asB, id, { from: '2026-11-10' }))).status).toBe(404);
+      expect((await refusal(exportResponses(asB, id, { format: 'xlsx', from: '2026-11-10' }))).status).toBe(404);
+      for (const who of [asAgent, asViewer]) expect((await refusal(exportResponses(who, id, { format: 'xlsx' }))).status).toBe(403);
+    });
+
+    it('takes the whole day when the clocks change', async () => {
+      await zone('America/New_York');
+      // 1 November 2026 has 25 hours (04:00 to 05:00 UTC the next day), 8 March 2026 has 23 (05:00 to 04:00 UTC).
+      const autumn = ['2026-11-01T03:59:00.000Z', '2026-11-01T04:00:00.000Z', '2026-11-02T04:30:00.000Z', '2026-11-02T05:00:00.000Z'];
+      const spring = ['2026-03-08T04:59:00.000Z', '2026-03-08T05:00:00.000Z', '2026-03-09T03:59:00.000Z', '2026-03-09T04:30:00.000Z'];
+      const id = await answersAt('New York days', [...spring, ...autumn]);
+      expect(await listed(id, { from: '2026-11-01', to: '2026-11-01' })).toEqual([autumn[2], autumn[1]]);
+      expect(await listed(id, { from: '2026-03-08', to: '2026-03-08' })).toEqual([spring[2], spring[1]]);
+    });
+
+    it('pages within the chosen days, also where answers share an instant', async () => {
+      await zone('Asia/Kolkata');
+      const at = '2026-11-10T06:00:00.000Z';
+      const id = await answersAt('Paged days', ['2026-11-08T06:00:00.000Z', at, at, at, '2026-11-10T07:00:00.000Z', '2026-11-12T06:00:00.000Z']);
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const page: Awaited<ReturnType<typeof listResponses>> = await listResponses(asViewer, id, { from: '2026-11-10', to: '2026-11-10', cursor, limit: 2 });
+        seen.push(...page.responses.map((r) => `${r.id} ${r.created_at.slice(0, 10)}`));
+        cursor = page.next_cursor;
+        pages++;
+      } while (cursor && pages < 5);
+      expect(pages).toBe(2);
+      expect(new Set(seen).size).toBe(4);
+      expect(seen.every((s) => s.endsWith('2026-11-10'))).toBe(true);
+    });
+
+    it('exports the chosen days as CSV and as Excel with the same rows, text only, and records what was taken', async () => {
+      await zone('Asia/Kolkata');
+      const id = await answersAt('Files [a]/b: *', ['2026-11-09T06:00:00.000Z', '2026-11-10T06:00:00.000Z', '2026-11-10T07:00:00.000Z']);
+      await owner.query(`UPDATE whatsapp_form_responses SET response=$1 WHERE form_id=$2 AND created_at='2026-11-10T07:00:00Z'`,
+        [JSON.stringify({ name: `=1+1\u0001${'x'.repeat(40_000)}`, plan: 'pro' }), id]);
+      const day = { from: '2026-11-10', to: '2026-11-10' };
+      const csv = await exportResponses(asAdmin, id, day);
+      expect(csv.rows).toBe(2);
+      expect(csv.file).toContain('"2026-11-10T11:30:00+05:30"');
+      expect(csv.file).not.toContain('2026-11-09');
+      const excel = await exportResponses(asAdmin, id, { format: 'xlsx', ...day });
+      expect(excel.rows).toBe(2);
+
+      const zip = await JSZip.loadAsync(excel.file as Uint8Array);
+      const sheet = await zip.file(/^xl\/worksheets\/sheet[^/]*\.xml$/)[0].async('string');
+      const shared = [...(await zip.file('xl/sharedStrings.xml')!.async('string')).matchAll(/<si><t[^>]*>([^<]*)<\/t><\/si>/g)].map((m) => m[1].replace(/&apos;|&#39;/g, "'"));
+      const cells = [...sheet.matchAll(/<c ([^>]*[^/])>([^]*?)<\/c>/g)].map(([, attrs, inner]) => {
+        expect(attrs).toContain('t="s"');
+        return shared[Number(/<v>(\d+)<\/v>/.exec(inner)![1])];
+      });
+      expect(sheet).not.toMatch(/<f[ >/]/);
+      expect(cells.slice(0, 5)).toEqual(['Submitted at', 'Contact name', 'Phone', 'Name', 'Plan']);
+      expect(cells.slice(5, 9)).toEqual(['2026-11-10T11:30:00+05:30', expect.stringMatching(/^'=HYPERLINK/), '15550002222', '2026-11-10T06:00:00.000Z']);
+      expect(cells.at(-3)).toBe('15550002222');
+      // The control character is gone and the text ends at Excel's own limit for a cell.
+      expect(cells.at(-2)).toMatch(/^'=1\+1x+$/);
+      expect(cells.at(-2)).toHaveLength(32_767);
+      expect(cells.at(-1)).toBe('Pro');
+      expect(await zip.file('xl/workbook.xml')!.async('string')).toContain('name="Files a b"');
+
+      const audit = await owner.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='whatsapp_forms.responses_export' AND resource_id=$2 ORDER BY created_at", [accountA, id]);
+      expect(audit.rows.map((r) => r.metadata)).toEqual([{ rows: 2, format: 'csv', ...day }, { rows: 2, format: 'xlsx', ...day }]);
+    });
+
+    it('holds the row limit against the chosen days only', async () => {
+      await zone('Asia/Kolkata');
+      const id = await answersAt('Many answers', ['2026-11-10T06:00:00.000Z']);
+      await owner.query(`INSERT INTO whatsapp_form_responses(account_id,form_id,message_id,response,created_at)
+        SELECT $1,$2::uuid,'wamid.many-'||$2::uuid||'-'||n,'{}'::jsonb,'2026-10-01T06:00:00Z' FROM generate_series(1,50000) n`, [accountA, id]);
+      expect((await refusal(exportResponses(asAdmin, id))).status).toBe(413);
+      expect((await refusal(exportResponses(asAdmin, id, { format: 'xlsx', from: '2026-10-01', to: '2026-11-10' }))).status).toBe(413);
+      expect((await exportResponses(asAdmin, id, { format: 'xlsx', from: '2026-11-10' })).rows).toBe(1);
+    });
   });
 });
