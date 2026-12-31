@@ -61,7 +61,7 @@ describe('igProfileSubject', () => {
     h.windowOpen.mockResolvedValue(false);
     await expect(igProfileSubject(run, 'in_window', true)).resolves.toBe('false');
     expect(h.windowOpen).toHaveBeenCalledTimes(2);
-    expect(h.windowOpen).toHaveBeenCalledWith({ tx: true }, ACCOUNT, CONVERSATION, expect.any(Date));
+    expect(h.windowOpen).toHaveBeenCalledWith({ tx: true }, ACCOUNT, CONVERSATION, expect.any(Date), undefined);
     expect(h.tenant).toHaveBeenCalledWith({ accountId: ACCOUNT, role: 'owner' }, { worker: true });
     expect(h.refresh).not.toHaveBeenCalled();
   });

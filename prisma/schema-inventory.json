@@ -13634,6 +13634,22 @@
         "default": "'online'",
         "reference": null,
         "definition": "payment_method text NOT NULL DEFAULT 'online' CHECK (payment_method IN ('online','cod'))"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "source text CHECK (source IN ('flow','ai','team','order','quote','shop'))"
+      },
+      {
+        "name": "opened_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "opened_at timestamptz"
       }
     ],
     "stock_reservations": [
