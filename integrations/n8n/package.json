@@ -19,6 +19,6 @@
     ]
   },
   "peerDependencies": { "n8n-workflow": "*" },
-  "devDependencies": { "@n8n/tournament": "2.6.0", "@types/node": "22.19.1", "n8n-workflow": "3.7.1", "typescript": "5.9.3" },
+  "devDependencies": { "@n8n/tournament": "2.6.0", "@types/node": "22.19.1", "n8n-workflow": "3.7.2", "typescript": "5.9.3" },
   "overrides": { "@n8n/utils": { "semver": "^7.8.6" } }
 }
