@@ -33,7 +33,7 @@
 // count toward the cap (aiTokensUsed), whichever path spent them.
 // A plan-limit refusal records the 100% usage notice (notifyLimitRefused).
 // A member's own limit (backlog 367, `memberId`, ./member-limits): with MEMBER_AI_LIMITS_ENABLED on, a call a team member asked for
-// is also held against their monthly tokens, on every path; over it AiMemberLimitError, with no usage notice.
+// is also held against their monthly tokens when they have a limit, on every path; over it AiMemberLimitError, with no usage notice.
 // Automatic translation (v3.4-c, `stopsFirst`) gives way to everything else: translationRoom refuses it from 80% of the limits on,
 // and it never holds or draws AI packs and never causes a usage notice.
 // Everything runs on the worker client inside the workspace's tenant scope.
