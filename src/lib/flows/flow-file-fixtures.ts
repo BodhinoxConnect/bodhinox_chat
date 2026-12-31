@@ -66,7 +66,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
   connect_flow: { flow_id: id('flow') },
   assign_agent: { mode: 'specific', agent_id: undefined as never, ...next },
   ig_comment_reply: { replies: ['A', 'B'], ...next },
-  ig_private_reply: { text: 'T', alt_texts: ['U'], opt_in_label: 'O', ...next },
+  ig_private_reply: { text: 'T', alt_texts: ['U'], opt_in_label: 'O', ...next, opener: 'card', card, skip_when_open: true },
   send_card: { card, ...next, track_clicks: true, ...failed },
   send_gallery: { cards: [card, card], ...next, track_clicks: true, ...failed },
   actions: { ...next, actions: [
