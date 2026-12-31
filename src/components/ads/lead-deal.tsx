@@ -104,7 +104,7 @@ export function useLeadDeals(on: boolean, onDeal: (contactId: string, deal: Lead
       ];
     },
     dialog: adding && (
-      <AddToPipelineDialog key={adding.contactId} lead={adding} choices={choices} onReload={() => setRound((n) => n + 1)} onClose={() => setAdding(null)}
+      <AddToPipelineDialog key={adding.contactId} lead={adding} choices={choices} onReload={() => { setChoices((c) => (c === 'failed' ? null : c)); setRound((n) => n + 1); }} onClose={() => setAdding(null)}
         onDeal={(deal) => onDeal(adding.contactId, deal)} />
     ),
   };
@@ -130,7 +130,7 @@ export function AddToPipelineDialog({ lead, choices, onReload, onClose, onDeal }
   }, []);
 
   // The first pipeline and its first stage until something else is picked.
-  const pipelineId = picked.pipelineId || pipelines[0]?.id || '';
+  const pipelineId = pipelines.some((p) => p.id === picked.pipelineId) ? picked.pipelineId : pipelines[0]?.id ?? '';
   const stages = allStages.filter((s) => s.pipeline_id === pipelineId);
   const stageId = stages.some((s) => s.id === picked.stageId) ? picked.stageId : stages[0]?.id ?? '';
 
