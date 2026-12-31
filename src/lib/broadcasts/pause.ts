@@ -58,15 +58,24 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
  * Put a paused campaign back to 'sending' so the next dispatch pass may run.
  * False when it is not paused, or when it was set up on a template in review (v1.3-b): that one starts only
  * through its release (awaiting-template). The caller queues the pass.
+ *
+ * A held "Retry failed" (quiet hours, the next day, links left) whose job came while the campaign was paused did not do its work,
+ * and the pass the caller queues only sends to pending people: that job runs again. It tries only its own list, and of those only
+ * who is still failed, so nobody it sent to before the pause gets a second message.
  */
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
+    const [before] = await tx.$queryRaw<{ paused_at: Date | null }[]>`SELECT paused_at FROM broadcasts
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused' FOR UPDATE`;
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;
     if (!rows.length) return false;
+    await tx.$executeRaw`UPDATE jobs SET status='pending', attempts=0, run_at=now(), lease_until=NULL, lease_token=NULL, last_error=NULL, updated_at=now()
+      WHERE tenant_id=${scope.accountId}::uuid AND type='broadcast.dispatch' AND status='done' AND updated_at >= ${before?.paused_at ?? null}::timestamptz
+        AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope'='failed' AND payload ? 'recipientIds'`;
     await audit(tx, scope, 'campaigns.resumed', broadcastId);
     return true;
   }, getWorkerPrisma());
