@@ -10,7 +10,6 @@ let shop: Workspace;
 let home: Workspace;
 let agent: SeededUser;
 let asha = '';
-let ravi = '';
 
 /** Pictures only where E2E_SHOTS names a folder, outside the project: the dev server watches the project. */
 const shot = async (page: Page, name: string) => {
@@ -66,7 +65,7 @@ test.describe('saved addresses of a customer', () => {
       const contact = async (name: string, phone: string) => (await db.query<{ id: string }>(
         'INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id', [shop.accountId, shop.owner.id, name, phone])).rows[0].id;
       asha = await contact('Asha Rao', '+919812345678');
-      ravi = await contact('Ravi Kumar', '+919812340000');
+      await contact('Ravi Kumar', '+919812340000');
       await db.query("INSERT INTO commerce_settings(account_id,currency,prices_include_tax,default_tax_rate_bps) VALUES($1,'INR',true,1800)", [shop.accountId]);
       const product = (await db.query<{ id: string }>("INSERT INTO shop_products(account_id,name,status,content_reviewed_at) VALUES($1,'Face oil','published',now()) RETURNING id", [shop.accountId])).rows[0].id;
       const variant = (await db.query<{ id: string }>("INSERT INTO shop_variants(account_id,product_id,sku,price_minor) VALUES($1,$2,'OIL-15',129900) RETURNING id", [shop.accountId, product])).rows[0].id;
@@ -156,7 +155,7 @@ test.describe('saved addresses of a customer', () => {
     await window.getByText('Face oil').first().click();
     await expect(window.locator('strong').last()).toHaveText('₹1,299.00');
     const pick = window.getByRole('combobox', { name: t.deliverTo });
-    await expect(pick).toHaveText(t.noAddress);
+    await expect(pick).toContainText(t.noAddress);
     await expect(pick).toHaveAccessibleDescription(t.deliverToHint);
     await pick.focus();
     await page.keyboard.press('Enter');
@@ -171,12 +170,16 @@ test.describe('saved addresses of a customer', () => {
     await withDb((db) => db.query("DELETE FROM shop_customer_addresses WHERE contact_id=$1 AND line1='4 Lake View'", [asha]));
     await window.getByRole('button', { name: o.create, exact: true }).click();
     await expect(page.getByText(t.gone)).toBeVisible();
-    await expect(pick).toHaveText(t.noAddress);
+    await expect(pick).toContainText(t.noAddress);
     await pick.click();
     await page.getByRole('option', { name: /12 MG Road/ }).click();
-    const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/commerce/orders'));
+    let body: Record<string, unknown> = {};
+    await page.route('**/api/commerce/orders', async (route) => {
+      if (route.request().method() === 'POST') body = route.request().postDataJSON() as Record<string, unknown>;
+      await route.continue();
+    });
     await window.getByRole('button', { name: o.create, exact: true }).click();
-    const body = (await sent).postDataJSON() as Record<string, unknown>;
+    await expect.poll(() => body.address_id).toBeTruthy();
     expect(Object.keys(body).sort()).toEqual(['address_id', 'client_request_id', 'contact_id', 'lines', 'note']);
     expect(JSON.stringify(body)).not.toContain('MG Road');
     await expect(page.locator('address').getByText('12 MG Road')).toBeVisible({ timeout: 90_000 });

@@ -73,7 +73,6 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
     setSaved((now) => (now.of === id ? { of: id, list: answer.ok ? answer.data.addresses : "failed" } : now));
   }, []);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the picked customer's addresses
     if (asksAddress) void loadAddresses(customerId);
   }, [asksAddress, customerId, loadAddresses]);
   const addresses = saved.of === customerId ? saved.list : null;
@@ -182,7 +181,7 @@ export function NewOrderDialog({ open, mode = "order", onOpenChange, onCreated, 
                 </p>
               ) : (
                 <>
-                  <OptionSelect id="new-order-address" value={addressId} onValueChange={setAddressId} disabled={!addresses?.length} aria-describedby="new-order-address-hint"
+                  <OptionSelect id="new-order-address" className="[&_[data-slot=select-value]]:[unicode-bidi:plaintext]" value={addressId} onValueChange={setAddressId} disabled={!addresses?.length} aria-describedby="new-order-address-hint"
                     options={[{ value: "", label: tAddress("noAddress") }, ...(addresses ?? []).map((a) => ({ value: a.id, label: `${a.name}, ${addressText(a, locale)}` }))]} />
                   <p id="new-order-address-hint" className="px-1 pt-1.5 text-xs text-muted-foreground">
                     {addresses?.length === 0 ? tAddress("customerHasNone") : tAddress("deliverToHint")}

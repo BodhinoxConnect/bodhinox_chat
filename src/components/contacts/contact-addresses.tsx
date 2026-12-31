@@ -78,9 +78,9 @@ export function ContactAddresses({ contactId, name, phone }: { contactId: string
             <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               <p className="text-[15px] leading-snug text-foreground">{a.name}</p>
-              <p className="text-[13px] leading-snug text-muted-foreground">{address}</p>
+              <p className="text-[13px] leading-snug text-muted-foreground"><bdi>{address}</bdi></p>
               <p className="text-[13px] leading-snug text-muted-foreground"><bdi dir="ltr">{a.phone}</bdi></p>
-              {a.instructions ? <p className="text-[13px] leading-snug text-muted-foreground">{a.instructions}</p> : null}
+              {a.instructions ? <p className="text-[13px] leading-snug text-muted-foreground"><bdi>{a.instructions}</bdi></p> : null}
             </div>
             {data.can_change && (
               <div className="-me-2 flex shrink-0">
@@ -117,7 +117,7 @@ export function ContactAddresses({ contactId, name, phone }: { contactId: string
       )}
       <AskWindow open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }}
         picture={<span className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive"><Trash2 className="size-5" /></span>}
-        title={t('deleteTitle')} text={t('deleteText')} note={removing ? addressText(removing, locale) : undefined}>
+        title={t('deleteTitle')} text={t('deleteText')} note={removing ? <bdi>{addressText(removing, locale)}</bdi> : undefined}>
         <Button variant="destructive" disabled={busy} onClick={() => void remove()}>{busy && <Loader2 className="size-4 animate-spin" />}{t('delete')}</Button>
         <Button variant="outline" onClick={() => setRemoving(null)} data-ask-cancel>{tc('cancel')}</Button>
       </AskWindow>
