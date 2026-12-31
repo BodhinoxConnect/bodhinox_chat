@@ -3298,6 +3298,12 @@ Template report in detail (backlog 327, `b/feat/b07-template-report`): one new w
 - **Known limits:** a comparison covers at most 90 days, one template the full range. Refused messages are known for campaigns only and count on the day the campaign started; a retry that Meta refused with the same code as the failure before it is not counted as refused. When one person is twice in a campaign's list and both messages are retried, both get the reason of the newest failure; Sent and Failed stay right. The cost uses today's prices also for older messages, and only messages for which Meta sent a price report.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
+Stage, export and deals on ad leads (backlog 57, `b/feat/b10-ad-lead-stages`): one new web variable; no migration, job, build variable, dependency or outbound call.
+- **Turning it on:** `AD_LEAD_DEALS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
+- **Check:** in an internal workspace open **Ads > Leads**, add a test lead to a pipeline and open it from its menu; filter by that stage on both lists; download both CSV files.
+- **Watch:** slow `GET /api/meta-ads/leads?stage=` answers in workspaces with very many deals: `deals` has no index by contact, so each page reads all deals of the workspace.
+- **Turning it off / rollback:** unset it. Deals made from leads stay ordinary deals.
+
 Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.
 - **Turning it on:** `ADS_QUALIFIED_LEADS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
 - **Check:** open **Ads > Results**: "From ad to customer" has the column **Cost per qualified lead** with the number of people, never more than the leads beside it, and a note below the table. The other figures are the same as before.

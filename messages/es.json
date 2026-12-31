@@ -24011,6 +24011,15 @@
       "statusHelp": {
         "pending": "Obteniendo las respuestas de Facebook",
         "failed": "Facebook no envió las respuestas. Siguen en el Centro de clientes potenciales de Meta."
+      },
+      "pipeline": {
+        "add": "Añadir al embudo",
+        "open": "Abrir en el embudo",
+        "none": "No está en un embudo",
+        "added": "Añadido al embudo",
+        "already": "Ya está abierto en un embudo",
+        "failed": "No se pudo añadir al embudo",
+        "campaignStage": "Una campaña no puede ir a una sola etapa. Quita el filtro de etapa para enviarla."
       }
     },
     "conversions": {

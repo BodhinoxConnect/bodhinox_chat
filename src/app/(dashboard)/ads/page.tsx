@@ -60,7 +60,7 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 
 type Status =
   | { enabled: false; reason: 'flag_off' | 'not_configured' }
-  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true };
+  | { enabled: true; connection: MetaAdConnectionDto | null; manageEnabled?: boolean; leadFollowup?: true; leadDeals?: true };
 
 // Phones and tablets: four tabs in the row, the rest under More (at most four tabs a page).
 const MAIN_TABS: readonly AdsTab[] = ['ads', 'campaigns', 'results', 'leads'];
@@ -191,6 +191,7 @@ function AdsPageContent() {
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
   const connection = status?.enabled ? status.connection : null;
   const leadFollowup = !!status?.enabled && !!status.leadFollowup;
+  const leadDeals = !!status?.enabled && !!status.leadDeals;
   const active = connection?.status === 'active';
   const reporting = status?.enabled && (active || connection?.status === 'token_invalid');
 
@@ -393,7 +394,7 @@ function AdsPageContent() {
             {tab === 'leads' && leadsFrom === 'forms' && leadFollowup && <LeadsByAd canManage={isAdmin && canExportLeads} onViewLeads={(adId) => setLeadsOf({ ad: { id: adId, name: null } })} />}
             {tab === 'leads' && (
               // A fresh list for each form or ad it is opened for.
-              <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} source={leadsFrom}
+              <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} leadDeals={leadDeals} source={leadsFrom}
                 initialFormId={leadsOf.formId} initialAd={leadsOf.ad} onClearAd={() => setLeadsOf({})} />
             )}
             {tab === 'conversions' && (
