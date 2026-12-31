@@ -44,7 +44,7 @@ describe('POST /api/ai/assess/conversation/:id/refresh', () => {
     expect(response.status).toBe(202)
     expect(await response.json()).toEqual({ status: 'queued' })
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'agent' }, 'ai.assess')
-    expect(h.queueAssessmentRefresh).toHaveBeenCalledWith({}, ctx.accountId, CONV)
+    expect(h.queueAssessmentRefresh).toHaveBeenCalledWith({}, ctx.accountId, CONV, ctx.userId)
     expect(h.tenants).toEqual([{ accountId: ctx.accountId, userId: ctx.userId, role: 'agent' }])
     expect(fakeCalls()).toHaveLength(0)
   })

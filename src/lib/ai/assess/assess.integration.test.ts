@@ -139,13 +139,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('advisory assessments on Pos
 
   it('a manual refresh queues one tenant-scoped job per slot', async () => {
     const now = Date.now();
-    expect(await withTenant(agentA, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, now))).toBe('queued');
-    expect(await withTenant(agentA, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, now))).toBe('already_queued');
+    expect(await withTenant(agentA, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, agentA.userId!, now))).toBe('queued');
+    expect(await withTenant(agentA, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, agentA.userId!, now))).toBe('already_queued');
     const jobs = (await owner.query(`SELECT tenant_id::text AS tenant, payload, status FROM jobs WHERE type='ai.assess_conversation'
       AND dedupe_key LIKE $1`, [`ai-assess-manual:${conversationA}:%`])).rows;
-    expect(jobs).toEqual([{ tenant: accountA, payload: { conversationId: conversationA }, status: 'pending' }]);
+    expect(jobs).toEqual([{ tenant: accountA, payload: { conversationId: conversationA, requestedBy: agentA.userId }, status: 'pending' }]);
     // Another tenant cannot queue into this workspace.
-    await expect(withTenant(ownerB, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, now + 3_600_000))).rejects.toThrow();
+    await expect(withTenant(ownerB, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, agentA.userId!, now + 3_600_000))).rejects.toThrow();
     await owner.query("DELETE FROM jobs WHERE type='ai.assess_conversation' AND tenant_id=$1", [accountA]);
   });
 

@@ -248,7 +248,7 @@ describe('settle, release and failure', () => {
 describe('requestMeter', () => {
   it('reserves on the first attempt only and settles every attempt once at the end, at the helper price', async () => {
     h.limits = { ai_messages: 5, ai_tokens_monthly: null };
-    const meter = requestMeter(ACCOUNT, 1000, { conversationId: null, mode: 'draft', provider: 'openai', model: 'm' });
+    const meter = requestMeter(ACCOUNT, 1000, { memberId: '22222222-2222-4222-8222-222222222222', conversationId: null, mode: 'draft', provider: 'openai', model: 'm' });
     await meter.hooks.beforeAttempt();
     meter.hooks.afterAttempt({ promptTokens: 1, completionTokens: 2, totalTokens: 3 }, { promptChars: 0, outputChars: 0 });
     await meter.hooks.beforeAttempt();
@@ -260,12 +260,13 @@ describe('requestMeter', () => {
     expect(h.settleCredits).toHaveBeenCalledWith(expect.anything(), key, 1, 20);
     // 3 reported + 12 + 2 estimated (characters / 4).
     expect(h.record).toHaveBeenCalledWith(expect.anything(), 'ai_tokens', key, 15);
-    expect(h.logInserts).toBe(2);
+    // Two usage rows, then who asked on the ledger entry and on the usage rows.
+    expect(h.logInserts).toBe(4);
   });
 
   it('releases the hold when the first call failed before any usage', async () => {
     h.limits = { ai_messages: 5, ai_tokens_monthly: null };
-    const meter = requestMeter(ACCOUNT, 1000, { conversationId: null, mode: 'draft', provider: 'openai', model: 'm' });
+    const meter = requestMeter(ACCOUNT, 1000, { memberId: '22222222-2222-4222-8222-222222222222', conversationId: null, mode: 'draft', provider: 'openai', model: 'm' });
     await meter.hooks.beforeAttempt();
     await meter.finish(new AiError('bad request', { status: 400 }));
     expect(h.release).toHaveBeenCalledWith(expect.anything(), 'ai_credit_quarters', expect.stringMatching(/^req:/));

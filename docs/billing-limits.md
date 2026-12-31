@@ -398,6 +398,23 @@ Voice note transcripts (v1.5-a, site `transcription`) cost a quarter credit each
 Bodhinox's key (`key_source` `platform`), also for a workspace with its own chat key. A retry of the same request is charged once.
 Their cost in money is logged as unknown (`cost_micro_usd` NULL) until a token price is added for the model; OpenAI may bill by the minute.
 
+### AI limits per team member (backlog 367, `MEMBER_AI_LIMITS_ENABLED`, off by default)
+
+An own limit of the workspace, not of the plan: AI tokens per India-time month for one member
+(`ai_member_limits`), or one number for every member without an own one
+(`ai_workspace_settings.member_monthly_tokens`). None = no limit. Set in Settings → AI usage by owners and admins.
+
+- Unit: AI tokens, like the workspace's own cap. Credits do not count on the workspace's own key, tokens always do.
+- `reserveAi` gets `memberId` only when a member asked for the call. It holds the tokens first, also on an
+  unlimited plan, and compares under the ledger's lock, so parallel calls cannot pass the limit together. The plan's
+  and the workspace's limits are checked first and are unchanged.
+- Counted: the member's settled entries of the month plus their live holds (`usage_events.requested_by`).
+- Over it: `AiMemberLimitError` (402), before the provider is called, without a usage notice or an upgrade offer.
+- Automatic work has no member: it is not counted for anyone and never held back by a member's limit.
+- `usage_events` and `ai_usage_log` record who asked also while the switch is off, in a transaction of its own after the
+  call is settled; if that fails, only the log line `member_record_failed` is written.
+- A removed member's limit goes with the membership; their entries stay as history (ledger 13 months, log 400 days).
+
 ## Expiry, cancellation and suspension
 
 - A no-card trial (a new workspace's Growth trial) ends without deleting anything: owners
