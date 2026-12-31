@@ -37,7 +37,7 @@ const rateBody = (over: Record<string, unknown>) => parseShippingRate({ name: 'R
 async function quote(qty: number, addr: Record<string, unknown>) {
   const sessionId = randomUUID();
   await worker((tx) => issueSessionTx(tx, A, {
-    sessionId, contactId: contact, conversationId: null, whatsappConfigId: null, purpose: 'shop', orderId: null, ttlHours: 24, createdBy: null,
+    sessionId, contactId: contact, conversationId: null, whatsappConfigId: null, purpose: 'shop', source: 'shop', orderId: null, ttlHours: 24, createdBy: null,
   }));
   await worker((tx) => updateCartTx(tx, A, sessionId, { expectedVersion: 1, lines: [{ variantId: variant, qty }] }));
   await worker((tx) => setAddressTx(tx, A, sessionId, { expectedVersion: 2, address: addr }));

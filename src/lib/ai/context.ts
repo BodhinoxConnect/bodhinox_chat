@@ -24,6 +24,8 @@ export interface ContextOptions {
    * follow-up answers it, so this reply must not answer it too.
    */
   claimedOnly?: boolean
+  /** Only what was written after this moment. */
+  since?: Date
 }
 
 const MAX_MESSAGE_CHARACTERS = 4000
@@ -110,12 +112,14 @@ export async function buildConversationContext(
   options: ContextOptions = {},
 ): Promise<ChatMessage[]> {
   const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(MAX_CONTEXT_MESSAGES, Math.floor(limit))) : aiContextMessageLimit()
-  const { data, error } = await db
+  let query = db
     .from('messages')
     .select(`${options.voiceAccountId ? 'id, created_at, ' : ''}sender_type, content_type, content_text, interactive_payload, ai_generated`)
     .eq('conversation_id', conversationId)
     // v1.1-r: a deleted message is empty and must not use up one of the limited slots.
     .is('deleted_by_customer_at', null).is('deleted_in_phone_app_at', null)
+  if (options.since) query = query.gt('created_at', options.since.toISOString())
+  const { data, error } = await query
     .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
     .limit(boundedLimit)
 

@@ -1176,6 +1176,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'flow.member_start')
       // A05: a member started a flow, rule or sequence from the chat; ids re-checked, the browser's request id makes a retry a no-op.
       await (await import('@/lib/flows/member-start')).handleFlowMemberStart(accountId, job.payload, job.attempts > 1);
+    else if (job.type === 'flow.ref_start')
+      // A06: somebody who has a chat tapped an Instagram ref link; everything is checked again, one tap starts one flow or none.
+      await (await import('@/lib/flows/ref-start')).handleFlowRefStart(accountId, job.payload);
     else if (job.type === 'api.contacts_bulk')
       // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
       await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);

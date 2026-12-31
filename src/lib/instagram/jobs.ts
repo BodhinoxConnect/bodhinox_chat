@@ -43,7 +43,7 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
     case INSTAGRAM_PRIVATE_REPLY_JOB:
       return (await import('./private-reply')).handlePrivateReplyJob(accountId, payload, attempt);
     case INSTAGRAM_RESUBSCRIBE_JOB:
-      return void (await (await import('./resubscribe')).runResubscribe(accountId));
+      return void (await (await import('./resubscribe')).runResubscribe(accountId, payload));
     case INSTAGRAM_ECHO_PAUSE_JOB:
       await (await import('./echo-pause')).runEchoPauseCheck(accountId, payload);
       return;
