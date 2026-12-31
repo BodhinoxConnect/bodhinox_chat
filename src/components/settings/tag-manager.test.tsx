@@ -74,6 +74,6 @@ it('names the contacts and the uses of a tag, and how many more there are', () =
   const html = render(<TagUses usage={[
     { id: 't1', name: 'VIP', contacts: 1, used_by_total: 5, used_by: [{ kind: 'segment', id: 's', name: 'Big spenders' }, { kind: 'automation', id: 'a', name: 'Welcome' }] },
     { id: 't2', name: 'Old', contacts: 0, used_by_total: 0, used_by: [] },
-  ]} />).replace(/<[^>]+>/g, '');
+  ]} />).split(/<[^>]+>/).join('');
   expect(html).toBe('VIP1 contactSegment: Big spendersRule: Welcome+3 moreOld0 contactsNot used anywhere else');
 });
