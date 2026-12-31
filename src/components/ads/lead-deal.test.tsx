@@ -28,7 +28,7 @@ const CHOICES = {
 };
 const html = (node: React.ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" timeZone="UTC" messages={en as never}><ConfirmProvider>{node}</ConfirmProvider></NextIntlClientProvider>);
-const text = (node: React.ReactNode) => html(node).replace(/<[^>]+>/g, '');
+const text = (node: React.ReactNode) => html(node).split(/<[^>]+>/).join('');
 /** The labels in a lead's menu. */
 function Menu({ on, lead }: { on: boolean; lead: Parameters<typeof addable>[0] }) {
   return <>{useLeadDeals(on, () => {}).actions(lead).map((a) => a.label).join(', ')}</>;
