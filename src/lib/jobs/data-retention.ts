@@ -38,6 +38,8 @@
 //     person has deleted their account; the row itself stays;
 //   - runs of the product sync (backlog 333), per workspace: finished ones older than 14 days;
 //   - Meta's WhatsApp figures per number, and the days read (backlog 321), per workspace: older than 25 months;
+//   - when members were online, away or busy (backlog 315), per workspace: lines that ended more than 400 days ago, also
+//     those left open by somebody who has not been here since;
 //   - when campaigns were paused, went on or were cancelled (backlog 312), per workspace: older than 400 days;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
@@ -99,6 +101,8 @@ export const DATA_RETENTION = {
   productSyncRunDays: 14,
   /** Backlog 321: Meta's figures per number and the days read. The figures by country stay. */
   numberCostMonths: NUMBER_COST_KEEP_MONTHS,
+  /** Backlog 315: when members were online, away or busy. */
+  presenceSpanDays: 400,
   /** Backlog 312: the pause history of campaigns. */
   campaignStateDays: CAMPAIGN_HISTORY_DAYS,
   batchSize: 5000,
@@ -161,7 +165,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; productSyncRuns: number; numberCosts: number; campaignStates: number;
+  instagramInsights: number; emailToolPushes: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; campaignStates: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -226,6 +230,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let emailToolPushes = 0;
   let productSyncRuns = 0;
   let numberCosts = 0;
+  let presenceSpans = 0;
   let campaignStates = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
@@ -343,6 +348,14 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     numberCosts += await step('cost_reads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM whatsapp_cost_reads WHERE ctid IN (
       SELECT ctid FROM whatsapp_cost_reads WHERE account_id=${accountId}::uuid
         AND day < (now() - make_interval(months => ${DATA_RETENTION.numberCostMonths}::int))::date LIMIT ${batchSize})`, db)));
+    // One index probe per member (by person and start), not a read of the whole history. A line still open ended at the
+    // member's last report, once that is so old: somebody who never came back.
+    presenceSpans += await step('presence_spans', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM member_presence_spans WHERE id IN (
+      SELECT o.id FROM account_memberships m LEFT JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
+        CROSS JOIN LATERAL (SELECT s.id FROM member_presence_spans s WHERE s.account_id=m.account_id AND s.user_id=m.user_id
+          AND s.started_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)
+          AND COALESCE(s.ended_at, p.last_seen_at, s.started_at) < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)) o
+      WHERE m.account_id=${accountId}::uuid LIMIT ${batchSize})`, db)));
     campaignStates += await step('campaign_states', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM broadcast_state_events WHERE id IN (
       SELECT id FROM broadcast_state_events WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.campaignStateDays}::int) LIMIT ${batchSize})`, db)));
@@ -371,7 +384,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, productSyncRuns, numberCosts, campaignStates, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, productSyncRuns, numberCosts, presenceSpans, campaignStates, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

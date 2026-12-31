@@ -645,6 +645,8 @@ model broadcast_recipients {
   send_after DateTime? @db.Timestamptz(6)
   /// 20270411054100: the number this person is sent to from (lib/broadcasts/several-numbers; no foreign key); NULL = the campaign's.
   whatsapp_config_id String? @db.Uuid
+  /// 20270411093000: since when Meta holds this person's message to check the reactions (lib/broadcasts/held-messages); NULL = not held.
+  held_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -940,6 +942,30 @@ model member_presence {
   /// v3.0-d (20270320200000_agent_status_v2): Busy, set by the member or an admin; never true together with manual_away.
   manual_busy Boolean @default(false)
   @@id([account_id, user_id])
+}
+
+/// Backlog 315 (20270411060000): whether the workspace records when its members are online, away or busy. No row: never turned on.
+model presence_recording {
+  account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean
+  /// When it was last turned on.
+  since DateTime @db.Timestamptz(6) @default(now())
+  changed_at DateTime @db.Timestamptz(6) @default(now())
+  changed_by String? @db.Uuid
+}
+
+/// Backlog 315 (20270411060000): one line per stretch of one state of a member. Only the triggers of 20270411060200 write it.
+/// (account_id, user_id) references account_memberships: whoever leaves takes their lines with them.
+model member_presence_spans {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  /// online, away or busy.
+  status String
+  started_at DateTime @db.Timestamptz(6)
+  /// Empty: still open (one per member, member_presence_spans_open_key).
+  ended_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, user_id, started_at], map: "member_presence_spans_member_idx")
 }
 
 model api_keys {
@@ -3167,6 +3193,8 @@ model storefront_sessions {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   extras Json?
+  source String?
+  opened_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 

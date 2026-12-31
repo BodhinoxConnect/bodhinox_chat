@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const whatsappConfigId = params.get('whatsapp_config_id') || null;
     if (whatsappConfigId && !UUID.test(whatsappConfigId)) throw new AuthError('Invalid WhatsApp number', 400);
     const q = (params.get('q') ?? '').trim().slice(0, 100);
-    return NextResponse.json({ products: await withTenant(scope, (tx) => listCampaignProducts(tx, scope.accountId, { whatsappConfigId, q })) }, { headers });
+    return NextResponse.json({ products: await withTenant(scope, (tx) => listCampaignProducts(tx, scope, { whatsappConfigId, q })) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }

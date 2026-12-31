@@ -65,16 +65,29 @@ export async function numbersInUse(tx: TenantTransaction, accountId: string, bro
   return rows as { id: string; people: number }[];
 }
 
+/** People of a sending campaign with several numbers wait, and no job other than `jobId` goes on with them. */
+export async function waitsWithoutPass(tx: TenantTransaction, accountId: string, broadcastId: string, jobId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts b
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND b.number_mode IS NOT NULL
+      AND EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=b.account_id AND r.broadcast_id=b.id AND r.status='pending')
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.status IN ('pending','running')
+        AND j.id<>${jobId}::uuid AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'scope' IS DISTINCT FROM 'failed')`;
+  return rows.length > 0;
+}
+
 /**
  * The failed people of a campaign with several numbers that "Retry failed" can try, and the numbers it leaves out because they
  * cannot send (disconnected, or Meta refuses their access). Null with one number; with none that works nothing is left out, and
- * the retry is refused as with one number.
+ * the retry is refused as with one number. `allowed`: the only numbers a limited member who asked may use; people of every
+ * other one are left out as well, also when it works again since.
  */
-export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<{ all: string[]; out: string[]; skipped: number } | null> {
-  const numbers = await numbersInUse(tx, accountId, broadcastId, ['failed']);
-  if (!numbers) return null;
+export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string, allowed?: readonly string[]):
+  Promise<{ all: string[]; out: string[]; skipped: number } | null> {
+  const failed = await numbersInUse(tx, accountId, broadcastId, ['failed']);
+  if (!failed) return null;
+  const numbers = failed.filter((n) => !allowed || allowed.includes(n.id));
   const working = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM whatsapp_config WHERE account_id=${accountId}::uuid
     AND id = ANY(${numbers.map((n) => n.id)}::uuid[]) AND NOT (status='disconnected' AND COALESCE(access_token,'')='') AND health_error IS DISTINCT FROM 'token'`).map((row) => row.id));
   const out = working.size ? numbers.filter((n) => !working.has(n.id)) : [];
-  return { all: numbers.map((n) => n.id).filter((id) => !out.some((n) => n.id === id)), out: out.map((n) => n.id), skipped: out.reduce((sum, n) => sum + n.people, 0) };
+  return { all: numbers.map((n) => n.id).filter((id) => !out.some((n) => n.id === id)), out: [...out, ...failed.filter((n) => !numbers.includes(n))].map((n) => n.id), skipped: out.reduce((sum, n) => sum + n.people, 0) };
 }

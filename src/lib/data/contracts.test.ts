@@ -51,8 +51,10 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateQuery('broadcasts', { projection: 'id,send_time_mode,local_start,local_latest' }, tenant)).not.toThrow();
     const read = (projection: string) => compileSelect(validateQuery('broadcast_recipients', { projection }, tenant, true), tenant, true).text;
     expect(() => read('id,send_after')).toThrow();
+    expect(() => read('id,whatsapp_config_id')).toThrow();
     expect(read('*')).toContain('sent_at');
     expect(read('*')).not.toContain('send_after');
+    expect(read('*')).not.toContain('whatsapp_config_id');
     expect(() => validateWrite('broadcast_recipients', { send_after: null }, tenant, true, 'update')).toThrow();
   });
   it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {

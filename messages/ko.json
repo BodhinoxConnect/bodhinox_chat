@@ -3121,6 +3121,9 @@
       "resumePending": "이어서 발송 ({count})",
       "retryFailed": "실패 재시도 ({count})",
       "autoRetrySummary": "전송 한도에 걸린 {retried}건 중 {recovered}건이 자동 재시도로 전송됨",
+      "heldByMetaTitle": "Meta가 반응을 확인하려고 메시지 {count, plural, other {#건}}을 보류하고 있습니다.",
+      "heldByMetaHint": "발송하거나 폐기하는 것은 Meta가 정합니다. 첫 메시지는 {date}부터 보류 중입니다.",
+      "heldByMeta": "Meta가 보류 중",
       "toastResumeStarted": "{count}명에게 백그라운드로 발송 중입니다.",
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
@@ -3197,6 +3200,7 @@
         "products_missing": "이 캠페인의 템플릿에 맞는 상품이 선택되지 않아 일시중지됨. 캠페인을 복제해 상품을 선택하거나 다른 템플릿을 사용하세요.",
         "products_unavailable": "이 캠페인의 상품이 숨겨졌거나 발신 번호의 카탈로그에 더 이상 없어 일시중지됨. 상품을 다시 표시한 뒤 재개를 누르거나, 다른 상품으로 캠페인을 복제하세요.",
         "max_price": "Meta가 템플릿을 거부하여 일시중지됨: 이 템플릿에는 Meta에서 설정한 최고 가격이 있습니다(131061). WhatsApp Manager에서 최고 가격을 삭제하거나, 설정의 WhatsApp에 보이는 경우 이 번호의 최적화된 마케팅 전송을 켜세요. 그런 다음 재개하거나 다른 템플릿으로 캠페인을 복제하세요.",
+        "held_dropped": "Meta가 비즈니스의 메시지를 보류했다가 반응 때문에 폐기하여 일시중지됨(135000). 폐기된 메시지는 다시 발송되지 않습니다. 재개하기 전에 WhatsApp Manager에서 Meta의 검토를 확인하세요.",
         "template_unavailable": "Meta가 이 캠페인의 템플릿을 일시중지, 비활성화 또는 거부하여 일시중지됨. Meta가 다시 승인하면 재개하거나, 승인된 템플릿으로 캠페인을 복제하세요.",
         "token_invalid": "Meta가 이 번호의 액세스 토큰을 거부해(만료 또는 취소) 일시 중지되었습니다. 설정 > WhatsApp에서 Facebook으로 번호를 다시 연결한 뒤 재개하세요.",
         "awaiting_template": "Meta가 이 캠페인의 템플릿을 승인하기를 기다리는 중입니다. 승인되는 즉시 자동으로 발송을 시작합니다. Meta가 템플릿을 거부하면 수정해 다시 제출하거나 이 캠페인을 취소하세요.",
@@ -6293,7 +6297,7 @@
       "channels": {
         "menu": "채널",
         "title": "{name}의 채널",
-        "description": "이 멤버가 보고 답장할 수 있는 채팅을 제한합니다. 연락처, 캠페인, 플로우, 설정은 제한되지 않습니다.",
+        "description": "이 멤버가 보고 답장할 수 있는 채팅과 캠페인을 보낼 수 있는 번호를 제한합니다. 연락처, 플로우, 설정은 제한되지 않습니다.",
         "all": "모든 채널",
         "selected": "선택한 채널",
         "modeLabel": "채널 접근",
@@ -8821,7 +8825,24 @@
     "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요.",
     "paneForward": "앞으로",
     "advanced": "고급",
-    "searchSettings": "설정 검색"
+    "searchSettings": "설정 검색",
+    "presenceRecording": {
+      "title": "접속 시간",
+      "switch": "멤버가 온라인, 자리 비움, 바쁨인 시간 기록",
+      "onSince": "{date}부터 켜짐",
+      "offSince": "{date}부터 꺼짐",
+      "hint": "소유자, 관리자, 보고서를 관리하는 역할은 분석 > 팀에서 모든 사람의 시간을 보고, 다른 멤버는 자신의 시간만 봅니다. 켜져 있는 동안 모든 멤버의 프로필에 안내가 표시됩니다. 시간 기록은 400일이 지나거나 멤버가 나가면 삭제됩니다.",
+      "lawHint": "일부 국가에서는 시작하기 전에 직원에게 알리거나 동의를 구해야 합니다.",
+      "memberNote": "{date}부터 이 워크스페이스는 내가 Bodhinox를 열어 둔 시간과 상태가 자리 비움 또는 바쁨인 시간을 기록합니다. 소유자, 관리자, 보고서를 관리하는 역할이 볼 수 있습니다. 내 시간은 언제나 아래에서 볼 수 있습니다.",
+      "ownPast": "{date}부터 기록이 꺼져 있습니다. 그 이전의 내 시간 기록은 최대 400일 동안, 또는 소유자나 관리자가 삭제할 때까지 보관됩니다.",
+      "delete": "기록된 시간 삭제",
+      "deleteTitle": "기록된 시간을 모두 삭제할까요?",
+      "deleteBody": "모든 멤버의 기록된 시간이 삭제됩니다. 되돌릴 수 없습니다.",
+      "deleted": "기록된 시간을 삭제했습니다",
+      "turnedOn": "기록이 켜졌습니다",
+      "turnedOff": "기록이 꺼졌습니다",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -11127,7 +11148,9 @@
     },
     "presence": {
       "invalid_status": "대화 가능, 바쁨, 자리 비움 중에서 선택하세요.",
-      "unknown_member": "이 워크스페이스의 멤버가 아닙니다."
+      "unknown_member": "이 워크스페이스의 멤버가 아닙니다.",
+      "invalid_recording": "기록을 켤지 끌지 보내 주세요.",
+      "recording_on": "먼저 기록을 끄세요."
     }
   },
   "Api": {
@@ -18559,6 +18582,25 @@
           "row": "{ratio}, {spend} 지출",
           "unnamed": "이름 없는 캠페인"
         }
+      },
+      "checkoutLinks": {
+        "title": "결제 링크",
+        "description": "이 기간에 만들어진 상점 결제 링크를 출처별로 보여 주고, 이후 결과를 표시합니다.",
+        "source": "출처",
+        "made": "생성",
+        "opened": "열림",
+        "ordered": "주문",
+        "paid": "결제 완료",
+        "notMeasured": "측정되지 않음",
+        "sources": {
+          "flow": "플로우",
+          "ai": "AI",
+          "team": "팀",
+          "order": "주문",
+          "quote": "견적",
+          "shop": "상점"
+        },
+        "note": "열림은 상점에서 페이지가 한 번 이상 로드되었다는 뜻입니다. AI가 채팅에서 넣은 주문은 페이지를 열지 않아도 있을 수 있습니다. ‘주문’은 채팅에서 만들어진 주문의 결제 링크입니다. 이 기능을 켜기 전에 만든 링크는 출처를 알 수 없습니다. 주문 상태 링크는 세지 않습니다. 고객 데이터를 삭제하면 해당 링크도 사라집니다. AI가 주문 요약을 위해 준비한 링크는 고객이 확인하지 않아도 생성으로 셉니다."
       }
     },
     "counter": {
@@ -21656,7 +21698,26 @@
         "title": "이 기간에 대화가 없습니다",
         "text": "더 긴 기간이나 다른 채널을 선택하세요. 새 채팅이 여기에 표시됩니다."
       },
-      "captionDays": "{from}~{to}."
+      "captionDays": "{from}~{to}.",
+      "availability": {
+        "title": "접속 시간",
+        "sub": "각 사람이 Bodhinox를 열어 둔 시간입니다. 앱 사용 시간이며 근무 시간이 아닙니다.",
+        "online": "온라인",
+        "away": "자리 비움",
+        "busy": "바쁨",
+        "minutes": "{name}(분)",
+        "day": "날짜",
+        "first": "처음 접속",
+        "last": "마지막 접속",
+        "since": "{date}부터 측정했습니다.",
+        "earlier": "그 전에 한동안 꺼져 있었으므로 빠진 날이 있을 수 있습니다.",
+        "stopped": "{date}에 기록이 중지되었습니다.",
+        "meaning": "온라인: 백그라운드 탭을 포함해 Bodhinox가 열려 있었고 자리 비움이나 바쁨을 설정하지 않은 시간입니다. 자리 비움과 바쁨: 직접 설정한 상태입니다. 채널 필터는 이 시간에 영향을 주지 않습니다.",
+        "empty": "이 기간에 기록된 시간이 없습니다",
+        "off": "기록이 꺼져 있습니다",
+        "offHint": "설정 > 팀에서 켜세요. 그러면 팀원의 프로필에 안내가 표시됩니다.",
+        "openSettings": "팀 설정 열기"
+      }
     },
     "openRecords": "{name} 열기",
     "openRecordsLabel": "{chart}의 기록 열기",
@@ -28650,7 +28711,8 @@
         "campaign_live": "보관하기 전에 이 캠페인을 중지하거나 완료하세요.",
         "needs_review": "이 캠페인에 아직 확인이 필요한 메시지가 있습니다. 보관하기 전에 캠페인 페이지나 설정 > 검토 필요에서 확인하세요.",
         "daily_limit": "이 번호는 자체 일일 한도에 따라 오늘 보낼 수 있는 메시지가 없습니다. 관리자가 캠페인 페이지에서 한도를 올릴 수 있으며, 그러지 않으면 캠페인은 다음 날 자동으로 계속됩니다.",
-        "offer_ended": "이 캠페인의 혜택이 끝났습니다. 새 종료일로 캠페인을 복제하거나 나머지를 취소하세요."
+        "offer_ended": "이 캠페인의 혜택이 끝났습니다. 새 종료일로 캠페인을 복제하거나 나머지를 취소하세요.",
+        "number_not_allowed": "이 캠페인에서 사용하는 WhatsApp 번호에 대한 권한이 없습니다. 보낼 수 있는 번호를 선택하거나 관리자에게 권한을 요청하세요."
       },
       "labels": "라벨",
       "archive": "보관",
@@ -28799,7 +28861,8 @@
       "templatePreview": "미리보기",
       "cancelRemaining": "나머지 취소",
       "cancelRemainingTitle": "이 캠페인의 나머지를 취소할까요?",
-      "cancelRemainingBody": "\"{name}\"의 메시지는 더 이상 보내지 않습니다. 이미 받은 사람은 그대로입니다. 되돌릴 수 없습니다.",
+      "cancelRemainingBody": "\"{name}\"의 메시지는 더 이상 보내지 않습니다. 지금 보내는 중인 메시지는 도착할 수 있습니다. 이미 받은 사람은 그대로입니다. 되돌릴 수 없습니다.",
+      "cancelRemainingHeld": "Meta가 보류 중인 메시지는 아직 도착할 수 있습니다.",
       "toastCancelled": "캠페인이 취소되었습니다",
       "heldForReview": "{count, plural, other {메시지 #건은 결과를 알 수 없어 검토 대기 중입니다}}",
       "createSegment": "세그먼트 추가",
@@ -28941,6 +29004,15 @@
         }
       }
     },
+    "buttonClicks": {
+      "title": "버튼별 클릭",
+      "linkButton": "링크 버튼",
+      "opened": "{people, plural, other {#명이 열었습니다}}",
+      "opens": "{count, plural, other {열기 #회}}",
+      "tapped": "{people, plural, other {#명이 눌렀습니다}}",
+      "note": "한 사람이 여러 버튼을 누를 수 있으므로 각 행을 더해도 전체 인원과 맞지 않습니다.",
+      "placesNote": "각 사람의 첫 클릭만 셉니다. 5명 미만은 기타에 포함됩니다. 국가는 거주지가 아니라 접속 위치입니다."
+    },
     "costCap": {
       "spentSoFar": "지금까지의 예상 지출",
       "cannotEstimate": "예상할 수 없음: 이 국가들의 메시지 가격이 없습니다",
@@ -29000,6 +29072,7 @@
       "tooFew": "번호를 하나 이상 더 선택하세요.",
       "mainNotUsable": "\"보내는 번호\"의 번호는 캠페인을 나눌 수 없습니다. 보낼 수 있는 연결된 번호를 선택하세요.",
       "cardTitle": "이 캠페인의 번호",
+      "otherNumbers": "다른 번호",
       "notWorking": "연결되지 않았거나 Meta가 접근을 거부합니다.",
       "move": "남은 사람에게 다른 번호로 보내기",
       "dialogTitle": "{number}의 남은 사람에게 다른 번호로 보내기",
@@ -32101,6 +32174,14 @@
       "campaign_price_country": {
         "title": "이 국가에서는 최고 가격을 사용할 수 없음",
         "advice": "Meta는 이 사람의 국가로 최고 가격이 있는 템플릿을 보내지 않습니다. 최고 가격이 없는 템플릿을 사용하세요."
+      },
+      "campaign_held_template": {
+        "title": "Meta가 폐기함: 템플릿 반응이 좋지 않음",
+        "advice": "Meta가 이 메시지를 보류했다가 템플릿에 대한 반응이 좋지 않아 폐기했습니다. 다시 시도하기 전에 템플릿을 개선하거나 다른 템플릿을 쓰세요."
+      },
+      "campaign_held_business": {
+        "title": "Meta가 폐기함: 비즈니스에 대한 반응",
+        "advice": "Meta가 이 메시지를 보류했다가 비즈니스 메시지에 대한 반응 때문에 폐기했습니다. 이 캠페인에서는 다시 발송되지 않습니다. WhatsApp Manager를 확인하세요."
       },
       "campaign_price_not_delivered": {
         "title": "가격 또는 품질 때문에 전달되지 않음",

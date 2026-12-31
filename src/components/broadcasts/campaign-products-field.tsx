@@ -7,7 +7,7 @@ import { Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { ProductPicker } from '@/components/commerce/catalog/product-picker';
-import { NumberSelect } from '@/components/settings/numbers/number-select';
+import { campaignSendFrom, NumberSelect } from '@/components/settings/numbers/number-select';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { templateOnNumber } from '@/components/templates/template-manager-helpers';
 import { Button } from '@/components/ui/button';
@@ -36,11 +36,12 @@ export interface CampaignProductsFieldProps {
 export const campaignProductsReady = (kind: ProductTemplateKind, products: CampaignProducts | undefined): boolean =>
   productsFitKind(kind, readCampaignProducts(products));
 
-export function CampaignProductsField({ kind, templateWaba, products, onChange, names, onNames, fromNumberId, onFromNumberChange }: CampaignProductsFieldProps) {
+export function CampaignProductsField({ kind, templateWaba, products, onChange, names, onNames, fromNumberId: chosenNumberId, onFromNumberChange }: CampaignProductsFieldProps) {
   const t = useTranslations('Broadcasts.wizard.personalize.products');
   const tf = useTranslations('Commerce.catalog.flowStep');
   const tn = useTranslations('whatsappNumbers');
   const { numbers } = useWhatsAppNumbers();
+  const { numbers: offered, from: fromNumberId, noDefault } = campaignSendFrom(numbers, numbers.filter((n) => templateOnNumber({ waba_id: templateWaba }, n.waba_id)), chosenNumberId);
   const defaultNumber = numbers.find((n) => n.is_default);
   const load = useCallback(async (filter: Parameters<typeof fetchCampaignProducts>[0]) => {
     const page = await fetchCampaignProducts(filter);
@@ -97,10 +98,10 @@ export function CampaignProductsField({ kind, templateWaba, products, onChange, 
           <label htmlFor="campaign-products-number" className="mb-1.5 block text-xs font-medium text-muted-foreground">{tn('picker.sendFrom')}</label>
           <NumberSelect
             id="campaign-products-number"
-            numbers={numbers.filter((n) => templateOnNumber({ waba_id: templateWaba }, n.waba_id))}
+            numbers={offered}
             value={fromNumberId}
             onChange={onFromNumberChange}
-            emptyLabel={defaultNumber ? tn('picker.defaultNumber', { name: numberLabel(defaultNumber, tn) }) : tn('picker.defaultNumberUnset')}
+            emptyLabel={noDefault ? null : defaultNumber ? tn('picker.defaultNumber', { name: numberLabel(defaultNumber, tn) }) : tn('picker.defaultNumberUnset')}
             className="h-9 w-full border-border bg-muted text-sm text-foreground"
           />
           <p className="mt-1.5 text-xs text-muted-foreground">{t('numberHint')}</p>

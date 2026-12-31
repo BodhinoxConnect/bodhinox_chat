@@ -281,7 +281,7 @@ export function checkoutAsCustomer(handle: string, token: unknown, input: { cart
     const sessionId = randomUUID();
     const issued = await issueSessionTx(tx, accountId, {
       sessionId, contactId: customer.contactId, conversationId: null, whatsappConfigId: row.whatsapp_config_id,
-      purpose: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
+      purpose: 'shop', source: 'shop', orderId: null, ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
     });
     await seedSessionCart(tx, accountId, sessionId, lines);
     if (address) {

@@ -78,6 +78,8 @@ process.env.TEMPLATE_HELP_ENABLED = 'true';
 process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
 // Backlog 79 the daily limit of a number is off by default; e2e/campaign-daily-limit.spec.ts needs it on. A number without a limit is as before.
 process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
+// Backlog 70 b messages Meta holds are off by default; e2e/campaign-held.spec.ts needs them on. A campaign without held messages is as before.
+process.env.CAMPAIGN_HELD_ENABLED = 'true';
 // Backlog 92 a time where each person is is off by default; e2e/campaign-local-time.spec.ts needs it on. A campaign without one is as before.
 process.env.CAMPAIGN_LOCAL_TIME_ENABLED = 'true';
 // Backlog 74 one campaign from several numbers is off by default; e2e/campaign-several-numbers.spec.ts needs it on. A campaign with one is as before.

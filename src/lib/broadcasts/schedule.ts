@@ -18,6 +18,7 @@ import { syncFailedTag } from './failed-tags';
 import { startOfChosenDay } from './local-time';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
+import { assertStoredCampaignNumbers } from './number-access';
 import { numbersToRetry } from './several-numbers';
 import type { ResumeScope } from '@/lib/whatsapp/broadcast-resume';
 
@@ -44,20 +45,23 @@ export async function broadcastDispatchable(accountId: string, broadcastId: stri
 /**
  * One dispatch pass per campaign at a time, so a Resume during a throttle
  * backoff cannot run beside the waiting pass. A lock older than 30 minutes
- * is treated as left by a crashed worker.
+ * is treated as left by a crashed worker. Returns the lock's own time, with which
+ * only this pass gives it back; null when another pass has it.
  */
-export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
+export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<string | null> {
+  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ lock: string }[]>`
     UPDATE broadcasts SET delivery_locked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
       AND (delivery_locked_at IS NULL OR delivery_locked_at < now() - interval '30 minutes')
-    RETURNING id`, getWorkerPrisma());
-  return rows.length > 0;
+    RETURNING delivery_locked_at::text AS lock`, getWorkerPrisma());
+  return rows[0]?.lock ?? null;
 }
 
-export async function unlockBroadcastDelivery(accountId: string, broadcastId: string): Promise<void> {
+/** Gives back this pass's own lock. A pass that ran for so long that another one took over leaves the other's lock alone. */
+export async function unlockBroadcastDelivery(accountId: string, broadcastId: string, lock: string): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
+    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
+      AND delivery_locked_at=${lock}::timestamptz`, getWorkerPrisma());
 }
 
 /**
@@ -70,7 +74,7 @@ export async function unlockBroadcastDelivery(accountId: string, broadcastId: st
  * request never bumps (and so never resends) twice. Uncertain rows are left to
  * staff reconciliation. Returns the number of rows set up for a new send.
  */
-export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed'): Promise<number> {
+export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed', allowed?: readonly string[]): Promise<number> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const claimed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET retry_request_id=${retryId}::uuid
@@ -80,8 +84,8 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     if (!claimed.length) return 0;
     // Not sent by this request (planBroadcastResume), so they keep their message id.
     const skipped = await lostVersionUnavailable(tx, accountId, broadcastId);
-    // The same for people of a number that cannot send now (backlog 74).
-    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId))?.out ?? [] : [];
+    // The same for people of a number that cannot send now, or that the member who asked may not use (backlog 74).
+    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId, allowed))?.out ?? [] : [];
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
@@ -100,8 +104,10 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
  * `templateIds`: the templates the pass will send. They are locked first, as createCampaign does, because "Retry failed"
  * starts a finished campaign, which does not hold up a template's delete (template-delete-job.ts): either that job sees
  * the campaign sending and stops, or this finds the template gone and nothing is sent.
+ *
+ * `retry`: a pass of failed people only. The others of a campaign that waits for the next day (backlog 79) still wait then.
  */
-export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = []): Promise<boolean> {
+export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = [], retry = false): Promise<boolean> {
   const wanted = [...new Set(templateIds)];
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (wanted.length) {
@@ -112,8 +118,10 @@ export async function claimBroadcastStart(accountId: string, broadcastId: string
         return false;
       }
     }
+    const waits = Prisma.sql`${retry}::boolean AND waiting_reason='daily_limit' AND waiting_until > ${new Date()}`;
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', waiting_until=NULL, waiting_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', waiting_until=CASE WHEN ${waits} THEN waiting_until END,
+        waiting_reason=CASE WHEN ${waits} THEN waiting_reason END, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
         AND (status<>'scheduled' OR scheduled_at<=now())
       RETURNING id`;
@@ -281,6 +289,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
@@ -337,6 +346,7 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be rescheduled', 409, 'conflict');
     }
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     const moved = await tx.$executeRaw`UPDATE jobs SET run_at=${at}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;

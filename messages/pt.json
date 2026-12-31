@@ -3121,6 +3121,9 @@
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
+      "heldByMetaTitle": "A Meta está retendo {count, plural, one {# mensagem} other {# mensagens}} para verificar as reações.",
+      "heldByMetaHint": "A própria Meta as envia ou descarta. A primeira está retida desde {date}.",
+      "heldByMeta": "Retida pela Meta",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
@@ -3197,6 +3200,7 @@
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
+        "held_dropped": "Pausada porque a Meta reteve mensagens da sua empresa e depois as descartou por causa das reações (135000). Elas não são enviadas de novo. Veja a análise da Meta no WhatsApp Manager antes de retomar.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -6293,7 +6297,7 @@
       "channels": {
         "menu": "Canais",
         "title": "Canais de {name}",
-        "description": "Limita quais chats este membro pode ver e responder. Contatos, campanhas, fluxos e configurações não são limitados.",
+        "description": "Limita quais chats este membro pode ver e responder, e de quais números ele pode enviar campanhas. Contatos, fluxos e configurações não são limitados.",
         "all": "Todos os canais",
         "selected": "Selecionados",
         "modeLabel": "Acesso a canais",
@@ -8821,7 +8825,24 @@
     "paymentsDescription": "Conecte um provedor para receber pagamentos nos chats e na sua loja.",
     "paneForward": "Avançar",
     "advanced": "Avançado",
-    "searchSettings": "Pesquisar configurações"
+    "searchSettings": "Pesquisar configurações",
+    "presenceRecording": {
+      "title": "Disponibilidade",
+      "switch": "Registrar quando os membros estão online, ausentes ou ocupados",
+      "onSince": "Ativado desde {date}",
+      "offSince": "Desativado desde {date}",
+      "hint": "Proprietários, administradores e funções que gerenciam relatórios veem os tempos de todos em Análises > Equipe; os outros membros veem só os próprios. Enquanto está ativado, cada membro vê um aviso no perfil. Os tempos são excluídos após 400 dias e quando alguém sai.",
+      "lawHint": "Em alguns países você precisa avisar ou pedir permissão à sua equipe antes de começar.",
+      "memberNote": "Desde {date}, este espaço de trabalho registra quando você está com o Bodhinox aberto e quando seu status é Ausente ou Ocupado. Proprietários, administradores e funções que gerenciam relatórios podem ver isso. Você sempre vê os seus próprios tempos abaixo.",
+      "ownPast": "O registro está desativado desde {date}. Seus tempos anteriores são mantidos por até 400 dias, ou até que um proprietário ou administrador os exclua.",
+      "delete": "Excluir tempos registrados",
+      "deleteTitle": "Excluir todos os tempos registrados?",
+      "deleteBody": "Os tempos registrados de todos os membros serão excluídos. Isso não pode ser desfeito.",
+      "deleted": "Tempos registrados excluídos",
+      "turnedOn": "O registro está ativado",
+      "turnedOff": "O registro está desativado",
+      "failed": "Não foi possível salvar. Tente novamente."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "As senhas não coincidem",
@@ -11127,7 +11148,9 @@
     },
     "presence": {
       "invalid_status": "Escolha disponível, ocupado ou ausente.",
-      "unknown_member": "Essa pessoa não é membro deste espaço de trabalho."
+      "unknown_member": "Essa pessoa não é membro deste espaço de trabalho.",
+      "invalid_recording": "Informe se o registro está ativado ou desativado.",
+      "recording_on": "Desative o registro primeiro."
     }
   },
   "Api": {
@@ -18559,6 +18582,25 @@
           "row": "{ratio}, {spend} gasto",
           "unnamed": "Campanha sem nome"
         }
+      },
+      "checkoutLinks": {
+        "title": "Links de checkout",
+        "description": "Links para o checkout da sua loja criados neste período, por origem, e o que aconteceu com eles.",
+        "source": "Origem",
+        "made": "Criados",
+        "opened": "Abertos",
+        "ordered": "Com pedido",
+        "paid": "Pagos",
+        "notMeasured": "Não medido",
+        "sources": {
+          "flow": "Fluxo",
+          "ai": "IA",
+          "team": "Equipe",
+          "order": "Pedido",
+          "quote": "Orçamento",
+          "shop": "Loja"
+        },
+        "note": "Aberto significa que a página foi carregada na sua loja pelo menos uma vez. Um pedido feito pela IA no chat pode existir sem que a página seja aberta. “Pedido” é o link de pagamento de um pedido feito no chat. Links criados antes de isto ser ativado não têm origem conhecida. Links de status do pedido não são contados. Um link some quando os dados do cliente são apagados. Um link que a IA prepara para o resumo de um pedido conta como criado mesmo que o cliente nunca confirme."
       }
     },
     "counter": {
@@ -21656,7 +21698,26 @@
         "title": "Nenhuma conversa neste período",
         "text": "Escolha um período maior ou outro canal. Os chats novos aparecem aqui."
       },
-      "captionDays": "De {from} a {to}."
+      "captionDays": "De {from} a {to}.",
+      "availability": {
+        "title": "Disponibilidade",
+        "sub": "Quanto tempo o Bodhinox ficou aberto para cada pessoa. É tempo no aplicativo, não tempo de trabalho.",
+        "online": "Online",
+        "away": "Ausente",
+        "busy": "Ocupado",
+        "minutes": "{name} (minutos)",
+        "day": "Dia",
+        "first": "Primeira vez",
+        "last": "Última vez",
+        "since": "Medido desde {date}.",
+        "earlier": "Antes disso ficou desativado por um tempo, então podem faltar dias.",
+        "stopped": "O registro parou em {date}.",
+        "meaning": "Online: o Bodhinox estava aberto, também em uma aba em segundo plano, e a pessoa não tinha escolhido Ausente nem Ocupado. Ausente e Ocupado: o status que ela tinha escolhido. O filtro de canal não muda esses tempos.",
+        "empty": "Nenhum tempo registrado neste período",
+        "off": "O registro está desativado",
+        "offHint": "Ative em Configurações > Equipe. Sua equipe verá então um aviso no perfil.",
+        "openSettings": "Abrir configurações da equipe"
+      }
     },
     "openRecords": "Abrir {name}",
     "openRecordsLabel": "Abrir os registros de {chart}",
@@ -28650,7 +28711,8 @@
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
         "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
         "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
-        "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante."
+        "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante.",
+        "number_not_allowed": "Você não tem acesso a um número de WhatsApp usado por esta campanha. Escolha um número do qual você possa enviar ou peça acesso a um administrador."
       },
       "labels": "Etiquetas",
       "archive": "Arquivar",
@@ -28799,7 +28861,8 @@
       "templatePreview": "Prévia",
       "cancelRemaining": "Cancelar o restante",
       "cancelRemainingTitle": "Cancelar o restante desta campanha?",
-      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. As mensagens que estão sendo enviadas agora ainda podem chegar. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingHeld": "As mensagens que a Meta está retendo ainda podem chegar.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
       "createSegment": "Adicionar segmento",
@@ -28941,6 +29004,15 @@
         }
       }
     },
+    "buttonClicks": {
+      "title": "Cliques por botão",
+      "linkButton": "Botão de link",
+      "opened": "{people, plural, one {# pessoa abriu} other {# pessoas abriram}}",
+      "opens": "{count, plural, one {# abertura} other {# aberturas}}",
+      "tapped": "{people, plural, one {# pessoa tocou} other {# pessoas tocaram}}",
+      "note": "Uma pessoa pode tocar em vários botões, por isso as linhas não se somam.",
+      "placesNote": "Contado no primeiro clique de cada pessoa. Grupos com menos de 5 pessoas vão para Outros. O país é o da conexão, não o de residência."
+    },
     "costCap": {
       "spentSoFar": "Gasto estimado até agora",
       "cannotEstimate": "Não é possível estimar: não há preço de mensagem para estes países",
@@ -29000,6 +29072,7 @@
       "tooFew": "Escolha pelo menos mais um número.",
       "mainNotUsable": "O número em \"Enviar de\" não pode dividir uma campanha. Escolha um número conectado do qual você possa enviar.",
       "cardTitle": "Números desta campanha",
+      "otherNumbers": "Outros números",
       "notWorking": "Não está conectado ou a Meta recusa o acesso.",
       "move": "Enviar para as pessoas restantes de outro número",
       "dialogTitle": "Enviar para as pessoas restantes de {number} de outro número",
@@ -32101,6 +32174,14 @@
       "campaign_price_country": {
         "title": "Preço máximo indisponível neste país",
         "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_held_template": {
+        "title": "Descartada pela Meta: reações ruins ao modelo",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações ruins ao modelo. Melhore o modelo ou use outro antes de tentar de novo."
+      },
+      "campaign_held_business": {
+        "title": "Descartada pela Meta: reações à sua empresa",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações às mensagens da sua empresa. Ela não é enviada de novo nesta campanha. Veja no WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Não entregue por preço ou qualidade",

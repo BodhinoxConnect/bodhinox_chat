@@ -125,6 +125,20 @@ describe('failure-reason catalogue', () => {
     }
   });
 
+  it('names messages Meta held and then dropped, in every language (backlog 70 b)', () => {
+    const ids = [-132015, -135000].map((code) => failureReasonFor(code));
+    expect(ids.map((reason) => [reason.id, reason.retry])).toEqual([['campaign_held_template', 'later'], ['campaign_held_business', 'never']]);
+    // Without a hold both codes keep their usual meaning.
+    expect([132015, 135000].map((code) => failureReasonFor(code).id)).toEqual(['template_paused', 'invalid_request']);
+    const dir = path.join(process.cwd(), 'messages');
+    const texts = fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => {
+      const m = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      return [m.Broadcasts.detail.pauseReason.held_dropped, ...ids.flatMap(({ id }) => [m.FailureReasons.reasons[id].title, m.FailureReasons.reasons[id].advice])];
+    });
+    expect(texts).toHaveLength(17);
+    for (const i of texts[0].keys()) expect(new Set(texts.map((list) => list[i])).size, `text ${i}`).toBe(17);
+  });
+
   it('links only to fixed https pages', () => {
     expect(Object.keys(FAILURE_ACTION_URLS).sort()).toEqual(['check_meta_status', 'open_meta_billing', 'open_whatsapp_manager']);
     for (const url of Object.values(FAILURE_ACTION_URLS)) expect(url).toMatch(/^https:\/\/[a-z.]+\/[\w\-/]*$/);

@@ -47,7 +47,7 @@ vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
 vi.mock('@/lib/broadcasts/schedule', () => ({
   broadcastDispatchable: async () => true,
-  lockBroadcastDelivery: async () => true,
+  lockBroadcastDelivery: async () => '2026-12-27 10:00:00.123456+00',
   unlockBroadcastDelivery: async () => { h.unlocked += 1; },
   claimBroadcastStart: async () => { h.claimed += 1; return h.claimOk; },
   failDeletedTemplatePeople: async (...args: unknown[]) => { h.deletedCalls.push(args); return h.deletedTemplate; },
@@ -68,6 +68,7 @@ vi.mock('@/lib/broadcasts/send-window', () => ({
 }));
 // A campaign without a time per person (backlog 92; local-time.integration.test.ts has the others).
 vi.mock('@/lib/broadcasts/local-time', () => ({ timedCampaign: async () => null, tryAgainLater: async () => {} }));
+vi.mock('@/lib/broadcasts/several-numbers', async (original) => ({ ...(await original<object>()), waitsWithoutPass: async () => false }));
 // One number (backlog 74; several-numbers.integration.test.ts has the others).
 vi.mock('@/lib/broadcasts/daily-limit', async (original) => ({ ...(await original<object>()), numbersOfPass: async () => null }));
 vi.mock('@/lib/broadcasts/instagram', () => ({

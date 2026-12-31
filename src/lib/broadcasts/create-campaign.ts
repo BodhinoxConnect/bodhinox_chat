@@ -25,6 +25,7 @@ import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
+import { assertCampaignNumbers, defaultNumberId } from './number-access';
 import { templateApprovalAutosendEnabled } from './template-autosend-flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
@@ -315,6 +316,8 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
   if(sendTime&&!campaignLocalTimeEnabled())invalid(LOCAL_TIME_OFF);
   if(audience.type!=='csv'&&audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   return withTenant(scope,async tx=>{
+    const configId=parsed.data.whatsappConfigId??await defaultNumberId(tx,scope.accountId);
+    await assertCampaignNumbers(tx,scope,[configId]);
     const timeZone=await workspaceTimezone(tx,scope.accountId);
     let count:number;
     let groups:{zone_key:string;n:number}[]=[];
@@ -335,7 +338,6 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
       people={from,where};
       if(sendTime)groups=await zoneGroups(tx,from,where);
     }
-    const configId=parsed.data.whatsappConfigId??null;
     const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
     const choice=parsed.data.numbers;
     const numbers=choice?await numberShares(tx,scope.accountId,choice.mode,await campaignNumbers(tx,scope,choice,configId),count,people,new Date()):null;
@@ -353,15 +355,14 @@ const zoneGroups=(tx:TenantTransaction,from:Prisma.Sql,where:Prisma.Sql)=>
 export interface DailyLimit{perDay:number;sentLast24h:number}
 
 /**
- * The chosen number's (else the default's) daily limit, so the wizard can warn before a campaign that
+ * This number's daily limit, so the wizard can warn before a campaign that
  * would not fit in what is left today; null when the tier is unknown or unlimited. An estimate: it counts
  * the distinct people this workspace's campaigns reached from that number in the last 24 hours.
  */
 export async function numberDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null):Promise<DailyLimit|null>{
   const [number]=await tx.$queryRaw<{id:string;messaging_limit_tier:string|null}[]>`
     SELECT id::text AS id, messaging_limit_tier FROM whatsapp_config
-    WHERE account_id=${accountId}::uuid AND status='connected' AND (${configId}::uuid IS NULL OR id=${configId}::uuid)
-    ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
+    WHERE account_id=${accountId}::uuid AND status='connected' AND id=${configId}::uuid`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
   // Meta counts all numbers of a WhatsApp account together (backlog 79 and 74, with their switches).
@@ -468,9 +469,10 @@ const storedVariables=(variables:CampaignInput['variables'],extras:object)=>JSON
  * Version B of an A/B test, held to every rule version A passed, and fair to compare with it: an approved template of
  * the same category, sent from the same number, that is not the same message. Refuses otherwise.
  */
-async function checkVersionB(tx:TenantTransaction,accountId:string,b:NonNullable<CampaignInput['abTest']>,
+async function checkVersionB(tx:TenantTransaction,scope:TenantContext,b:NonNullable<CampaignInput['abTest']>,
   a:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:object;headerMediaUrl:string|undefined},
   numberId:string|null|undefined,when:number):Promise<Omit<VersionB,'id'>>{
+  const {accountId}=scope;
   const rows=await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${accountId}::uuid AND id=${b.templateId}::uuid FOR SHARE`;
   if(!rows[0])throw new AuthError('Template unavailable',404,'not_found');
   const template=assertMessageTemplate(rows[0],'campaign creation');
@@ -481,7 +483,7 @@ async function checkVersionB(tx:TenantTransaction,accountId:string,b:NonNullable
   const wabaA=(a.template as {waba_id?:string|null}).waba_id,wabaB=(template as {waba_id?:string|null}).waba_id;
   // With no number connected yet there is none to check each template against.
   if(wabaA&&wabaB&&wabaA!==wabaB)invalid('Both versions of an A/B test must use templates of the same WhatsApp account');
-  await campaignNumberId(tx,accountId,numberId,template as {waba_id?:string|null});
+  await campaignNumberId(tx,scope,numberId,template as {waba_id?:string|null});
   const keys=campaignVariableKeys(template);
   if(Object.keys(b.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(b.variables,key)))invalid('Variable mappings must match every template body placeholder');
   const extras=parseCampaignSendExtras(b.sendExtras,when);
@@ -585,7 +587,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     }
     const refusal=templateSendRefusal(template,'campaign',{products:!!productKind});if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
-    const numberId=await campaignNumberId(tx,scope.accountId,input.whatsappConfigId,template as {waba_id?:string|null});
+    const numberId=await campaignNumberId(tx,scope,input.whatsappConfigId,template as {waba_id?:string|null});
     // Values are frozen in this order: body placeholders, then each carousel card's.
     const keys=campaignVariableKeys(template);
     if(Object.keys(input.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(input.variables,key)))invalid('Variable mappings must match every template body placeholder');
@@ -642,7 +644,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);
     }
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
-    const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
+    const versionB=abTest?await checkVersionB(tx,scope,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
     if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
       // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons): with a custom role, admins of the shop.

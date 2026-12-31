@@ -44,7 +44,9 @@ import {
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
+import { parallelSends } from '@/lib/broadcasts/parallel-sends';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
+import { waitsWithoutPass } from '@/lib/broadcasts/several-numbers';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
 import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
@@ -334,7 +336,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       if (job.attempts >= job.max_attempts) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       // Quiet hours: outside the campaign's send window this pass waits for it to open (lib/broadcasts/send-window).
       if (await requeueForSendWindow(accountId, broadcastId, job.payload, job.id)) return;
-      if (!(await lockBroadcastDelivery(accountId, broadcastId))) {
+      const lock = await lockBroadcastDelivery(accountId, broadcastId);
+      if (!lock) {
         // Another pass is running; try again shortly instead of sending in parallel.
         await enqueueJob('broadcast.dispatch', job.payload, {
           tenantId: accountId,
@@ -349,20 +352,30 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const nextPassAt = () => new Date(Date.now() + 2_000);
       // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
       const pendingAfter = job.payload.pendingAfter === true;
+      // The numbers a limited member who asked for this "Retry failed" may use (resume route). Without them, and for any other pass: every number.
+      const allowed = scope === 'failed' && Array.isArray(job.payload.allowedNumbers) ? job.payload.allowedNumbers.map(String) : undefined;
       // Backlog 92: a campaign with a time per person goes on by its people's times (lib/broadcasts/local-time); null for every other one.
       let timed: Awaited<ReturnType<typeof timedCampaign>> = null;
       let failed = false;
       // Backlog 74: a campaign with several numbers; null for every other one, undefined until it was read. Decided by the people, never by the switch.
       let several: Awaited<ReturnType<typeof numbersOfPass>> | undefined;
-      const queuePendingPass = () => {
-        const { pendingAfter: _after, recipientIds: _ids, ...rest } = job.payload;
-        void _after; void _ids;
+      const queuePendingPass = async () => {
+        // People who wait on a number that member may not use are not started by it: they wait for their own pass, or Resume.
+        if (allowed && (await numbersOfPass(accountId, broadcastId, 'pending'))?.all.some((id) => !allowed.includes(id))) return;
+        const { pendingAfter: _after, recipientIds: _ids, allowedNumbers: _allowed, ...rest } = job.payload;
+        void _after; void _ids; void _allowed;
         return enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 }, {
           tenantId: accountId,
           runAt: nextPassAt(),
           requeueCompleted: true,
           dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
         });
+      };
+      // A pass that stopped goes on when its send window opens. When its people were moved to another number (backlog 74), which only
+      // happens to a pass that lost its lock, nobody else would go on with them.
+      const afterStop = async (payload: Record<string, unknown>) => {
+        if (await requeueForSendWindow(accountId, broadcastId, payload, job.id)) return;
+        if (await withTenant({ accountId, role: 'owner' }, (tx) => waitsWithoutPass(tx, accountId, broadcastId, job.id), getWorkerPrisma())) await queuePendingPass();
       };
       try {
         // A member's Pause is read between recipients; a paused pass leaves the rest pending.
@@ -393,10 +406,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (timed && scope === 'all') scope = 'failed';
         // One "Retry failed" request: rows Meta failed after accepting them get a new send.
         if (scope !== 'pending' && job.payload.retryId !== undefined)
-          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId), scope);
+          await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId), scope, allowed);
         // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
-        several = await numbersOfPass(accountId, broadcastId, scope);
+        several = await numbersOfPass(accountId, broadcastId, scope, allowed);
         // The job comes first, so a crash in between never leaves the campaign waiting without one.
         const waitForNextDay = async (held: string[], goesOn = false) => {
           const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);
@@ -427,7 +440,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (scope === 'pending' && plan.personMediaKind) {
           const phase = await checkCampaignMediaLinks(accountId, broadcastId, plan.personMediaKind,
             { deadline: deadline!, assertLease, shouldStop });
-          if (phase.stopped) { await requeueForSendWindow(accountId, broadcastId, job.payload, job.id); return; }
+          if (phase.stopped) return await afterStop(job.payload);
           if (!phase.done) {
             await enqueueJob('broadcast.dispatch', { broadcastId, scope: 'pending' }, {
               tenantId: accountId,
@@ -447,7 +460,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         const templates = [{ versionId: null as string | null, row: plan.templateRow },
           ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
           .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
-        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId), scope === 'failed'))) {
           // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
           const pending = scope !== 'failed' || pendingAfter;
           const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
@@ -499,6 +512,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           pace: (phoneNumberId) => paceBulkSend(accountId, phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
+          parallel: parallelSends(),
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
         if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;
@@ -520,8 +534,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
-          await requeueForSendWindow(accountId, broadcastId, rest, job.id);
-          return;
+          return await afterStop(rest);
         }
         // Backlog 79: the campaign goes on tomorrow.
         if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
@@ -610,7 +623,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         failed = !(error instanceof Error && error.name === 'UncertainDispatchError');
         throw error;
       } finally {
-        await unlockBroadcastDelivery(accountId, broadcastId);
+        await unlockBroadcastDelivery(accountId, broadcastId, lock);
         // Whatever ended this pass (number disconnected, Meta's rate limit, a stop), people who still wait keep one job. A failed one is tried again.
         if (timed && !failed) await tryAgainLater(accountId, broadcastId, job.payload, job.id);
       }

@@ -1,5 +1,6 @@
 'use client';
 import { authFetch } from "@/lib/auth/client";
+import { NUMBER_NOT_ALLOWED } from '@/lib/auth/errors';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -42,6 +43,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast';
+import { ButtonClicksCard } from '@/components/broadcasts/button-clicks-card';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignReportCard } from '@/components/broadcasts/campaign-report-card';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
@@ -64,6 +66,7 @@ import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
 import { csvText } from '@/lib/audience/csv-cell';
+import { heldByMeta } from '@/lib/broadcasts/campaign-client';
 import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
 
 // Chip order follows the prototype: furthest along first.
@@ -139,7 +142,8 @@ export default function BroadcastDetailPage() {
   const [failedTagName, setFailedTagName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
+  // 'heldByMeta' is no status: these people are "sent", and Meta still holds their message (backlog 70 b).
+  const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all' | 'heldByMeta'>(
     'all',
   );
   const [recipientQuery, setRecipientQuery] = useState('');
@@ -158,6 +162,8 @@ export default function BroadcastDetailPage() {
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   // CAMPAIGN_REPORTS_ENABLED, learned from the same call (backlog 312).
   const [reports, setReports] = useState(false);
+  // Messages Meta holds to check the reactions; none with the switch off.
+  const [metaHeld, setMetaHeld] = useState<{ count: number; since: string | null }>({ count: 0, since: null });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   // ie-a: marketing sends wait for the workspace's quiet hours to end.
   const sendGuard = useSendGuard();
@@ -220,6 +226,7 @@ export default function BroadcastDetailPage() {
       const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number; reports?: true } | null) : null;
       if (retryBody) setReports(retryBody.reports === true);
       setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
+      setMetaHeld(await heldByMeta(broadcastId));
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
       const tallies = Object.fromEntries(await Promise.all(RECIPIENT_STATUSES.map(async (s) => [s, await countStatus(s)] as const))) as Record<RecipientStatus, number>;
@@ -257,7 +264,7 @@ export default function BroadcastDetailPage() {
 
   const filteredRecipients = useMemo(() => {
     const q = recipientQuery.trim().toLowerCase();
-    return recipients.filter((r) => (statusFilter === 'all' || r.status === statusFilter) &&
+    return recipients.filter((r) => (statusFilter === 'all' || (statusFilter === 'heldByMeta' ? !!r.held_at : r.status === statusFilter)) &&
       (!q || (r.contact?.name ?? '').toLowerCase().includes(q) || (r.contact?.phone ?? '').toLowerCase().includes(q)));
   }, [recipients, statusFilter, recipientQuery]);
   const recipientPages = Math.max(1, Math.ceil(filteredRecipients.length / RECIPIENT_PAGE));
@@ -320,7 +327,7 @@ export default function BroadcastDetailPage() {
       if (!res.ok) {
         toast.error(
           t('toastResumeFailed', {
-            error: payload?.error || `HTTP ${res.status}`,
+            error: payload?.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload?.error || `HTTP ${res.status}`,
           }),
         );
         return;
@@ -384,7 +391,7 @@ export default function BroadcastDetailPage() {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(payload.error || t('scheduleFailed'));
+        toast.error(payload.code === NUMBER_NOT_ALLOWED ? tc('actions.errors.number_not_allowed') : payload.error || t('scheduleFailed'));
         return;
       }
       toast.success(method === 'PATCH' ? t('rescheduled') : t('cancelledToast'));
@@ -564,6 +571,13 @@ export default function BroadcastDetailPage() {
         <p data-auto-retry-summary className="text-sm text-muted-foreground">
           {t('autoRetrySummary', { recovered: autoRetry.recovered, retried: autoRetry.retried })}
         </p>
+      )}
+
+      {metaHeld.count > 0 && metaHeld.since && (
+        <div role="status" data-testid="campaign-held-by-meta" className="rounded-group border border-separator bg-grouped-surface p-4 text-sm">
+          <p className="font-medium text-foreground">{t('heldByMetaTitle', { count: metaHeld.count })}</p>
+          <p className="mt-0.5 text-muted-foreground">{t('heldByMetaHint', { date: formatDate(metaHeld.since) })}</p>
+        </div>
       )}
 
       {/* Resume / retry (issue #472). Only rendered when there is
@@ -788,6 +802,8 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {showFigures && broadcast.channel !== 'instagram' && <ButtonClicksCard broadcastId={broadcast.id} status={broadcast.status} />}
+
       {broadcast.kind === 'api' && (
         <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-group border border-separator bg-grouped-surface p-4">
           <p className="text-sm font-medium text-foreground">{t('apiTitle')}</p>
@@ -846,9 +862,10 @@ export default function BroadcastDetailPage() {
             </div>}
           </div>
           {recipients.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={tc('recipients.filter')}>
-            {(['all', ...RECIPIENT_STATUSES.filter((s) => (statusCounts[s] ?? 0) > 0 || statusFilter === s)] as const).map((s) => {
+            {(['all', ...RECIPIENT_STATUSES.filter((s) => (statusCounts[s] ?? 0) > 0 || statusFilter === s),
+              ...(metaHeld.count > 0 || statusFilter === 'heldByMeta' ? ['heldByMeta' as const] : [])] as const).map((s) => {
               const on = statusFilter === s;
-              const n = s === 'all' ? broadcast.total_recipients : statusCounts[s] ?? 0;
+              const n = s === 'all' ? broadcast.total_recipients : s === 'heldByMeta' ? metaHeld.count : statusCounts[s] ?? 0;
               return (
                 <button
                   key={s}
@@ -860,7 +877,7 @@ export default function BroadcastDetailPage() {
                     on ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {s === 'all' ? t('allStatuses') : tStatus(getRecipientStatus(s).label)}
+                  {s === 'all' ? t('allStatuses') : s === 'heldByMeta' ? t('heldByMeta') : tStatus(getRecipientStatus(s).label)}
                   <b className="tabular-nums">{n.toLocaleString()}</b>
                 </button>
               );
@@ -905,6 +922,7 @@ export default function BroadcastDetailPage() {
                         >
                           {tStatus(rStatus.label)}
                         </span>
+                        {metaHeld.count > 0 && recipient.held_at && <span className="mt-0.5 block text-xs text-muted-foreground">{t('heldByMeta')}</span>}
                       </TableCell>
                       {ab && <TableCell className="text-muted-foreground">{versionLabel(recipient) || '-'}</TableCell>}
                       <TableCell className="text-muted-foreground">

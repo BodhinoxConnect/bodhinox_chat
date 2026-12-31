@@ -3121,6 +3121,9 @@
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
+      "heldByMetaTitle": "Meta is holding {count, plural, one {# message} other {# messages}} to check the reactions.",
+      "heldByMetaHint": "Meta sends or drops them itself. The first one has been held since {date}.",
+      "heldByMeta": "Held by Meta",
       "toastResumeStarted": "Sending {count} recipients in the background.",
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
@@ -3197,6 +3200,7 @@
         "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
         "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "max_price": "Paused because Meta refused the template: it has a maximum price set at Meta (131061). Remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. Then resume, or duplicate the campaign with another template.",
+        "held_dropped": "Paused because Meta held messages of your business and then dropped them because of the reactions (135000). They are not sent again. Look in WhatsApp Manager for Meta's review before you resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -6293,7 +6297,7 @@
       "channels": {
         "menu": "Channels",
         "title": "Channels for {name}",
-        "description": "Limits which chats this member can see and answer. Contacts, campaigns, flows and settings are not limited.",
+        "description": "Limits which chats this member can see and answer, and which numbers they can send campaigns from. Contacts, flows and settings are not limited.",
         "all": "All channels",
         "selected": "Selected",
         "modeLabel": "Channel access",
@@ -8821,7 +8825,24 @@
     "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
     "paneForward": "Forward",
     "advanced": "Advanced",
-    "searchSettings": "Search settings"
+    "searchSettings": "Search settings",
+    "presenceRecording": {
+      "title": "Availability",
+      "switch": "Record when members are online, away or busy",
+      "onSince": "On since {date}",
+      "offSince": "Off since {date}",
+      "hint": "Owners, admins and roles that manage reports see everyone's times in Analytics > Team; other members see only their own. While it is on, every member sees a note on their profile. Times are deleted after 400 days, and when someone leaves.",
+      "lawHint": "In some countries you must tell or ask your staff before you start.",
+      "memberNote": "Since {date}, this workspace records when you have Bodhinox open and when you are set to Away or Busy. Owners, admins and roles that manage reports can see it. You always see your own times below.",
+      "ownPast": "Recording has been off since {date}. Your times from before are kept for up to 400 days, or until an owner or admin deletes them.",
+      "delete": "Delete recorded times",
+      "deleteTitle": "Delete all recorded times?",
+      "deleteBody": "The recorded times of every member are deleted. This cannot be undone.",
+      "deleted": "Recorded times deleted",
+      "turnedOn": "Recording is on",
+      "turnedOff": "Recording is off",
+      "failed": "Could not save. Try again."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -11127,7 +11148,9 @@
     },
     "presence": {
       "invalid_status": "Choose available, busy or away.",
-      "unknown_member": "That person is not a member of this workspace."
+      "unknown_member": "That person is not a member of this workspace.",
+      "invalid_recording": "Send whether recording is on or off.",
+      "recording_on": "Turn recording off first."
     }
   },
   "Api": {
@@ -18559,6 +18582,25 @@
           "row": "{ratio}, {spend} spent",
           "unnamed": "Unnamed campaign"
         }
+      },
+      "checkoutLinks": {
+        "title": "Checkout links",
+        "description": "Links to your shop's checkout made in this period, by where they came from, and what became of them.",
+        "source": "Source",
+        "made": "Made",
+        "opened": "Opened",
+        "ordered": "Ordered",
+        "paid": "Paid",
+        "notMeasured": "Not measured",
+        "sources": {
+          "flow": "Flow",
+          "ai": "AI",
+          "team": "Team",
+          "order": "Order",
+          "quote": "Quote",
+          "shop": "Shop"
+        },
+        "note": "Opened means that the page was loaded in your shop at least once. An order the AI places in the chat can be there without the page being opened. “Order” is the payment link of an order that was made in the chat. Links made before this was turned on have no known source. Order status links are not counted. A link goes when its customer is erased. A link the AI prepares for an order summary counts as made even if the customer never confirms."
       }
     },
     "counter": {
@@ -21656,7 +21698,26 @@
         "title": "No conversations in this period",
         "text": "Pick a longer period or another channel. New chats show up here."
       },
-      "captionDays": "{from} to {to}."
+      "captionDays": "{from} to {to}.",
+      "availability": {
+        "title": "Availability",
+        "sub": "How long Bodhinox was open for each person. This is time in the app, not working time.",
+        "online": "Online",
+        "away": "Away",
+        "busy": "Busy",
+        "minutes": "{name} (minutes)",
+        "day": "Day",
+        "first": "First seen",
+        "last": "Last seen",
+        "since": "Measured since {date}.",
+        "earlier": "It was off for a time before that, so days can be missing.",
+        "stopped": "Recording stopped on {date}.",
+        "meaning": "Online: Bodhinox was open, also in a background tab, and the person had not set Away or Busy. Away and Busy: the status they had set. The channel filter does not change these times.",
+        "empty": "No time recorded in this period",
+        "off": "Recording is off",
+        "offHint": "Turn it on in Settings > Team. Your team then sees a note on their profile.",
+        "openSettings": "Open team settings"
+      }
     },
     "openRecords": "Open {name}",
     "openRecordsLabel": "Open the records behind {chart}",
@@ -28650,7 +28711,8 @@
         "campaign_live": "Stop or finish this campaign before archiving it.",
         "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving.",
         "daily_limit": "The number has no messages left today under its own daily limit. An admin can raise it on the Campaigns page; otherwise the campaign goes on by itself the next day.",
-        "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest."
+        "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.",
+        "number_not_allowed": "You do not have access to a WhatsApp number this campaign uses. Choose a number you can send from, or ask an admin for access."
       },
       "labels": "Labels",
       "archive": "Archive",
@@ -28799,7 +28861,8 @@
       "templatePreview": "Preview",
       "cancelRemaining": "Cancel remaining",
       "cancelRemainingTitle": "Cancel the rest of this campaign?",
-      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. Messages being sent right now can still arrive. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingHeld": "Messages Meta is holding can still arrive.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",
       "createSegment": "Add segment",
@@ -28941,6 +29004,15 @@
         }
       }
     },
+    "buttonClicks": {
+      "title": "Clicks per button",
+      "linkButton": "Link button",
+      "opened": "{people, plural, one {# person opened it} other {# people opened it}}",
+      "opens": "{count, plural, one {# open} other {# opens}}",
+      "tapped": "{people, plural, one {# person tapped it} other {# people tapped it}}",
+      "note": "One person can tap several buttons, so the rows do not add up.",
+      "placesNote": "Counted at a person's first click. Fewer than 5 people go into Other. The country is where the connection is, not where the person lives."
+    },
     "costCap": {
       "spentSoFar": "Estimated spend so far",
       "cannotEstimate": "Cannot estimate: no message price is set for these countries",
@@ -29000,6 +29072,7 @@
       "tooFew": "Choose at least one more number.",
       "mainNotUsable": "The number under \"Send from\" cannot share a campaign. Choose a connected number that you can send from.",
       "cardTitle": "Numbers of this campaign",
+      "otherNumbers": "Other numbers",
       "notWorking": "Not connected, or Meta refuses its access.",
       "move": "Send the remaining people from another number",
       "dialogTitle": "Send the remaining people of {number} from another number",
@@ -32101,6 +32174,14 @@
       "campaign_price_country": {
         "title": "Maximum price not possible in this country",
         "advice": "Meta does not send templates with a maximum price to this person's country. Use a template without a maximum price for them."
+      },
+      "campaign_held_template": {
+        "title": "Dropped by Meta: poor reactions to the template",
+        "advice": "Meta held this message, then dropped it because of poor reactions to the template. Improve the template or use another one before you try again."
+      },
+      "campaign_held_business": {
+        "title": "Dropped by Meta: reactions to your business",
+        "advice": "Meta held this message, then dropped it because of the reactions to messages of your business. It is not sent again in this campaign. Look in WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Not delivered because of price or quality",

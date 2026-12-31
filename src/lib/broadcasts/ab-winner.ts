@@ -19,6 +19,7 @@ import { enqueueJob } from '@/lib/jobs/queue';
 import { notifyAbChoiceNeeded } from '@/lib/notifications/emit';
 import { CAMPAIGN_SEND_EXTRAS_KEY, parseCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { abResults, type AbVersionResult } from './ab-results';
+import { assertStoredCampaignNumbers } from './number-access';
 import { broadcastDispatchable } from './schedule';
 
 export type AbMetric = 'read' | 'click' | 'reply';
@@ -211,6 +212,7 @@ export async function chooseAbWinner(scope: TenantContext, broadcastId: string, 
     assertFeature(await getEntitlements(tx, scope.accountId), 'broadcasts');
     const row = await lock(tx, scope.accountId, broadcastId);
     if (!row) throw new AuthError('Campaign unavailable', 404, 'not_found');
+    await assertStoredCampaignNumbers(tx, scope, broadcastId);
     if (row.state === 'released') return refuse('already_released');
     if (row.status === 'scheduled') return refuse('sample_sending');
     if (row.status !== 'sending' && row.status !== 'paused') return refuse('not_active');

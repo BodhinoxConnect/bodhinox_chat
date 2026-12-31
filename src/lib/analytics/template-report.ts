@@ -20,7 +20,7 @@ import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
 import { MESSAGE_SOURCE_SQL } from '@/lib/reports/message-log';
 import { failureReasonFor, type FailureReasonId } from '@/lib/whatsapp/failure-reasons';
 import {
-  PRICE_COUNTRY_CODE, PRICE_NO_PHONE_CODE, PRICE_NOT_DELIVERED_CODE, PRICE_ROUTE_CODE, UNCERTAIN_SEND_MESSAGE,
+  HELD_BUSINESS_DROPPED_CODE, HELD_TEMPLATE_DROPPED_CODE, PRICE_COUNTRY_CODE, PRICE_NO_PHONE_CODE, PRICE_NOT_DELIVERED_CODE, PRICE_ROUTE_CODE, UNCERTAIN_SEND_MESSAGE,
 } from '@/lib/whatsapp/send-refusal-codes';
 import { pickCurrency, prefixesToCountries } from './campaign-cost';
 import type { MessageKind } from './inbox-reports';
@@ -36,7 +36,8 @@ export const COMPARED_DAYS = 90;
 const CHOICE_LIMIT = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Meta's own answers that are stored with a negative code; every other negative code is a skip of ours. */
-const META_PRICE_CODES = [PRICE_ROUTE_CODE, PRICE_NO_PHONE_CODE, PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE];
+const META_NEGATIVE_CODES = [PRICE_ROUTE_CODE, PRICE_NO_PHONE_CODE, PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE,
+  HELD_TEMPLATE_DROPPED_CODE, HELD_BUSINESS_DROPPED_CODE];
 /** Always listed, also with zero: stopped by Meta's limit (131049), and the customer turned marketing off (131050). */
 const FIXED_REASONS: readonly FailureReasonId[] = ['marketing_limit', 'marketing_opt_out'];
 /** Meta's lighter marketing category has no list price of its own. */
@@ -138,9 +139,9 @@ export async function templateReport(tx: TenantTransaction, accountId: string, r
   const sent = await tx.$queryRaw<TemplateReportRow[]>(Prisma.sql`
     WITH ${templateSendsCte(accountId, range, names)}, x AS (
       SELECT s.template_name AS name, s.delivered, s.read, s.replied, s.clicked, s.failed,
-        -- A price answer is stored with Meta's code in the chat and with its negative on the person (send-refusal-codes).
+        -- A price answer or a dropped held message is stored with Meta's code in the chat and with its negative on the person (send-refusal-codes).
         CASE WHEN f.found AND abs(f.code) IS DISTINCT FROM abs(s.code) THEN f.code
-          WHEN s.broadcast_id IS NOT NULL AND s.code < 0 AND s.code <> ALL(${META_PRICE_CODES}::int[]) THEN NULL ELSE s.code END AS code,
+          WHEN s.broadcast_id IS NOT NULL AND s.code < 0 AND s.code <> ALL(${META_NEGATIVE_CODES}::int[]) THEN NULL ELSE s.code END AS code,
         s.uncertain AND f.found IS NULL AS uncertain,
         CASE WHEN s.broadcast_id IS NOT NULL THEN 'campaign'
           WHEN s.mid IN (SELECT q.channel_message_id FROM sequence_message_sends q WHERE q.account_id=${acc} AND q.status='sent'
@@ -173,7 +174,7 @@ export async function templateReport(tx: TenantTransaction, accountId: string, r
       AND COALESCE(v.template_name, b.template_name) = ANY(${names}::text[])
       AND r.whatsapp_message_id IS NULL
       AND r.outcome_uncertain_at IS NULL AND r.error_message IS DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE}
-      AND (r.error_code >= 0 OR r.error_code = ANY(${META_PRICE_CODES}::int[]))
+      AND (r.error_code >= 0 OR r.error_code = ANY(${META_NEGATIVE_CODES}::int[]))
       AND (r.sent_at IS NULL OR (SELECT abs(f.code) IS DISTINCT FROM abs(r.error_code)
         FROM (${failedMessage(Prisma.sql`r.contact_id`, Prisma.sql`r.broadcast_id`)} ORDER BY n.created_at DESC, n.id DESC LIMIT 1) f))
       ${limited ? Prisma.sql`AND b.id IN ${campaigns}` : Prisma.empty}
