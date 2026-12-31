@@ -3,8 +3,8 @@
 //        recording_id, chunk_ms, bitrate } | 200 { recording: false, reason: 'off' | 'ask' | 'exists' } | 404 |
 //        503 { code: 'storage_unavailable' }.
 // GET    plays a finished recording: agent and up with calls.use who can see the call's conversation; one byte range at
-//        a time; private, no-store; never a storage URL. Audited when a request starts at byte 0, once per
-//        member and call in 5 minutes (one play sends several).
+//        a time; private, no-store; never a storage URL. Every range is audited, whichever byte it
+//        starts at, but only once per member and call in 5 minutes (one play sends several requests).
 // DELETE admin with calls.settings: the audio, then the row; audited. Cannot be undone.
 import { z } from 'zod';
 
@@ -58,7 +58,7 @@ export async function GET(request: Request, { params }: Params) {
     }
     const object = await getPrivateObjectRange(callRecordingKey(ctx.accountId, recording.id), range ?? undefined);
     // Before the first byte leaves: a play that cannot be recorded is not served.
-    if (!range || range.start === 0) await auditPlayback({ ...tenant, userId: ctx.userId }, id);
+    await auditPlayback({ ...tenant, userId: ctx.userId }, id);
     return new Response(object.body, {
       status: range ? 206 : 200,
       headers: {

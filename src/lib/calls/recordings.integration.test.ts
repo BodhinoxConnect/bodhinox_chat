@@ -392,9 +392,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       for (const member of [scoped, other]) expect(await codeOf(openRecording(member, r.call))).toBe('not_found');
       const unready = await recorded();
       expect(await codeOf(openRecording(owner, unready.call))).toBe('not_found');
-      // One play sends several requests for the first byte; another member, or a later play, counts again.
+      // One play sends several requests, some at the same time; another member, or a later play, counts again.
       const plays = async () => (await audits('calls.recording.played')).map((row) => [row.user_id, row.resource_id]);
-      await auditPlayback(agent, r.call);
+      // Hold back every audit insert until both requests have looked for an earlier row and wait: only one may write.
+      await db.query('BEGIN');
+      await db.query('LOCK TABLE audit_logs IN SHARE ROW EXCLUSIVE MODE');
+      const together = Promise.all([auditPlayback(agent, r.call), auditPlayback(agent, r.call)]);
+      try {
+        await vi.waitFor(async () => expect((await db.query(
+          "SELECT 1 FROM pg_locks WHERE NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())")).rowCount).toBe(2), { timeout: 5_000 });
+      } finally {
+        await db.query('COMMIT');
+      }
+      await together;
       await auditPlayback(agent, r.call);
       expect(await plays()).toEqual([[agentA, r.call]]);
       await auditPlayback(mate, r.call);

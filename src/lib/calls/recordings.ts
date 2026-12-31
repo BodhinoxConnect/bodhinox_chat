@@ -446,11 +446,13 @@ export async function openRecording(ctx: TenantContext, callId: string): Promise
 
 /**
  * Audits a play (or the reading of a transcript) once per member and call in PLAY_AUDIT_MINUTES. Through the worker role, because row level security
- * shows audit rows to admins only: an agent's own check would never find the earlier one.
+ * shows audit rows to admins only: an agent's own check would never find the earlier one. The lock is for the requests one play sends at the same
+ * time: without it each would find no earlier row and write its own.
  */
 export async function auditPlayback(ctx: TenantContext & { userId: string }, callId: string,
   action: 'calls.recording.played' | 'calls.transcript.viewed' = 'calls.recording.played'): Promise<void> {
   await worker(ctx.accountId, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`call-play:${action}:${ctx.userId}:${callId}`}, 0))`;
     const seen = await tx.$queryRaw<unknown[]>`SELECT 1 FROM audit_logs WHERE account_id = ${ctx.accountId}::uuid
       AND created_at > now() - make_interval(mins => ${PLAY_AUDIT_MINUTES}::int) AND action = ${action}
       AND user_id = ${ctx.userId}::uuid AND resource_id = ${callId} LIMIT 1`;
