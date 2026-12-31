@@ -142,10 +142,12 @@ test('a reserved name has its own question, a fault of ours does not name WhatsA
     await expect(ask).not.toContainText(t.confirmBody);
   };
   await send();
+  // The development server mounts the window twice, so it may have read twice.
+  const { reads } = meta;
   await shot(page, 'username-9-reserved-question');
   await ask.getByRole('button', { name: t.confirm, exact: true }).click();
   await expect(sheet(page).getByRole('alert')).toHaveText(t.errors.failed);
-  expect([meta.sent.length, meta.reads], 'the name is not read again').toEqual([1, 1]);
+  expect([meta.sent.length, meta.reads], 'the name is not read again').toEqual([1, reads]);
   await shot(page, 'username-10-own-fault');
 
   await send();
@@ -215,6 +217,6 @@ test('Arabic: the window mirrors and names keep their direction', async ({ page 
   await shot(page, 'username-7-arabic');
   await sheet(page).getByLabel(tr.field, { exact: true }).fill('bloom.boutique');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('alertdialog')).toContainText(tr.confirmBody);
+  await expect(page.getByRole('alertdialog')).toContainText(at(tr.confirmBodyReserved, 'bloom.shop'));
   await shot(page, 'username-8-arabic-question');
 });

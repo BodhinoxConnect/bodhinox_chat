@@ -151,7 +151,7 @@ test('a fault of ours does not name Instagram, and a refusal after leaving the p
 
   await accept();
   await expect.poll(() => meta.sent.length).toBe(2);
-  await page.locator('a[href="/inbox"]').first().click();
+  await page.getByRole('link', { name: 'Inbox', exact: true }).click();
   await expect(card(page)).toHaveCount(0, { timeout: 60_000 });
   release();
   await expect(page.getByText(t.errors.refused)).toBeVisible();
