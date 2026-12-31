@@ -201,6 +201,8 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
     if (after) extra.push({ path: "after_submit", message: t(after) });
     if (!local.ok || extra.length) {
       setErrors([...extra, ...(local.ok ? [] : local.errors)]);
+      // Its error shows only at the field, on this tab.
+      if (after && extra.length === 1) setTab("build");
       toast.error(t("fixErrors"));
       return;
     }
@@ -224,6 +226,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
         const wrongAfter = result.code === "after_submit_url" ? "afterUrlInvalid" : result.code === "after_submit_file" ? "afterFileRefused" : null;
         setErrors(result.errors.length ? result.errors : wrongAfter ? [{ path: "after_submit", message: t(wrongAfter) }]
           : [{ message: result.code === "reminder_text" ? ts("reminderTextRequired") : t("saveError") }]);
+        if (wrongAfter) setTab("build");
         toast.error(t("saveError"));
         return;
       }
@@ -268,7 +271,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
           )}
         </div>
       </div>
-      <FieldErrors id="web-form-errors" messages={unplacedErrors(errors)} />
+      <FieldErrors id="web-form-errors" messages={unplacedErrors(errors.filter((e) => e.path !== "after_submit"))} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList>

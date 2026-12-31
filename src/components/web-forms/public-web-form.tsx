@@ -49,7 +49,7 @@ function readRef(key: string): string | undefined {
 }
 
 /** How long the thank-you card is seen before the visitor goes to the form's address. */
-export const LEAVE_AFTER_MS = 1500;
+export const LEAVE_AFTER_MS = 5000;
 
 /** Opens the form's address after a moment; the message only and a file open nothing. Returns how to call it off. */
 export function leaveSoon(after: AfterFinish | undefined, open: () => void): (() => void) | undefined {
@@ -61,20 +61,24 @@ export function leaveSoon(after: AfterFinish | undefined, open: () => void): (()
 /**
  * The thank-you card. An address opens by itself in the same tab, also where the form sits inside a shop page: that is no frame, and a
  * new tab would be blocked. It is a click on the card's own link, so both ways send no referrer, and the link stays if the browser stops it.
+ * The visitor's own click calls the timer off, so Back does not send them away again. The heading takes the focus: the button that had it is gone.
  */
 export function FinishedCard({ name, message, after }: { name?: string; message: string; after?: AfterFinish }) {
   const t = useTranslations("WebForms.public");
   const link = useRef<HTMLAnchorElement>(null);
-  useEffect(() => leaveSoon(after, () => link.current?.click()), [after]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stay = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => (stay.current = leaveSoon(after, () => link.current?.click())), [after]);
   return (
     <div className="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">
       <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden />
-      <h1 className="text-lg font-semibold text-foreground">{name}</h1>
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <h1 ref={heading} tabIndex={-1} aria-describedby="wf-finished" className="text-lg font-semibold text-foreground outline-none!">{name}</h1>
+      <p id="wf-finished" className="text-sm text-muted-foreground">{message}</p>
       {after && (
         <>
           <p id="wf-after" className="text-sm break-words text-foreground">{after.type === "url" ? t("goingTo", { site: new URL(after.url).host }) : after.name}</p>
-          <a ref={link} href={after.url} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-describedby="wf-after" className={buttonVariants()}>
+          <a ref={link} href={after.url} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-describedby="wf-after" onClick={() => stay.current?.()} className={buttonVariants()}>
             {after.type === "file" && <Download aria-hidden />}
             {t(after.type === "url" ? "continue" : "download")}
           </a>

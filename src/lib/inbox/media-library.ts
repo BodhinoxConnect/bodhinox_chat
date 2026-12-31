@@ -77,17 +77,19 @@ export interface Viewer {
   role?: AccountRole;
 }
 
-/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat, and a web form's file while web forms are on. */
-const libraryAreas = (): readonly Area[] => ['chats', 'shop', 'ai', 'channels', ...(webFormsEnabled() ? ['automation' as const] : [])];
+/** The areas whose screens show the library: the inbox, the shop's pictures, an AI agent's files, the website chat. */
+const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
 
 /**
  * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
  * adds files with Use in one, and is an admin over other members' files only with Manage in chats. 403 without any.
+ * While web forms are on, Manage in automation counts as Use here: only that level saves a web form, which may offer a file.
  */
 export function forLibrary<T extends RoleHolder>(member: T): T {
   if (!member.customRole) return member;
   if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
-  const roles = libraryAreas().map((area) => areaRole(member, area)).filter((role) => role !== null);
+  const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  if (webFormsEnabled() && areaRole(member, 'automation') === 'admin') roles.push('agent');
   if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
   return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }
@@ -315,23 +317,36 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)
-    -- A web form names the file its visitors may download (it stops offering a file that left the library: web-forms/after-file.ts).
+    -- A web form names the file its visitors may download, only while that is in the library (web-forms/after-file.ts): outside it no form holds it.
     UNION ALL SELECT 'web_form' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_forms f ON f.account_id=m.account_id AND f.after_submit_media_id=m.id
-      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey} AND m.in_library AND m.deleted_at IS NULL)
     -- An AI agent may send it to customers (ai_agent_files).
     UNION ALL SELECT 'ai_agent' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN ai_agent_files f ON f.account_id=m.account_id AND f.media_id=m.id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})`;
   return [...new Set(rows.map((row) => row.source))];
 }
 
-export type DeleteDecision =
+/** `webForms`: the names of the web forms that offered the file and now show only their message (up to 5, then '…'); absent when none did. */
+export type DeleteDecision = { webForms?: string[] } & (
   | { outcome: 'hidden'; references: MediaReferenceSource[]; retained: boolean }
-  | { outcome: 'remove'; bucket: string; objectKey: string };
+  | { outcome: 'remove'; bucket: string; objectKey: string });
+
+/** For a file about to leave the library: the web forms that offer it (DeleteDecision). */
+export async function webFormsOffering(tx: TenantTransaction, accountId: string, id: string): Promise<{ webForms?: string[] }> {
+  const forms = await tx.$queryRaw<{ name: string }[]>`
+    SELECT name FROM web_forms WHERE account_id=${accountId}::uuid AND after_submit_media_id=${id}::uuid ORDER BY name, id LIMIT 6`;
+  return forms.length ? { webForms: [...forms.slice(0, 5).map((f) => f.name), ...(forms.length > 5 ? ['…'] : [])] } : {};
+}
+
+/** `webForms` for the answer of a delete: a custom role without the automation area learns that a web form changed, not which. */
+export const webFormsAnswer = (member: RoleHolder, { webForms }: DeleteDecision) =>
+  webForms ? { web_forms: areaRole(member, 'automation') ? webForms : [] } : {};
 
 /**
  * Locks the library row, checks the viewer may delete it, then either hides
  * it (still referenced or under a retention date) or soft-deletes it so the
- * caller can remove the stored object after the transaction commits.
+ * caller can remove the stored object after the transaction commits. A web form
+ * alone does not keep the file: it stops offering it either way.
  */
 export async function prepareLibraryDelete(tx: TenantTransaction, accountId: string, id: string, viewer: Viewer, now = new Date()): Promise<DeleteDecision> {
   if (!isMediaId(id)) throw new MediaLibraryError('Media not found', 'not_found', 404);
@@ -343,12 +358,13 @@ export async function prepareLibraryDelete(tx: TenantTransaction, accountId: str
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can delete this file', 'forbidden', 403);
   const references = await findMediaReferences(tx, accountId, row.bucket, row.object_key, now);
   const retained = !!row.retain_until && row.retain_until > now;
-  if (references.length || retained) {
+  const told = references.includes('web_form') ? await webFormsOffering(tx, accountId, id) : {};
+  if (references.some((source) => source !== 'web_form') || retained) {
     await tx.$executeRaw`UPDATE media_objects SET in_library=false WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-    return { outcome: 'hidden', references, retained };
+    return { outcome: 'hidden', references, retained, ...told };
   }
   await tx.$executeRaw`UPDATE media_objects SET in_library=false, deleted_at=${now} WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-  return { outcome: 'remove', bucket: row.bucket, objectKey: row.object_key };
+  return { outcome: 'remove', bucket: row.bucket, objectKey: row.object_key, ...told };
 }
 
 /**

@@ -44,7 +44,7 @@ describe('after submitting (backlog 189)', () => {
   it('the thank-you card: the message alone as before, a link to the address, or a download with the file name', () => {
     const plain = render(<FinishedCard name="Signup" message="Thanks" />);
     expect(plain).toBe('<div class="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">'
-      + `${plain.match(/<svg.*?<\/svg>/)![0]}<h1 class="text-lg font-semibold text-foreground">Signup</h1><p class="text-sm text-muted-foreground">Thanks</p></div>`);
+      + `${plain.match(/<svg.*?<\/svg>/)![0]}<h1 tabindex="-1" aria-describedby="wf-finished" class="text-lg font-semibold text-foreground outline-none!">Signup</h1><p id="wf-finished" class="text-sm text-muted-foreground">Thanks</p></div>`);
     const address = render(<FinishedCard name="Signup" message="Thanks" after={URL_AFTER} />);
     expect(address).toMatch(/<a href="https:\/\/example\.com\/next\?a=1" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
     expect(address).toContain('WebForms.public.continue');

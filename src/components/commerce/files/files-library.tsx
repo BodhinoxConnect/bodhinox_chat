@@ -18,6 +18,7 @@ import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { PageHeader } from "@/components/ui/page-header";
+import { webFormsNote } from "@/components/inbox/media-library/media-picker";
 import { RowPlaceholders } from "@/components/commerce/orders/list-states";
 import type { FileUse } from "@/lib/commerce/shop-files";
 import type { MediaKind, MediaLibraryItem, MediaLibraryPage } from "@/lib/inbox/media-library";
@@ -148,6 +149,7 @@ export function FilesLibrary() {
 
 function FileDialog({ item, onClose, onDeleted }: { item: MediaLibraryItem; onClose: () => void; onDeleted: () => void }) {
   const t = useTranslations("Commerce.shopFiles");
+  const tm = useTranslations("MediaLibrary");
   const locale = useLocale();
   // undefined while loading, null when it could not be read.
   const [uses, setUses] = useState<FileUse[] | null | undefined>(undefined);
@@ -183,6 +185,8 @@ function FileDialog({ item, onClose, onDeleted }: { item: MediaLibraryItem; onCl
       toast.error(json?.error ?? t("deleteError"));
       return;
     }
+    const forms = webFormsNote(await res.json().catch(() => ({})));
+    if (forms) toast.info(tm(forms.key, { forms: forms.names }));
     onDeleted();
   }
 

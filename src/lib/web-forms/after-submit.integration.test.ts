@@ -2,7 +2,7 @@
 //   - Staff: admins only; a file must be in this workspace's library; a client that does not send the setting keeps it.
 //   - Visitors: the address or file link comes with the finish only (never from the form, an open step or a filled honeypot).
 //   - The download: the form's own live signed link, as an attachment; gone when the file leaves the library or the form, the form closes or the
-//     workspace is suspended. The form then still finishes with its message, and the library names the form as a use.
+//     workspace is suspended. The form then still finishes with its message, the library's delete names it, and a form alone never keeps the file.
 import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -22,8 +22,8 @@ import { GET as formRoute } from '@/app/api/public/forms/[key]/route';
 import { POST as stepRoute } from '@/app/api/public/forms/[key]/step/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { prepareLibraryDelete } from '@/lib/inbox/media-library';
-import { FILE_LINK_TTL_S } from './config';
+import { findMediaReferences, prepareLibraryDelete } from '@/lib/inbox/media-library';
+import { FILE_LINK_TTL_S, WEB_FORM_LIMITS } from './config';
 import { signFormFile } from './ref';
 import { createWebForm, getWebForm, updateWebForm, WebFormError } from './service';
 
@@ -151,6 +151,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('after submitting a web form
       });
     }
     expect(stored.keys).toHaveLength(2);
+    // Downloads are counted apart: with theirs used up the form itself still opens.
+    const original = WEB_FORM_LIMITS.formFile;
+    Object.assign(WEB_FORM_LIMITS, { formFile: { limit: 1, windowMs: 60_000 } });
+    try {
+      expect((await download(form.public_key, after!.url)).status).toBe(429);
+      expect((await formRoute(new Request(`${ORIGIN}/api/public/forms/${form.public_key}`, { headers: { 'x-forwarded-for': '203.0.113.60' } }), at(form.public_key))).status).toBe(200);
+    } finally { Object.assign(WEB_FORM_LIMITS, { formFile: original }); }
+    // HEAD: the same headers, and the stored file is never opened.
+    const head = await fileRoute(new Request(new URL(after!.url, ORIGIN), { method: 'HEAD', headers: { 'x-forwarded-for': '203.0.113.60' } }), at(form.public_key));
+    expect([head.status, head.body, head.headers.get('content-type')]).toEqual([200, null, 'application/pdf']);
+    expect(stored.keys).toHaveLength(2);
 
     stored.keys.length = 0;
     const path = (t: string) => `/api/public/forms/${form.public_key}/file?t=${t}`;
@@ -175,22 +186,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('after submitting a web form
     const file = await media(A, 'Guide.pdf');
     const form = await liveForm({ type: 'file', media_id: file });
     const { after } = await finish(form);
-    expect(await withTenant(admin, (tx) => prepareLibraryDelete(tx, A, file, admin))).toEqual({ outcome: 'hidden', references: ['web_form'], retained: false });
+    const uses = async () => { const [m] = await q<{ object_key: string }>('SELECT object_key FROM media_objects WHERE id=$1', [file]);
+      return withTenant(admin, (tx) => findMediaReferences(tx, A, 'chat-media', m.object_key)); };
+    expect(await uses()).toEqual(['web_form']);
+    // Something else still needs it: hidden, and from then on the form is no use of it (the chat delete job, the public API).
+    await q("UPDATE media_objects SET retain_until=now() + interval '1 day' WHERE id=$1", [file]);
+    expect(await withTenant(admin, (tx) => prepareLibraryDelete(tx, A, file, admin))).toEqual({ outcome: 'hidden', references: ['web_form'], retained: true, webForms: ['Signup'] });
+    expect(await uses()).toEqual([]);
     expect(await finish(form)).toEqual({ step: 1, finished: true });
     expect((await download(form.public_key, after!.url)).status).toBe(404);
     const gone = { type: 'file', media_id: file, filename: null };
     expect((await getWebForm(admin, form.id))!.after_submit).toEqual(gone);
     expect(await updateWebForm(admin, form.id, { name: 'Still saves', after_submit: { type: 'file', media_id: file } })).toMatchObject({ name: 'Still saves', after_submit: gone });
-    // Deleted for good by another way: the same.
-    await q('UPDATE media_objects SET in_library=true, deleted_at=now() WHERE id=$1', [file]);
+    // Only a web form names it: deleted for good, by the agent who uploaded it. First the row is marked, then it goes (removeMedia).
+    await q('UPDATE media_objects SET in_library=true, retain_until=NULL WHERE id=$1', [file]);
+    const uploader = { ...admin, role: 'agent' as const };
+    expect(await withTenant(uploader, (tx) => prepareLibraryDelete(tx, A, file, uploader))).toMatchObject({ outcome: 'remove', webForms: ['Still saves'] });
     expect((await getWebForm(admin, form.id))!.after_submit).toEqual(gone);
     expect(await finish(form)).toEqual({ step: 1, finished: true });
-    // The row itself gone: the form stays a form.
-    await q('DELETE FROM media_objects WHERE id=$1', [file]);
+    expect(await withTenant(uploader, (tx) => tx.$executeRaw`DELETE FROM media_objects WHERE account_id=${A}::uuid AND id=${file}::uuid`)).toBe(1);
     expect((await getWebForm(admin, form.id))!.after_submit).toEqual({ type: 'file', media_id: null, filename: null });
     expect(await finish(form)).toEqual({ step: 1, finished: true });
+    expect(await updateWebForm(admin, form.id, { name: 'And still' })).toMatchObject({ name: 'And still' });
     // A file no form names is really deleted.
     const free = await media(A, 'Free.pdf');
-    expect(await withTenant(admin, (tx) => prepareLibraryDelete(tx, A, free, admin))).toMatchObject({ outcome: 'remove' });
+    expect(await withTenant(admin, (tx) => prepareLibraryDelete(tx, A, free, admin))).toEqual({ outcome: 'remove', bucket: 'chat-media', objectKey: expect.any(String) });
   });
 });

@@ -42,6 +42,8 @@ export const WEB_FORM_LIMITS = {
   /** Per form, all addresses together (limits.ts). Opening a form is two reads: the page, then the form API. */
   formRead: { limit: 1200, windowMs: 60_000 },
   formWrite: { limit: 1200, windowMs: 60_000 },
+  /** Downloads of the file a form offers, counted apart, so they never hold visitors out of the form. */
+  formFile: { limit: 600, windowMs: 60_000 },
 } as const;
 /** Durable per-IP limit on new anonymous drafts (hashed key in auth_rate_limits). */
 export const WEB_FORM_DRAFT_OPEN_LIMIT = { action: 'webforms:draft:ip', maximum: 30, windowSeconds: 3600 } as const;

@@ -185,6 +185,15 @@ describe('DELETE /api/media/library/[id]', () => {
     expect(h.removeMedia).not.toHaveBeenCalled();
   });
 
+  it('names the web forms that offered the file, only to who may open them (backlog 189)', async () => {
+    const decision = { outcome: 'remove', bucket: 'chat-media', objectKey: 'k', webForms: ['Signup'] };
+    h.prepareLibraryDelete.mockResolvedValueOnce(decision);
+    expect(await (await del()).json()).toEqual({ outcome: 'deleted', web_forms: ['Signup'] });
+    h.prepareLibraryDelete.mockResolvedValueOnce(decision);
+    h.customRole = { id: 'r', name: 'x', baseRole: 'agent', access: { chats: 'agent', automation: 'none' }, restricted: [] };
+    expect(await (await del()).json()).toEqual({ outcome: 'deleted', web_forms: [] });
+  });
+
   it('still reports deleted when the storage removal fails after the soft delete', async () => {
     h.removeMedia.mockRejectedValueOnce(new Error('S3 down'));
     const res = await del();

@@ -37,20 +37,21 @@ export async function GET(request: Request, { params }: Params) {
     const link = verifyFormFile(new URL(request.url).searchParams.get('t'), ref.formId);
     if (!link) return notice(404);
     if (link === 'expired') return notice(410);
-    if (!(await formBurstAllowed('read', ref.formId))) return notice(429);
+    if (!(await formBurstAllowed('file', ref.formId))) return notice(429);
     const file = await inPublicFormTenant(ref.accountId, async (tx) => {
       const form = await loadLiveForm(tx, ref);
       return form?.afterMediaId === link.mediaId ? offeredFile(tx, ref.accountId, link.mediaId) : null;
     });
     if (!file) return notice(404);
+    const headers = {
+      'Content-Type': baseMimeType(file.contentType) || 'application/octet-stream', 'Content-Disposition': attachmentDisposition(file.filename),
+      'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': MEDIA_PROXY_CSP, ...NO_STORE,
+    };
+    // Next.js answers HEAD with this handler and never reads the body, so the file is not opened.
+    if (request.method === 'HEAD') return new Response(null, { headers });
     const { object } = await getMedia({ accountId: ref.accountId, role: 'owner' }, file.bucket, file.objectKey);
     if (!object.Body) return notice(404);
-    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, {
-      headers: {
-        'Content-Type': baseMimeType(file.contentType) || 'application/octet-stream', 'Content-Disposition': attachmentDisposition(file.filename),
-        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': MEDIA_PROXY_CSP, ...NO_STORE,
-      },
-    });
+    return new Response(object.Body.transformToWebStream() as ReadableStream<Uint8Array>, { headers });
   } catch (error) {
     return notice(publicError(error, 'file').status);
   }

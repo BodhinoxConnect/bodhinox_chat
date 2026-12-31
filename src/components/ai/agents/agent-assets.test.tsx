@@ -13,7 +13,7 @@ vi.mock('@/components/ui/sheet', () => {
 
 import en from '../../../../messages/en.json';
 import type { AgentAssetList, AgentAssetView } from '@/lib/ai/agent-assets';
-import { deleteOutcomeKey } from '@/components/inbox/media-library/media-picker';
+import { deleteOutcomeKey, webFormsNote } from '@/components/inbox/media-library/media-picker';
 import { AgentAssetsList } from './agent-assets';
 import { AgentDialog } from './agent-dialog';
 import type { AgentView } from './agent-view';
@@ -71,7 +71,9 @@ it('offers the media library only while files may be sent, and shows a file with
 });
 it('says when an AI agent still sends a file that left the library', () => {
   expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message', 'ai_agent'] })).toBe('hiddenByAgent');
-  expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message', 'web_form'] })).toBe('hiddenByWebForm');
+  // The web forms that offered it, beside either answer; without names for who may not open them.
+  expect([webFormsNote({}), webFormsNote({ web_forms: [] }), webFormsNote({ web_forms: ['Signup', 'Guide'] })])
+    .toEqual([null, { key: 'webFormStopped', names: '' }, { key: 'webFormsStopped', names: 'Signup, Guide' }]);
   expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message'] })).toBe('hidden');
   expect(deleteOutcomeKey({ outcome: 'deleted' })).toBe('deleted');
 });

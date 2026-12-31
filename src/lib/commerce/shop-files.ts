@@ -5,7 +5,7 @@
  */
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { canDeleteMedia, isMediaId, MediaLibraryError, prepareLibraryDelete, type DeleteDecision, type Viewer } from '@/lib/inbox/media-library';
+import { canDeleteMedia, isMediaId, MediaLibraryError, prepareLibraryDelete, webFormsOffering, type DeleteDecision, type Viewer } from '@/lib/inbox/media-library';
 
 export const FILE_USE_KINDS = ['design', 'draft', 'product', 'category', 'collection', 'post'] as const;
 export type FileUseKind = (typeof FILE_USE_KINDS)[number];
@@ -51,6 +51,6 @@ export async function prepareShopFileDelete(ctx: TenantContext, id: string, view
     if (!row) throw new MediaLibraryError('Media not found', 'not_found', 404);
     if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can delete this file', 'forbidden', 403);
     await tx.$executeRaw`UPDATE media_objects SET in_library=false WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
-    return { outcome: 'hidden', references: [], retained: false };
+    return { outcome: 'hidden', references: [], retained: false, ...(await webFormsOffering(tx, ctx.accountId, id)) };
   });
 }
