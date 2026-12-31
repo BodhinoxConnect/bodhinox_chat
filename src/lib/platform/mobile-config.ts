@@ -128,7 +128,8 @@ const RULES = {
   badge_apply: notYet,
   // The checks of POST /api/meta-ads/connect, which the hand-off page repeats.
   handoff_meta_ads: { role: 'admin', area: 'ads', plan: 'meta_ads', on: ({ demo }) => handoffLive('meta_ads') && !demo },
-  handoff_whatsapp_signup: notYet,
+  // The checks of POST /api/whatsapp/embedded-signup; the plan's number limit is only known once a number is picked.
+  handoff_whatsapp_signup: { role: 'admin', area: 'channels', on: ({ demo }) => handoffLive('whatsapp_signup') && !demo },
   handoff_integration: notYet,
   // Creating ads, with a clientRequestId so a repeated request never makes a second ad.
   ad_request_key: { role: 'admin', area: 'ads', plan: 'meta_ads', on: () => metaAdsManageEnabled() },

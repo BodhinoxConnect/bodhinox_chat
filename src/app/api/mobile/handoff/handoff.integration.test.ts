@@ -23,6 +23,34 @@ vi.mock('@/lib/meta-ads/graph', async (original) => ({
   },
   getGrantedScopes: async () => ['ads_read'],
 }));
+/** How many of the next tries to close a hand-off fail, with an error that names what must not be logged. */
+const closing = vi.hoisted(() => ({ failures: 0, tries: 0, secret: '' }));
+vi.mock('@/lib/mobile/handoff', async (original) => {
+  const real = await original<typeof import('@/lib/mobile/handoff')>();
+  return { ...real, finishHandoff: async (...args: Parameters<typeof real.finishHandoff>) => {
+    if (closing.tries++ < closing.failures) throw new Error(`refused by the test ${closing.secret} ${wa.pins}`);
+    return real.finishHandoff(...args);
+  } };
+});
+/** Meta's side of a WhatsApp sign-up: every PIN registered, and the number's own PIN when it has one. */
+const wa = vi.hoisted(() => ({ codes: [] as string[], pins: [] as string[], ownPin: null as string | null, numbers: [] as string[] }));
+vi.mock('@/lib/whatsapp/meta-api', async (original) => {
+  const { MetaApiError } = await original<typeof import('@/lib/whatsapp/meta-api')>();
+  return {
+    MetaApiError,
+    exchangeEmbeddedSignupCode: async ({ code }: { code: string }) => { wa.codes.push(code); return { accessToken: 'test-only-token' }; },
+    verifyPhoneNumber: async ({ phoneNumberId }: { phoneNumberId: string }) => ({ id: phoneNumberId, display_phone_number: '+1', verified_name: 'Biz' }),
+    listWabaPhoneNumbers: async () => wa.numbers.map((id) => ({ id })),
+    subscribeWabaToApp: async () => undefined,
+    registerPhoneNumber: async ({ pin }: { pin: string }) => {
+      wa.pins.push(pin);
+      if (wa.ownPin && pin !== wa.ownPin) throw new MetaApiError('refused by the test', { httpStatus: 400, code: 133005 });
+      return { success: true, alreadyRegistered: false };
+    },
+    getSubscribedApps: async () => [],
+    setBusinessEncryptionKey: async () => undefined,
+  };
+});
 
 describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { timeout: 120_000 }, () => {
   let pair: TenantPair;
@@ -38,8 +66,8 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
       method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...extra }, body: JSON.stringify(body),
     }));
   }
-  async function newCode(user: FixtureUser): Promise<string> {
-    const response = await app(user);
+  async function newCode(user: FixtureUser, purpose = 'meta_ads'): Promise<string> {
+    const response = await app(user, { purpose });
     expect(response.status).toBe(200);
     return ((await response.json()) as { url: string }).url.split('/').pop()!;
   }
@@ -55,8 +83,8 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     return POST(new Request(url, { method: 'POST', headers, body: JSON.stringify(body) }));
   }
   /** The button on the page: the browser's cookie header and the csrf value. */
-  async function press(code: string, website = '') {
-    const response = await complete({ step: 'start', purpose: 'meta_ads', code }, { cookie: website });
+  async function press(code: string, website = '', purpose = 'meta_ads') {
+    const response = await complete({ step: 'start', purpose, code }, { cookie: website });
     expect(response.status).toBe(200);
     const set = response.headers.getSetCookie();
     const api = set.find((c) => c.startsWith('bnx_handoff_api='))!.split(';')[0];
@@ -64,6 +92,11 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   }
   const finish = (held: { cookie: string; csrf: string }, accessToken = 'user-token', origin?: string) =>
     complete({ step: 'finish', purpose: 'meta_ads', accessToken }, { ...held, origin });
+  const seed = String(Date.now()).slice(-9), phoneA = `74${seed}`, phoneB = `75${seed}`;
+  const signup = { code: 'c1', waba_id: `97${seed}`, phone_number_id: phoneA };
+  const finishSignup = (held: { cookie: string; csrf: string }, extra: Record<string, string> = {}) =>
+    complete({ step: 'finish', purpose: 'whatsapp_signup', ...signup, ...extra }, held);
+  const numbers = (accountId: string) => query('SELECT phone_number_id, status FROM whatsapp_config WHERE account_id=$1', [accountId]);
   const connections = (accountId: string) => query('SELECT status, connected_by FROM meta_ad_connections WHERE account_id=$1', [accountId]);
   const page = async (code: string, cookie?: string) => (await import('@/lib/mobile/handoff')).readHandoffPage(code, cookie);
   const websiteCookie = async (user: FixtureUser) => (await signedRequest(user, 'GET', '/')).headers.get('cookie')!;
@@ -74,10 +107,14 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   }, 120_000);
   beforeEach(async () => {
     Object.assign(meta, { tokens: [], fail: false });
+    Object.assign(closing, { failures: 0, tries: 0, secret: '' });
+    Object.assign(wa, { codes: [], pins: [], ownPin: null, numbers: [phoneA, phoneB] });
     for (const [key, value] of Object.entries({ APP_URL: FIXTURE_ORIGIN, MOBILE_HANDOFF_ENABLED: 'true', META_ADS_ENABLED: 'true',
-      META_APP_ID: '1234567890', META_ADS_LOGIN_CONFIG_ID: '987654321' })) vi.stubEnv(key, value);
+      META_APP_ID: '1234567890', META_ADS_LOGIN_CONFIG_ID: '987654321',
+      NEXT_PUBLIC_META_APP_ID: '1234', NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID: '5678', META_APP_SECRET: 'test-only-secret' })) vi.stubEnv(key, value);
     await query('DELETE FROM auth_rate_limits');
-    await query('DELETE FROM meta_ad_connections WHERE account_id = ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
+    for (const table of ['meta_ad_connections', 'whatsapp_config'])
+      await query(`DELETE FROM ${table} WHERE account_id = ANY($1::uuid[])`, [[pair.a.accountId, pair.b.accountId]]);
   });
   afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => {
@@ -117,7 +154,10 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   it('answers 404 handoff_disabled while the switch is off, and for a purpose this server cannot do yet', async () => {
     const code = await newCode(pair.a.users.owner);
     const off = async (response: Response) => { expect(response.status).toBe(404); expect(await response.json()).toMatchObject({ error: 'handoff_disabled' }); };
-    for (const purpose of ['whatsapp_signup', 'integration']) await off(await app(pair.a.users.owner, { purpose }));
+    await off(await app(pair.a.users.owner, { purpose: 'integration' }));
+    vi.stubEnv('NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID', '');
+    await off(await app(pair.a.users.owner, { purpose: 'whatsapp_signup' }));
+    expect((await app(pair.a.users.owner)).status).toBe(200);
     vi.stubEnv('META_ADS_ENABLED', '');
     await off(await app(pair.a.users.owner));
     vi.stubEnv('META_ADS_ENABLED', 'true');
@@ -187,14 +227,154 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     expect(meta.tokens).toEqual([]);
   });
 
-  it('a code or cookie of another purpose is refused', async () => {
-    const code = await newCode(pair.a.users.owner), other = await newCode(pair.a.users.owner);
-    const held = await press(other);
-    await query("UPDATE mobile_handoffs SET purpose='whatsapp_signup' WHERE code_hash = ANY($1)", [[hashToken(code), hashToken(other)]]);
-    expect((await complete({ step: 'start', purpose: 'meta_ads', code })).status).toBe(410);
-    expect((await finish(held)).status).toBe(401);
-    expect((await complete({ step: 'start', purpose: 'whatsapp_signup', code })).status).toBe(400);
+  it('a code or cookie of one purpose is refused for the other', async () => {
+    const { owner } = pair.a.users;
+    const ads = await newCode(owner), whatsapp = await newCode(owner, 'whatsapp_signup');
+    expect((await complete({ step: 'start', purpose: 'whatsapp_signup', code: ads })).status).toBe(410);
+    expect((await complete({ step: 'start', purpose: 'meta_ads', code: whatsapp })).status).toBe(410);
+    expect((await complete({ step: 'start', purpose: 'integration', code: ads })).status).toBe(400);
+    expect((await finishSignup(await press(ads))).status).toBe(401);
+    expect((await finish(await press(whatsapp, '', 'whatsapp_signup'))).status).toBe(401);
     expect(meta.tokens).toEqual([]);
+    expect(wa.codes).toEqual([]);
+  });
+
+  describe.each(['meta_ads', 'whatsapp_signup'])('closing the hand-off of %s', (purpose) => {
+    const send = (held: { cookie: string; csrf: string }) =>
+      (purpose === 'meta_ads' ? finish(held, 'secret-token') : finishSignup(held, { code: 'secret-code' }));
+    const answer = () => (purpose === 'meta_ads' ? { ok: true } : { ok: true, pin: wa.pins[0] });
+
+    it('tries again when it fails once, so the cookie is spent', async () => {
+      const held = await press(await newCode(pair.a.users.owner, purpose), '', purpose);
+      closing.failures = 1;
+      const response = await send(held);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(answer());
+      expect(closing.tries).toBe(2);
+      expect((await send(held)).status).toBe(401);
+    });
+
+    it('still answers with the connection, and logs no secret, when it always fails', async () => {
+      const code = await newCode(pair.a.users.owner, purpose);
+      const held = await press(code, '', purpose);
+      Object.assign(closing, { failures: Infinity, secret: `${code} ${held.value} secret-token secret-code` });
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        const response = await send(held);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(answer());
+        expect(response.headers.getSetCookie().every((c) => /Max-Age=0/i.test(c))).toBe(true);
+        expect(closing.tries).toBe(2);
+        // The name of the error only: no PIN, code or token.
+        expect(log.mock.calls).toEqual([['[mobile-handoff] not closed', 'Error']]);
+      } finally {
+        log.mockRestore();
+      }
+    });
+  });
+
+  describe('a WhatsApp number', () => {
+    const start = (user: FixtureUser, website = '') => newCode(user, 'whatsapp_signup').then((code) => press(code, website, 'whatsapp_signup'));
+
+    it('connects it to the hand-off\'s workspace in a browser signed in as another member, and gives the new PIN to the page once', async () => {
+      const held = await start(pair.a.users.admin, await websiteCookie(pair.b.users.owner));
+      const response = await finishSignup(held);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true, pin: wa.pins[0] });
+      expect(wa.pins[0]).toMatch(/^\d{6}$/);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.getSetCookie().every((c) => /Max-Age=0/i.test(c))).toBe(true);
+      expect(await numbers(pair.a.accountId)).toEqual([{ phone_number_id: phoneA, status: 'connected' }]);
+      expect(await numbers(pair.b.accountId)).toEqual([]);
+      expect((await finishSignup(held)).status).toBe(401);
+      // Nothing the app could read, or that stays with us, holds the PIN.
+      const stored = await query('SELECT to_jsonb(c)::text AS row FROM whatsapp_config c WHERE account_id=$1 UNION ALL SELECT metadata::text FROM audit_logs WHERE account_id=$1', [pair.a.accountId]);
+      for (const { row } of stored) expect(row).not.toContain(`"${wa.pins[0]}"`);
+    });
+
+    it('answers pinMismatch with the saved number, and the retry needs only its PIN', async () => {
+      wa.ownPin = '246810';
+      const held = await start(pair.a.users.owner);
+      const refused = await finishSignup(held);
+      expect(refused.status).toBe(400);
+      const { code, config_id } = await refused.json();
+      expect(code).toBe('pinMismatch');
+      const retry = (pin: string, extra = {}) => complete({ step: 'finish', purpose: 'whatsapp_signup', config_id, pin, ...extra }, held);
+      expect((await retry('12')).status).toBe(400);
+      expect((await retry('246810', { onboarding: 'biz_app' })).status).toBe(400);
+      expect(await (await retry('111111')).json()).toMatchObject({ code: 'pinMismatch', config_id });
+      const done = await retry('246810');
+      expect(done.status).toBe(200);
+      expect(await done.json()).toEqual({ ok: true });
+      expect(wa.codes).toEqual(['c1']);
+      expect(await numbers(pair.a.accountId)).toEqual([{ phone_number_id: phoneA, status: 'connected' }]);
+    });
+
+    it('never retries a number of another workspace', async () => {
+      wa.ownPin = '246810';
+      const { config_id } = await (await finishSignup(await start(pair.a.users.owner))).json();
+      const other = await start(pair.b.users.owner);
+      const response = await complete({ step: 'finish', purpose: 'whatsapp_signup', config_id, pin: '246810' }, other);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: 'notFound' });
+    });
+
+    it('uses the PIN typed on the page', async () => {
+      wa.ownPin = '246810';
+      expect(await (await finishSignup(await start(pair.a.users.owner), { pin: '246810' })).json()).toEqual({ ok: true });
+      expect(wa.pins).toEqual(['246810']);
+    });
+
+    it('answers the plan\'s number limit with 402 and no word about a plan', async () => {
+      await query('UPDATE plans SET limits=\'{"whatsapp_numbers":1}\' WHERE id=$1', [plan]);
+      await query('INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,$2)', [pair.a.accountId, plan]);
+      try {
+        expect((await finishSignup(await start(pair.a.users.owner))).status).toBe(200);
+        const held = await start(pair.a.users.owner);
+        const full = await finishSignup(held, { phone_number_id: phoneB });
+        expect(full.status).toBe(402);
+        expect(await full.json()).toEqual({ error: 'not_available' });
+        expect(await numbers(pair.a.accountId)).toHaveLength(1);
+      } finally {
+        await query('DELETE FROM account_subscriptions WHERE account_id=$1', [pair.a.accountId]);
+      }
+    });
+
+    it('repeats the checks of the website\'s route: practice workspace, role, settings', async () => {
+      const { accountId, users } = pair.a;
+      const code = await newCode(users.admin, 'whatsapp_signup');
+      const begin = () => complete({ step: 'start', purpose: 'whatsapp_signup', code });
+      await query('UPDATE accounts SET is_demo=true WHERE id=$1', [accountId]);
+      const practice = await begin();
+      expect(practice.status).toBe(403);
+      expect(await practice.json()).toMatchObject({ code: 'demo_workspace' });
+      await query('UPDATE accounts SET is_demo=false WHERE id=$1', [accountId]);
+      vi.stubEnv('NEXT_PUBLIC_META_APP_ID', '');
+      expect((await begin()).status).toBe(503);
+      vi.stubEnv('NEXT_PUBLIC_META_APP_ID', '1234');
+      const held = await press(code, '', 'whatsapp_signup');
+      await query("UPDATE account_memberships SET role='agent' WHERE account_id=$1 AND user_id=$2", [accountId, users.admin.userId]);
+      try {
+        expect((await finishSignup(held)).status).toBe(403);
+      } finally {
+        await query("UPDATE account_memberships SET role='admin' WHERE account_id=$1 AND user_id=$2", [accountId, users.admin.userId]);
+      }
+      expect((await finishSignup({ cookie: held.cookie, csrf: 'wrong' })).status).toBe(401);
+      expect(wa.codes).toEqual([]);
+    });
+
+    it('refuses the 11th connect of an hour for the workspace, counted together with the website', async () => {
+      const { users } = pair.a;
+      const held = await start(users.owner);
+      wa.numbers = [];
+      const { POST } = await import('@/app/api/whatsapp/embedded-signup/route');
+      const website = await callRoute(POST, await signedRequest(users.admin, 'POST', '/api/whatsapp/embedded-signup', signup));
+      expect(website.status).toBe(400);
+      expect(await website.json()).toMatchObject({ code: 'wabaMismatch' });
+      for (let i = 0; i < 9; i++) expect((await finishSignup(held)).status).toBe(400);
+      expect((await finishSignup(held)).status).toBe(429);
+      expect(wa.codes).toHaveLength(10);
+    });
   });
 
   it('connects the hand-off\'s workspace in a browser signed in to the website as another member', async () => {
@@ -269,7 +449,7 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     expect(meta.tokens).toEqual([]);
   });
 
-  it('judges a custom role by its level for what is connected, at every step, as the website does', async () => {
+  it.each([['meta_ads', 'ads', 'channels'], ['whatsapp_signup', 'channels', 'ads']])('judges a custom role for %s by its level in %s, at every step, as the website does', async (purpose, area, other) => {
     const { accountId, users: { agent } } = pair.a;
     const { clearSessionCacheForTests } = await import('@/lib/auth/session-cache');
     const [{ id }] = await query("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Hand-off test','admin') RETURNING id", [accountId]);
@@ -280,24 +460,26 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     // The member's own row holds the standing role, here a viewer: the level of the area decides, not that one.
     await query("UPDATE account_memberships SET custom_role_id=$3, role='viewer' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId, id]);
     try {
-      for (const levels of [{}, { ads: 'none' }, { ads: 'agent', channels: 'admin', settings: 'admin' }] as Record<string, string>[]) {
+      for (const levels of [{}, { [area]: 'none' }, { [area]: 'agent', [other]: 'admin', settings: 'admin' }] as Record<string, string>[]) {
         await access(levels);
-        expect((await app(agent)).status, JSON.stringify(levels)).toBe(403);
+        expect((await app(agent, { purpose })).status, JSON.stringify(levels)).toBe(403);
       }
-      await access({ ads: 'admin', chats: 'none' });
-      const code = await newCode(agent);
+      await access({ [area]: 'admin', chats: 'none' });
+      const code = await newCode(agent, purpose);
       for (const level of ['agent', 'none']) {
-        await access({ ads: level });
-        expect((await complete({ step: 'start', purpose: 'meta_ads', code })).status, level).toBe(403);
+        await access({ [area]: level });
+        expect((await complete({ step: 'start', purpose, code })).status, level).toBe(403);
       }
-      await access({ ads: 'admin', chats: 'none' });
-      const held = await press(code);
-      await access({ ads: 'viewer' });
-      expect((await finish(held)).status).toBe(403);
-      expect(meta.tokens).toEqual([]);
-      await access({ ads: 'admin', chats: 'none' });
-      expect((await finish(held)).status).toBe(200);
-      expect(await connections(accountId)).toEqual([{ status: 'pending', connected_by: agent.userId }]);
+      await access({ [area]: 'admin', chats: 'none' });
+      const held = await press(code, '', purpose);
+      const last = () => (purpose === 'meta_ads' ? finish(held) : finishSignup(held));
+      await access({ [area]: 'viewer' });
+      expect((await last()).status).toBe(403);
+      expect([meta.tokens, wa.codes]).toEqual([[], []]);
+      await access({ [area]: 'admin', chats: 'none' });
+      expect((await last()).status).toBe(200);
+      if (purpose === 'meta_ads') expect(await connections(accountId)).toEqual([{ status: 'pending', connected_by: agent.userId }]);
+      else expect(await numbers(accountId)).toEqual([{ phone_number_id: phoneA, status: 'connected' }]);
     } finally {
       await query("UPDATE account_memberships SET custom_role_id=NULL, role='agent' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId]);
       await query('DELETE FROM account_roles WHERE id=$1', [id]);

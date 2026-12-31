@@ -5,13 +5,18 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ handoff: null as unknown, ads: true, read: [] as unknown[] }));
+const h = vi.hoisted(() => ({ handoff: null as unknown, ads: true, signup: true, read: [] as unknown[] }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'cookie' }) }) }));
 vi.mock('@/lib/mobile/handoff', () => ({
   handoffCookieName: () => 'bnx_handoff_page',
   readHandoffPage: async (...args: unknown[]) => { h.read.push(args); return h.handoff; },
 }));
 vi.mock('@/lib/meta-ads/config', () => ({ metaAdsStatus: () => (h.ads ? { enabled: true, appId: '1', loginConfigId: '2' } : { enabled: false }) }));
+
+vi.mock('@/lib/whatsapp/embedded-signup', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/embedded-signup')>()), embeddedSignupPublicConfig: () => ({ appId: '3', configId: '4' }),
+}));
+vi.mock('@/lib/whatsapp/embedded-signup-connect', () => ({ embeddedSignupConfigured: () => h.signup }));
 
 import HandoffLayout from '@/app/m/handoff/layout';
 import HandoffPage from '@/app/m/handoff/[code]/page';
@@ -23,7 +28,7 @@ async function html(): Promise<string> {
 }
 const ENDED = 'This link has ended.';
 
-beforeEach(() => Object.assign(h, { handoff: { purpose: 'meta_ads', workspace: 'Asha Sweets', requestedBy: 'a***@example.com', csrf: null }, ads: true, read: [] }));
+beforeEach(() => Object.assign(h, { handoff: { purpose: 'meta_ads', workspace: 'Asha Sweets', requestedBy: 'a***@example.com', csrf: null }, ads: true, signup: true, read: [] }));
 
 describe('the hand-off page', () => {
   it('names us, the workspace and what is connected, with one button and no link', async () => {
@@ -44,6 +49,20 @@ describe('the hand-off page', () => {
     const out = await html();
     expect(out).toContain(ENDED);
     expect(out).not.toMatch(/<button|<a[\s>]|Asha/);
+  });
+
+  it('names the WhatsApp number instead for that purpose, with one optional PIN box, and ends without its settings', async () => {
+    h.handoff = { purpose: 'whatsapp_signup', workspace: 'Asha Sweets', requestedBy: 'a***@example.com', csrf: null };
+    h.ads = false;
+    const out = await html();
+    for (const text of ['Connect a WhatsApp number', 'Asha Sweets', 'Requested by a***@example.com',
+      'Continue only if you opened this page yourself from the app.', 'Continue with Facebook', 'Two-step PIN of the number']) expect(out).toContain(text);
+    expect(out).not.toContain('Facebook ad');
+    expect(out.match(/<button/g)).toHaveLength(1);
+    expect(out.match(/<input/g)).toHaveLength(1);
+    expect(out).not.toMatch(/<a[\s>]|<nav|href=/);
+    h.signup = false;
+    expect(await html()).toContain(ENDED);
   });
 
   it('has no word about plans, prices or billing in any of its texts', () => {

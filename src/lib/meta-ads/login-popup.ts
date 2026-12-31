@@ -1,4 +1,4 @@
-// Facebook Login for Business in the browser, for Settings > Ads and the phone app's hand-off page. Client code.
+// Facebook Login for Business in the browser, for Settings > Ads and the phone app's hand-off pages. Client code.
 
 const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
 const GRAPH_VERSION = 'v27.0';
@@ -6,13 +6,13 @@ const GRAPH_VERSION = 'v27.0';
 type FbSdk = NonNullable<Window['FB']>;
 let sdkPromise: Promise<FbSdk> | null = null;
 
-/** Loads the Facebook JS SDK once, on demand. */
-export function loadMetaSdk(appId: string): Promise<FbSdk> {
+/** Loads the Facebook JS SDK once, on demand; the first caller's app and version count. */
+export function loadMetaSdk(appId: string, version = GRAPH_VERSION): Promise<FbSdk> {
   if (sdkPromise) return sdkPromise;
   sdkPromise = new Promise<FbSdk>((resolve, reject) => {
     const ready = () => {
       if (!window.FB) return reject(new Error('sdk'));
-      window.FB.init({ appId, autoLogAppEvents: false, xfbml: false, version: GRAPH_VERSION });
+      window.FB.init({ appId, autoLogAppEvents: false, xfbml: false, version });
       resolve(window.FB);
     };
     if (window.FB) return ready();

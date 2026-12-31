@@ -73,6 +73,18 @@ export function embeddedSignupExtras(coexistence: boolean) {
   return coexistence ? EMBEDDED_SIGNUP_EXTRAS_WITH_BIZ_APP : EMBEDDED_SIGNUP_EXTRAS;
 }
 
+/** What FB.login gets to open Embedded Signup and answer with a code for the server. */
+export function embeddedSignupLoginOptions(configId: string, coexistence: boolean): Record<string, unknown> {
+  return { config_id: configId, response_type: 'code', override_default_response_type: true, extras: embeddedSignupExtras(coexistence) };
+}
+
+/** How long a finished popup's window message (the number) may come after its code. */
+export const SIGNUP_MESSAGE_WAIT_MS = 15_000;
+
+/** A two-step PIN as typed: digits only, exactly 6 when complete. */
+export const PIN_RE = /^\d{6}$/;
+export const onlyDigits = (value: string) => value.replace(/\D/g, '').slice(0, 6);
+
 /** The shared WABA (v5: messaging_account_ids, older sessions: waba_id). */
 function sharedWabaId(fields: Record<string, unknown>): unknown {
   const ids = fields.messaging_account_ids;
