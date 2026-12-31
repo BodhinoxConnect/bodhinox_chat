@@ -33,6 +33,19 @@ test.beforeAll(async () => {
   }
 });
 
+test('the site names the Android app and its signing keys, to anyone, without a redirect', async ({ request }) => {
+  // Android reads this file without a session, and does not follow a redirect, before it opens our links in the app.
+  const response = await request.get('/.well-known/assetlinks.json', { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('application/json');
+  const links = await response.json();
+  expect(links).toHaveLength(1);
+  expect(links[0].relation).toEqual(['delegate_permission/common.handle_all_urls']);
+  expect(links[0].target).toMatchObject({ namespace: 'android_app', package_name: 'in.bodhinoxconnect.app' });
+  expect(links[0].target.sha256_cert_fingerprints.length).toBeGreaterThan(0);
+  for (const print of links[0].target.sha256_cert_fingerprints) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
 test('the manifest and its icons are public, and signed-out pages do not offer the app', async ({ page, request }) => {
   const response = await request.get('/manifest.webmanifest');
   expect(response.status()).toBe(200);
