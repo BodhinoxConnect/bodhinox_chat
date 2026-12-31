@@ -440,7 +440,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Several messages of a campaign under wa
     const { id, targets } = await create(9);
     await q('UPDATE broadcasts SET fallback_rule=$2::jsonb, fallback_max=10 WHERE id=$1', [id, JSON.stringify({ steps: [{ channel: 'sms', template_id: randomUUID(), values: {} }], on_marketing_limit: false, marketing: false })]);
     const answers = [() => refuse(131026), accept, () => refuse(131026, 500), () => refuse(131050)];
-    auto = async (call) => { await new Promise((done) => setTimeout(done, 5 + ((calls.indexOf(call) * 23) % 56))); return answers[targets.indexOf(call.to) % 4](); };
+    // The first answers wait until five are under way, however slow the computer is.
+    auto = async (call) => { await until(() => calls.length >= 5); return answers[targets.indexOf(call.to) % 4](); };
     await pass(id);
     await pass(id);
     expect(most).toBe(5);

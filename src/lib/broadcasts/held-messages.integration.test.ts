@@ -221,6 +221,9 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
     expect(await states(id)).toEqual(['failed -135000', 'failed -135000', 'failed -135000']);
     expect(await campaign(same)).toEqual(['paused', 'held_dropped']);
     expect(await campaign(sibling)).toEqual(['paused', 'held_dropped']);
+    // The pause history has one line per campaign, with the reason and nobody's name.
+    for (const campaignId of [same, sibling]) expect(await q('SELECT state, reason, user_id FROM broadcast_state_events WHERE broadcast_id=$1', [campaignId]))
+      .toEqual([{ state: 'paused', reason: 'held_dropped', user_id: null }]);
     expect(await campaign(otherAccount)).toEqual(['sending', null]);
     expect(await campaign(otherWorkspace)).toEqual(['sending', null]);
     const told = await notices();
