@@ -2354,7 +2354,8 @@
         "shop_bought": "Compra en la tienda",
         "shop_rfm": "Mejores clientes",
         "campaign_button": "Tocó un botón de campaña",
-        "form_answer": "Respondió una pregunta de formulario"
+        "form_answer": "Respondió una pregunta de formulario",
+        "form_status": "Formulario de WhatsApp"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -2493,7 +2494,15 @@
       "campaignOpsSms": {
         "received": "se le envió",
         "not_received": "no se le envió"
-      }
+      },
+      "formStatusOps": {
+        "completed": "lo completó",
+        "not_completed": "no lo completó"
+      },
+      "formWaitLabel": "Tiempo de espera",
+      "formWait": "después de {days, plural, one {# día} other {# días}}",
+      "formCompletedHint": "Personas que completaron este formulario al menos una vez.",
+      "formNotCompletedHint": "Personas que recibieron el formulario hace al menos este tiempo y nunca lo completaron. Se omite a quien lo recibió de nuevo después."
     },
     "identity": {
       "title": "Identidades de canal",
@@ -13507,7 +13516,8 @@
       "moreOptions": "Más opciones",
       "typesTyped": "Respuestas escritas",
       "typesChoices": "Opciones para elegir",
-      "typesText": "Solo texto"
+      "typesText": "Solo texto",
+      "tabReport": "Informe"
     },
     "preview": {
       "label": "Vista previa del formulario de WhatsApp",
@@ -13535,6 +13545,35 @@
       "yes": "Sí",
       "no": "No",
       "loadMore": "Cargar más"
+    },
+    "report": {
+      "stepsTitle": "De enviado a completado",
+      "stepsHint": "Formularios enviados en este periodo y lo que pasó con ellos hasta ahora.",
+      "sent": "Enviados",
+      "delivered": "Entregados",
+      "read": "Leídos",
+      "completed": "Completados",
+      "notKnown": "no se sabe",
+      "median": "Tiempo desde el envío hasta completarlo (mediana)",
+      "people": "Personas",
+      "peopleValue": "{completed, number} de {people, number} lo completaron",
+      "screensTitle": "Dónde se detienen",
+      "screensHint": "Formularios cuya pantalla se respondió. WhatsApp no nos dice si se abrió un formulario ni qué pantalla se vio al final.",
+      "screensUnknown": "WhatsApp nos dice que el mensaje se entregó y se leyó, pero no si se abrió el formulario ni en qué pantalla se detuvo alguien. Solo un formulario que comprueba las respuestas en nuestro servidor muestra aquí sus pantallas.",
+      "messageTitle": "Enviar un mensaje a estas personas",
+      "messageHint": "Crea un segmento e inicia una campaña con él. Incluye a todos los que alguna vez recibieron este formulario, no solo en este periodo. La campaña omite a quienes se dieron de baja.",
+      "messageCompleted": "Escribir a quienes lo completaron",
+      "messageNotCompleted": "Escribir a quienes no lo completaron",
+      "segmentCompleted": "{name}: completado",
+      "segmentNotCompleted": "{name}: sin completar",
+      "readNote": "La lectura solo se conoce si el cliente comparte las confirmaciones de lectura. Un formulario completado cuenta como leído.",
+      "failedNote": "{count, plural, one {# formulario no se entregó y no está} other {# formularios no se entregaron y no están}} en las cifras.",
+      "statusNote": "{count, plural, one {# formulario ya no tiene} other {# formularios ya no tienen}} mensaje en el chat, así que no sabemos si se entregó o se leyó.",
+      "unlinkedNote": "{count, plural, one {# formulario no se cuenta} other {# formularios no se cuentan}}: rechazado por WhatsApp, con resultado dudoso o enviado antes de activar este informe.",
+      "limitedNote": "Solo ves los formularios enviados en chats a los que tienes acceso.",
+      "loadError": "No se pudo cargar el informe.",
+      "emptyTitle": "Ningún formulario enviado en este periodo",
+      "emptyBody": "Envía este formulario desde un chat, un flujo o una campaña, o elige un periodo más largo."
     }
   },
   "whatsappNumbers": {

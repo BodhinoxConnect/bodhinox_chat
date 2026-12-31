@@ -2354,7 +2354,8 @@
         "shop_bought": "Shop purchase",
         "shop_rfm": "Best customers",
         "campaign_button": "Tapped a campaign button",
-        "form_answer": "Answered a form question"
+        "form_answer": "Answered a form question",
+        "form_status": "WhatsApp form"
       },
       "ops": {
         "has_any": "has any of",
@@ -2493,7 +2494,15 @@
       "campaignOpsSms": {
         "received": "was sent it",
         "not_received": "was not sent it"
-      }
+      },
+      "formStatusOps": {
+        "completed": "completed it",
+        "not_completed": "did not complete it"
+      },
+      "formWaitLabel": "Waiting time",
+      "formWait": "after {days, plural, one {# day} other {# days}}",
+      "formCompletedHint": "People who completed this form at least once.",
+      "formNotCompletedHint": "People who got the form at least this long ago and never completed it. Anyone who got it again since then is left out."
     },
     "identity": {
       "title": "Channel identities",
@@ -13507,7 +13516,8 @@
       "moreOptions": "More options",
       "typesTyped": "Typed answers",
       "typesChoices": "Choices",
-      "typesText": "Text only"
+      "typesText": "Text only",
+      "tabReport": "Report"
     },
     "preview": {
       "label": "WhatsApp form preview",
@@ -13535,6 +13545,35 @@
       "yes": "Yes",
       "no": "No",
       "loadMore": "Load more"
+    },
+    "report": {
+      "stepsTitle": "From sent to completed",
+      "stepsHint": "Forms sent in this period, and what happened to them until now.",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "completed": "Completed",
+      "notKnown": "not known",
+      "median": "Time from sending to completion (median)",
+      "people": "People",
+      "peopleValue": "{completed, number} of {people, number} completed it",
+      "screensTitle": "Where people stop",
+      "screensHint": "Forms whose screen was answered. WhatsApp does not tell us whether a form was opened, or which screen was open last.",
+      "screensUnknown": "WhatsApp tells us that the message was delivered and read, but not whether the form was opened or on which screen someone stopped. Only a form that checks answers on our server shows its screens here.",
+      "messageTitle": "Message these people",
+      "messageHint": "Makes a segment and starts a campaign with it. It covers everyone who ever got this form, not only this period. The campaign leaves out people who opted out.",
+      "messageCompleted": "Message people who completed it",
+      "messageNotCompleted": "Message people who did not complete it",
+      "segmentCompleted": "{name}: completed",
+      "segmentNotCompleted": "{name}: not completed",
+      "readNote": "Read is only known when the customer shares read receipts. A completed form counts as read.",
+      "failedNote": "{count, plural, one {# form was} other {# forms were}} not delivered and {count, plural, one {is} other {are}} not in the figures.",
+      "statusNote": "{count, plural, one {# form has} other {# forms have}} no chat message any more, so we do not know whether it was delivered or read.",
+      "unlinkedNote": "{count, plural, one {# form is} other {# forms are}} not counted: refused by WhatsApp, with an unclear result, or sent before this report was turned on.",
+      "limitedNote": "You see only the forms sent in chats you have access to.",
+      "loadError": "Couldn't load the report.",
+      "emptyTitle": "No form sent in this period",
+      "emptyBody": "Send this form from a chat, a flow or a campaign, or choose a longer period."
     }
   },
   "whatsappNumbers": {

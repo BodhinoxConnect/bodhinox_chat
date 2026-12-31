@@ -6,7 +6,7 @@
 // workspace, and a segment id from another workspace reads as "not found".
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { assertAudienceToolsReady, assertListsReady, assertPaymentGroupsReady, assertRfmGroupsReady, AudienceFilterError, compileAudienceFilter } from './filter';
+import { assertAudienceToolsReady, assertFormReportsReady, assertListsReady, assertPaymentGroupsReady, assertRfmGroupsReady, AudienceFilterError, compileAudienceFilter } from './filter';
 import { loadSegmentFilter } from './segments';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +27,7 @@ export async function contactInSegment(tx: TenantTransaction, accountId: string,
     await assertRfmGroupsReady(tx, accountId, filter);
     assertAudienceToolsReady(filter);
     assertPaymentGroupsReady(filter);
+    assertFormReportsReady(filter);
     await assertListsReady(tx, accountId, filter);
   } catch (error) {
     if (error instanceof AudienceFilterError) return null;

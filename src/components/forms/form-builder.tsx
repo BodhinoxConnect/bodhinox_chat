@@ -45,6 +45,7 @@ import {
 } from "./form-editing";
 import { FieldErrors } from "./field-editor";
 import { FormPreview } from "./form-preview";
+import { FormReport } from "./form-report";
 import { FormResponses } from "./form-responses";
 import { FormStatusBadge } from "./form-status-badge";
 import { QuestionList } from "./question-list";
@@ -71,11 +72,14 @@ export function FormBuilder({
   canManage,
   encryptionConfigured,
   initialTab = "build",
+  reportsOn = false,
 }: {
   initialForm: WhatsAppForm;
   canManage: boolean;
   encryptionConfigured: boolean;
   initialTab?: "build" | "responses";
+  /** Show the Report tab (backlog 180): the server says whether it is on. */
+  reportsOn?: boolean;
 }) {
   const router = useRouter();
   const mayExport = useFeature("contacts.export");
@@ -92,7 +96,7 @@ export function FormBuilder({
   const [screenIndex, setScreenIndex] = useState(0);
   const [errors, setErrors] = useState<FormApiError[]>([]);
   const [busy, setBusy] = useState<"save" | "publish" | "duplicate" | null>(null);
-  const [tab, setTab] = useState<"build" | "responses">(initialTab);
+  const [tab, setTab] = useState<"build" | "responses" | "report">(initialTab);
 
   const locked = isLockedStatus(form.status);
   const readOnly = locked || !canManage;
@@ -334,10 +338,11 @@ export function FormBuilder({
         </div>
       )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "build" | "responses")}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "build" | "responses" | "report")}>
         <TabsList className="w-fit">
           <TabsTrigger value="build" className="px-3">{t("tabBuild")}</TabsTrigger>
           <TabsTrigger value="responses" className="px-3">{t("tabResponses")}</TabsTrigger>
+          {reportsOn && <TabsTrigger value="report" className="px-3">{t("tabReport")}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="build" className="mt-4">
@@ -536,6 +541,12 @@ export function FormBuilder({
             <FormResponses formId={form.id} definition={form.definition} canExport={canManage && mayExport} />
           )}
         </TabsContent>
+
+        {reportsOn && (
+          <TabsContent value="report" className="mt-4">
+            {tab === "report" && <FormReport formId={form.id} formName={form.name} />}
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

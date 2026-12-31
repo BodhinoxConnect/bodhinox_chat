@@ -214,6 +214,8 @@ export function SegmentsTab() {
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
       case 'form_answer':
         return fieldLabel;
+      case 'form_status':
+        return `${fieldLabel} ${ts(`formStatusOps.${c.op}`)}${c.waitHours ? ` (${ts('formWait', { days: c.waitHours / 24 })})` : ''}`;
       case 'custom_field': {
         const name = fields.find((f) => f.id === c.fieldId)?.field_name ?? t('segmentsTab.deletedItem');
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();

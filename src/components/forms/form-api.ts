@@ -60,10 +60,16 @@ export async function createForm(body: { name: string; category: FormCategory })
 
 /** Null when the form does not exist in this account (404). */
 export async function getForm(id: string): Promise<WhatsAppForm | null> {
+  return (await getFormPage(id))?.form ?? null;
+}
+
+/** The same with `reports`: whether the form's report is switched on (backlog 180). */
+export async function getFormPage(id: string): Promise<{ form: WhatsAppForm; reports: boolean } | null> {
   const res = await authFetch(`/api/whatsapp/forms/${id}`, { cache: "no-store" });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`form ${res.status}`);
-  return ((await readJson(res)).form as WhatsAppForm | undefined) ?? null;
+  const json = await readJson(res);
+  return json.form ? { form: json.form as WhatsAppForm, reports: json.reports === true } : null;
 }
 
 export async function saveForm(

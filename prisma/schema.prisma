@@ -1672,8 +1672,13 @@ model whatsapp_form_sessions {
   expires_at DateTime @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
   answers Json  @default("{}") @db.JsonB
+  /// Backlog 180: the WhatsApp message that carried the form and when WhatsApp accepted it; both null when that is not known.
+  whatsapp_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "whatsapp_form_sessions_form_idx")
+  // 20270427110100 and 20270427110200: the partial indexes whatsapp_form_sessions_sent_idx (WHERE sent_at IS NOT NULL) and
+  // whatsapp_form_sessions_contact_idx (WHERE contact_id IS NOT NULL) are owned by the SQL.
 }
 
 model whatsapp_form_responses {

@@ -70,7 +70,7 @@ import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } fro
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { checkPersonMediaLink, PERSON_MEDIA_MESSAGES, type PersonMediaCheck } from '@/lib/broadcasts/person-media';
 import type { MediaHeaderKind } from '@/lib/whatsapp/media-header-types';
-import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { linkFormSends, templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
 import {
@@ -902,6 +902,8 @@ export async function deliverBroadcast(
         routeMarked = true;
         await markBroadcastRoute(options.accountId, plan.broadcastId);
       }
+      // Before the recipient row for the same reason as the thread message below.
+      if (options && flowTokens) await linkFormSends(options.accountId, flowTokens, sentMessageId);
       // The send is known to have gone out: show it in the contact's Inbox thread. Before the
       // recipient row, so a crash in between replays the intent and records it on the next pass.
       // Best-effort: a failure here never fails the recipient or causes a re-send.
