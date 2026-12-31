@@ -12,7 +12,8 @@ import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
-import { webchatFlowsEnabled } from '@/lib/webchat/config';
+import { isOwnScope } from '@/lib/channels/capabilities';
+import { FlowChannelError, flowChannelErrorResponse, ownScopeRefusal, ownScopeSwitchOn } from '@/lib/flows/channel-section';
 import { makesDiscountCodes, type FlowTriggerType } from '@/lib/flows/types';
 
 const t = getT('Api');
@@ -101,12 +102,13 @@ export async function POST(
       if (nodes.some((n) => flowStepGatedOff(n.node_type))) throw new StepNotEnabled();
 
       // The asked-for channel, else the source's; never a new 'any'.
-      const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
+      const source = flow.channel_scope === 'instagram' || isOwnScope(flow.channel_scope) ? flow.channel_scope : 'whatsapp';
       const channel = target ?? source;
-      if ((channel === 'webchat' || source === 'webchat') && (channel !== source || !webchatFlowsEnabled())) throw new WrongChannel();
+      if (isOwnScope(channel) ? channel !== source || !ownScopeSwitchOn(channel) : isOwnScope(source)) throw new WrongChannel();
+      if (channel === 'messenger' && await ownScopeRefusal(tx, accountId, channel)) throw new FlowChannelError('channel_disabled', channel);
       const orderTriggers = { instagramOrders: instagramOrderFlowsEnabled() };
       // A copy on its own channel keeps every trigger exactly as stored.
-      const mapped = channel === flow.channel_scope || channel === 'webchat' ? null : triggersForChannel(flow, channel, orderTriggers);
+      const mapped = channel === flow.channel_scope || isOwnScope(channel) ? null : triggersForChannel(flow, channel, orderTriggers);
       const triggers = mapped ?? { trigger_type: flow.trigger_type, trigger_config: flow.trigger_config,
         extra_triggers: flow.extra_triggers, dropped: [] as FlowTriggerType[] };
 
@@ -139,13 +141,14 @@ export async function POST(
           })),
         });
       }
-      const issues: ValidationIssue[] = mapped && channel !== 'webchat' ? copyIssues(channel, mapped, nodes, orderTriggers) : [];
+      const issues: ValidationIssue[] = mapped && !isOwnScope(channel) ? copyIssues(channel, mapped, nodes, orderTriggers) : [];
       return { flow: copy, issues, dropped_triggers: triggers.dropped };
     });
     if (!result) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof DiscountCodeNeedsAdmin) return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
+    if (err instanceof FlowChannelError) return flowChannelErrorResponse(err)!;
     if (err instanceof SecretNeedsAdmin) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
     if (err instanceof WrongChannel) return NextResponse.json({ error: getT('Flows.channelSection')('channelInvalid') }, { status: 400 });
     if (err instanceof StepNotEnabled) return NextResponse.json({ error: getT('Validation.flows')('stepNotEnabled'), code: 'step_not_enabled' }, { status: 400 });

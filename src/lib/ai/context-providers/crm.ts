@@ -9,6 +9,7 @@
 // sensitivity marking yet).
 
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { aiCrmReadEnabled } from '../crm-reply-flags';
 import { emptyContext, type ContextProvider, type ContextRequest, type ContextResult } from './core';
 import { withRequestTenant } from './scope';
 
@@ -83,6 +84,29 @@ export const openDealProvider: ContextProvider = {
     }
     return out;
   }),
+};
+
+/**
+ * v3.4-d: the fields of the outside CRM an admin ticked for the AI, from the stored copy (crm-reply-context.ts), with their age. A copy older
+ * than 24 hours, or of a record whose number is not proven, is left out of an answer for the customer. Nothing while AI_CRM_READ_ENABLED is off, nor for an anonymous website visitor.
+ */
+export const crmRecordProvider: ContextProvider = {
+  key: 'crmRecord',
+  minRole: 'agent',
+  audiences: ['customer', 'staff'],
+  load: async (request) => aiCrmReadEnabled() ? withContact(request, async (tx, contactId) => {
+    const out = emptyContext();
+    const customer = request.audience === 'customer';
+    if (customer && !request.conversationId) return out;
+    if (request.conversationId) {
+      const [chat] = await tx.$queryRaw<{ channel: string | null }[]>`
+        SELECT channel FROM conversations WHERE account_id=${request.accountId}::uuid AND id=${request.conversationId}::uuid`;
+      if (!chat || chat.channel === 'webchat') return out;
+    }
+    const { readCrmFactsTx } = await import('../crm-reply-context');
+    out.blocks.push(...(await readCrmFactsTx(tx, request.accountId, contactId, customer ? request.conversationId! : null)).blocks);
+    return out;
+  }) : emptyContext(),
 };
 
 interface OrderRow {

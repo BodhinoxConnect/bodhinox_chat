@@ -11,8 +11,12 @@ import { getT } from '@/lib/i18n/translate';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { auditTx } from '@/lib/payments/ledger';
+import {
+  aiAutoRefusal, aiFieldAllowed, cleanAiField, CRM_AI_WRITE_FIELDS_BYTES, parseAiWriteFields, parseAiWriteInput, takenFields, type CrmAiAutoRefusal, type CrmAiField, type CrmAiWriteField,
+} from './ai-write-fields';
 import { validateFieldMap } from './field-map';
 import { crmBackfillEnabled, crmChatLogEnabled } from './config';
+import { aiCrmReadEnabled, aiCrmWriteEnabled } from '@/lib/ai/crm-reply-flags';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmUrlAllowed } from './http';
 import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
@@ -26,7 +30,7 @@ import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSe
 
 const STATUS: Partial<Record<CrmErrorCode, number>> = {
   not_enabled: 503, provider_unreachable: 502, unexpected_answer: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
-  not_linked: 409, no_phone: 409, needs_review: 409, backfill_running: 409,
+  not_linked: 409, no_phone: 409, needs_review: 409, backfill_running: 409, forbidden: 403,
 };
 /** A refusal a route answers with (a fixed code). */
 export class CrmRequestError extends Error {
@@ -54,7 +58,7 @@ interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
   push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; display_fields: CrmDisplayField[]; last_error_code: string | null; last_synced_at: Date | null;
   connected_at: Date; provider_options: Record<string, string>; log_chats: boolean; log_ai_summaries: boolean; chat_link_field: string | null; scopes: string[];
-  log_calls: boolean; call_recording_links: boolean; push_contact_changes: boolean;
+  log_calls: boolean; call_recording_links: boolean; push_contact_changes: boolean; ai_read_fields: string[]; ai_write_fields: unknown;
 }
 
 /** v2.1-k: whether this connection holds the access the chat-link field needs (Zoho: a sign-in for it). */
@@ -74,6 +78,8 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
       ...(callingEnabled() ? { call_log: { log_calls: row.log_calls, call_recording_links: row.call_recording_links } } : {}),
       // left-b: a change needs the same access as the chat link.
       ...(crmBackfillEnabled() ? { backfill: { push_contact_changes: row.push_contact_changes, changes_ready: chatLinkReady(row) } } : {}),
+      ...(aiCrmReadEnabled() ? { ai_read_fields: row.ai_read_fields } : {}),
+      ...(aiCrmWriteEnabled() ? { ai_write_fields: parseAiWriteFields(row.ai_write_fields) } : {}),
     } : null,
   };
 }
@@ -81,7 +87,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
   SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, display_fields, last_error_code,
     last_synced_at, connected_at, provider_options, log_chats, log_ai_summaries, chat_link_field, scopes,
-    log_calls, call_recording_links, push_contact_changes
+    log_calls, call_recording_links, push_contact_changes, ai_read_fields, ai_write_fields
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
 export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
@@ -190,7 +196,11 @@ async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant):
           field_map=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
             THEN '[]'::jsonb ELSE field_map END,
           display_fields=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
-            THEN '[]'::jsonb ELSE display_fields END
+            THEN '[]'::jsonb ELSE display_fields END,
+          ai_read_fields=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
+            THEN '[]'::jsonb ELSE ai_read_fields END,
+          ai_write_fields=CASE WHEN ${options}::jsonb IS NOT NULL AND provider_options->>'create_as' IS DISTINCT FROM ${options}::jsonb->>'create_as'
+            THEN '[]'::jsonb ELSE ai_write_fields END
         WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
       await auditTx(tx, accountId, userId, 'integrations.crm_reconnect', current.id, { provider: adapter.provider });
       return;
@@ -227,15 +237,12 @@ async function requireConnectionId(actor: CrmActor, provider: CrmProvider): Prom
   return row.id;
 }
 
-/** 'map': the CRM fields an admin may fill from a custom field; the ones we fill already are left out. 'display': the ones that may be shown. */
-export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purpose: 'map' | 'display' = 'map'): Promise<CrmField[]> {
-  const adapter = availableAdapter(provider);
+/** Asks the CRM for fields of the active connection; its refusals as the routes answer them. */
+async function readCrmFields<T>(actor: CrmActor, provider: CrmProvider, read: (adapter: CrmAdapter, session: CrmSession) => Promise<T>): Promise<T> {
+  availableAdapter(provider);
   const connectionId = await requireConnectionId(actor, provider);
   try {
-    const fields = await withCrmSession(actor.accountId, connectionId, (a, session) => a.listFields(session, purpose));
-    if (purpose === 'display') return fields;
-    const core = new Set(Object.values(adapter.coreFields));
-    return fields.filter((field) => !core.has(field.name));
+    return await withCrmSession(actor.accountId, connectionId, read);
   } catch (error) {
     if (!(error instanceof CrmError)) throw error;
     throw new CrmRequestError(shownCode(error)
@@ -243,14 +250,58 @@ export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purp
   }
 }
 
+/** 'map': the CRM fields an admin may fill from a custom field; the ones we fill already are left out. 'display': the ones that may be shown. */
+export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purpose: 'map' | 'display' = 'map'): Promise<CrmField[]> {
+  const fields = await readCrmFields(actor, provider, (adapter, session) => adapter.listFields(session, purpose));
+  if (purpose === 'display') return fields;
+  const core = new Set(Object.values(crmAdapter(provider).coreFields));
+  return fields.filter((field) => !core.has(field.name));
+}
+
+/** v3.4-e: the CRM's fields the AI may propose a value for, and whether the owner may mark each "apply without asking" or why not. */
+export async function listCrmAiFields(actor: CrmActor, provider: CrmProvider): Promise<(CrmAiField & { auto_allowed: boolean; auto_refused: CrmAiAutoRefusal | null })[]> {
+  if (!aiCrmWriteEnabled()) throw new CrmRequestError('not_enabled');
+  const { coreFields } = availableAdapter(provider);
+  const row = await withTenant(tenantOf(actor), (tx) => crmConnectionRow(tx, actor.accountId, provider));
+  if (!row) throw new CrmRequestError('not_connected');
+  const taken = takenFields(coreFields, row);
+  return (await readCrmFields(actor, provider, (adapter, session) => adapter.listFields(session, 'ai'))).flatMap((listed) => {
+    const field = cleanAiField(listed);
+    if (!field || !aiFieldAllowed(provider, field, taken)) return [];
+    const refused = aiAutoRefusal(provider, field);
+    return [{ ...field, auto_allowed: !refused, auto_refused: refused }];
+  });
+}
+
+/** The list as it is stored: names from the admin, everything else about a field from the CRM. A field it does not offer refuses the whole list. */
+async function aiWriteFields(actor: CrmActor, provider: CrmProvider, input: unknown): Promise<CrmAiWriteField[]> {
+  const entries = parseAiWriteInput(input);
+  if (!entries) throw new CrmRequestError('invalid_request');
+  if (!entries.length) return [];
+  const offered = new Map((await listCrmAiFields(actor, provider)).map((field) => [field.name, field]));
+  const fields = entries.map(({ name, when, auto }): CrmAiWriteField => {
+    const found = offered.get(name), field = found && cleanAiField(found);
+    if (!field || (auto && found.auto_refused)) throw new CrmRequestError('invalid_request');
+    return { ...field, when, auto };
+  });
+  // PostgreSQL writes jsonb with a space after each colon and comma: at most a fifth more than this.
+  if (Buffer.byteLength(JSON.stringify(fields)) > CRM_AI_WRITE_FIELDS_BYTES * 0.8) throw new CrmRequestError('ai_list_too_long');
+  return fields;
+}
+
+/** At most eight different field names, or null. */
+function fieldNames(input: unknown): string[] | null {
+  if (!Array.isArray(input) || input.length > CRM_DISPLAY_FIELDS_MAX || new Set(input).size !== input.length) return null;
+  return input.every((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= 100) ? input : null;
+}
+
 /** At most eight different fields the CRM lists, in the order given, each with the CRM's own label. Null when they are not. */
 async function displayFields(actor: CrmActor, provider: CrmProvider, input: unknown): Promise<CrmDisplayField[] | null> {
-  if (!Array.isArray(input) || input.length > CRM_DISPLAY_FIELDS_MAX || new Set(input).size !== input.length) return null;
-  if (!input.every((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= 100)) return null;
-  if (!input.length) return [];
+  const names = fieldNames(input);
+  if (!names?.length) return names && [];
   const labels = new Map((await listCrmFields(actor, provider, 'display')).map((field) => [field.name, field.label]));
   // 80 characters each keeps eight of them inside the column's 4 KB.
-  return input.every((name) => labels.has(name)) ? input.map((name) => ({ name, label: cleanValue(labels.get(name), 80) ?? name })) : null;
+  return names.every((name) => labels.has(name)) ? names.map((name) => ({ name, label: cleanValue(labels.get(name), 80) ?? name })) : null;
 }
 
 /**
@@ -286,7 +337,14 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   const callLogGiven = logCalls !== undefined || recordingLinks !== undefined;
   // left-b: "Send later changes", only while CRM_BACKFILL_ENABLED is on.
   const changes = input.push_contact_changes;
-  if ((push === undefined && changes === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven && !callLogGiven)
+  // v3.4-d: the shown fields the AI may use, only while AI_CRM_READ_ENABLED is on.
+  const aiRead = input.ai_read_fields === undefined ? undefined : fieldNames(input.ai_read_fields);
+  if (aiRead === null) throw new CrmRequestError('invalid_request');
+  if (aiRead && !aiCrmReadEnabled()) throw new CrmRequestError('not_enabled');
+  // v3.4-e: the fields the AI may propose a value for, only while AI_CRM_WRITE_ENABLED is on.
+  const aiWriteGiven = input.ai_write_fields !== undefined;
+  if (aiWriteGiven && !aiCrmWriteEnabled()) throw new CrmRequestError('not_enabled');
+  if ((push === undefined && !aiWriteGiven && aiRead === undefined && changes === undefined && input.field_map === undefined && input.display_fields === undefined && !chatLogGiven && !linkGiven && !callLogGiven)
     || (push !== undefined && typeof push !== 'boolean') || (changes !== undefined && typeof changes !== 'boolean')) throw new CrmRequestError('invalid_request');
   if ((logChats !== undefined && typeof logChats !== 'boolean') || (logSummaries !== undefined && typeof logSummaries !== 'boolean')) throw new CrmRequestError('invalid_request');
   if (linkGiven && input.chat_link_field !== null && (typeof input.chat_link_field !== 'string' || !input.chat_link_field || input.chat_link_field.length > 200))
@@ -306,18 +364,34 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   const shown = input.display_fields === undefined ? null : await displayFields(actor, provider, input.display_fields);
   if (input.display_fields !== undefined && !shown) throw new CrmRequestError('invalid_request');
   const link = linkGiven || map ? await chatLinkField(actor, provider, linkGiven ? input.chat_link_field as string | null : undefined, map) : undefined;
+  const aiWrite = aiWriteGiven ? await aiWriteFields(actor, provider, input.ai_write_fields) : null;
   // The app role: its policy asks for an admin again, and it may change these columns only.
   return withTenant(tenantOf(actor), async (tx) => {
     // Checked again on the locked row: two admins saving at once (one the map, one the link field) cannot leave the link on a mapped field.
-    const [locked] = await tx.$queryRaw<Pick<PublicRow, 'provider' | 'scopes' | 'field_map' | 'chat_link_field'>[]>`SELECT provider, scopes, field_map, chat_link_field
+    const [locked] = await tx.$queryRaw<Pick<PublicRow, 'provider' | 'scopes' | 'field_map' | 'chat_link_field' | 'display_fields' | 'ai_read_fields' | 'ai_write_fields'>[]>`SELECT provider, scopes, field_map, chat_link_field,
+        display_fields, ai_read_fields, ai_write_fields
       FROM crm_connections WHERE account_id=${actor.accountId}::uuid AND provider=${provider} FOR UPDATE`;
     if (!locked) throw new CrmRequestError('not_connected');
     if (changes === true && !chatLinkReady(locked)) throw new CrmRequestError('missing_scopes');
     const finalLink = linkGiven ? link ?? null : locked.chat_link_field;
     if (finalLink && (map ?? locked.field_map).some((entry) => entry.target === finalLink)) throw new CrmRequestError('invalid_request');
+    // v3.4-e: a field has one writer. The AI's list never holds one that the map or the chat link fills, and the other way round.
+    const before = parseAiWriteFields(locked.ai_write_fields), finalWrite = aiWrite ?? before;
+    const taken = takenFields(crmAdapter(provider).coreFields, { field_map: map ?? locked.field_map, chat_link_field: finalLink });
+    if ((aiWrite || map || linkGiven) && finalWrite.some((field) => taken.has(field.name))) throw new CrmRequestError('invalid_request');
+    if (aiWrite?.length && !chatLinkReady(locked)) throw new CrmRequestError('missing_scopes');
+    // Only the owner lets a field be written without asking. An admin may keep such an entry exactly as it is, or take it away.
+    if (actor.role !== 'owner' && aiWrite?.some((field) => field.auto && !before.some((old) => old.auto && old.name === field.name && old.when === field.when)))
+      throw new CrmRequestError('forbidden');
+    // Only a shown field can be ticked. A field that is no longer shown loses its tick, so showing it again later does not bring the tick back.
+    const shownNames = new Set((shown ?? locked.display_fields).map((field) => field.name));
+    if (aiRead?.some((name) => !shownNames.has(name))) throw new CrmRequestError('invalid_request');
+    const ticked = aiRead ?? (shown ? locked.ai_read_fields.filter((name) => shownNames.has(name)) : null);
     const [row] = await tx.$queryRaw<{ id: string }[]>`UPDATE crm_connections
       SET push_new_contacts=COALESCE(${push ?? null}::boolean, push_new_contacts), field_map=COALESCE(${map ? JSON.stringify(map) : null}::jsonb, field_map),
         display_fields=COALESCE(${shown ? JSON.stringify(shown) : null}::jsonb, display_fields)
+        , ai_read_fields=COALESCE(${ticked ? JSON.stringify(ticked) : null}::jsonb, ai_read_fields)
+        , ai_write_fields=COALESCE(${aiWrite ? JSON.stringify(aiWrite) : null}::jsonb, ai_write_fields)
         , log_chats=COALESCE(${typeof logChats === 'boolean' ? logChats : null}::boolean, log_chats)
         , log_ai_summaries=COALESCE(${typeof logSummaries === 'boolean' ? logSummaries : null}::boolean, log_ai_summaries)
         , log_calls=COALESCE(${typeof logCalls === 'boolean' ? logCalls : null}::boolean, log_calls)
@@ -328,7 +402,8 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
     const saved = row ? await crmConnectionRow(tx, actor.accountId, provider) : null;
     if (!saved) throw new CrmRequestError('not_connected');
     await auditTx(tx, actor.accountId, actor.userId, 'integrations.crm_settings', saved.id,
-      { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}), ...(shown ? { display_fields: shown.length } : {}),
+      { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}), ...(shown ? { display_fields: shown.length } : {}), ...(aiRead ? { ai_read_fields: aiRead.length } : {}),
+        ...(aiWrite ? { ai_write_fields: aiWrite.length, ai_write_auto: aiWrite.filter((field) => field.auto).length } : {}),
         ...(typeof logChats === 'boolean' ? { log_chats: logChats } : {}), ...(typeof logSummaries === 'boolean' ? { log_ai_summaries: logSummaries } : {}),
         ...(typeof logCalls === 'boolean' ? { log_calls: logCalls } : {}), ...(typeof recordingLinks === 'boolean' ? { call_recording_links: recordingLinks } : {}),
         ...(typeof changes === 'boolean' ? { push_contact_changes: changes } : {}),

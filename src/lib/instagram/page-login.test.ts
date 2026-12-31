@@ -118,6 +118,14 @@ describe('when enabled', () => {
     expect(parsed.origin + parsed.pathname).toMatch(/^https:\/\/www\.facebook\.com\/v\d+\.\d+\/dialog\/oauth$/);
     expect(parsed.searchParams.get('client_id')).toBe('9876543210');
     expect(parsed.searchParams.get('scope')).toContain('pages_messaging');
+    expect(parsed.searchParams.get('scope')).not.toContain('publish');
+    vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+    expect(new URL((await startPageLogin(admin)).url).searchParams.get('scope')).toContain('instagram_content_publish');
+    // A workspace that is not listed gets the login link it always had.
+    vi.stubEnv('IG_PUBLISHING_ACCOUNTS', OTHER);
+    const bare = (link: string) => { const u = new URL(link); u.searchParams.delete('state'); return u.toString(); };
+    expect(bare((await startPageLogin(admin)).url)).toBe(bare(url));
+    expect(new URL((await startPageLogin({ ...admin, accountId: OTHER })).url).searchParams.get('scope')).toContain('instagram_content_publish');
     expect(parsed.searchParams.get('redirect_uri')).toBe('https://app.example.test/api/instagram/page-login/callback');
     const state = readPageLoginState(FB_SECRET, stateCookie);
     expect(state).toMatchObject({ accountId: ACCOUNT, userId: USER });
@@ -164,6 +172,11 @@ describe('when enabled', () => {
         .toEqual(['instagram_business_basic', 'instagram_business_manage_messages']);
       expect(scopesFromPermissions(ALL_PERMISSIONS.filter((p) => p !== 'pages_messaging'))).toEqual([]);
       expect(scopesFromPermissions([])).toEqual([]);
+      // v3.3-d: publishing needs both of its permissions, and never makes up for missing message permissions.
+      const publish = ['instagram_content_publish', 'pages_read_engagement'];
+      expect(scopesFromPermissions([...ALL_PERMISSIONS, ...publish])).toEqual([...scopesFromPermissions(ALL_PERMISSIONS), 'instagram_business_content_publish']);
+      for (const one of publish) expect(scopesFromPermissions([...ALL_PERMISSIONS, one])).toEqual(scopesFromPermissions(ALL_PERMISSIONS));
+      expect(scopesFromPermissions(publish)).toEqual([]);
     });
 
     it('refuses a grant without the message permissions and issues no pick cookie', async () => {
@@ -241,6 +254,13 @@ describe('when enabled', () => {
         expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' }))).toBe(code);
       }
       expect(conn.saveConnection).not.toHaveBeenCalled();
+    });
+
+    it('gives the Page up under the lock it still holds when the save is refused, and passes the reason on', async () => {
+      meta();
+      conn.saveConnection.mockImplementation(async (_actor: unknown, input: { release: () => Promise<void> }) => { await input.release(); throw new InstagramError('limit_reached'); });
+      expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' }))).toBe('limit_reached');
+      expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'DELETE').map(([url]) => new URL(String(url)).pathname)).toEqual([expect.stringContaining('/501/subscribed_apps')]);
     });
 
     it('refuses an account the person\'s Pages do not link, a malformed id, a stale cookie, and subscribes nothing', async () => {

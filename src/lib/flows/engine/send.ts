@@ -1,7 +1,7 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
-import { backupReplyText } from "@/lib/instagram/comment-matching";
+import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
 import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
@@ -47,9 +47,9 @@ export async function sendButtonsAndSuspend(
   // and the caller logs it — we never truncate silently.
   const ws = await textValues(run, JSON.stringify(cfg));
   const intentKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
-  // Instagram with link buttons: a button template (real buttons; a link tap does not continue the run).
+  // Instagram and Messenger with link buttons: a button template (real buttons; a link tap does not continue the run).
   const links = Array.isArray(cfg.link_buttons) ? cfg.link_buttons : [];
-  if (links.length && (await runChannel(run)) === "instagram") {
+  if (links.length && ["instagram", "messenger"].includes(await runChannel(run))) {
     const text = [cfg.header_text, cfg.text, cfg.footer_text].map((part) => (part ? interpolateVars(part, run.vars, ws).trim() : ""))
       .filter(Boolean).join("\n\n");
     // Stage 5: with track_clicks, each link goes out as its own /r/<token> (one per run, step and slot).
@@ -65,7 +65,7 @@ export async function sendButtonsAndSuspend(
     await rememberPrompt(db, run, sent.whatsapp_message_id);
     return { outcome: "advanced", node_key: node.node_key };
   }
-  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", args: {
+  const { whatsapp_message_id } = await flowSend(run, intentKey, { kind: "buttons", menu: true, args: {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -198,7 +198,7 @@ export async function cardButtonUrls(db: AdminClient, run: FlowRunRow, node: Flo
   return urls;
 }
 
-/** Sends a send_card / send_gallery step (Instagram only) under the step's intent key. */
+/** Sends a send_card / send_gallery step (Instagram and Messenger) under the step's intent key. */
 export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<string> {
   const cards = nodeCards(node);
   const ws = await textValues(run, JSON.stringify(cards));
@@ -304,7 +304,7 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
  * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
  * keeps one, and nobody replied on the Moderate page) is posted under the comment,
  * through the same once-per-comment intent and the account's own limits. An unclear result is never sent again.
- * The text is the trigger's own, never interpolated. A failure is logged and
+ * The text is the trigger's own, never interpolated (only {{username}}, where it is posted). A failure is logged and
  * never changes how the run ends; an error while posting may follow a reply Meta
  * accepted, so it is logged as unknown, not failed.
  */
@@ -313,10 +313,10 @@ async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeR
   let outcome = "failed";
   try {
     const { flow } = await loadRunGraph(db, run);
-    const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
-    if (!text || (await staffReplied(run.account_id, eventId))) return;
+    const replies = flow ? backupReplies(effectiveTriggers(flow), run.vars, validCommentReply, igPublicReplyV2Enabled()) : [];
+    if (!replies.length || (await staffReplied(run.account_id, eventId))) return;
     outcome = "unknown";
-    outcome = await postCommentPublicReply(run.account_id, eventId, text);
+    outcome = await postCommentPublicReply(run.account_id, eventId, replies);
   } catch {
     // The outcome of the stage that threw.
   }

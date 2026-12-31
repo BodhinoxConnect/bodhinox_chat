@@ -318,7 +318,7 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const) {
       for (const [field, value] of [['bot_paused_until', '2026-11-20T10:00:00.000Z'], ['bot_paused_by', tenant.userId]] as const)
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
-      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
+      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
         expect(() => validateWrite('contacts', { [field]: '2026-11-20T10:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
     }
     // The server (routes and the flow engine) may still write them inside withTenant.
@@ -326,7 +326,7 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('contacts', { instagram_opted_out_at: null }, tenant, false, 'update')).not.toThrow();
     // Browsers still read them (the inbox shows who paused and until when).
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
-    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
   });
   it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
     const admin = { ...tenant, role: 'admin' as const };
@@ -361,6 +361,12 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update', 'upsert'] as const)
       for (const value of [null, tenant.userId]) expect(() => validateWrite('conversations', { close_reason_id: value }, tenant, true, operation)).toThrow(/server-managed/);
     expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'close_reason_id', op: 'is', value: null }] }, tenant, true)).toThrow();
+  });
+  it('v3.4-c: no browser reads, filters by or sets the translation choice of a chat', () => {
+    expect(getResource('conversations', true).read).not.toContain('auto_translate');
+    for (const operation of ['insert', 'update', 'upsert'] as const)
+      for (const value of [null, true, false]) expect(() => validateWrite('conversations', { auto_translate: value }, tenant, true, operation)).toThrow(/server-managed/);
+    expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'auto_translate', op: 'is', value: null }] }, tenant, true)).toThrow();
   });
   it('keeps conversation lifecycle and SLA stamps out of browser writes while status stays writable', () => {
     for (const [field, value] of [
@@ -434,8 +440,10 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Stage 2 Instagram columns out of browser writes', () => {
     const owner = { ...tenant, role: 'owner' as const };
     // The Instagram AI switch is readable like the WhatsApp one and written only by /api/ai/config.
-    expect(getResource('ai_configs', true).read).toContain('instagram_auto_reply_enabled');
-    expect(() => validateWrite('ai_configs', { instagram_auto_reply_enabled: true }, owner, true, 'update')).toThrow();
+    for (const column of ['instagram_auto_reply_enabled', 'messenger_auto_reply_enabled']) {
+      expect(getResource('ai_configs', true).read).toContain(column);
+      expect(() => validateWrite('ai_configs', { [column]: true }, owner, true, 'update')).toThrow();
+    }
     // Webhook endpoints (and their channels) are server-only.
     expect(() => getResource('webhook_endpoints', true)).toThrow();
     expect(getResource('webhook_endpoints').columns.map((c) => c.name)).toContain('channels');
@@ -496,6 +504,14 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
+  it('keeps the Facebook Pages (v2.3-f) off the generic API and a chat\'s Page server-managed', () => {
+    expect(() => getResource('messenger_pages', true)).toThrow();
+    expect(() => getResource('messenger_pages')).toThrow();
+    expect(() => resourceBySlug('messenger-pages')).toThrow();
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { messenger_page_id: '33333333-3333-4333-8333-333333333333' }, { ...tenant, role: 'owner' }, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
   it('keeps call recordings, their settings and transcripts off the generic API (v2.0-e, v2.0-e2)', () => {
     for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings', 'whatsapp_call_transcripts']) {
       expect(() => getResource(table, true), table).toThrow();
@@ -503,9 +519,20 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps the CRM values the AI proposes off the generic API: a member sees them only with the chat (v3.4-e)', () => {
+    expect(() => getResource('ai_crm_proposals', true)).toThrow();
+    expect(() => getResource('ai_crm_proposals')).toThrow();
+  });
+  it('keeps the suggestions AI heard in a call off the generic API: a member sees them only with the call (v3.4-b)', () => {
+    expect(() => getResource('ai_contact_suggestions', true)).toThrow();
+    expect(() => getResource('ai_contact_suggestions')).toThrow();
+    expect(() => resourceBySlug('ai-contact-suggestions')).toThrow();
+  });
   it('keeps voice note transcripts off the generic API (v1.5-a)', () => {
     expect(() => getResource('message_transcripts', true)).toThrow();
     expect(() => getResource('message_transcripts')).toThrow();
+    expect(() => getResource('message_translations', true)).toThrow();
+    expect(() => getResource('message_translations')).toThrow();
     expect(() => resourceBySlug('message-transcripts')).toThrow();
   });
   it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
@@ -566,6 +593,22 @@ describe('fixed CRM resource authorization', () => {
       expect(() =>
         validateQuery(table, { operation: 'insert', values: { id: '33333333-3333-4333-8333-333333333333' } }, tenant, true)
       ).toThrow();
+    }
+  });
+  it('takes "AI may remove this tag" from an admin only with one line that says when, and only while its switch is on (v3.4-b)', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    const save = (row: Record<string, unknown>, context: Parameters<typeof validateWrite>[2] = admin) => () => validateWrite('tags', row, context, true, 'update');
+    const good = { ai_may_remove: true, ai_remove_when: 'the customer no longer wants offers' };
+    expect(save(good)).toThrow(/server-managed/);
+    expect(save({ ai_remove_when: 'x' })).toThrow(/server-managed/);
+    vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true');
+    try {
+      for (const row of [good, { ai_may_remove: false, ai_remove_when: null }, { ai_may_remove: false }, { ai_remove_when: 'x'.repeat(160) }]) expect(save(row)).not.toThrow();
+      for (const row of [{ ai_may_remove: true }, { ai_may_remove: true, ai_remove_when: null }, { ...good, ai_remove_when: '' }, { ...good, ai_remove_when: ' x' },
+        { ...good, ai_remove_when: 'two\nlines' }, { ...good, ai_remove_when: 'x'.repeat(161) }, { ai_may_remove: 'yes' }]) expect(save(row), JSON.stringify(row)).toThrow();
+      expect(save(good, tenant)).toThrow(/permission/);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
   it('lets a browser leave archived tags out but never archive one itself', () => {

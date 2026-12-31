@@ -54,6 +54,8 @@ export interface MessageActionsPayload {
   kind: "message"; messageId: string; accountId: string; userId: string;
   contactId: string; conversationId: string; metaMessageId: string;
   contentType: string; contentText: string | null; interactiveReplyId: string | null;
+  /** v2.3-f: a Messenger message. Read only when its chat is gone: the job then stops instead of taking the WhatsApp path. */
+  channel?: "messenger";
   /** Absent on jobs queued before it existed. */
   contextMetaId?: string;
   /** A template quick-reply tap (its label and payload are checked for an opt-out). Absent otherwise. */
@@ -164,6 +166,7 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
     contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
     contentType: input.contentType, contentText: contactCard ? null : input.contentText, interactiveReplyId: input.interactiveReplyId,
+    ...(conversation[0].channel === "messenger" ? { channel: "messenger" as const } : {}),
     ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
     ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
     ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),

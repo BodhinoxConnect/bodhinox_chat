@@ -60,6 +60,7 @@ import { readInboxSettings } from '@/components/settings/inbox/save-inbox-settin
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
+  messengerHidden,
   railSection,
   SHOP_SECTIONS,
   resolveSection,
@@ -152,6 +153,7 @@ function SettingsPageInner() {
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
   const webchatState = channels?.webchat;
+  const messengerState = channels?.messenger;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
@@ -169,9 +171,10 @@ function SettingsPageInner() {
     // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
+    if (messengerHidden({ messenger: messengerState })) set.add('messenger');
     if (smsHidden(canUseSms)) set.add('sms');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, canUseSms, customRolesOn, rolesFailed]);
+  }, [channels?.enabled, webchatState, messengerState, canManageMembers, canBill, canEditAi, canUseSms, customRolesOn, rolesFailed]);
   // Settings opens on General; a custom role without the workspace settings starts on its own profile, the billing admin on
   // Plan & billing.
   const section = !rawTab && !isOpen('/settings?tab=workspace') ? (billingOnly(access) ? 'plan' : 'profile')
@@ -318,6 +321,7 @@ function SettingsPageInner() {
     whatsapp: <ChannelsSection active="whatsapp" />,
     instagram: <ChannelsSection active="instagram" />,
     webchat: <ChannelsSection active="webchat" />,
+    messenger: <ChannelsSection active="messenger" />,
     sms: <SmsSection key={accountId} />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,

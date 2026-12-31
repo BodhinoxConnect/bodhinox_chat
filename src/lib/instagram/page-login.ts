@@ -26,10 +26,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
-import { isPermissionRefusal, releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { isPermissionRefusal, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
+import { BASIC_SCOPE, COMMENTS_SCOPE, igPublishingEnabled, instagramInsightsEnabled, MESSAGES_SCOPE, PAGE_PUBLISH_SCOPES, pageLoginConfig, PUBLISH_SCOPE, type PageLoginConfig } from './config';
 import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, type InstagramActor,
 } from './connection';
@@ -149,12 +149,13 @@ export async function grantedPermissions(userToken: string): Promise<string[]> {
 /**
  * The Instagram-Login-style scopes a Facebook grant is recorded as, so every
  * feature gate (missingScopes) reads one vocabulary. Empty when the direct
- * message permissions are not all granted.
+ * message permissions are not all granted. Publishing (v3.3-d) needs both of its permissions.
  */
 export function scopesFromPermissions(granted: readonly string[]): string[] {
   const have = new Set(granted);
   if (!DM_PERMISSIONS.every((permission) => have.has(permission))) return [];
-  return have.has('instagram_manage_comments') ? [BASIC_SCOPE, MESSAGES_SCOPE, COMMENTS_SCOPE] : [BASIC_SCOPE, MESSAGES_SCOPE];
+  return [BASIC_SCOPE, MESSAGES_SCOPE, ...(have.has('instagram_manage_comments') ? [COMMENTS_SCOPE] : []),
+    ...(PAGE_PUBLISH_SCOPES.every((permission) => have.has(permission)) ? [PUBLISH_SCOPE] : [])];
 }
 
 /**
@@ -186,7 +187,7 @@ export async function startPageLogin(actor: InstagramActor): Promise<PageLoginSt
   requireAdmin(actor);
   await requireEntitled(actor.accountId);
   const nonce = randomBytes(24).toString('base64url');
-  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled() });
+  const url = buildFacebookLoginUrl(config, { state: nonce, insights: instagramInsightsEnabled(), publish: igPublishingEnabled(actor.accountId) });
   const stateCookie = signPageLoginState(config.appSecret, {
     nonce, accountId: actor.accountId, userId: actor.userId, expiresAt: Date.now() + PAGE_LOGIN_TTL_MS,
   });
@@ -266,23 +267,28 @@ export async function connectPageAccount(actor: InstagramActor,
   await asWorker(actor.accountId, (tx) => requireRoomUnlessHeld(tx, actor.accountId, link.instagramUserId))
     .catch((error) => { throw error instanceof PlanLimitError ? new InstagramError('limit_reached') : error; });
 
+  let saving = false;
   try {
-    await subscribePageFor(actor.accountId, link, 'facebook_page');
+    // Saved while the Page is still locked, so a disconnect elsewhere sees this account and leaves its fields alone.
+    const id = await subscribePageFor(actor.accountId, link, 'facebook_page', (undo) => {
+      saving = true;
+      return saveConnection(actor, {
+        me: { userId: link.instagramUserId, username: link.instagramUsername, name: link.pageName },
+        token: link.pageToken,
+        expiresAt: new Date(Date.now() + PAGE_TOKEN_LIFETIME_MS),
+        scopes: pick.scopes,
+        status: 'active',
+        subscribed: true,
+        kind: 'facebook_page',
+        facebookPageId: link.pageId,
+        release: undo,
+      });
+    });
+    return { instagramAccountId: id };
   } catch (error) {
+    if (saving) throw error;
     // This person's sign-in may not ask for every field the Page carries, for example the lead forms of an Ads connection.
     if (isPermissionRefusal(error)) throw new InstagramError('instagram_permission_missing');
     throw metaFailure(error);
   }
-  const id = await saveConnection(actor, {
-    me: { userId: link.instagramUserId, username: link.instagramUsername, name: link.pageName },
-    token: link.pageToken,
-    expiresAt: new Date(Date.now() + PAGE_TOKEN_LIFETIME_MS),
-    scopes: pick.scopes,
-    status: 'active',
-    subscribed: true,
-    kind: 'facebook_page',
-    facebookPageId: link.pageId,
-    release: () => releasePageFor(actor.accountId, link, 'instagram'),
-  });
-  return { instagramAccountId: id };
 }

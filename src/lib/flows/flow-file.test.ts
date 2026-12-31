@@ -68,6 +68,14 @@ describe('[SEC-01] the list of fields', () => {
     }
   });
 
+  it('keeps the channel of a flow, Messenger too; one of both channels from before becomes a WhatsApp one', () => {
+    for (const [scope, channel] of [['whatsapp', 'whatsapp'], ['instagram', 'instagram'], ['webchat', 'webchat'], ['messenger', 'messenger'], ['any', 'whatsapp']]) {
+      const file = save(flow({ channel_scope: scope }));
+      expect(file.flows[0].channel, scope).toBe(channel);
+      expect(load(file).channel, scope).toBe(channel);
+    }
+  });
+
   it('keeps the values of an SMS whose template names its variables in an Indian language', () => {
     const values = { 'नाम': { type: 'static', value: '{{contact.name}}' }, 'ക്ഷ\u200dേമം_1': { type: 'static', value: 'x' }, 'பெயர் 2': { type: 'stop_link' } };
     expect(through('send_sms', { sms_template_id: id('sms_template'), values })).toMatchObject({ config: { values }, missing: [] });
@@ -414,6 +422,8 @@ describe('[SEC-03][DUR-01] what a file could not bring over is never silently em
     const out = loadWith(flow({ whatsapp_config_id: MEMBER, fallback_policy: { on_unknown_reply: 'reprompt', fallback_message: { text: 'T', media_type: 'image', media_url: '/api/media/object?key=x' } } }), nameOf, find);
     expect(out.settings).toEqual({ on_unknown_reply: 'reprompt', fallback_message: { text: 'T', media_type: 'image', media_url: '' }, to_fill: { number: true, 'fallback_message.media_url': true } });
     expect(refused(out)).toEqual(['number', 'fallback_policy.fallback_message.media_url']);
+    // Only WhatsApp flows have a number; the note does not ask for one elsewhere (to-fill-note.tsx).
+    for (const channel of ['instagram', 'webchat', 'messenger'] as const) expect(refused({ ...out, channel }), channel).toEqual(['fallback_policy.fallback_message.media_url']);
     // Notes are only named: nothing runs with them.
     expect(loadWith(flow({ canvas_notes: [{ id: 'n', text: SECRET, x: 1, y: 2 }] }), nameOf, find)).toMatchObject({ settings: {}, missing: [{ field: 'notes.0.text' }] });
   });

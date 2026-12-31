@@ -4,15 +4,16 @@
 // Instagram composer all read this one registry: the per-channel trigger,
 // node, automation-trigger and automation-step palettes live only here.
 import type { FlowChannelScope, FlowNodeType, FlowTriggerConfig } from '@/lib/flows/types';
-import type { AutomationStepType, AutomationTriggerType, Channel, ConversationChannel } from '@/types';
-import { INSTAGRAM_LIMITS, quickRepliesFit, utf8Bytes } from '@/lib/instagram/graph-limits';
+import type { AutomationStepType, AutomationTriggerType, Channel, ConversationChannel, FlowChannel } from '@/types';
+import { INSTAGRAM_LIMITS, quickRepliesFit, utf8Bytes, type QuickReply } from '@/lib/instagram/graph-limits';
+import { MESSENGER_LIMITS, MESSENGER_MEDIA_FILE, messengerQuickRepliesFit } from '@/lib/messenger/limits';
 import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
 
 export type { Channel, ConversationChannel };
 /** The app's channel sections. */
 export const CHANNELS: readonly Channel[] = ['whatsapp', 'instagram'];
-/** left-e: the channels a flow can run on. Website chat is not an app section, so it is not in CHANNELS. */
-export const FLOW_CHANNELS: readonly ConversationChannel[] = ['whatsapp', 'instagram', 'webchat'];
+/** left-e, v2.3-g: the channels a flow can run on. Website chat and Messenger are not app sections, so they are not in CHANNELS. */
+export const FLOW_CHANNELS: readonly FlowChannel[] = ['whatsapp', 'instagram', 'webchat', 'messenger'];
 
 export function isChannel(value: unknown): value is Channel {
   return typeof value === 'string' && (CHANNELS as readonly string[]).includes(value);
@@ -20,15 +21,20 @@ export function isChannel(value: unknown): value is Channel {
 
 /**
  * Does a flow with this scope run on this channel? Absent scope (pre-Phase 11 rows) is WhatsApp. 'any' is
- * WhatsApp and Instagram, never website chat: a legacy flow must not start talking to anonymous visitors.
+ * WhatsApp and Instagram, never website chat or Messenger: a legacy flow must not start talking to anonymous visitors or on a new channel.
  */
 export function scopeIncludes(scope: FlowChannelScope | null | undefined, channel: ConversationChannel): boolean {
   const s = scope ?? 'whatsapp';
-  return s === channel || (s === 'any' && channel !== 'webchat');
+  return s === channel || (s === 'any' && isChannel(channel));
+}
+
+/** v2.3-g: a scope with its own switch and its own flow list in the channel's settings; such a flow is made there and never changes channel. */
+export function isOwnScope(scope: unknown): scope is 'webchat' | 'messenger' {
+  return scope === 'webchat' || scope === 'messenger';
 }
 
 /** The channels a scope covers. */
-export function scopeChannels(scope: FlowChannelScope | null | undefined): ConversationChannel[] {
+export function scopeChannels(scope: FlowChannelScope | null | undefined): FlowChannel[] {
   return FLOW_CHANNELS.filter((c) => scopeIncludes(scope, c));
 }
 
@@ -178,10 +184,56 @@ export const WEBCHAT_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   google_sheets: 'no',
 };
 
+/**
+ * v2.3-g: Facebook Messenger support per flow node. Templates, forms, shop, payment and booking steps each have their own WhatsApp or
+ * Instagram send path. A list goes as quick replies, so it must fit them; a file must be of a type Messenger shows.
+ */
+export const MESSENGER_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
+  start: 'yes',
+  send_message: 'yes',
+  send_buttons: 'yes',
+  send_card: 'yes',
+  send_gallery: 'yes',
+  collect_input: 'yes',
+  ask_media: 'yes',
+  ai_reply: 'yes',
+  condition: 'yes',
+  set_tag: 'yes',
+  set_attribute: 'yes',
+  api_request: 'yes',
+  connect_flow: 'yes',
+  assign_agent: 'yes',
+  actions: 'yes',
+  randomizer: 'yes',
+  smart_delay: 'yes',
+  google_sheets: 'yes',
+  handoff: 'yes',
+  end: 'yes',
+  send_media: 'conditional',
+  send_list: 'conditional',
+  send_template: 'no',
+  send_form: 'no',
+  send_product: 'no',
+  send_product_list: 'no',
+  send_catalog: 'no',
+  send_storefront_link: 'no',
+  payment_link: 'no',
+  book_appointment: 'no',
+  ask_location: 'no',
+  ask_address: 'no',
+  conversion_event: 'no',
+  ig_comment_reply: 'no',
+  ig_private_reply: 'no',
+  // As on Instagram: no place message, and seldom a phone number.
+  send_location: 'no',
+  send_sms: 'no',
+};
+
 const NODE_SUPPORT: Record<ConversationChannel, Record<FlowNodeType, NodeSupport>> = {
   whatsapp: WHATSAPP_NODE_SUPPORT,
   instagram: INSTAGRAM_NODE_SUPPORT,
   webchat: WEBCHAT_NODE_SUPPORT,
+  messenger: MESSENGER_NODE_SUPPORT,
 };
 
 /** The flow nodes a channel's builder offers ('conditional' ones too: their config decides at publish). */
@@ -248,6 +300,31 @@ export function webchatConfigProblem(nodeType: FlowNodeType, config: Record<stri
   }
 }
 
+export type MessengerConfigProblem = 'media_type' | 'media_source' | 'list';
+
+/** v2.3-g: the setting of a supported step that Messenger cannot carry; null when none. */
+export function messengerConfigProblem(nodeType: FlowNodeType, config: Record<string, unknown>): MessengerConfigProblem | null {
+  if (nodeType === 'send_media') {
+    const kind = typeof config.media_type === 'string' && Object.hasOwn(MESSENGER_MEDIA_FILE, config.media_type) ? config.media_type as keyof typeof MESSENGER_MEDIA_FILE : null;
+    if (kind === null) return 'media_type';
+    // No file yet: publishing asks for one in its own words (validate.ts).
+    if (typeof config.media_url !== 'string' || !config.media_url.trim()) return null;
+    // Only a file of our own storage: the type and size of any other are not known, so the send refuses it.
+    if (!config.media_url.startsWith('/api/media/object?')) return 'media_source';
+    return mediaNames(config).some((name) => MESSENGER_MEDIA_FILE[kind].test(name)) ? null : 'media_type';
+  }
+  return nodeType === 'send_list' && !messengerQuickRepliesFit(listQuickReplies(config)) ? 'list' : null;
+}
+
+/** v2.3-g: the first text of a step that is longer than one Messenger message, by its field; null when all fit. */
+export function messengerLongText(config: Record<string, unknown>): string | null {
+  const tooLong = (value: unknown) => typeof value === 'string' && value.length > MESSENGER_LIMITS.textChars;
+  const field = ['text', 'prompt_text', 'error_text', 'caption'].find((key) => tooLong(config[key]));
+  if (field) return field;
+  const alt = Array.isArray(config.alt_texts) ? config.alt_texts.findIndex(tooLong) : -1;
+  return alt < 0 ? null : `alt_texts.${alt}`;
+}
+
 /**
  * Whether a node may run on a channel. For a conditional Instagram node the
  * config decides: media must be an image, a video, a PDF document or an
@@ -258,6 +335,10 @@ export function webchatConfigProblem(nodeType: FlowNodeType, config: Record<stri
  */
 export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationChannel,
   config: Record<string, unknown> = {}): NodeAvailability {
+  if (channel === 'messenger') {
+    if ((MESSENGER_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || messengerConfigProblem(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
+    return messengerLongText(config) ? { ok: true, warning: 'text_over_limit' } : { ok: true };
+  }
   if (channel === 'webchat') {
     if ((WEBCHAT_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || webchatConfigProblem(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
     const text = nodeType === 'collect_input' && typeof config.prompt_text === 'string' ? config.prompt_text : textOf(config);
@@ -288,17 +369,21 @@ export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationCha
   return { ok: true };
 }
 
-/** A send_list node's rows as quick replies, when they fit. */
+/** A send_list node's rows as quick replies fit Instagram. */
 export function listFitsQuickReplies(config: Record<string, unknown>): boolean {
+  return quickRepliesFit(listQuickReplies(config));
+}
+
+function listQuickReplies(config: Record<string, unknown>): QuickReply[] {
   const sections = Array.isArray(config.sections) ? config.sections : [];
   const rows = sections.flatMap((section) => {
     const list = (section as { rows?: unknown })?.rows;
     return Array.isArray(list) ? list : [];
   }) as { reply_id?: unknown; title?: unknown }[];
-  return quickRepliesFit(rows.map((row) => ({
-    title: typeof row.title === 'string' ? row.title : '',
-    payload: typeof row.reply_id === 'string' ? row.reply_id : '',
-  })));
+  return rows.map((row) => ({
+    title: typeof row?.title === 'string' ? row.title : '',
+    payload: typeof row?.reply_id === 'string' ? row.reply_id : '',
+  }));
 }
 
 type TriggerType = FlowTriggerConfig['trigger_type'];
@@ -313,13 +398,13 @@ type TriggerType = FlowTriggerConfig['trigger_type'];
  */
 const FLOW_TRIGGER_CHANNELS = {
   // left-e: the only two on website chat (first_inbound_message there is "New website chat" or "Pre-chat form sent").
-  keyword: ['whatsapp', 'instagram', 'webchat'],
-  first_inbound_message: ['whatsapp', 'instagram', 'webchat'],
-  manual: ['whatsapp', 'instagram'],
+  keyword: ['whatsapp', 'instagram', 'webchat', 'messenger'],
+  first_inbound_message: ['whatsapp', 'instagram', 'webchat', 'messenger'],
+  manual: ['whatsapp', 'instagram', 'messenger'],
   template_reply: ['whatsapp'],
   order_received: ['whatsapp'],
   ad_click: ['whatsapp', 'instagram'],
-  default_reply: ['whatsapp', 'instagram'],
+  default_reply: ['whatsapp', 'instagram', 'messenger'],
   ig_comment: ['instagram'],
   ig_story_reply: ['instagram'],
   ig_story_mention: ['instagram'],
@@ -330,9 +415,9 @@ const FLOW_TRIGGER_CHANNELS = {
   // v2.4-b: only while IG_SHARE_TRIGGER_ENABLED is on (hidden from the picker and ignored by the engine while off).
   ig_shared_post: ['instagram'],
   // The automation list's triggers: a new contact's first message, a tag added, a message after hours.
-  contact_created: ['whatsapp', 'instagram'],
+  contact_created: ['whatsapp', 'instagram', 'messenger'],
   tag_added: ['whatsapp', 'instagram'],
-  outside_hours: ['whatsapp', 'instagram'],
+  outside_hours: ['whatsapp', 'instagram', 'messenger'],
   // Batch 5: the event feed's triggers start a run on the contact's WhatsApp conversation (src/lib/flows/event-start.ts).
   // Orders and payments also on Instagram while INSTAGRAM_ORDER_FLOWS_ENABLED is on (INSTAGRAM_ORDER_TRIGGERS below).
   order_created: ['whatsapp'],
@@ -359,8 +444,8 @@ const FLOW_TRIGGER_CHANNELS = {
   conversation_assigned: ['whatsapp', 'instagram'],
   // Business-initiated on a date, nearly always outside the messaging window: WhatsApp (a template) only.
   contact_date: ['whatsapp'],
-  message_received: ['whatsapp', 'instagram'],
-  button_reply: ['whatsapp', 'instagram'],
+  message_received: ['whatsapp', 'instagram', 'messenger'],
+  button_reply: ['whatsapp', 'instagram', 'messenger'],
   // On Instagram only while INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED is on (checked at each occurrence, like the rules).
   schedule: ['whatsapp', 'instagram'],
 } as const satisfies Record<TriggerType, readonly ConversationChannel[]>;
@@ -374,6 +459,7 @@ export const FLOW_TRIGGERS_BY_CHANNEL: Record<ConversationChannel, readonly Trig
   whatsapp: triggersOn('whatsapp'),
   instagram: triggersOn('instagram'),
   webchat: triggersOn('webchat'),
+  messenger: triggersOn('messenger'),
 };
 
 export function flowTriggersFor(channel: ConversationChannel): readonly TriggerType[] {

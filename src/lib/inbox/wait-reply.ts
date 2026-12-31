@@ -56,7 +56,7 @@ const PASSING = new Set<WaitReplyStop>(['too_early', 'with_bot', 'outside_hours'
 
 interface Chat extends WaitingMessage {
   id: string; received_at: Date; now: Date; conversation_id: string; user_id: string; contact_id: string; channel: string; status: string;
-  lifecycle_state: string; spam_at: Date | null; whatsapp_config_id: string | null; instagram_account_id: string | null; round_since: Date;
+  lifecycle_state: string; spam_at: Date | null; whatsapp_config_id: string | null; instagram_account_id: string | null; messenger_page_id: string | null; round_since: Date;
 }
 type Plan = { text: string; instagram: InstagramTarget | null };
 
@@ -65,7 +65,7 @@ async function lockChat(tx: TenantTransaction, accountId: string, messageId: str
   const [chat] = await tx.$queryRaw<Chat[]>`SELECT m.id::text AS id,m.created_at AS received_at,m.content_type,m.content_text,m.interactive_reply_id,
       m.interactive_payload,m.media_type,m.deleted_by_customer_at,clock_timestamp() AS now,c.id::text AS conversation_id,c.user_id::text AS user_id,
       c.contact_id::text AS contact_id,COALESCE(c.channel,'whatsapp') AS channel,c.status,c.lifecycle_state,c.spam_at,
-      c.whatsapp_config_id::text AS whatsapp_config_id,c.instagram_account_id::text AS instagram_account_id,COALESCE(c.reopened_at,c.created_at) AS round_since
+      c.whatsapp_config_id::text AS whatsapp_config_id,c.instagram_account_id::text AS instagram_account_id,c.messenger_page_id::text AS messenger_page_id,COALESCE(c.reopened_at,c.created_at) AS round_since
     FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
     WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.sender_type='customer' FOR UPDATE OF c`;
   return chat;

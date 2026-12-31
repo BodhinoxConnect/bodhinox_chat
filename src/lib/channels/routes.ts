@@ -6,7 +6,7 @@
 // (broadcasts, templates, forms, ads); Instagram's tools live under
 // /instagram. /inbox stays the all-channels inbox when both are enabled.
 import type { FlowChannelScope } from '@/lib/flows/types';
-import type { Channel, ConversationChannel } from '@/types';
+import type { Channel, FlowChannel } from '@/types';
 
 /** Sections every channel has. */
 export type ChannelSection = 'inbox' | 'flows' | 'automations' | 'automationNew' | 'automationLogs';
@@ -15,7 +15,8 @@ export type WhatsAppTool = 'broadcasts' | 'templates' | 'forms' | 'ads';
 /**
  * Instagram-only tools (Stage 2: comments to quick automations; Stage 3: ref
  * links, menu, insights; Stage 5: the home page, the subscription keywords page
- * and the Basics and Sequences tabs of the automation area).
+ * and the Basics and Sequences tabs of the automation area; v3.3-d: posts, shown
+ * only while posting is on or posts exist: useInstagramPostsVisible).
  */
 export type InstagramTool =
   | 'home'
@@ -28,7 +29,8 @@ export type InstagramTool =
   | 'quickAutomations'
   | 'refLinks'
   | 'menu'
-  | 'insights';
+  | 'insights'
+  | 'posts';
 
 /** The all-channels inbox, shown when both channels are enabled. */
 export const ALL_INBOXES_PATH = '/inbox';
@@ -56,6 +58,7 @@ const INSTAGRAM_TOOLS: Record<InstagramTool, string> = {
   refLinks: '/instagram/ref-links',
   menu: '/instagram/menu',
   insights: '/instagram/insights',
+  posts: '/instagram/posts',
 };
 
 const segment = (id: string): string => {
@@ -91,19 +94,19 @@ export function channelPath(channel: Channel, section: ChannelSection | WhatsApp
   return path;
 }
 
-/** left-e: a flow's editor. A website chat flow has no channel section: its editor is /flows/webchat/<id>. */
-export function flowEditorPath(channel: ConversationChannel, id: string): string {
-  return channel === 'webchat' ? `/flows/webchat/${segment(id)}` : channelPath(channel, 'flows', id);
+/** left-e, v2.3-g: a flow's editor. A website chat or Messenger flow has no channel section: its editor is /flows/webchat/<id> or /flows/messenger/<id>. */
+export function flowEditorPath(channel: FlowChannel, id: string): string {
+  return channel === 'webchat' || channel === 'messenger' ? `/flows/${channel}/${segment(id)}` : channelPath(channel, 'flows', id);
 }
 
-/** Whether a pathname is a flow's editor: in a channel section, at the legacy /flows/<id>, or /flows/webchat/<id>. */
+/** Whether a pathname is a flow's editor: in a channel section, at the legacy /flows/<id>, /flows/webchat/<id> or /flows/messenger/<id>. */
 export function isFlowEditorPath(pathname: string): boolean {
-  return /^(?:(?:\/(?:whatsapp|instagram))?\/flows|\/flows\/webchat)\/[^/]+$/.test(pathname);
+  return /^(?:(?:\/(?:whatsapp|instagram))?\/flows|\/flows\/(?:webchat|messenger))\/[^/]+$/.test(pathname);
 }
 
-/** left-e: where a flow's list is: its channel's section, or Settings > Channels > Website chat. */
-export function flowListPath(channel: ConversationChannel): string {
-  return channel === 'webchat' ? '/settings?tab=webchat' : channelPath(channel, 'flows');
+/** left-e, v2.3-g: where a flow's list is: its channel's section, or Settings > Channels > Website chat or Messenger. */
+export function flowListPath(channel: FlowChannel): string {
+  return channel === 'webchat' || channel === 'messenger' ? `/settings?tab=${channel}` : channelPath(channel, 'flows');
 }
 
 /** Settings page that connects a channel (numbers or Instagram accounts). */

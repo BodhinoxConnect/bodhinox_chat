@@ -215,7 +215,8 @@
     "shopBlog": "블로그",
     "analyticsCustom": "내 대시보드",
     "analyticsSpend": "지출",
-    "callHistory": "통화 기록"
+    "callHistory": "통화 기록",
+    "posts": "게시물"
   },
   "Header": {
     "notificationsUnread": "알림, 읽지 않음 {count}개",
@@ -695,6 +696,7 @@
       "bulkConfirmResolve": "해결된 대화는 열림 보기에서 빠집니다.",
       "loadingMore": "더 불러오는 중",
       "websiteVisitor": "웹사이트 방문자",
+      "facebookUser": "Facebook 사용자",
       "lastMessage": "마지막 메시지",
       "lastMessageFrom": "시작일",
       "lastMessageTo": "종료일",
@@ -1299,7 +1301,39 @@
       "openSettings": "Instagram 설정 열기",
       "webchat": "웹사이트 채팅",
       "webchatFileTypes": "웹사이트 채팅은 사진(PNG, JPEG, WEBP, GIF 최대 5MB)과 PDF(최대 16MB)를 지원합니다",
-      "notOnWebchat": "웹사이트 채팅에서는 사용할 수 없습니다"
+      "notOnWebchat": "웹사이트 채팅에서는 사용할 수 없습니다",
+      "messenger": "Messenger",
+      "messengerUnsupported": "이 Messenger 메시지 유형은 아직 지원되지 않습니다",
+      "messengerMediaUnavailable": "Messenger에서 더 이상 볼 수 없는 미디어입니다"
+    },
+    "messenger": {
+      "pageFilter": "Facebook 페이지",
+      "allPages": "모든 페이지",
+      "readOnly": "여기서 Messenger 채팅을 읽을 수 있습니다. 답장하려면 Facebook 페이지의 받은편지함을 사용하세요.",
+      "windowClosed": "24시간 답장 가능 시간이 끝났습니다. 고객이 메시지를 보내면 다시 열립니다.",
+      "windowClosedShort": "답장 가능 시간 종료",
+      "audio": "오디오 파일",
+      "notHere": "Messenger에서는 사용할 수 없습니다",
+      "attachAgain": "파일이 보관되지 않았습니다. 보내기 전에 다시 첨부하세요.",
+      "openSettings": "Messenger 설정 열기",
+      "failure": {
+        "messenger_window_closed": "답장 가능 시간이 끝났습니다. 고객이 메시지를 보내면 다시 쓸 수 있습니다.",
+        "messenger_page_disconnected": "이 Facebook 페이지는 연결이 해제되었습니다. 관리자가 설정의 Messenger에서 다시 연결할 수 있습니다.",
+        "messenger_token_invalid": "Facebook에서 이 페이지의 액세스를 종료했습니다. 관리자가 설정의 Messenger에서 다시 연결해야 합니다.",
+        "messenger_permission_missing": "이 페이지에 필요한 Facebook 권한이 없습니다. 관리자가 설정의 Messenger에서 다시 연결해야 합니다.",
+        "contact_blocked": "차단된 연락처입니다. 메시지를 쓰려면 차단을 해제하세요.",
+        "recipient_unavailable": "지금은 Messenger에서 이 사람에게 연락할 수 없습니다. 페이지를 차단했거나 계정을 닫았을 수 있습니다.",
+        "channel_not_supported": "여기서는 Messenger로 보낼 수 없습니다. Facebook 페이지의 받은편지함을 사용하세요.",
+        "text_too_long": "Messenger로 보내기에는 메시지가 너무 깁니다. 줄이거나 나누어 보내세요.",
+        "invalid_request": "메시지를 읽을 수 없습니다. 확인한 후 다시 보내세요.",
+        "unsupported_media": "이 파일은 Messenger로 보낼 수 없습니다. 다시 첨부하거나 다른 파일을 선택하세요.",
+        "file_too_large": "Messenger로 보내기에는 파일이 너무 큽니다. 더 작은 파일을 보내세요.",
+        "media_refused": "Facebook에서 이 파일을 사용할 수 없습니다. 다른 형식으로 보내세요.",
+        "rate_limited": "지금 메시지가 너무 많습니다. 1분 후에 다시 보내세요.",
+        "meta_error": "Facebook에서 메시지를 받지 않았습니다. 몇 분 후에 다시 시도하세요.",
+        "save_failed": "문제가 발생하여 메시지를 보내지 못했습니다. 다시 보내세요.",
+        "delivery_uncertain": "이 메시지가 도착했는지 알 수 없습니다. 다시 쓰기 전에 Facebook 페이지의 받은편지함에서 채팅을 확인하세요."
+      }
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp 인박스",
@@ -1607,6 +1641,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "웹사이트 채팅",
           "sms": "SMS",
           "all": "모든 채널"
@@ -2682,6 +2717,10 @@
           "optedInOn": "{date}에 수신 동의함",
           "noRecord": "메시지를 받습니다. 기록된 수신 동의는 없습니다.",
           "subscribed": "메시지 구독 중",
+          "askTitle": "{name}님의 WhatsApp 메시지를 켤까요?",
+          "askText": "메시지 수신에 동의한 경우에만 수신 동의를 기록하세요. 변경 내용은 내 이름으로 저장됩니다.",
+          "yesAgreed": "네, 동의했습니다",
+          "onlyClear": "수신 거부만 해제",
           "smsName": "프로모션 SMS",
           "smsUnknown": "알 수 없어 보내지 않습니다",
           "smsRefused": "SMS를 원하지 않음",
@@ -2691,11 +2730,7 @@
           "smsStopTitle": "{name}님의 프로모션 SMS를 중지할까요?",
           "smsStopText": "더 이상 프로모션 SMS를 받지 않으며, {days}일 동안은 아무도 다시 켤 수 없습니다.",
           "smsStopYes": "네, 중지",
-          "smsLocked": "수신 거부한 지 {days}일이 지나지 않아 아직 SMS를 켤 수 없습니다.",
-          "askTitle": "{name}님의 WhatsApp 메시지를 켤까요?",
-          "askText": "메시지 수신에 동의한 경우에만 수신 동의를 기록하세요. 변경 내용은 내 이름으로 저장됩니다.",
-          "yesAgreed": "네, 동의했습니다",
-          "onlyClear": "수신 거부만 해제"
+          "smsLocked": "수신 거부한 지 {days}일이 지나지 않아 아직 SMS를 켤 수 없습니다."
         },
         "errors": {
           "failed": "저장하지 못했습니다. 다시 시도하세요.",
@@ -2744,7 +2779,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "AI가 {field} 항목을 입력함",
+        "aiUsed": "{field}에 AI 제안 사용됨",
+        "aiTagRemoved": "AI가 태그 \"{name}\" 삭제함",
+        "aiTagRemovedDeleted": "AI가 태그를 삭제함"
       },
       "segmentsTab": {
         "hint": "세그먼트는 연락처가 바뀌면 자동으로 업데이트됩니다.",
@@ -3018,6 +3057,27 @@
       "aboutDays": "{days, plural, =0 {하루 미만} other {약 #일}}",
       "topCategories": "주요 카테고리",
       "capped": "최근 결제된 주문 {count, number}건 기준입니다."
+    },
+    "aiSuggestions": {
+      "title": "AI가 통화에서 제안함",
+      "now": "현재",
+      "empty": "비어 있음",
+      "heard": "들은 내용",
+      "from": "{date} 통화에서 들음",
+      "use": "사용",
+      "useLabel": "{field} 제안 사용",
+      "dismiss": "닫기",
+      "dismissLabel": "{field} 제안 닫기",
+      "waiting": "{count, plural, one {AI가 통화에서 제안한 항목 #개} other {AI가 통화에서 제안한 항목 #개}}",
+      "used": "연락처에 저장했습니다.",
+      "dismissed": "제안을 닫았습니다.",
+      "errors": {
+        "changed": "그 사이에 이 정보가 변경되었습니다. 현재 값을 확인하세요.",
+        "decided": "팀원이 이미 이 제안을 처리했습니다.",
+        "notWritable": "이 필드는 더 이상 이 값을 받지 않습니다. 제안을 닫을 수 있습니다.",
+        "gone": "이 제안은 더 이상 사용할 수 없습니다.",
+        "failed": "저장하지 못했습니다. 다시 시도하세요."
+      }
     }
   },
   "Pipelines": {
@@ -3152,6 +3212,35 @@
       "lostThisMonth": "이번 달 실패",
       "lostThisMonthTooltip": "이번 달 1일부터입니다.",
       "title": "파이프라인 통계"
+    },
+    "aiMoves": {
+      "title": "AI가 리드를 이동할 수 있음",
+      "help": "답장한 뒤 AI는 고객의 진행 중인 리드를 아래 경로에 따라 이동할 수 있습니다. 리드를 성사 또는 실패로 표시할 수는 없습니다.",
+      "starts": "이동하면 메시지를 보내는 자동화와 플로우가 시작될 수 있습니다.",
+      "limits": "리드당 24시간에 최대 3번 이동합니다. 경로가 있는 진행 중인 리드가 둘 이상이면 AI는 아무것도 이동하지 않습니다.",
+      "step": "경로 {n}",
+      "from": "출발 단계",
+      "to": "도착 단계",
+      "when": "조건",
+      "placeholder": "예: 가격이나 견적을 물어봄",
+      "add": "경로 추가",
+      "remove": "경로 삭제",
+      "count": "경로 {count}/{max}개",
+      "fromLimit": "한 단계에서 시작하는 경로는 최대 {max}개입니다",
+      "duplicate": "이미 목록에 있는 경로입니다",
+      "same": "서로 다른 두 단계를 선택하세요",
+      "whenMissing": "AI가 언제 이동해야 하는지 적어 주세요",
+      "empty": "아직 경로가 없습니다. AI는 이 파이프라인에서 리드를 이동하지 않습니다.",
+      "readOnly": "AI 설정을 변경할 수 있는 관리자만 이 경로를 바꿀 수 있습니다.",
+      "loadFailed": "AI 이동 경로를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "saveFailed": "AI 이동 경로를 저장하지 못했습니다. 다시 시도하세요.",
+      "refused": "AI 이동 경로가 받아들여지지 않았습니다. 단계가 삭제되었을 수 있습니다. 이 창을 닫고 다시 여세요.",
+      "gone": "AI가 이 파이프라인에서 더 이상 리드를 이동할 수 없습니다.",
+      "rateLimited": "한 번에 변경이 너무 많습니다. 1분 뒤 다시 시도하세요.",
+      "moved": "AI가 {from}에서 {to}(으)로 이동함",
+      "movedUnknown": "AI가 다른 단계로 이동함",
+      "history": "AI가 이동함"
     }
   },
   "Broadcasts": {
@@ -4363,7 +4452,10 @@
         "reason": "사유: {reason}",
         "next": "다음: {step}",
         "backupSms": "WhatsApp에서 이 메시지를 거부했습니다. 대신 백업 SMS를 시작했습니다.",
-        "backup": "WhatsApp이 이 메시지를 거부했습니다. 대신 백업 메시지 발송을 시작했습니다."
+        "backup": "WhatsApp이 이 메시지를 거부했습니다. 대신 백업 메시지 발송을 시작했습니다.",
+        "followRemembered": "최근 30일 안에 팔로우가 확인되어 다시 묻지 않음",
+        "followSentAnyway": "시도 횟수를 모두 사용해 팔로우 없이 진행함",
+        "followTryNotCounted": "시도를 세지 못해 다시 묻습니다"
       },
       "emptyHint": "누군가 이 플로우를 시작할 때마다 실행 기록이 여기에 표시됩니다."
     },
@@ -4508,6 +4600,10 @@
         "validationBoolean": "예 / 아니요",
         "validationNumberHelp": "숫자를 저장합니다. 최솟값이나 최댓값을 비우면 제한이 없습니다.",
         "validationDateHelp": "2026-11-02 또는 02/11/2026(일 먼저)을 받아 YYYY-MM-DD로 저장합니다.",
+        "validationTime": "시각",
+        "validationTimeHelp": "17:30, 5:30 pm 또는 5pm을 입력받아 17:30으로 저장합니다. 질문에서 am 또는 pm을 적어 달라고 하세요. am이나 pm 없이 5:30만 입력하면 오전으로 처리합니다.",
+        "validationUrl": "웹 링크",
+        "validationUrlHelp": "https://example.com 같은 링크를 입력받습니다. 링크는 저장만 하고 열지 않습니다.",
         "validationBooleanHelp": "예/아니요(y/n, true/false 포함)를 받아 true 또는 false로 저장합니다.",
         "minLabel": "최솟값",
         "maxLabel": "최댓값",
@@ -4960,6 +5056,7 @@
           "conversion_event": "전환이 Meta에 보고됩니다(시뮬레이션이며 실제로 보내지 않음)",
           "book_appointment": "빈 시간을 보여 주고 고객이 고른 시간을 예약합니다 (시뮬레이션이며 실제로 예약되지 않음)",
           "condition_true": "이 연락처에 대해 조건이 참입니다",
+          "follow_gate_sent_anyway": "시도 횟수를 모두 사용했습니다. 플로우는 팔로우 없이 진행합니다",
           "condition_false": "이 연락처에 대해 조건이 거짓입니다",
           "api_port": "선택한 API 결과: {port}",
           "send_failed": "전송 실패(시뮬레이션)",
@@ -4993,7 +5090,8 @@
         "tomorrow": "내일",
         "calendarLabel": "날짜를 고르세요",
         "phoneSubtitleWebchat": "웹사이트 채팅",
-        "sms": "SMS로"
+        "sms": "SMS로",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "캔버스가 잠겨 있습니다. 이 단계를 편집하려면 잠금을 해제하세요.",
       "triggerOrderReceivedTitle": "고객이 카탈로그에서 장바구니를 보냄",
@@ -5464,7 +5562,8 @@
       "templateUnavailable": "이 템플릿은 {channel}에서 작동하지 않습니다.",
       "previewSubtitleInstagram": "고객이 Instagram Direct에서 보는 화면입니다. 아무것도 전송되지 않습니다.",
       "moveTo": "이 초안을 옮길 채널",
-      "chipWebchat": "웹사이트 채팅 플로우"
+      "chipWebchat": "웹사이트 채팅 플로우",
+      "chipMessenger": "Messenger 플로우"
     },
     "triggers": {
       "frequency": {
@@ -5476,7 +5575,17 @@
       "defaultReply": {
         "help": "메시지가 다른 플로우를 시작하지 않고 답장을 기다리는 플로우도 없을 때 실행됩니다.",
         "oneOnly": "채널마다 기본 답장은 하나만 활성화할 수 있습니다.",
-        "accountHelp": "특정 계정용 답장은 그 계정에서 모든 계정용 답장 대신 사용됩니다."
+        "accountHelp": "특정 계정용 답장은 그 계정에서 모든 계정용 답장 대신 사용됩니다.",
+        "everyDays": "사람마다 며칠에 한 번",
+        "days": "일수",
+        "daysHelp": "1~{max}. 한 사람은 그 기간에 이 답장을 최대 한 번 받습니다.",
+        "skipStory": "스토리 답장에는 답하지 않기",
+        "skipStoryHelp": "내 스토리에 대한 답장과 반응에는 기본 답장을 보내지 않습니다.",
+        "badEveryDays": "1~{max} 사이의 일수를 정수로 입력하세요.",
+        "everyDaysOff": "며칠에 한 번 답장하는 기능은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지 한 사람은 이 답장을 24시간에 최대 한 번 받습니다.",
+        "badSkipStory": "스토리 답장에 답할지 선택하세요.",
+        "skipStoryOff": "스토리 답장을 제외하는 기능은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지 이 답장은 스토리 답장에도 답합니다.",
+        "skipStoryOnlyInstagram": "스토리 답장은 Instagram에만 있습니다. 이 옵션을 끄세요."
       },
       "igComment": {
         "help": "누군가 게시물에 댓글을 남기면 시작됩니다.",
@@ -5497,6 +5606,9 @@
         "captionCodeLinked": "{date}에 게시물과 연결됨",
         "viewPost": "게시물 보기",
         "captionCodeExpired": "30일 동안 {code}가 있는 게시물이 없습니다. 새 코드를 고르세요.",
+        "waitsForScheduled": "{date}에 예약된 게시물을 기다리는 중",
+        "waitsForDraft": "게시물 초안을 기다리는 중",
+        "waitsForPost": "게시물을 기다리는 중입니다. Instagram 게시물에서 게시물에 연결하세요.",
         "choosePosts": "게시물 선택",
         "postsChosen": "게시물 {count}개 선택됨",
         "noPosts": "게시물이 없습니다. 먼저 Instagram에 게시물을 올리세요.",
@@ -5540,6 +5652,37 @@
         "backupRepliesHelp": "상대방이 메시지를 받지 않는 경우처럼 Instagram이 DM을 전달하지 않을 때만 댓글 아래에 게시됩니다. 누구나 볼 수 있습니다. 매번 하나를 고릅니다. 최대 {max}개.",
         "badPublicReplyWhen": "공개 답글을 언제 게시할지 선택하세요.",
         "needsBackupReply": "대체 답글을 하나 이상 추가하세요.",
+        "badKeywordMatch": "댓글 단어를 일치시키는 방식을 선택하세요.",
+        "commentMatchOff": "이 워크스페이스에서 댓글 단어를 일치시키는 새 방식이 꺼져 있어 이 자동화는 아무것도 시작하지 않습니다. 활성화하려면 다른 옵션 없이 ‘포함’ 또는 ‘일치’를 사용하세요.",
+        "secondListExact": "정확히 한 단어여야 하는 댓글에는 두 번째 목록의 단어를 함께 요구할 수 없습니다. 다른 일치 방식을 선택하세요.",
+        "publicReplyUsernameOff": "이 워크스페이스에서 댓글 작성자의 @username 추가가 꺼져 있습니다. 활성화하려면 공개 답글에서 삭제하세요.",
+        "publicReplyOnlyUsername": "각 공개 답글에 댓글 작성자의 @username 외에 다른 글도 입력하세요.",
+        "publicRepliesMinimum": "서로 다른 공개 답글을 {min}개 이상 입력하세요. 관리자가 이 Instagram 계정에 설정한 값입니다.",
+        "wordHelp": "단어 단위: 가격은 “가격?”과 일치하지만 “가격표”와는 일치하지 않습니다.",
+        "startsWithHelp": "시작: 댓글이 해당 단어로 시작해야 합니다. 가격은 “가격표”와 일치하지만 “@shop 가격”과는 일치하지 않습니다.",
+        "typos": "오타 한 개 허용",
+        "typosHelp": "5글자 이상인 단어에만 적용됩니다. 인터넷전화와 인터넷전환처럼 다른 실제 단어와 일치할 수 있습니다.",
+        "typosNotUsed": "‘포함’과 ‘단어 단위’에서만 작동합니다.",
+        "secondList": "다음 단어 중 하나도 필요",
+        "secondListHelp": "댓글에 두 목록의 단어가 모두 있어야 합니다.",
+        "matchInactive": "아직 활성화되지 않음: 이 워크스페이스에서 단어를 일치시키는 새 방식이 꺼져 있어 이 트리거는 아무것도 시작하지 않습니다.",
+        "suggest": "키워드 추천",
+        "suggestBusy": "댓글 읽는 중",
+        "suggestPickPost": "먼저 게시물 하나를 선택하세요.",
+        "suggestHelp": "이 게시물의 최근 댓글 200개에서 여러 사람이 사용한 단어를 보여줍니다.",
+        "suggestLastPost": "마지막으로 선택한 게시물의 최근 댓글 200개에서 여러 사람이 사용한 단어를 보여줍니다.",
+        "suggestFound": "{count, plural, other {댓글 #개에서 가장 많이 사용된 단어입니다. 원하는 단어를 고르세요.}}",
+        "suggestEmpty": "{count, plural, =0 {이 게시물에는 읽을 댓글이 없습니다.} other {최근 댓글 #개에서 3명 이상이 사용한 단어가 없습니다.}}",
+        "suggestAdd": "{word} 추가",
+        "suggestAdded": "{word}, 추가됨",
+        "suggestFailed": "댓글을 읽지 못했습니다. 다시 시도하세요.",
+        "suggestWait": "시도 횟수가 너무 많습니다. 1분 후 다시 시도하세요.",
+        "suggestReconnect": "Instagram에서 댓글 읽기를 허용하지 않았습니다. 이 계정을 다시 연결하고 댓글을 허용하세요.",
+        "suggestBadPost": "이 Instagram 계정에서 게시물을 찾을 수 없습니다. 다른 게시물을 선택하세요.",
+        "publicRepliesTurnsHelp": "선택 사항입니다. 답글을 번갈아 사용하므로 이 계정에서 같은 답글이 연속으로 게시되지 않습니다. 최대 {max}개.",
+        "addUsername": "@username 추가",
+        "usernameHelp": "댓글 작성자의 사용자 이름으로 바뀝니다. 이름을 알 수 없으면 생략됩니다.",
+        "usernameSkipped": "이 답글은 건너뜁니다. 이 워크스페이스에서 댓글 작성자의 @username 추가가 꺼져 있습니다.",
         "chooseAccountFirst": "게시물을 고르려면 Instagram 계정을 선택하세요.",
         "loadingPosts": "게시물을 불러오는 중…",
         "untitledPost": "캡션 없는 게시물",
@@ -5800,7 +5943,16 @@
       },
       "igProfile": {
         "onlyInstagram": "Instagram 프로필 확인은 Instagram 플로우에서만 작동합니다.",
-        "badFact": "확인할 Instagram 프로필 항목을 선택하세요."
+        "badFact": "확인할 Instagram 프로필 항목을 선택하세요.",
+        "remember": "팔로워에게는 30일 동안 다시 묻지 않기",
+        "rememberHelp": "팔로우를 취소한 사람도 최대 30일 동안 통과할 수 있습니다.",
+        "sendAnyway": "몇 번 시도한 후에는 그래도 보내기",
+        "tries": "시도 횟수",
+        "triesHelp": "1~{max}. 그 횟수만큼 시도한 후에는 팔로우하지 않아도 다음으로 넘어갑니다. 처음 요청한 것은 세지 않습니다.",
+        "followOptionsOnly": "이 옵션은 단계에서 한 가지, 즉 상대가 나를 팔로우하는지만 확인할 때 작동합니다.",
+        "followOptionsOff": "이 옵션은 아직 이 워크스페이스에서 켜져 있지 않습니다. 그때까지는 매번 팔로우를 요청합니다.",
+        "badFollowRemember": "팔로워를 30일 동안 기억할지 선택하세요.",
+        "badFollowTries": "1~{max} 사이의 시도 횟수를 정수로 입력하세요."
       },
       "actions": {
         "discountCodeVar": "코드를 저장할 이름",
@@ -5908,6 +6060,7 @@
         "max": "최대 365일까지 기다릴 수 있습니다.",
         "instagramWarning": "Instagram은 상대의 마지막 메시지 후 24시간 이내에만 자동 메시지를 허용합니다. 더 오래 기다리면 대개 창이 닫혀 메시지가 전송되지 않습니다.",
         "whatsappWarning": "WhatsApp은 상대의 마지막 메시지 후 24시간 이내에만 자유 형식 메시지를 허용합니다. 더 오래 기다린 뒤에는 승인된 템플릿을 먼저 보내세요. 다른 메시지는 거부되고 자동화가 멈춥니다.",
+        "messengerWarning": "Messenger는 상대의 마지막 메시지 후 24시간 이내에만 자동 메시지를 허용합니다. 더 오래 기다리면 대개 창이 닫혀 메시지가 전송되지 않습니다.",
         "invalid": "기다릴 시간 또는 날짜를 설정하세요."
       },
       "googleSheets": {
@@ -5973,7 +6126,8 @@
         "orders": "주문 및 결제",
         "leads": "양식 및 리드",
         "appointments": "예약",
-        "webchat": "웹사이트 채팅"
+        "webchat": "웹사이트 채팅",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "첫 단계 선택",
       "chooseFirstStepHint": "메시지, 질문, AI 단계 또는 작업입니다.",
@@ -6272,7 +6426,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "두 채널 모두",
-        "webchat": "웹사이트 채팅"
+        "webchat": "웹사이트 채팅",
+        "messenger": "Messenger"
       },
       "summaryStatus": "상태",
       "summaryTriggers": "트리거",
@@ -6307,7 +6462,9 @@
     "goLive": {
       "progress": "문제 {index}/{total}. 다음 문제를 보려면 운영 시작을 다시 누르세요.",
       "connectsToWhatsapp": "WhatsApp 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 WhatsApp 번호가 없을 수 있어 여기서 멈춥니다.",
-      "connectsToWebchat": "웹사이트 채팅 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 실행할 수 없어 여기서 멈춥니다."
+      "connectsToWebchat": "웹사이트 채팅 자동화 “{name}”(으)로 이어집니다. Instagram 연락처에는 실행할 수 없어 여기서 멈춥니다.",
+      "connectsToMessenger": "Messenger 자동화인 “{name}”(으)로 이동합니다. Messenger로 메시지를 보낸 사람에게만 실행되므로 거기에서는 시작되지 않습니다.",
+      "messengerConnectsElsewhere": "다른 채널의 자동화인 “{name}”(으)로 이동합니다. Messenger 채팅에서는 실행할 수 없으므로 거기에서는 시작되지 않습니다."
     },
     "testMode": {
       "menu": "테스트 모드",
@@ -6388,6 +6545,39 @@
       "issueOnSuccess": "올바른 답변 후 실행되는 작업은 웹사이트 채팅에서 실행되지 않습니다. 이 질문에서 삭제하세요.",
       "issueAiGoals": "AI 목표와 답변을 저장하는 작업은 웹사이트 채팅에서 실행되지 않습니다. 이 단계에서 삭제하세요."
     },
+    "messenger": {
+      "issueTextTooLong": "Messenger 메시지는 {max}자까지입니다. 이 메시지를 줄이세요.",
+      "issueMediaType": "Messenger는 사진(PNG, JPEG, GIF), MP4 동영상, PDF, Office 파일, 텍스트 파일을 보낼 수 있습니다. 다른 파일을 선택하세요.",
+      "issueMediaSource": "Messenger는 여기에 업로드한 파일만 보낼 수 있습니다. 이 파일을 삭제하고 다시 업로드하세요.",
+      "issueList": "Messenger는 목록을 빠른 답장으로 표시합니다. 옵션은 최대 {max}개, 각 제목은 최대 {chars}자입니다.",
+      "issueButtonText": "Messenger에서는 버튼 위의 텍스트가 머리글과 바닥글을 포함해 최대 {max}자까지입니다. 줄이세요.",
+      "issueBuyButton": "구매 버튼은 Messenger에서 작동하지 않습니다. 이 버튼을 삭제하세요.",
+      "issueAction": "\"{action}\" 작업은 Messenger에서 작동하지 않습니다. 삭제하세요.",
+      "footer": "플로우는 AI보다 먼저 Messenger 채팅에 답하며, 상대의 마지막 메시지 후 24시간 이내에만 답합니다. 팀원이 답장하면 플로우는 물러납니다.",
+      "empty": "아직 플로우가 없습니다. Messenger에서 사람들을 환영하거나 자주 묻는 질문에 답할 플로우를 만드세요.",
+      "namePlaceholder": "Messenger 환영 인사",
+      "linkButtonsHelp": "링크를 눌러도 플로우는 계속되지 않습니다.",
+      "imageLabel": "이미지 (PNG, JPEG, GIF)",
+      "videoLabel": "동영상 (MP4)",
+      "listHint": "옵션은 메시지 아래에 버튼으로 표시됩니다(최대 {max}개). 각 옵션은 각자의 다음 단계로 이어집니다.",
+      "calendarHelp": "Messenger에는 달력이 없습니다. \"다른 날짜\"를 누르면 날짜를 입력해 달라고 요청합니다.",
+      "failurePathHint": "보낼 때 Messenger가 이 메시지를 거부하거나 24시간 창이 닫혀 있으면, 플로우는 멈추지 않고 실패 포트에서 계속됩니다. 메시지가 전송되었는지 불분명할 때는 사용되지 않습니다.",
+      "reasons": {
+        "channel_off": "Messenger 플로우가 꺼져 있거나 요금제에 없습니다",
+        "contact_opted_out": "상대가 Messenger에 STOP을 보냈습니다",
+        "refused": "Facebook이 메시지를 거부했습니다(오류 {code})"
+      },
+      "notice": {
+        "title": "자동 도우미임을 알리세요",
+        "body": "Meta는 모든 자동 채팅에 이를 권장하며, 일부 국가에서는 법으로 요구합니다. 원하면 문구를 바꾸세요.",
+        "policy": "Meta 정책 읽기",
+        "label": "고객에게 보낼 문구",
+        "text": "안녕하세요! 지금 자동 도우미와 채팅 중입니다. 사람과 상담하고 싶으시면 말씀해 주세요.",
+        "addFirst": "첫 메시지로 추가",
+        "liveWithout": "추가하지 않고 운영 시작",
+        "added": "첫 메시지로 추가했습니다. 확인한 후 운영 시작을 다시 누르세요."
+      }
+    },
     "contactTimezone": {
       "label": "연락처의 시간대 사용",
       "help": "전화번호의 국가에서 가져오며, 나라 전체의 시간이 같을 때만 씁니다(예: 인도, 독일). 미국처럼 그렇지 않은 나라나 전화번호가 없는 연락처는 이 단계의 시간대를, 없으면 워크스페이스의 시간대를 씁니다."
@@ -6447,7 +6637,7 @@
         "step_not_enabled": "“{flow}”에 여기서 켜져 있지 않은 단계가 있습니다: {step}. 아무것도 불러오지 않았습니다.",
         "trigger_not_enabled": "“{flow}”에 여기서 켜져 있지 않은 시작 조건이 있습니다: {trigger}. 아무것도 불러오지 않았습니다.",
         "setting_not_enabled": "“{flow}”에서 예비 SMS를 사용하지만 여기서는 켜져 있지 않습니다. 아무것도 불러오지 않았습니다.",
-        "channel_not_available": "파일에 웹사이트 채팅용 플로우가 있지만 여기서는 사용할 수 없습니다. 아무것도 불러오지 않았습니다.",
+        "channel_not_available": "파일에 {channel, select, messenger {Messenger} other {웹사이트 채팅}}용 플로우가 있지만 여기서는 사용할 수 없습니다. 아무것도 불러오지 않았습니다.",
         "secret_needs_admin": "“{flow}”에서 이 워크스페이스의 비밀 값을 사용합니다. 관리자에게 파일을 불러와 달라고 요청하세요.",
         "discount_code_needs_admin": "“{flow}”에서 할인 코드를 만듭니다. 관리자에게 파일을 불러와 달라고 요청하세요.",
         "already_loaded": "방금 불러온 파일입니다. 먼저 목록을 확인하세요. {seconds}초 후에 다시 불러올 수 있습니다.",
@@ -6612,7 +6802,8 @@
         "badge": "{count, plural, other {채널 #개}}",
         "badgeNone": "채널 없음",
         "webchat": "웹사이트 채팅",
-        "webchatAll": "모든 웹사이트 채팅"
+        "webchatAll": "모든 웹사이트 채팅",
+        "messenger": "Facebook 페이지"
       },
       "loginPhone": {
         "menu": "로그인 전화번호",
@@ -6732,7 +6923,12 @@
       "failedToUpdateTag": "태그를 업데이트할 수 없습니다",
       "tagNameLabel": "태그 이름",
       "noTagsTitle": "아직 태그가 없습니다",
-      "actionsFor": "{name} 작업"
+      "actionsFor": "{name} 작업",
+      "aiMayRemove": "AI가 이 태그를 삭제할 수 있음",
+      "aiMayRemoveHelp": "고객 메시지에 아래 이유가 분명히 나타나면 AI가 태그를 삭제합니다. 틀릴 수 있습니다. 태그를 삭제하면 자동화가 시작될 수 있습니다.",
+      "aiWhen": "AI가 언제 태그를 삭제해야 하나요?",
+      "aiWhenPlaceholder": "예: 고객이 더 이상 원하지 않는다고 말함",
+      "aiWhenRequired": "AI가 이 태그를 언제 삭제해야 하는지 입력하세요."
     },
     "templates": {
       "title": "메시지 템플릿",
@@ -7272,6 +7468,7 @@
       "workspace": "일반",
       "integrations": "연동",
       "audit-log": "감사 로그",
+      "messenger": "Messenger",
       "webchat": "웹사이트 채팅",
       "sms": "SMS",
       "assignment": "채팅 배정",
@@ -7851,6 +8048,8 @@
         "required": "채널을 하나 이상 선택하세요.",
         "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다.",
         "webchat": "웹사이트 채팅",
+        "messenger": "Messenger",
+        "messengerNote": "Messenger 이벤트에는 채널 ID와 채팅 ID가 포함되며 전화번호는 포함되지 않습니다.",
         "webchatNote": "웹사이트 채팅 이벤트에는 채널과 채팅 ID만 담기며 전화번호는 절대 포함되지 않습니다."
       },
       "successRate": "{percent}% 전송됨(최근 {total}건 중 {delivered}건)",
@@ -7924,7 +8123,8 @@
         "shop_unbranded": "Bodhinox 브랜드 표시 없는 상점",
         "link_page_plus": "링크 페이지: 더 많은 링크",
         "link_page": "스토어 없는 링크 페이지",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -7954,7 +8154,8 @@
         "knowledge_sources": "AI 지식 소스",
         "knowledge_file_bytes": "지식 파일 최대 크기",
         "ai_context_tokens": "답변당 AI 컨텍스트(토큰)",
-        "web_widgets": "웹사이트 채팅 위젯"
+        "web_widgets": "웹사이트 채팅 위젯",
+        "messenger_pages": "Messenger용 Facebook 페이지"
       },
       "loadFailed": "요금제를 불러오지 못했습니다",
       "retry": "다시 시도",
@@ -8248,6 +8449,7 @@
       "addRange": "시간대 추가",
       "awayTitle": "부재 메시지",
       "awayDescription": "운영 시간 외에 메시지를 보낸 고객에게 휴무 구간마다 한 번 보냅니다. 봇이나 플로우가 이미 답한 경우에는 보내지 않습니다.",
+      "awayMessenger": "Messenger 채팅에도 적용됩니다.",
       "awayText": "부재 메시지 내용",
       "awayPlaceholder": "메시지 감사합니다! 지금은 운영 시간이 아니며, 운영을 시작하면 답장드리겠습니다.",
       "slaLabel": "첫 답장이 없으면 알림(분 후)",
@@ -8324,6 +8526,7 @@
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
       "channelWebchat": "웹사이트 채팅",
+      "channelMessenger": "Messenger",
       "widget": "웹사이트 위젯",
       "anyWidget": "모든 위젯",
       "deletedWidget": "삭제된 위젯",
@@ -8357,7 +8560,8 @@
         "tags": "연락처 태그가 있음",
         "channel": "특정 채널에서 옴",
         "number": "특정 번호로 옴",
-        "hours": "특정 시간에 도착"
+        "hours": "특정 시간에 도착",
+        "lead": "리드 온도가 있음"
       },
       "whoTitle": "누가 받나요?",
       "modeHint": {
@@ -8374,6 +8578,16 @@
       "sumNumber": "{number}(으)로",
       "sumWithin": "근무 시간 중",
       "sumOutside": "근무 시간 외",
+      "sumLead": {
+        "hot": "뜨거운 리드",
+        "warm": "따뜻한 리드",
+        "cold": "차가운 리드"
+      },
+      "leadNeeds": "리드 점수(AI 동작 방식)가 필요합니다.",
+      "leadHelp": "점수는 메시지가 온 뒤 최대 10분 안에 나옵니다. 배정되지 않은 채팅이 뜨거움이 되면 이 규칙들을 한 번 더 거칩니다. 배정된 채팅은 담당자가 바뀌지 않습니다.",
+      "leadScoringOff": "리드 점수가 꺼져 있거나 실행할 수 없어서 지금은 어떤 채팅에도 새 리드 점수가 매겨지지 않습니다.",
+      "leadScoringOpen": "리드 점수 열기",
+      "leadUnavailable": "리드 온도 조건이 현재 꺼져 있습니다. 다시 켜질 때까지 이 규칙은 어떤 채팅에도 적용되지 않습니다. 규칙의 나머지 부분은 변경하거나 규칙을 끌 수 있습니다.",
       "unnamedNumber": "번호 {phoneNumberId}"
     },
     "teams": {
@@ -8692,6 +8906,68 @@
       "copyFailed": "복사하지 못했습니다.",
       "adminOnly": "관리자만 Shiprocket 연결을 변경할 수 있습니다."
     },
+    "messenger": {
+      "title": "Messenger",
+      "description": "Facebook 페이지를 연결하면 받은편지함에서 Messenger 채팅을 읽고 답할 수 있습니다.",
+      "planLocked": "요금제에 Messenger가 포함되어 있지 않습니다. 이미 연결된 페이지는 계속 확인하고 연결을 해제할 수 있습니다.",
+      "upgrade": "요금제 보기",
+      "memberReadOnly": "관리자만 Messenger 설정을 변경할 수 있습니다.",
+      "pagesTitle": "Facebook 페이지",
+      "connect": "Facebook으로 연결",
+      "openingFacebook": "Facebook 여는 중...",
+      "loadFailed": "Facebook 페이지를 불러오지 못했습니다.",
+      "empty": "아직 연결된 Facebook 페이지가 없습니다.",
+      "statusActive": "연결됨",
+      "statusTokenInvalid": "재연결 필요",
+      "statusPermissionMissing": "권한 없음",
+      "statusDisconnected": "연결 해제됨",
+      "tokenInvalidHelp": "Facebook에서 이 페이지의 액세스를 종료했습니다. 메시지를 받고 답하려면 다시 연결하세요.",
+      "permissionMissingHelp": "이 페이지에 필요한 Facebook 권한이 없습니다. 다시 연결하고 Facebook에서 요청하는 모든 항목을 허용하세요.",
+      "disconnectedHelp": "채팅은 보관됩니다. 메시지를 받고 답하려면 이 페이지를 다시 연결하세요.",
+      "lastMessage": "마지막으로 받은 메시지 {date}",
+      "noMessages": "아직 받은 메시지가 없습니다",
+      "checkNow": "지금 확인",
+      "checked": "연결이 정상입니다",
+      "reconnect": "다시 연결",
+      "disconnect": "연결 해제",
+      "disconnectConfirm": "{name} 연결을 해제할까요?",
+      "disconnectBody": "새 메시지가 더 이상 오지 않고 여기서 아무도 답장할 수 없습니다. 기존 채팅은 받은편지함에 남습니다.",
+      "disconnected": "페이지 연결이 해제되었습니다",
+      "pageActions": "{name} 추가 메뉴",
+      "pickTitle": "페이지 선택",
+      "pickHelp": "연결할 페이지를 선택하세요. 한 번에 최대 {max}개까지 가능합니다. 연결된 페이지를 선택하면 연결을 복구합니다.",
+      "pickLimit": "한 번에 선택할 수 있는 최대 개수입니다({max}). 페이지를 더 연결하려면 먼저 이 페이지들을 연결한 다음 Facebook으로 연결을 다시 사용하세요.",
+      "pickConnected": "이미 연결됨",
+      "missingTasks": "사용 중인 Facebook 계정에 이 페이지의 메시지와 커뮤니티 활동을 관리할 권한이 없을 수 있습니다. 페이지 관리자에게 전체 액세스 권한을 요청한 후 다시 연결하세요.",
+      "noAccess": "Facebook에서 이 페이지의 액세스를 허용하지 않았습니다. 다시 연결하고 이 페이지를 허용하세요.",
+      "noPagesShared": "공유한 Facebook 페이지가 없습니다. 다시 로그인하고 페이지를 하나 이상 선택하세요.",
+      "loginAgain": "다시 로그인",
+      "connectPages": "{count, plural, =0 {연결} one {페이지 #개 연결} other {페이지 #개 연결}}",
+      "connecting": "연결 중...",
+      "connectingHelp": "{count, plural, one {페이지 #개를 연결하는 중입니다.} other {페이지 #개를 연결하는 중입니다.}} 몇 분 정도 걸릴 수 있습니다. 이 화면을 열어 두세요.",
+      "connected": "{count, plural, one {페이지 #개 연결됨} other {페이지 #개 연결됨}}",
+      "noAnswer": "응답이 도착하지 않았습니다. 일부 페이지는 연결되었을 수 있습니다. 아래 목록을 확인한 후 나머지를 다시 시도하세요.",
+      "errors": {
+        "not_found": "이 페이지 또는 Messenger를 여기서 더 이상 사용할 수 없습니다. 이 화면을 다시 불러오세요.",
+        "forbidden": "관리자만 Messenger 설정을 변경할 수 있습니다.",
+        "invalid_request": "Facebook의 응답을 사용할 수 없습니다. 다시 연결하세요.",
+        "state_mismatch": "Facebook 로그인이 종료되었거나 다른 사람이 시작했습니다. 다시 로그인하세요.",
+        "plan_limit": "요금제에 이 페이지를 추가할 수 없습니다. 다른 페이지의 연결을 해제하거나 요금제를 변경하세요.",
+        "page_in_use": "이 페이지는 다른 워크스페이스에 연결되어 있습니다. 먼저 그곳에서 연결을 해제하세요.",
+        "page_busy": "이 페이지의 다른 변경 작업이 아직 진행 중입니다. 1분 후에 다시 시도하세요.",
+        "messenger_token_invalid": "Facebook에서 더 이상 로그인을 허용하지 않습니다. Facebook으로 다시 로그인하세요.",
+        "messenger_permission_missing": "Facebook 권한이 없습니다. 다시 연결하고 Facebook에서 요청하는 모든 항목을 허용하세요. 페이지에 대한 전체 액세스 권한이 필요합니다.",
+        "rate_limited": "Facebook에 요청이 너무 많이 몰리고 있습니다. 몇 분 후에 다시 시도하세요.",
+        "meta_error": "Facebook에 문제가 발생하여 아무것도 변경되지 않았습니다. 몇 분 후에 다시 시도하세요.",
+        "save_failed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
+        "signed_out": "로그아웃되었습니다. 여기에서 로그인한 후 다시 연결하세요.",
+        "denied": "Facebook에서 액세스를 허용하지 않았습니다. 다시 연결하고 여기에서 Messenger를 사용할 수 있도록 허용하세요.",
+        "pageNotShared": "Facebook 로그인에 이 페이지가 포함되지 않았습니다. 다시 로그인하고 이 페이지를 선택하세요.",
+        "tooMany": "시도 횟수가 너무 많습니다. 최대 1시간 기다린 후 다시 시도하세요.",
+        "demo": "데모 워크스페이스에서는 Facebook 페이지를 연결할 수 없습니다.",
+        "generic": "문제가 발생했습니다. 다시 시도하세요."
+      }
+    },
     "instagram": {
       "title": "Instagram",
       "description": "Instagram 프로페셔널 계정을 연결하면 받은편지함에서 다이렉트 메시지에 답하고 댓글에 비공개로 답장할 수 있습니다.",
@@ -8791,7 +9067,13 @@
         "token_invalidTitle": "{name}: Instagram 접근 권한 만료",
         "token_invalidBody": "계속 답장하려면 설정 → Instagram에서 계정을 다시 연결하세요.",
         "permission_missingTitle": "{name}: Instagram 권한 없음",
-        "permission_missingBody": "설정 → Instagram에서 계정을 다시 연결하고 메시지 권한을 허용하세요."
+        "permission_missingBody": "설정 → Instagram에서 계정을 다시 연결하고 메시지 권한을 허용하세요.",
+        "postFailedTitle": "{name}: 게시물이 게시되지 않았습니다",
+        "postFailedBody": "Instagram에서 받아들이지 않았습니다. 게시물을 열어 이유를 확인하세요.",
+        "postNotPublishedTitle": "{name}: 게시물 확인이 필요합니다",
+        "postNotPublishedBody": "예정된 시간에 게시되지 않았습니다. 게시물을 열어 이유를 확인하고 다시 시도하세요.",
+        "postUnclearTitle": "{name}: Instagram에서 게시물을 확인하세요",
+        "postUnclearBody": "Instagram에서 확인해 주지 않았습니다. 먼저 Instagram을 확인한 다음 게시물을 열어 확인한 내용을 알려 주세요."
       },
       "chooser": {
         "title": "Instagram 연결",
@@ -8815,7 +9097,13 @@
         "noAccounts": "대기 중인 공유 Instagram 계정이 없습니다. 다시 연결하세요.",
         "connect": "이 계정 연결",
         "connected": "Instagram 계정이 연결되었습니다",
+        "multiTitle": "Instagram 계정 연결",
+        "multiHelp": "Instagram 계정을 두 개 이상 공유했습니다. 이 워크스페이스에 연결할 계정을 선택하세요.",
+        "multiConnect": "{count, plural, =0 {계정 연결} other {계정 #개 연결}}",
+        "multiConnecting": "계정 연결 중입니다. 1분 정도 걸릴 수 있습니다",
+        "multiDone": "{total, number}개 중 {connected, number}개 계정 연결됨",
         "errors": {
+          "notTried": "아직 시도하지 않음",
           "expired": "로그인이 만료되었습니다. 다시 연결하세요.",
           "alreadyConnected": "이 Instagram 계정은 이미 다른 워크스페이스에 연결되어 있습니다.",
           "planLimit": "요금제에 Instagram 계정을 더 추가할 수 없습니다.",
@@ -9488,6 +9776,7 @@
       "low_stock": "재고 부족",
       "payment_exception": "결제 검토 필요",
       "instagram_account_health": "Instagram 계정",
+      "instagram_post_failed": "Instagram 게시물",
       "automation_notice": "자동화 알림",
       "webhook_disabled": "웹훅 꺼짐",
       "appointment_no_show": "No-show",
@@ -9501,7 +9790,8 @@
       "ai_key_failing": "AI 키 오류",
       "automation_summary": "실패한 자동화 요약",
       "template_approved": "템플릿 승인됨",
-      "task_due": "할 일 알림"
+      "task_due": "할 일 알림",
+      "hot_lead": "뜨거운 리드"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -20750,6 +21040,10 @@
       "label": "할 일 알림",
       "description": "나 또는 팀원이 할 일에 설정한 알림 시간이 되었습니다."
     },
+    "hot_lead": {
+      "label": "뜨거운 리드",
+      "description": "연락처의 AI 리드 점수가 뜨거움 기준에 도달하면 알립니다. 연락처당 7일에 최대 한 번입니다."
+    },
     "conversation_assigned": {
       "label": "나에게 배정된 채팅",
       "description": "다른 사람, 규칙 또는 자동화가 채팅을 나에게 배정합니다.",
@@ -20887,6 +21181,21 @@
       "unavailable": "텍스트 변환 서비스가 바쁩니다.",
       "provider_error": "음성 메시지를 변환하지 못했습니다."
     }
+  },
+  "InboxTranslations": {
+    "label": "AI 번역",
+    "hide": "번역 숨기기",
+    "show": "번역 보기",
+    "translating": "번역 중…",
+    "chat": "이 채팅 번역",
+    "follow": "워크스페이스 설정 따르기",
+    "followOn": "워크스페이스 설정 따르기(켜짐)",
+    "followOff": "워크스페이스 설정 따르기(꺼짐)",
+    "on": "켜기",
+    "off": "끄기",
+    "saved": "다음 메시지부터 적용됩니다.",
+    "needsTranslation": "저장했지만 워크스페이스의 번역 기능이 꺼져 있습니다.",
+    "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
   },
   "Billing": {
     "title": "결제",
@@ -21909,7 +22218,8 @@
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "whatsappOnlyNote": "캠페인과 템플릿 수치는 WhatsApp 전용입니다.",
-      "webchat": "웹사이트 채팅"
+      "webchat": "웹사이트 채팅",
+      "messenger": "Messenger"
     },
     "insights": {
       "chart": {
@@ -23129,6 +23439,7 @@
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
           "webchat": "웹 채팅",
+          "messenger": "Messenger",
           "none": "알 수 없음"
         },
         "member": {
@@ -26037,7 +26348,9 @@
       "budget_mentioned": "예산",
       "decision_maker": "구매 결정권자",
       "complaint": "불만"
-    }
+    },
+    "rules": "내 규칙",
+    "rulesLimited": "{points}점으로 계산되었습니다. 규칙 전체로 바꿀 수 있는 최대치입니다."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "공개 대상",
@@ -28118,6 +28431,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "웹사이트 채팅"
@@ -28268,6 +28582,7 @@
       "finish": "플로우 만들기",
       "creating": "만드는 중…",
       "created": "플로우 초안을 만들었습니다. 검토한 뒤 준비되면 게시하세요.",
+      "createdForPost": "자동화를 만들었습니다. 게시물이 올라가기 전에 켜세요.",
       "createFailed": "플로우를 만들지 못했습니다. 다시 시도하세요.",
       "empty": "아직 템플릿이 없습니다.",
       "commentLinks": {
@@ -28521,6 +28836,7 @@
         "postsHeader": "게시물",
         "worksOnNext": "다음 게시물이나 릴스에서 이 자동화가 작동해요.",
         "worksOnAny": "모든 게시물과 릴스에서 이 자동화가 작동해요.",
+        "worksOnThisPost": "이 자동화는 예약된 게시물의 댓글에만 답합니다.",
         "pickAPost": "여기에서 보려면 게시물이나 릴스를 고르세요.",
         "reel": "릴스",
         "morePosts": "+ 게시물 {count}개 더",
@@ -28536,6 +28852,7 @@
       "scopeAnyHelp": "지금 있는 게시물과 릴스, 앞으로 올릴 것까지 모두요.",
       "scopeNext": "다음 게시물 또는 릴스",
       "scopeNextHelp": "이후 처음 올리는 게시물이나 릴스부터 시작해요.",
+      "scopeThisPost": "이 예약 게시물",
       "postsFrom": "게시물 계정",
       "noAccount": "게시물을 고르려면 Instagram 계정을 연결하세요.",
       "commentHas": "그리고 댓글에",
@@ -28546,7 +28863,7 @@
       "wordsAny": "아무 단어",
       "wordsAnyHelp": "모든 댓글에 DM을 보내요.",
       "replyUnder": "댓글에 공개 답글 달기",
-      "replyUnderHelp": "답글을 최대 3개까지 넣으면 번갈아 사용해 덜 자동처럼 보여요.",
+      "replyUnderHelp": "답글을 최대 {max}개까지 넣으면 번갈아 사용해 덜 자동처럼 보여요.",
       "replyN": "답글 {n}",
       "removeReply": "답글 {n} 삭제",
       "addReply": "답글 추가",
@@ -29137,6 +29454,9 @@
       "saveLimits": "한도 저장",
       "limitsSaved": "한도를 저장했습니다.",
       "invalidLimit": "{min}에서 {max} 사이의 정수를 입력하거나, 한도를 두지 않으려면 비워 두세요.",
+      "wordingsTitle": "공개 답글",
+      "minWordings": "최소 공개 답글 문구 수",
+      "minWordingsHelp": "자동화를 활성화하려면 서로 다른 공개 답글이 이 수 이상 필요합니다. 1은 규칙이 없다는 뜻입니다. 이미 활성화된 자동화는 계속 실행됩니다.",
       "autoHideTitle": "댓글 자동 숨기기",
       "autoHideLinks": "링크가 있는 댓글 숨기기",
       "autoHideLinksHelp": "example.com 같은 웹 주소입니다. 멘션과 해시태그는 해당하지 않습니다.",
@@ -30394,7 +30714,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "웹사이트 채팅"
+        "webchat": "웹사이트 채팅",
+        "messenger": "Messenger"
       },
       "hoursAlways": "항상 켜짐",
       "hoursDuring": "{from}~{to}",
@@ -30771,6 +31092,10 @@
         "insights": {
           "name": "비즈니스 인사이트",
           "desc": "요청하면 분석 수치를 짧게 요약해 줍니다."
+        },
+        "callDetails": {
+          "name": "통화 녹취록에서 연락처 정보 읽기",
+          "desc": "녹음된 통화가 텍스트로 변환되면 AI가 선택한 정보를 찾습니다. 빈 필드는 채웁니다. 이미 값이 있는 필드는 팀에 제안을 보여 주며, 사용하거나 닫을 수 있습니다."
         }
       }
     },
@@ -30843,7 +31168,9 @@
         "translate": "번역",
         "rewrite": "메시지 다듬기",
         "transcribe": "음성 메시지를 텍스트로",
-        "other": "테스트 및 기타"
+        "other": "테스트 및 기타",
+        "call_details": "통화의 연락처 정보",
+        "crm_proposals": "채팅에서 찾은 CRM 값"
       }
     },
     "quality": {
@@ -31052,13 +31379,30 @@
         "agentOn": "이 에이전트가 여기서 답변합니다",
         "agentOnButOff": "선택되었지만 이 에이전트가 꺼져 있습니다",
         "agentOff": "이 에이전트는 여기서 답변하지 않습니다",
-        "agentOffElse": "{agent}이(가) 여기서 답변합니다"
+        "agentOffElse": "{agent}이(가) 여기서 답변합니다",
+        "messengerPlan": "요금제에 Messenger가 포함되어 있지 않습니다",
+        "messengerOff": "Messenger에서 AI가 꺼져 있습니다. 위에서 켜세요.",
+        "messengerOffAgent": "선택되었지만 설정 › AI 채널에서 Messenger의 AI가 꺼져 있습니다"
       },
       "webchat": {
         "title": "웹사이트 채팅",
         "description": "AI가 웹사이트 방문자에게 답변합니다. 위젯마다 AI 답변 스위치가 따로 있습니다.",
         "switch": "웹사이트 채팅 AI 답변",
         "settingsLink": "웹사이트 채팅 설정"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "Messenger에서 AI 답변",
+        "description": "아래 페이지 중 에이전트가 있는 페이지에서 AI가 답변합니다.",
+        "none": "연결된 Facebook 페이지가 없습니다.",
+        "note": "나중에 연결하는 페이지는 여기에서 켤 때까지 꺼져 있습니다. Messenger에서 AI는 일반 텍스트만 읽고 보냅니다.",
+        "intro": "WhatsApp 번호, Instagram 계정, Facebook 페이지마다 AI를 켜거나 끄고, 그곳에서 답변할 에이전트를 고르세요.",
+        "defaultNote": "나중에 연결하는 WhatsApp 번호와 Instagram 계정은 기본적으로 답변됩니다.",
+        "agentDefaultNote": "나중에 연결하는 WhatsApp 번호와 Instagram 계정은 이 에이전트가 답변합니다.",
+        "instruction": "Messenger에서는 채팅의 첫 답변을 다음 문구로 시작하세요: {text}",
+        "noticeAdd": "추가하고 켜기",
+        "noticeSkip": "추가하지 않고 켜기",
+        "noticeHint": "{agents}의 지침에 Messenger 전용으로 추가됩니다. 나중에 거기에서 바꿀 수 있습니다."
       }
     },
     "master": {
@@ -31155,6 +31499,74 @@
       "thanksAgent": "고마워요. 이제 관리자가 제 지식에 추가할 수 있어요.",
       "next": "다음",
       "count": "{n}/{total}"
+    },
+    "callDetails": {
+      "needs": "설정 > WhatsApp에서 통화 녹음과 “녹음된 통화를 텍스트로 변환”이 켜져 있어야 합니다. 통화당 AI 작업 1회를 사용합니다. AI는 누가 말하는지 알지 못하며 틀릴 수 있습니다.",
+      "fields": "찾을 정보",
+      "count": "{max}개 중 {n}개 선택됨",
+      "none": "선택한 항목이 없어 통화를 읽지 않습니다.",
+      "loadFailed": "커스텀 필드를 불러오지 못했습니다.",
+      "save": "저장",
+      "saved": "찾을 정보가 저장됨"
+    },
+    "autoTranslate": {
+      "name": "들어오는 모든 메시지 번역",
+      "desc": "새 고객 메시지마다 원문 아래에 팀 언어 번역이 표시됩니다. 고객에게는 아무것도 전송되지 않습니다.",
+      "needsTranslation": "먼저 번역 기능을 켜세요.",
+      "estimate": "최근 30일 메시지 약 {messages}개, 한 달에 크레딧 약 {credits}개입니다.",
+      "ownKey": "자체 AI 키로 결제되므로 크레딧을 사용하지 않습니다.",
+      "limit": "하루 최대 메시지 수",
+      "save": "저장",
+      "limitSaved": "하루 최대 수를 저장했습니다",
+      "limitError": "1에서 10,000 사이의 정수를 입력하세요.",
+      "usedToday": "오늘 번역함: {count}",
+      "paused": {
+        "credits": "일시 중지됨: 이번 달 AI 크레딧의 80%를 사용했습니다. 나머지는 AI 답장을 위해 남겨 둡니다.",
+        "tokens": "일시 중지됨: 이번 달 AI 토큰의 80%를 사용했습니다. 나머지는 AI 답장을 위해 남겨 둡니다.",
+        "daily": "내일까지 일시 중지됨: 오늘의 최대 수에 도달했습니다."
+      }
+    },
+    "leadRules": {
+      "title": "점수 규칙",
+      "help": "문장을 최대 {max}개까지 쓸 수 있습니다. AI가 채팅에 해당하는 문장을 알려 줍니다. 해당 점수는 리드 점수에 더해지며, 모두 합쳐 올리거나 내리는 폭은 최대 {effect}점입니다.",
+      "hotFrom": "뜨거움은 {score}점부터입니다.",
+      "off": {
+        "feature_off": "리드 점수가 꺼져 있어 이 규칙은 적용되지 않습니다.",
+        "quota": "AI 한도를 모두 사용해서 지금은 채팅에 새 점수가 매겨지지 않습니다.",
+        "no_permission": "내 역할로는 리드 점수를 사용할 수 없습니다."
+      },
+      "readOnly": "내 역할로는 더 이상 이 규칙을 변경할 수 없습니다.",
+      "ruleLabel": "규칙 {n}",
+      "placeholder": "예: 예산을 언급함",
+      "pointsLabel": "규칙 {n}의 점수",
+      "enabledLabel": "규칙 {n} 사용",
+      "remove": "규칙 {n} 삭제",
+      "add": "규칙 추가",
+      "full": "규칙이 {max}개로 최대입니다. 새로 추가하려면 하나를 삭제하세요.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "예산을 언급함",
+        "date": "날짜를 말함",
+        "quantity": "수량을 요청함",
+        "onlyPrice": "가격만 물어봄"
+      },
+      "tooShort": "{min}자 이상 입력하세요.",
+      "tooLong": "{n}자입니다. 최대 {max}자까지 쓸 수 있습니다.",
+      "loadFailed": "점수 규칙을 불러오지 못했습니다.",
+      "saved": "점수 규칙을 저장했습니다",
+      "saveFailed": "점수 규칙을 저장하지 못했습니다. 다시 시도하세요.",
+      "refused": "점수 규칙이 승인되지 않았습니다. 각 문장을 확인하세요.",
+      "gone": "점수 규칙이 현재 꺼져 있습니다. 저장된 내용이 없습니다.",
+      "rateLimited": "요청이 너무 많습니다. 1분 후에 다시 시도하세요.",
+      "builtInTitle": "기본 점수 항목",
+      "builtIn": {
+        "start": "모든 채팅의 시작 점수",
+        "openDeal": "진행 중인 거래가 있음",
+        "wroteDay": "하루 이내에 메시지를 보냄",
+        "wroteWeek": "7일 이내에 메시지를 보냄",
+        "messages15": "메시지를 15개 이상 보냄",
+        "messages5": "메시지를 5~14개 보냄"
+      }
     }
   },
   "SettingsRedesign": {
@@ -31473,6 +31885,7 @@
       "resubscribeLabel": "버튼 문구",
       "allChannels": "모든 채널에 STOP과 START 적용",
       "allChannelsHelp": "WhatsApp 또는 Instagram의 STOP이나 START가 두 채널 모두에 적용됩니다.",
+      "allChannelsMessengerHelp": "WhatsApp, Instagram 또는 Messenger의 STOP이나 START가 모든 채널에 적용됩니다.",
       "save": "저장",
       "saved": "수신 거부 설정을 저장했습니다",
       "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
@@ -32163,6 +32576,7 @@
       "campaign": "캠페인 메시지",
       "scheduled_reply": "예약된 답장",
       "instagram_comment": "Instagram 댓글 작업",
+      "instagram_post": "Instagram 게시물",
       "crm": "CRM으로 보낸 연락처",
       "sms": "SMS",
       "other": "메시지",
@@ -32201,6 +32615,7 @@
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "전화번호",
       "instagram": "Instagram",
+      "messenger": "Messenger",
       "webchat": "웹사이트 채팅",
       "sms": "SMS",
       "members": "팀",
@@ -32679,7 +33094,8 @@
       "word": "단어 전체 포함",
       "starts_with": "시작 단어",
       "not_contains": "포함하지 않음",
-      "exclude": "제외"
+      "exclude": "제외",
+      "also": "추가 필수"
     },
     "place": {
       "dm": "메시지",
@@ -34610,7 +35026,8 @@
       "no_phone": "이 연락처에는 전화번호가 없어 추가할 수 없습니다.",
       "needs_review": "이전 시도가 전달되었을 수 있습니다. 관리자가 먼저 검토 필요에서 확인해야 합니다.",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
-      "backfill_running": "이미 보내는 중입니다. 끝날 때까지 기다리거나 먼저 중지하세요."
+      "backfill_running": "이미 보내는 중입니다. 끝날 때까지 기다리거나 먼저 중지하세요.",
+      "ai_list_too_long": "목록이 너무 깁니다. 국가 목록처럼 선택지가 많은 필드를 빼 주세요."
     },
     "leadsquared": {
       "where": "LeadSquared에서 My Account > Settings > API and Webhooks를 여세요. 관리자 사용자의 키를 사용하세요. 그 사용자가 비활성화되면 키가 작동하지 않습니다.",
@@ -34642,7 +35059,8 @@
       "chatLinkNone": "없음",
       "chatLinkHint": "연락처가 처음 연결될 때 한 번, Bodhinox에서 이 사람의 채팅을 여는 링크를 기록합니다. {provider}에 이미 있던 레코드에서도 선택한 필드를 덮어쓰므로, 전용 빈 URL 또는 텍스트 필드를 선택하세요.",
       "chatLinkReconnect": "채팅 링크 허용을 위해 로그인",
-      "chatLinkReconnectHint": "{provider}이(가) 레코드 변경 권한 없이 연결되었습니다. 채팅 링크 필드를 선택하려면 다시 로그인하여 허용하세요."
+      "chatLinkReconnectHint": "{provider}이(가) 레코드 변경 권한 없이 연결되었습니다. 채팅 링크 필드를 선택하려면 다시 로그인하여 허용하세요.",
+      "proposedByAi": "AI가 {field} 값을 제안할 수 있습니다. 먼저 그 목록에서 빼 주세요."
     },
     "log": {
       "title": "{provider}(으)로 보낸 항목",
@@ -34663,7 +35081,8 @@
       "ai_summary": "채팅 요약",
       "call_log": "통화",
       "chat_link": "채팅 링크",
-      "contact_update": "연락처 변경"
+      "contact_update": "연락처 변경",
+      "ai_update": "AI 변경"
     },
     "statuses": {
       "working": "보내는 중",
@@ -34745,7 +35164,12 @@
       "missing": "더 이상 사용할 수 없는 필드",
       "save": "저장",
       "saved": "필드를 저장했습니다.",
-      "choiceNote": "선택 필드는 {provider}에 저장된 값을 표시하며, 그곳에서 보이는 텍스트와 다를 수 있습니다."
+      "choiceNote": "선택 필드는 {provider}에 저장된 값을 표시하며, 그곳에서 보이는 텍스트와 다를 수 있습니다.",
+      "aiUse": "AI가 고객에게 답할 때 사용할 수 있음",
+      "aiHelp": "AI는 선택한 필드의 내용을 고객에게 알려 줄 수 있습니다. 이메일 주소와 전화번호는 AI에게 보이지 않습니다. 처음에는 아무것도 선택되어 있지 않습니다.",
+      "aiWhere": "WhatsApp 채팅에서만, 그리고 CRM에 고객 전화번호와 일치하는 기록이 정확히 하나일 때만 사용됩니다.",
+      "aiProvider": "선택한 필드의 내용은 AI 제공업체로 전송됩니다. 팀을 위한 요약과 추천 답장에도 사용됩니다.",
+      "aiCount": "AI가 사용: {count}"
     },
     "backfill": {
       "title": "기존 연락처를 {provider}(으)로 보내기",
@@ -34773,6 +35197,69 @@
         "workspace_paused": "워크스페이스가 일시 중지되어 마지막 보내기가 중지되었습니다.",
         "stopped_by_admin": "관리자가 마지막 보내기를 중지했습니다.",
         "stalled": "마지막 보내기가 예기치 않게 중지되었습니다. 계속하려면 다시 시작하세요."
+      }
+    },
+    "proposals": {
+      "title": "AI 제안",
+      "banner": "{count, plural, other {AI가 CRM 변경 #건을 제안합니다}}",
+      "review": "확인",
+      "before": "이전",
+      "new": "새 값",
+      "gone": "메시지 삭제됨",
+      "wrote": "고객이 쓴 내용",
+      "unproven": "이 레코드가 이 고객의 것인지 확인되지 않았습니다. 수락하기 전에 확인하세요.",
+      "sending": "{provider}에 보내는 중",
+      "updated": "{provider}에 업데이트됨",
+      "auto": "AI가 묻지 않고 적용했습니다.",
+      "notUpdated": "업데이트되지 않음",
+      "notUpdatedWhy": "업데이트되지 않음: {reason}",
+      "changed": "그사이 {provider}에서 값이 바뀌었습니다. 아무것도 기록하지 않았습니다.",
+      "unclear": "전달되었는지 확실하지 않습니다. 관리자가 검토 필요에서 결정합니다.",
+      "openReview": "검토 필요 열기",
+      "accept": "수락",
+      "undo": "이전 값으로 되돌리기",
+      "undoNote": "이전 값으로 되돌립니다",
+      "clearByHand": "이전에는 필드가 비어 있었습니다. {provider}에서 지워 주세요.",
+      "changeByHand": "이전 선택지가 {provider}에 더 이상 없습니다. 그곳에서 변경해 주세요.",
+      "dismissed": "제안을 닫았습니다.",
+      "showAll": "{count, plural, other {모두 보기(#)}}",
+      "codes": {
+        "not_listed": "이 필드는 더 이상 목록에 없습니다.",
+        "not_proven": "레코드가 확인되지 않아 결정을 기다립니다.",
+        "record_missing": "레코드가 {provider}에 더 이상 없습니다."
+      },
+      "errors": {
+        "decided": "다른 사람이 먼저 처리했습니다.",
+        "open": "이 채팅에 이 필드의 다른 값이 아직 처리되지 않았습니다.",
+        "not_undoable": "더 이상 되돌릴 수 없습니다."
+      }
+    },
+    "aiFields": {
+      "title": "AI가 제안할 수 있는 필드",
+      "text": "고객이 이 필드 중 하나에 해당하는 내용을 쓰면 팀이 채팅에서 제안을 받습니다. 누군가 수락하기 전에는 아무것도 기록되지 않습니다.",
+      "whenPlaceholder": "예: 직원이 몇 명인지 말할 때",
+      "auto": "묻지 않고 적용",
+      "autoHelp": "소유자만 켤 수 있습니다. WhatsApp 채팅에서만, 그리고 CRM에 고객 전화번호와 일치하는 레코드가 정확히 하나일 때만 적용됩니다. 하루 최대 20건입니다.",
+      "autoCheck": "필드가 안전한지는 저희가 판단할 수 없습니다. 소유자가 결정합니다.",
+      "ownerOnly": "소유자만 변경할 수 있습니다.",
+      "refused": {
+        "number": "숫자에는 사용할 수 없습니다.",
+        "text": "텍스트에는 사용할 수 없습니다. 선택이나 날짜에만 가능합니다.",
+        "stage": "단계나 상태에는 사용할 수 없습니다.",
+        "money": "금액에는 사용할 수 없습니다."
+      },
+      "count": "필드 {count}/{max}",
+      "none": "CRM에 여기에 쓸 수 있는 필드가 없습니다.",
+      "notOffered": "담당자, 전화번호, 이메일, 동의 필드와 {provider}가 이미 Bodhinox에서 받는 필드는 표시되지 않습니다.",
+      "types": {
+        "text": "텍스트",
+        "number": "숫자",
+        "choice": "선택",
+        "date": "날짜"
+      },
+      "kinds": {
+        "lead": "리드만",
+        "contact": "연락처만"
       }
     }
   },
@@ -35892,5 +36379,292 @@
     "done": "완료되었습니다. 이 링크를 보낸 업체는 더 이상 프로모션 SMS를 보내지 않습니다.",
     "error": "문제가 발생했습니다. 다시 시도해 주세요.",
     "tooMany": "지금 이용하는 사람이 너무 많습니다. 1분 후에 다시 시도해 주세요."
+  },
+  "InstagramPosts": {
+    "title": "게시물",
+    "review": {
+      "open": "Instagram 게시물 열기",
+      "notSentBody": "이 목록에서 사라집니다. 다시 게시하려면 Instagram, 게시물에서 게시물을 여세요."
+    },
+    "description": "Instagram용 사진, 캐러셀, 릴스, 스토리를 만들고 지금 또는 나중에 게시하세요.",
+    "new": "새 게시물",
+    "filter": "상태별 필터",
+    "allStates": "모든 상태",
+    "status": {
+      "draft": "초안",
+      "scheduled": "예약됨",
+      "publishing": "게시 중",
+      "published": "게시됨",
+      "failed": "실패",
+      "needs_look": "확인 필요",
+      "cancelled": "취소됨"
+    },
+    "empty": "아직 게시물이 없습니다",
+    "emptyBody": "첫 게시물을 만드세요. 초안으로 저장하거나 예약할 수 있습니다.",
+    "emptyFiltered": "일치하는 게시물이 없습니다",
+    "noCaption": "캡션 없는 {kind}",
+    "noTime": "시간 미정",
+    "openOnInstagram": "Instagram에서 열기: {post}",
+    "waiting": "아직 시작되지 않음: {reason}",
+    "off": "게시 기능이 꺼져 있습니다",
+    "offBody": "새 게시물은 게시되지 않습니다. 게시물을 보고 대기 중인 게시물을 취소할 수는 있습니다.",
+    "readOnly": "관리자만 게시물을 만들고 변경할 수 있습니다.",
+    "loadFailed": "게시물을 불러올 수 없습니다.",
+    "range": "전체 {total}개 중 {from}~{to}",
+    "pages": {
+      "nav": "게시물 페이지",
+      "previous": "이전 페이지",
+      "next": "다음 페이지",
+      "page": "{page}페이지"
+    },
+    "saved": {
+      "now": "게시물을 Instagram으로 보내는 중입니다. 몇 분 걸릴 수 있습니다.",
+      "schedule": "게시물이 예약되었습니다.",
+      "draft": "초안이 저장되었습니다."
+    },
+    "calendar": {
+      "view": "보기",
+      "list": "목록",
+      "calendar": "캘린더",
+      "previous": "이전 달",
+      "next": "다음 달",
+      "today": "오늘",
+      "emptyDay": "이날은 게시물이 없습니다",
+      "emptyMonth": "이번 달에는 게시물이 없습니다",
+      "more": "{count}개 더 보기",
+      "less": "간단히 보기",
+      "move": "다른 날로 옮기기",
+      "moveNamed": "다른 날로 옮기기: {post}",
+      "save": "옮기기",
+      "cancel": "취소",
+      "moved": "{date} {time}(으)로 옮겼습니다",
+      "publishing": "이 게시물은 게시 중이라 옮길 수 없습니다.",
+      "changed": "다른 사람이 이 게시물을 변경했습니다. 지금 보이는 것이 최신 버전입니다."
+    },
+    "autoDm": {
+      "title": "자동 DM",
+      "help": "게시물이 올라가면 자동화가 이 게시물의 댓글에만 답합니다. 캡션에 코드를 넣지 않아도 됩니다.",
+      "none": "없음",
+      "choose": "자동화 선택",
+      "create": "새로 만들기",
+      "taken": "다른 게시물에서 사용 중",
+      "empty": "아직 게시물을 기다리는 자동화가 없습니다.",
+      "off": "자동 DM이 꺼져 있습니다",
+      "open": "자동화 열기",
+      "deleted": "자동화가 삭제되었습니다. 게시물은 자동 DM 없이 그대로 올라갑니다.",
+      "deletedAfter": "자동화가 삭제되었습니다. 이 게시물로는 자동 DM이 전송되지 않습니다.",
+      "linked": "이 게시물의 댓글에 답하는 중",
+      "notLinked": "자동 DM이 이 게시물에 연결되지 않았습니다. 자동화를 열고 이 게시물을 선택하세요.",
+      "loadFailed": "자동화를 불러올 수 없습니다.",
+      "retry": "다시 시도"
+    },
+    "firstComment": {
+      "title": "첫 댓글",
+      "help": "게시물이 올라간 직후 내 계정으로 한 번만 작성됩니다.",
+      "waiting": "첫 댓글을 작성하는 중입니다.",
+      "posted": "첫 댓글을 작성했습니다.",
+      "unknown": "첫 댓글이 작성되었는지 Instagram이 알려주지 않았습니다. 게시물을 확인하세요. 다시 전송되지 않습니다.",
+      "review": "목록을 열어 확인하기",
+      "failed": "첫 댓글을 작성하지 못했습니다: {reason}.",
+      "failedHelp": "Instagram에서 직접 작성할 수 있습니다.",
+      "reasons": {
+        "off": "게시 기능이 꺼져 있음",
+        "blocked": "지금은 워크스페이스에서 전송할 수 없음",
+        "notConnected": "Instagram 계정이 연결되어 있지 않음",
+        "reconnect": "Instagram 계정을 다시 연결해야 함",
+        "permission": "계정에 댓글 권한이 없어 다시 연결해야 함",
+        "limit": "Instagram 한도에 도달함",
+        "refused": "Instagram이 거부함",
+        "checked": "직접 확인했지만 댓글이 없음",
+        "unknownPost": "Instagram이 어떤 게시물인지 알려주지 않음",
+        "notSent": "여기서 보낼 수 없었음",
+        "generic": "Instagram이 받아들이지 않음"
+      }
+    },
+    "sheet": {
+      "newTitle": "새 게시물",
+      "editTitle": "게시물 수정",
+      "account": "계정",
+      "kind": "게시물 유형",
+      "kinds": {
+        "picture": "사진",
+        "carousel": "캐러셀",
+        "reel": "릴스",
+        "story": "스토리"
+      },
+      "caption": "캡션",
+      "counters": {
+        "characters": "{count}/{max}자",
+        "hashtags": "해시태그 {count}/{max}개",
+        "mentions": "@이름 {count}/{max}개"
+      },
+      "storyNote": "스토리에는 캡션이 없습니다. 24시간 후 Instagram에서 사라집니다.",
+      "shareToFeed": "피드에도 표시",
+      "shareToFeedHelp": "끄면 릴스가 릴스 탭에만 표시됩니다.",
+      "when": "게시 시점",
+      "whenNow": "지금",
+      "whenLater": "나중에",
+      "time": "날짜 및 시간",
+      "draft": "초안 저장",
+      "now": "지금 게시",
+      "schedule": "예약",
+      "nowTitle": "지금 {account}에 게시할까요?",
+      "nowBody": "Instagram에서 누구나 볼 수 있습니다. 여기에서는 삭제할 수 없습니다.",
+      "discardTitle": "저장하지 않고 닫을까요?",
+      "discardBody": "변경 사항이 사라집니다.",
+      "discard": "저장하지 않고 닫기",
+      "waitForFiles": "파일 업로드가 끝나면 저장할 수 있습니다.",
+      "accountsFailed": "Instagram 계정을 불러올 수 없습니다.",
+      "noAccounts": "연결된 Instagram 계정이 없습니다",
+      "connect": "Instagram 연결",
+      "reconnectTitle": "게시하려면 다시 연결하세요",
+      "reconnectBody": "{account} 계정에 게시 권한이 없습니다. Instagram 설정에서 다시 연결하세요.",
+      "reconnect": "Instagram 설정 열기",
+      "conflictTitle": "그사이 게시물이 변경되었습니다",
+      "conflictBody": "작성한 내용은 그대로 있습니다. 내 버전을 유지하고 다시 저장하거나, 새 버전을 불러오고 변경 사항을 버리세요.",
+      "conflictKeep": "내 버전 유지",
+      "conflictLoad": "새 버전 불러오기",
+      "showPost": "게시물 보기"
+    },
+    "files": {
+      "title": "사진 및 동영상",
+      "upload": "업로드",
+      "library": "라이브러리에서 선택",
+      "hint": {
+        "picture": "JPG, PNG, WebP 사진 1장, 최대 16 MB. 비율은 4:5(세로)에서 1.91:1(가로) 사이.",
+        "carousel": "사진 또는 동영상 2~10개. Instagram이 모두 첫 번째 파일의 비율로 자릅니다.",
+        "reel": "MP4 또는 MOV 동영상 1개, 최대 100 MB, 길이 3초~15분.",
+        "story": "최대 16 MB 사진 1장, 또는 최대 100 MB, 3~60초 동영상 1개."
+      },
+      "unnamed": "파일 {position}",
+      "uploading": "업로드 중, {percent}%",
+      "copying": "라이브러리에서 복사 중",
+      "progress": "{name} 업로드",
+      "stop": "{name} 업로드 중지",
+      "remove": "{name} 삭제",
+      "up": "{name} 위로 이동",
+      "down": "{name} 아래로 이동",
+      "moved": "{name}: 이제 {count}개 중 {position}번째",
+      "altText": "대체 텍스트: 사진을 볼 수 없는 사람을 위해 설명하세요",
+      "altTextFor": "{name}의 대체 텍스트",
+      "problem": "{name}: {reason}"
+    },
+    "preview": {
+      "title": "휴대폰 미리보기",
+      "noCaption": "내 캡션",
+      "count": "파일 {count}개, 밀어서 보기",
+      "note": "Instagram에서는 조금 다르게 보일 수 있습니다."
+    },
+    "details": {
+      "title": "게시물",
+      "account": "계정",
+      "accountGone": "삭제된 계정",
+      "kind": "유형",
+      "scheduledFor": "예약 시간",
+      "publishedAt": "게시 시간",
+      "madeBy": "작성자",
+      "onInstagram": "Instagram에서 보기",
+      "files": "파일",
+      "picture": "사진 {position}",
+      "video": "동영상 {position}",
+      "notFound": "이 게시물은 더 이상 존재하지 않습니다",
+      "loadFailed": "이 게시물을 불러올 수 없습니다.",
+      "edit": "수정",
+      "cancelPost": "게시 취소",
+      "keep": "유지",
+      "cancelTitle": "이 게시물을 취소할까요?",
+      "cancelBody": "게시되지 않습니다. 되돌릴 수 없습니다.",
+      "cancelDone": "게시물이 취소되었습니다.",
+      "lookFirst": "먼저 Instagram을 확인하세요",
+      "lookFirstBody": "Instagram에서 게시 여부를 알려 주지 않았습니다. Instagram을 열어 게시물이 있는지 확인한 뒤 아래에서 선택하세요. 이미 있는데 다시 시도하면 두 번 게시됩니다.",
+      "lookFirstMember": "Instagram에서 게시 여부를 알려 주지 않았습니다. 관리자가 확인하고 결정해야 합니다.",
+      "openInstagram": "프로필 열기",
+      "isPublished": "Instagram에 있음",
+      "tryAgain": "없음, 다시 시도",
+      "drop": "게시하지 않기",
+      "publishNow": "지금 게시",
+      "publishedDone": "게시됨으로 표시했습니다.",
+      "tryAgainDone": "게시물을 Instagram으로 보내는 중입니다.",
+      "dropDone": "게시물은 게시되지 않습니다.",
+      "reuse": "새 게시물에 사용",
+      "onItsWay": "Instagram으로 보내고 잘 도착했는지 확인하는 중입니다. 몇 분 정도 걸릴 수 있습니다.",
+      "scheduleAgainTitle": "다시 예약할까요?",
+      "tryAgainTitle": "지금 다시 게시할까요?",
+      "tryAgainBody": "Instagram을 확인했고 게시물이 없는 경우에만 진행하세요.",
+      "publishMissedTitle": "지금 게시할까요?",
+      "reconnect": "Instagram 설정 열기",
+      "publishMissedBody": "예정된 시간에 게시되지 않았습니다. 게시하면 Instagram에서 누구나 볼 수 있습니다.",
+      "dropTitle": "이 게시물을 게시하지 않을까요?",
+      "dropBody": "게시물이 취소됩니다. 되돌릴 수 없습니다."
+    },
+    "reasons": {
+      "container_error": "Instagram에서 파일을 사용할 수 없습니다. 길이와 형식을 확인하거나 다른 파일을 사용하세요.",
+      "container_timeout": "Instagram에서 파일을 준비하는 데 너무 오래 걸렸습니다.",
+      "meta_rejected": "Instagram에서 게시물을 거부했습니다.",
+      "file_missing": "게시물의 파일 하나가 없습니다.",
+      "limit_reached": "계정의 24시간 게시 한도를 모두 사용했습니다.",
+      "outcome_unknown": "Instagram에서 게시를 확인해 주지 않았습니다. 게시되었을 수도 있습니다.",
+      "missed_time": "예정 시간이 1시간 넘게 지나 게시되지 않았습니다.",
+      "meta_unreachable": "게시물을 준비할 때 Instagram이 응답하지 않았습니다. 게시되지 않았습니다.",
+      "publishing_off": "게시 기능이 꺼져 있습니다.",
+      "workspace_blocked": "지금은 이 워크스페이스에서 게시할 수 없습니다.",
+      "account_not_found": "Instagram 계정이 없습니다.",
+      "account_disconnected": "Instagram 계정 연결이 해제되었습니다.",
+      "token_invalid": "Instagram 액세스가 만료되었습니다. 계정을 다시 연결하세요.",
+      "permission_missing": "계정에 게시 권한이 없습니다. 다시 연결하세요.",
+      "generic": "게시하는 중 문제가 발생했습니다."
+    },
+    "errors": {
+      "invalid_request": "게시물에 잘못된 부분이 있습니다. 확인하고 다시 시도하세요.",
+      "forbidden": "이 작업을 할 권한이 없습니다.",
+      "not_found": "이 게시물이나 파일은 더 이상 존재하지 않습니다.",
+      "instagram_not_enabled": "현재 게시 기능이 꺼져 있습니다.",
+      "publishing_off": "현재 게시 기능이 꺼져 있습니다.",
+      "rate_limited": "시도가 너무 많습니다. 1분 후 다시 시도하세요.",
+      "plan": "현재 요금제에 Instagram이 포함되지 않습니다.",
+      "network": "연결되지 않았습니다. 인터넷을 확인하고 다시 시도하세요.",
+      "maybe_saved": "응답을 받지 못해 게시물이 이미 저장되었을 수 있습니다. 이 창을 닫고 목록을 확인한 뒤 다시 시도하세요.",
+      "caption_too_long": "캡션이 너무 깁니다. Instagram은 2,200자까지 허용합니다.",
+      "too_many_hashtags": "해시태그가 너무 많습니다. Instagram은 30개까지 허용합니다.",
+      "too_many_mentions": "@이름이 너무 많습니다. Instagram은 20개까지 허용합니다.",
+      "caption_not_allowed": "스토리에는 캡션이 없습니다.",
+      "alt_text_too_long": "대체 텍스트가 너무 깁니다. 1,000자까지 가능합니다.",
+      "alt_text_not_allowed": "대체 텍스트는 사진에만 있습니다.",
+      "file_count": "파일 수가 맞지 않습니다. 캐러셀은 2~10개, 그 외 게시물은 1개입니다.",
+      "file_kind": "이 게시물 유형에는 이 파일을 쓸 수 없습니다. 사진 게시물에는 사진, 릴스에는 동영상이 필요합니다.",
+      "file_shape": "사진이 너무 길거나 넓습니다. 비율은 4:5에서 1.91:1 사이여야 합니다.",
+      "file_unavailable": "파일이 없거나 다른 게시물에 속해 있습니다. 방금 저장했다면 먼저 목록을 확인하세요.",
+      "time_missing": "날짜와 시간을 선택하세요.",
+      "time_invalid": "시계 변경으로 그날에는 이 시간이 없습니다. 다른 시간을 선택하세요.",
+      "time_past": "이미 지난 시간입니다. 이후 시간을 선택하세요.",
+      "time_too_far": "최대 90일 후까지 예약할 수 있습니다.",
+      "zone_changed": "워크스페이스의 시간대가 방금 수정되었습니다. 시간을 확인하고 다시 시도하세요.",
+      "version_changed": "그사이 게시물이 변경되었습니다. 다시 확인하세요.",
+      "not_changeable": "게시 중이거나 완료된 게시물은 변경할 수 없습니다.",
+      "not_open": "다른 사람이 이미 이 게시물을 처리했습니다.",
+      "already_published": "Instagram에 따르면 이 게시물은 이미 게시되었습니다. 다시 보낸 것은 없습니다.",
+      "check_failed": "Instagram이 응답하지 않아 변경된 것이 없습니다. 나중에 다시 시도하세요.",
+      "account_not_found": "Instagram 계정이 없습니다. 다른 계정을 선택하세요.",
+      "account_disconnected": "이 Instagram 계정은 연결이 해제되었습니다.",
+      "token_invalid": "Instagram 액세스가 만료되었습니다.",
+      "permission_missing": "게시하려면 다시 연결하세요.",
+      "workspace_blocked": "지금은 이 워크스페이스에서 게시할 수 없습니다.",
+      "unsupported_type": "지원하지 않는 파일 형식입니다. JPG, PNG, WebP, MP4 또는 MOV를 사용하세요.",
+      "type_mismatch": "파일 내용이 이름의 형식과 다릅니다. JPG, PNG, WebP, MP4 또는 MOV를 사용하세요.",
+      "too_large": "파일이 너무 큽니다. 사진은 16 MB, 동영상은 100 MB까지 가능합니다.",
+      "size_mismatch": "업로드가 완료되지 않았습니다. 다시 시도하세요.",
+      "too_small": "사진이 너무 작습니다. 너비가 320픽셀 이상이어야 합니다.",
+      "unreadable": "파일을 읽을 수 없습니다. 다른 파일을 사용하세요.",
+      "stalled": "업로드가 중단되었습니다. 다시 시도하세요.",
+      "limit_reached": "요금제에 파일을 저장할 공간이 남아 있지 않습니다.",
+      "first_comment_too_long": "첫 댓글은 최대 2,200자까지 쓸 수 있습니다.",
+      "first_comment_not_allowed": "스토리에는 첫 댓글을 달 수 없습니다.",
+      "auto_dm_not_allowed": "여기서는 스토리에 자동 DM을 붙일 수 없습니다.",
+      "automation_not_found": "이 자동화는 삭제되었습니다. 다른 자동화를 선택하세요.",
+      "automation_not_waiting": "이 자동화는 더 이상 게시물을 기다리지 않습니다. 다른 자동화를 선택하세요.",
+      "automation_other_account": "이 자동화는 다른 Instagram 계정용입니다.",
+      "automation_taken": "이 자동화는 이미 다른 게시물에 연결되어 있습니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
+    }
   }
 }

@@ -66,11 +66,12 @@ import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } fro
 import { adoptMarks, goLiveOrder, keepMarks, numberChosen } from "./to-fill-ui";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
-import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { flowNodesFor, isOwnScope, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { flowListPath } from "@/lib/channels/routes";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
+import { useCommentMatchV2Enabled, useDefaultReplyV2Enabled, useFollowGateV2Enabled, usePublicReplyV2Enabled } from "./triggers/ig-post-picker";
 import { useFlowList } from "./forms/use-pickers";
 import { useWorkspaceCapabilities } from "./palette";
 import { useCan } from "@/hooks/use-can";
@@ -247,7 +248,7 @@ export interface FlowEditorContextValue {
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
   /** The channel section the editor is open in (Stage 1): its back and delete links go there. */
-  section: ConversationChannel;
+  section: FlowChannel;
   /** The steps the add-step menus offer: those every channel of the flow runs (canvas and list). */
   nodeTypes: NodeType[];
   /** The triggers the trigger picker offers, likewise. */
@@ -349,8 +350,8 @@ export function triggerTypesForScope(scope: FlowChannelScope | null | undefined,
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
-export function defaultSection(scope: FlowChannelScope | null | undefined): ConversationChannel {
-  return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
+export function defaultSection(scope: FlowChannelScope | null | undefined): FlowChannel {
+  return scope === "instagram" || isOwnScope(scope) ? scope : "whatsapp";
 }
 
 // ============================================================
@@ -556,7 +557,7 @@ interface ProviderProps {
   /** draft_hash from the page-load GET. */
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
-  section?: ConversationChannel;
+  section?: FlowChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
   oneTimeCodes?: boolean;
@@ -774,6 +775,9 @@ export function FlowEditorProvider({
   const shopifyMessages = useWorkspaceCapabilities()?.shopifyMessages;
   // As the server decides when the flow goes live (smsNeedsStopLink).
   const admin = useCan("edit-settings");
+  // v3.3-a: while the switches are not known nothing is called wrong; the server checks again when the flow goes live.
+  const matchV2 = useCommentMatchV2Enabled() !== false, replyV2 = usePublicReplyV2Enabled() !== false;
+  const defaultReplyV2 = useDefaultReplyV2Enabled() !== false, followGateV2 = useFollowGateV2Enabled() !== false;
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -788,9 +792,10 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
-      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin],
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
+      ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
+        : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

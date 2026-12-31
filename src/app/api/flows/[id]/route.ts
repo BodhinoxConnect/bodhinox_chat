@@ -3,6 +3,7 @@ import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { areaRole } from '@/lib/auth/custom-roles';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
@@ -29,7 +30,8 @@ import { keepToFill, withToFill } from '@/lib/flows/to-fill';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
-import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, ownScopeSwitchOn, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { isOwnScope } from '@/lib/channels/capabilities';
 
 const t = getT('Api');
 
@@ -315,6 +317,8 @@ export async function PUT(
   const { data: current, error: readError } = await admin.from('flows').select('*').eq('id', id).maybeSingle();
   if (readError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
   const currentScope = (current as FlowRow | null)?.channel_scope ?? 'whatsapp';
+  // v2.3-g: while Messenger automation is off its flows can be read, paused, archived and deleted, not changed.
+  if (currentScope === 'messenger' && !ownScopeSwitchOn('messenger')) return flowChannelErrorResponse(new FlowChannelError('channel_disabled', 'messenger'))!;
   const channelScope = parseChannelScope(body.channel_scope, currentScope);
   if (channelScope === null) {
     return NextResponse.json({ error: getT('Flows.channelSection')('anyNotAllowed') }, { status: 400 });
@@ -327,8 +331,8 @@ export async function PUT(
   if (testUsernames?.length && (channelScope ?? currentScope) !== 'instagram') {
     return NextResponse.json({ error: getT('Flows.testUsernames')('invalid') }, { status: 400 });
   }
-  // left-e: a website visitor has no number to test with; a website chat draft never runs.
-  if (testNumbers?.length && currentScope === 'webchat') {
+  // left-e, v2.3-g: a website visitor or a Messenger person has no number to test with; such a draft never runs.
+  if (testNumbers?.length && isOwnScope(currentScope)) {
     return NextResponse.json({ error: t('flows.testNumbersInvalid', { max: MAX_TEST_NUMBERS }) }, { status: 400 });
   }
   // A published flow (Phase 12) runs its version, so editing its draft changes nothing live:
@@ -382,8 +386,8 @@ export async function PUT(
     // As it will be stored: a field a flow file left open stays open unless this save fills it in or confirms it (A06).
     const next = keepToFill({ ...flow, nodes: stored }, { trigger_type: body.trigger_type, trigger_config: body.trigger_config, extra_triggers: extraTriggers, fallback_policy: body.fallback_policy }, body.nodes);
     const liveNodes = (next.nodes ?? stored) as FlowNodeRow[];
-    const [smsTemplates, backupIssues] = await withTenant(tenantOf(ctx), async (tx) => [await smsTemplatesFor(tx, ctx.accountId, liveNodes),
-      await flowFallbackIssues(tx, ctx.accountId, liveNodes, hasMinRole(role, 'admin'))] as const);
+    const [smsTemplates, backupIssues, comments] = await withTenant(tenantOf(ctx), async (tx) => [await smsTemplatesFor(tx, ctx.accountId, liveNodes),
+      await flowFallbackIssues(tx, ctx.accountId, liveNodes, hasMinRole(role, 'admin')), await commentPublishContext(tx, ctx.accountId)] as const);
     const issues = validateFlowForActivation({
       name: body.name !== undefined ? body.name.trim() : flow.name,
       trigger_type: body.trigger_type ?? flow.trigger_type,
@@ -393,7 +397,7 @@ export async function PUT(
       fallback_policy: next.patch.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, liveNodes, { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    }, liveNodes, { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments, extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
     issues.push(...backupIssues);
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });

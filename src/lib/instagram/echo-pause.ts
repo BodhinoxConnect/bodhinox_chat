@@ -83,14 +83,19 @@ export async function runEchoPauseCheck(accountId: string, payload: Record<strin
     if (!echo) return 'own_send';
     const until = new Date(new Date(echo.created_at).getTime() + APP_REPLY_PAUSE_MINUTES * 60_000);
     if (until.getTime() <= now.getTime()) return 'expired';
-    await markExplicitPause(tx);
-    await tx.$executeRaw`UPDATE conversations c SET bot_paused=true,
+    await pauseUntil(tx, accountId, conversationId, until);
+    return 'paused';
+  }, getWorkerPrisma());
+}
+
+/** A person answered outside our inbox: automated replies pause until then. Never shortens a longer pause, nor one until resumed. */
+export async function pauseUntil(tx: TenantTransaction, accountId: string, conversationId: string, until: Date): Promise<void> {
+  await markExplicitPause(tx);
+  await tx.$executeRaw`UPDATE conversations c SET bot_paused=true,
         bot_paused_until=CASE WHEN c.bot_paused AND c.bot_paused_until IS NULL THEN NULL
           ELSE GREATEST(${until}::timestamptz, CASE WHEN c.bot_paused THEN c.bot_paused_until END) END,
         bot_paused_by=CASE WHEN c.bot_paused AND (c.bot_paused_until IS NULL OR c.bot_paused_until>=${until}::timestamptz)
           THEN c.bot_paused_by ELSE NULL END,
         updated_at=now()
       WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid`;
-    return 'paused';
-  }, getWorkerPrisma());
 }

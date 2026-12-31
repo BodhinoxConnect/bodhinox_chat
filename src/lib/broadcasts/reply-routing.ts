@@ -131,7 +131,7 @@ export async function giveDirectly(chat: Chat & { messageId: string; /** The but
     await tx.$executeRaw`SAVEPOINT campaign_reply`;
     try {
       const member = await pickForCampaign(tx, accountId, reply.broadcast_id,
-        { channel: 'whatsapp', whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: null });
+        { channel: 'whatsapp', whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: null, messenger_page_id: null });
       if (member) await tx.$executeRaw`UPDATE conversations SET assigned_agent_id=${member}::uuid
         WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       await tx.$executeRaw`RELEASE SAVEPOINT campaign_reply`;

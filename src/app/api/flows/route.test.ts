@@ -18,8 +18,10 @@ const h = vi.hoisted(() => ({
   statsIds: [] as string[][],
   /** left-e: the workspace's website chat, as getWorkspaceChannels reports it. */
   webchat: undefined as { available: boolean; flows?: true } | undefined,
+  /** v2.3-g: the same for Messenger. */
+  messenger: undefined as { available: boolean; automation?: true } | undefined,
 }));
-vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: ['whatsapp', 'instagram'], webchat: h.webchat }) }));
+vi.mock('@/lib/channels/workspace', () => ({ getWorkspaceChannels: async () => ({ enabled: ['whatsapp', 'instagram'], webchat: h.webchat, messenger: h.messenger }) }));
 
 vi.mock('@/lib/auth/session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/session')>()),
@@ -128,6 +130,56 @@ describe('[left-e] website chat flows', () => {
     const refused = await create(webchatFlow);
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: 'channel_disabled' });
+    expect(h.writes).toEqual([]);
+  });
+});
+
+describe('[v2.3-g] Messenger flows', () => {
+  const messengerFlow = { name: 'Greeting', channel_scope: 'messenger', trigger_type: 'default_reply', trigger_config: {} };
+  const on = () => { vi.stubEnv('MESSENGER_ENABLED', 'true'); vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true'); h.messenger = { available: true, automation: true }; };
+  beforeEach(() => { h.messenger = undefined; h.flows.push(flow('ms', 'messenger'), flow('ms-b', 'messenger', 'account-b')); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const ids = async (query = '') => (await (await list(query)).json()).flows.map((f: Row) => f.id).sort();
+
+  it('off (also with one switch only): neither listed by name nor created, and never in the other lists', async () => {
+    h.messenger = { available: true };
+    for (const env of [{}, { MESSENGER_ENABLED: 'true' }, { MESSENGER_AUTOMATION_ENABLED: 'true' }, { MESSENGER_ENABLED: 'true', MESSENGER_AUTOMATION_ENABLED: '1' }]) {
+      vi.unstubAllEnvs();
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      expect((await list('?channel=messenger')).status).toBe(400);
+      expect((await create(messengerFlow)).status).toBe(400);
+    }
+    expect(h.writes).toEqual([]);
+    expect(await ids()).toEqual(['both', 'ig', 'wa']);
+  });
+
+  it("on: ?channel=messenger lists only this workspace's Messenger flows, without the old flows on both channels; the other lists stay without them", async () => {
+    on();
+    expect(await ids('?channel=messenger')).toEqual(['ms']);
+    expect(await ids()).toEqual(['both', 'ig', 'wa']);
+    expect(await ids('?channel=instagram')).toEqual(['both', 'ig']);
+  });
+
+  it('on: creates a draft; refuses a trigger Messenger does not have, a template, a viewer and a plan without Messenger', async () => {
+    on();
+    const response = await create(messengerFlow);
+    expect(response.status).toBe(201);
+    expect((await response.json()).flow).toMatchObject({ channel_scope: 'messenger', trigger_type: 'default_reply', status: 'draft', account_id: 'account-a' });
+    expect((await (await create({ name: 'Plain', channel_scope: 'messenger' })).json()).flow.trigger_type).toBe('keyword');
+    h.writes = [];
+    const trigger = await create({ ...messengerFlow, trigger_type: 'ig_comment' });
+    expect(trigger.status).toBe(400);
+    expect((await trigger.json()).error).toContain('Messenger');
+    expect((await create({ template_slug: 'welcome_menu', channel_scope: 'messenger' })).status).toBe(400);
+    h.role = 'viewer';
+    expect((await create(messengerFlow)).status).toBe(403);
+    h.role = 'agent';
+    for (const state of [{ available: false, automation: true as const }, undefined]) {
+      h.messenger = state;
+      const refused = await create(messengerFlow);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: 'channel_disabled', channel: 'messenger', error: expect.stringContaining('Messenger') });
+    }
     expect(h.writes).toEqual([]);
   });
 });

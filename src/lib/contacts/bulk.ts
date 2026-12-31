@@ -253,7 +253,8 @@ export async function scopeContacts(ctx: TenantContext, rawScope: unknown,
       )
       SELECT ${CONTACT_COLUMNS}, page.total_count, ${OWNER_NAME} AS owner_name, ${LAST_SEEN} AS last_seen_at,
         (SELECT i.username FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id
-          AND i.channel='instagram' ORDER BY i.created_at LIMIT 1) AS instagram_username
+          AND i.channel='instagram' ORDER BY i.created_at LIMIT 1) AS instagram_username,
+        EXISTS(SELECT 1 FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id AND i.channel='messenger') AS on_messenger
       FROM page JOIN contacts c ON c.id = page.id AND c.account_id = ${ctx.accountId}::uuid
       ORDER BY ${order}`);
     const total = rows[0]?.total_count ?? 0;

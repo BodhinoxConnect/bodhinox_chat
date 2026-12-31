@@ -47,8 +47,14 @@ const WRITABLE_TABLES = new Set([
   'ai_rewrite_prompts',
   // What a customer's voice note says (v1.5-a): written by the transcription job.
   'message_transcripts',
+  // A customer's message in the team language (v3.4-c): written by its own job.
+  'message_translations',
+  // Values the AI proposes for the outside CRM (v3.4-e): stored by their own job, decided by staff.
+  'ai_crm_proposals',
   // What the automation health check found (v1.5-k): written by its own scan, and Explain's words.
   'automation_health_runs',
+  // The workspace's scoring rules (v3.4-a): an admin writes them in the settings, never the model.
+  'ai_lead_rules',
 ]);
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);

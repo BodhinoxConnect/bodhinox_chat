@@ -302,6 +302,24 @@ describe('refreshProfileFacts (the follow gate)', () => {
     expect(update.slice(1)).toEqual(expect.arrayContaining([true, false, 40, ACCOUNT, IDENTITY]));
   });
 
+  it('moves last_seen_following_at only for a live "follows" (v3.3-b)', async () => {
+    h.queryRaw.mockResolvedValue([{ ...storedRow, follows_business: true }]);
+    /** The value of the CASE that decides whether the date moves, per answer. */
+    const seen = async (followsBusiness: boolean | null) => {
+      h.executeRaw.mockClear();
+      h.getProfile.mockResolvedValueOnce({ name: null, username: null, facts: { followsBusiness, businessFollows: null, isVerified: null, followerCount: null } });
+      await refreshProfileFacts(ACCOUNT, CONVERSATION);
+      const [strings, ...values] = h.executeRaw.mock.calls.find((c) => sqlOf(c).includes('UPDATE contact_channel_identities'))! as [string[], ...unknown[]];
+      return values[strings.findIndex((part) => part.endsWith('last_seen_following_at=CASE WHEN '))];
+    };
+    expect([await seen(true), await seen(false), await seen(null)]).toEqual([true, false, false]);
+    // Refused by Meta: the stored "follows" is returned, and nothing is written.
+    h.executeRaw.mockClear();
+    h.getProfile.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(refreshProfileFacts(ACCOUNT, CONVERSATION)).resolves.toMatchObject({ followsBusiness: true });
+    expect(h.executeRaw).not.toHaveBeenCalled();
+  });
+
   it('falls back to the stored facts when Meta refuses or the network fails, and writes nothing', async () => {
     h.queryRaw.mockResolvedValue([storedRow]);
     for (const failure of [Object.assign(new Error('refused'), { name: 'MetaApiError' }), new TypeError('fetch failed')]) {

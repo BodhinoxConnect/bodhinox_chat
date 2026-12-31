@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Website-Chat",
           "sms": "SMS",
           "all": "Alle Kanäle"
@@ -3430,7 +3431,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -4490,6 +4492,7 @@
       "resubscribeLabel": "Text der Schaltfläche",
       "allChannels": "STOP und START auf alle Kanäle anwenden",
       "allChannelsHelp": "Ein STOP oder START auf WhatsApp oder Instagram gilt für beide.",
+      "allChannelsMessengerHelp": "Ein STOP oder START auf WhatsApp, Instagram oder Messenger gilt für alle drei.",
       "save": "Speichern",
       "saved": "Abmeldeeinstellungen gespeichert",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",

@@ -43,6 +43,19 @@ const INSTAGRAM_CODES: Record<string, string> = {
   contact_blocked: 'contact_blocked',
   invalid_request: 'invalid_request',
 };
+/** v2.3-g: Messenger refusals raised before Meta was asked (its answers are MetaApiErrors). */
+const MESSENGER_CODES: Record<string, string> = {
+  messenger_window_closed: 'window_closed',
+  messenger_token_invalid: 'messenger_token_invalid',
+  messenger_permission_missing: 'messenger_permission_missing',
+  messenger_page_disconnected: 'messenger_page_disconnected',
+  recipient_unavailable: 'recipient_unavailable',
+  text_too_long: 'text_too_long',
+  unsupported_media: 'unsupported_media',
+  channel_not_supported: 'channel_not_supported',
+  contact_blocked: 'contact_blocked',
+  invalid_request: 'invalid_request',
+};
 const COMMERCE_CODES = new Set(['invalid_message', 'contact_blocked', 'no_address', 'number_unavailable', 'no_catalog', 'product_not_found']);
 
 /** Meta codes for "something went wrong / try later" (1, 2, 131000): not a clear refusal even on a 4xx. */
@@ -64,6 +77,8 @@ export function sendFailureCode(err: unknown): string | null {
       case 'ChannelUnavailableError': return 'channel_not_supported';
       case 'InstagramGraphInputError': return 'instagram_input';
       case 'InstagramError': return typeof code === 'string' && Object.hasOwn(INSTAGRAM_CODES, code) ? INSTAGRAM_CODES[code] : null;
+      case 'MessengerError':
+      case 'MessengerNotSentError': return typeof code === 'string' && Object.hasOwn(MESSENGER_CODES, code) ? MESSENGER_CODES[code] : null;
       case 'WebchatFlowRefusal': return typeof code === 'string' ? `webchat_${code}` : null;
       case 'CommerceSendError':
         if (code === 'window_closed') return code;

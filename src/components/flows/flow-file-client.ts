@@ -9,7 +9,7 @@ export const FILE_ERRORS = ['invalid_request', 'flow_not_found', 'too_many_flows
   'cannot_be_saved', 'not_available'] as const;
 /** `invalid_flow`: which flow of the file is wrong is known. `unclear`: no answer, so the flows may have been added. */
 export interface FileError { code: (typeof FILE_ERRORS)[number] | 'invalid_flow' | 'busy' | 'forbidden' | 'failed' | 'unclear'; detail: Record<string, string | number> }
-export interface LoadedFlowRow { id: string; name: string; channel: 'whatsapp' | 'instagram' | 'webchat'; missing: MissingItem[] }
+export interface LoadedFlowRow { id: string; name: string; channel: 'whatsapp' | 'instagram' | 'webchat' | 'messenger'; missing: MissingItem[] }
 export interface ChosenFile { name: string; text: string; flows: string[] }
 type Answer<T> = { ok: true; value: T } | { ok: false; error: FileError };
 

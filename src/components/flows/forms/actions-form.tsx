@@ -29,6 +29,7 @@ import {
   type FlowActionType,
 } from "@/lib/flows/types";
 import { useCan } from "@/hooks/use-can";
+import { MESSENGER_REFUSED_ACTIONS } from "@/lib/flows/stage5-validation";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { ONE_TIME_CODE_LIMITS } from "@/lib/flows/one-time-code-config";
 import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
@@ -118,14 +119,14 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
 /**
  * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
  * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), since left-c in Instagram flows too (the tap is proved
- * there by the button's id and title); one already in the flow is shown either way. `discountCodes`: backlog 341, for admins only.
+ * there by the button's id and title); one already in the flow is shown either way. `discountCodes`: backlog 341, for admins only. `messenger`: without the actions publishing refuses there.
  */
-export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled(), discountCodes = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
+export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled(), discountCodes = false, messenger = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
       && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
-      && (type !== "add_to_email_list" || emailTools) && (type !== "create_discount_code" || discountCodes)),
+      && (type !== "add_to_email_list" || emailTools) && (type !== "create_discount_code" || discountCodes) && !(messenger && MESSENGER_REFUSED_ACTIONS.has(type))),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -183,7 +184,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("pickerTitle")}</DialogTitle></DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons).map(({ group, types }) => (
+            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons, channelScope === "messenger").map(({ group, types }) => (
               <section key={group}>
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">

@@ -69,7 +69,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
-import type { ConversationChannel } from '@/types';
+import type { FlowChannel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
@@ -93,7 +93,7 @@ import { VersionBar } from './version-bar';
 import { splitFlow } from './split-flow';
 import { duplicateStep, groupSteps, moveStepDown, moveStepUp, stepMoves } from './basic-steps';
 import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
-import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
@@ -389,7 +389,7 @@ function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: Bu
   const tb = useTranslations('Flows.builder.basic');
   const { account } = useAuth();
   const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
-  const channel = scope === 'instagram' ? 'instagram' : 'whatsapp';
+  const channel = phoneChannelOf(scope);
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   const asideRef = useRef<HTMLElement>(null);
   // Like Preview, the whole phone fits the column's height, so nothing scrolls.
@@ -471,7 +471,7 @@ function ChannelScopePanel({
   published: boolean;
   /** Unsaved edits: a split copies the saved draft, so it waits for Save. */
   dirty: boolean;
-  section: ConversationChannel;
+  section: FlowChannel;
   onSaved: (scope: FlowChannelScope) => void;
 }) {
   const t = useTranslations('Flows.channelSection');
@@ -484,7 +484,7 @@ function ChannelScopePanel({
       <div className="flex items-center gap-2" data-flow-channel={scope}>
         <span className="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium">
           <ChannelGlyph channel={scope} />
-          {t(scope === 'webchat' ? 'chipWebchat' : scope === 'instagram' ? 'chipInstagram' : 'chipWhatsapp')}
+          {t(({ whatsapp: 'chipWhatsapp', instagram: 'chipInstagram', webchat: 'chipWebchat', messenger: 'chipMessenger' } as const)[scope])}
         </span>
       </div>
     );
@@ -609,7 +609,7 @@ function TriggerPanel({
           </Select>
         </div>
         <TriggerForm type={state.trigger_type} config={state.trigger_config} onChange={setConfig}
-          instagramOnly={instagramOnly} webchat={scope === 'webchat'} shareToStoryOn={shareToStoryOn} />
+          instagramOnly={instagramOnly} webchat={scope === 'webchat'} messenger={scope === 'messenger'} shareToStoryOn={shareToStoryOn} />
       </div>
       <ExtraTriggersList state={state} setState={setState} triggerTypes={offered} scope={own}
         instagramOnly={instagramOnly} shareToStoryOn={shareToStoryOn} />

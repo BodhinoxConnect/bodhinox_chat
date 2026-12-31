@@ -28,6 +28,7 @@ import { messageSearchVector, transcriptSearchVector } from './message-search';
 import { spamProtectionEnabled, whatsappBlockEnabled } from './spam/config';
 import { AD_WINDOW_COLUMNS } from '@/lib/meta-ads/free-window-sql';
 import { adLeadFollowupEnabled } from '@/lib/meta-ads/lead-followup-flag';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { archivedSql, closeToolsEnabled, inboxRulesEnabled, inboxArchiveEnabled, resolveHandbackEnabled, resolveSummaryEnabled, scheduleToolsEnabled } from './resolve-flags';
 
@@ -152,7 +153,7 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
   }
 }
 
-/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, the v3.0-b filters, search. */
+/** The narrowing beside the view: channel tab, number, Instagram account, Facebook Page, agent, tags, company, consent, the v3.0-b filters, search. */
 export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (query.channel) parts.push(Prisma.sql`c.channel = ${query.channel}`);
@@ -160,6 +161,7 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   else if (query.numberId) parts.push(Prisma.sql`(c.channel = 'whatsapp' AND c.whatsapp_config_id = ${query.numberId}::uuid)`);
   if (query.instagramAccountId === 'none') parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id IS NULL)`);
   else if (query.instagramAccountId) parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id = ${query.instagramAccountId}::uuid)`);
+  if (query.messengerPageId) parts.push(Prisma.sql`(c.channel = 'messenger' AND c.messenger_page_id = ${query.messengerPageId}::uuid)`);
   if (query.agent?.mode === 'handled') parts.push(handledBySql(query.agent.memberId));
   else if (query.agent) parts.push(Prisma.sql`c.assigned_agent_id = ${query.agent.memberId}::uuid`);
   if (query.tagIds.length)
@@ -383,7 +385,7 @@ export interface InboxListCounts {
   /** Conversations of this inbox with an open 24-hour window. */
   activeWindow: number;
   /** The current view per channel (the All view's channel tabs). */
-  channels: { all: number; whatsapp: number; instagram: number; webchat?: number };
+  channels: { all: number; whatsapp: number; instagram: number; webchat?: number; messenger?: number };
   /** The current view and narrowing, without the window filter: open and closed windows. */
   windows: { active: number; expired: number };
   /** Every conversation the whole query matches (what "Select all" reaches). */
@@ -419,11 +421,14 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
   const narrowing = narrowingSql(query, maskPhones);
   // Website chat (v1.2-w3): its own count only while WEBCHAT_ENABLED is on (off: the body is unchanged).
   const withWebchat = webchatEnabled();
+  // Messenger (v2.3-f): the same, with MESSENGER_ENABLED.
+  const withMessenger = messengerEnabled();
   const [view] = await tx.$queryRaw<Record<string, number>[]>(Prisma.sql`
     SELECT count(*)::int AS "all",
       count(*) FILTER (WHERE c.channel = 'whatsapp')::int AS "whatsapp",
       count(*) FILTER (WHERE c.channel = 'instagram')::int AS "instagram",
       ${withWebchat ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'webchat')::int AS "webchat",` : Prisma.empty}
+      ${withMessenger ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'messenger')::int AS "messenger",` : Prisma.empty}
       count(*) FILTER (WHERE ${narrowing})::int AS "matched",
       count(*) FILTER (WHERE ${narrowing} AND ${WINDOW_OPEN})::int AS "matched_active"
     FROM ${FROM} WHERE ${inboxSql(accountId, query)} AND ${snoozeSql(query)} AND ${folderSql(query.filter)}`);
@@ -435,9 +440,8 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
     ...(spam ? { spam: spam.count } : {}),
     views: viewCounts as InboxListCounts['views'],
     activeWindow,
-    channels: withWebchat
-      ? { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram, webchat: view.webchat }
-      : { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
+    channels: { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram,
+      ...(withWebchat ? { webchat: view.webchat } : {}), ...(withMessenger ? { messenger: view.messenger } : {}) },
     windows,
     total: query.session === 'active' || query.session === 'current' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
   };

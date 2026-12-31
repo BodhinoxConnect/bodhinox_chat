@@ -85,6 +85,8 @@ export interface RunAiTaskArgs<T> {
   sourceKey?: string;
   /** Other sizes than the feature's budget, for an input that does not fit it (a long voice note transcript). */
   limits?: Partial<Pick<FeatureBudget, 'maxInputChars' | 'maxOutputTokens' | 'timeoutMs'>>;
+  /** Work that gives way to everything else (automatic translation): no AI packs and no usage notice (reserveAi). */
+  stopsFirst?: boolean;
 }
 
 export type RunAiTaskResult<T> =
@@ -187,7 +189,7 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     try {
       reservation = await reserveAi(args.accountId, args.sourceKey ?? `task:${randomUUID()}`, {
         site: 'assistant_task', tokens: promptTokenBound(systemPrompt + delimited.text) + budget.maxOutputTokens,
-        workspaceCap: true, keySource: config.keySource,
+        workspaceCap: true, keySource: config.keySource, ...(args.stopsFirst ? { stopsFirst: true } : {}),
       }, prisma);
     } catch (error) {
       if (error instanceof AuthError && error.status === 402) return fail('quota');

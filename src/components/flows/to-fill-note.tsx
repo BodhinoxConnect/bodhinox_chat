@@ -10,6 +10,7 @@ import { FileInput } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { Button } from '@/components/ui/button';
+import { isOwnScope } from '@/lib/channels/capabilities';
 import type { IssueReveal } from './go-live';
 import { useFlowEditor } from './flow-editor-state';
 import { fillItems, issueField, leaveAsIs, neededAnyway, type FillItem, type FillPlace } from './to-fill-ui';
@@ -24,7 +25,7 @@ export function ToFillNote({ place, disabled = false }: { place: FillPlace; disa
   const box = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState('');
   const leaving = useRef(false);
-  const items = fillItems(state, place, channelScope !== 'instagram' && channelScope !== 'webchat');
+  const items = fillItems(state, place, channelScope !== 'instagram' && !isOwnScope(channelScope));
   const step = typeof place === 'object' && 'step' in place ? place.step : undefined;
   const here = items.some((item) => reveal?.field === issueField(place, item.path) && reveal.key === step);
 

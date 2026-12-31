@@ -412,3 +412,42 @@ describe('Zoho chat-link field (v2.1-k)', () => {
     expect(h.safeFetch.mock.calls.length).toBe(calls);
   });
 });
+
+describe('Zoho fields for the AI (v3.4-e)', () => {
+  const row = (api_name: string, over = {}) => ({ api_name, field_label: `L ${api_name}`, data_type: 'text', visible: true, read_only: false, field_read_only: false,
+    operation_type: { api_create: true, api_update: true }, ...over });
+  const option = (name: string, over = {}) => ({ display_value: name, actual_value: name, reference_value: name, type: 'used', ...over });
+  const pick = (api_name: string, ...values: object[]) => row(api_name, { data_type: 'picklist', pick_list_values: values });
+  const list = async (leads: object[], contacts: object[] = []) => {
+    answer(200, { fields: leads }); answer(200, { fields: contacts });
+    return zoho.listFields(SESSION, 'ai');
+  };
+  it('offers writable text, pick list and date fields of leads and contacts, each with the records that have it', async () => {
+    expect(await list(
+      [row('A'), row('B', { data_type: 'date' }), pick('C', option('-None-'), option('Hot'), option('Old', { type: 'unused' }), option('Shown', { actual_value: 'Actual' }), option('Lead only')),
+        pick('Lead_Status', option('New')), pick('Currency', option('INR')), row('Mixed'), pick('Apart', option('One'))],
+      [row('B', { data_type: 'date' }), pick('C', option('Hot'), option('Contact only')), row('D', { data_type: 'textarea' }), row('Mixed', { data_type: 'date' }), pick('Apart', option('Two'))],
+    )).toEqual([
+      { name: 'A', label: 'L A', type: 'text', objects: ['leads'] }, { name: 'B', label: 'L B', type: 'date', objects: ['leads', 'contacts'] },
+      { name: 'C', label: 'L C', type: 'choice', objects: ['leads', 'contacts'], options: [{ value: 'Hot', label: 'Hot' }] },
+      { name: 'Currency', label: 'L Currency', type: 'choice', objects: ['leads'], options: [{ value: 'INR', label: 'INR' }], staffOnly: 'money' },
+      { name: 'D', label: 'L D', type: 'text', objects: ['contacts'] },
+      { name: 'Lead_Status', label: 'L Lead_Status', type: 'choice', objects: ['leads'], options: [{ value: 'New', label: 'New' }], staffOnly: 'stage' },
+    ]);
+    expect([call(0).url.href, call(1).url.href]).toEqual([`${CRM}/settings/fields?module=Leads`, `${CRM}/settings/fields?module=Contacts`]);
+  });
+  it.each([
+    ['hidden', { visible: false }], ['read-only for us', { read_only: true }], ['read-only', { field_read_only: true }], ['not changed by the API', { operation_type: { api_create: true, api_update: false } }],
+    ['multi-select', { data_type: 'multiselectpicklist', pick_list_values: [option('Hot')] }], ['an owner', { data_type: 'ownerlookup' }], ['a user', { data_type: 'userlookup' }],
+    ['a formula', { data_type: 'formula' }], ['a number', { data_type: 'integer' }], ['money', { data_type: 'currency' }], ['a date with a time', { data_type: 'datetime' }],
+    ['a choice without options', { data_type: 'picklist', pick_list_values: [option('-None-')] }], ['a type like constructor', { data_type: 'constructor' }],
+    ['a core detail', { api_name: 'Mobile' }], ['a contact\'s city', { api_name: 'Mailing_City' }], ['a bad name', { api_name: '$x' }],
+  ])('refuses %s', async (_, over) => {
+    expect(await list([row('X', over)])).toEqual([]);
+  });
+  it('sends a pick list value as text and a date as yyyy-MM-dd', async () => {
+    answer(200, { data: [{ code: 'SUCCESS', status: 'success', details: { id: '9' } }] });
+    await zoho.updateRecord(SESSION, 'contacts', '9', { Rating: 'Hot', Renewal: '2027-04-22' });
+    expect(call().json()).toEqual({ data: [{ Rating: 'Hot', Renewal: '2027-04-22' }], trigger: [] });
+  });
+});

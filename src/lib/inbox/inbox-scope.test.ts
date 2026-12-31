@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceChannel } from '@/lib/channels/workspace';
 import type { Channel } from '@/types';
 import {
-  channelOfConversation,
   channelStatusBanners,
   conversationChannelOf,
   conversationInboxPath,
   inboxPath,
+  allViewInUse,
   inboxRedirectTarget,
   inScope,
   toSearchParams,
@@ -17,10 +17,10 @@ const ID = '11111111-1111-4111-8111-111111111111';
 
 describe('channel of a conversation', () => {
   it('counts a legacy row without a channel as WhatsApp', () => {
-    expect(channelOfConversation({ channel: null })).toBe('whatsapp');
-    expect(channelOfConversation({})).toBe('whatsapp');
-    expect(channelOfConversation(null)).toBe('whatsapp');
-    expect(channelOfConversation({ channel: 'instagram' })).toBe('instagram');
+    expect(conversationChannelOf({ channel: null })).toBe('whatsapp');
+    expect(conversationChannelOf({})).toBe('whatsapp');
+    expect(conversationChannelOf(null)).toBe('whatsapp');
+    expect(conversationChannelOf({ channel: 'instagram' })).toBe('instagram');
   });
 
   it('keeps each channel inbox to its own rows; the All view takes every row', () => {
@@ -166,7 +166,9 @@ describe('website chat in the inbox scope (v1.2-w3)', () => {
 
   it('never sends the All view away while the workspace uses website chat', () => {
     const search = new URLSearchParams({ c: ID });
-    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search, webchatInUse: true })).toBeNull();
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search, allViewInUse: allViewInUse({ messenger: { available: true, unavailableReason: null, inUse: true } }) })).toBeNull();
+    expect(allViewInUse({ webchat: { available: true, unavailableReason: null, inUse: true } })).toBe(true);
+    for (const none of [null, {}, { messenger: { available: true, unavailableReason: null, inUse: false } }]) expect(allViewInUse(none)).toBe(false);
     expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: 'webchat', search })).toBeNull();
     // Unchanged without website chat: one channel still redirects to its inbox.
     expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search: new URLSearchParams() }))

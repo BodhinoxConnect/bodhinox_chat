@@ -72,6 +72,9 @@ export const NOTIFICATION_EVENTS = [
   'automation_summary',
   // v1.3-h: a reminder set on a task is due (src/lib/tasks/reminders.ts). Hidden and never raised while TASKS_ON_LEADS_ENABLED is off.
   'task_due',
+  // v3.4-a: a contact's lead score reached the hot line, once in 7 days (src/lib/ai/assess/hot-lead.ts). Hidden and never raised while
+  // AI_HOT_LEADS_ENABLED is off.
+  'hot_lead',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -102,6 +105,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   ai_key_failing: 'ai_key_failing',
   automation_summary: 'automation_summary',
   task_due: 'task_due',
+  hot_lead: 'hot_lead',
 };
 
 /** Events whose in-app alert cannot be turned off (made by a database trigger that asks no preference). */
@@ -222,7 +226,7 @@ export async function createNotification(
       -- About a conversation: only members who may see its channel (per-channel team access).
       AND (${conversationId}::uuid IS NULL OR EXISTS (SELECT 1 FROM conversations c
         WHERE c.account_id=m.account_id AND c.id=${conversationId}::uuid
-          AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
+          AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id)))
     ORDER BY m.user_id`;
 
   const emailNow = input.emailNow === true;

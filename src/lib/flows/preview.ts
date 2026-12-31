@@ -23,7 +23,8 @@ import { aiReplyHasGoals } from "./ai-reply-node";
 import { discountCodeVars } from "./types";
 import { extraPorts } from "./edges";
 import { sendFailureNext } from "./send-failure-port";
-import { parseDateInput, parseNumberInput } from "./input-formats";
+import { parseDateInput, parseNumberInput, parseTimeInput, parseUrlInput } from "./input-formats";
+import { followMaxTries, isFollowGate } from "./conditions";
 
 /** Automatic steps allowed between two customer choices before we call it a loop. */
 export const PREVIEW_STEP_LIMIT = 50;
@@ -50,6 +51,8 @@ export type PreviewNote =
   | "book_appointment"
   /** Dry run only: a condition evaluated for the sample contact ("true"/"false"). */
   | "condition_result"
+  /** Dry run only (v3.3-b): the tries of "Ask to follow" are used up, so the person passes without following. */
+  | "follow_gate_sent_anyway"
   /** Dry run only: the API port the author picked up front. */
   | "api_port"
   /** Dry run only: a send the author marked as refused; the walk goes on at the step's Failed path. */
@@ -135,6 +138,8 @@ export interface PreviewOptions {
   condition?: (node: BuilderNode, vars: Readonly<Record<string, string>>) => boolean | undefined;
   /** Whether a step's send is simulated as refused; it matters only when the step's Failed path is connected. */
   sendFails?: (nodeKey: string) => boolean;
+  /** v3.3-b: "Ask to follow" lets people pass after its number of tries (the server's IG_FOLLOW_GATE_V2_ENABLED). */
+  followTries?: boolean;
   /** The variables a "skip if we already know the answer" question fills by itself, or undefined to ask it. */
   known?: (node: BuilderNode) => Record<string, string> | undefined;
 }
@@ -152,6 +157,8 @@ export interface PreviewState {
   vars?: Record<string, string>;
   /** Internal: the questions visited so far; only a first visit may be skipped as already known. */
   visited?: readonly string[];
+  /** Internal: how often the author picked "does not follow" at each follow gate. */
+  notFollowing?: Readonly<Record<string, number>>;
   /** Internal: the dry run's hooks, carried from step to step. */
   options?: PreviewOptions;
 }
@@ -197,6 +204,10 @@ export function previewAcceptsText(node: BuilderNode, text: string): boolean {
     }
     case "date":
       return parseDateInput(value) !== null;
+    case "time":
+      return parseTimeInput(value) !== null;
+    case "url":
+      return parseUrlInput(value) !== null;
     case "boolean": {
       const word = value.toLowerCase().replace(/[.!]+$/, "");
       return YES.has(word) || NO.has(word);
@@ -204,6 +215,12 @@ export function previewAcceptsText(node: BuilderNode, text: string): boolean {
     default:
       return false;
   }
+}
+
+/** What the engine stores for a reply it accepts: a time as HH:MM and a link with its https://. Other answers are kept as typed here. */
+export function previewStoredText(node: BuilderNode, text: string): string {
+  const format = node.node_type === "collect_input" ? node.config.validation : undefined;
+  return (format === "time" ? parseTimeInput(text) : format === "url" ? parseUrlInput(text) : null) ?? text;
 }
 
 /** The Skip button the engine sends: only with both a label and a wired port (engine.ts sendAskPrompt). */
@@ -302,7 +319,7 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
     if (!said) return state;
     push({ from: "customer", text: said });
     if (!previewAcceptsText(node, said)) return reject();
-    remember(said);
+    remember(previewStoredText(node, said));
     return go(str(cfg.next_node_key));
   }
 
@@ -325,6 +342,16 @@ export function choose(state: PreviewState, optionId: string, text?: string): Pr
   const option = waiting.options.find((o) => o.id === optionId);
   if (!option) return state;
   if (waiting.kind !== "branch") push({ from: "customer", text: option.label });
+  // engine/follow-gate.ts: the first "does not follow" is not a try; each one after it is.
+  const maxTries = state.options?.followTries && optionId === "false" && node.node_type === "condition" && isFollowGate(node.config) ? followMaxTries(node.config) : null;
+  if (maxTries !== null) {
+    const tries = state.notFollowing?.[nodeKey] ?? 0;
+    if (tries >= maxTries) {
+      push({ from: "system", nodeKey, note: "follow_gate_sent_anyway" });
+      return go(nextFor(node, "true"));
+    }
+    return walk({ ...state, messages, vars, waiting: null, at: null, notFollowing: { ...state.notFollowing, [nodeKey]: tries + 1 } }, nextFor(node, optionId));
+  }
   return go(nextFor(node, optionId));
 }
 

@@ -31,7 +31,8 @@ import { instagramEnabled, instagramSharedPostTriggerEnabled } from '@/lib/insta
 import { googleSheetsEnabled } from '@/lib/integrations/google-sheets/config';
 import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { apiNodeUsesSecrets, canonicalJson } from './api-request';
-import { webchatScopeRefusal } from './channel-section';
+import { isOwnScope } from '@/lib/channels/capabilities';
+import { ownScopeRefusal } from './channel-section';
 import { flowTriggerGatedOff } from './contact-event-start';
 import { triggersForChannel } from './copy-to-channel';
 import { flowStepGatedOff } from './extra-steps-flag';
@@ -477,7 +478,7 @@ export function buildFlowFile(flows: readonly FileFlowSource[], nameOf: Walk['na
         return walkFields(list, isObject(config) ? config : {}, '', open.length ? { ...w, open: new Set(open) } : w);
       };
       // As duplicating does: a flow of both channels from before becomes a WhatsApp one.
-      const channel = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';
+      const channel = flow.channel_scope === 'instagram' || isOwnScope(flow.channel_scope) ? flow.channel_scope : 'whatsapp';
       const triggers = effectiveTriggers(flow.channel_scope === 'any' ? triggersForChannel(flow, 'whatsapp') : flow);
       return {
         name: scrub(flow.name).text, description: scrub(flow.description ?? '').text || null, channel,
@@ -556,7 +557,7 @@ export function checkJson(root: unknown): void {
 }
 
 export interface LoadedFlow {
-  name: string; description: string | null; channel: 'whatsapp' | 'instagram' | 'webchat';
+  name: string; description: string | null; channel: 'whatsapp' | 'instagram' | 'webchat' | 'messenger';
   triggers: { trigger_type: FlowTriggerType; config: Json }[]; entry: string | null;
   nodes: { node_key: string; node_type: string; config: Json; position_x: number; position_y: number }[];
   settings: Json; notes: { id: string; text: string; x: number; y: number }[]; missing: MissingItem[];
@@ -578,7 +579,7 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
     if (!isObject(flow) || typeof own(flow, 'name') !== 'string') throw bad();
     const name = cut(scrub(flow.name as string).text.trim(), FLOW_FILE_LIMITS.nameChars).trim();
     const channel = own(flow, 'channel'), triggers = own(flow, 'triggers'), steps = own(flow, 'steps');
-    if (!name || (channel !== 'whatsapp' && channel !== 'instagram' && channel !== 'webchat') || !Array.isArray(triggers) || !triggers.length
+    if (!name || (channel !== 'whatsapp' && channel !== 'instagram' && !isOwnScope(channel)) || !Array.isArray(triggers) || !triggers.length
       || triggers.length > FLOW_TRIGGER_LIMITS.extraTriggers + 1 || !triggers.every(isObject) || !Array.isArray(steps) || !steps.every(isObject)) throw bad();
     if (steps.length > FLOW_FILE_LIMITS.steps) throw new FlowFileError('too_many_steps', { flow: name, max: FLOW_FILE_LIMITS.steps });
     const keys = new Set<string>();
@@ -668,7 +669,8 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
   const print = createHash('sha256').update(`flow-file:${accountId}:${canonicalJson(file)}`).digest('hex');
   const prefix = `${print.slice(0, 8)}-${print.slice(8, 12)}-`;
   return withTenant(tenantOf(caller), async (tx) => {
-    if (checked.some((flow) => flow.channel === 'webchat') && await webchatScopeRefusal(tx, accountId)) throw new FlowFileError('channel_not_available', { channel: 'webchat' });
+    for (const channel of ['webchat', 'messenger'] as const)
+      if (checked.some((flow) => flow.channel === channel) && await ownScopeRefusal(tx, accountId, channel)) throw new FlowFileError('channel_not_available', { channel });
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`flow-file:${accountId}`}, 0))`;
     const [same] = await tx.$queryRaw<{ wait: number }[]>`SELECT greatest(1, ceil(extract(epoch FROM max(created_at)+${FLOW_FILE_LIMITS.sameFileSeconds}*interval '1 second'-clock_timestamp())))::int AS wait
       FROM flows WHERE account_id=${accountId}::uuid AND id::text LIKE ${`${prefix}%`} AND created_at>clock_timestamp()-${FLOW_FILE_LIMITS.sameFileSeconds}*interval '1 second' HAVING count(*)>0`;

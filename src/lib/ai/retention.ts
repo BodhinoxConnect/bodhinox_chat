@@ -18,6 +18,8 @@
 //   ai_usage_log     deleted after 400 days
 //   ai_reply_events  deleted after 90 days (the auto-reply activity log, which
 //                    holds capped customer text and replies)
+//   ai_crm_proposals  a waiting one, and one whose write was lost, expires after 14 days, its texts cleared;
+//                    finished rows deleted after 90 (one being written or unclear stays)
 // Nothing else is touched: conversations.ai_handoff_summary, messages,
 // knowledge and ai_unanswered_questions are out of scope (deferred).
 
@@ -42,6 +44,10 @@ export const AI_RETENTION = {
   usageLogDays: 400,
   /** ai_reply_events: deleted after this many days. */
   replyEventDays: 90,
+  /** ai_crm_proposals: a waiting one expires after this many days. */
+  crmProposalWaitDays: 14,
+  /** ai_crm_proposals: a finished row is deleted after this many days. */
+  crmProposalDays: 90,
   batchSize: 1000,
 } as const;
 
@@ -106,6 +112,8 @@ export interface AiRetentionResult {
   insightRunsDeleted: number;
   usageLogDeleted: number;
   replyEventsDeleted: number;
+  crmProposalsExpired: number;
+  crmProposalsDeleted: number;
 }
 
 type Rule = (tx: TenantTransaction, accountId: string, limit: number) => Promise<number>;
@@ -139,6 +147,16 @@ const RULES: Record<keyof AiRetentionResult, Rule> = {
       SELECT id FROM ai_reply_events WHERE account_id=${a}::uuid
         AND created_at < now() - make_interval(days => ${AI_RETENTION.replyEventDays}::int)
       ORDER BY created_at LIMIT ${limit}::int)`,
+  // A queued one not touched for so long has no job any more and nobody accepted it again; its send record, if any, stays under Needs review.
+  crmProposalsExpired: (tx, a, limit) => tx.$executeRaw`UPDATE ai_crm_proposals SET status='expired', new_value=NULL, old_value=NULL, reason=NULL, updated_at=now()
+    WHERE account_id=${a}::uuid AND (status='waiting' OR (status='queued' AND updated_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)))
+      AND id IN (SELECT id FROM ai_crm_proposals WHERE account_id=${a}::uuid AND created_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)
+        AND (status='waiting' OR (status='queued' AND updated_at < now() - make_interval(days => ${AI_RETENTION.crmProposalWaitDays}::int)))
+      ORDER BY created_at LIMIT ${limit}::int)`,
+  crmProposalsDeleted: (tx, a, limit) => tx.$executeRaw`DELETE FROM ai_crm_proposals WHERE id IN (
+      SELECT id FROM ai_crm_proposals WHERE account_id=${a}::uuid AND status NOT IN ('waiting', 'queued', 'unknown')
+        AND created_at < now() - make_interval(days => ${AI_RETENTION.crmProposalDays}::int)
+      ORDER BY created_at LIMIT ${limit}::int)`,
 };
 
 /**
@@ -151,6 +169,7 @@ export async function runAiRetentionSweep(accountId: string): Promise<AiRetentio
   const limit = AI_RETENTION.batchSize;
   const result: AiRetentionResult = {
     suggestionsDeleted: 0, suggestionsCleared: 0, assessmentsDeleted: 0, insightRunsDeleted: 0, usageLogDeleted: 0, replyEventsDeleted: 0,
+    crmProposalsExpired: 0, crmProposalsDeleted: 0,
   };
   for (const key of Object.keys(RULES) as (keyof AiRetentionResult)[]) {
     for (let batch = 0; batch < MAX_BATCHES_PER_RULE; batch++) {

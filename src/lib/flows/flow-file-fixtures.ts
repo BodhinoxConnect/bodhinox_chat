@@ -43,7 +43,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
   condition: { ...cond, match: 'any', rules: [cond, { subject: 'custom_field', subject_key: id('field'), operator: 'equals', value: 'x' }, { subject: 'segment', subject_key: id('segment'), operator: 'equals', value: 'true' },
     { subject: 'sequence', subject_key: id('sequence'), operator: 'equals', value: 'true' }, { subject: 'link_click', subject_key: 'other', operator: 'equals', value: 'true' },
     { subject: 'workspace_field', subject_key: id('workspace_field'), operator: 'equals', value: '1' }, { subject: 'system', subject_key: 'returning', operator: 'equals', value: 'true' }],
-    timezone: 'Asia/Kolkata', contact_timezone: true, true_next: 'other', false_next: 'other' },
+    timezone: 'Asia/Kolkata', contact_timezone: true, true_next: 'other', false_next: 'other', follow_remember: true, follow_max_tries: 3 },
   set_tag: { mode: 'add', tag_id: id('tag'), ...next },
   set_attribute: { target: 'custom_field', key: id('field'), value: 'V', ...next },
   ask_media: { prompt_text: 'Q', media_types: ['image'], var_key: 'm', skip_label: 'Skip', skip_next: 'other', ...next, ...ask, ...failed },
@@ -85,9 +85,9 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
 const services = { service_ids: [id('service')] }, ig = { instagram_account_id: undefined as never };
 export const TRIGGERS: { [T in FlowTriggerType]: TriggerConfig<T> } = {
   keyword: { keywords: ['hi'], match_type: 'word', intent: 'I', case_sensitive: true, pattern: '^a', icebreaker: true },
-  first_inbound_message: { webchat_when: 'any' }, manual: {}, template_reply: { template_name: id('template'), buttons: ['Yes'] }, order_received: {}, ad_click: { ad_ids: undefined as never }, default_reply: { ...ig, frequency: 'every_time' },
-  ig_comment: { ...ig, post_scope: 'ad', media_ids: undefined as never, next_after: undefined as never, resolved_media_id: undefined as never, any_ad: true, caption_code: undefined as never, code_after: undefined as never, include_keywords: ['a'], include_mode: 'exact',
-    exclude_keywords: ['b'], exclude_mode: 'contains', public_replies: ['P'], public_reply_when: 'always', reply_delay_seconds: 5, comment_frequency: 'every_comment' },
+  first_inbound_message: { webchat_when: 'any' }, manual: {}, template_reply: { template_name: id('template'), buttons: ['Yes'] }, order_received: {}, ad_click: { ad_ids: undefined as never }, default_reply: { ...ig, frequency: 'once_per_24h', every_days: 7, skip_story_replies: true },
+  ig_comment: { ...ig, post_scope: 'ad', media_ids: undefined as never, next_after: undefined as never, resolved_media_id: undefined as never, any_ad: true, caption_code: undefined as never, code_after: undefined as never, include_keywords: ['a'], include_mode: 'word', include_typos: true, include_keywords_2: ['c'],
+    exclude_keywords: ['b'], exclude_mode: 'starts_with', public_replies: ['P'], public_reply_when: 'always', reply_delay_seconds: 5, comment_frequency: 'every_comment' },
   ig_story_reply: { ...ig, story_ids: undefined as never, keywords: ['a'], match_mode: 'exact', reactions: true }, ig_story_mention: { ...ig, frequency: 'every_time' }, ig_live_comment: { ...ig, keywords: ['a'], match_mode: 'exact', reply_delay_seconds: 5 },
   ig_ref: { ...ig, refs: ['summer'] }, ig_share_to_story: { ...ig, frequency: 'every_time' }, ig_shared_post: { ...ig, media_ids: undefined as never, frequency: 'every_time', reply_delay_seconds: 5 },
   contact_created: {}, tag_added: { tag_id: id('tag') }, outside_hours: { frequency: 'once_per_24h' }, order_created: { source: 'shopify' }, order_paid: { source: 's' }, order_shipped: { source: 's' }, order_delivered: { source: 's' }, order_returned: {},

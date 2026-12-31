@@ -23,6 +23,18 @@ it('refuses a query with a new filter while the switch is off, before looking fo
   expect(h.matching).toHaveBeenCalledTimes(1);
 });
 
+it('refuses a channel that is switched off, before looking for chats, never acting on every channel', async () => {
+  vi.stubEnv('WEBCHAT_ENABLED', '');
+  vi.stubEnv('MESSENGER_ENABLED', '');
+  for (const query of ['channel=messenger', 'channel=webchat', 'filter=open&channel=messenger', 'channel=sms'])
+    await expect(run(query), query).rejects.toMatchObject({ code: 'invalid_request' });
+  expect(h.matching).not.toHaveBeenCalled();
+  vi.stubEnv('WEBCHAT_ENABLED', 'true');
+  vi.stubEnv('MESSENGER_ENABLED', 'true');
+  for (const channel of ['messenger', 'webchat', 'whatsapp', 'instagram']) await run(`channel=${channel}`);
+  expect(h.matching.mock.calls.map((call) => (call[2] as { channel: string }).channel)).toEqual(['messenger', 'webchat', 'whatsapp', 'instagram']);
+});
+
 it('passes the new filters on while it is on', async () => {
   vi.stubEnv('INBOX_FILTERS_V2_ENABLED', 'true');
   await run(`lm_from=2027-01-01&cf=${FIELD}&cf_v=Pune&last_by=team`);

@@ -23,9 +23,28 @@ describe('CRM fields beside the chat (v2.1-h)', () => {
 
   it('sends only the names, in order', async () => {
     const send = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
-    expect(await saveDisplayFields(send, 'hubspot', ['f2', 'f0'])).toBeNull();
+    expect(await saveDisplayFields(send, 'hubspot', { display_fields: ['f2', 'f0'] })).toBeNull();
     expect(send).toHaveBeenCalledWith('/api/integrations/crm/hubspot', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ display_fields: ['f2', 'f0'] }) }));
     send.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'invalid_request' }), { status: 400 }));
-    expect(await saveDisplayFields(send, 'hubspot', ['zz'])).toBe('invalid_request');
+    expect(await saveDisplayFields(send, 'hubspot', { display_fields: ['zz'] })).toBe('invalid_request');
+  });
+});
+
+describe('the fields the AI may use (v3.4-d)', () => {
+  const list = (ai?: string[]) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages}>
+    <DisplayFieldsList fields={FIELDS} picked={['f0', 'f2']} missing={[]} query="" ai={ai} onToggle={() => {}} onToggleAi={() => {}} /></NextIntlClientProvider>);
+
+  it('offers a tick under each shown field only, and none at all while the switch is off', () => {
+    expect(list()).not.toContain(messages.Crm.display.aiUse);
+    const html = list(['f2']);
+    const ticks = [...html.matchAll(/<[^>]*aria-label="([^"]*: AI may use[^"]*)"[^>]*>/g)];
+    expect(ticks.map((m) => [m[1].split(':')[0], m[0].includes('aria-checked="true"')])).toEqual([['Field 0', false], ['Field 2', true]]);
+  });
+
+  it('sends the ticks alone or with the shown fields', async () => {
+    const send = vi.fn<(...args: unknown[]) => Promise<Response>>(async () => new Response('{}', { status: 200 }));
+    await saveDisplayFields(send as never, 'zoho', { ai_read_fields: ['f2'] });
+    await saveDisplayFields(send as never, 'zoho', { display_fields: ['f2'], ai_read_fields: [] });
+    expect(send.mock.calls.map((call) => (call[1] as RequestInit).body)).toEqual(['{"ai_read_fields":["f2"]}', '{"display_fields":["f2"],"ai_read_fields":[]}']);
   });
 });

@@ -1,9 +1,10 @@
 // Zoho CRM (v2.1-e). A new person becomes a Lead; someone already there, as a Lead or a Contact, is linked and never changed.
 import { callingCodeLength } from '@/lib/inbox/masking';
+import { aiField, fieldLister, joinAiFields } from '../ai-fields';
 import { cleanEmail } from '../field-map';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
-import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
+import { CrmError, type CrmAdapter, type CrmAiField, type CrmRecord, type CrmSession } from '../types';
 import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, zohoUpdate, type ZohoObject } from './api';
 import { dataCentreFromAccountsServer, requireZohoConfig, ZOHO_DATA_CENTRES, ZOHO_UPDATE_SCOPES, zohoStatus } from './config';
 
@@ -86,6 +87,28 @@ const phoneOf = (row: Row, name: string) => (typeof row[name] === 'string' ? (ro
 /** 'YYYY-MM-DDTHH:mm:ss+00:00': Zoho's form has no milliseconds. */
 const zohoTime = (at: Date) => at.toISOString().replace(/\.\d{3}Z$/, '+00:00');
 
+/** The six core details have their own way there; Mailing_City is a contact's City. */
+const NOT_FOR_AI: ReadonlySet<string> = new Set([...Object.values(CORE), 'Mailing_City']);
+const AI_TYPES: Record<string, CrmAiField['type']> = { text: 'text', textarea: 'text', picklist: 'choice', date: 'date' };
+/**
+ * v3.4-e. Zoho's guide: a pick list takes the option as text, a date yyyy-MM-dd. Zoho adds an option it does not know, so only options in use
+ * count. One whose shown name differs from its actual one is left out: a write takes the shown name, and what a read gives back is not
+ * documented. '-None-' is Zoho's word for empty. Multi-select, owner and user fields have their own types, which are not in the list.
+ */
+async function aiFields(session: CrmSession): Promise<CrmAiField[]> {
+  const perObject = await Promise.all(OBJECTS.map(async (object) =>
+    rowsOf(await zohoCall(session, 'GET', `/settings/fields?module=${moduleOf(object)}`), 'fields').map((raw) => {
+      const type = typeof raw.data_type === 'string' && Object.hasOwn(AI_TYPES, raw.data_type) ? AI_TYPES[raw.data_type] : null;
+      if (!type || raw.visible !== true || raw.read_only === true || raw.field_read_only === true) return null;
+      if (!isObject(raw.operation_type) || raw.operation_type.api_update !== true) return null;
+      if (typeof raw.api_name !== 'string' || !NAME.test(raw.api_name) || NOT_FOR_AI.has(raw.api_name)) return null;
+      const options = (Array.isArray(raw.pick_list_values) ? raw.pick_list_values.filter(isObject) : [])
+        .filter((o) => o.type === 'used' && o.display_value === o.actual_value && o.display_value !== '-None-').map((o) => ({ value: o.display_value }));
+      return aiField(object, raw.api_name, raw.field_label, type, { options });
+    })));
+  return joinAiFields(perObject.flat());
+}
+
 export const zohoAdapter: CrmAdapter = {
   provider: 'zoho',
   auth: 'oauth',
@@ -112,7 +135,7 @@ export const zohoAdapter: CrmAdapter = {
     zohoExchange(dataCentreFromAccountsServer(params.get('accounts-server')), code, redirectUri, options?.chat_link === '1'),
   refresh: zohoRefresh,
 
-  async listFields(session, purpose = 'map') {
+  listFields: fieldLister(async (session, purpose) => {
     if (purpose === 'display') {
       // A linked person may be a lead or a contact: only a field both modules have can be shown on either.
       const [leads, contacts] = await Promise.all(OBJECTS.map(async (object) =>
@@ -136,7 +159,7 @@ export const zohoAdapter: CrmAdapter = {
       fields.push({ name, label: typeof raw.field_label === 'string' && raw.field_label ? raw.field_label.slice(0, 200) : name, type: 'text' });
     }
     return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 500);
-  },
+  }, aiFields),
 
   async findByPhone(session, e164) {
     const digits = e164.replace(/\D/g, '');

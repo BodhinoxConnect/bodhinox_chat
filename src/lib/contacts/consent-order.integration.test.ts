@@ -2,6 +2,7 @@
 // processing of both channels and their jobs run in the order the real queue gives them. Meta is never called (fetch is stubbed).
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -424,6 +425,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
       await recordWaitingStops(A, Prisma.sql`j.payload->>'messageId'=${stop.id}`);
       expect(await out(stop.contact, 'instagram')).toBe(stopped);
     }
+  });
+
+  it.each([null, 'messenger'])('a waiting STOP of a chat that is gone counts on the channel its job names: %s', async (channel) => {
+    const stop = await customer('instagram').write('STOP', at(5));
+    if (channel) await q("UPDATE jobs SET payload=payload||jsonb_build_object('channel',$1::text) WHERE type='inbound.actions'", [channel]);
+    await q('DELETE FROM conversations WHERE id=$1', [stop.chat]);
+    expect(await recordWaitingStops(A, Prisma.sql`j.payload->>'messageId'=${stop.id}`)).toHaveLength(1);
+    // Messenger stands alone (v2.3-g): its STOP opts nobody out of Instagram.
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([false, !channel]);
+    expect(await q('SELECT messenger_opted_out_at IS NOT NULL AS out FROM contacts WHERE id=$1', [stop.contact])).toEqual([{ out: !!channel }]);
   });
 
   it('two WhatsApp numbers of the workspace: a STOP on one counts for a START waiting on the other, also after its chat was cleared', async () => {

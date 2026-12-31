@@ -60,6 +60,7 @@ export function voiceOutcome(state: VoiceState | null, now: Date = new Date()): 
   if (!state || state.blocked || state.spam || state.status === 'closed' || now.getTime() - state.receivedAt.getTime() >= WINDOW_MS) return 'gone'
   if (state.deleted) return 'deleted'
   if (state.assigned || state.paused || state.newerTyped || state.newerTeam || !state.available
+    || state.channel === 'messenger'
     || (state.channel === 'instagram' && state.instagramOptedOut)) return 'stand_down'
   return state.transcriptStatus === 'ready' && state.spoken ? 'ready' : 'unreadable'
 }

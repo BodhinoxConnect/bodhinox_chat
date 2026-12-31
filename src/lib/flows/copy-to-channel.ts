@@ -15,8 +15,8 @@ import { channelScopeIssues, extraTriggerIssues, type ValidationIssue } from './
 const tSection = getT('Flows.channelSection');
 const tNames = getT('Channels.names');
 
-/** Config keys that tie a trigger to an Instagram account; meaningless on WhatsApp. */
-const INSTAGRAM_ONLY_CONFIG = ['instagram_account_id'] as const;
+/** Config keys that tie a trigger to an Instagram account or its stories; meaningless on WhatsApp. */
+const INSTAGRAM_ONLY_CONFIG = ['instagram_account_id', 'skip_story_replies'] as const;
 
 export interface ChannelTriggerCopy {
   trigger_type: FlowTriggerType;

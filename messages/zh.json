@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "网站聊天",
           "sms": "短信",
           "all": "所有渠道"
@@ -3430,7 +3431,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -4490,6 +4492,7 @@
       "resubscribeLabel": "按钮文字",
       "allChannels": "将 STOP 和 START 应用到所有渠道",
       "allChannelsHelp": "在 WhatsApp 或 Instagram 上发送的 STOP 或 START 对两者均有效。",
+      "allChannelsMessengerHelp": "在 WhatsApp、Instagram 或 Messenger 上发送的 STOP 或 START 对所有渠道均有效。",
       "save": "保存",
       "saved": "退订设置已保存",
       "saveFailed": "无法保存。请重试。",

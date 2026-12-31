@@ -127,6 +127,10 @@ describe('a loaded draft', () => {
     const s = state({ fallback_policy: { to_fill: { number: true } } });
     expect(fillItems(s, 'settings')).toEqual([{ path: 'number', kind: 'number', entry: null, empty: 'everyNumber' }]);
     expect(fillItems(s, 'settings', false)).toEqual([]);
+    for (const [scope, asks] of [['whatsapp', true], ['instagram', false], ['webchat', false], ['messenger', false]] as const) {
+      h.editor = editorFor(s, scope);
+      expect(real(<ToFillNote place="settings" />) !== '', scope).toBe(asks);
+    }
     const toFill = { severity: 'error', scope: 'flow', field: 'number', code: 'toFill', message: '' };
     h.editor = { ...editorFor(s), issues: [toFill, toFill, { ...toFill, code: 'x' }] };
     expect(real(<ToFillBar />)).toContain('2 things still to fill in from the file');

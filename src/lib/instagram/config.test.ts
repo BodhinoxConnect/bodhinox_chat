@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igPostBindingsEnabled, igMultiConnectEnabled, igCommentCatchupEnabled, igCommentMatchV2Enabled, igDefaultReplyV2Enabled, igFollowGateV2Enabled, igPublicReplyV2Enabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig, igPublishingEnabled, igPublishingSwitchOn,
 } from './config';
 
 const FULL = {
@@ -11,6 +11,8 @@ const FULL = {
   META_APP_SECRET: 'test-only-meta-secret',
   APP_URL: 'https://app.example.test/',
 };
+
+const WS_A = 'aaaaaaaa-1111-4111-8111-111111111111', WS_B = 'bbbbbbbb-2222-4222-8222-222222222222';
 
 describe('instagram config gate', () => {
   it('is off by default and with any flag value but exactly "true"', () => {
@@ -244,6 +246,59 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramSharedPostTriggerEnabled({ ...on, IG_SHARE_TRIGGER_ENABLED: ' true ' })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, sharedPostTriggerEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('sharedPostTriggerEnabled');
+  });
+  it('connecting several accounts at once needs IG_MULTI_CONNECT_ENABLED and INSTAGRAM_ENABLED (v3.3-c)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_MULTI_CONNECT_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_MULTI_CONNECT_ENABLED: 'true' }, { ...on, IG_MULTI_CONNECT_ENABLED: '1' }])
+      expect(igMultiConnectEnabled(env)).toBe(false);
+    expect(igMultiConnectEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, multiConnectEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('multiConnectEnabled');
+  });
+  it('publishing posts needs IG_PUBLISHING_ENABLED and INSTAGRAM_ENABLED (v3.3-d)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { IG_PUBLISHING_ENABLED: 'true' }, { ...on, IG_PUBLISHING_ENABLED: '1' }])
+      expect([igPublishingSwitchOn(env), igPublishingEnabled(WS_A, env), igPublishingEnabled(WS_A, { ...env, IG_PUBLISHING_ACCOUNTS: WS_A })]).toEqual([false, false, false]);
+    expect([igPublishingSwitchOn(on), igPublishingEnabled(WS_A, on)]).toEqual([true, true]);
+    // It depends on the workspace, so the status route says it.
+    expect(instagramStatus({ ...FULL, ...on })).not.toHaveProperty('publishingEnabled');
+  });
+  it.each([
+    ['not set', undefined, true, true],
+    ['empty', '', true, true],
+    ['only spaces', '  ', true, true],
+    ['one workspace, in capitals and with spaces', ` ${WS_A.toUpperCase()} , `, true, false],
+    ['both', `${WS_A},${WS_B}`, true, true],
+    ['one valid and one malformed id', `${WS_A},${WS_B.slice(0, -1)}`, true, false],
+    ['no valid id', 'true', false, false],
+    ['only a comma', ',', false, false],
+    ['ids without a comma between them', `${WS_A} ${WS_B}`, false, false],
+  ])('IG_PUBLISHING_ACCOUNTS limits posting to its workspaces: %s (v3.3-d)', (_name, value, a, b) => {
+    const env = { INSTAGRAM_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true', IG_PUBLISHING_ACCOUNTS: value };
+    expect([igPublishingEnabled(WS_A, env), igPublishingEnabled(WS_B, env)]).toEqual([a, b]);
+  });
+  it('reads the posts that waiting triggers are linked to with either switch, for the workspaces that may post (v3.3-e)', () => {
+    const read = (env: Record<string, string>) => [igPostBindingsEnabled(WS_A, env), igPostBindingsEnabled(WS_B, env)];
+    const on = { INSTAGRAM_ENABLED: 'true' };
+    expect(read(on)).toEqual([false, false]);
+    expect(read({ IG_CAPTION_CODE_ENABLED: 'true', IG_PUBLISHING_ENABLED: 'true' })).toEqual([false, false]);
+    expect(read({ ...on, IG_CAPTION_CODE_ENABLED: 'true' })).toEqual([true, true]);
+    expect(read({ ...on, IG_PUBLISHING_ENABLED: 'true', IG_PUBLISHING_ACCOUNTS: WS_A })).toEqual([true, false]);
+    expect(igCaptionCodeEnabled({ ...on, IG_PUBLISHING_ENABLED: 'true' })).toBe(false);
+  });
+  it.each([
+    ['IG_COMMENT_MATCH_V2_ENABLED', igCommentMatchV2Enabled, 'commentMatchV2Enabled'],
+    ['IG_PUBLIC_REPLY_V2_ENABLED', igPublicReplyV2Enabled, 'publicReplyV2Enabled'],
+    ['IG_DEFAULT_REPLY_V2_ENABLED', igDefaultReplyV2Enabled, 'defaultReplyV2Enabled'],
+    ['IG_FOLLOW_GATE_V2_ENABLED', igFollowGateV2Enabled, 'followGateV2Enabled'],
+  ] as const)('%s needs INSTAGRAM_ENABLED, exactly true, and has its own status field (v3.3-a, v3.3-b)', (name, enabled, field) => {
+    const on = { INSTAGRAM_ENABLED: 'true', [name]: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { [name]: 'true' }, { ...on, [name]: '1' }]) expect(enabled(env)).toBe(false);
+    expect(enabled(on)).toBe(true);
+    const fields = ['commentMatchV2Enabled', 'publicReplyV2Enabled', 'defaultReplyV2Enabled', 'followGateV2Enabled'];
+    const status = instagramStatus({ ...FULL, ...on });
+    for (const key of fields) expect(key in status, key).toBe(key === field);
+    for (const key of fields) expect(instagramStatus(FULL)).not.toHaveProperty(key);
   });
 });
 

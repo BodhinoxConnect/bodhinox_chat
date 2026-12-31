@@ -10,6 +10,7 @@ import { writeChatLink } from './chat-link';
 import { crmWorkerTx } from './connection';
 import { CRM_BACKFILL_KIND, isCrmProvider, type CrmConnectionStatus } from './providers';
 import { pushContact } from './push-contact';
+import { pushProposal } from './push-proposal';
 import { pushContactUpdate } from './push-update';
 import { refreshRecord } from './record-refresh';
 import { crmAvailable } from './registry';
@@ -25,6 +26,8 @@ export async function handleCrmSyncJob(accountId: string, payload: Record<string
   // Contact erasure empties the payload of finished jobs.
   if (typeof connectionId !== 'string' || !UUID.test(connectionId) || typeof subjectId !== 'string' || !UUID.test(subjectId)) return;
   if ((kind === 'contact_update' || kind === CRM_BACKFILL_KIND || payload.backfill === true) && !crmBackfillEnabled()) return;
+  // v3.4-e: reads every switch itself, because a proposal that is not sent goes back to waiting.
+  if (kind === 'ai_update') return pushProposal({ accountId, connectionId, proposalId: subjectId, turn });
   const row = await crmWorkerTx(accountId, async (tx) => (await tx.$queryRaw<ConnectionRow[]>`SELECT provider, status, push_new_contacts, field_map, log_chats, log_ai_summaries
     FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`)[0]);
   // Disconnected, or the provider is switched off: nothing is called and nothing is logged.

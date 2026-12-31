@@ -6,18 +6,18 @@
 // for a job whose requester was rechecked) and declares the lowest role and
 // the audiences it may serve; loadContext enforces both.
 //
-// Built in: conversation, contactBasics, openDeal, orderStatus (staff),
+// Built in: conversation, contactBasics, openDeal, crmRecord, orderStatus (staff),
 // appointmentStatus (staff), knowledge and insightData (staff; defined in the
 // insights module, which owns the fixed report queries).
 
 import { registerContextProvider } from './core';
 import { conversationProvider } from './conversation';
-import { appointmentStatusProvider, contactBasicsProvider, openDealProvider, orderStatusProvider } from './crm';
+import { appointmentStatusProvider, contactBasicsProvider, crmRecordProvider, openDealProvider, orderStatusProvider } from './crm';
 import { knowledgeProvider } from './knowledge';
 import { insightDataProvider } from '../insights/context-provider';
 
 export * from './core';
 
-for (const provider of [conversationProvider, contactBasicsProvider, openDealProvider, orderStatusProvider, appointmentStatusProvider, knowledgeProvider, insightDataProvider]) {
+for (const provider of [conversationProvider, contactBasicsProvider, openDealProvider, crmRecordProvider, orderStatusProvider, appointmentStatusProvider, knowledgeProvider, insightDataProvider]) {
   registerContextProvider(provider);
 }

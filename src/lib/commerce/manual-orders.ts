@@ -124,7 +124,8 @@ export async function createManualOrder(ctx: StaffContext, input: ManualOrderInp
       SELECT id::text AS id, whatsapp_config_id::text AS whatsapp_config_id FROM conversations
       WHERE account_id=${ctx.accountId}::uuid AND contact_id=${input.contactId}::uuid
         AND (${madeIn}::uuid IS NULL OR (id=${madeIn}::uuid AND ${conversationVisible('conversations')}))
-      ORDER BY last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
+      -- A Messenger chat (v2.3-f) cannot take the payment link: only when there is no other.
+      ORDER BY (channel='messenger'),last_message_at DESC NULLS LAST, created_at DESC LIMIT 1`;
     if (madeIn && !conversation) throw new ManualOrderError('contact_not_found', 404);
 
     const priced = await priceOrderTx(tx, ctx.accountId, input.contactId, input.lines, now);

@@ -93,7 +93,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the billing admin, on PostgreSQL', { ti
     for (const [, name] of readFileSync('docs/release/feature-flags.md', 'utf8').matchAll(/`([A-Z][A-Z0-9_]*_ENABLED)\b/g)) vi.stubEnv(name, 'true');
     for (const name of ['META_APP_ID', 'META_APP_SECRET', 'META_ADS_LOGIN_CONFIG_ID', 'INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET', 'INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'SHOPIFY_API_KEY',
       'SHOPIFY_API_SECRET', 'ZOOM_CLIENT_ID', 'ZOOM_CLIENT_SECRET', 'ZOOM_WEBHOOK_SECRET_TOKEN', 'GOOGLE_CALENDAR_CLIENT_ID', 'GOOGLE_CALENDAR_CLIENT_SECRET',
-      'GOOGLE_SHEETS_CLIENT_ID', 'GOOGLE_SHEETS_CLIENT_SECRET', 'CRM_HUBSPOT_CLIENT_ID', 'CRM_HUBSPOT_CLIENT_SECRET', 'INSTAGRAM_UNIFIED_CONFIG_ID', 'WHATSAPP_CALL_TURN_SECRET']) vi.stubEnv(name, '1234567890123456');
+      'GOOGLE_SHEETS_CLIENT_ID', 'GOOGLE_SHEETS_CLIENT_SECRET', 'CRM_HUBSPOT_CLIENT_ID', 'CRM_HUBSPOT_CLIENT_SECRET', 'INSTAGRAM_UNIFIED_CONFIG_ID', 'MESSENGER_LOGIN_CONFIG_ID', 'META_PAGE_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_CALL_TURN_SECRET']) vi.stubEnv(name, '1234567890123456');
     vi.stubEnv('WHATSAPP_CALL_TURN_URLS', 'turn:turn.example.test:3478');
     vi.stubGlobal('fetch', async () => { throw new Error('no outside call in this test'); });
     const id = randomUUID();

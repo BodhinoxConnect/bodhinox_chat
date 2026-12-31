@@ -74,6 +74,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
 
   // Parts of other features' addresses.
   ['ai/assist', 'chats'],
+  ['ai/translations', 'chats'],
+  ['ai/crm-proposals', 'chats'],
   ['ai/assess', 'chats'],
   ['ai/draft', 'chats'],
   ['ai/autoreply', 'chats'],
@@ -84,9 +86,11 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['instagram/accounts/*/comment-rules', 'automation'],
   ['instagram/accounts/*/comment-actions', 'automation'],
   ['instagram/accounts/*/media', 'automation'],
+  ['instagram/accounts/*/keyword-suggestions', 'automation'],
   ['instagram/accounts/*/posts', 'automation'],
   ['instagram/ai-comments', 'automation'],
   ['instagram/flows', 'automation'],
+  ['instagram/posts', 'automation'],
   ['instagram/wizards', 'automation'],
   ['instagram/consent-settings', 'contacts'],
   ['instagram/message-templates', 'templates'],
@@ -145,6 +149,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['ai', 'ai'],
   ['whatsapp', 'channels'],
   ['instagram', 'channels'],
+  ['messenger', 'channels'],
   ['webchat', 'channels'],
   ['sms', 'channels'],
   ['integrations', 'settings'],

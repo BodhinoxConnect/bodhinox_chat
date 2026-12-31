@@ -156,7 +156,7 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
     save_to: saveTo, skip_if_known: bool, on_success_actions: actions, date_quick: list(one('today', 'tomorrow')), date_calendar: bool,
     date_window: one('future', 'any'), date_max_days: num, date_skip_closed: bool, ...ask, ...failed,
   },
-  condition: { ...rule, match: one('all', 'any'), rules: list(obj<ConditionRule>(rule)), timezone: text, contact_timezone: bool, true_next: step, false_next: step },
+  condition: { ...rule, match: one('all', 'any'), rules: list(obj<ConditionRule>(rule)), timezone: text, contact_timezone: bool, true_next: step, false_next: step, follow_remember: bool, follow_max_tries: num },
   set_tag: { mode: one('add', 'remove'), tag_id: ref('tag'), next_node_key: step },
   set_attribute: { target: one('var', 'contact_field', 'custom_field'), key: fieldKey('target'), value: text, next_node_key: step },
   ask_media: { prompt_text: text, media_types: list(text), var_key: text, skip_label: text, skip_next: step, next_node_key: step, ...ask, ...failed },
@@ -218,7 +218,7 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
   end: {},
 };
 
-const often = one('every_time', 'once_per_24h'), igMode = one('contains', 'exact');
+const often = one('every_time', 'once_per_24h'), igMode = one('contains', 'exact'), commentMode = one('contains', 'exact', 'word', 'starts_with');
 const igAccount = { instagram_account_id: omit('account') };
 const orderSource = { source: text }, services = { service_ids: list(ref('service', { opt: true })) };
 
@@ -229,11 +229,12 @@ export const TRIGGER_FIELDS: { [T in FlowTriggerType]: Fields<Extract<FlowTrigge
   template_reply: { template_name: ref('template'), buttons: list(text) },
   order_received: {},
   ad_click: { ad_ids: omit('ad') },
-  default_reply: { frequency: often, ...igAccount },
+  default_reply: { frequency: often, every_days: num, skip_story_replies: bool, ...igAccount },
   // The post itself, the time "next post" was chosen and the caption code belong to one account: chosen again after loading.
   ig_comment: {
     ...igAccount, post_scope: one('any', 'specific', 'next', 'caption_code', 'ad'), media_ids: omit('post'), next_after: omit('post'), resolved_media_id: drop, any_ad: bool,
-    caption_code: omit('post'), code_after: drop, include_keywords: list(text), include_mode: igMode, exclude_keywords: list(text), exclude_mode: igMode,
+    caption_code: omit('post'), code_after: drop, include_keywords: list(text), include_mode: commentMode, include_typos: bool, include_keywords_2: list(text),
+    exclude_keywords: list(text), exclude_mode: commentMode,
     public_replies: list(text), public_reply_when: one('always', 'dm_refused'), reply_delay_seconds: num, comment_frequency: one('first_per_post', 'every_comment'),
   },
   ig_story_reply: { ...igAccount, story_ids: omit('post'), keywords: list(text), match_mode: igMode, reactions: bool },

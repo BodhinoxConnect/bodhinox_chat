@@ -28,7 +28,7 @@ import { ReplyQuote } from './reply-quote';
 import { FormattedText } from './chat-tools/formatted-text';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageFailure } from './message-failure';
-import { messageFailureReason, refusalText } from '@/lib/inbox/message-failure';
+import { messageFailureReason, messengerFailure, refusalText } from '@/lib/inbox/message-failure';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -39,6 +39,7 @@ import {
 } from './message-media';
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { VoiceTranscript } from './transcripts/voice-transcript';
+import { MessageTranslation } from './translations/message-translation';
 import { useVoicePlayer, VoiceNotePlayer, voiceNoteOf } from './voice-player';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
@@ -208,11 +209,11 @@ function StatusIcon({
   }
 }
 
-/** The fixed Instagram extras stored under interactive_payload.ig. */
+/** The fixed Instagram extras stored under interactive_payload.ig, Messenger's under interactive_payload.messenger. */
 function igExtras(message: Message): { url?: string; type?: string } | null {
   const payload = message.interactive_payload as unknown;
   if (!payload || typeof payload !== 'object') return null;
-  const ig = (payload as { ig?: unknown }).ig;
+  const ig = (payload as { ig?: unknown; messenger?: unknown }).ig ?? (payload as { messenger?: unknown }).messenger;
   if (!ig || typeof ig !== 'object') return null;
   const { url, type } = ig as { url?: unknown; type?: unknown };
   return {
@@ -234,11 +235,12 @@ function sentQuickReplies(message: Message): string[] {
 }
 
 /**
- * A customer's Instagram attachment, shown from Meta's CDN URL. Those URLs
+ * A customer's Instagram or Messenger attachment, shown from Meta's CDN URL. Those URLs
  * expire (mirroring is deferred), so a failed load says the media is no longer
  * available on Instagram instead of showing a broken element.
  */
-function InstagramMediaBubble({ message, t, tc, onOpen }: {
+function InstagramMediaBubble({ message, t, tc, channel, onOpen }: {
+  channel: 'instagram' | 'messenger';
   message: Message; t: ReturnType<typeof useTranslations>; tc: ReturnType<typeof useTranslations>;
   /** Opens the photo viewer on this message, as for WhatsApp photos. */
   onOpen?: () => void;
@@ -250,7 +252,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
     return (
       <div className="bg-muted/40 text-muted-foreground flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
         <ImageOff className="h-4 w-4 shrink-0" />
-        <span>{tc('mediaUnavailable')}</span>
+        <span>{tc(channel === 'messenger' ? 'messengerMediaUnavailable' : 'mediaUnavailable')}</span>
       </div>
     );
   }
@@ -290,14 +292,22 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
           className="inline-flex items-center gap-2 text-sm underline-offset-2 hover:underline"
         >
           <FileText className="h-4 w-4 shrink-0" />
-          <span className="truncate">{message.content_text || tc('instagram')}</span>
+          <span className="truncate">{message.content_text || tc(channel)}</span>
         </a>
       );
   }
 }
 
-/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+/** The message with, under a customer's, its automatic translation (v3.4-c). A deleted text takes it along, and an edited one no longer matches it. */
 function MessageContent(props: Parameters<typeof MessageBody>[0]) {
+  const { message } = props;
+  const translated = message.sender_type === 'customer' && !!message.content_text && !message.edited_by_customer_at
+    && (!isDeletedMessage(message) || hasKeptContent(message));
+  return <><MessageOriginal {...props} />{translated && <MessageTranslation messageId={message.id} />}</>;
+}
+
+/** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
+function MessageOriginal(props: Parameters<typeof MessageBody>[0]) {
   // v3.0-h: the customer used "Message business" on a catalogue product; the card sits above their text.
   const inquiry = props.message.sender_type === 'customer' && !!props.message.referred_product_retailer_id && !isDeletedMessage(props.message);
   if (inquiry) {
@@ -356,14 +366,14 @@ function MessageBody({
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
 
   if (
-    channel === 'instagram' &&
+    (channel === 'instagram' || channel === 'messenger') &&
     message.sender_type === 'customer' &&
     message.media_url &&
     ['image', 'video', 'audio', 'document'].includes(message.content_type)
   ) {
     return message.content_type === 'audio'
-      ? <><InstagramMediaBubble message={message} t={t} tc={tc} /><VoiceTranscript messageId={message.id} /></>
-      : <InstagramMediaBubble message={message} t={t} tc={tc} onOpen={openMedia} />;
+      ? <><InstagramMediaBubble message={message} t={t} tc={tc} channel={channel} /><VoiceTranscript messageId={message.id} /></>
+      : <InstagramMediaBubble message={message} t={t} tc={tc} channel={channel} onOpen={openMedia} />;
   }
 
   switch (message.content_type) {
@@ -412,7 +422,7 @@ function MessageBody({
     case 'unsupported':
       return (
         <div className="flex flex-col gap-1">
-          <p className="text-muted-foreground text-xs italic">{tc('unsupported')}</p>
+          <p className="text-muted-foreground text-xs italic">{tc(channel === 'messenger' ? 'messengerUnsupported' : 'unsupported')}</p>
           {message.content_text && (
             <p className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={message.content_text} /></p>
           )}
@@ -655,6 +665,9 @@ export function MessageBubble({
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const { formatWith } = useWorkspaceTime();
   const time = formatWith(message.created_at, { hour: 'numeric', minute: '2-digit' });
+  const tMessenger = useTranslations('Inbox.messenger');
+  const messengerCode = channel === 'messenger' ? messengerFailure(message) : null;
+  const uncertainText = channel === 'messenger' ? tMessenger('failure.delivery_uncertain') : tc('deliveryUncertain');
   const failure = isAgent ? messageFailureReason(message, channel ?? 'whatsapp') : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date
@@ -715,7 +728,8 @@ export function MessageBubble({
             label: t(`info.${step}`),
             time: stepTimes[step],
             lit: index <= reached,
-          })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          // Messenger (v2.3-f) tells us neither delivered nor read.
+          })).filter((row) => (message.status !== 'failed' && channel !== 'messenger') || row.key === 'sent'),
           ...(played ? [{ key: 'played', icon: <Mic className="h-3 w-3 text-blue-500" />, label: t('info.played'), time: stepTime(message.played_at), lit: true }] : []),
           ...(message.status === 'failed'
             ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
@@ -771,7 +785,7 @@ export function MessageBubble({
         )}
         {failure && <MessageFailure message={message} channel={channel} className="px-2" />}
         {isAgent && message.status === 'unknown' && (
-          <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{tc('deliveryUncertain')}</p>
+          <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{uncertainText}</p>
         )}
         {reactions && reactions.length > 0 && onToggleReaction && (
           <MessageReactions reactions={reactions} currentUserId={currentUserId} onToggle={onToggleReaction} />
@@ -830,7 +844,7 @@ export function MessageBubble({
         <EditedMark message={message} label={t('edited')} />
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
-          <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />
+          <StatusIcon status={message.status} title={failure && (messengerCode ? tMessenger(`failure.${messengerCode}`) : refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={uncertainText} />
         )}
         {isAgent && played && <Mic role="img" aria-label={t('info.played')} data-message-played className="h-3 w-3 text-blue-400" />}
         <div
@@ -862,7 +876,7 @@ export function MessageBubble({
           data-delivery-uncertain
           className="mt-0.5 px-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400"
         >
-          {tc('deliveryUncertain')}
+          {uncertainText}
         </p>
       )}
       {reactions && reactions.length > 0 && onToggleReaction && (

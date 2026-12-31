@@ -36,6 +36,8 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { AutomatedNoticeDialog } from '@/components/messenger/automated-notice';
+import { withFirstMessage } from './first-message';
 import { EditorMenuGroup, type EditorMenuParts } from './editor-menu-group';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import type { FlowChannelScope } from '@/lib/flows/types';
@@ -140,6 +142,17 @@ export function versionMenu({ status, dirty, busy, versionCount, revertable }: {
   };
 }
 
+/** v2.3-g: whether this is the workspace's first live Messenger flow. Another flow that is or was live means the advice was seen; a list that cannot be read shows it again. */
+async function firstMessengerFlow(flowId: string): Promise<boolean> {
+  try {
+    const res = await authFetch('/api/flows?channel=messenger', { cache: 'no-store' });
+    const { flows } = (await res.json()) as { flows?: { id: string; status: string }[] };
+    return !flows?.some((flow) => flow.id !== flowId && (flow.status === 'active' || flow.status === 'paused'));
+  } catch {
+    return true;
+  }
+}
+
 async function errorOf(res: Response, fallback: string): Promise<string> {
   const json = (await res.json().catch(() => null)) as { error?: unknown } | null;
   return typeof json?.error === 'string' ? json.error : fallback;
@@ -162,6 +175,9 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // v2.3-g: Meta's advice before the first Messenger flow goes live; asked once while the editor is open.
+  const tNotice = useTranslations('Flows.messenger.notice');
+  const [notice, setNotice] = useState<'open' | 'answered' | null>(null);
   const [viewing, setViewing] = useState<VersionSnapshot | null>(null);
   const status = state.status as Status;
 
@@ -207,7 +223,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   };
 
   const setLiveLabel = status === 'paused' ? t('resume') : live || status === 'active' ? t('publishNew') : t('publish');
-  const publish = async () => {
+  const publish = async (advised = notice === 'answered') => {
     // Not ready: jump to the next error (its step opens, a toast says what is wrong) instead of publishing.
     if (!canActivate && revealNextIssue()) return;
     // Asked here: a starter's author has no reason to open the trigger, where this warning stands.
@@ -217,6 +233,10 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
     // never one re-read just now: another member's save is refused (409).
     setBusy(true);
     try {
+      if (channelScope === 'messenger' && !advised && !live && await firstMessengerFlow(flow.id)) {
+        setNotice('open');
+        return;
+      }
       if (await publishDraft()) window.location.reload();
     } finally {
       setBusy(false);
@@ -383,6 +403,16 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {notice === 'open' && (
+        <AutomatedNoticeDialog open onOpenChange={(open) => { if (!open) setNotice(null); }} addLabel={tNotice('addFirst')} skipLabel={tNotice('liveWithout')}
+          onAdd={(text) => {
+            setNotice('answered');
+            setState((s) => withFirstMessage(s, text), { key: null });
+            toast.success(tNotice('added'));
+          }}
+          onSkip={() => { setNotice('answered'); void publish(true); }} />
+      )}
 
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
         <DialogContent className="sm:max-w-md">

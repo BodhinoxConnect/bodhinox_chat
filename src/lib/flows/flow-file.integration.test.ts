@@ -414,16 +414,24 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     } finally { client.release(); }
   });
 
-  it('loads a website chat flow only with the switches and a plan that has it', async () => {
-    const file = (name: string) => ({ ...simple(name), flows: [{ ...simple(name).flows[0], channel: 'webchat' }] });
-    const plan = (on: boolean) => q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,$2,'{}','flows as a file','ops@bodhinox.test') ON CONFLICT(account_id) DO UPDATE SET features=EXCLUDED.features`, [t.b.accountId, JSON.stringify({ web_chat: on })]);
-    vi.stubEnv('WEBCHAT_ENABLED', 'true'); vi.stubEnv('WEBCHAT_FLOWS_ENABLED', 'true');
+  it.each([
+    ['webchat', 'web_chat', { WEBCHAT_ENABLED: 'true', WEBCHAT_FLOWS_ENABLED: 'true' }, 'WEBCHAT_FLOWS_ENABLED'],
+    ['messenger', 'messenger', { MESSENGER_ENABLED: 'true', MESSENGER_AUTOMATION_ENABLED: 'true', META_APP_ID: '1', META_APP_SECRET_PRIMARY: 'synthetic', MESSENGER_LOGIN_CONFIG_ID: '2', META_PAGE_WEBHOOK_VERIFY_TOKEN: 'synthetic' }, 'MESSENGER_AUTOMATION_ENABLED'],
+  ])('loads a %s flow only with the switches and a plan that has it, and saves it as one', async (channel, feature, env, flowSwitch) => {
+    const file = (name: string) => ({ ...simple(name), flows: [{ ...simple(name).flows[0], channel }] });
+    const plan = (on: boolean) => q(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,$2,'{}','flows as a file','ops@bodhinox.test') ON CONFLICT(account_id) DO UPDATE SET features=EXCLUDED.features`, [t.b.accountId, JSON.stringify({ [feature]: on })]);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     try {
       await plan(false);
-      expect(await load(file('F6 web'))).toMatchObject({ status: 409, body: { code: 'channel_not_available', channel: 'webchat' } });
+      expect(await load(file('F6 web'))).toMatchObject({ status: 409, body: { code: 'channel_not_available', channel } });
       expect(await flowsOf(t.b)).toEqual([]);
       await plan(true);
-      expect(await load(file('F6 web'))).toMatchObject({ status: 201, body: { flows: [{ channel: 'webchat' }] } });
+      vi.stubEnv(flowSwitch, '');
+      expect(await load(file('F6 web'))).toMatchObject({ status: 409, body: { code: 'channel_not_available', channel } });
+      vi.stubEnv(flowSwitch, 'true');
+      const loaded = await load(file('F6 web'));
+      expect(loaded).toMatchObject({ status: 201, body: { flows: [{ channel }] } });
+      expect((await save([loaded.body.flows[0].id], t.b.users.admin)).body.flows).toMatchObject([{ channel }]);
     } finally { await q('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [t.b.accountId]); }
   });
 });

@@ -108,7 +108,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.tickets": { crumbs: ["Conversation", "Contact sidebar", "Tickets"], files: ["src/components/customer-tickets/contact-tickets.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
-  "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/crm-proposals.tsx", "src/components/inbox/contact-sidebar.tsx"] },
 
   // Contacts
   "contacts.page": { crumbs: ["People"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
@@ -139,7 +139,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.lists.new-list": { crumbs: ["Lists", "New list"], files: ["src/components/contacts/new-list-dialog.tsx", "src/components/contacts/lists-tab.tsx"] },
   "contacts.segments": { crumbs: ["Segments"], files: ["src/components/contacts/segments-tab.tsx", "src/app/(dashboard)/contacts/segments/page.tsx"] },
   "contacts.segments.builder": { crumbs: ["Segments", "Segment builder"], files: ["src/components/contacts/segment-builder-dialog.tsx", "src/components/contacts/filter-segment.ts", "src/components/contacts/segments-tab.tsx"] },
-  "contacts.tags": { crumbs: ["Tags"], files: ["src/app/(dashboard)/contacts/tags/page.tsx", "src/components/settings/tag-manager.tsx"] },
+  "contacts.tags": { crumbs: ["Tags"], files: ["src/components/contacts/tags-page.tsx", "src/components/settings/tag-manager.tsx"] },
   "contacts.fields": { crumbs: ["Custom fields"], files: ["src/app/(dashboard)/contacts/fields/page.tsx", "src/components/contacts/custom-fields-tab.tsx"] },
   "contacts.fields.table": { crumbs: ["Custom fields", "Fields table"], files: ["src/components/contacts/custom-fields-tab.tsx", "src/app/(dashboard)/contacts/fields/page.tsx"] },
   "contacts.fields.editor": { crumbs: ["Custom fields", "Field editor"], files: ["src/components/contacts/custom-fields-tab.tsx"] },
@@ -231,6 +231,9 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.default-reply": { crumbs: ["Default reply"], files: ["src/app/(dashboard)/instagram/default-reply/page.tsx"] },
   "instagram.ref-links": { crumbs: ["Ref links"], files: ["src/app/(dashboard)/instagram/ref-links/page.tsx", "src/components/instagram/ref-link-extras.tsx"] },
   "instagram.insights": { crumbs: ["Insights"], files: ["src/app/(dashboard)/instagram/insights/page.tsx"] },
+  "instagram.posts": { crumbs: ["Posts"], files: ["src/components/instagram/posts/posts-page.tsx", "src/components/instagram/posts/post-calendar.tsx", "src/app/(dashboard)/instagram/posts/page.tsx"] },
+  "instagram.posts.edit": { crumbs: ["Posts", "New post"], files: ["src/components/instagram/posts/post-sheet.tsx", "src/components/instagram/posts/post-auto-dm.tsx", "src/components/instagram/posts/post-files.tsx", "src/components/instagram/posts/post-api.ts"] },
+  "instagram.posts.details": { crumbs: ["Posts", "One post"], files: ["src/components/instagram/posts/post-details.tsx", "src/components/instagram/posts/post-auto-dm.tsx", "src/components/instagram/posts/post-api.ts"] },
   "instagram.subscription": { crumbs: ["Subscription"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
   "instagram.subscription.keywords": { crumbs: ["Subscription", "Opt-in and opt-out keywords"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
 
@@ -339,7 +342,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "sales.pipelines.summary": { crumbs: ["Pipelines", "Summary"], files: ["src/components/pipelines/pipeline-analytics.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.analytics": { crumbs: ["Pipelines", "More stats"], files: ["src/components/pipelines/pipeline-analytics.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.pipelines.board": { crumbs: ["Pipelines", "Board"], files: ["src/components/pipelines/pipeline-board.tsx", "src/components/pipelines/deal-card.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
-  "sales.pipelines.settings": { crumbs: ["Pipelines", "Manage pipeline"], files: ["src/components/pipelines/pipeline-settings.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
+  "sales.pipelines.settings": { crumbs: ["Pipelines", "Manage pipeline"], files: ["src/components/pipelines/pipeline-settings.tsx", "src/components/pipelines/ai-moves.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
   "sales.deal-form": { crumbs: ["Pipelines", "Deal"], files: ["src/components/pipelines/deal-form.tsx", "src/components/pipelines/new-deal-sheet.tsx", "src/app/(dashboard)/pipelines/page.tsx"] },
 
   // Store
@@ -398,6 +401,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.privacy": { crumbs: ["Privacy"], files: ["src/components/settings/privacy/privacy-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.workspace": { crumbs: ["General"], files: ["src/components/settings/workspace-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.channels": { crumbs: ["Channels"], files: ["src/components/settings/channels-section.tsx", "src/components/settings/whatsapp-config.tsx", "src/components/settings/instagram-card.tsx", "src/app/(dashboard)/settings/page.tsx"] },
+  "settings.messenger": { crumbs: ["Channels", "Messenger"], files: ["src/components/settings/messenger/messenger-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.whatsapp-username": { crumbs: ["Channels", "WhatsApp username"], files: ["src/components/settings/numbers/username-dialog.tsx", "src/app/api/whatsapp/numbers/[id]/username/route.ts"] },
   "settings.webchat": { crumbs: ["Channels", "Website chat"], files: ["src/components/settings/webchat/webchat-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.webchat.popups": { crumbs: ["Channels", "Website chat", "Pop-ups"], files: ["src/components/settings/webchat/popups-tab.tsx", "src/app/(dashboard)/settings/page.tsx"] },

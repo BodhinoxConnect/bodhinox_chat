@@ -34,9 +34,9 @@ export interface ItemRef { id: string; name: string | null; channel: Channel | n
 export const shortName = (value: string | null | undefined): string | null =>
   [...(value ?? '').trim()].slice(0, MAX_NAME_CHARS).join('').trim() || null;
 
-/** A flow's channel, or null when it runs on both. */
+/** A flow's channel, or null when it runs on both or on one without a section (website chat, Messenger). */
 export const channelOfScope = (scope: string | null | undefined): Channel | null =>
-  scope === 'any' || scope === 'webchat' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';
+  scope === 'any' || scope === 'webchat' || scope === 'messenger' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';
 
 export function findingId(finding: Omit<HealthFinding, 'id'>): string {
   const parts = [finding.rule, finding.item.kind, finding.item.id, finding.step?.key ?? null, finding.step?.type ?? null,
@@ -217,7 +217,7 @@ export function keywordClashes(items: readonly KeywordItem[]): HealthFinding[] {
   };
   const meet = (a: KeywordItem, b: KeywordItem) => channels.get(a)!.some((channel) => channels.get(b)!.includes(channel)
     // A flow's number narrows WhatsApp chats only.
-    && (channel === 'instagram' || !a.numberId || !b.numberId || a.numberId === b.numberId));
+    && (channel !== 'whatsapp' || !a.numberId || !b.numberId || a.numberId === b.numberId));
   for (const entry of sorted) {
     for (const [keyword, spellings] of keywordsOf(entry)) {
       const earlier = holders.get(keyword) ?? [];

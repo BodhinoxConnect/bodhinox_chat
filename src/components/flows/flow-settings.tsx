@@ -31,6 +31,7 @@ import { useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-n
 import { useFlowEditor } from "./flow-editor-state";
 import { ToFillNote } from "./to-fill-note";
 import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from "./forms/node-config-form";
+import { MESSENGER_ACCEPT } from "@/lib/messenger/composer";
 
 const label = "mb-1.5 block text-xs font-medium text-muted-foreground";
 const help = "mt-1.5 text-xs leading-snug text-muted-foreground";
@@ -146,7 +147,8 @@ function EntryLimitSection() {
 }
 
 export function FlowSettings() {
-  const { state, setState, flow, triggerNumber, setTriggerNumber, numberAnswered, entryLimit, issues } = useFlowEditor();
+  const { state, setState, flow, triggerNumber, setTriggerNumber, numberAnswered, entryLimit, issues, channelScope } = useFlowEditor();
+  const messenger = channelScope === "messenger";
   const tHeader = useTranslations("Flows.header");
   const t = useTranslations("Flows.menuFallback");
   const tn = useTranslations("whatsappNumbers");
@@ -205,7 +207,8 @@ export function FlowSettings() {
             placeholder={tHeader("descriptionPlaceholder")} className={cn(field, "max-h-28 min-h-16 resize-none [field-sizing:content]")} />
         </div>
 
-        {(whatsappNumbers.length > 1 || triggerNumber !== null) && (
+        {/* No WhatsApp number to choose for a Messenger flow. */}
+        {!messenger && (whatsappNumbers.length > 1 || triggerNumber !== null) && (
           <div>
             <label htmlFor="flow-trigger-number" className={label}>{tn("picker.triggersOn")}</label>
             <NumberSelect id="flow-trigger-number" numbers={whatsappNumbers} value={triggerNumber}
@@ -265,7 +268,7 @@ export function FlowSettings() {
                   <label key={kind} className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring/50">
                     {uploading ? <Loader2 className="size-3.5 animate-spin" /> : kind === "image" ? <ImageIcon className="size-3.5" /> : <Video className="size-3.5" />}
                     {t(kind === "image" ? "addImage" : "addVideo")}
-                    <input type="file" className="sr-only" accept={MEDIA_ACCEPT[kind]} disabled={uploading}
+                    <input type="file" className="sr-only" accept={(messenger ? MESSENGER_ACCEPT : MEDIA_ACCEPT)[kind]} disabled={uploading}
                       onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file, kind); e.target.value = ""; }} />
                   </label>
                 ))

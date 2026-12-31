@@ -1,7 +1,9 @@
 // Stage 2C publish checks for the Instagram triggers and steps
 // (instagram-validation.ts through validateFlowForActivation).
 import { describe, expect, it } from "vitest";
+import { triggersForChannel } from "./copy-to-channel";
 import { validateFlowForActivation } from "./validate";
+import type { CommentPublishContext } from "./instagram-validation";
 import type { FlowChannelScope, FlowTriggerType } from "./types";
 
 type N = { node_key: string; node_type: string; config: Record<string, unknown> };
@@ -94,6 +96,64 @@ describe("Instagram triggers", () => {
     expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: later })).toEqual(["trigger_config.code_after"]);
     const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     expect(fields({ post_scope: "caption_code", caption_code: "bx4k2p", code_after: soon })).toEqual([]);
+  });
+
+  describe("comment matching and wordings v2 (v3.3-a)", () => {
+    const IG = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8222-222222222222";
+    const on = { matchV2: true, replyV2: true };
+    const check = (config: Record<string, unknown>, comments: CommentPublishContext | undefined, steps: N[] = nodes, extra: unknown[] = []) =>
+      validateFlowForActivation({ ...commentFlow, trigger_config: { post_scope: "any", ...config }, extra_triggers: extra }, steps, { comments })
+        .filter((i) => i.severity === "error").map((i) => i.field);
+
+    it("keyword options need the switch, a known mode and the same list limits", () => {
+      const options = [{ include_mode: "word" }, { exclude_mode: "starts_with" }, { include_typos: true }, { include_keywords_2: ["blue"] }];
+      for (const config of options) {
+        for (const off of [undefined, {}, { matchV2: false, replyV2: true }]) expect(check(config, off)).toEqual(["trigger_config.include_mode"]);
+        expect(check(config, on)).toEqual([]);
+      }
+      expect(check({ include_mode: "regex" }, on)).toEqual(["trigger_config.include_mode"]);
+      expect(check({ include_typos: "yes" }, on)).toEqual(["trigger_config.include_typos"]);
+      expect(check({ include_keywords_2: Array.from({ length: 51 }, () => "k") }, on)).toEqual(["trigger_config.include_keywords_2"]);
+      expect(check({ include_keywords_2: ["x".repeat(101)] }, on)).toEqual(["trigger_config.include_keywords_2"]);
+      // A comment that is exactly one word can never hold a second one.
+      expect(check({ include_keywords: ["a"], include_mode: "exact", include_keywords_2: ["b"] }, on)).toEqual(["trigger_config.include_keywords_2"]);
+      // Story replies keep their two modes.
+      expect(validateFlowForActivation({ ...commentFlow, trigger_type: "ig_story_reply", trigger_config: { match_mode: "word" } }, [start("done"), end], { comments: on })
+        .map((i) => i.field)).toContain("trigger_config.match_mode");
+    });
+
+    it("5 wordings and the username need the switch", () => {
+      const five = ["a", "b", "c", "d", "e"];
+      expect(check({ public_replies: five }, on)).toEqual([]);
+      expect(check({ public_replies: [...five, "f"] }, on)).toEqual(["trigger_config.public_replies"]);
+      expect(check({ public_replies: five.slice(0, 4) }, { matchV2: true })).toEqual(["trigger_config.public_replies"]);
+      expect(check({ public_replies: ["Thanks @{{username}}"] }, on)).toEqual([]);
+      expect(check({ public_replies: ["Thanks @{{username}}"] }, {})).toEqual(["trigger_config.public_replies"]);
+      expect(check({ public_replies: ["@{{username}}"] }, on)).toEqual(["trigger_config.public_replies"]);
+      const step = (replies: string[]): N[] => [start("r"), { node_key: "r", node_type: "ig_comment_reply", config: { replies, next_node_key: "pr" } }, ...nodes.slice(1)];
+      expect(check({}, on, step(five))).toEqual([]);
+      expect(check({}, undefined, step(five))).toEqual(["replies"]);
+      expect(check({}, {}, step(["Hi {{username}}"]))).toEqual(["replies"]);
+    });
+
+    it("asks for the account's fewest wordings, in the trigger and the step; no public reply at all is fine", () => {
+      const comments = { ...on, minWordings: { [IG]: 3 } };
+      const step = (replies: string[]): N[] => [start("r"), { node_key: "r", node_type: "ig_comment_reply", config: { replies, next_node_key: "pr" } }, ...nodes.slice(1)];
+      expect(check({ instagram_account_id: IG, public_replies: ["a", "b"] }, comments)).toEqual(["trigger_config.public_replies"]);
+      expect(check({ instagram_account_id: IG, public_replies: ["a", "b", " a "] }, comments)).toEqual(["trigger_config.public_replies"]);
+      expect(check({ instagram_account_id: IG, public_replies: ["a", "b", "c"] }, comments)).toEqual([]);
+      expect(check({ instagram_account_id: IG }, comments)).toEqual([]);
+      expect(check({ instagram_account_id: IG, public_replies: [] }, comments)).toEqual([]);
+      expect(check({ instagram_account_id: OTHER, public_replies: ["a"] }, comments)).toEqual([]);
+      // Every account: the strictest one counts. Another trigger's account counts for the step.
+      expect(check({ public_replies: ["a"] }, comments)).toEqual(["trigger_config.public_replies"]);
+      expect(check({ instagram_account_id: OTHER }, comments, step(["a"]))).toEqual([]);
+      expect(check({ instagram_account_id: OTHER }, comments, step(["a"]),
+        [{ trigger_type: "ig_comment", config: { post_scope: "any", instagram_account_id: IG } }])).toEqual(["replies"]);
+      expect(check({ instagram_account_id: IG }, comments, step(["a", "b", "c"]))).toEqual([]);
+      // Switch off: no minimum.
+      expect(check({ instagram_account_id: IG, public_replies: ["a"] }, { ...comments, replyV2: false })).toEqual([]);
+    });
   });
 
   it("ig_comment any_ad (v2.4-c): a boolean, and only with post_scope any", () => {
@@ -206,6 +266,70 @@ describe("cards, galleries, link buttons and profile conditions", () => {
     const unknownFact = { ...gate, config: { ...gate.config, rules: [{ subject: "ig_profile", subject_key: "age", operator: "present" }] } };
     expect(errors([start("c"), unknownFact, end], { ...flow, channel_scope: "instagram" }))
       .toContainEqual(expect.objectContaining({ field: "rules.0.subject_key" }));
+  });
+});
+
+describe("default reply and follow gate options (v3.3-b)", () => {
+  type Context = Parameters<typeof validateFlowForActivation>[2];
+  const found = (flow: Record<string, unknown>, nodes: N[], context?: Context) =>
+    validateFlowForActivation({ name: "x", trigger_type: "keyword", trigger_config: { keywords: ["hi"] }, entry_node_id: "start", channel_scope: "instagram", ...flow } as Parameters<typeof validateFlowForActivation>[0], nodes, context)
+      .filter((i) => /every_days|skip_story|follow_/.test(i.field ?? "")).map((i) => `${i.severity} ${i.field}`);
+  const reply = (config: Record<string, unknown>, channel_scope: FlowChannelScope = "instagram", context?: Context) =>
+    found({ trigger_type: "default_reply", trigger_config: { frequency: "once_per_24h", ...config }, channel_scope }, [start("done"), end], context);
+
+  it("takes 1 to 90 whole days beside once per 24 hours, on every channel that has a default reply", () => {
+    for (const scope of ["instagram", "whatsapp", "messenger"] as const) for (const days of [1, 90]) expect(reply({ every_days: days }, scope)).toEqual([]);
+    for (const days of [0, 91, 1.5, "7", null]) expect(reply({ every_days: days })).toEqual(["error trigger_config.every_days"]);
+    // Older code reads "every time" and would answer every message.
+    expect(reply({ every_days: 7, frequency: "every_time" })).toEqual(["error trigger_config.every_days"]);
+    expect(reply({ every_days: 7, frequency: undefined })).toEqual(["error trigger_config.every_days"]);
+  });
+
+  it("leaves story replies out on Instagram only", () => {
+    for (const scope of ["instagram", "any"] as const) expect(reply({ skip_story_replies: true }, scope)).toEqual([]);
+    for (const scope of ["whatsapp", "messenger"] as const) expect(reply({ skip_story_replies: true }, scope)).toEqual(["error trigger_config.skip_story_replies"]);
+    expect(reply({ skip_story_replies: false }, "messenger")).toEqual([]);
+    expect(reply({ skip_story_replies: "yes" })).toEqual(["error trigger_config.skip_story_replies"]);
+  });
+
+  it("a copy for WhatsApp keeps the days and drops the story option", () => {
+    const copy = triggersForChannel({ trigger_type: "default_reply", trigger_config: { frequency: "once_per_24h", every_days: 7, skip_story_replies: true, instagram_account_id: "a" }, extra_triggers: [] }, "whatsapp");
+    expect(copy.trigger_config).toEqual({ frequency: "once_per_24h", every_days: 7 });
+    expect(reply(copy.trigger_config, "whatsapp")).toEqual([]);
+  });
+
+  const follows = { subject: "ig_profile", subject_key: "follows_business", operator: "equals", value: "true" };
+  const gate = (config: Record<string, unknown>, channel_scope: FlowChannelScope = "instagram", context?: Context) =>
+    found({ channel_scope }, [start("c"), { node_key: "c", node_type: "condition", config: { true_next: "done", false_next: "done", ...config } }, end], context);
+  const options = { follow_remember: true, follow_max_tries: 2 };
+
+  it("remembers and counts tries only on a step whose one rule is 'follows you'", () => {
+    expect(gate({ ...follows, ...options })).toEqual([]);
+    expect(gate({ rules: [follows], ...options })).toEqual([]);
+    const both = ["error follow_remember", "error follow_max_tries"];
+    for (const other of [{ rules: [follows, follows] }, { ...follows, value: "false" }, { ...follows, subject_key: "is_verified" }, { ...follows, operator: "not_equals" },
+      { subject: "var", subject_key: "x", operator: "present" }]) expect(gate({ ...other, ...options })).toEqual(both);
+    for (const tries of [0, 6, 1.5, "2", null]) expect(gate({ ...follows, follow_max_tries: tries })).toEqual(["error follow_max_tries"]);
+    expect(gate({ ...follows, follow_remember: "yes" })).toEqual(["error follow_remember"]);
+    expect(gate({ subject: "var", subject_key: "x", operator: "present", follow_remember: false })).toEqual([]);
+  });
+
+  it("refuses the gate itself on Messenger and WhatsApp", () => {
+    for (const channel_scope of ["messenger", "whatsapp"] as const) expect(errors([start("c"), { node_key: "c", node_type: "condition", config: { ...follows, ...options, true_next: "done", false_next: "done" } }, end],
+      { trigger_type: "keyword" as FlowTriggerType, trigger_config: { keywords: ["hi"] }, channel_scope })).toContainEqual(expect.objectContaining({ node_key: "c", field: "subject" }));
+  });
+
+  it("warns, and never blocks, while a switch is off", () => {
+    const off: Context = { comments: { defaultReplyV2: false, followGateV2: false } }, on: Context = { comments: { defaultReplyV2: true, followGateV2: true } };
+    expect(reply({ every_days: 7, skip_story_replies: true }, "instagram", off)).toEqual(["warning trigger_config.every_days", "warning trigger_config.skip_story_replies"]);
+    expect(gate({ ...follows, ...options }, "instagram", off)).toEqual(["warning follow_remember", "warning follow_max_tries"]);
+    expect([reply({ every_days: 7, skip_story_replies: true }, "instagram", on), gate({ ...follows, ...options }, "instagram", on), reply({}, "instagram", off), gate(follows, "instagram", off)]).toEqual([[], [], [], []]);
+  });
+
+  it("takes the time and link checks of a question", () => {
+    for (const [validation, count] of [["time", 0], ["url", 0], ["colour", 1]] as const) expect(errors([start("q"),
+      { node_key: "q", node_type: "collect_input", config: { prompt_text: "?", var_key: "v", validation, next_node_key: "done" } }, end],
+    { trigger_type: "keyword" as FlowTriggerType, trigger_config: { keywords: ["hi"] } }).filter((i) => i.field === "validation")).toHaveLength(count);
   });
 });
 

@@ -2,7 +2,9 @@
 // which boxes each guided setup shows, and which box a field refused by
 // POST /api/instagram/wizards belongs to. Client-safe (no server imports).
 
+import { followMaxTries } from '@/lib/flows/conditions';
 import { withEndStep } from '@/lib/flows/end-steps';
+import { IG_TRIGGER_LIMITS } from '@/lib/flows/types';
 import { openToFill } from '@/lib/flows/to-fill';
 
 export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
@@ -14,8 +16,8 @@ export type WizardId = 'comment_links' | 'grow_followers' | 'story_leads';
  */
 export const WIZARD_FORM_FIELDS: Record<WizardId, readonly string[]> = {
   comment_links: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'email_prompt', 'email_error', 'follow_prompt',
-    'followed_label', 'card_title', 'link_label', 'link_url', 'more_links', 'follow_up_text', 'follow_up_hours'],
-  grow_followers: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'follow_prompt', 'followed_label', 'reward_title',
+    'followed_label', 'follow_remember', 'follow_max_tries', 'card_title', 'link_label', 'link_url', 'more_links', 'follow_up_text', 'follow_up_hours'],
+  grow_followers: ['media_ids', 'keywords', 'public_reply', 'message', 'opt_in_label', 'follow_prompt', 'followed_label', 'follow_remember', 'follow_max_tries', 'reward_title',
     'reward_label', 'reward_url'],
   story_leads: ['keywords', 'email_prompt', 'email_error', 'thanks'],
 };
@@ -33,7 +35,8 @@ export function formFieldFor(wizard: WizardId, apiField: string): string | null 
 /** What a refused field breaks (as POST /api/instagram/wizards reports it). */
 export type FieldProblem = 'invalid' | 'keywords' | 'posts' | 'text' | 'button' | 'title' | 'url' | 'publicReply';
 
-export type PostScope = 'specific' | 'any' | 'next';
+/** `caption_code`: the post made here that the automation is set up for (v3.3-e); only offered from that post. */
+export type PostScope = 'specific' | 'any' | 'next' | 'caption_code';
 export type LinkRow = { label: string; url: string };
 
 /** Comment setups: everything beyond the plain text boxes. */
@@ -47,6 +50,9 @@ export interface CommentChoices {
   replies: string[];
   askEmail: boolean;
   askFollow: boolean;
+  /** v3.3-b, under "Ask to follow": do not ask again for 30 days, and send the link anyway after this many tries (absent: never). */
+  followRemember?: boolean;
+  followMaxTries?: number;
   /** Up to 2 links after the first one. */
   moreLinks: LinkRow[];
   /** A reminder after the link, sent only when it was not opened (the link setup). */
@@ -73,6 +79,7 @@ export function wizardBody(wizard: WizardId, values: Record<string, string>, cho
   if (wizard === 'story_leads') {
     return { wizard, keywords: keywordList(v('keywords')), reactions, email_prompt: v('email_prompt'), email_error: v('email_error'), thanks: v('thanks') };
   }
+  const followOptions = { ...(choices.followRemember ? { follow_remember: true } : {}), ...(choices.followMaxTries !== undefined ? { follow_max_tries: choices.followMaxTries } : {}) };
   const common = {
     wizard,
     post_scope: choices.postScope,
@@ -90,13 +97,13 @@ export function wizardBody(wizard: WizardId, values: Record<string, string>, cho
       ask_email: choices.askEmail,
       ...(choices.askEmail ? { email_prompt: v('email_prompt'), email_error: v('email_error') } : {}),
       ask_follow: choices.askFollow,
-      ...(choices.askFollow ? { follow_prompt: v('follow_prompt'), followed_label: v('followed_label') } : {}),
+      ...(choices.askFollow ? { follow_prompt: v('follow_prompt'), followed_label: v('followed_label'), ...followOptions } : {}),
       ask_follow_up: choices.followUp,
       ...(choices.followUp ? { follow_up_text: v('follow_up_text'), follow_up_hours: choices.followUpHours } : {}),
     };
   }
   return {
-    ...common, follow_prompt: v('follow_prompt'), followed_label: v('followed_label'), reward_title: v('reward_title'),
+    ...common, follow_prompt: v('follow_prompt'), followed_label: v('followed_label'), ...followOptions, reward_title: v('reward_title'),
     reward_label: v('reward_label'), reward_url: v('reward_url'),
   };
 }
@@ -195,16 +202,19 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
     if (save.target !== 'contact_field' || save.key !== 'email' || save.value !== '{{vars.email}}' || save.next_node_key !== next) return null;
     return { prompt: ask.prompt_text, error: ask.error_text };
   };
-  const followGate = (pass: string): { prompt: string; followed: string } | null => {
-    const check = step('check_follow', 'condition', ['subject', 'subject_key', 'operator', 'value', 'true_next', 'false_next']);
+  const followGate = (pass: string): { prompt: string; followed: string; options: Pick<CommentChoices, 'followRemember' | 'followMaxTries'> } | null => {
+    const check = step('check_follow', 'condition', ['subject', 'subject_key', 'operator', 'value', 'true_next', 'false_next', 'follow_remember', 'follow_max_tries']);
     const askFollow = step('ask_follow', 'send_buttons', ['text', 'buttons']);
     if (!check || !askFollow || check.subject !== 'ig_profile' || check.subject_key !== 'follows_business' || check.operator !== 'equals' ||
       check.value !== 'true' || check.true_next !== pass || check.false_next !== 'ask_follow') return null;
+    const { follow_remember: remember, follow_max_tries: tries } = check;
+    if ((remember !== undefined && typeof remember !== 'boolean') || (tries !== undefined && followMaxTries(check) === null)) return null;
     const buttons = askFollow.buttons;
     if (!str(askFollow.text) || !Array.isArray(buttons) || buttons.length !== 1 || !isObj(buttons[0])) return null;
     const b = buttons[0];
     if (!onlyKeys(b, ['reply_id', 'title', 'next_node_key']) || b.reply_id !== 'followed' || !str(b.title) || b.next_node_key !== 'check_follow') return null;
-    return { prompt: askFollow.text, followed: b.title };
+    return { prompt: askFollow.text, followed: b.title,
+      options: { ...(remember ? { followRemember: true } : {}), ...(tries !== undefined ? { followMaxTries: tries as number } : {}) } };
   };
   /** A link card's title and 1–`max` link buttons; `next` is the step after it (the follow-up's wait, with tracked clicks). */
   const linkCard = (key: string, max: number, next = 'end'): { title: string; links: LinkRow[] } | null => {
@@ -259,7 +269,7 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
   const trig = flow.trigger_config;
   if (!onlyKeys(trig, ['post_scope', 'media_ids', 'next_after', 'resolved_media_id', 'include_keywords', 'include_mode', 'public_replies'])) return null;
   const keywords = formKeywords(trig.include_keywords);
-  const replies = strList(trig.public_replies, 3);
+  const replies = strList(trig.public_replies, IG_TRIGGER_LIMITS.publicRepliesV2);
   if (!keywords || !replies || (keywords.length > 0 && trig.include_mode !== 'contains')) return null;
   let postScope: PostScope;
   let mediaIds: string[] = [];
@@ -294,7 +304,7 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
         ...common, follow_prompt: follow.prompt, followed_label: follow.followed, reward_title: reward.title,
         reward_label: reward.links[0].label, reward_url: reward.links[0].url,
       },
-      choices,
+      choices: { ...choices, ...follow.options },
       reactions: false,
     };
   }
@@ -320,7 +330,7 @@ export function wizardAnswersFromFlow(flow: WizardFlowSource, nodes: readonly Wi
       ...(follow ? { follow_prompt: follow.prompt, followed_label: follow.followed } : {}),
       ...(followUp ? { follow_up_text: followUp.text } : {}),
     },
-    choices: { ...choices, askEmail: hasEmail, askFollow: hasFollow, moreLinks: more, ...(followUp ? { followUp: true, followUpHours: followUp.hours } : {}) },
+    choices: { ...choices, askEmail: hasEmail, askFollow: hasFollow, ...follow?.options, moreLinks: more, ...(followUp ? { followUp: true, followUpHours: followUp.hours } : {}) },
     reactions: false,
   };
 }

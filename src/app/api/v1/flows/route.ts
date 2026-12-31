@@ -15,8 +15,8 @@ export const GET = withApiLog('/api/v1/flows', async function GET(request: Reque
       return fail('bad_request', `'status' must be one of: ${FLOW_STATUSES.join(', ')}`, 400);
     return await listCatalog(ctx, request, {
       table: 'flows', columns: FLOW_COLUMNS, serialize: serializeFlow,
-      // left-e: website chat flows start only from a visitor's message, so the list leaves them out.
-      filter: Prisma.sql`archived_at IS NULL AND channel_scope<>'webchat' AND ${status ? Prisma.sql`status=${status}` : Prisma.sql`status<>'archived'`}`,
+      // left-e, v2.3-g: website chat and Messenger flows start only inside their chat, so the list leaves them out.
+      filter: Prisma.sql`archived_at IS NULL AND channel_scope NOT IN ('webchat','messenger') AND ${status ? Prisma.sql`status=${status}` : Prisma.sql`status<>'archived'`}`,
     });
   } catch (err) {
     return toApiErrorResponse(err);

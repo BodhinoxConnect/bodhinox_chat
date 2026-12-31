@@ -24,8 +24,10 @@ export async function resolveHandoffTarget(args: {
   if (rules.handoff_to === 'queue') return null
   try {
     const member = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const [conversation] = await tx.$queryRaw<{ channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null }[]>`
-        SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id
+      const [conversation] = await tx.$queryRaw<{ channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null;
+        messenger_page_id: string | null }[]>`
+        SELECT channel, whatsapp_config_id::text AS whatsapp_config_id, instagram_account_id::text AS instagram_account_id,
+          messenger_page_id::text AS messenger_page_id
         FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
       if (!conversation) return null
       const candidates = rules.handoff_to === 'last_handler' ? await lastHandlersTx(tx, accountId, contactId)

@@ -12,7 +12,9 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
-import { hasNewerCopy, messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
+import { messengerReply } from '@/lib/messenger/composer';
+import { hasNewerCopy, messageFailureReason, messengerSendFailure, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
   templateNamesInMessages,
@@ -63,6 +65,7 @@ import { ChannelGlyph } from './channel-glyph';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import type {
   Conversation,
+  ConversationChannel,
   Message,
   MessageReaction,
   Contact,
@@ -151,6 +154,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { VoiceTranscriptsProvider } from './transcripts/context';
 import { useThreadTranscripts } from './transcripts/use-thread-transcripts';
+import { TranslateChatItem } from './translations/translate-chat-item';
+import { TranslationsProvider, useThreadTranslations } from './translations/use-thread-translations';
 import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { WhatsAppFormatting } from './chat-tools/formatted-text';
@@ -277,6 +282,8 @@ interface MessageThreadProps {
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): the buttons the keyboard shortcuts press. */
   actionsRef?: React.Ref<ThreadActions>;
+  /** v3.4-e: one more line among the banners at the top of the chat. */
+  banner?: React.ReactNode;
 }
 
 /** The thread's own functions behind its buttons, for the inbox's keyboard shortcuts. */
@@ -440,6 +447,7 @@ export function MessageThread({
   typedTexts,
   onJump,
   actionsRef,
+  banner,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
   const collisionOthers = collision?.others;
@@ -460,6 +468,7 @@ export function MessageThread({
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tList = useTranslations('Inbox.conversationList');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
@@ -484,7 +493,8 @@ export function MessageThread({
   const [blockOpen, setBlockOpen] = useState(false);
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
-  const workspaceChannels = useWorkspaceChannels().data;
+  const { data: workspaceChannels, loading: channelsLoading } = useWorkspaceChannels();
+  const messengerPages = useMessengerPages();
   // A03 (235): the name customers see above this member's texts; asked for in WhatsApp chats only.
   const customerName = useCustomerName(canSendMessages && !!conversation && conversationChannel(conversation) === 'whatsapp', conversation?.id);
   const reloadCustomerName = customerName.reload;
@@ -646,6 +656,8 @@ export function MessageThread({
   const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
   // v1.5-a: the written text of this chat's voice notes; null (nothing shown or asked for) while the switch is off.
   const transcripts = useThreadTranscripts(features?.voice_transcripts ? handlingFor ?? null : null, messages, resyncToken);
+  // v3.4-c: this chat's automatic translations, asked for once its messages are there; null while the switch is off.
+  const translations = useThreadTranslations(!loading && handlingFor && history?.conversationId === handlingFor ? handlingFor : null, messages, resyncToken);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -683,6 +695,18 @@ export function MessageThread({
   const isInstagram = threadChannel === 'instagram';
   // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
   const isWebchat = threadChannel === 'webchat';
+  // Messenger (v2.3-f): Instagram's 24-hour window; no templates, reactions, location or opt-out list.
+  const isMessenger = threadChannel === 'messenger';
+  // Sending there: while the workspace state carries it and the Page works, until the server says that it is switched off after all.
+  const messengerState = workspaceChannels?.messenger;
+  /** Something can answer here by itself, so it can be paused: on Messenger only with flows and AI there (v2.3-g). */
+  const hasAutomation = !isMessenger || messengerState?.automation === true;
+  const [messengerOff, setMessengerOff] = useState(false);
+  const messengerCan = messengerReply({ loading: !workspaceChannels && channelsLoading, on: !!messengerState && !messengerOff,
+    pageStatus: messengerPages.find((page) => page.id === conversation?.messenger_page_id)?.status });
+  const humanAgent = isMessenger ? messengerState?.humanAgent === true : instagramHumanAgent;
+  /** The name of a customer who has none. */
+  const nameless = isWebchat ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
   const lastCustomerAt = useMemo(
     () =>
       messages.reduce(
@@ -696,11 +720,11 @@ export function MessageThread({
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
   const sessionExpired = isWebchat ? false : !sessionWindow?.active;
   // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
-  // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
-  const igWindow = isInstagram
-    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
+  // window or, past it, the 7-day human-agent window (violet); Messenger's hours are the same, and it has no chip while nobody can reply (Page broken, channel off). A closed window shows in the composer.
+  const igWindow = isInstagram || isMessenger
+    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(sessionNow))
     : null;
-  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat || (isMessenger && messengerCan !== 'open') ? null : isInstagram || isMessenger
     ? igWindow && igWindow.kind !== 'closed'
       ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
       : null
@@ -710,7 +734,7 @@ export function MessageThread({
   const headerWindowLabel = headerWindow
     ? headerWindow.humanAgent
       ? tChannel('windowHumanAgent', { time: windowTimeLeft(headerWindow.remainingMs) })
-      : isInstagram
+      : isInstagram || isMessenger
         ? tChannel('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
         : tComposer('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
     : '';
@@ -1076,12 +1100,29 @@ export function MessageThread({
     }
   }, [messages, conversationId]);
 
+  // Translations make the messages taller: a reader at the end stays there.
+  useEffect(() => {
+    if (translations && followBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [translations]);
+
   // The catalogue's title for a refused send, for its toast; null keeps the server's own text when the
   // catalogue has nothing better to say (v1.3-l).
   const plainReason = useCallback((payload: unknown, status: number): string | null => {
     const reason = messageFailureReason({ status: 'failed', ...sendFailureFields(payload, status) }, threadChannel);
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
+
+  // A refused Messenger send in plain words. False: not Messenger, or no code of ours (the general way then).
+  const messengerRefused = useCallback((answer: unknown, status: number, fileLost = false): boolean => {
+    const failure = isMessenger ? messengerSendFailure(answer, status) : null;
+    if (!failure) return false;
+    if ((answer as { code?: unknown }).code === 'channel_not_supported') setMessengerOff(true);
+    const words = tMessenger(`failure.${failure}`);
+    if (failure === 'delivery_uncertain') toast.warning(words);
+    // Two of them say themselves what to do with the file.
+    else toast.error(t('sendFailed', { reason: words }), fileLost && failure !== 'unsupported_media' && failure !== 'file_too_large' ? { description: tMessenger('attachAgain') } : undefined);
+    return true;
+  }, [isMessenger, t, tMessenger]);
 
   // A refused card or sticker says why in the member's language (its codes are not in the failure catalogue).
   const extrasAnswer = useCallback((answer: Record<string, unknown>) => {
@@ -1150,6 +1191,8 @@ export function MessageThread({
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
             ...(linkPreview ? { link_preview: true } : {}),
+            // Messenger: the same press never sends twice.
+            ...(isMessenger ? { client_request_id: crypto.randomUUID() } : {}),
           }),
         });
 
@@ -1157,21 +1200,24 @@ export function MessageThread({
         // A03 (235): with the name above it the text is too long. In the member's language, and the text is not lost.
         const withName = !res.ok && answer?.code === 'text_too_long_with_name';
         const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
-        if (withName) {
-          reloadCustomerName();
+        const update = res.ok ? null : failedSendUpdate(payload, res.status, threadChannel);
+        // Messenger refused it for certain and stored nothing (no message_id): the text is not lost either.
+        const notStored = isMessenger && !!update && !answer?.message_id && update.status !== 'unknown' && update.failure_reason !== 'outcome_unclear';
+        if (withName) reloadCustomerName();
+        if (withName || notStored) {
           const waiting = refusedRef.current.get(conversation.id) ?? [];
           if (!waiting.some((one) => one.text === text)) refusedRef.current.set(conversation.id, [...waiting, { text, quote }]);
           giveBack(conversation.id);
         }
 
-        if (!res.ok) {
+        if (update) {
           const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
-          toast.error(t('sendFailed', { reason }));
+          if (!messengerRefused(payload, res.status)) toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
+          onUpdateMessage(tempId, update);
           return false;
         }
 
@@ -1191,7 +1237,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, giveBack, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi]
+    [conversation, giveBack, isMessenger, messengerRefused, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi, threadChannel]
   );
 
   const handleSendMedia = useCallback(
@@ -1234,6 +1280,7 @@ export function MessageThread({
             content_text: contentText,
             filename: payload.filename,
             reply_to_message_id: payload.replyToId,
+            ...(isMessenger ? { client_request_id: crypto.randomUUID() } : {}),
           }),
         });
 
@@ -1243,11 +1290,13 @@ export function MessageThread({
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
-          toast.error(t('sendFailed', { reason }));
-          const update = failedSendUpdate(data, res.status);
+          if (!messengerRefused(data, res.status, !data?.message_id)) toast.error(t('sendFailed', { reason }));
+          const update = failedSendUpdate(data, res.status, threadChannel);
           onUpdateMessage(tempId, update);
           // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
           if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
+          // Messenger stored the failed message (its id came back): the bubble still shows the file.
+          if (isMessenger && update.id) return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
@@ -1268,7 +1317,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, extrasAnswer, isMessenger, messengerRefused, onNewMessage, onUpdateMessage, plainReason, t, threadChannel]
   );
 
   const handleSendInteractive = useCallback(
@@ -1426,10 +1475,10 @@ export function MessageThread({
     setSelected(null);
   }
   const handleOpenTemplates = useCallback(() => {
-    if (isWebchat) return;
+    if (isWebchat || isMessenger) return;
     if (isInstagram) setIgTemplatesOpen(true);
     else setTemplateModalOpen(true);
-  }, [isInstagram, isWebchat]);
+  }, [isInstagram, isWebchat, isMessenger]);
 
   const handleSendIgTemplate = useCallback(
     async (template: InstagramTemplate) => {
@@ -1567,7 +1616,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    safeName(contact?.name) || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
+    safeName(contact?.name) || (contact ? handleOn(threadChannel, contact) : '') || nameless || t('customer');
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1847,7 +1896,7 @@ export function MessageThread({
       if (block && conversation.status !== 'closed') {
         if (await saveConversation(conversation.id, { status: 'closed' })) onStatusChange(conversation.id, 'closed');
       }
-      const name = safeName(contact.name) || contactHandle(contact);
+      const name = safeName(contact.name) || handleOn(threadChannel, contact) || nameless;
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
     } catch {
       toast.error(t('actionFailed'));
@@ -1855,7 +1904,7 @@ export function MessageThread({
       setBusyAction(false);
       setBlockOpen(false);
     }
-  }, [conversation, contact, busyAction, onContactUpdated, onStatusChange, t]);
+  }, [conversation, contact, busyAction, onContactUpdated, onStatusChange, t, threadChannel, nameless]);
 
   // Keep the empty and selected thread surfaces consistent.
   if (!conversation || !contact) {
@@ -1891,7 +1940,7 @@ export function MessageThread({
     );
   }
 
-  const displayName = safeName(contact.name) || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
+  const displayName = safeName(contact.name) || handleOn(threadChannel, contact) || nameless;
   const contactBlocked = !!contact.blocked_at;
   // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
   const handleRetry = (message: Message) => {
@@ -2164,7 +2213,8 @@ export function MessageThread({
             <TooltipTrigger
               delay={150}
               render={<span tabIndex={0} />}
-              data-wa-window={isInstagram ? undefined : 'open'}
+              data-wa-window={isInstagram || isMessenger ? undefined : 'open'}
+              data-messenger-window={isMessenger ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               className={cn(
                 'inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline-2',
@@ -2184,7 +2234,7 @@ export function MessageThread({
               <span className="block font-semibold">{headerWindowLabel}</span>
               <span className="mt-0.5 block opacity-80">
                 {tChannel(
-                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
+                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram || isMessenger ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
                   { at: format.dateTime(new Date(sessionNow + headerWindow.remainingMs), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
                 )}
               </span>
@@ -2192,7 +2242,7 @@ export function MessageThread({
             </Tooltip>
           )}
           <HeaderLeadChip conversationId={conversation.id} refreshToken={customerMessageCount} />
-          {!headerWindow && !isInstagram && sessionExpired && (
+          {!headerWindow && !isInstagram && !isMessenger && sessionExpired && (
             <Tooltip>
             <TooltipTrigger
               delay={150}
@@ -2335,7 +2385,7 @@ export function MessageThread({
                       <span className={TILE_LABEL}>{t('tileRemind')}</span>
                     </DropdownMenuItem>
                   )}
-                  {canSendMessages && (
+                  {canSendMessages && hasAutomation && (
                     <DropdownMenuItem
                       onClick={() => void setAutomation(!automationPaused)}
                       disabled={busyAction}
@@ -2408,6 +2458,7 @@ export function MessageThread({
                   )}
                 </>
               )}
+              <TranslateChatItem translations={translations} />
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuGroup>
                 <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-xs font-semibold">{t('menuView')}</DropdownMenuLabel>
@@ -2487,7 +2538,8 @@ export function MessageThread({
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
-        {automationPaused && (
+        {banner}
+        {automationPaused && hasAutomation && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
@@ -2591,9 +2643,11 @@ export function MessageThread({
             <p className="text-muted-foreground text-sm">
               {t('noMessagesYet')}
             </p>
-            <p className="text-muted-foreground text-xs">
-              {t('sendTemplateHint')}
-            </p>
+            {!isMessenger && (
+              <p className="text-muted-foreground text-xs">
+                {t('sendTemplateHint')}
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -2609,6 +2663,7 @@ export function MessageThread({
                 </button>
               )}
             <VoiceTranscriptsProvider value={transcripts}>
+            <TranslationsProvider value={translations}>
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
@@ -2663,7 +2718,7 @@ export function MessageThread({
                             parent.sender_type === 'agent' ||
                             parent.sender_type === 'bot'
                               ? t('me')
-                              : safeName(contact?.name) || contact?.phone || t('unknown'),
+                              : safeName(contact?.name) || contact?.phone || nameless || t('unknown'),
                           preview: buildReplyPreview(parent, tQuote, extrasOn),
                         }
                       : null;
@@ -2731,8 +2786,8 @@ export function MessageThread({
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked || isWebchat ? undefined : () => handleStartReply(msg)}
-                        onReact={isWebchat ? undefined : (emoji) => {
+                        onReply={contactBlocked || isWebchat || (isMessenger && messengerCan !== 'open') ? undefined : () => handleStartReply(msg)}
+                        onReact={isWebchat || isMessenger ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
@@ -2793,6 +2848,7 @@ export function MessageThread({
                 </div>
               </div>
             ))}
+            </TranslationsProvider>
             </VoiceTranscriptsProvider>
           </div>
         )}
@@ -2822,10 +2878,10 @@ export function MessageThread({
       )}
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
-      {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
+      {!isInstagram && !isWebchat && !isMessenger && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
-      <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />
+      {!isMessenger && <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />}
       {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
@@ -2838,10 +2894,11 @@ export function MessageThread({
         aiControl={(tools) => <AiThreadBanner
             variant="chip"
             tools={tools}
-            canSummarize={canSendMessages && (assist?.summary.ok ?? false)}
+            canSummarize={canSendMessages && !isMessenger && (assist?.summary.ok ?? false)}
             conversationId={conversation.id}
             disabled={conversation.ai_autoreply_disabled ?? false}
             channel={conversation.channel}
+            messengerPageId={conversation.messenger_page_id}
             handoffSummary={conversation.ai_handoff_summary}
             assignedAgentId={assignedAgentId}
             currentUserId={user?.id}
@@ -2862,13 +2919,14 @@ export function MessageThread({
         channel={threadChannel}
         lastCustomerAt={lastCustomerAt}
         now={sessionNow}
-        humanAgentEnabled={instagramHumanAgent}
+        humanAgentEnabled={humanAgent}
+        messengerReply={messengerCan}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
-        onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendLocation={isInstagram || isWebchat || isMessenger ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
         customerName={customerName.data?.sent_name ?? null}
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
-        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
+        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat && !isMessenger}
         remindersInBanner
         scheduleTools={scheduleTools}
         contact={contact}
@@ -2962,6 +3020,10 @@ export function MessageThread({
   );
 }
 
+/** How the customer is written without a name: on Messenger only a phone number, never a WhatsApp name or id. */
+const handleOn = (channel: ConversationChannel, contact: Contact): string =>
+  channel === 'messenger' ? contact.phone?.trim() ?? '' : contactHandle(contact);
+
 const INSTAGRAM_EMOJIS = [INSTAGRAM_REACTION] as const;
 
 /**
@@ -3008,6 +3070,14 @@ function ThreadSkeleton() {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-export function failedSendUpdate(response: unknown, status: number): Partial<Message> {
-  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
+export function failedSendUpdate(response: unknown, status: number, channel: ConversationChannel = 'whatsapp'): Partial<Message> {
+  const uncertain = uncertainSendUpdate(response);
+  const failure = channel === 'messenger' && !uncertain ? messengerSendFailure(response, status) : null;
+  if (failure) {
+    // The same place as in the stored row, which the answer names when there is one.
+    const id = (response as { message_id?: unknown }).message_id;
+    return { status: 'failed', interactive_payload: { messenger: { failure } } as unknown as Message['interactive_payload'],
+      ...(typeof id === 'string' && id ? { id } : {}) };
+  }
+  return uncertain ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

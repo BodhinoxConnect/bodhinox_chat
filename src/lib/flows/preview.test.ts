@@ -211,8 +211,8 @@ describe("flow preview", () => {
 describe("previewAcceptsText", () => {
   it("matches the engine's input formats", async () => {
     const { normalizeCollectedInput } = await import("./input-validation");
-    const formats = [{}, { validation: "email" }, { validation: "phone" }, { validation: "number", min: 1, max: 10 }, { validation: "date" }, { validation: "boolean" }] as const;
-    const replies = ["", "  ", "abc", "5", "11", "5,5", "a@b.co", "a@b", "+14155550123", "123", "2026-02-30", "31/12/2025", "Yes!", "nahi", "maybe"];
+    const formats = [{}, { validation: "email" }, { validation: "phone" }, { validation: "number", min: 1, max: 10 }, { validation: "date" }, { validation: "boolean" }, { validation: "time" }, { validation: "url" }] as const;
+    const replies = ["", "  ", "abc", "5", "11", "5,5", "a@b.co", "a@b", "+14155550123", "123", "2026-02-30", "31/12/2025", "Yes!", "nahi", "maybe", "5:30 pm", "25:00", "shop.example/x", "localhost", "javascript:alert(1)"];
     for (const rules of formats) {
       for (const reply of replies) {
         const node = n("q", "collect_input", { var_key: "v", ...rules });

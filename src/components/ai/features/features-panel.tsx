@@ -2,9 +2,9 @@
 
 // Settings › AI behaviour (admins with 'ai.settings'): the feature
 // switches (suggested replies, summaries, lead scoring, auto-labelling,
-// translation with the team language, Polish with its brand tone and saved
+// translation with the team language and automatic translation (v3.4-c), Polish with its brand tone and saved
 // prompts while the deployment offers it, voice note transcripts likewise, route to
-// staff, AI orders for goods that ship while the deployment offers them, business insights),
+// staff, the scoring rules of leads under lead scoring (v3.4-a), contact details from call transcripts with the fields to look for, AI orders for goods that ship while the deployment offers them, business insights),
 // the monthly token budget group (used of limit, state, reset date, limit
 // presets, "pause the AI when the budget is used up") and where this month's
 // tokens went. Saves through PUT /api/ai/settings; reads GET /api/ai/budget.
@@ -15,7 +15,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
-  BarChart3, FileText, Globe, MessageSquare, Mic, Pencil, ShieldCheck, ShoppingBag, Star, Tag, Wand2,
+  BarChart3, FileText, Globe, MessageSquare, Mic, Pencil, Phone, ShieldCheck, ShoppingBag, Star, Tag, Wand2,
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -33,15 +33,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { InstagramGoalsEditor } from '@/components/settings/ai-assistant-settings';
 import type { TileTone } from '@/components/settings/settings-sections';
 import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
+import type { AutoTranslateOverview } from '@/lib/ai/auto-translate';
 import type { AiGoal } from '@/lib/flows/types';
 import { cn } from '@/lib/utils';
+import { AutoTranslateSettings } from './auto-translate-settings';
+import { CallDetailFields } from './call-detail-fields';
+import { LeadRules } from './lead-rules';
 import { RewriteSettings, SUB_ROW } from './rewrite-settings';
 import { LIMIT_PRESETS, parseLimit, TEAM_LANGUAGES, usedPct, visibleFeatures, type FeatureKey, type SettingKey } from './features-view';
 
 interface SettingsView {
   settings: Record<SettingKey, boolean> & {
     monthly_token_cap: number | null; pause_at_cap: boolean; translation_language: string; instagram_goals?: AiGoal[];
-    holding_message?: string | null; rewrite_brand_tone?: string | null;
+    holding_message?: string | null; rewrite_brand_tone?: string | null; call_detail_fields?: string[];
+    auto_translate_enabled?: boolean; auto_translate_daily_limit?: number;
   };
   deployment_enabled: boolean;
   configured: boolean;
@@ -53,6 +58,10 @@ interface SettingsView {
   transcripts_available?: boolean;
   /** AI_ORDER_TAKING_ENABLED is on for this deployment (left-d). */
   goods_orders_available?: boolean;
+  /** AI_CONTACT_DETAILS_V2_ENABLED is on for this deployment (v3.4-b). */
+  call_details_available?: boolean;
+  /** Only while AI_AUTO_TRANSLATE_ENABLED is on for this deployment (v3.4-c). */
+  auto_translate?: AutoTranslateOverview;
 }
 
 interface BudgetView {
@@ -64,7 +73,7 @@ interface BudgetView {
 const ICONS: Record<FeatureKey, { icon: typeof Tag; tone: TileTone }> = {
   suggest: { icon: MessageSquare, tone: 'blue' }, summary: { icon: FileText, tone: 'indigo' }, assess: { icon: Star, tone: 'orange' },
   label: { icon: Tag, tone: 'purple' }, translate: { icon: Globe, tone: 'teal' }, rewrite: { icon: Wand2, tone: 'pink' },
-  transcribe: { icon: Mic, tone: 'red' }, route: { icon: ShieldCheck, tone: 'green' }, goodsOrders: { icon: ShoppingBag, tone: 'gray' },
+  transcribe: { icon: Mic, tone: 'red' }, callDetails: { icon: Phone, tone: 'blue' }, route: { icon: ShieldCheck, tone: 'green' }, goodsOrders: { icon: ShoppingBag, tone: 'gray' },
   insights: { icon: BarChart3, tone: 'brown' },
 };
 /** Colours for the biggest modes in Where tokens went, biggest first. */
@@ -73,8 +82,10 @@ const USAGE_TONES: TileTone[] = ['blue', 'indigo', 'orange', 'teal', 'pink'];
 const MODE_SETTING: Record<string, SettingKey> = {
   suggest: 'suggestions_enabled', summary: 'summaries_enabled', assess: 'assessment_enabled', insights: 'insights_enabled',
   label: 'labelling_enabled', translate: 'translation_enabled', rewrite: 'rewrite_enabled', transcribe: 'transcripts_enabled',
+  call_details: 'call_details_enabled',
 };
 const NO_GOALS: AiGoal[] = [];
+const NO_FIELDS: string[] = [];
 
 export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
   const t = useTranslations('AiStudio');
@@ -141,7 +152,8 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
   if (!view) return <PageLoading rows={5} />;
 
   const s = view.settings;
-  const features = visibleFeatures(view.rewrite_available === true, view.transcripts_available === true, view.goods_orders_available === true);
+  const features = visibleFeatures(view.rewrite_available === true, view.transcripts_available === true, view.goods_orders_available === true,
+    view.call_details_available === true);
   const onCount = features.filter((f) => s[f.setting]).length;
   const pct = budget ? usedPct(budget.used, budget.limit) : 0;
   const stateDot = { ok: 'bg-[var(--tile-green)]', warn: 'bg-[var(--tile-orange)]', over: 'bg-[var(--tile-red)]', none: 'bg-[var(--tile-gray)]' } as const;
@@ -183,6 +195,8 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
                   <Switch className="mt-1" checked={s[setting]} disabled={busy} aria-labelledby={`feature-${key}`}
                     onCheckedChange={(v: boolean) => void save({ [setting]: v }, t(v ? 'features.turnedOn' : 'features.turnedOff', { name }))} />
                 </div>
+                {/* Shown also while lead scoring is off: it says so itself. */}
+                {key === 'assess' && <LeadRules assessmentOn={s.assessment_enabled} />}
                 {key === 'translate' && s.translation_enabled && (
                   <div className={cn(SUB_ROW, 'flex min-h-11 flex-wrap items-center justify-between gap-2')}>
                     <span id="ai-team-language-label" className="text-body">{t('features.teamLanguage')}</span>
@@ -197,9 +211,17 @@ export function FeaturesPanel({ onOpenSetup }: { onOpenSetup: () => void }) {
                     </Select>
                   </div>
                 )}
+                {key === 'translate' && view.auto_translate && (
+                  <AutoTranslateSettings overview={view.auto_translate} translationOn={s.translation_enabled} on={s.auto_translate_enabled === true}
+                    dailyLimit={s.auto_translate_daily_limit ?? 500} busy={busy} onSave={save} />
+                )}
                 {key === 'rewrite' && s.rewrite_enabled && (
                   <RewriteSettings brandTone={s.rewrite_brand_tone ?? null} busy={busy}
                     onSaveTone={(v) => save({ rewrite_brand_tone: v }, t(v === null ? 'rewrite.settings.toneCleared' : 'rewrite.settings.toneSaved'))} />
+                )}
+                {key === 'callDetails' && s.call_details_enabled && (
+                  <CallDetailFields value={s.call_detail_fields ?? NO_FIELDS} busy={busy}
+                    onSave={(fields) => save({ call_detail_fields: fields }, t('callDetails.saved'))} />
                 )}
               </Fragment>
             );

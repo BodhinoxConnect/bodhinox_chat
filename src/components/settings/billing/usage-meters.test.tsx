@@ -52,15 +52,17 @@ describe('UsageMeters', () => {
 describe('UsageMeters with the website chat switch (V1.2)', () => {
   const meters = (html: string) => [...html.matchAll(/data-testid="meter-([a-z_]+)"/g)].map((m) => m[1]);
 
-  it('shows exactly the pre-V1.2 meters when the plan payload left web_widgets out (switch off)', () => {
+  it('shows exactly the pre-V1.2 meters when the plan payload left web_widgets and messenger_pages out (switches off)', () => {
     const html = render(withoutSwitchedPlanKeys(plan({ web_widgets: 2 }, { web_widgets: 1 }), {}));
     const all = meters(render(plan({}, {})));
-    expect(meters(html)).toEqual(all.filter((k) => k !== 'web_widgets'));
-    expect(html).not.toContain('meter-web_widgets');
+    expect(meters(html)).toEqual(all.filter((k) => k !== 'web_widgets' && k !== 'messenger_pages'));
+    expect(all).toContain('messenger_pages');
   });
 
   it('shows the widget meter when the payload carries it (switch on)', () => {
     const html = render(withoutSwitchedPlanKeys(plan({ web_widgets: 2 }, { web_widgets: 1 }), { WEBCHAT_ENABLED: 'true' }));
     expect(html).toContain('data-testid="meter-web_widgets"');
+    expect(html).not.toContain('meter-messenger_pages');
+    expect(render(withoutSwitchedPlanKeys(plan({}, {}), { MESSENGER_ENABLED: 'true' }))).toContain('data-testid="meter-messenger_pages"');
   });
 });

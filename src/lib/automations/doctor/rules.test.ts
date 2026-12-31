@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  aiSkips, dropOff, findingsHash, finishList, flowFailures, instagramProblems, isStuck, keywordClashes, numberProblems, publishChecks,
+  aiSkips, channelOfScope, dropOff, findingsHash, finishList, flowFailures, instagramProblems, isStuck, keywordClashes, numberProblems, publishChecks,
   ruleFailures, sequenceFailures, stuckFlowRuns, stuckRuleRuns, templateProblems, type KeywordItem,
 } from './rules';
 import type { HealthFinding } from './types';
@@ -116,6 +116,14 @@ describe('keyword clashes', () => {
     expect(summary([rule, later])).toEqual([['rule', 'flow_blocks_rule', 'warning', 1, ['later']]]);
     expect(summary([later, entry('rule2', { kind: 'automation' })])).toEqual([['rule2', 'flow_blocks_rule', 'warning', 1, ['later']]]);
     expect(summary([rule, entry('rule3', { kind: 'automation' })])).toEqual([['rule3', 'both_run', 'info', 1, ['rule']]]);
+  });
+
+  it('[v2.3-g] sets Messenger flows against Messenger flows only, whatever number they carry, and gives them no section', () => {
+    const page = (id: string, numberId: string | null = null) => entry(id, { scope: 'messenger', numberId });
+    for (const scope of ['whatsapp', 'instagram', 'any', 'webchat']) expect(summary([page('a'), entry('b', { scope })]), scope).toEqual([]);
+    expect(summary([page('a', 'n1'), page('b', 'n2')])).toEqual([['b', 'flow_first', 'warning', 1, ['a']]]);
+    expect(keywordClashes([page('a'), page('b')])[0].item.channel).toBeNull();
+    expect(['messenger', 'webchat', 'any', 'instagram', 'whatsapp', null].map(channelOfScope)).toEqual([null, null, null, 'instagram', 'whatsapp', 'whatsapp']);
   });
 
   it('compares channels and numbers', () => {

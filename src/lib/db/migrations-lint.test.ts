@@ -197,6 +197,10 @@ const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270413150350_shop_storefronts_sms_code_fkey": ["shop_storefronts", "sms_templates"],
   // A04: a deleted chat cascades to messages first and then to conversation_reminders.
   "20270413224700_conversation_reminders_message_fkey": ["messages", "conversation_reminders"],
+  // v2.3-g: a deleted workspace reaches the older bindings first and then the Pages.
+  "20270416100400_ai_bindings_messenger": ["ai_agent_account_bindings", "messenger_pages"],
+  // v3.3-e: a deleted automation, and a deleted workspace, reach flows first and then the posts.
+  "20270420100050_instagram_post_automation_flow_fkey": ["flows", "instagram_scheduled_posts"],
 };
 
 export function checksum(sql: string): string {
@@ -319,6 +323,13 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(sql("_message_fallbacks").filter((s) => /\bREFERENCES\s+(contacts|sms_messages)\b/i.test(s))).toEqual([]);
     for (const [part, parent] of [["_message_fallbacks_contact_fkey", "contacts"], ["_message_fallback_steps_sms_fkey", "sms_messages"]])
       expect(sql(part).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
+  });
+
+  it("the keys of what the AI heard in calls (v3.4-b) lock their parent alone and first, never together with accounts", () => {
+    const sql = (part: string) => statements(read(names.find((name) => name.startsWith("20270418") && name.endsWith(part))!));
+    expect(sql("_ai_contact_suggestions").filter((s) => /\bREFERENCES\s+(contacts|whatsapp_call_recordings)\b/i.test(s))).toEqual([]);
+    for (const [part, parent] of [["_contact_fkey", "contacts"], ["_recording_fkey", "whatsapp_call_recordings"]])
+      expect(sql(`_ai_contact_suggestions${part}`).slice(2)).toEqual([`LOCK TABLE ${parent} IN SHARE ROW EXCLUSIVE MODE`, expect.stringMatching(new RegExp(`REFERENCES ${parent}\\(account_id, id\\) .*NOT VALID$`)), "COMMIT"]);
   });
 
   it("splits statements without breaking $$ bodies or strings", () => {

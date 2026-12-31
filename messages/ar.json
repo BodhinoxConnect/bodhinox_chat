@@ -1603,6 +1603,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "محادثة الموقع",
           "sms": "SMS",
           "all": "كل القنوات"
@@ -3429,7 +3430,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -4487,6 +4489,7 @@
       "resubscribeLabel": "نص الزر",
       "allChannels": "تطبيق STOP وSTART على كل القنوات",
       "allChannelsHelp": "كلمة STOP أو START على WhatsApp أو Instagram تسري على القناتين.",
+      "allChannelsMessengerHelp": "كلمة STOP أو START على WhatsApp أو Instagram أو Messenger تسري على القنوات كلها.",
       "save": "حفظ",
       "saved": "حُفظت إعدادات إلغاء الاشتراك",
       "saveFailed": "تعذّر الحفظ. حاول مرة أخرى.",

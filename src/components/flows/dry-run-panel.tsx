@@ -29,7 +29,7 @@ import { returningRuleFields } from '@/lib/flows/conditions';
 import { sendFailureNext } from '@/lib/flows/send-failure-port';
 import { cn } from '@/lib/utils';
 import { PHONE_H, PHONE_W, PhoneThread, branchLabel, useFitScale } from './flow-preview';
-import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
+import { PHONE_SKIN, PhoneFrame, phoneChannelOf, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { useFlowEditor } from './flow-editor-state';
 
@@ -70,7 +70,7 @@ export function DryRunPanel({ open: openProp, onOpenChange }: { open?: boolean; 
   const tc = useTranslations('Flows.conditions');
   const { flow, state, dirty, channelScope, sendFailurePath } = useFlowEditor();
   const { account } = useAuth();
-  const phone: PhoneChannel = channelScope === 'instagram' ? 'instagram' : 'whatsapp';
+  const phone = phoneChannelOf(channelScope);
   const skin = PHONE_SKIN[phone];
   const [ownOpen, setOwnOpen] = useState(false);
   const controlled = openProp !== undefined;

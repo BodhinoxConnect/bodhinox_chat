@@ -47,10 +47,11 @@ type Row = {
 /**
  * Skipped while the workspace was paused, or over a possible match, counts too: nothing else would ever send that contact. So does a chat
  * whose contact was not linked (v2.1-i): it can be sent once the contact is. The job checks every condition again.
+ * Never a value the AI proposed (v3.4-e): staff decide it in the chat, and an unclear one under Needs review.
  */
-export const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown'
+export const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean; kind?: CrmSyncKind }) => row.kind !== 'ai_update' && (row.status === 'failed' || row.status === 'unknown'
   || (row.status === 'working' && row.stuck)
-  || (row.status === 'skipped' && (row.code === 'workspace_paused' || row.code === 'possible_match' || row.code === 'not_linked'));
+  || (row.status === 'skipped' && (row.code === 'workspace_paused' || row.code === 'possible_match' || row.code === 'not_linked')));
 
 /** One page, newest first. The route has checked the admin role; the table's own policy asks for it too. */
 export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: number): Promise<CrmLogPage> {

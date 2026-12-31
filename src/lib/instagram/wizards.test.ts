@@ -98,13 +98,26 @@ describe('parseWizardInput', () => {
     expect(parseWizardInput({ ...commentLinks, opt_in_label: '🎁'.repeat(20) }).wizard).toBe('comment_links');
   });
 
+  it('waits for a post made here, with a code of its own each time (v3.3-e)', () => {
+    for (const setup of [commentLinks, { ...growFollowers, reward_label: 'Get it' }]) {
+      const made = [1, 2].map(() => buildWizardFlow(parseWizardInput({ ...setup, post_scope: 'caption_code' }, { ownPost: true }), NOW));
+      const codes = made.map((d) => (d.trigger_config as { caption_code?: string }).caption_code);
+      expect(codes[0]).toMatch(/^bx[a-z0-9]{4}$/);
+      expect(codes[0]).not.toBe(codes[1]);
+      expect(made[0].trigger_config).toMatchObject({ post_scope: 'caption_code', code_after: NOW.toISOString() });
+      expect(publishErrors(made[0])).toEqual([]);
+    }
+    try { parseWizardInput({ ...commentLinks, post_scope: 'caption_code', media_ids: ['1'] }, { ownPost: true }); expect.unreachable(); } catch (error) { expect(error).toMatchObject({ field: 'media_ids' }); }
+    try { parseWizardInput({ ...storyLeads, post_scope: 'caption_code' }, { ownPost: true }); expect.unreachable(); } catch (error) { expect(error).toMatchObject({ field: 'post_scope' }); }
+  });
+
   it('takes any post, the next post, or 1–50 specific posts', () => {
     expect(parseWizardInput({ ...commentLinks, post_scope: 'specific', media_ids: ['1789', '1789', '42'] }))
       .toMatchObject({ post_scope: 'specific', media_ids: ['1789', '42'] });
     expect(refused({ ...commentLinks, post_scope: 'specific' })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'specific', media_ids: ['abc'] })).toEqual({ field: 'media_ids', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'any', media_ids: ['1789'] })).toEqual({ field: 'media_ids', problem: 'posts' });
-    // v2.4-d: caption codes are set in the builder only.
+    // v2.4-d: caption codes are set in the builder; v3.3-e: also from a post made here (`ownPost`), by the server.
     expect(refused({ ...commentLinks, post_scope: 'caption_code' })).toEqual({ field: 'post_scope', problem: 'posts' });
     expect(refused({ ...commentLinks, post_scope: 'last' })).toEqual({ field: 'post_scope', problem: 'posts' });
   });
@@ -244,6 +257,19 @@ describe('buildWizardFlow', () => {
     const draft = buildWizardFlow(parseWizardInput({ ...commentLinks, keywords: [], public_replies: [' '] }), NOW);
     expect(draft.trigger_config).toEqual({ post_scope: 'any' });
     expect(draft.name).toBe('Auto-DM links from comments');
+  });
+});
+
+describe('the follow gate options (v3.3-b)', () => {
+  const gate = (body: Record<string, unknown>) => buildWizardFlow(parseWizardInput(body), NOW).nodes.find((n) => n.node_key === 'check_follow')!.config;
+  it.each([['comment_links', { ...commentLinks, ask_follow: true }], ['grow_followers', growFollowers]])('%s: stores them on the check, and only when chosen', (_name, body) => {
+    expect(gate(body)).not.toHaveProperty('follow_remember');
+    expect(gate(body)).not.toHaveProperty('follow_max_tries');
+    const chosen = { ...body, follow_remember: true, follow_max_tries: 2 };
+    expect(gate(chosen)).toMatchObject({ follow_remember: true, follow_max_tries: 2 });
+    expect(publishErrors(buildWizardFlow(parseWizardInput(chosen), NOW))).toEqual([]);
+    for (const tries of [0, 6, 1.5, '2', null]) expect(refused({ ...body, follow_max_tries: tries })).toEqual({ field: 'follow_max_tries', problem: 'invalid' });
+    expect(refused({ ...body, follow_remember: 'yes' })).toEqual({ field: 'follow_remember', problem: 'invalid' });
   });
 });
 

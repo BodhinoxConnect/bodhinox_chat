@@ -2,20 +2,26 @@
 // server returns and the pure rules both screens and the server share.
 // Client-safe: no server imports. Ids, names and states only; no tokens.
 //
-// A binding row says whether one agent answers on one WhatsApp number or
-// Instagram account. No row is the default: the agent answers there when it
+// A binding row says whether one agent answers on one WhatsApp number,
+// Instagram account or Facebook Page (Messenger, below). No row is the default: the agent answers there when it
 // has that channel. A channel's workspace switch (ai_configs.auto_reply_enabled
 // for WhatsApp, instagram_auto_reply_enabled for Instagram) still gates the
 // whole channel, as the worker reads it.
+//
+// Messenger (v2.3-g) is off until an admin turns on two things that never change
+// each other: the workspace's Messenger switch (view.messenger.on) and the agent of
+// a Page. No row for a Page means nobody answers there.
 
 export const BINDING_CHANNELS = ['whatsapp', 'instagram'] as const
 export type BindingChannel = (typeof BINDING_CHANNELS)[number]
+/** v2.3-g: the channels an account can be of. Facebook Pages are listed only while view.messenger is there. */
+export type AccountChannel = BindingChannel | 'messenger'
 
 export interface ChannelAccountView {
-  /** whatsapp_config.id or instagram_accounts.id. */
+  /** whatsapp_config.id, instagram_accounts.id or messenger_pages.id. */
   id: string
-  channel: BindingChannel
-  /** Display name, @username or the number's id: what Settings shows. */
+  channel: AccountChannel
+  /** Display name, @username, Page name or the number's id: what Settings shows. */
   name: string
   /** A second line (the number's Meta id under its name), or null. */
   detail: string | null
@@ -30,7 +36,7 @@ export interface BindingAgentView {
   name: string
   enabled: boolean
   is_default: boolean
-  channels: BindingChannel[]
+  channels: AccountChannel[]
 }
 
 export interface BindingRow {
@@ -54,7 +60,7 @@ export interface AiChannelsView {
   channel_on: Record<BindingChannel, boolean>
   /** In answering order. Before an admin first opens AI, the legacy single agent (id 'legacy'). */
   agents: BindingAgentView[]
-  /** WhatsApp numbers first (default first), then Instagram accounts (live first). */
+  /** WhatsApp numbers first (default first), then Instagram accounts (live first), then Facebook Pages (live first). */
   accounts: ChannelAccountView[]
   bindings: BindingRow[]
   /**
@@ -62,6 +68,11 @@ export interface AiChannelsView {
    * switch (ai_configs.webchat_auto_reply_enabled). Each widget also has its own switch (Settings > Website chat).
    */
   webchat?: { available: boolean; on: boolean }
+  /**
+   * v2.3-g: the Messenger AI; absent while MESSENGER_AUTOMATION_ENABLED is off. `available`: the plan has Messenger; `on`: the
+   * workspace switch (ai_configs.messenger_auto_reply_enabled). A Page answers only while this is on and it has an agent.
+   */
+  messenger?: { available: boolean; on: boolean }
 }
 
 /** The stored choice for one agent on one account: true, false, or null (no row: the default). */
@@ -70,8 +81,12 @@ export function bindingOf(view: Pick<AiChannelsView, 'bindings'>, agentId: strin
   return row ? row.enabled : null
 }
 
-/** Whether this agent answers on this account (its channel is on, the agent has it, and it is not switched off there). */
+/**
+ * Whether this agent answers on this account (its channel is on, the agent has it, and it is not switched off there).
+ * A Facebook Page: whether the agent was chosen for it, also while the workspace's Messenger switch is off (accountState says so).
+ */
 export function agentCovers(view: Pick<AiChannelsView, 'bindings' | 'channel_on'>, agent: BindingAgentView, account: ChannelAccountView): boolean {
+  if (account.channel === 'messenger') return agent.channels.includes('messenger') && bindingOf(view, agent.id, account.id) === true
   return view.channel_on[account.channel] && agent.channels.includes(account.channel) && bindingOf(view, agent.id, account.id) !== false
 }
 
@@ -90,8 +105,12 @@ export type AccountState =
   | { kind: 'plan' }
   | { kind: 'paused' }
   | { kind: 'instagram_plan' }
+  /** v2.3-g: the plan has no Messenger. */
+  | { kind: 'messenger_plan' }
   | { kind: 'disconnected' }
   | { kind: 'off' }
+  /** v2.3-g: the Page has an agent, but the workspace's Messenger switch is off. */
+  | { kind: 'messenger_off' }
   /** Switched on, but every agent that covers it is switched off on AI → Agents. */
   | { kind: 'no_agent' }
   | { kind: 'on'; agent: BindingAgentView; others: number }
@@ -101,10 +120,12 @@ export function accountState(view: AiChannelsView, account: ChannelAccountView):
   if (!view.configured) return { kind: 'not_set_up' }
   if (!view.plan_ai) return { kind: 'plan' }
   if (account.channel === 'instagram' && !view.instagram_available) return { kind: 'instagram_plan' }
+  if (account.channel === 'messenger' && !view.messenger?.available) return { kind: 'messenger_plan' }
   if (account.connection === 'disconnected') return { kind: 'disconnected' }
   const covering = coveringAgents(view, account)
   if (!covering.length) return { kind: 'off' }
   if (!view.ai_active) return { kind: 'paused' }
+  if (account.channel === 'messenger' && !view.messenger?.on) return { kind: 'messenger_off' }
   const answering = covering.filter((a) => a.enabled)
   if (!answering.length) return { kind: 'no_agent' }
   // An agent chosen for this account shuts out the ones that cover it by default; the rest of its group share it by hours.
@@ -122,14 +143,16 @@ export function switchesBlocked(view: AiChannelsView): 'read_only' | 'not_set_up
   return null
 }
 
-/** "WhatsApp 1 of 2": accounts this agent answers on, of the connected accounts, per channel (null when none connected). */
-export function agentCounts(view: AiChannelsView, agentId: string): Record<BindingChannel, { on: number; total: number } | null> {
+type AgentCount = { on: number; total: number } | null
+
+/** "WhatsApp 1 of 2": accounts this agent answers on, of the connected accounts, per channel (null when none connected; messenger only with view.messenger). */
+export function agentCounts(view: AiChannelsView, agentId: string): Record<BindingChannel, AgentCount> & { messenger?: AgentCount } {
   const agent = view.agents.find((a) => a.id === agentId)
-  const out = { whatsapp: null, instagram: null } as Record<BindingChannel, { on: number; total: number } | null>
-  for (const channel of BINDING_CHANNELS) {
+  const out: Record<BindingChannel, AgentCount> & { messenger?: AgentCount } = { whatsapp: null, instagram: null, ...(view.messenger ? { messenger: null } : {}) }
+  for (const channel of [...BINDING_CHANNELS, ...(view.messenger?.available ? ['messenger' as const] : [])]) {
     const live = view.accounts.filter((a) => a.channel === channel && a.connection !== 'disconnected')
     if (!live.length || (channel === 'instagram' && !view.instagram_available)) continue
-    out[channel] = { on: agent ? live.filter((a) => agentCovers(view, agent, a)).length : 0, total: live.length }
+    out[channel] = { on: agent && (channel !== 'messenger' || view.messenger?.on) ? live.filter((a) => agentCovers(view, agent, a)).length : 0, total: live.length }
   }
   return out
 }
@@ -143,6 +166,8 @@ export function accountStateText(state: AccountState): { key: string; values?: R
     case 'no_agent': return { key: 'noAgent' }
     case 'not_set_up': return { key: 'notSetUp' }
     case 'instagram_plan': return { key: 'instagramPlan' }
+    case 'messenger_plan': return { key: 'messengerPlan' }
+    case 'messenger_off': return { key: 'messengerOff' }
     default: return { key: state.kind }
   }
 }

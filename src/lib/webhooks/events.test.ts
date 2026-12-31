@@ -142,6 +142,13 @@ describe('website chat webhook channel (v1.2-w2)', () => {
     expect(normalizeWebhookChannels(['webchat', 'instagram', 'whatsapp'], true)).toEqual(['whatsapp', 'instagram', 'webchat']);
     expect(normalizeWebhookChannels(['sms'], true)).toBeNull();
   });
+  it('accepts messenger only when allowed, last, and reads a stored one back (v2.3-f)', () => {
+    expect(normalizeWebhookChannels(['messenger'])).toBeNull();
+    expect(normalizeWebhookChannels(['messenger'], true)).toBeNull();
+    expect(normalizeWebhookChannels(['messenger', 'whatsapp'], false, true)).toEqual(['whatsapp', 'messenger']);
+    expect(normalizeWebhookChannels(['webchat', 'messenger'], false, true)).toBeNull();
+    expect(endpointChannels(['whatsapp', 'messenger'])).toEqual(['whatsapp', 'messenger']);
+  });
   it('reads a stored webchat back and keeps the selectable list at two', () => {
     expect(endpointChannels(['whatsapp', 'webchat'])).toEqual(['whatsapp', 'webchat']);
     expect(WEBHOOK_CHANNELS).toEqual(['whatsapp', 'instagram']);
