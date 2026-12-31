@@ -87,6 +87,14 @@ it('validates the request and queues a create (202)', async () => {
   expect(h.calls[0][2]).toMatchObject({ adAccountId: '555', kind: 'whatsapp', countries: ['IN'], publish: false });
 });
 
+it('takes a total budget with an end and hours, and never one without an end', async () => {
+  const total = { ...valid, dailyBudgetMinor: undefined, lifetimeBudgetMinor: 300000, runTimes: { days: [1], fromHour: 9, toHour: 18 } };
+  expect((await post(total)).status).toBe(400);
+  expect((await post({ ...total, endTime: new Date(Date.now() + 5 * 86_400_000).toISOString() })).status).toBe(202);
+  expect(h.calls).toHaveLength(1);
+  expect(h.calls[0][2]).toMatchObject({ dailyBudgetMinor: null, lifetimeBudgetMinor: 300000, runTimes: total.runTimes });
+});
+
 it('routes re-check and discard by id; a malformed id never reaches the library', async () => {
   expect((await post({ action: 'recheck', id: "1' or 1=1" })).status).toBe(400);
   expect((await post({ action: 'recheck', id: ID })).status).toBe(404);

@@ -19,10 +19,10 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
-import { missingCreateScopes } from './create';
+import { endStrandedDrafts, missingCreateScopes } from './create';
 import { moneyMatchesMeta } from './currency';
 import {
   getAdObject, isMetaThrottle, isMetaTokenInvalid, listAdObjects, metaErrorCode, updateAdObject,
@@ -73,6 +73,7 @@ function errorCodeOf(error: unknown): string | null {
  */
 export async function handleAdObjectsSyncJob(accountId: string): Promise<void> {
   if (!metaAdsConfig()) return;
+  await endStrandedDrafts(accountId);
   const connection = await worker(accountId, (tx) => loadActiveConnectionTx(tx, accountId));
   if (!connection?.userToken || !canRead(connection.scopes)) return;
   const adAccounts = await worker(accountId, (tx) => syncedAdAccountsTx(tx, accountId, connection));
@@ -247,6 +248,8 @@ export interface AdManageView {
   maxDailyBudget: number | null;
   /** META_ADS_MANAGE_ENABLED is set (changes can be sent). */
   manageEnabled: boolean;
+  /** Only while AD_TOTAL_BUDGET_ENABLED is on: a new ad may have a total budget. */
+  totalBudget?: true;
   /** Permissions the grant lacks for changes. */
   missingScopes: string[];
   /** Permissions the grant lacks to create ads (ads_management, pages_manage_ads). */
@@ -334,6 +337,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),
+      ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
       missingScopes: missingScopes(connection?.scopes ?? [], 'manage'),
       createMissingScopes: missingCreateScopes(connection?.scopes ?? []),
       pageName: connection?.page_name ?? null,

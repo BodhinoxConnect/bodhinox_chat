@@ -84,7 +84,7 @@ beforeEach(() => {
   h.settled = [];
   h.intent = null;
   h.draft = {
-    id: ID, ad_account_id: '555', page_id: '9', kind: 'whatsapp', name: 'Diwali', daily_budget_minor: BigInt(50000), currency: null, status: 'created', step: 'adset',
+    id: ID, ad_account_id: '555', page_id: '9', kind: 'whatsapp', name: 'Diwali', daily_budget_minor: BigInt(50000), lifetime_budget_minor: null, currency: null, status: 'created', step: 'adset',
     campaign_id: '1', adset_id: '2', ad_id: '4', format: 'image', start_time: new Date(), end_time: null, created_at: new Date(), countries: ['IN'], genders: [],
     placements: [], places: [], interests: [], locales: [], audience_ids: [], excluded_audience_ids: [], bid_cap_minor: null, publish: true, age_min: 18, age_max: 65,
   };

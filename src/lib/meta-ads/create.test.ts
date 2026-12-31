@@ -12,7 +12,7 @@ const parse = (over: Record<string, unknown> = {}) => parseAdCreateInput({ ...ba
 describe('parseAdCreateInput', () => {
   it('normalises a valid request: trimmed name, deduped upper-case countries, defaults', () => {
     expect(parse()).toEqual({
-      adAccountId: '555', kind: 'whatsapp', name: 'Diwali offer', dailyBudgetMinor: 50000, startTime: new Date(NOW).toISOString(), endTime: null,
+      adAccountId: '555', kind: 'whatsapp', name: 'Diwali offer', dailyBudgetMinor: 50000, lifetimeBudgetMinor: null, runTimes: null, startTime: new Date(NOW).toISOString(), endTime: null,
       countries: ['IN', 'AE'], ageMin: 18, ageMax: 65, genders: [], primaryText: 'Chat with us', headline: null, description: null,
       linkUrl: null, leadFormId: null, ctaType: 'WHATSAPP_MESSAGE', imageHash: base.imageHash, imageUrl: null, whatsappNumber: null,
       welcomeMessage: null, publish: true, audienceIds: [], excludedAudienceIds: [],
@@ -24,6 +24,22 @@ describe('parseAdCreateInput', () => {
     expect(parse({ startTime: '2026-11-01T00:00:00Z' })!.startTime).toBe(new Date(NOW).toISOString());
     expect(parse({ endTime: '2026-11-20T20:00:00Z' })).toBeNull();
     expect(parse({ endTime: '2026-11-22T00:00:00Z' })!.endTime).toBe('2026-11-22T00:00:00.000Z');
+  });
+
+  it('takes a total budget only with an end, and days and hours only with a total budget', () => {
+    const total = { dailyBudgetMinor: undefined, lifetimeBudgetMinor: 300000, endTime: '2026-11-30T10:00:00Z' };
+    const runTimes = { days: [5, 1, 1], fromHour: 9, toHour: 18 };
+    expect(parse({ ...total, runTimes })).toMatchObject({ dailyBudgetMinor: null, lifetimeBudgetMinor: 300000, runTimes: { days: [1, 5], fromHour: 9, toHour: 18 } });
+    expect(parse(total)!.runTimes).toBeNull();
+    // Every hour of every day is no schedule; up to midnight is one.
+    expect(parse({ ...total, runTimes: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 0, toHour: 24 } })!.runTimes).toBeNull();
+    expect(parse({ ...total, runTimes: { days: [0, 6], fromHour: 0, toHour: 24 } })!.runTimes).toEqual({ days: [0, 6], fromHour: 0, toHour: 24 });
+    for (const bad of [
+      { endTime: null }, { endTime: '2026-11-20T20:00:00Z' }, { dailyBudgetMinor: 50000 }, { lifetimeBudgetMinor: 0 }, { lifetimeBudgetMinor: '300000' },
+      { bidCapMinor: 300001 }, { runTimes: 'weekends' }, { runTimes: { ...runTimes, days: [] } }, { runTimes: { ...runTimes, days: [7] } },
+      { runTimes: { ...runTimes, toHour: 9 } }, { runTimes: { ...runTimes, fromHour: 9.5 } }, { runTimes: { ...runTimes, toHour: 25 } }, { runTimes: { days: [1] } },
+    ]) expect(parse({ ...total, ...bad }), JSON.stringify(bad)).toBeNull();
+    expect(parse({ runTimes })).toBeNull();
   });
 
   it('refuses bad budgets, audiences and accounts', () => {

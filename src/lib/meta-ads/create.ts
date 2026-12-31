@@ -23,7 +23,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { isCurrencyCode, minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { adAccountCurrencyTx } from './accounts';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import { moneyMatchesMeta } from './currency';
@@ -31,7 +31,7 @@ import {
   AD_FORMATS, createAd, createAdSet, createCampaign, createCreative, findCreatedByName, getPageInstagramAccount, getReachEstimate, getVideoStatus,
   createLeadForm, isMetaThrottle, isMetaTokenInvalid, LEAD_FORM_BUTTONS, LEAD_QUESTION_TYPES, listLeadForms, listPages, metaErrorCode, PLACEMENTS, uploadAdImage, uploadAdVideo, type AdFormat, type AdKind,
   searchTargeting, type CarouselCard, type Placement, type TargetInterest, type TargetingOption, type TargetingSearchType,
-  type TargetPlace, type LeadFormInput, type LeadQuestionType, type ReachEstimate,
+  type TargetPlace, type LeadFormInput, type LeadQuestionType, type ReachEstimate, type RunTimes,
 } from './graph';
 
 export const AD_CREATE_JOB = 'meta.ad_create';
@@ -68,7 +68,11 @@ export interface AdCreateInput {
   adAccountId: string;
   kind: AdKind;
   name: string;
-  dailyBudgetMinor: number;
+  /** Exactly one of the two budgets is set; a total one has an end time. */
+  dailyBudgetMinor: number | null;
+  lifetimeBudgetMinor: number | null;
+  /** Days and hours the ad runs, only with a total budget; null = all the time. */
+  runTimes: RunTimes | null;
   startTime: string;
   endTime: string | null;
   countries: string[];
@@ -186,6 +190,17 @@ function audienceLists(b: Record<string, unknown>): Pick<AdCreateInput, 'audienc
   return { audienceIds, excludedAudienceIds };
 }
 
+/** Days (0 = Sunday) and whole hours; null = all the time, undefined when malformed. */
+function runTimesOf(value: unknown): RunTimes | null | undefined {
+  if (value === undefined || value === null) return null;
+  const r = value as Record<string, unknown>;
+  const hour = (h: unknown): h is number => typeof h === 'number' && Number.isInteger(h) && h >= 0 && h <= 24;
+  if (!Array.isArray(r.days) || !r.days.length || !r.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) return undefined;
+  if (!hour(r.fromHour) || !hour(r.toHour) || r.fromHour >= r.toHour) return undefined;
+  const days = [...new Set(r.days as number[])].sort();
+  return days.length === 7 && r.toHour - r.fromHour === 24 ? null : { days, fromHour: r.fromHour, toHour: r.toHour };
+}
+
 export type AdReachInput = Pick<AdCreateInput, 'adAccountId' | 'countries' | 'ageMin' | 'ageMax' | 'genders' | 'audienceIds'
   | 'excludedAudienceIds' | 'interests' | 'places' | 'locales' | 'placements'>;
 
@@ -211,7 +226,9 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
   const headline = optional(b.headline, 255);
   const description = optional(b.description, 255);
   if (!name || !primaryText || headline === undefined || description === undefined) return null;
-  const budget = b.dailyBudgetMinor;
+  const total = b.lifetimeBudgetMinor !== undefined && b.lifetimeBudgetMinor !== null;
+  if (total && b.dailyBudgetMinor !== undefined && b.dailyBudgetMinor !== null) return null;
+  const budget = total ? b.lifetimeBudgetMinor : b.dailyBudgetMinor;
   if (typeof budget !== 'number' || !Number.isSafeInteger(budget) || budget <= 0 || budget > MAX_DAILY_BUDGET_MINOR) return null;
 
   const startMs = typeof b.startTime === 'string' ? Date.parse(b.startTime) : now;
@@ -220,9 +237,11 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
   let end: number | null = null;
   if (b.endTime !== undefined && b.endTime !== null && b.endTime !== '') {
     end = typeof b.endTime === 'string' ? Date.parse(b.endTime) : NaN;
-    // A daily budget needs a run longer than a day.
+    // A daily budget needs a run longer than a day; a total one is held to the same.
     if (!Number.isFinite(end) || end < start + DAY_MS || end > now + 2 * 365 * DAY_MS) return null;
   }
+  const runTimes = runTimesOf(b.runTimes);
+  if (runTimes === undefined || (total ? end === null : runTimes !== null)) return null;
 
   const people = peopleOf(b);
   if (!people) return null;
@@ -282,7 +301,7 @@ export function parseAdCreateInput(body: unknown, now: number = Date.now()): AdC
   if (!audiences) return null;
 
   return {
-    adAccountId, kind, name, dailyBudgetMinor: budget,
+    adAccountId, kind, name, dailyBudgetMinor: total ? null : budget, lifetimeBudgetMinor: total ? budget : null, runTimes,
     startTime: new Date(start).toISOString(), endTime: end === null ? null : new Date(end).toISOString(),
     ...people, primaryText, headline, description, linkUrl, leadFormId,
     ctaType: cta, imageHash: b.imageHash, imageUrl, whatsappNumber, welcomeMessage: welcome, publish: b.publish === true,
@@ -295,7 +314,10 @@ export interface AdDraftDto {
   adAccountId: string;
   kind: AdKind;
   name: string;
-  dailyBudget: number;
+  /** One of the two is set. */
+  dailyBudget: number | null;
+  totalBudget: number | null;
+  runTimes: RunTimes | null;
   currency: string | null;
   publish: boolean;
   status: DraftStatus;
@@ -318,7 +340,9 @@ export interface AdDraftDto {
 
 /** An earlier ad's choices, to start a new one from in Create ad (money as the form's text, in the ad account's currency). */
 export interface AdDraftSetup {
-  adAccountId: string; pageId: string; kind: AdKind; budget: string; bidCap: string; countries: string[]; ageMin: number; ageMax: number; genders: number[];
+  adAccountId: string; pageId: string; kind: AdKind; budget: string;
+  /** Null for a daily budget. Apart from `budget`, so a total is never filled in as a daily one. */
+  totalBudget: string | null; runTimes: RunTimes | null; bidCap: string; countries: string[]; ageMin: number; ageMax: number; genders: number[];
   primaryText: string; headline: string | null; description: string | null; linkUrl: string | null; cta: string;
   whatsappNumber: string | null; welcome: string | null; leadFormId: string | null;
   placements: Placement[]; interests: TargetInterest[]; places: TargetPlace[]; locales: number[];
@@ -332,20 +356,30 @@ export interface AdDraftSetup {
 }
 
 interface DraftRow {
-  id: string; ad_account_id: string; page_id: string; kind: AdKind; name: string; daily_budget_minor: bigint; currency: string | null;
+  id: string; ad_account_id: string; page_id: string; kind: AdKind; name: string; daily_budget_minor: bigint | null; currency: string | null;
   start_time: Date; end_time: Date | null; countries: string[]; age_min: number; age_max: number; genders: number[];
   primary_text: string; headline: string | null; description: string | null; link_url: string | null; lead_form_id: string | null;
   cta_type: string; image_hash: string; image_url: string | null; whatsapp_number: string | null; welcome_message: string | null;
-  publish: boolean; status: DraftStatus; step: DraftStep; campaign_id: string | null; adset_id: string | null;
+  publish: boolean; status: DraftStatus | 'queued_total'; step: DraftStep; campaign_id: string | null; adset_id: string | null;
   creative_id: string | null; ad_id: string | null; last_error_code: string | null; created_at: Date; completed_at: Date | null;
   audience_ids: string[]; excluded_audience_ids: string[];
   format: AdFormat; video_id: string | null; cards: CarouselCard[] | null; placements: Placement[]; interests: TargetInterest[];
   places: TargetPlace[]; locales: number[]; variant_of: string | null; bid_cap_minor: bigint | null; replaces_ad_id: string | null;
+  lifetime_budget_minor: bigint | null; run_times: RunTimes | null;
 }
 
+const minor = (value: bigint | null) => (value === null ? null : Number(value));
+
+/**
+ * What a draft that is being made is stored as. One with a total budget has its own word, and the database refuses it
+ * 'queued' or with a daily budget (20270425120000): code from before total budgets only works on 'queued' ones, so
+ * after a rollback it leaves this one alone instead of sending a daily budget.
+ */
+const queuedAs = (r: Pick<DraftRow, 'lifetime_budget_minor'>) => (r.lifetime_budget_minor === null ? 'queued' : 'queued_total');
+
 const draftDto = (r: DraftRow): AdDraftDto => ({
-  id: r.id, adAccountId: r.ad_account_id, kind: r.kind, name: r.name, dailyBudget: Number(r.daily_budget_minor), currency: r.currency,
-  publish: r.publish, status: r.status, step: r.step, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
+  id: r.id, adAccountId: r.ad_account_id, kind: r.kind, name: r.name, dailyBudget: minor(r.daily_budget_minor), totalBudget: minor(r.lifetime_budget_minor),
+  runTimes: r.run_times, currency: r.currency, publish: r.publish, status: r.status === 'queued_total' ? 'queued' : r.status, step: r.step, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
   lastErrorCode: r.last_error_code, imageUrl: r.image_url, createdAt: r.created_at.toISOString(),
   completedAt: r.completed_at?.toISOString() ?? null, variantOf: r.variant_of,
   replacesAdId: r.replaces_ad_id, pageId: r.page_id, format: r.format,
@@ -355,7 +389,7 @@ const DRAFT_COLUMNS = `id::text AS id, ad_account_id, page_id, kind, name, daily
   countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id, cta_type, image_hash,
   image_url, whatsapp_number, welcome_message, publish, status, step, campaign_id, adset_id, creative_id, ad_id,
   last_error_code, created_at, completed_at, audience_ids, excluded_audience_ids, format, video_id, cards, placements, interests,
-  places, locales, variant_of::text AS variant_of, bid_cap_minor, replaces_ad_id`;
+  places, locales, variant_of::text AS variant_of, bid_cap_minor, replaces_ad_id, lifetime_budget_minor, run_times`;
 
 const raw = (sql: string) => Prisma.raw(sql);
 
@@ -399,6 +433,8 @@ const draftMoneyMatchesTx = async (tx: TenantTransaction, accountId: string, dra
 /** Records the draft and queues its creation (admin). */
 export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput): Promise<AdDraftDto> {
   requireCreator(actor);
+  if (input.lifetimeBudgetMinor !== null && !adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
+  const { exceedsCap } = await import('./manage');
   const pageId = input.pageId ? await checkedPage(actor, input.pageId, input.kind) : null;
   return worker(actor.accountId, async (tx) => {
     const [conn] = await tx.$queryRaw<{ id: string; status: string; page_id: string | null; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
@@ -413,27 +449,33 @@ export async function requestAdCreate(actor: MetaAdsActor, input: AdCreateInput)
     if (!account) throw new MetaAdsError('invalid_choice');
     if (!moneyMatchesMeta(account.currency)) throw new MetaAdsError('currency_not_supported');
     const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
-    if (cap !== null && input.dailyBudgetMinor > cap) throw new MetaAdsError('over_budget_cap');
+    if (exceedsCap(cap, { daily: input.dailyBudgetMinor, lifetime: input.lifetimeBudgetMinor },
+      { start_time: new Date(input.startTime), end_time: input.endTime ? new Date(input.endTime) : null })) throw new MetaAdsError('over_budget_cap');
     const audiences = await resolveAudiencesTx(tx, actor.accountId, input.adAccountId, input.audienceIds, input.excludedAudienceIds);
     const [row] = await tx.$queryRaw<DraftRow[]>`
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor,
+        lifetime_budget_minor, run_times, status)
       VALUES(${actor.accountId}::uuid, ${conn.id}::uuid, ${input.adAccountId}, ${pageId ?? conn.page_id}, ${input.kind}, ${input.name},
-        ${input.dailyBudgetMinor}, ${account.currency}, ${input.startTime}::timestamptz, ${input.endTime}::timestamptz,
+        ${input.dailyBudgetMinor}::bigint, ${account.currency}, ${input.startTime}::timestamptz, ${input.endTime}::timestamptz,
         ${input.countries}::text[], ${input.ageMin}, ${input.ageMax}, ${input.genders}::int[], ${input.primaryText},
         ${input.headline}, ${input.description}, ${input.linkUrl}, ${input.leadFormId}, ${input.ctaType}, ${input.imageHash},
         ${input.imageUrl}, ${input.whatsappNumber}, ${input.welcomeMessage}, ${input.publish}, ${actor.userId}::uuid,
         ${audiences.include}::text[], ${audiences.exclude}::text[], ${input.format}, ${input.videoId},
         ${input.cards ? JSON.stringify(input.cards) : null}::jsonb, ${input.placements}::text[], ${JSON.stringify(input.interests)}::jsonb,
-        ${JSON.stringify(input.places)}::jsonb, ${input.locales}::int[], ${input.bidCapMinor}::bigint)
+        ${JSON.stringify(input.places)}::jsonb, ${input.locales}::int[], ${input.bidCapMinor}::bigint,
+        ${input.lifetimeBudgetMinor}::bigint, ${input.runTimes ? JSON.stringify(input.runTimes) : null}::jsonb,
+        ${input.lifetimeBudgetMinor === null ? 'queued' : 'queued_total'})
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
       VALUES(${AD_CREATE_JOB},${actor.accountId}::uuid,${JSON.stringify({ draftId: row.id })}::jsonb,${`adcreate:${row.id}`},
         ${AD_CREATE_MAX_ATTEMPTS})`;
     await audit(tx, actor, 'meta_ads.ad_create_request', row.id, {
-      adAccountId: input.adAccountId, kind: input.kind, dailyBudgetMinor: input.dailyBudgetMinor, publish: input.publish,
+      adAccountId: input.adAccountId, kind: input.kind, publish: input.publish,
+      ...(input.lifetimeBudgetMinor === null ? { dailyBudgetMinor: input.dailyBudgetMinor }
+        : { lifetimeBudgetMinor: input.lifetimeBudgetMinor, endTime: input.endTime, runTimes: input.runTimes }),
       ...(pageId ? { pageId } : {}), ...(input.bidCapMinor ? { bidCapMinor: input.bidCapMinor } : {}),
     });
     return draftDto(row);
@@ -472,7 +514,8 @@ export async function getAdDraftSetup(actor: MetaAdsActor, id: string): Promise<
   // An unknown currency has no known number of decimals: the budget is left for the admin to type.
   const amount = (minor: bigint | null) => (minor !== null && r.currency && isCurrencyCode(r.currency) ? minorToDecimalString(minor, r.currency) : '');
   return {
-    adAccountId: r.ad_account_id, pageId: r.page_id, kind: r.kind, budget: amount(r.daily_budget_minor), bidCap: amount(r.bid_cap_minor),
+    adAccountId: r.ad_account_id, pageId: r.page_id, kind: r.kind, budget: amount(r.daily_budget_minor),
+    totalBudget: r.lifetime_budget_minor === null ? null : amount(r.lifetime_budget_minor), runTimes: r.run_times, bidCap: amount(r.bid_cap_minor),
     countries: r.countries, ageMin: r.age_min, ageMax: r.age_max, genders: r.genders,
     primaryText: r.primary_text, headline: r.headline, description: r.description, linkUrl: r.link_url, cta: r.cta_type,
     whatsappNumber: r.whatsapp_number, welcome: r.welcome_message, leadFormId: r.lead_form_id,
@@ -545,7 +588,7 @@ async function pauseReplaced(accountId: string, draftId: string): Promise<void> 
 async function settle(accountId: string, draftId: string, status: 'failed' | 'unknown', code: string | null): Promise<void> {
   await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_drafts SET status=${status}, last_error_code=${code},
       updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${draftId}::uuid AND status IN ('queued','unknown')`);
+    WHERE account_id=${accountId}::uuid AND id=${draftId}::uuid AND status IN ('queued','queued_total','unknown')`);
 }
 
 const errorCode = (error: unknown): string | null => {
@@ -571,7 +614,7 @@ async function send(draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: st
     case 'adset':
       return createAdSet(draft.ad_account_id, token, {
         name: stepName(draft, step), campaignId: draft.campaign_id!, kind: draft.kind, pageId: draft.page_id,
-        dailyBudgetMinor: Number(draft.daily_budget_minor), startTime: draft.start_time.toISOString(),
+        dailyBudgetMinor: minor(draft.daily_budget_minor), lifetimeBudgetMinor: minor(draft.lifetime_budget_minor), runTimes: draft.run_times, startTime: draft.start_time.toISOString(),
         endTime: draft.end_time?.toISOString() ?? null, countries: draft.countries, ageMin: draft.age_min, ageMax: draft.age_max,
         genders: draft.genders, whatsappNumber: draft.whatsapp_number, status,
         audienceIds: draft.audience_ids, excludedAudienceIds: draft.excluded_audience_ids,
@@ -602,7 +645,7 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     const state = await worker(accountId, async (tx) => {
       const [draft] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
         WHERE account_id=${accountId}::uuid AND id=${draftId}::uuid`;
-      if (!draft || draft.status !== 'queued' || draft.step === 'done') return null;
+      if (!draft || draft.status !== queuedAs(draft) || draft.step === 'done') return null;
       const step = draft.step as Exclude<DraftStep, 'done'>;
       const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
         WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:adcreate:${draftId}:${step}`}`;
@@ -685,6 +728,21 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
   }
 }
 
+/**
+ * A total budget draft whose job is gone: code from before total budgets took it and left the draft alone (a rollback).
+ * It gets one last attempt, which records what Meta already made and sends nothing new, so it ends 'failed' (an admin
+ * can try again, checked anew) or 'unknown'. Called hourly by the ad object sync.
+ */
+export async function endStrandedDrafts(accountId: string, now: number = Date.now()): Promise<void> {
+  await worker(accountId, (tx) => tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,attempts)
+    SELECT ${AD_CREATE_JOB}, d.account_id, jsonb_build_object('draftId', d.id), 'adcreate:' || d.id || ':stranded:' || ${String(Math.floor(now / 3_600_000))},
+      ${AD_CREATE_MAX_ATTEMPTS}, ${AD_CREATE_MAX_ATTEMPTS - 1}
+    FROM meta_ad_drafts d WHERE d.account_id=${accountId}::uuid AND d.status='queued_total' AND d.updated_at < now() - interval '1 hour'
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=d.account_id AND j.type=${AD_CREATE_JOB}
+        AND j.status IN ('pending','running') AND j.payload->>'draftId' = d.id::text)
+    ON CONFLICT(dedupe_key) DO NOTHING`);
+}
+
 // ---------------------------------------------------------------------------
 // Admin follow-ups
 
@@ -722,7 +780,7 @@ export async function recheckAdDraft(actor: MetaAdsActor, draftId: string): Prom
     await worker(actor.accountId, async (tx) => {
       const following = nextStep(step);
       await tx.$executeRaw`UPDATE meta_ad_drafts SET ${raw(ID_COLUMN[step])}=${found[0]}, step=${following},
-          status=CASE WHEN ${following}::text = 'done' THEN 'created' ELSE 'queued' END,
+          status=CASE WHEN ${following}::text = 'done' THEN 'created' ELSE ${queuedAs(draft)} END,
           completed_at=CASE WHEN ${following}::text = 'done' THEN now() ELSE completed_at END, last_error_code=NULL, updated_at=now()
         WHERE account_id=${actor.accountId}::uuid AND id=${draftId}::uuid AND status='unknown' AND step=${step}`;
       if (following !== 'done') {
@@ -887,34 +945,39 @@ const queueCreateTx = (tx: TenantTransaction, accountId: string, draftId: string
 /**
  * A paused copy of a draft as a new campaign, ad set and ad (same goal,
  * audience, budget, cost cap and creative). A start in the past starts now; an end less
- * than a day away is dropped. The workspace budget cap still applies.
+ * than a day away is dropped. The workspace budget cap still applies. A total budget is meant for its dates: with less
+ * than a day left the copy is refused, so it never runs without an end or on another kind of budget.
  */
 export async function duplicateAdDraft(actor: MetaAdsActor, sourceId: string): Promise<AdDraftDto> {
   requireCreator(actor);
   if (!UUID.test(sourceId)) throw new MetaAdsError('not_found');
+  const { exceedsCap } = await import('./manage');
   return worker(actor.accountId, async (tx) => {
     const conn = await lockCreatorConnectionTx(tx, actor.accountId);
     const [source] = await tx.$queryRaw<DraftRow[]>`SELECT ${raw(DRAFT_COLUMNS)} FROM meta_ad_drafts
       WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid`;
     if (!source) throw new MetaAdsError('not_found');
     if (!(await draftMoneyMatchesTx(tx, actor.accountId, source))) throw new MetaAdsError('currency_not_supported');
-    const cap = conn.max_daily_budget_minor === null ? null : Number(conn.max_daily_budget_minor);
-    if (cap !== null && Number(source.daily_budget_minor) > cap) throw new MetaAdsError('over_budget_cap');
+    if (source.lifetime_budget_minor !== null) {
+      if (!adTotalBudgetEnabled()) throw new MetaAdsError('invalid_request');
+      if (source.end_time!.getTime() <= Math.max(source.start_time.getTime(), Date.now()) + DAY_MS) throw new MetaAdsError('end_date_passed');
+    }
+    if (exceedsCap(minor(conn.max_daily_budget_minor), { daily: minor(source.daily_budget_minor), lifetime: minor(source.lifetime_budget_minor) }, source)) throw new MetaAdsError('over_budget_cap');
     const name = `${source.name} (copy)`.slice(0, 200);
     const [row] = await tx.$queryRaw<DraftRow[]>`
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, bid_cap_minor)
+        format, video_id, cards, placements, interests, places, locales, bid_cap_minor, lifetime_budget_minor, run_times, status)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
-        greatest(start_time, now()), CASE WHEN end_time > greatest(start_time, now()) + interval '1 day' THEN end_time END,
+        greatest(start_time, now()), CASE WHEN lifetime_budget_minor IS NOT NULL OR end_time > greatest(start_time, now()) + interval '1 day' THEN end_time END,
         countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id, cta_type, image_hash,
         image_url, whatsapp_number, welcome_message, false, ${actor.userId}::uuid, audience_ids, excluded_audience_ids, format,
-        video_id, cards, placements, interests, places, locales, bid_cap_minor
+        video_id, cards, placements, interests, places, locales, bid_cap_minor, lifetime_budget_minor, run_times, ${queuedAs(source)}
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);
-    await audit(tx, actor, 'meta_ads.ad_duplicate', row.id, { sourceId });
+    await audit(tx, actor, 'meta_ads.ad_duplicate', row.id, { sourceId, ...(row.lifetime_budget_minor === null ? {} : { lifetimeBudgetMinor: minor(row.lifetime_budget_minor) }) });
     return draftDto(row);
   }, actor.userId);
 }
@@ -970,12 +1033,14 @@ export async function requestAdVariant(actor: MetaAdsActor, input: AdVariantInpu
       INSERT INTO meta_ad_drafts(account_id, connection_id, ad_account_id, page_id, kind, name, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, primary_text, headline, description, link_url, lead_form_id,
         cta_type, image_hash, image_url, whatsapp_number, welcome_message, publish, requested_by, audience_ids, excluded_audience_ids,
-        format, video_id, cards, placements, interests, places, locales, variant_of, campaign_id, adset_id, step, bid_cap_minor, replaces_ad_id)
+        format, video_id, cards, placements, interests, places, locales, variant_of, campaign_id, adset_id, step, bid_cap_minor, replaces_ad_id,
+        lifetime_budget_minor, run_times, status)
       SELECT account_id, ${conn.id}::uuid, ad_account_id, page_id, kind, ${name}, daily_budget_minor, currency,
         start_time, end_time, countries, age_min, age_max, genders, ${input.primaryText}, ${input.headline}, ${input.description},
         link_url, lead_form_id, cta_type, ${input.imageHash}, ${input.imageUrl}, whatsapp_number, welcome_message, publish,
         ${actor.userId}::uuid, audience_ids, excluded_audience_ids, 'image', NULL, NULL, placements, interests, places, locales,
-        id, campaign_id, adset_id, 'creative', bid_cap_minor, ${input.replace ? source.ad_id : null}
+        id, campaign_id, adset_id, 'creative', bid_cap_minor, ${input.replace ? source.ad_id : null},
+        lifetime_budget_minor, run_times, ${queuedAs(source)}
       FROM meta_ad_drafts WHERE account_id=${actor.accountId}::uuid AND id=${input.sourceId}::uuid
       RETURNING ${raw(DRAFT_COLUMNS)}`;
     await queueCreateTx(tx, actor.accountId, row.id);

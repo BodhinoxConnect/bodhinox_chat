@@ -709,12 +709,19 @@ export async function createCampaign(adAccountId: string, token: string,
   } }));
 }
 
+/** Whole hours on days of the week (0 = Sunday) an ad set runs, in the ad account's time zone; toHour 24 = midnight. */
+export interface RunTimes { days: number[]; fromHour: number; toHour: number }
+
 export interface AdSetInput {
   name: string;
   campaignId: string;
   kind: AdKind;
   pageId: string;
-  dailyBudgetMinor: number;
+  /** Exactly one of the two budgets is set; a total one needs an end time. */
+  dailyBudgetMinor: number | null;
+  lifetimeBudgetMinor?: number | null;
+  /** Only with a total budget (Meta). */
+  runTimes?: RunTimes | null;
   startTime: string;
   endTime: string | null;
   countries: string[];
@@ -803,6 +810,20 @@ export function adTargeting(input: AdTargetingInput): Record<string, unknown> {
   return targeting;
 }
 
+/**
+ * A daily or a total budget, never both. Meta takes a schedule only with a total one, on the hour, at least an hour
+ * long; without timezone_type it would run in each viewer's own time zone.
+ * https://developers.facebook.com/documentation/ads-commerce/marketing-api/bidding/overview/pacing-and-scheduling
+ */
+const budgetFields = ({ dailyBudgetMinor, lifetimeBudgetMinor, runTimes }: AdSetInput): Record<string, string> =>
+  !lifetimeBudgetMinor ? { daily_budget: String(dailyBudgetMinor) } : {
+    lifetime_budget: String(lifetimeBudgetMinor),
+    ...(runTimes ? {
+      pacing_type: JSON.stringify(['day_parting']),
+      adset_schedule: JSON.stringify([{ start_minute: runTimes.fromHour * 60, end_minute: runTimes.toHour * 60, days: runTimes.days, timezone_type: 'ADVERTISER' }]),
+    } : {}),
+  };
+
 /** The ad set's form fields (exported for tests). */
 export function adSetForm(input: AdSetInput): Record<string, string> {
   const promoted: Record<string, string> | null = input.kind === 'website' ? null
@@ -813,7 +834,7 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
     ...ADSET_DELIVERY[input.kind],
     billing_event: 'IMPRESSIONS',
     ...(input.bidCapMinor ? { bid_strategy: 'COST_CAP', bid_amount: String(input.bidCapMinor) } : { bid_strategy: 'LOWEST_COST_WITHOUT_CAP' }),
-    daily_budget: String(input.dailyBudgetMinor),
+    ...budgetFields(input),
     targeting: JSON.stringify(adTargeting(input)),
     ...(promoted ? { promoted_object: JSON.stringify(promoted) } : {}),
     start_time: input.startTime,
