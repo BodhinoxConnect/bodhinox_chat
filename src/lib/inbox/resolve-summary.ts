@@ -100,7 +100,8 @@ export async function handleResolveSummaryJob(accountId: string, payload: { conv
 
   const context = await loadContext(['contactBasics'], request);
   const result = await runAiTask<ResolveSummaryOutput>({
-    accountId, userId, role, feature: 'summary', promptVersion: RESOLVE_SUMMARY_PROMPT_VERSION,
+    // The workspace's setting asks for it, not the member who resolves: automatic work, outside their own AI limit.
+    accountId, userId, role, memberId: null, feature: 'summary', promptVersion: RESOLVE_SUMMARY_PROMPT_VERSION,
     system: RESOLVE_SUMMARY_SYSTEM(promptLanguage(locale)), schema: resolveSummarySchema, audience: 'staff',
     untrusted: [transcriptBlock(transcript), ...context.blocks], conversationId,
     sourceKey: `resolve-summary:${conversationId}:${cycle}`,

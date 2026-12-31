@@ -31,6 +31,7 @@ import { featureBudget, promptTokenBound, type FeatureBudget } from './feature-b
 import { aiDeploymentEnabled } from './gate';
 import { generateReply } from './generate';
 import { logAiEvent } from './log';
+import { AiMemberLimitError } from './member-limits';
 import { checkOutputClaims, failClosedForScript, isStatusClaim, type ClaimCategory } from './safety/claims';
 import { redactForProvider } from './safety/redact';
 import { delimitUntrusted, detectInjectionMarkers, stripUnlistedUrls } from './safety/untrusted';
@@ -55,6 +56,8 @@ export interface RunAiTaskArgs<T> {
   /** The member the task runs for (null in a job that rechecked its requester). */
   userId: string | null;
   role: AccountRole;
+  /** The member who asked, for their own AI limit (default: userId); null when the work is automatic but runs as a member. */
+  memberId?: string | null;
   feature: AiAssistFeature;
   /** Stored with the output (e.g. 'summary.v1'). */
   promptVersion: string;
@@ -189,9 +192,10 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     try {
       reservation = await reserveAi(args.accountId, args.sourceKey ?? `task:${randomUUID()}`, {
         site: 'assistant_task', tokens: promptTokenBound(systemPrompt + delimited.text) + budget.maxOutputTokens,
-        workspaceCap: true, keySource: config.keySource, ...(args.stopsFirst ? { stopsFirst: true } : {}),
+        workspaceCap: true, keySource: config.keySource, memberId: args.memberId === undefined ? args.userId : args.memberId, ...(args.stopsFirst ? { stopsFirst: true } : {}),
       }, prisma);
     } catch (error) {
+      if (error instanceof AiMemberLimitError) return fail('member_limit');
       if (error instanceof AuthError && error.status === 402) return fail('quota');
       throw error;
     }

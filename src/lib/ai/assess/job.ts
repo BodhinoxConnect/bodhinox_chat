@@ -197,6 +197,8 @@ export async function handleAssessConversationJob(
     logAiEvent({ feature: 'assess', reason: 'invalid_payload', accountId });
     return;
   }
+  // Set only by a refresh a member asked for (their own AI limit); an incoming message has none.
+  const requestedBy = typeof payload.requestedBy === 'string' && UUID.test(payload.requestedBy) ? payload.requestedBy : null;
   const budget = featureBudget('assess');
   type Loaded = { skip: 'feature_off' | 'not_found' } | { skip?: undefined; conversation: Conversation; facts: CrmFacts; rules: LeadRule[] };
   const loaded = await withTenant({ accountId, role: 'owner' }, async (tx): Promise<Loaded> => {
@@ -231,7 +233,7 @@ export async function handleAssessConversationJob(
 
   const transcript = transcriptBlock(conversation.messages);
   const task = await runAiTask<AssessOutput>({
-    accountId, userId: null, role: 'owner', feature: 'assess', promptVersion: rules.length ? ASSESS_RULES_PROMPT_VERSION : ASSESS_PROMPT_VERSION,
+    accountId, userId: null, memberId: requestedBy, role: 'owner', feature: 'assess', promptVersion: rules.length ? ASSESS_RULES_PROMPT_VERSION : ASSESS_PROMPT_VERSION,
     system: rules.length ? ASSESS_RULES_SYSTEM_PROMPT : ASSESS_SYSTEM_PROMPT,
     // The rules first: a long transcript is cut to the room that is left.
     untrusted: [...(rules.length ? [{ source: 'crm' as const, label: 'lead statements', text: leadRulesBlock(rules) }] : []),

@@ -26415,6 +26415,7 @@
     "feature_off": "Esta función de IA está desactivada para tu espacio de trabajo.",
     "no_permission": "Tu rol no puede usar esta función de IA.",
     "quota": "Khaga usó el límite de este mes.",
+    "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
     "timeout": "Khaga tardó demasiado en pensar. Inténtalo de nuevo.",
     "provider_error": "Khaga no pudo obtener una respuesta ahora. Inténtalo en un minuto.",
     "invalid_output": "La respuesta de Khaga no se pudo usar. Inténtalo de nuevo.",
@@ -26572,6 +26573,7 @@
       "feature_off": "Los análisis se desactivaron para este espacio de trabajo.",
       "no_permission": "Ya no tienes acceso a este análisis.",
       "quota": "Se alcanzó el límite de uso de IA de este mes, así que este resumen se escribió a partir de los números.",
+      "member_limit": "La persona que pidió este resumen ya usó su propio límite de IA de este mes, así que se escribió a partir de los números.",
       "timeout": "La IA tardó demasiado, así que este resumen se escribió a partir de los números.",
       "provider_error": "El proveedor de IA devolvió un error, así que este resumen se escribió a partir de los números.",
       "invalid_output": "La respuesta de la IA no era utilizable, así que este resumen se escribió a partir de los números.",
@@ -32942,7 +32944,21 @@
     "byDay": "Por día",
     "chartTokens": "Tokens de IA",
     "chartKnowledge": "Indexación del conocimiento",
-    "byModel": "Por modelo"
+    "byModel": "Por modelo",
+    "members": {
+      "title": "Por miembro del equipo",
+      "hint": "Cuenta lo que un miembro le pide a la IA, como borradores, resúmenes y traducciones. El trabajo automático, como las respuestas a clientes, no cuenta para el límite de un miembro. Una respuesta que podría superar el límite no se inicia.",
+      "everyone": "Límite para cada miembro",
+      "everyoneHint": "Se aplica a los miembros sin límite propio",
+      "unlimited": "{used} tokens de IA · sin límite",
+      "used": "{used} de {limit} tokens de IA",
+      "reached": "Límite alcanzado",
+      "none": "Sin límite",
+      "value": "{limit} tokens de IA",
+      "useEveryone": "Usar el límite para cada miembro",
+      "meter": "{name}: límite de IA usado",
+      "loadFailed": "No se pudo cargar el uso por miembro del equipo."
+    }
   },
   "KhagaSupport": {
     "mood": {

@@ -26415,6 +26415,7 @@
     "feature_off": "This AI feature is turned off for your workspace.",
     "no_permission": "Your role cannot use this AI feature.",
     "quota": "Khaga has used this month's limit.",
+    "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
     "timeout": "Khaga took too long to think. Try again.",
     "provider_error": "Khaga couldn't get an answer right now. Try again in a minute.",
     "invalid_output": "Khaga's answer wasn't usable. Try again.",
@@ -26572,6 +26573,7 @@
       "feature_off": "Insights were switched off for this workspace.",
       "no_permission": "You no longer have access to this insight.",
       "quota": "This month's AI usage limit is reached, so this summary was written from the numbers.",
+      "member_limit": "The person who asked for this has used their own AI limit for this month, so this summary was written from the numbers.",
       "timeout": "The AI took too long, so this summary was written from the numbers.",
       "provider_error": "The AI provider returned an error, so this summary was written from the numbers.",
       "invalid_output": "The AI answer was not usable, so this summary was written from the numbers.",
@@ -32942,7 +32944,21 @@
     "byDay": "By day",
     "chartTokens": "AI tokens",
     "chartKnowledge": "Knowledge indexing",
-    "byModel": "By model"
+    "byModel": "By model",
+    "members": {
+      "title": "By team member",
+      "hint": "Counts what a member asks the AI for, such as drafts, summaries and translations. Automatic work, such as replies to customers, does not count toward a member's limit. An answer that could pass the limit is not started.",
+      "everyone": "Limit for every member",
+      "everyoneHint": "Counts for members without their own limit",
+      "unlimited": "{used} AI tokens · no limit",
+      "used": "{used} of {limit} AI tokens",
+      "reached": "Limit reached",
+      "none": "No limit",
+      "value": "{limit} AI tokens",
+      "useEveryone": "Use the limit for every member",
+      "meter": "{name}: AI limit used",
+      "loadFailed": "Couldn't load the use by team member."
+    }
   },
   "KhagaSupport": {
     "mood": {

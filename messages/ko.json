@@ -26415,6 +26415,7 @@
     "feature_off": "이 AI 기능은 워크스페이스에서 꺼져 있습니다.",
     "no_permission": "현재 역할로는 이 AI 기능을 사용할 수 없습니다.",
     "quota": "Khaga가 이번 달 한도를 다 썼어요.",
+    "member_limit": "이번 달 본인의 AI 한도를 다 썼어요. 워크스페이스 관리자가 한도를 올릴 수 있어요.",
     "timeout": "Khaga가 생각하는 데 너무 오래 걸렸어요. 다시 시도하세요.",
     "provider_error": "Khaga가 지금 답을 받지 못했어요. 잠시 후 다시 시도하세요.",
     "invalid_output": "Khaga의 답을 사용할 수 없어요. 다시 시도하세요.",
@@ -26572,6 +26573,7 @@
       "feature_off": "이 워크스페이스에서 인사이트가 꺼졌습니다.",
       "no_permission": "이 인사이트에 더 이상 접근할 수 없습니다.",
       "quota": "이번 달 AI 사용 한도에 도달해 숫자로 요약을 작성했습니다.",
+      "member_limit": "요청한 사람이 이번 달 본인의 AI 한도를 다 써서 숫자로 요약을 작성했습니다.",
       "timeout": "AI 응답이 너무 늦어 숫자로 요약을 작성했습니다.",
       "provider_error": "AI 제공자 오류로 숫자로 요약을 작성했습니다.",
       "invalid_output": "AI 답변을 사용할 수 없어 숫자로 요약을 작성했습니다.",
@@ -32942,7 +32944,21 @@
     "byDay": "일별",
     "chartTokens": "AI 토큰",
     "chartKnowledge": "지식 색인",
-    "byModel": "모델별"
+    "byModel": "모델별",
+    "members": {
+      "title": "팀원별",
+      "hint": "초안, 요약, 번역처럼 팀원이 AI에 요청한 작업을 셉니다. 고객에게 보내는 답변 같은 자동 작업은 팀원 한도에 포함되지 않습니다. 한도를 넘을 수 있는 답변은 시작하지 않습니다.",
+      "everyone": "모든 팀원의 한도",
+      "everyoneHint": "개별 한도가 없는 팀원에게 적용됩니다",
+      "unlimited": "AI 토큰 {used} · 제한 없음",
+      "used": "AI 토큰 {limit} 중 {used}",
+      "reached": "한도 도달",
+      "none": "제한 없음",
+      "value": "AI 토큰 {limit}",
+      "useEveryone": "모든 팀원의 한도 사용",
+      "meter": "{name}: 사용한 AI 한도",
+      "loadFailed": "팀원별 사용량을 불러오지 못했습니다."
+    }
   },
   "KhagaSupport": {
     "mood": {

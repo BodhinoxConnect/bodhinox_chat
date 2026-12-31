@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: Params) {
     const outcome = await withTenant(tenantOf(ctx), async (tx) => {
       if (!(await conversationExists(tx, ctx.accountId, id))) return 'not_found' as const;
       if (!(await readAiSettings(tx, ctx.accountId)).assessment_enabled) return 'feature_off' as const;
-      return queueAssessmentRefresh(tx, ctx.accountId, id);
+      return queueAssessmentRefresh(tx, ctx.accountId, id, ctx.userId);
     });
     if (outcome === 'not_found') return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
     if (outcome === 'feature_off') return NextResponse.json({ error: 'feature_off', code: 'feature_off' }, { status: 409 });

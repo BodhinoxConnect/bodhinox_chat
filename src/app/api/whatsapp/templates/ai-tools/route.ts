@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     // Called once per request: held before the provider call, settled once after it.
     const generate: TemplateDraftGenerator = async (systemPrompt, messages) => {
       const meter = requestMeter(accountId, chatTokenEstimate(systemPrompt, messages, JSON_GENERATION_MAX_OUTPUT_TOKENS), {
-        conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource,
+        memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource,
       })
       let failure: unknown
       try {

@@ -1228,6 +1228,8 @@ model ai_usage_log {
   output_price BigInt?
   source_key String?
   log_seq Int? @db.SmallInt
+  // 20270426100000 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
   @@unique([account_id, id])
   // 20261111101000_ai_usage_log_created_index (built CONCURRENTLY by the SQL).
   @@index([created_at], map: "ai_usage_log_created_idx")
@@ -4021,6 +4023,18 @@ model ai_workspace_settings {
   /// 20270421200200_auto_translate_settings (v3.4-c): translate every incoming message, and at most how many a day (1 to 10,000).
   auto_translate_enabled Boolean @default(false)
   auto_translate_daily_limit Int @default(500)
+  /// 20270426100040 (backlog 367): the monthly AI token limit of every member without an own one; null = none.
+  member_monthly_tokens BigInt?
+}
+
+/// 20270426100020 (backlog 367, MEMBER_AI_LIMITS_ENABLED): a member's own monthly AI token limit; goes with the membership.
+model ai_member_limits {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  monthly_tokens BigInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, user_id])
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -4231,7 +4245,9 @@ model usage_events {
   state String @default("reserved")
   reserved_at DateTime @db.Timestamptz(6) @default(now())
   settled_at DateTime? @db.Timestamptz(6)
-  // usage_events_reserved_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
+  /// 20270426100010 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
+  // usage_events_reserved_idx, usage_events_member_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
   @@unique([account_id, metric, source_key])
 }
 
