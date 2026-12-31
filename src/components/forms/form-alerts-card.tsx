@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { GroupedList, GroupedListField, groupedInput, groupedSelect } from "@/components/ui/grouped-list";
+import { GroupedList, GroupedListField, groupedInput } from "@/components/ui/grouped-list";
 import { InlineError } from "@/components/ui/inline-error";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -39,8 +39,8 @@ export function FormAlertFields({ kind, draft, fields, disabled, onChange }: {
         <Switch checked={draft.on} disabled={disabled} aria-labelledby="form-alert-on-label" aria-describedby="form-alert-on-hint"
           onCheckedChange={(on) => onChange({ on })} />
       </GroupedListField>
-      <GroupedListField label={t("ratingField")} htmlFor="form-alert-field" hint={t("ratingHint")}>
-        <OptionSelect id="form-alert-field" fit className={groupedSelect} value={draft.ratingField} disabled={disabled || fields.length === 0}
+      <GroupedListField label={t("ratingField")} htmlFor="form-alert-field" stacked hint={t("ratingHint")}>
+        <OptionSelect id="form-alert-field" className="w-full" value={draft.ratingField} disabled={disabled || fields.length === 0}
           onValueChange={(ratingField) => onChange({ ratingField })}
           options={[{ value: "", label: t("off") }, ...fields.map((f) => ({ value: f.id, label: f.label }))]} />
       </GroupedListField>

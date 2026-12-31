@@ -74,7 +74,7 @@ export function LeadFormsList({ forms, newForm, followup, sheet, onViewLeads, on
           note={(followup || sheetState) && (
             <span className="flex flex-wrap gap-1.5">
               {followup && <Badge variant={followup.isOn(form.id) ? 'default' : 'outline'}>{followup.isOn(form.id) ? t('followup.on') : t('followup.off')}</Badge>}
-              {sheetState && <Badge variant={sheetState === 'on' ? 'default' : 'destructive'}>{t(`sheet.${sheetState}`)}</Badge>}
+              {sheetState && <Badge className="h-auto min-h-5 max-w-full whitespace-normal text-start" variant={sheetState === 'on' ? 'default' : 'destructive'}>{t(`sheet.${sheetState}`)}</Badge>}
             </span>
           )}
           action={(
