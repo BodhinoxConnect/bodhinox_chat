@@ -3,26 +3,42 @@
  * transaction, together with the run's progress. One ticket for each sent WhatsApp form and contact, whatever flows, steps or
  * repeats ask for it; two forms sent separately give two. Without a form: one for each run and action.
  *
- * The form is the last one this customer submitted that this run sent, or that started this run (event_response_id). The ticket
- * keeps only links: the answers stay in the form's chat message (core.ts getTicket). Nobody is its creator. Nothing is logged.
+ * The form is the last one this customer submitted that this run sent, or that started this run (event_response_id); never the
+ * calendar of a Date question. A run that starts another flow passes its form on (handedOverForm). The ticket keeps only links: the answers stay in the form's chat message (core.ts getTicket). Nobody is its creator. Nothing is logged.
  */
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { Prisma } from '@prisma/client';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { createTicket } from './core';
+import { flowTicketStepEnabled } from './flag';
 import type { FlowTicketAction } from './types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The run's form (see above) as a query of at most one row: id, session_id. A form made by the app (system_kind) is none. */
+function formOfRun(accountId: string, run: { id: string; contact_id: string; response_id: unknown }): Prisma.Sql {
+  const response = typeof run.response_id === 'string' && UUID.test(run.response_id) ? run.response_id : null;
+  return Prisma.sql`SELECT r.id, r.session_id FROM whatsapp_form_responses r
+    WHERE r.account_id=${accountId}::uuid AND r.contact_id=${run.contact_id}::uuid AND (r.id=${response}::uuid OR EXISTS (
+      SELECT 1 FROM whatsapp_form_sessions s WHERE s.account_id=r.account_id AND s.id=r.session_id AND s.flow_run_id=${run.id}::uuid))
+      AND NOT EXISTS (SELECT 1 FROM whatsapp_forms f WHERE f.account_id=r.account_id AND f.id=r.form_id AND f.system_kind IS NOT NULL)
+    ORDER BY r.created_at DESC, r.id DESC LIMIT 1`;
+}
+
+/** The variable that gives the run's form to a flow this run starts. Empty without a form, and while the switch is off. */
+export async function handedOverForm(run: { id: string; account_id: string; contact_id: string; vars: Readonly<Record<string, unknown>> }): Promise<{ event_response_id?: string }> {
+  if (!flowTicketStepEnabled()) return {};
+  const [form] = await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
+    SELECT form.id::text AS id FROM (${formOfRun(run.account_id, { ...run, response_id: run.vars.event_response_id })}) form`, getWorkerPrisma());
+  return form ? { event_response_id: form.id } : {};
+}
+
 /** `run` is the locked row of the run; `place` names the action in it. */
 export async function openFlowTicketTx(tx: TenantTransaction, accountId: string, action: FlowTicketAction,
   run: { id: string; contact_id: string | null; conversation_id: string | null; response_id: string | null }, place: string): Promise<'opened' | 'exists' | 'no_chat'> {
-  const response = run.response_id && UUID.test(run.response_id) ? run.response_id : null;
   // `sent`: the form as it was sent (its session), so a second submission of it counts as the same. The first submission is linked.
   const [form] = run.contact_id ? await tx.$queryRaw<{ sent: string; message_id: string | null }[]>`
-    WITH form AS (
-      SELECT r.id, r.session_id FROM whatsapp_form_responses r
-      WHERE r.account_id=${accountId}::uuid AND r.contact_id=${run.contact_id}::uuid AND (r.id=${response}::uuid OR EXISTS (
-        SELECT 1 FROM whatsapp_form_sessions s WHERE s.account_id=r.account_id AND s.id=r.session_id AND s.flow_run_id=${run.id}::uuid))
-      ORDER BY r.created_at DESC, r.id DESC LIMIT 1)
+    WITH form AS (${formOfRun(accountId, { ...run, contact_id: run.contact_id })})
     SELECT COALESCE(form.session_id, form.id)::text AS sent, (
       SELECT m.id::text FROM whatsapp_form_responses r
         JOIN messages m ON m.account_id=r.account_id AND m.conversation_id=r.conversation_id AND m.message_id=r.message_id
