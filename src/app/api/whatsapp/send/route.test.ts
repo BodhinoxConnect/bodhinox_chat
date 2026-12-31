@@ -241,6 +241,7 @@ vi.mock('@/lib/whatsapp/template-team-gate', async (importOriginal) => ({
 
 import { MetaApiError } from '@/lib/whatsapp/meta-api'
 import { POST } from './route'
+import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
 function postContactTemplate(overrides: Record<string, unknown> = {}) {
   return POST(
@@ -259,6 +260,9 @@ function postContactTemplate(overrides: Record<string, unknown> = {}) {
     }),
   )
 }
+
+// The tests together are more sends than one member may make in a minute.
+beforeEach(__resetRateLimitForTests)
 
 describe('POST /api/whatsapp/send — contact_id template path', () => {
   beforeEach(() => {
