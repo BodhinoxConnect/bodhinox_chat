@@ -8,7 +8,8 @@
 // - opt-outs:  people who opted out of WhatsApp marketing themselves, through a teammate or the API (not in an import, a bulk change or
 //              by the system) after the message and within the 72 hours that count for a reply. When
 //              several campaigns fit, only the latest counts, whoever may see it. After the message, not because of it. The time is
-//              that of the consent history, or of the contact when they opted out before that history was kept.
+//              that of the consent history, or of the contact when they opted out before that history was kept. A message Meta still
+//              holds (held_at) has not reached the person, and an older opt-out that a merge writes down again is not a new one.
 // messagesByTag: messages sent that belong to no campaign, by the tags the customers have TODAY, for at most 90 days. The total is
 //              "sent" minus the kind "campaign" of the inbox reports. A customer with two tags is in both lines.
 //
@@ -62,6 +63,8 @@ export interface MessagesByTag {
 
 /** A recipient row whose message Meta took and did not fail later. */
 const reached = (r: string) => Prisma.raw(`${r}.status IN ('sent','delivered','read','replied') AND ${r}.sent_at IS NOT NULL`);
+/** The same, and Meta does not hold it any more: every status report clears held_at. */
+const received = (r: string) => Prisma.sql`${reached(r)} AND ${Prisma.raw(r)}.held_at IS NULL`;
 const until = (r: string) => Prisma.sql`COALESCE(${Prisma.raw(r)}.delivered_at, ${Prisma.raw(r)}.sent_at) + ${REPLY_WINDOW}`;
 
 export async function campaignDetails(tx: TenantTransaction, accountId: string, campaignId: string | null): Promise<CampaignDetails> {
@@ -96,14 +99,19 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
     )
     SELECT (SELECT count(*) FROM p)::int AS sent, (SELECT count(DISTINCT id) FROM m)::int AS known, (SELECT count(DISTINCT person) FROM x)::int AS people,
       COALESCE((SELECT json_agg(t) FROM (SELECT emoji, count(*)::int AS people FROM x GROUP BY emoji ORDER BY count(*) DESC, emoji LIMIT ${TOP_EMOJIS}) t), '[]'::json) AS top`);
+  // Merging contacts and undoing a contact link copy an opt-out with its own time, but its line in the history is of today and has no mark.
+  // shortcut: a line is left out when the contact's opt-out is older than the message. So a real opt-out is lost when that person is later
+  // merged into a contact with an older one, and a copied one counts once the contact has opted in again. Exact only with the opt-out's
+  // own time in contact_consent_events.
   const [{ people: optOuts }] = await tx.$queryRaw<{ people: number }[]>(Prisma.sql`
     WITH p AS MATERIALIZED (
       SELECT r.id, r.contact_id, r.sent_at, ${until('r')} AS until FROM broadcast_recipients r
-      WHERE r.account_id=${acc} AND r.broadcast_id=${id} AND r.contact_id IS NOT NULL AND ${reached('r')}
+      WHERE r.account_id=${acc} AND r.broadcast_id=${id} AND r.contact_id IS NOT NULL AND ${received('r')}
     ), gone AS MATERIALIZED (
       SELECT p.id, p.contact_id, p.sent_at, e.created_at AS at FROM p JOIN contact_consent_events e ON e.account_id=${acc} AND e.contact_id=p.contact_id
         AND e.channel='whatsapp' AND e.kind='marketing' AND e.state='opted_out' AND e.source NOT IN ('import','bulk','system') AND ${during('e.created_at')}
         AND e.created_at >= p.sent_at AND e.created_at <= p.until
+      WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.account_id=${acc} AND c.id=p.contact_id AND c.opted_out_at < p.sent_at)
       UNION ALL
       SELECT p.id, p.contact_id, p.sent_at, c.opted_out_at FROM p JOIN contacts c ON c.account_id=${acc} AND c.id=p.contact_id
         AND ${during('c.opted_out_at')} AND c.opted_out_at >= p.sent_at AND c.opted_out_at <= p.until AND c.opt_out_source IS DISTINCT FROM 'import'
@@ -113,7 +121,7 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
     SELECT count(DISTINCT gone.contact_id)::int AS people FROM gone
     WHERE NOT EXISTS (SELECT 1 FROM broadcast_recipients o JOIN broadcasts b ON b.account_id=o.account_id AND b.id=o.broadcast_id AND b.channel='whatsapp'
       WHERE o.account_id=${acc} AND ${during('o.sent_at')} AND o.contact_id=gone.contact_id AND (o.sent_at, o.id) > (gone.sent_at, gone.id) AND o.sent_at <= gone.at
-        AND ${reached('o')} AND gone.at <= ${until('o')})`);
+        AND ${received('o')} AND gone.at <= ${until('o')})`);
   return { pauses, reactions, optOuts };
 }
 

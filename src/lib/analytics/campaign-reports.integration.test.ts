@@ -10,7 +10,10 @@ import { GET as tagsRoute } from '@/app/api/analytics/messages-by-tag/route';
 import { GET as retriesRoute } from '@/app/api/broadcasts/[id]/retries/route';
 import { setRouteHeader } from '@/lib/auth/route-header';
 import { pauseBroadcast } from '@/lib/broadcasts/pause';
+import { mergeContacts } from '@/lib/contacts/merge';
+import { setWhatsAppConsent } from '@/lib/contacts/whatsapp-consent';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
@@ -211,6 +214,46 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
     await send(a, slow, { sent: 0, delivered: 40 }); await send(b, slow, { sent: 10, delivered: null, status: 'sent' });
     await optOut(slow, 90);
     expect([await optOuts(a), await optOuts(b)]).toEqual([1, 0]);
+  });
+
+  it('does not count an older opt-out that a merge or an undone link writes down again', async () => {
+    const now = (Date.now() - SENT) / HOUR, old = now - 60 * 24;
+    const actor = { accountId: A, userId: owner.userId, role: 'owner' as const };
+    const events = async (p: Person) => (await q("SELECT created_at AS at FROM contact_consent_events WHERE contact_id=$1 AND channel='whatsapp' AND state='opted_out' ORDER BY created_at", [p.contact])).map((row) => (row.at.getTime() - SENT) / HOUR);
+    const sent = async () => { const c = await campaign(), p = await person(); await send(c, p, { sent: now - 2 }); return { c, p }; };
+    // The duplicate opted out 60 days ago; the merge gives the contact who got the campaign an event of today.
+    const merged = await sent(), duplicate = await person();
+    await q("UPDATE contacts SET phone='' WHERE id=$1", [duplicate.contact]);
+    await optOut(duplicate, old);
+    await mergeContacts(actor, merged.p.contact, duplicate.contact);
+    expect((await events(merged.p)).map((hours) => hours > now - 1)).toEqual([false, true]);
+    // The statement of an undone contact link (restoreOptOut in identity-link.ts): the old time, an event of today.
+    const unlinked = await sent();
+    await q("UPDATE contacts SET opted_out_at=$2, opt_out_source='keyword' WHERE id=$1", [unlinked.p.contact, at(old)]);
+    expect((await events(unlinked.p)).map((hours) => hours > now - 1)).toEqual([true]);
+    expect([await optOuts(merged.c), await optOuts(unlinked.c)]).toEqual([0, 0]);
+    // Real ones count, also after opting in again.
+    const real = await sent();
+    await setWhatsAppConsent(actor, real.p.contact, 'opted_out');
+    expect(await optOuts(real.c)).toBe(1);
+    await setWhatsAppConsent(actor, real.p.contact, 'opted_in');
+    expect(await optOuts(real.c)).toBe(1);
+  });
+
+  it('gives an opt-out to a message Meta still holds only once it is delivered', async () => {
+    const [first, held] = [await campaign(), await campaign()], p = await person();
+    await send(first, p); await send(held, p, { sent: 10, delivered: null, status: 'sent' });
+    await q('UPDATE broadcast_recipients SET held_at=sent_at WHERE broadcast_id=$1', [held]);
+    await optOut(p, 24);
+    const count = async () => [await optOuts(first), await optOuts(held)];
+    expect(await count()).toEqual([1, 0]);
+    // Held, and they wrote to us meanwhile: still not received.
+    await q("UPDATE broadcast_recipients SET status='replied' WHERE broadcast_id=$1", [held]);
+    expect(await count()).toEqual([1, 0]);
+    await q("UPDATE broadcast_recipients SET status='sent' WHERE broadcast_id=$1", [held]);
+    const [{ mid }] = await q('SELECT whatsapp_message_id AS mid FROM broadcast_recipients WHERE broadcast_id=$1', [held]);
+    await applyProviderStatus(A, { id: mid, status: 'delivered', timestamp: String(Date.parse(at(12)) / 1000) });
+    expect(await count()).toEqual([0, 1]);
   });
 
   it('gives a line per version that adds up to the campaign, only with the switch on', async () => {
