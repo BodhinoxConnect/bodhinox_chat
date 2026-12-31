@@ -71,7 +71,7 @@ it('still accepts uploads elsewhere in the workspace', async () => {
   const res = await upload(`account-${ACCOUNT}/uploads/a.png`);
   expect(res.status).toBe(200);
   expect(h.putMedia).toHaveBeenCalledTimes(1);
-  expect(h.guard).toHaveBeenCalledWith(expect.anything(), ACCOUNT, 'chat-media', `account-${ACCOUNT}/uploads/a.png`, { userId: 'u-1', role: 'agent' });
+  expect(h.guard).toHaveBeenCalledWith(expect.anything(), ACCOUNT, 'chat-media', `account-${ACCOUNT}/uploads/a.png`, { userId: 'u-1', role: 'agent' }, 'write');
 });
 
 it('refuses deleting library or inbound media and removes nothing when any path is refused', async () => {
@@ -94,6 +94,7 @@ it('deletes an unguarded object', async () => {
   const res = await remove([`account-${ACCOUNT}/uploads/a.png`]);
   expect(res.status).toBe(200);
   expect(h.removeMedia).toHaveBeenCalledWith(expect.objectContaining({ accountId: ACCOUNT }), 'chat-media', `account-${ACCOUNT}/uploads/a.png`);
+  expect(h.guard.mock.calls[0][5]).toBe('delete');
 });
 
 it('rejects path tricks before the guard runs', async () => {
@@ -125,7 +126,7 @@ it('judges a custom role by the areas that use the bucket (v3.2-a)', async () =>
   h.role = 'viewer'; // The standing role of a member without chats.
   h.customRole = custom({ chats: 'none', campaigns: 'none', automation: 'none', templates: 'admin' });
   expect((await upload(key)).status).toBe(200);
-  expect(h.guard).toHaveBeenLastCalledWith(expect.anything(), ACCOUNT, 'chat-media', key, { userId: 'u-1', role: 'agent' });
+  expect(h.guard).toHaveBeenLastCalledWith(expect.anything(), ACCOUNT, 'chat-media', key, { userId: 'u-1', role: 'agent' }, 'write');
   expect((await upload(key, false, 'flow-media')).status).toBe(403);
   // Files read at the chats level: a customer's own file never, others under the rules of a viewer.
   expect((await get(`account-${ACCOUNT}/inbound/a.png`)).status).not.toBe(200);

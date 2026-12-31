@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   API_SCOPES,
   CALL_SCOPES,
+  EXTRA_SCOPES,
   SCOPE_DESCRIPTIONS,
   hasScope,
   isApiScope,
@@ -37,6 +38,12 @@ describe('normalizeScopes', () => {
     const scopes = ['templates:read', 'flows:read'] as const;
     expect(normalizeScopes([...scopes])).toEqual(scopes);
     for (const scope of scopes) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
+  });
+
+  it('knows the list and file scopes of the public API additions (v3.2-e)', () => {
+    expect([...EXTRA_SCOPES]).toEqual(['lists:read', 'lists:write', 'media:read', 'media:write']);
+    expect(normalizeScopes([...EXTRA_SCOPES])).toEqual(EXTRA_SCOPES);
+    for (const scope of EXTRA_SCOPES) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
   });
 
   it('treats an empty array as valid (key with no scopes)', () => {

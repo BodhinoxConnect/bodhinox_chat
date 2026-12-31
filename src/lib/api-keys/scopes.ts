@@ -25,12 +25,19 @@ export const API_SCOPES = [
   'calls:write',
   'templates:read',
   'flows:read',
+  'lists:read',
+  'lists:write',
+  'media:read',
+  'media:write',
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
 
 /** The calling scopes (v2.0-g), shown in Settings only while calling is on. */
 export const CALL_SCOPES: readonly ApiScope[] = ['calls:read', 'calls:write'];
+
+/** The scopes of the public API additions (v3.2-e), given to a new key only while API_V1_EXTRAS_ENABLED is on. */
+export const EXTRA_SCOPES: readonly ApiScope[] = ['lists:read', 'lists:write', 'media:read', 'media:write'];
 
 /** Human-readable descriptions, surfaced in the key-creation UI. */
 export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
@@ -45,6 +52,10 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'calls:write': 'Ask a contact for permission to call',
   'templates:read': 'List message template names and their approval status',
   'flows:read': 'List flows and their status',
+  'lists:read': 'Read lists and segments',
+  'lists:write': 'Add and remove list members',
+  'media:read': 'Download the files of messages',
+  'media:write': 'Upload files to send, and delete them',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */
