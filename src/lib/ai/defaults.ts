@@ -17,6 +17,9 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   gemini: 'gemini-3.8-flash',
 }
 
+/** The smallest monthly token limit that can be set for a member, on the screen and on the server. */
+export const MIN_MONTHLY_TOKEN_LIMIT = 100_000
+
 /**
  * The model picker's short list per provider. The first entry is the
  * recommended one (the default above). Any other id is still accepted as

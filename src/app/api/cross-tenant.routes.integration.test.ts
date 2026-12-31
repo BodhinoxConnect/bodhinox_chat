@@ -1393,7 +1393,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const members = ((await read.json()) as { members: { user_id: string }[] }).members.map((m) => m.user_id);
     expect(members).toContain(a.users.agent.userId);
     expect(members).not.toContain(theirs);
-    const put = (userId: string) => invoke({ route: 'ai/usage/members', method: 'PUT', params: () => ({}), body: () => ({ user_id: userId, monthly_tokens: 5 }), env: MEMBER_LIMITS_ON }, a, b);
+    const put = (userId: string) => invoke({ route: 'ai/usage/members', method: 'PUT', params: () => ({}), body: () => ({ user_id: userId, monthly_tokens: 100_000 }), env: MEMBER_LIMITS_ON }, a, b);
     expect((await put(theirs)).status).toBe(404);
     expect((await put(a.users.agent.userId)).status).toBe(200);
     const { rows } = await fixtureOwnerPool().query('SELECT account_id, user_id FROM ai_member_limits WHERE account_id=ANY($1::uuid[])', [[a.accountId, b.accountId]]);

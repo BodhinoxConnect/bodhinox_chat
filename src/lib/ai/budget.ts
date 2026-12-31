@@ -58,7 +58,7 @@ import { AI_CREDIT_QUARTERS, callQuarters, creditsToQuarters, type AiCallSite } 
 import { MAX_OUTPUT_TOKENS } from './defaults';
 import { promptTokenBound } from './feature-budgets';
 import { logAiEvent } from './log';
-import { checkMemberLimit, holdForMember, memberAiLimitsEnabled, recordAiMember } from './member-limits';
+import { checkMemberLimit, holdForMember, memberAiLimitsEnabled, memberTokenLimit, recordAiMember } from './member-limits';
 import { AiError, type AiAssistFeature, type AiProvider, type AiUsage, type AiUsageMode } from './types';
 import { usageLog } from './usage';
 import { currentPrice, insertUsageRow, type AiKeySource } from './pricing';
@@ -160,7 +160,8 @@ export async function reserveAi(accountId: string, sourceKey: string,
         }
         held.tokens = true;
       }
-      if (input.memberId && memberAiLimitsEnabled()) {
+      // Only for a member who has a limit: another member's hold would take room of the workspace's cap from automatic work.
+      if (input.memberId && memberAiLimitsEnabled() && await memberTokenLimit(tx, accountId, input.memberId) !== null) {
         // Held first, also on an unlimited plan: the hold takes the ledger's lock, so two calls of one member are checked one by one.
         // Throwing rolls every hold back. A replay is already counted.
         const hold = await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, null);

@@ -70,5 +70,9 @@ describe('AI limits per team member', () => {
     expect(own.match(/aria-expanded="true"/g)).toHaveLength(1);
   });
 
-  it.each(['es', 'ko', 'pt', 'hi'])('has every text in %s', (locale) => { expect(rows(view(), 'everyone', locale)).toContain('<form'); });
+  it.each(['es', 'ko', 'pt', 'hi'])('has every text in %s', (locale) => {
+    expect(rows(view(), 'everyone', locale)).toContain('<form');
+    const own = JSON.parse(readFileSync(`${process.cwd()}/messages/${locale}.json`, 'utf8')).AiUsage.members;
+    expect(rows(view({ default_limit: null }), null, locale)).toContain(own.unlimited.replace('{used}', new Intl.NumberFormat(locale).format(50_000)));
+  });
 });

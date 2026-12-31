@@ -23,8 +23,8 @@ export async function handleTranscribeAudioJob(
   }
   const { messageId, request } = input;
   const loaded = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const [row] = await tx.$queryRaw<{ media_url: string | null; conversation_id: string }[]>`
-      SELECT m.media_url, m.conversation_id::text AS conversation_id
+    const [row] = await tx.$queryRaw<{ media_url: string | null; conversation_id: string; requested_by: string | null }[]>`
+      SELECT m.media_url, m.conversation_id::text AS conversation_id, tr.requested_by::text AS requested_by
       FROM message_transcripts tr JOIN messages m ON m.account_id=tr.account_id AND m.id=tr.message_id
       WHERE tr.account_id=${accountId}::uuid AND tr.message_id=${messageId}::uuid AND tr.status='pending' AND tr.requests=${request}::int
         AND m.deleted_by_customer_at IS NULL AND m.deleted_in_phone_app_at IS NULL`;
@@ -50,7 +50,7 @@ export async function handleTranscribeAudioJob(
   let result: Transcript;
   try {
     const bytes = await loadMessageMedia(accountId, loaded.media_url);
-    result = await transcribeAudio({ accountId, sourceKey: `task:${meta.jobId}`, bytes, conversationId: loaded.conversation_id });
+    result = await transcribeAudio({ accountId, sourceKey: `task:${meta.jobId}`, bytes, conversationId: loaded.conversation_id, memberId: loaded.requested_by });
   } catch (error) {
     // Anything that is not a TranscribeError is ours (a database error): worth a retry, and never shown as it is.
     const known = error instanceof TranscribeError ? error : new TranscribeError('unavailable');

@@ -12,6 +12,7 @@ vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: u
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ success: true }), rateLimitResponse: vi.fn(), RATE_LIMITS: {} }));
 vi.mock('@/lib/ai/member-limits', async (original) => ({ ...(await original<typeof import('@/lib/ai/member-limits')>()), readMemberLimits: h.read, writeMemberLimit: h.write }));
 
+import { MIN_LIMIT } from '@/components/ai/features/features-view';
 import { areaOfPath } from '@/lib/auth/route-areas';
 import { GET, PUT } from './route';
 
@@ -47,7 +48,7 @@ describe('/api/ai/usage/members', () => {
 
   it.each([
     null, {}, { user_id: MEMBER }, { monthly_tokens: 5 }, { user_id: 'x', monthly_tokens: 5 }, { user_id: MEMBER, monthly_tokens: 0 }, { user_id: MEMBER, monthly_tokens: -1 },
-    { user_id: MEMBER, monthly_tokens: 1.5 }, { user_id: MEMBER, monthly_tokens: '5' }, { user_id: MEMBER, monthly_tokens: 1e13 }, { user_id: MEMBER, monthly_tokens: 5, account_id: 'b' },
+    { user_id: MEMBER, monthly_tokens: 1.5 }, { user_id: MEMBER, monthly_tokens: '5' }, { user_id: MEMBER, monthly_tokens: 1e13 }, { user_id: MEMBER, monthly_tokens: MIN_LIMIT - 1 }, { user_id: MEMBER, monthly_tokens: 5, account_id: 'b' },
   ])('refuses %j', async (body) => {
     expect((await put(body)).status).toBe(400);
     expect(h.write).not.toHaveBeenCalled();
@@ -60,6 +61,6 @@ describe('/api/ai/usage/members', () => {
     await put({ user_id: null, monthly_tokens: null });
     expect(h.write).toHaveBeenLastCalledWith({}, { accountId: 'a', userId: 'u' }, { userId: null, tokens: null });
     h.write.mockResolvedValue(false);
-    expect((await put({ user_id: MEMBER, monthly_tokens: 5 })).status).toBe(404);
+    expect((await put({ user_id: MEMBER, monthly_tokens: MIN_LIMIT })).status).toBe(404);
   });
 });

@@ -10,9 +10,11 @@ import type { PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { BILLING_TIME_ZONE } from '@/lib/billing/usage';
+import { MEMBER_LIMIT } from '@/lib/auth/errors';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getLocaleT, memberEmailLocales } from '@/lib/i18n/email-locale';
 import { deploymentLocale } from '@/lib/i18n/locales';
+import { MIN_MONTHLY_TOKEN_LIMIT } from './defaults';
 import { logAiEvent } from './log';
 import { MAX_MONTHLY_TOKEN_CAP } from './settings';
 
@@ -21,10 +23,12 @@ export function memberAiLimitsEnabled(env: Record<string, string | undefined> = 
 }
 
 /** The member's own limit was reached (402, like a plan limit; no usage notice). The message is in the member's language. */
-export class AiMemberLimitError extends PlanLimitError {}
+export class AiMemberLimitError extends PlanLimitError {
+  constructor(message: string) { super(message, MEMBER_LIMIT); }
+}
 
 /** The limit that counts for this member: their own, else the workspace's default; null when there is none. */
-async function memberTokenLimit(tx: TenantTransaction, accountId: string, userId: string): Promise<number | null> {
+export async function memberTokenLimit(tx: TenantTransaction, accountId: string, userId: string): Promise<number | null> {
   const [row] = await tx.$queryRaw<{ value: bigint | null }[]>`SELECT COALESCE(
     (SELECT l.monthly_tokens FROM ai_member_limits l WHERE l.account_id=${accountId}::uuid AND l.user_id=${userId}::uuid),
     (SELECT s.member_monthly_tokens FROM ai_workspace_settings s WHERE s.account_id=${accountId}::uuid)) AS value`;
@@ -109,7 +113,7 @@ export function parseMemberLimit(body: unknown): MemberLimitInput | null {
   const { user_id: userId, monthly_tokens: tokens, ...rest } = body as Record<string, unknown>;
   if (Object.keys(rest).length) return null;
   if (userId !== null && !(typeof userId === 'string' && UUID.test(userId))) return null;
-  if (tokens !== null && !(typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens > 0 && tokens <= MAX_MONTHLY_TOKEN_CAP)) return null;
+  if (tokens !== null && !(typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens >= MIN_MONTHLY_TOKEN_LIMIT && tokens <= MAX_MONTHLY_TOKEN_CAP)) return null;
   return { userId, tokens };
 }
 

@@ -26,6 +26,7 @@ const users = [ownerA, ownerB, agentA, leaver];
 const asOwner: TenantContext = { accountId: A, userId: ownerA, role: 'owner' };
 const asAgent: TenantContext = { accountId: A, userId: agentA, role: 'agent' };
 const by = { accountId: A, userId: ownerA };
+const plan = `mlimit_${randomUUID().slice(0, 8)}`;
 const saved = process.env.MEMBER_AI_LIMITS_ENABLED;
 let owner: pg.Client;
 
@@ -61,6 +62,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI limits per team member o
       await owner.query('DELETE FROM jobs WHERE tenant_id = ANY($1::uuid[])', [[A, B]]);
       await owner.query('DELETE FROM accounts WHERE id = ANY($1::uuid[])', [[A, B]]);
       await owner.query('DELETE FROM auth_users WHERE id = ANY($1::uuid[])', [users]);
+      await owner.query('DELETE FROM plan_versions WHERE plan_id=$1', [plan]);
+      await owner.query('DELETE FROM plans WHERE id=$1', [plan]);
       await owner.end();
     }
     await disconnectDatabases();
@@ -105,6 +108,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI limits per team member o
     const [first] = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     await failAi(first, new AiError('refused', { status: 400 }), 400);
     await expect(reserve(agentA, 300)).resolves.toBeTruthy();
+  });
+
+  it('never lets parallel calls pass the limit together on a plan with a token limit, and holds each call once', async () => {
+    await owner.query(`INSERT INTO plans(id,name,sort,features,limits) VALUES($1,'Member limit',915,'{"ai_assistant":true}','{"ai_tokens_monthly":1000}')`, [plan]);
+    await owner.query('INSERT INTO plan_versions(plan_id,version,features,limits) SELECT id,1,features,limits FROM plans WHERE id=$1', [plan]);
+    await owner.query("INSERT INTO account_subscriptions(account_id,plan_id,status,plan_version_id) SELECT $1,plan_id,'active',id FROM plan_versions WHERE plan_id=$2", [A, plan]);
+    try {
+      await setLimit(agentA, 600);
+      const results = await Promise.allSettled(Array.from({ length: 6 }, () => reserve(agentA, 300)));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+      for (const r of results) if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(AiMemberLimitError);
+      // 600 of the plan's 1000 are held: automatic work gets the rest and no more.
+      await expect(reserve(null, 401)).rejects.not.toBeInstanceOf(AiMemberLimitError);
+      await expect(reserve(null, 400)).resolves.toBeTruthy();
+    } finally {
+      await owner.query('DELETE FROM account_subscriptions WHERE account_id=$1', [A]);
+    }
+  });
+
+  it("a member without a limit takes no room of the workspace's cap from automatic work, and is still recorded", async () => {
+    await owner.query('INSERT INTO ai_workspace_settings(account_id,monthly_token_cap) VALUES($1,1000)', [A]);
+    const draft = await reserve(agentA, 5000, 'k-no-limit');
+    expect([draft.held.tokens, await events('k-no-limit')]).toEqual([false, []]);
+    await expect(reserveAi(A, randomUUID(), { site: 'auto_reply', tokens: 900, workspaceCap: true })).resolves.toBeTruthy();
+    await settleAi(draft, { tokens: 40, log: log(40) });
+    expect(await events('k-no-limit')).toEqual([{ state: 'settled', requested_by: agentA, quantity: 40 }]);
   });
 
   it("uses the default for members without an own limit, and a member's own limit instead of it", async () => {

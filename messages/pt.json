@@ -21349,6 +21349,7 @@
       "not_configured": "A transcrição não está configurada.",
       "switched_off": "As transcrições de notas de voz estão desativadas.",
       "quota": "O limite de IA deste mês acabou.",
+      "member_limit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
       "timeout": "A transcrição demorou demais.",
       "unavailable": "O serviço de transcrição está ocupado.",
       "provider_error": "Não foi possível transcrever a nota de voz."
@@ -34182,6 +34183,7 @@
         "unsupported": "Este formato de gravação não pode ser transcrito.",
         "missing": "A gravação não está mais disponível.",
         "quota": "O limite de IA deste mês foi atingido.",
+        "memberLimit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
         "other": "Não foi possível fazer a transcrição."
       }
     },

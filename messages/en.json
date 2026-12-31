@@ -21349,6 +21349,7 @@
       "not_configured": "Transcription is not set up.",
       "switched_off": "Voice note transcripts are turned off.",
       "quota": "This month's AI limit is used up.",
+      "member_limit": "The person who asked for this has used their own AI limit for this month. An admin can raise it.",
       "timeout": "Transcribing took too long.",
       "unavailable": "The transcription service is busy.",
       "provider_error": "The voice note could not be transcribed."
@@ -34182,6 +34183,7 @@
         "unsupported": "This recording format cannot be written out.",
         "missing": "The recording is no longer available.",
         "quota": "The AI limit for this month is reached.",
+        "memberLimit": "The person who asked for this has used their own AI limit for this month. An admin can raise it.",
         "other": "The transcript could not be made."
       }
     },

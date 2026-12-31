@@ -405,12 +405,16 @@ An own limit of the workspace, not of the plan: AI tokens per India-time month f
 (`ai_workspace_settings.member_monthly_tokens`). None = no limit. Set in Settings → AI usage by owners and admins.
 
 - Unit: AI tokens, like the workspace's own cap. Credits do not count on the workspace's own key, tokens always do.
-- `reserveAi` gets `memberId` only when a member asked for the call. It holds the tokens first, also on an
-  unlimited plan, and compares under the ledger's lock, so parallel calls cannot pass the limit together. The plan's
+- `reserveAi` gets `memberId` only when a member asked for the call. For a member who has a limit it holds the tokens
+  first, also on an unlimited plan, and compares under the ledger's lock, so parallel calls cannot pass the limit together. The plan's
   and the workspace's limits are checked first and are unchanged.
 - Counted: the member's settled entries of the month plus their live holds (`usage_events.requested_by`).
 - Over it: `AiMemberLimitError` (402), before the provider is called, without a usage notice. The text
-  is in the member's language; the product and store writers show their own "AI limit is used up" text.
+  is in the member's language, with `code: 'member_limit'`.
+- A transcript a member asks for counts for them (`requested_by` of the transcript row); over the limit it fails with
+  `member_limit`, one made by itself counts for nobody. A refresh of a chat's assessment is refused before it is queued
+  (402); if only the job finds the limit reached, the present assessment stays.
+- The smallest limit is 100,000 tokens (`MIN_MONTHLY_TOKEN_LIMIT`), on the screen and on the server.
 - Automatic work has no member: it is not counted for anyone and never held back by a member's limit.
 - `usage_events` and `ai_usage_log` record who asked also while the switch is off, in a transaction of its own after the
   call is settled; if that fails, only the log line `member_record_failed` is written.

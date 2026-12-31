@@ -44,7 +44,7 @@ describe('CallTranscript', () => {
   });
 
   it('says why it failed, and offers another try only when the server allows one', () => {
-    for (const [error, key] of [['too_long', 'tooLong'], ['quota', 'quota'], ['media_missing', 'missing'], ['provider_error', 'other'], [null, 'other']] as const)
+    for (const [error, key] of [['too_long', 'tooLong'], ['quota', 'quota'], ['member_limit', 'memberLimit'], ['media_missing', 'missing'], ['provider_error', 'other'], [null, 'other']] as const)
       expect(show({ status: 'failed', error })).toContain(t.reasons[key]);
     expect(show({ status: 'failed', error: 'quota', can_request: true })).toContain(t.tryAgain);
     expect(show({ status: 'failed', error: 'too_long' })).not.toContain(t.tryAgain);

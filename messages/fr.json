@@ -4386,6 +4386,7 @@
       "not_configured": "La transcription n’est pas configurée.",
       "switched_off": "Les transcriptions de notes vocales sont désactivées.",
       "quota": "La limite d’IA de ce mois est épuisée.",
+      "member_limit": "La personne qui a demandé ceci a utilisé sa propre limite d’IA pour ce mois. Un administrateur peut l’augmenter.",
       "timeout": "La transcription a pris trop de temps.",
       "unavailable": "Le service de transcription est occupé.",
       "provider_error": "La note vocale n’a pas pu être transcrite."

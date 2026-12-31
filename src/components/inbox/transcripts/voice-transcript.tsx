@@ -14,7 +14,7 @@ import { useVoiceTranscripts } from './context';
 
 /** Reasons a second try cannot change. */
 const FINAL_REASONS = new Set(['too_long', 'too_large', 'unsupported', 'media_expired']);
-const REASONS = ['too_large', 'too_long', 'unsupported', 'media_missing', 'media_expired', 'not_configured', 'switched_off', 'quota',
+const REASONS = ['too_large', 'too_long', 'unsupported', 'media_missing', 'media_expired', 'not_configured', 'switched_off', 'quota', 'member_limit',
   'timeout', 'unavailable', 'provider_error'] as const;
 type Reason = (typeof REASONS)[number];
 /** Text longer than about six lines of a bubble can be folded. */

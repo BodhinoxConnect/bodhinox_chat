@@ -224,6 +224,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call transcripts on Postgre
       expect(await rowOf(r.id)).toMatchObject({ status: 'empty', text: null, language: null });
     });
 
+    it("counts a transcript a member asked for toward their own limit, an automatic one toward nobody's (backlog 367)", async () => {
+      vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true');
+      await db.query('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,1)', [A, agentA]);
+      try {
+        const automatic = await ready();
+        await run(automatic.id);
+        expect((await rowOf(automatic.id)).status).toBe('ready');
+        await settings(false);
+        const asked = await ready();
+        await settings(true);
+        expect(await ask(asked.id)).toBe('queued');
+        await run(asked.id);
+        expect(await rowOf(asked.id)).toMatchObject({ status: 'failed', error_code: 'member_limit' });
+        expect(transcribe).toHaveBeenCalledOnce();
+        await db.query('DELETE FROM ai_member_limits WHERE account_id=$1', [A]);
+        expect(await ask(asked.id)).toBe('queued');
+        await run(asked.id, 2);
+        expect((await rowOf(asked.id)).status).toBe('ready');
+        expect(await all("SELECT requested_by FROM usage_events WHERE account_id=$1 AND metric='ai_tokens' ORDER BY requested_by NULLS FIRST", [A])).toEqual([{ requested_by: null }, { requested_by: agentA }]);
+      } finally {
+        await db.query('DELETE FROM ai_member_limits WHERE account_id=$1', [A]);
+      }
+    });
+
     it('makes no call over the AI budget, or when switched off after queueing', async () => {
       const r = await ready(), later = await ready();
       await db.query('INSERT INTO ai_workspace_settings(account_id,monthly_token_cap) VALUES($1,1000)', [A]);

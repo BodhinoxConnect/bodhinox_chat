@@ -889,7 +889,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(valid.rows).toHaveLength(6);
   });
 
-  it("[TEN-01] covers the AI limits per team member (backlog 367): forced RLS, admins only, the worker only reads; who asked for an AI call is not readable by the app", async () => {
+  it("[TEN-01] covers the AI limits per team member (backlog 367): forced RLS, admins only, the worker only reads; the app role reads who asked in usage_events.requested_by (no API shows it), not in ai_usage_log", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
         (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
@@ -898,11 +898,12 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
           unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p WHERE has_table_privilege(r, c.oid, p) ORDER BY 1) AS granted,
         ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
         (SELECT bool_and(convalidated) FROM pg_constraint WHERE conrelid = c.oid) AS valid,
-        has_column_privilege('bodhinox_app', 'ai_usage_log', 'requested_by', 'SELECT') AS app_reads_log
+        has_column_privilege('bodhinox_app', 'ai_usage_log', 'requested_by', 'SELECT') AS app_reads_log,
+        has_column_privilege('bodhinox_app', 'usage_events', 'requested_by', 'SELECT') AS app_reads_ledger
       FROM pg_class c WHERE c.oid = 'ai_member_limits'::regclass`);
     expect(rows).toEqual([{ forced: true, policies: ["admin_rows", "worker_read"], scoped: true, admins_only: true,
       granted: ["bodhinox_app DELETE", "bodhinox_app INSERT", "bodhinox_app SELECT", "bodhinox_worker SELECT"],
-      app_updates: ["monthly_tokens", "updated_at", "updated_by"], valid: true, app_reads_log: false }]);
+      app_updates: ["monthly_tokens", "updated_at", "updated_by"], valid: true, app_reads_log: false, app_reads_ledger: true }]);
   });
 
   it("[TEN-01] covers the scoring rules for leads (v3.4-a): forced RLS, agents read, admins write, the worker only reads", async () => {

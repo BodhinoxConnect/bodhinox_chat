@@ -7,6 +7,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { failAi, reserveAi, settleAi, type AiReservation } from '../budget';
 import { assertProviderCallAllowed } from '../gate';
+import { AiMemberLimitError } from '../member-limits';
 import { testTransport } from '../providers/fake';
 import { AiError } from '../types';
 import { usageLog } from '../usage';
@@ -35,6 +36,8 @@ export interface TranscribeInput {
   sourceKey: string;
   bytes: Uint8Array;
   conversationId: string | null;
+  /** The team member who asked (their own AI limit); null for automatic work. */
+  memberId: string | null;
   /** Another limit than AI_TRANSCRIBE_MAX_SECONDS. */
   maxSeconds?: number;
   /**
@@ -96,8 +99,9 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
   let reservation: AiReservation;
   try {
     reservation = await reserveAi(input.accountId, input.sourceKey,
-      { site: 'transcription', tokens: heldAudioTokens + OUTPUT_TOKEN_ROOM, workspaceCap: true, keySource: 'platform' }, db);
+      { site: 'transcription', tokens: heldAudioTokens + OUTPUT_TOKEN_ROOM, workspaceCap: true, keySource: 'platform', memberId: input.memberId }, db);
   } catch (error) {
+    if (error instanceof AiMemberLimitError) throw new TranscribeError('member_limit');
     throw error instanceof PlanLimitError ? new TranscribeError('quota') : error;
   }
 

@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   readConversation: vi.fn(),
   readCrmFacts: vi.fn(),
   replaceAssessment: vi.fn(),
+  readCurrent: vi.fn(),
+  checkMember: vi.fn(),
   readLeadRules: vi.fn(),
   storeHotLead: vi.fn(),
   tenants: [] as unknown[],
@@ -29,12 +31,16 @@ vi.mock('./repo', async (original) => ({
   readConversationForAssessment: h.readConversation,
   readCrmFacts: h.readCrmFacts,
   replaceAssessment: h.replaceAssessment,
+  readCurrentAssessment: h.readCurrent,
 }))
+vi.mock('../member-limits', async (original) => ({ ...(await original<typeof import('../member-limits')>()), checkMemberLimit: h.checkMember }))
 
 vi.mock('./lead-rules', async (original) => ({ ...(await original<typeof import('./lead-rules')>()), readLeadRules: h.readLeadRules }))
 vi.mock('./hot-lead', () => ({ storeHotLead: h.storeHotLead }))
 
-import { ASSESS_SYSTEM_PROMPT, handleAssessConversationJob, mapEvidence, transcriptBlock } from './job'
+import { ASSESS_SYSTEM_PROMPT, handleAssessConversationJob, mapEvidence, requireRefreshRoom, transcriptBlock } from './job'
+import { AiMemberLimitError } from '../member-limits'
+import { PlanLimitError } from '@/lib/billing/entitlements'
 import { setAiTransportForTests } from '../generate'
 import { createFakeTransport, fakeCalls, resetFakeCalls } from '../providers/fake'
 import type { NewAssessment } from './repo'
@@ -72,6 +78,8 @@ beforeEach(() => {
   h.readConversation.mockReset().mockResolvedValue(conversation('How much is the blue mug? I want to buy 2.'))
   h.readCrmFacts.mockReset().mockResolvedValue({ openDeal: true, customerMessages: 6, lastInboundAt: new Date() })
   h.replaceAssessment.mockReset().mockResolvedValue('row-id')
+  h.readCurrent.mockReset().mockResolvedValue(null)
+  h.checkMember.mockReset().mockResolvedValue(true)
   h.readLeadRules.mockReset().mockResolvedValue([])
   h.storeHotLead.mockReset().mockResolvedValue(undefined)
   vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -111,6 +119,37 @@ describe('gates: no provider call, nothing customer-facing', () => {
     await run()
     expect(fakeCalls()).toHaveLength(0)
     expect(stored()).toMatchObject({ source: 'deterministic', leadScore: null })
+  })
+
+  it("keeps the present assessment when the member's own limit refuses their refresh; a plan refusal replaces it as before (backlog 367)", async () => {
+    const asked = { conversationId: CONV, requestedBy: M1 }
+    h.readCurrent.mockResolvedValue({ id: 'old', source: 'model' })
+    h.reserveAi.mockRejectedValue(new AiMemberLimitError('own limit'))
+    await run(asked)
+    expect(h.reserveAi.mock.calls[0][2]).toMatchObject({ memberId: M1 })
+    expect(h.replaceAssessment).not.toHaveBeenCalled()
+    // Nothing there yet: the keyword result is better than none.
+    h.readCurrent.mockResolvedValue(null)
+    await run(asked)
+    expect(stored()).toMatchObject({ source: 'deterministic' })
+    h.readCurrent.mockResolvedValue({ id: 'old', source: 'model' })
+    h.reserveAi.mockRejectedValue(new PlanLimitError('plan'))
+    await run(asked)
+    expect(h.replaceAssessment).toHaveBeenCalledTimes(2)
+    expect(stored().qualification.flags).toContain('fallback_quota')
+    expect(fakeCalls()).toHaveLength(0)
+  })
+
+  it('checks the room for a refresh with what the job will hold, in the workspace of the chat', async () => {
+    await requireRefreshRoom(ACCOUNT, M1, CONV)
+    const [, account, member, tokens] = h.checkMember.mock.calls[0]
+    await run({ conversationId: CONV, requestedBy: M1 })
+    const held = h.reserveAi.mock.calls[0][2].tokens
+    expect([account, member]).toEqual([ACCOUNT, M1])
+    expect(Math.abs(tokens - held)).toBeLessThan(250)
+    expect(h.tenants[0]).toEqual({ accountId: ACCOUNT, role: 'owner' })
+    h.checkMember.mockRejectedValue(new AiMemberLimitError('own limit'))
+    await expect(requireRefreshRoom(ACCOUNT, M1, CONV)).rejects.toBeInstanceOf(AiMemberLimitError)
   })
 
   it('never sends a health topic to the model and routes it to staff', async () => {

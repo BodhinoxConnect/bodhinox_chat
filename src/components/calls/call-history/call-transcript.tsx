@@ -23,8 +23,8 @@ const POLL_MAX_MS = 60_000;
 type Answer = CallTranscriptState & { text: string | null };
 type Problem = 'limit' | 'notAvailable' | 'requestFailed' | 'loadFailed';
 
-const REASONS: Record<string, 'tooLong' | 'tooLarge' | 'unsupported' | 'missing' | 'quota'> = {
-  too_long: 'tooLong', too_large: 'tooLarge', unsupported: 'unsupported', media_missing: 'missing', quota: 'quota',
+const REASONS: Record<string, 'tooLong' | 'tooLarge' | 'unsupported' | 'missing' | 'quota' | 'memberLimit'> = {
+  too_long: 'tooLong', too_large: 'tooLarge', unsupported: 'unsupported', media_missing: 'missing', quota: 'quota', member_limit: 'memberLimit',
 };
 
 /** `withText` false while waiting: only serving the text counts as reading it. Null when the read failed; `onBusy` on a 429. */

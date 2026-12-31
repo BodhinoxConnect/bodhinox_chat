@@ -56,6 +56,8 @@ describe('VoiceTranscript', () => {
     const failed = (error_code: string, over = {}) => render(row({ status: 'failed', text: null, error_code }), over);
     expect(failed('timeout')).toContain(t.reasons.timeout);
     expect(failed('timeout')).toContain(t.tryAgain);
+    expect(failed('member_limit')).toContain(t.reasons.member_limit);
+    expect(failed('member_limit')).toContain(t.tryAgain);
     expect(failed('too_long')).not.toContain(t.tryAgain);
     expect(failed('timeout', { canTranscribe: false })).not.toContain(t.tryAgain);
     expect(failed('something_new')).toContain(t.reasons.provider_error);

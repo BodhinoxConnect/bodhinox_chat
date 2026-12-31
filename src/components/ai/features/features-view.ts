@@ -1,5 +1,7 @@
 // Pure helpers for the AI page's Assistant features tab (unit-tested).
 
+import { MIN_MONTHLY_TOKEN_LIMIT } from '@/lib/ai/defaults'
+
 export type FeatureKey = 'summary' | 'suggest' | 'assess' | 'insights' | 'label' | 'translate' | 'rewrite' | 'transcribe' | 'callDetails' | 'route' | 'goodsOrders'
 export type SettingKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
   | 'labelling_enabled' | 'translation_enabled' | 'rewrite_enabled' | 'transcripts_enabled' | 'route_to_staff_enabled'
@@ -34,7 +36,7 @@ export const CALL_DETAIL_FIELDS_MAX = 10
 export const TEAM_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const
 
 export const LIMIT_PRESETS = [1_000_000, 3_000_000, 5_000_000, 10_000_000] as const
-export const MIN_LIMIT = 100_000
+export const MIN_LIMIT = MIN_MONTHLY_TOKEN_LIMIT
 export const MAX_LIMIT = 1_000_000_000_000
 
 /** The typed monthly limit: a whole number of tokens (commas and spaces allowed), or an error key. */

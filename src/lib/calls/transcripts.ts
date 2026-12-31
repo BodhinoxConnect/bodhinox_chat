@@ -171,9 +171,10 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
       WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`;
     if (!waiting) return undefined;
     const [found] = await tx.$queryRaw<{
-      seconds: number | null; byte_size: number; conversation_id: string | null; enabled: boolean;
+      seconds: number | null; byte_size: number; conversation_id: string | null; requested_by: string | null; enabled: boolean;
     }[]>`
     SELECT r.duration_seconds AS seconds, r.byte_size::int AS byte_size, c.conversation_id::text AS conversation_id,
+      tr.requested_by::text AS requested_by,
       COALESCE(s.transcripts_enabled, false) AS enabled
     FROM whatsapp_call_transcripts tr
     JOIN whatsapp_call_recordings r ON r.account_id = tr.account_id AND r.id = tr.recording_id AND r.status = 'ready'
@@ -204,6 +205,7 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
   try {
     result = await transcribeAudio({
       accountId, bytes: await loadRecordingAudio(accountId, recordingId), conversationId: row.conversation_id,
+      memberId: row.requested_by,
       // Once per request, whatever its attempts: asking again is checked against the AI budget again.
       sourceKey: `task:call-transcript:${recordingId}:${request}`,
       maxSeconds: CALL_TRANSCRIPT_MAX_SECONDS, durationSeconds: row.seconds ?? undefined,

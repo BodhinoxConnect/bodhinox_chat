@@ -14,7 +14,8 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { writeAiSettings } from '../settings';
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '../providers/fake';
-import { assessJobSlot, handleAssessConversationJob } from './job';
+import { AiMemberLimitError } from '../member-limits';
+import { assessJobSlot, handleAssessConversationJob, requireRefreshRoom } from './job';
 import { enqueueAssessmentForInbound } from './enqueue';
 import {
   isUniqueViolation, queueAssessmentRefresh, readContactAssessments, readCrmFacts, readCurrentAssessment,
@@ -147,6 +148,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('advisory assessments on Pos
     // Another tenant cannot queue into this workspace.
     await expect(withTenant(ownerB, (tx) => queueAssessmentRefresh(tx, accountA, conversationA, agentA.userId!, now + 3_600_000))).rejects.toThrow();
     await owner.query("DELETE FROM jobs WHERE type='ai.assess_conversation' AND tenant_id=$1", [accountA]);
+  });
+
+  it("checks a member's own AI limit before a refresh is queued; another member and another workspace's chat are not held (backlog 367)", async () => {
+    await expect(requireRefreshRoom(accountA, agent, conversationA)).resolves.toBeUndefined();
+    await owner.query('INSERT INTO ai_member_limits(account_id,user_id,monthly_tokens) VALUES($1,$2,1)', [accountA, agent]);
+    await expect(requireRefreshRoom(accountA, agent, conversationA)).rejects.toBeInstanceOf(AiMemberLimitError);
+    await expect(requireRefreshRoom(accountA, admin, conversationA)).resolves.toBeUndefined();
+    await expect(requireRefreshRoom(accountB, ownerBUser, conversationA)).resolves.toBeUndefined();
+    await owner.query('DELETE FROM ai_member_limits WHERE account_id=$1', [accountA]);
   });
 
   it('the inbound enqueue collapses a burst into one job per slot, run at the slot end', async () => {
