@@ -87,7 +87,7 @@ it('shows the export of people from chats only when the page gives it', () => {
 });
 
 it('asks for the pipeline, the stage and the member, each with its label', () => {
-  const window = html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'Bina' }} choices={CHOICES} onDeal={() => {}} onClose={() => {}} />);
+  const window = html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'Bina' }} choices={CHOICES} onReload={() => {}} onDeal={() => {}} onClose={() => {}} />);
   for (const [id, label] of [['pipeline', 'Pipeline'], ['stage', 'Stage'], ['owner', 'Assigned to']]) {
     expect(window).toMatch(new RegExp(`for="lead-deal-${id}"[^>]*>${label}<`));
     expect(window).toContain(`id="lead-deal-${id}"`);
@@ -95,10 +95,17 @@ it('asks for the pipeline, the stage and the member, each with its label', () =>
   expect(window).toContain('Bina');
   // One pipeline is no choice; none at all cannot be added to.
   expect(html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'B' }} choices={{ pipelines: CHOICES.pipelines.slice(0, 1), stages: CHOICES.stages }}
-    onDeal={() => {}} onClose={() => {}} />)).not.toContain('lead-deal-pipeline');
-  const none = html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'B' }} choices={{ pipelines: [], stages: [] }} onDeal={() => {}} onClose={() => {}} />);
+    onReload={() => {}} onDeal={() => {}} onClose={() => {}} />)).not.toContain('lead-deal-pipeline');
+  const none = html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'B' }} choices={{ pipelines: [], stages: [] }} onReload={() => {}} onDeal={() => {}} onClose={() => {}} />);
   expect(none).toContain('No pipeline yet');
   expect(none).toMatch(/disabled=""[^>]*>Add to pipeline/);
+  // Still loading, or not readable: never "No pipeline yet".
+  for (const [choices, shows] of [[null, 'role="status"'], ['failed', 'role="alert"']] as const) {
+    const window = html(<AddToPipelineDialog lead={{ contactId: 'c', name: 'B' }} choices={choices} onReload={() => {}} onDeal={() => {}} onClose={() => {}} />);
+    expect(window).toContain(shows);
+    expect(window).not.toContain('No pipeline yet');
+    expect(window).toMatch(/disabled=""[^>]*>Add to pipeline/);
+  }
 });
 
 it.each(['bn', 'es', 'gu', 'hi', 'kn', 'ko', 'ml', 'mr', 'pa', 'pt', 'ta', 'te'])('has every text in %s', (locale) => {

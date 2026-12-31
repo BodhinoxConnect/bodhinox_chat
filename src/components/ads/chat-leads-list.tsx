@@ -78,6 +78,7 @@ export function ChatLeadsList({ canSegment, ad, onClearAd, leadDeals = false, on
 
   // Another stage is another list: nobody of the old one stays, also when the new one cannot be read.
   const pickStage = (next: string) => {
+    if (next === stage) return; // picked again: no new load would fill the emptied list
     setPeople([]);
     setCursor(null);
     setLoading(true);

@@ -12,8 +12,10 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InlineError } from '@/components/ui/inline-error';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
+import { PageLoading } from '@/components/ui/page-loading';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { authFetch } from '@/lib/auth/client';
@@ -27,7 +29,9 @@ type Member = { id: string; full_name: string | null; email: string | null };
 export interface PipelineChoices { pipelines: Named[]; stages: Stage[] }
 type Lead = { contactId: string | null; name: string; deal?: LeadDealDto | null };
 
-const NOTHING: PipelineChoices = { pipelines: [], stages: [] };
+/** Null while they load; 'failed' when they could not be read, which is not "no pipeline yet". */
+type Choices = PipelineChoices | null | 'failed';
+const known = (choices: Choices): PipelineChoices => (choices && choices !== 'failed' ? choices : { pipelines: [], stages: [] });
 
 /** A lead can be added when it has a contact, the server told us about its deal, and that deal is not open. */
 export const addable = (lead: Lead): lead is Lead & { contactId: string } => !!lead.contactId && lead.deal !== undefined && lead.deal?.status !== 'open';
@@ -57,9 +61,11 @@ export function useLeadDeals(on: boolean, onDeal: (contactId: string, deal: Lead
   const text = useStageText();
   const shown = !useAreaAccess().isClosed('deals') && on;
   const canAdd = useCan('send-messages', 'deals') && shown;
-  const [choices, setChoices] = useState<PipelineChoices>(NOTHING);
+  const [choices, setChoices] = useState<Choices>(null);
   const [adding, setAdding] = useState<{ contactId: string; name: string } | null>(null);
+  const { pipelines, stages } = known(choices);
 
+  const [round, setRound] = useState(0); // one more reads the choices again
   useEffect(() => {
     if (!shown) return;
     let live = true;
@@ -67,26 +73,25 @@ export function useLeadDeals(on: boolean, onDeal: (contactId: string, deal: Lead
     void Promise.all([
       db.from('pipelines').select('id,name').order('created_at').limit(100),
       db.from('pipeline_stages').select('id,name,pipeline_id').order('position').limit(1000),
-    ]).then(([pipelines, stages]) => {
-      if (live) setChoices({ pipelines: (pipelines.data ?? []) as Named[], stages: (stages.data ?? []) as Stage[] });
-    }).catch(() => undefined);
+    ]).then(([p, s]) => (p.data && s.data ? { pipelines: p.data as Named[], stages: s.data as Stage[] } : 'failed' as const), () => 'failed' as const)
+      .then((next) => { if (live) setChoices(next); });
     return () => { live = false; };
-  }, [shown]);
+  }, [shown, round]);
 
   return {
     shown,
     /** The stage of a lead for its details. */
     stageText: (deal: LeadDealDto | null) => (deal ? `${deal.pipeline}: ${text(deal)}` : t('none')),
     /** The name of the picked filter, for its chip. */
-    filterText: (stage: string) => (stage === 'none' ? t('none') : choices.stages.find((s) => s.id === stage)?.name ?? tForm('stage')),
+    filterText: (stage: string) => (stage === 'none' ? t('none') : stages.find((s) => s.id === stage)?.name ?? tForm('stage')),
     filter: (value: string, onChange: (stage: string) => void) => (
       <OptionSelect aria-label={tForm('stage')} value={value} onValueChange={onChange}
         options={[
           { value: '', label: tAny('anyStage') },
           { value: 'none', label: t('none') },
-          ...choices.stages.map((s) => ({
+          ...stages.map((s) => ({
             value: s.id, label: s.name,
-            ...(choices.pipelines.length > 1 && { group: choices.pipelines.find((p) => p.id === s.pipeline_id)?.name }),
+            ...(pipelines.length > 1 && { group: pipelines.find((p) => p.id === s.pipeline_id)?.name }),
           })),
         ]} />
     ),
@@ -99,19 +104,20 @@ export function useLeadDeals(on: boolean, onDeal: (contactId: string, deal: Lead
       ];
     },
     dialog: adding && (
-      <AddToPipelineDialog key={adding.contactId} lead={adding} choices={choices} onClose={() => setAdding(null)}
+      <AddToPipelineDialog key={adding.contactId} lead={adding} choices={choices} onReload={() => setRound((n) => n + 1)} onClose={() => setAdding(null)}
         onDeal={(deal) => onDeal(adding.contactId, deal)} />
     ),
   };
 }
 
-export function AddToPipelineDialog({ lead, choices, onClose, onDeal }: {
-  lead: { contactId: string; name: string }; choices: PipelineChoices; onClose: () => void; onDeal: (deal: LeadDealDto) => void;
+export function AddToPipelineDialog({ lead, choices, onReload, onClose, onDeal }: {
+  lead: { contactId: string; name: string }; choices: Choices; onReload: () => void; onClose: () => void; onDeal: (deal: LeadDealDto) => void;
 }) {
   const t = useTranslations('Ads.leads.pipeline');
   const tForm = useTranslations('Pipelines.form');
   const tDeal = useTranslations('Sales.deal');
   const tSales = useTranslations('Analytics.sales');
+  const { pipelines, stages: allStages } = known(choices);
   const [picked, setPicked] = useState({ pipelineId: '', stageId: '', assignedTo: '' });
   const [members, setMembers] = useState<Member[]>([]);
   const [busy, setBusy] = useState(false);
@@ -124,8 +130,8 @@ export function AddToPipelineDialog({ lead, choices, onClose, onDeal }: {
   }, []);
 
   // The first pipeline and its first stage until something else is picked.
-  const pipelineId = picked.pipelineId || choices.pipelines[0]?.id || '';
-  const stages = choices.stages.filter((s) => s.pipeline_id === pipelineId);
+  const pipelineId = picked.pipelineId || pipelines[0]?.id || '';
+  const stages = allStages.filter((s) => s.pipeline_id === pipelineId);
   const stageId = stages.some((s) => s.id === picked.stageId) ? picked.stageId : stages[0]?.id ?? '';
 
   async function save() {
@@ -136,9 +142,11 @@ export function AddToPipelineDialog({ lead, choices, onClose, onDeal }: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contactId: lead.contactId, pipelineId, stageId, assignedTo: picked.assignedTo || null }),
       });
-      const body = (await res.json().catch(() => ({}))) as { created?: boolean; deal?: LeadDealDto | null };
+      const body = (await res.json().catch(() => ({}))) as { created?: boolean; deal?: LeadDealDto | null; error?: string };
       if (!res.ok || !body.deal) {
-        toast.error(t('failed'));
+        // 402 says what the plan lacks. A refused stage may be gone: read them again.
+        toast.error((res.status === 402 && body.error) || t('failed'));
+        if (res.status === 400) onReload();
         return;
       }
       if (body.created) toast.success(t('added'));
@@ -159,14 +167,15 @@ export function AddToPipelineDialog({ lead, choices, onClose, onDeal }: {
           <DialogTitle>{t('add')}</DialogTitle>
           <DialogDescription className="wrap-anywhere">{lead.name}</DialogDescription>
         </DialogHeader>
-        {choices.pipelines.length === 0 ? <p className="text-sm text-muted-foreground">{tSales('noPipeline')}</p> : (
+        {choices === null ? <PageLoading rows={2} /> : choices === 'failed' ? <InlineError onRetry={onReload} className="py-4" />
+          : pipelines.length === 0 ? <p className="text-sm text-muted-foreground">{tSales('noPipeline')}</p> : (
           <div className="space-y-3">
-            {choices.pipelines.length > 1 && (
+            {pipelines.length > 1 && (
               <div className="space-y-1.5">
                 <Label htmlFor="lead-deal-pipeline">{tDeal('pipeline')}</Label>
                 <OptionSelect id="lead-deal-pipeline" value={pipelineId} disabled={busy}
                   onValueChange={(id) => setPicked((prev) => ({ ...prev, pipelineId: id, stageId: '' }))}
-                  options={choices.pipelines.map((p) => ({ value: p.id, label: p.name }))} />
+                  options={pipelines.map((p) => ({ value: p.id, label: p.name }))} />
               </div>
             )}
             <div className="space-y-1.5">
