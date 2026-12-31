@@ -118,12 +118,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 order admin t
   describe('quotes', () => {
     it('pre-fills a shop session, sends the link once with the note, and a replay changes nothing', async () => {
       const input = quoteInput();
-      const first = await createQuote(asAgent, input);
+      vi.stubEnv('CLICK_DETAILS_ENABLED', 'true'); // backlog 313 c: the link's source is stored
+      const first = await createQuote(asAgent, input).finally(() => vi.unstubAllEnvs());
       expect(sends.apiText).toHaveBeenCalledTimes(1);
       expect(sentText()).toContain('Here is your quote');
       expect(sentText()).toMatch(/https?:\/\//);
-      const [row] = (await db.query('SELECT is_quote, quote_note, cart, purpose, created_by, expires_at, contact_id FROM storefront_sessions WHERE id=$1', [first.sessionId])).rows;
-      expect(row).toMatchObject({ is_quote: true, quote_note: 'Here is your quote', purpose: 'shop', created_by: agent, contact_id: contacts.buyer });
+      const [row] = (await db.query('SELECT is_quote, source, quote_note, cart, purpose, created_by, expires_at, contact_id FROM storefront_sessions WHERE id=$1', [first.sessionId])).rows;
+      expect(row).toMatchObject({ is_quote: true, source: 'quote', quote_note: 'Here is your quote', purpose: 'shop', created_by: agent, contact_id: contacts.buyer });
       expect(row.cart).toEqual([{ variant_id: variant, qty: 2 }]);
       const hours = (row.expires_at.getTime() - Date.now()) / 3_600_000;
       expect(hours).toBeGreaterThan(47.5);
