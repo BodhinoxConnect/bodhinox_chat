@@ -3002,6 +3002,22 @@
       "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
       "topCategories": "Catégories principales",
       "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
+    },
+    "views": {
+      "saveAsNew": "Enregistrer comme nouvelle vue",
+      "kept": "Une vue conserve les filtres, le tri, les colonnes et la disposition. Vous seul la voyez.",
+      "searchNotKept": "Votre texte de recherche n’est pas enregistré avec la vue.",
+      "manageHint": "Renommez vos vues, changez leur ordre ou supprimez-les. Vous seul les voyez.",
+      "rename": "Renommer la vue {name}",
+      "limit": "Vous pouvez enregistrer jusqu’à {max} vues.",
+      "gone": "Cette vue n’existe plus. Vous pouvez enregistrer le tableau comme nouvelle vue.",
+      "edited": "Modifiée",
+      "notes": {
+        "segment": "Le segment de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "list": "La liste de cette vue a été supprimée. Le tableau peut maintenant afficher plus de contacts.",
+        "tags": "Un tag de cette vue a été supprimé. Le tableau peut maintenant afficher plus de contacts.",
+        "lead": "Vous ne pouvez pas utiliser le score des leads pour le moment ; cette vue fonctionne donc sans lui. Le tableau peut afficher plus de contacts."
+      }
     }
   },
   "Broadcasts": {
@@ -3504,6 +3520,87 @@
       "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
       "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
       "emailLimit": "L’e-mail n’a pas été envoyé, car la limite d’e-mails d’invitation est atteinte. Copiez le lien et partagez-le vous-même."
+    },
+    "tagsAndFields": {
+      "title": "Champs et tags",
+      "description": "Tags, champs personnalisés et attributs de l’espace de travail.",
+      "tagsTitle": "Tags",
+      "tagsDesc": "Des libellés de couleur pour regrouper et filtrer les contacts.",
+      "failedToLoadTags": "Impossible de charger les tags",
+      "nameRequired": "Le nom du tag est obligatoire",
+      "notAuthenticated": "Non connecté",
+      "tagCreated": "Tag créé",
+      "failedToCreateTag": "Impossible de créer le tag",
+      "tagDeleted": "Tag supprimé",
+      "failedToDeleteTag": "Impossible de supprimer le tag",
+      "deleteAria": "Supprimer {name}",
+      "noTags": "Aucun tag. Ajoutez le premier.",
+      "placeholder": "p. ex. Newsletter",
+      "useColor": "Utiliser {color}",
+      "addTag": "Ajouter un tag",
+      "deleteTag": "Supprimer le tag",
+      "deleteConfirm": "Supprimer le tag « {name} » ? Il sera retiré de tous les contacts. Cette action est irréversible.",
+      "cancel": "Annuler",
+      "deleting": "Suppression...",
+      "categoryLabel": "Catégorie",
+      "categoryPlaceholder": "Catégorie (facultatif)",
+      "uncategorized": "Autres",
+      "editTag": "Modifier le tag",
+      "editTagDesc": "Regroupez « {name} » avec des tags proches dans une catégorie.",
+      "editAria": "Modifier {name}",
+      "save": "Enregistrer",
+      "tagUpdated": "Tag mis à jour",
+      "failedToUpdateTag": "Impossible de mettre à jour le tag",
+      "tagNameLabel": "Nom du tag",
+      "noTagsTitle": "Aucun tag",
+      "actionsFor": "Actions pour {name}",
+      "colors": {
+        "red": "Rouge",
+        "orange": "Orange",
+        "amber": "Ambre",
+        "emerald": "Émeraude",
+        "cyan": "Cyan",
+        "blue": "Bleu",
+        "violet": "Violet",
+        "pink": "Rose"
+      },
+      "manage": {
+        "renameHint": "Les importations et les outils connectés utilisent désormais le nouveau nom.",
+        "nameTaken": "Un autre tag porte déjà ce nom.",
+        "emojiHint": "Affiché à la place de la couleur. Un seul emoji.",
+        "emojiInvalid": "Utilisez exactement un emoji.",
+        "descriptionHint": "À quoi sert le tag. Votre équipe le voit comme une aide.",
+        "editDesc": "La modification apparaît sur tous les contacts qui ont ce tag.",
+        "extrasNotSaved": "Le tag a été ajouté, mais sans son emoji ni sa description. Réessayez.",
+        "gone": "Un tag n’existe plus. La liste est maintenant à jour.",
+        "unsure": "La réponse n’est pas arrivée. La liste montre l’état actuel de vos tags.",
+        "tooFast": "Trop de modifications en peu de temps. Attendez une minute et réessayez.",
+        "barLabel": "Actions pour les tags sélectionnés",
+        "max": "{count} sélectionnés (le maximum à la fois)",
+        "change": "Modifier la couleur ou la catégorie",
+        "changeTitle": "{count, plural, one {Modifier # tag} other {Modifier # tags}}",
+        "changeDesc": "Ce que vous ne choisissez pas ici reste inchangé.",
+        "changeCategory": "Modifier la catégorie",
+        "categoryEmpty": "Laissez vide pour supprimer la catégorie.",
+        "changed": "{count, plural, one {# tag mis à jour} other {# tags mis à jour}}",
+        "notChanged": "{count, plural, one {# tag n’a pas été modifié} other {# tags n’ont pas été modifiés}}",
+        "deleteTitle": "{count, plural, one {Supprimer # tag ?} other {Supprimer # tags ?}}",
+        "deleteDesc": "Un tag supprimé est retiré de tous ses contacts. Cette action est irréversible.",
+        "delete": "{count, plural, one {Supprimer # tag} other {Supprimer # tags}}",
+        "deleted": "{count, plural, one {# tag supprimé} other {# tags supprimés}}",
+        "notDeleted": "{count, plural, one {# tag n’a pas été supprimé} other {# tags n’ont pas été supprimés}}",
+        "checking": "Vérification des utilisations des tags…",
+        "usesFailed": "Impossible de vérifier où les tags sont utilisés.",
+        "uses": "Où les tags sont utilisés",
+        "usedNote": "Ce qui utilise un tag supprimé est conservé, mais le tag n’y correspond plus à personne.",
+        "notUsed": "N’est utilisé nulle part ailleurs",
+        "inboxRule": "Règle de la boîte de réception",
+        "routingRule": "Règle de répartition",
+        "working": "En cours. Cela peut prendre une minute. Gardez cette fenêtre ouverte."
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "Description"
     }
   },
   "SignupPage": {
@@ -6654,6 +6751,13 @@
         "disconnected": "Ce numéro est déconnecté. Reconnectez-le d’abord.",
         "not_found": "Ce numéro n’est pas connecté à cet espace de travail."
       }
+    }
+  },
+  "AutomationList": {
+    "kinds": {
+      "flow": "Flow",
+      "rule": "Règle",
+      "sequence": "Séquence"
     }
   }
 }

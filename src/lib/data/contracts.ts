@@ -693,6 +693,9 @@ export function validateWrite(
         : value !== null && (typeof value !== 'string' || value !== value.trim() || !value || value.length > 160 || /[\r\n]/.test(value)))
         throw new ContractError('A tag the AI may remove needs one line of 1 to 160 characters that says when');
     }
+    // A07 (150): a tag's emoji and description are checked by /api/tags (src/lib/contacts/tag-manage.ts).
+    if (browser && name === 'tags' && ['emoji', 'description'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')

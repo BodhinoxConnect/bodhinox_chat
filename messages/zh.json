@@ -3002,6 +3002,22 @@
       "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
       "topCategories": "热门类别",
       "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
+    },
+    "views": {
+      "saveAsNew": "另存为新视图",
+      "kept": "视图会保留筛选条件、排序、列和布局。只有您能看到。",
+      "searchNotKept": "搜索文字不会随视图保存。",
+      "manageHint": "重命名视图、调整顺序或删除视图。只有您能看到它们。",
+      "rename": "重命名视图 {name}",
+      "limit": "最多可保存 {max} 个视图。",
+      "gone": "此视图已不存在。您可以将表格另存为新视图。",
+      "edited": "已修改",
+      "notes": {
+        "segment": "此视图的分群已被删除。表格现在可能会显示更多联系人。",
+        "list": "此视图的列表已被删除。表格现在可能会显示更多联系人。",
+        "tags": "此视图的一个标签已被删除。表格现在可能会显示更多联系人。",
+        "lead": "您目前无法使用线索评分，因此此视图不按评分筛选。表格可能会显示更多联系人。"
+      }
     }
   },
   "Broadcasts": {
@@ -3504,6 +3520,87 @@
       "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
       "emailNotSent": "邮件未发送。请复制链接并自行分享。",
       "emailLimit": "邮件未发送，因为已达到邀请邮件的上限。请复制链接并自行分享。"
+    },
+    "tagsAndFields": {
+      "title": "字段和标签",
+      "description": "标签、自定义字段和工作区属性。",
+      "tagsTitle": "标签",
+      "tagsDesc": "用颜色标记，便于对联系人分组和筛选。",
+      "failedToLoadTags": "无法加载标签",
+      "nameRequired": "标签名称为必填项",
+      "notAuthenticated": "未登录",
+      "tagCreated": "标签已创建",
+      "failedToCreateTag": "无法创建标签",
+      "tagDeleted": "标签已删除",
+      "failedToDeleteTag": "无法删除标签",
+      "deleteAria": "删除 {name}",
+      "noTags": "还没有标签。添加您的第一个标签。",
+      "placeholder": "例如：新闻通讯",
+      "useColor": "使用{color}",
+      "addTag": "添加标签",
+      "deleteTag": "删除标签",
+      "deleteConfirm": "删除标签“{name}”？它会从所有联系人中移除，且无法撤销。",
+      "cancel": "取消",
+      "deleting": "正在删除...",
+      "categoryLabel": "类别",
+      "categoryPlaceholder": "类别（可选）",
+      "uncategorized": "其他",
+      "editTag": "编辑标签",
+      "editTagDesc": "将“{name}”与相关标签归入同一类别。",
+      "editAria": "编辑 {name}",
+      "save": "保存",
+      "tagUpdated": "标签已更新",
+      "failedToUpdateTag": "无法更新标签",
+      "tagNameLabel": "标签名称",
+      "noTagsTitle": "还没有标签",
+      "actionsFor": "{name} 的操作",
+      "colors": {
+        "red": "红色",
+        "orange": "橙色",
+        "amber": "琥珀色",
+        "emerald": "翠绿色",
+        "cyan": "青色",
+        "blue": "蓝色",
+        "violet": "紫色",
+        "pink": "粉色"
+      },
+      "manage": {
+        "renameHint": "从现在起，导入和已连接的工具将使用新名称。",
+        "nameTaken": "已有其他标签使用此名称。",
+        "emojiHint": "代替颜色显示。仅限一个表情符号。",
+        "emojiInvalid": "请只使用一个表情符号。",
+        "descriptionHint": "标签的用途。您的团队会看到这条提示。",
+        "editDesc": "所有带有此标签的联系人都会显示更改。",
+        "extrasNotSaved": "标签已添加，但表情符号和说明未保存。请重试。",
+        "gone": "有一个标签已不存在。列表现已更新。",
+        "unsure": "未收到回复。列表显示标签的当前状态。",
+        "tooFast": "短时间内更改过多。请等待一分钟后重试。",
+        "barLabel": "所选标签的操作",
+        "max": "已选择 {count} 个（单次上限）",
+        "change": "更改颜色或类别",
+        "changeTitle": "{count, plural, one {更改 # 个标签} other {更改 # 个标签}}",
+        "changeDesc": "此处未选择的内容保持不变。",
+        "changeCategory": "更改类别",
+        "categoryEmpty": "留空即可移除类别。",
+        "changed": "{count, plural, one {已更新 # 个标签} other {已更新 # 个标签}}",
+        "notChanged": "{count, plural, one {# 个标签未更改} other {# 个标签未更改}}",
+        "deleteTitle": "{count, plural, one {删除 # 个标签？} other {删除 # 个标签？}}",
+        "deleteDesc": "删除的标签会从其所有联系人中移除。此操作无法撤销。",
+        "delete": "{count, plural, one {删除 # 个标签} other {删除 # 个标签}}",
+        "deleted": "{count, plural, one {已删除 # 个标签} other {已删除 # 个标签}}",
+        "notDeleted": "{count, plural, one {# 个标签未删除} other {# 个标签未删除}}",
+        "checking": "正在检查标签的使用位置…",
+        "usesFailed": "无法检查标签的使用位置。",
+        "uses": "标签的使用位置",
+        "usedNote": "使用已删除标签的内容会保留，但该标签不再匹配任何人。",
+        "notUsed": "未在其他地方使用",
+        "inboxRule": "收件箱规则",
+        "routingRule": "分配规则",
+        "working": "正在处理，可能需要一分钟。请勿关闭此窗口。"
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "说明"
     }
   },
   "SignupPage": {
@@ -6654,6 +6751,13 @@
         "disconnected": "此号码已断开连接。请先重新连接。",
         "not_found": "此号码未连接到此工作区。"
       }
+    }
+  },
+  "AutomationList": {
+    "kinds": {
+      "flow": "流程",
+      "rule": "规则",
+      "sequence": "序列"
     }
   }
 }

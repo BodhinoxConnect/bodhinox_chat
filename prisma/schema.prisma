@@ -91,6 +91,9 @@ model tags {
   /// 20270418200000_tags_ai_may_remove (v3.4-b): the AI may take this tag off a contact, and when (1-160 chars; the SQL owns the checks).
   ai_may_remove Boolean @default(false)
   ai_remove_when String?
+  /// 20270415200100 (A07): shown in place of the colour dot; both are set through /api/tags only.
+  emoji String?
+  description String?
   @@unique([account_id, id])
 }
 
@@ -7475,6 +7478,19 @@ model ticket_views {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, user_id, position], map: "ticket_views_user_idx")
+}
+
+/// A07: a member's private saved views of the contact table. `view` holds ids and fixed words, never the search text.
+model contact_views {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  name String
+  view Json
+  position Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, user_id, position], map: "contact_views_user_idx")
 }
 
 /// The "your ticket is solved" message, off by default; the text is the admin's own.

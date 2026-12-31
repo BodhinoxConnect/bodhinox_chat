@@ -3002,6 +3002,22 @@
       "aboutDays": "{days, plural, =0 {Weniger als ein Tag} one {Etwa # Tag} other {Etwa # Tage}}",
       "topCategories": "Top-Kategorien",
       "capped": "Die Zahlen umfassen die neuesten {count, number} bezahlten Bestellungen."
+    },
+    "views": {
+      "saveAsNew": "Als neue Ansicht speichern",
+      "kept": "Eine Ansicht behält Filter, Sortierung, Spalten und Layout. Nur Sie sehen sie.",
+      "searchNotKept": "Ihr Suchtext wird nicht mit der Ansicht gespeichert.",
+      "manageHint": "Benennen Sie Ihre Ansichten um, ändern Sie die Reihenfolge oder löschen Sie sie. Nur Sie sehen sie.",
+      "rename": "Ansicht {name} umbenennen",
+      "limit": "Sie können bis zu {max} Ansichten speichern.",
+      "gone": "Diese Ansicht gibt es nicht mehr. Sie können die Tabelle als neue Ansicht speichern.",
+      "edited": "Geändert",
+      "notes": {
+        "segment": "Das Segment dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "list": "Die Liste dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "tags": "Ein Tag dieser Ansicht wurde gelöscht. Die Tabelle kann jetzt mehr Kontakte zeigen.",
+        "lead": "Sie können die Lead-Bewertung zurzeit nicht nutzen, daher arbeitet diese Ansicht ohne sie. Die Tabelle kann mehr Kontakte zeigen."
+      }
     }
   },
   "Broadcasts": {
@@ -3504,6 +3520,87 @@
       "emailSent": "Die Einladung wurde an <bdi>{email}</bdi> gesendet.",
       "emailNotSent": "Die E-Mail wurde nicht gesendet. Kopieren Sie den Link und teilen Sie ihn selbst.",
       "emailLimit": "Die E-Mail wurde nicht gesendet, weil das Limit für Einladungs-E-Mails erreicht ist. Kopieren Sie den Link und teilen Sie ihn selbst."
+    },
+    "tagsAndFields": {
+      "title": "Felder und Tags",
+      "description": "Tags, eigene Felder und Workspace-Attribute.",
+      "tagsTitle": "Tags",
+      "tagsDesc": "Farbige Markierungen, um Kontakte zu gruppieren und zu filtern.",
+      "failedToLoadTags": "Tags konnten nicht geladen werden",
+      "nameRequired": "Ein Tag-Name ist erforderlich",
+      "notAuthenticated": "Nicht angemeldet",
+      "tagCreated": "Tag erstellt",
+      "failedToCreateTag": "Tag konnte nicht erstellt werden",
+      "tagDeleted": "Tag gelöscht",
+      "failedToDeleteTag": "Tag konnte nicht gelöscht werden",
+      "deleteAria": "{name} löschen",
+      "noTags": "Noch keine Tags. Füge dein erstes hinzu.",
+      "placeholder": "z. B. Newsletter",
+      "useColor": "{color} verwenden",
+      "addTag": "Tag hinzufügen",
+      "deleteTag": "Tag löschen",
+      "deleteConfirm": "Tag „{name}“ löschen? Es wird von allen Kontakten entfernt und kann nicht wiederhergestellt werden.",
+      "cancel": "Abbrechen",
+      "deleting": "Wird gelöscht...",
+      "categoryLabel": "Kategorie",
+      "categoryPlaceholder": "Kategorie (optional)",
+      "uncategorized": "Sonstige",
+      "editTag": "Tag bearbeiten",
+      "editTagDesc": "Ordne „{name}“ mit verwandten Tags in eine Kategorie ein.",
+      "editAria": "{name} bearbeiten",
+      "save": "Speichern",
+      "tagUpdated": "Tag aktualisiert",
+      "failedToUpdateTag": "Tag konnte nicht aktualisiert werden",
+      "tagNameLabel": "Tag-Name",
+      "noTagsTitle": "Noch keine Tags",
+      "actionsFor": "Aktionen für {name}",
+      "colors": {
+        "red": "Rot",
+        "orange": "Orange",
+        "amber": "Bernstein",
+        "emerald": "Smaragd",
+        "cyan": "Cyan",
+        "blue": "Blau",
+        "violet": "Violett",
+        "pink": "Rosa"
+      },
+      "manage": {
+        "renameHint": "Importe und verbundene Tools verwenden ab jetzt den neuen Namen.",
+        "nameTaken": "Ein anderes Tag hat bereits diesen Namen.",
+        "emojiHint": "Wird anstelle der Farbe angezeigt. Ein Emoji.",
+        "emojiInvalid": "Verwende genau ein Emoji.",
+        "descriptionHint": "Wofür das Tag gedacht ist. Dein Team sieht es als Hinweis.",
+        "editDesc": "Die Änderung erscheint bei allen Kontakten mit diesem Tag.",
+        "extrasNotSaved": "Das Tag wurde hinzugefügt, aber ohne Emoji und Beschreibung. Versuche es noch einmal.",
+        "gone": "Ein Tag existiert nicht mehr. Die Liste ist jetzt aktuell.",
+        "unsure": "Die Antwort ist nicht angekommen. Die Liste zeigt den jetzigen Stand deiner Tags.",
+        "tooFast": "Zu viele Änderungen in kurzer Zeit. Warte eine Minute und versuche es noch einmal.",
+        "barLabel": "Aktionen für die ausgewählten Tags",
+        "max": "{count} ausgewählt (mehr geht nicht auf einmal)",
+        "change": "Farbe oder Kategorie ändern",
+        "changeTitle": "{count, plural, one {# Tag ändern} other {# Tags ändern}}",
+        "changeDesc": "Was du hier nicht auswählst, bleibt unverändert.",
+        "changeCategory": "Kategorie ändern",
+        "categoryEmpty": "Leer lassen, um die Kategorie zu entfernen.",
+        "changed": "{count, plural, one {# Tag aktualisiert} other {# Tags aktualisiert}}",
+        "notChanged": "{count, plural, one {# Tag wurde nicht geändert} other {# Tags wurden nicht geändert}}",
+        "deleteTitle": "{count, plural, one {# Tag löschen?} other {# Tags löschen?}}",
+        "deleteDesc": "Ein gelöschtes Tag wird von allen Kontakten entfernt. Das kann nicht rückgängig gemacht werden.",
+        "delete": "{count, plural, one {# Tag löschen} other {# Tags löschen}}",
+        "deleted": "{count, plural, one {# Tag gelöscht} other {# Tags gelöscht}}",
+        "notDeleted": "{count, plural, one {# Tag wurde nicht gelöscht} other {# Tags wurden nicht gelöscht}}",
+        "checking": "Es wird geprüft, wo die Tags verwendet werden…",
+        "usesFailed": "Es konnte nicht geprüft werden, wo die Tags verwendet werden.",
+        "uses": "Wo die Tags verwendet werden",
+        "usedNote": "Was ein gelöschtes Tag verwendet, bleibt bestehen, aber das Tag trifft dort auf niemanden mehr zu.",
+        "notUsed": "Wird sonst nirgends verwendet",
+        "inboxRule": "Posteingangsregel",
+        "routingRule": "Verteilungsregel",
+        "working": "In Arbeit. Das kann eine Minute dauern. Lass dieses Fenster offen."
+      }
+    },
+    "businessProfile": {
+      "descriptionField": "Beschreibung"
     }
   },
   "SignupPage": {
@@ -6654,6 +6751,13 @@
         "disconnected": "Diese Nummer ist getrennt. Verbinde sie zuerst neu.",
         "not_found": "Diese Nummer ist nicht mit diesem Arbeitsbereich verbunden."
       }
+    }
+  },
+  "AutomationList": {
+    "kinds": {
+      "flow": "Flow",
+      "rule": "Regel",
+      "sequence": "Sequenz"
     }
   }
 }
