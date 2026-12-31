@@ -170,6 +170,11 @@ process.env.WHATSAPP_USERNAME_ENABLED = 'true';
 // A06 collaboration invites are off by default. Instagram itself stays off here, so Meta is never asked: e2e/instagram-collab-invites.spec.ts
 // answers the status and the invites itself.
 process.env.INSTAGRAM_COLLAB_INVITES_ENABLED = 'true';
+// A07 the contact tools (saved views, tags), archive, "add many to a sequence" and delivery addresses are off by default.
+process.env.CONTACT_TOOLS_ENABLED = 'true';
+process.env.CONTACT_ARCHIVE_ENABLED = 'true';
+process.env.CONTACT_BULK_SEQUENCE_ENABLED = 'true';
+process.env.CONTACT_ADDRESSES_ENABLED = 'true';
 // v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
 process.env.CUSTOM_ROLES_ENABLED = 'true';
 // v3.4-d the steps along which the AI may move a lead are off by default; e2e/ai-crm-deals.spec.ts needs them on. No worker runs here, so none is taken.

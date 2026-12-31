@@ -115,10 +115,9 @@ export async function updateCampaign(ctx: Staff, id: string, input: CampaignInpu
 // ---------------------------------------------------------------------------
 // Audience
 
-/** Contacts of the audience (a segment's filter, or everyone) as a SQL condition over `contacts c`. */
+/** Contacts of the audience (a segment's filter, or everyone; never an archived one) as a SQL condition over `contacts c`. */
 async function audienceWhere(tx: TenantTransaction, accountId: string, segmentId: string | null): Promise<Prisma.Sql> {
-  if (!segmentId) return Prisma.sql`c.account_id=${accountId}::uuid`;
-  return compileAudienceFilter(accountId, await loadSegmentFilter(tx, accountId, segmentId));
+  return compileAudienceFilter(accountId, segmentId ? await loadSegmentFilter(tx, accountId, segmentId) : { conditions: [] });
 }
 
 const EMAIL_SQL = Prisma.sql`c.email ~ '^[^[:space:]@<>",;]{1,64}@[^[:space:]@<>",;]{1,255}$'`;
