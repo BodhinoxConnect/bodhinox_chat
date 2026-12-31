@@ -72,7 +72,7 @@ const RUN_BATCH = 25;
 export type SequenceSkipReason =
   | 'window_closed' | 'flow_not_live' | 'inactive' | 'no_conversation' | 'unavailable' | 'channel_off' | 'start_failed'
   | 'outside_window_no_template' | 'template_unavailable' | 'no_content' | 'bot_paused' | 'provider_rejected' | 'outcome_unknown'
-  | 'marketing_limit';
+  | 'marketing_limit' | 'marketing_off';
 
 /** The outbound intent of one WhatsApp sequence delivery row (dispatchOnce prefixes the workspace). */
 export const sequenceSendIntentKey = (sendId: string) => `sequence_send:${sendId}`;

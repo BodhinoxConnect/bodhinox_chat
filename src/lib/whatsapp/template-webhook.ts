@@ -75,6 +75,9 @@ import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notificati
 import { handleTemplatesApproved } from '@/lib/notifications/template-approved'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
+import { campaignCategoryPauseEnabled } from '@/lib/broadcasts/category-pause-flag'
+import { CATEGORY_CHANGED_JOB } from '@/lib/broadcasts/workspace-pause'
+import { enqueueJob } from '@/lib/jobs/queue'
 import { haltCampaigns, templateUnavailable } from './send-refusals'
 import { templateTtlEnabled } from './template-ttl'
 import { templateHelpEnabled } from './template-help-flag'
@@ -281,7 +284,8 @@ export async function handleTemplateWebhookChange(
  * (correct_category + category_update_timestamp: the template is still in
  * new_category and moves later) changes nothing and tells owners and admins
  * when it will move; the completed change (previous_category -> new_category)
- * stores the new category on this WABA's rows and tells them. Marketing,
+ * stores the new category on this WABA's rows, tells them and (S11, with its switch on) queues
+ * the job that pauses its campaigns where the workspace asked for that. Marketing,
  * utility and authentication messages are priced differently, so both matter.
  * An unknown template is left to "Sync from Meta", like the other handlers.
  */
@@ -322,8 +326,15 @@ async function handleCategoryUpdate(
     console.warn(`[template-webhook] category update for unknown template meta_template_id ${metaTemplateId}, WABA ${wabaId ?? 'unknown'}; run "Sync from Meta".`)
     return
   }
-  for (const row of data as Record<string, unknown>[])
-    await notifyTemplateCategory(row, { from: normalizeMetaCategory(value.previous_category), to: current!, effectiveAt: null, eventKey })
+  const previous = normalizeMetaCategory(value.previous_category)
+  for (const row of data as Record<string, unknown>[]) {
+    // Meta repeats a webhook with the same content: one job per change, never queued again, so a resumed campaign stays resumed.
+    if (campaignCategoryPauseEnabled() && previous !== current)
+      await enqueueJob(CATEGORY_CHANGED_JOB, { templateId: row.id }, {
+        tenantId: String(row.account_id), dedupeKey: `category-changed:${row.id}:${previous ?? ''}:${current}:${eventKey}`,
+      })
+    await notifyTemplateCategory(row, { from: previous, to: current!, effectiveAt: null, eventKey })
+  }
 }
 
 /** What Meta says is wrong with a rejected template and how to fix it, one line each; null when it does not say or the help is off. */

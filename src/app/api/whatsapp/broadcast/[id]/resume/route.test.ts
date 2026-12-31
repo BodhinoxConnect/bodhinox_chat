@@ -69,14 +69,15 @@ vi.mock('@/lib/auth/permissions', () => ({
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => { h.enqueued.push(args); h.steps.push('enqueue'); return 'job-1'; } }));
 // The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
 const ab = vi.hoisted(() => ({ unavailable: false, lost: null as string | null }));
-vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
+vi.mock('@/lib/broadcasts/ab-variants', async (original) => ({ ...(await original<typeof import('@/lib/broadcasts/ab-variants')>()), versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
 // The products check itself runs through this route in product-campaigns.integration.test.ts.
 const products = vi.hoisted(() => ({ problem: null as string | null }));
 vi.mock('@/lib/broadcasts/campaign-products', () => ({ campaignProductsProblem: async () => products.problem }));
 vi.mock('@/lib/broadcasts/several-numbers', () => ({ numbersInUse: async () => null, numbersToRetry: async () => null, notOnFilter: () => null }));
 // The member's channel access runs on PostgreSQL in lib/broadcasts/number-access.integration.test.ts.
 vi.mock('@/lib/broadcasts/number-access', () => ({ assertStoredCampaignNumbers: async () => {}, limitedCampaignNumbers: async () => null }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [] }) }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
   campaignHeaderMedia: async () => null,
@@ -289,7 +290,7 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for paused and Instagram camp
   it('puts a paused campaign back to sending before queueing its pass, in the caller tenant', async () => {
     h.broadcast = { id: 'b-1', status: 'paused', scheduled_at: null, whatsapp_config_id: A };
     expect((await resume()).status).toBe(202);
-    expect(h.unpaused).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
+    expect(h.unpaused).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1', false]]);
     expect(h.steps).toEqual(['unpause', 'enqueue']);
   });
 

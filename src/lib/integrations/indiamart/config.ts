@@ -58,7 +58,7 @@ export type IndiamartFollowupStatus = (typeof INDIAMART_FOLLOWUP_STATUSES)[numbe
 export const INDIAMART_FOLLOWUP_REASONS = [
   'type_not_answered', 'lead_too_old', 'disabled', 'lead_erased', 'workspace_suspended', 'not_connected', 'connection_changed', 'rule_disabled',
   'no_consent',
-  'no_phone', 'contact_missing', 'contact_blocked', 'contact_opted_out', 'recent_followup', 'missing_value', 'bot_paused',
+  'no_phone', 'contact_missing', 'contact_blocked', 'contact_opted_out', 'marketing_off', 'recent_followup', 'missing_value', 'bot_paused',
   'number_unavailable', 'template_not_found', 'template_refused', 'provider_rejected', 'outcome_unknown', 'error',
 ] as const;
 export type IndiamartFollowupReason = (typeof INDIAMART_FOLLOWUP_REASONS)[number];

@@ -16,7 +16,9 @@ describe('whatsappConsentSettingsEnabled', () => {
 
 describe('parseWhatsAppConsentSettingsInput', () => {
   it('normalises the words, trims the texts and defaults what is absent', () => {
-    expect(parseWhatsAppConsentSettingsInput({})).toEqual(DEFAULT_WHATSAPP_CONSENT_SETTINGS);
+    // S10b: the last two are left to the save, which keeps the stored values.
+    expect(parseWhatsAppConsentSettingsInput({})).toEqual({ ...DEFAULT_WHATSAPP_CONSENT_SETTINGS, marketing_enabled: undefined, api_opt_out_enabled: undefined });
+    expect(parseWhatsAppConsentSettingsInput({ marketing_enabled: false, api_opt_out_enabled: true })).toMatchObject({ marketing_enabled: false, api_opt_out_enabled: true });
     expect(parseWhatsAppConsentSettingsInput({
       opt_out_keywords: [' Basta ', 'BASTA', 'no   más', ''], opt_in_keywords: ['Volver'], opt_out_reply: ' Done. ', opt_in_reply: '  ',
       resubscribe_button: true, resubscribe_label: ' Come back ', all_channels: true,
@@ -45,6 +47,8 @@ describe('parseWhatsAppConsentSettingsInput', () => {
     [{ opt_out_reply: 'Done.', resubscribe_button: true, resubscribe_label: 'x'.repeat(21) }, 'invalid_button'],
     [{ opt_out_reply: 'Done.', resubscribe_button: 'yes' }, 'invalid_button'],
     [{ all_channels: null }, 'invalid_button'],
+    [{ marketing_enabled: null }, 'invalid_setting'],
+    [{ api_opt_out_enabled: 'yes' }, 'invalid_setting'],
     [{ opt_out_reply: ' ', resubscribe_button: true }, 'invalid_button'],
   ])('refuses %j with %s', (body, code) => {
     let error: unknown;

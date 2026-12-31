@@ -53,6 +53,7 @@ const RUN_DETAILS: [RegExp, string][] = [
   [/^contact_opted_out$/, "optedOut"],
   [/^template skipped: contact (?:is blocked|opted out)$/, "blockedOrOptedOut"],
   [/^template skipped: weekly marketing limit$/, "weeklyLimit"],
+  [/^template skipped: marketing messages are switched off$/, "marketingOff"],
   [/^waiting (\S+) minutes$/, "waitingMinutes"],
   [/^waiting (\S+) hours$/, "waitingHours"],
   [/^waiting (\S+) days$/, "waitingDays"],

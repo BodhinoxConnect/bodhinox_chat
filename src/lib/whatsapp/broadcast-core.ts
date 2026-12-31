@@ -60,6 +60,7 @@ import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import type { CampaignControl } from '@/lib/broadcasts/daily-limit';
 import { recordFailedRecipient, recordSkippedRecipients, recordSentRecipient } from '@/lib/broadcasts/failed-tags';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
+import { marketingRefusal } from '@/lib/contacts/marketing-off'
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
@@ -300,6 +301,8 @@ export async function createBroadcast(
     throw new BroadcastError('template_unavailable',
       `Template "${templateName}" is ${String(templateRow?.status).toLowerCase()} in Meta and cannot be sent; use an approved template`, 422);
   }
+  const off = await marketingRefusal(accountId, templateRow);
+  if (off) throw new BroadcastError(off.code, off.message, 409);
   if (templateRow && (templateKindOf(templateRow) !== 'standard' || templateRow.header_type === 'location')) {
     try {
       buildSendComponents(templateRow, { body: Array.from({ length: 99 }, () => 'x') });
@@ -518,6 +521,8 @@ export async function deliverBroadcast(
     control?: CampaignControl;
   }
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
+  /** S10b: the workspace switched marketing messages off; the caller pauses the campaign, the rest is left pending. */
+  marketingOff?: boolean;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
   haltedTemplate?: { name: string; language: string };
   /** The number the refused person was sent to from, of a campaign with several (backlog 74). */
@@ -727,6 +732,11 @@ export async function deliverBroadcast(
         if (paid.error) throw new Error('Broadcast recipient persistence failed');
         continue;
       }
+    }
+    // Read for every person, right before the send, so the switch also stops a campaign that is already running.
+    if (options && await marketingRefusal(options.accountId, content.templateRow)) {
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      return done({ throttled: false, sent, marketingOff: true });
     }
     // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
     // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).

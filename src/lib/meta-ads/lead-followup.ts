@@ -25,7 +25,7 @@ import { listRuleTemplates, type RuleTemplateDto } from '@/lib/integrations/shop
 import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { notifyAdsAlert } from '@/lib/notifications/emit';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -49,7 +49,7 @@ const FIELDS = new Set<string>(LEAD_TEMPLATE_FIELDS);
 /** Why nothing went out, or why the outcome is not known. Each has a text under Ads.leads.followup.reason. */
 export type LeadFollowupReason =
   | 'lead_too_old' | 'disabled' | 'lead_erased' | 'workspace_suspended' | 'plan_locked' | 'connection_changed' | 'no_rule' | 'rule_disabled' | 'no_consent'
-  | 'no_phone' | 'contact_missing' | 'contact_blocked' | 'contact_opted_out' | 'recent_followup' | 'missing_value' | 'bot_paused'
+  | 'no_phone' | 'contact_missing' | 'contact_blocked' | 'contact_opted_out' | 'marketing_off' | 'recent_followup' | 'missing_value' | 'bot_paused'
   | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'outcome_unknown' | 'daily_limit' | 'error';
 
 export interface LeadValues {
@@ -288,7 +288,7 @@ async function sendLeadFollowup(accountId: string, leadId: string): Promise<void
       throw error;
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return settle('failed', 'provider_rejected');
-    if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
+    if (isConsentSuppressed(error)) return settle('skipped', suppressedReason(error, 'contact_opted_out'));
     // Meta was never called, and the intent is already 'failed': a retry could only blame Meta.
     if (refusedBeforeProvider(error)) return settle('failed', error instanceof NoNumberError ? 'number_unavailable' : 'error');
     throw error;

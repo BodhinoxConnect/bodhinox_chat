@@ -5,3 +5,8 @@
 export function consentStatusV2Enabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.CONSENT_STATUS_V2_ENABLED === 'true';
 }
+
+/** v1.1-h switch, on web and worker, off by default (exactly `true`): the workspace's own consent settings. */
+export function whatsappConsentSettingsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.WHATSAPP_CONSENT_SETTINGS_ENABLED === 'true';
+}

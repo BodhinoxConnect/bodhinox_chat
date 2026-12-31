@@ -354,6 +354,12 @@ describe.skipIf(!fixtureDatabaseUrls())('backup email (v2.3-e, real database)', 
       const who = await failed(only({ on_marketing_limit: true }), { code: 131049, optIn: false }); await work(who.id, 'email');
       expect(await row(who.id)).toMatchObject({ stop_reason: 'no_consent' });
     });
+    it('goes also while the workspace has WhatsApp marketing templates switched off (S10b)', async () => {
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+      await q('INSERT INTO consent_settings(account_id,marketing_enabled) VALUES($1,false)', [a.accountId]);
+      const who = await failed(marketing); await work(who.id, 'email');
+      expect(await row(who.id)).toMatchObject({ email: 'accepted' });
+    });
     it('quiet hours hold it, the weekly limit stops it, and a refused email gives its place back', async () => {
       vi.stubEnv('SEND_GUARD_ENABLED', 'true');
       await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,true,1260,540,1)', [a.accountId]);

@@ -7,6 +7,7 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { campaignHeaderMedia, unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { campaignMarketingOff } from '@/lib/broadcasts/workspace-pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
 import { goOnNow, requireRoomInNewMonth } from '@/lib/broadcasts/daily-limit'
 import { campaignDailyLimitEnabled } from '@/lib/broadcasts/daily-limit-flag'
@@ -94,6 +95,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return refused(productsProblem, 'This campaign has no products that fit its template. Duplicate the campaign and choose the products, or use another template.')
     if (productsProblem)
       return refused(productsProblem, 'A product of this campaign is hidden or no longer in the catalogue of its number. Show it again and resume, or duplicate the campaign with other products.')
+    // S10b: with marketing messages off the pass would only pause again.
+    const off = notWhatsapp ? null : await withTenant({ accountId, userId, role }, (tx) => campaignMarketingOff(tx, accountId, id))
+    if (off) return refused(off.code, off.message)
     const headerMediaUrl = !notWhatsapp && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
@@ -135,10 +139,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
     if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
-    if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
+    // One that was paused before its time waits for that time again.
+    const runAt = data.status === 'paused' && data.scheduled_at && new Date(data.scheduled_at as string).getTime() > Date.now()
+      ? new Date(data.scheduled_at as string) : undefined
+    if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id, runAt !== undefined)
     // In the job as well: a worker of the release before reads the header file only there.
     const header = headerMediaUrl || (notWhatsapp ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, ...(runAt ? { runAt } : {}), requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(retry?.skipped ? { number_not_working: retry.skipped } : {}), ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }

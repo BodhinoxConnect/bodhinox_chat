@@ -15,7 +15,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -200,7 +200,7 @@ async function sendIndiamartFollowup(accountId: string, leadId: string): Promise
       throw error;
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return settle('failed', 'provider_rejected');
-    if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
+    if (isConsentSuppressed(error)) return settle('skipped', suppressedReason(error, 'contact_opted_out'));
     // Meta was never called, and the intent is already 'failed': a retry could only blame Meta.
     if (refusedBeforeProvider(error)) return settle('failed', error instanceof NoNumberError ? 'number_unavailable' : 'error');
     throw error;

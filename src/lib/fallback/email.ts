@@ -19,7 +19,7 @@ import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/
 import { JobHeldError } from '@/lib/jobs/queue';
 import { isStagingRefusal, isUndelivered, mailErrorCode } from '@/lib/notifications/digest';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
-import { checkSendGuard, releaseSendGuard } from '@/lib/send-guard/guard';
+import { checkSendGuard, loadActiveSendGuard, releaseSendGuard } from '@/lib/send-guard/guard';
 import { hasContactDetails } from '@/lib/sms/render';
 import type { SmsStatus } from '@/lib/sms/types';
 import { campaignStop, campaignValues } from './campaign';
@@ -101,7 +101,8 @@ async function prepare(tx: TenantTransaction, accountId: string, id: string): Pr
   if (customerTextProblem(email, values?.values ?? {}, values?.customer_values ?? Object.keys(email.values))) return stop('contact_details_in_value');
   if (marketing) {
     // Under the name of the WhatsApp message it replaces: together they take one place in the week.
-    const guard = await checkSendGuard({ accountId, contactId: contact.id, phone: contact.phone, category: 'MARKETING', key: row.source_key, source: 'campaign', tx });
+    const guard = await checkSendGuard({ accountId, contactId: contact.id, phone: contact.phone, category: 'MARKETING', key: row.source_key, source: 'campaign', tx,
+      guard: await loadActiveSendGuard(accountId, tx) });
     if (guard.kind === 'skip') return stop('marketing_limit');
     if (guard.kind === 'hold') {
       const holdUntil = await emailSlot(tx, accountId, lane, guard.until);

@@ -80,7 +80,8 @@ function useConsentForm(data: ConsentSettingsData) {
       const res = await authFetch('/api/account/consent-settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(settings),
+        // Not shown here, so not sent: PUT keeps them, and this page's copy could undo a change made elsewhere (S10b).
+        body: JSON.stringify({ ...settings, marketing_enabled: undefined, api_opt_out_enabled: undefined }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {

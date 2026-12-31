@@ -24,7 +24,7 @@ import { codToPrepaidEnabled } from '@/lib/payments/nudge-flags';
 import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
 import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseUnsent, releaseUntried, watchSend, type ActiveSendGuard } from '@/lib/send-guard/guard';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { cartSendContext, dispatchCartMessage, rejectedByProvider, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
 import { loadTemplate, orderReference, orderTemplateOutcome, worker } from './order-followup';
@@ -271,7 +271,7 @@ async function runOffer(accountId: string, orderId: string, meta: { jobId: strin
       return 'outcome_unknown';
     }
     if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
-    const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
+    const [status, reason] = isConsentSuppressed(error) ? ['skipped', suppressedReason(error, 'opted_out')] as const : ['failed', 'provider_rejected'] as const;
     await settleOffer(accountId, orderId, status, reason, now);
     return reason;
   }

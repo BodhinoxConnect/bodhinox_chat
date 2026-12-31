@@ -10,7 +10,7 @@ import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
@@ -83,7 +83,7 @@ export type CommerceEventReason =
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
   | 'link_missing' | 'sms_no_phone' | 'sms_refused' | 'sms_too_late'
-  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
+  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit' | 'marketing_off';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;
@@ -681,7 +681,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       await backUp(event, contactId, { error }, rulesBackup);
       return settle('failed', 'provider_rejected');
     }
-    if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
+    if (isConsentSuppressed(error)) return settle('skipped', suppressedReason(error, 'contact_opted_out'));
     throw error;
   }
   await settleSentAndQueueNext(accountId, eventId, step);

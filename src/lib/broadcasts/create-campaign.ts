@@ -24,6 +24,7 @@ import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
+import { MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off';
 import { campaignNumberId } from './api-campaign';
 import { assertCampaignNumbers, defaultNumberId } from './number-access';
 import { templateApprovalAutosendEnabled } from './template-autosend-flag';
@@ -589,6 +590,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(template.status!=='APPROVED'&&!awaiting)invalid('Choose an approved template');
     if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     if(awaiting&&sendTime)invalid('A campaign that waits for template approval cannot send at a time where each person is');
+    // Also for a campaign that would start later: the dispatcher would only pause it.
+    if(await marketingTemplateOff(scope.accountId,template.category,tx))throw new AuthError(MARKETING_OFF_MESSAGE,409,MARKETING_OFF);
     if(input.costCap&&!(await inrPriceExists(tx,template.category)))invalid('A cost cap cannot be set: no message price is available for this template category');
     // A campaign never carries a per-person one-time code.
     const productKind=isProductTemplateKind(template.template_kind)?template.template_kind:null;
@@ -658,6 +661,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     }
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
+    if(await marketingTemplateOff(scope.accountId,versionB?.template.category,tx))throw new AuthError(MARKETING_OFF_MESSAGE,409,MARKETING_OFF);
     if(versionB?.tracked&&!trackedA)await requireTracking();
     if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
       // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons): with a custom role, admins of the shop.

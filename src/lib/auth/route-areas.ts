@@ -55,6 +55,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   // Own account, workspace administration, and routes that check the areas themselves (events, media, search).
   ['account/consent-policy', 'contacts'],
   ['account/consent-settings', 'contacts'],
+  ['account/consent-report', 'contacts'],
+  ['account/campaign-settings', 'campaigns'],
   ['account/workspace', 'settings'],
   ['account/send-guard', 'settings'],
   ['account/member-alert-defaults', 'settings'],
