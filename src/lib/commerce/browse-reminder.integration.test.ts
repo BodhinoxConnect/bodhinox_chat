@@ -360,6 +360,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('browse reminders on Postgre
       }
     });
 
+    it('after "Send again" a reminder stopped while planned, or refused by Meta, stays unclear: the first one may have arrived', async () => {
+      for (const refused of [false, true]) {
+        const b = await viewer();
+        sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+        expect(await run(b.contactId)).toBe('uncertain');
+        const [{ id }] = await q<{ id: string }>('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${account}:${browseIntentKey(keyOf(b.contactId))}`]);
+        await resolveNeedsReview(asAdmin, id, 'send_again');
+        if (!refused) await q('UPDATE conversations SET bot_paused=true WHERE contact_id=$1', [b.contactId]);
+        expect(await run(b.contactId)).toBe('uncertain');
+        expect(await rowsOf(b.contactId)).toEqual([{ status: 'outcome_unknown', reason: 'uncertain' }]);
+        expect(sends.template).toHaveBeenCalledTimes(refused ? 2 : 1);
+      }
+    });
+
     it('"It was sent" closes the row as sent through the job, without sending, also with the switch off by then', async () => {
       const b = await viewer();
       sends.template.mockRejectedValueOnce(new Error('socket hang up'));

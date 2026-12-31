@@ -433,6 +433,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       expect(sends.template).toHaveBeenCalledTimes(2);
     });
 
+    it('after "Send again" a message stopped while planned, or refused by Meta, stays unclear and counts for the 90 days', async () => {
+      for (const refused of [false, true]) {
+        const { orderId, contactId } = await buyer(62);
+        const older = await order(contactId, 63);
+        sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+        expect(await run(orderId)).toBe('uncertain');
+        await resolveNeedsReview(asAdmin, await intentOf(orderId), 'send_again');
+        const paused = (on: boolean) => q('UPDATE conversations SET bot_paused=$2 WHERE contact_id=$1', [contactId, on]);
+        if (!refused) await paused(true);
+        expect(await run(orderId)).toBe('uncertain');
+        expect(await rowOf(orderId)).toMatchObject({ status: 'outcome_unknown', reason: 'uncertain' });
+        await paused(false);
+        expect(await run(older)).toBe('cooldown');
+        expect(sends.template).toHaveBeenCalledTimes(refused ? 2 : 1);
+      }
+    });
+
     it('sends nothing more after "It was sent"', async () => {
       const { orderId } = await buyer();
       sends.template.mockRejectedValueOnce(new Error('socket hang up'));

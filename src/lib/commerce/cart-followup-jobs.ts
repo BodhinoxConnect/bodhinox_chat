@@ -120,12 +120,10 @@ export async function earlierUnclearTx(tx: TenantTransaction, accountId: string,
     WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${accountId}:${key}#reviewed:`}) LIMIT 1`).length > 0;
 }
 
-/** How a send that our own checks stopped is recorded: as not sent, but never over an earlier unclear one. Null after any other error. */
-export async function stopOutcome(accountId: string, key: string, error: unknown):
-  Promise<{ status: 'skipped'; reason: string } | { status: 'outcome_unknown'; reason: 'uncertain' } | null> {
-  const reason = stopReason(error);
-  if (!reason) return null;
-  return await worker(accountId, (tx) => earlierUnclearTx(tx, accountId, key)) ? { status: 'outcome_unknown', reason: 'uncertain' } : { status: 'skipped', reason };
+/** What is recorded when a message ends: a skip or a refusal never replaces an earlier unclear send (earlierUnclearTx). */
+export async function outcomeTx<S extends string>(tx: TenantTransaction, accountId: string, key: string, status: S, reason: string | null):
+  Promise<[S | 'outcome_unknown', string | null]> {
+  return (status === 'failed' || status === 'skipped') && await earlierUnclearTx(tx, accountId, key) ? ['outcome_unknown', 'uncertain'] : [status, reason];
 }
 
 // ---------------------------------------------------------------------------
@@ -266,48 +264,41 @@ export async function handleAbandonedCartJob(accountId: string, payload: Abandon
   if (payload.confirmed) return recordConfirmedReminder(accountId, sessionId);
   const steps = cartReminderSeriesEnabled() ? await worker(accountId, (tx) => loadCartSeriesTx(tx, accountId)) : null;
   if (steps && step <= steps.length) return handleCartStep(accountId, sessionId, step, steps, now);
+  const key = abandonedCartIntentKey(sessionId, step);
   if (step > 1) {
     // The series, or this step, was turned off after the job was queued. A claimed send keeps its row: its intent decides.
-    await worker(accountId, (tx) => tx.$executeRaw`UPDATE storefront_session_reminders
-      SET status='skipped', reason='disabled', settled_at=${now}
-      WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint AND status='pending'
-        AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=${accountId}::uuid
-          AND i.idempotency_key=${`${accountId}:${abandonedCartIntentKey(sessionId, step)}`})`);
+    await worker(accountId, async (tx) => {
+      const [status, reason] = await outcomeTx(tx, accountId, key, 'skipped', 'disabled');
+      await tx.$executeRaw`UPDATE storefront_session_reminders
+        SET status=${status}, reason=${reason}, settled_at=${now}
+        WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint AND status='pending'
+          AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=${accountId}::uuid
+            AND i.idempotency_key=${`${accountId}:${key}`})`;
+    });
     return null;
   }
-  const record = (sent: boolean, reason: string | null) => worker(accountId, (tx) => tx.$executeRaw`
-    UPDATE storefront_sessions SET reminded_at=${sent ? now : null}, reminder_skip=${reason}
-    WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL`);
+  const save = (tx: TenantTransaction, sentAt: Date | null, skip: string | null) => tx.$executeRaw`
+    UPDATE storefront_sessions SET reminded_at=${sentAt}, reminder_skip=${skip}
+    WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL`;
+  const notSent = (reason: string) => worker(accountId, async (tx) => {
+    const [status] = await outcomeTx(tx, accountId, key, 'skipped', reason);
+    const result = status === 'outcome_unknown' ? status : reason;
+    await save(tx, null, result);
+    return result;
+  });
   const p = await planAbandonedCart(accountId, sessionId, now);
   if (p.kind === 'done') return null;
-  if (p.kind === 'skip') {
-    await record(false, p.reason);
-    return p.reason;
-  }
-  if (p.kind === 'sent') {
-    await record(true, null);
-    return 'sent';
-  }
-  try {
-    await dispatchCartMessage(accountId, abandonedCartIntentKey(sessionId), p);
+  if (p.kind === 'skip') return notSent(p.reason);
+  if (p.kind === 'send') try {
+    await dispatchCartMessage(accountId, key, p);
   } catch (error) {
-    if (error instanceof UncertainDispatchError) {
-      await record(false, 'outcome_unknown');
-      return 'outcome_unknown';
-    }
-    if (rejectedByProvider(error)) {
-      await record(false, 'provider_rejected');
-      return 'provider_rejected';
-    }
-    const stop = await stopOutcome(accountId, abandonedCartIntentKey(sessionId), error);
-    if (stop) {
-      const reason = stop.status === 'skipped' ? stop.reason : stop.status;
-      await record(false, reason);
-      return reason;
-    }
+    if (error instanceof UncertainDispatchError) return notSent('outcome_unknown');
+    if (rejectedByProvider(error)) return notSent('provider_rejected');
+    const stop = stopReason(error);
+    if (stop) return notSent(stop);
     throw error;
   }
-  await record(true, null);
+  await worker(accountId, (tx) => save(tx, now, null));
   return 'sent';
 }
 
@@ -330,6 +321,7 @@ async function keepLinkOpenTx(tx: TenantTransaction, { accountId, sessionId }: S
  */
 async function settleCartStepTx(tx: TenantTransaction, scope: StepScope, status: Exclude<CartStepStatus, 'pending'>, reason: string | null): Promise<string> {
   const { accountId, sessionId, step, steps, now } = scope;
+  [status, reason] = await outcomeTx(tx, accountId, abandonedCartIntentKey(sessionId, step), status, reason);
   const result = status === 'sent' ? 'sent' : status === 'outcome_unknown' ? 'outcome_unknown' : reason!;
   const changed = await tx.$executeRaw`
     INSERT INTO storefront_session_reminders AS r (account_id,session_id,step,status,reason,settled_at)
@@ -471,8 +463,8 @@ async function handleCartStep(accountId: string, sessionId: string, step: number
   } catch (error) {
     if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
     if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
-    const stop = await stopOutcome(accountId, abandonedCartIntentKey(sessionId, step), error);
-    if (stop) return settle(stop.status, stop.reason);
+    const stop = stopReason(error);
+    if (stop) return settle('skipped', stop);
     throw error; // nothing was settled: the job's retry decides from the row and the intent
   }
   return settle('sent', null);

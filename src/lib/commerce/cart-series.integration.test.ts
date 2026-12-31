@@ -257,6 +257,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     expect([await job(sessionId), sends.template.mock.calls.length]).toEqual([null, 2]);
   });
 
+  it('after "Send again" a step stopped while planned, or refused by Meta, stays unclear: the first one may have arrived', async () => {
+    for (const refused of [false, true]) {
+      const { sessionId, contactId } = await buyer();
+      sends.template.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+      expect(await job(sessionId)).toBe('outcome_unknown');
+      await resolveNeedsReview(asAdmin, await intentId(sessionId, 1), 'send_again');
+      if (!refused) await db.query('UPDATE conversations SET bot_paused=true WHERE contact_id=$1', [contactId]);
+      expect(await job(sessionId)).toBe('outcome_unknown');
+      expect(await rows(sessionId)).toEqual([{ step: 1, status: 'outcome_unknown', reason: 'uncertain' }]);
+      expect([await jobs(sessionId), sends.template.mock.calls.length]).toEqual([[], refused ? 2 : 1]);
+    }
+  });
+
   it('a worker that died while sending leaves the step unclear, never sent again', async () => {
     const { sessionId } = await buyer();
     await job(sessionId);
@@ -275,7 +288,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     await resolveNeedsReview(asAdmin, await intentId(wasSent.sessionId, 1), 'was_sent');
     await order(ordered.sessionId);
     sends.template.mockReset().mockResolvedValue({ whatsapp_message_id: 'wamid.template' });
-    expect(await job(ordered.sessionId)).toBe('order_placed');
+    // Not sent again; the earlier one may have arrived, so the step stays unclear.
+    expect(await job(ordered.sessionId)).toBe('outcome_unknown');
     // "It was sent" queued the job once: it records the step as sent, queues the next one, and sends nothing.
     const confirmed = (await db.query("SELECT payload FROM jobs WHERE type='commerce.abandoned_cart' AND dedupe_key LIKE 'needs-review:%' AND payload->>'sessionId'=$1",
       [wasSent.sessionId])).rows;
@@ -312,7 +326,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
       sends.template.mockClear();
       expect(await job(sent.sessionId, 2)).toBe('sent');
       expect(await job(sent.sessionId, 3)).toBe(reason);
-      expect(await job(again.sessionId, 2)).toBe(reason);
+      expect(await job(again.sessionId, 2)).toBe('outcome_unknown');
       expect(sends.template).not.toHaveBeenCalled();
     }
   });

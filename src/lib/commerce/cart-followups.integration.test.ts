@@ -14,7 +14,9 @@ vi.mock('@/lib/automations/meta-send', () => ({
 }));
 
 import { WorkspaceSuspendedError } from '@/lib/billing/suspension';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { handleAbandonedCartJob, handleCodConfirmJob, handleCodConfirmReply } from './cart-followup-jobs';
@@ -230,6 +232,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 3 abandoned car
       await handleAbandonedCartJob(account, { sessionId: id });
       expect(sends.text).toHaveBeenCalledTimes(1);
     });
+
+  it('after "Send again" a reminder stopped while planned, or refused by Meta, stays unclear: the first one may have arrived', async () => {
+    for (const refused of [false, true]) {
+      await customerWrote(contacts.buyer);
+      const id = await shopSession(contacts.buyer);
+      sends.text.mockReset().mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new MetaApiError('Refused', { httpStatus: 400, code: 131000 }));
+      expect(await handleAbandonedCartJob(account, { sessionId: id })).toBe('outcome_unknown');
+      const { rows: [intent] } = await db.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${account}:session:${id}:abandoned_cart`]);
+      await resolveNeedsReview(asAdmin, intent.id, 'send_again');
+      if (!refused) await db.query('UPDATE conversations SET bot_paused=true WHERE contact_id=$1', [contacts.buyer]);
+      expect(await handleAbandonedCartJob(account, { sessionId: id })).toBe('outcome_unknown');
+      expect(await session(id)).toMatchObject({ reminded_at: null, reminder_skip: 'outcome_unknown' });
+      expect(sends.text).toHaveBeenCalledTimes(refused ? 2 : 1);
+      await db.query('UPDATE conversations SET bot_paused=false WHERE contact_id=$1', [contacts.buyer]);
+    }
+  });
 
   it('does not send after the order was placed, nor to a blocked or opted-out contact', async () => {
     const placed = await codOrder(contacts.codTwo);

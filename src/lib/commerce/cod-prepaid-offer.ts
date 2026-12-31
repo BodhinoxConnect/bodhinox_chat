@@ -25,7 +25,7 @@ import { workerPaymentNudgesTx } from '@/lib/payments/nudge-settings';
 import { orderDue } from '@/lib/payments/settle';
 import { checkSendGuard, guardWakeAt, loadActiveSendGuard, quietHoldUntil, releaseUnsent, releaseUntried, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
-import { cartSendContext, dispatchCartMessage, earlierUnclearTx, rejectedByProvider, stopReason, windowOpen, type CartSend } from './cart-followup-jobs';
+import { cartSendContext, dispatchCartMessage, earlierUnclearTx, outcomeTx, rejectedByProvider, stopReason, windowOpen, type CartSend } from './cart-followup-jobs';
 import { minorFromDb } from './money';
 import { loadTemplate, orderReference, orderTemplateOutcome, worker } from './order-followup';
 import { isStoreOrderSource } from './store-order';
@@ -64,8 +64,7 @@ const holdTx = (tx: TenantTransaction, accountId: string, orderId: string, until
  * admin's "Send again" the buyer may have the link from the earlier, unclear send: it then stays unclear, and payable.
  */
 async function settleOfferTx(tx: TenantTransaction, accountId: string, orderId: string, status: SettledStatus, reason: string | null, now: Date): Promise<void> {
-  if ((status === 'failed' || status === 'skipped') && await earlierUnclearTx(tx, accountId, codPrepaidOfferIntentKey(orderId)))
-    [status, reason] = ['outcome_unknown', 'uncertain'];
+  [status, reason] = await outcomeTx(tx, accountId, codPrepaidOfferIntentKey(orderId), status, reason);
   const changed = await tx.$queryRaw<{ reference_id: string }[]>`
     UPDATE cod_prepaid_offers SET status=${status}, reason=${reason}, sent_at=CASE WHEN ${status}='sent' THEN ${now}::timestamptz ELSE sent_at END
     WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND (status='pending' OR (status='outcome_unknown' AND ${status}='sent'))

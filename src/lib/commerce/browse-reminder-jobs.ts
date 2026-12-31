@@ -25,7 +25,7 @@ import {
   loadBrowseSettingsTx, queueBrowseReminderTx,
 } from './browse-reminder';
 import { browseReminderEnabled, type NudgeStatus } from './browse-reminder-config';
-import { pickConversation, refuseStopped, rejectedByProvider, stopOutcome, windowOpen, type ContactRow } from './cart-followup-jobs';
+import { pickConversation, outcomeTx, refuseStopped, rejectedByProvider, stopReason, windowOpen, type ContactRow } from './cart-followup-jobs';
 import { contactMarketingRefusalTx } from './contact-marketing-consent';
 import { followupBodyValues, loadTemplate, orderTemplateOutcome, worker, type TemplateRow } from './order-followup';
 import { shopBaseUrlTx } from './shop-base-url';
@@ -43,6 +43,7 @@ type Plan =
 
 /** Close a claimed row. Only a waiting row changes, except that a send known to have gone out replaces outcome_unknown. */
 async function closeTx(tx: TenantTransaction, accountId: string, key: string, status: Settled, reason: string | null): Promise<string> {
+  [status, reason] = await outcomeTx(tx, accountId, browseIntentKey(key), status, reason);
   await tx.$executeRaw`UPDATE contact_nudges SET status=${status}, reason=${reason}, settled_at=now()
     WHERE account_id=${accountId}::uuid AND kind=${BROWSE_NUDGE_KIND} AND subject_key=${key}
       AND (status='pending' OR (status='outcome_unknown' AND ${status}::text='sent'))`;
@@ -85,6 +86,8 @@ function planBrowse(accountId: string, { contactId, key }: BrowseReminderPayload
       FROM contacts c WHERE c.account_id=${accountId}::uuid AND c.id=${contactId}::uuid`;
     if (!contact) return none;
     const skip = async (reason: string): Promise<Plan> => {
+      // Claimed by an earlier attempt, or opened again by "Send again".
+      if (row) return close('skipped', reason);
       await tx.$executeRaw`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key,status,reason,settled_at)
         VALUES(${accountId}::uuid,${contactId}::uuid,${BROWSE_NUDGE_KIND},${key},'skipped',${reason},now())
         ON CONFLICT (account_id,kind,subject_key) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason, settled_at=EXCLUDED.settled_at
@@ -197,8 +200,8 @@ export async function handleBrowseReminderJob(accountId: string, payload: Browse
   } catch (error) {
     if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
     if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
-    const stop = await stopOutcome(accountId, key, error);
-    if (stop) return settle(stop.status, stop.reason);
+    const stop = stopReason(error);
+    if (stop) return settle('skipped', stop);
     throw error; // nothing was settled: the job's retry decides from the row and the intent
   }
   return settle('sent', null);
