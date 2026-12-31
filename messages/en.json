@@ -36871,5 +36871,30 @@
       "automation_taken": "This automation already belongs to another post.",
       "generic": "Something went wrong. Try again."
     }
+  },
+  "FormAlerts": {
+    "title": "Alerts",
+    "on": "Tell the team about each submission",
+    "onHint": "Owners, admins and the person who has the chat, if they may see it. Each person chooses how under Settings > Notifications > Automation notices.",
+    "onHintWeb": "Owners and admins. Each person chooses how under Settings > Notifications > Automation notices.",
+    "ratingField": "Low rating alert",
+    "ratingHint": "Pick a number question, or a single choice whose options all start with a number. You get this alert also when the switch above is off.",
+    "ratingMax": "Alert at this answer or lower",
+    "ratingMaxInvalid": "Enter a whole number from 0 to 100.",
+    "off": "Off",
+    "saved": "Alerts saved.",
+    "saveFailed": "The alerts could not be saved. Try again.",
+    "loadFailed": "The alerts could not be loaded.",
+    "review": {
+      "label": "Alert for a low rating",
+      "help": "Tells owners, admins and the person who has the chat when a customer rates an order this low. Once per review.",
+      "stars": "{count, plural, one {# star} other {# stars or fewer}}"
+    },
+    "notice": {
+      "lowTitle": "Low rating in the form \"{form}\"",
+      "chatBody": "Open the chat to see the answers.",
+      "reviewTitle": "Low rating for an order",
+      "reviewBody": "Open the chat to see it."
+    }
   }
 }

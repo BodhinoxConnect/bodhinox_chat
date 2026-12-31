@@ -224,7 +224,7 @@ export async function saveStep(tx: TenantTransaction, form: LiveForm, credential
     await tx.$executeRaw`UPDATE web_form_drafts SET answers=${JSON.stringify(all.answers)}::jsonb, step=${step}, status='finished',
       finished_at=${now}, expires_at=${new Date(now.getTime() + DRAFT_TTL_MS)}
       WHERE account_id=${form.accountId}::uuid AND id=${row.id}::uuid`;
-    await notifyWebFormFilledTx(tx, form.accountId, { formId: form.formId, formName: form.name, draftId: row.id });
+    await notifyWebFormFilledTx(tx, form.accountId, { formId: form.formId, formName: form.name, draftId: row.id, answers: all.answers });
     // The contact fields are written by a queued job, committed with the finish (never lost after the 200).
     if (row.contact_id) {
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)

@@ -4,6 +4,7 @@ import { NotDispatchedError, UncertainDispatchError } from "@/lib/jobs/dispatch"
 import { LONG_RETRY_ATTEMPTS } from "@/lib/jobs/retry";
 import { conversationLaneKey } from "@/lib/jobs/lanes";
 import { formSummaryText, recordFormResponse, type FormAnswers } from "@/lib/whatsapp/forms/responses";
+import { notifyFormAnswerTx } from "@/lib/whatsapp/forms/alerts";
 import type { InboundFormPayload } from "@/lib/whatsapp/inbound-structured";
 import { randomUUID } from "node:crypto";
 import { orderContentText, type InboundOrder, type OrderMessagePayload } from "@/lib/commerce/order-format";
@@ -206,6 +207,8 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
   // The assignee's "new message" alert commits with the message (debounced per conversation).
   if (!spam && !silenced) await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
     contactId: input.contactId, messageId: inserted[0].id });
+  // Backlog 186: "a form was filled in" or a low rating, once: a redelivery returned above.
+  if (input.formReply && !spam && !silenced) await notifyFormAnswerTx(tx, input);
   return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
 }
 

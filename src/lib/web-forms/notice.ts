@@ -2,6 +2,9 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { createNotification, type CreateNotificationResult } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
+import { alertsLastHour, formAlertKind } from '@/lib/whatsapp/forms/alerts';
+import { formAlertsEnabled } from '@/lib/whatsapp/forms/alerts-flag';
+import type { FormAnswers } from '@/lib/whatsapp/forms/responses';
 
 /** At most this many form alerts in a workspace in an hour (the form is public); the responses page still lists every one. */
 export const WEB_FORM_ALERT_HOURLY_CAP = 30;
@@ -12,25 +15,26 @@ export const WEB_FORM_ALERT_HOURLY_CAP = 30;
  * never the person or an answer: the email digest sends titles.
  */
 export async function notifyWebFormFilledTx(tx: TenantTransaction, accountId: string,
-  input: { formId: string; formName: string; draftId: string }): Promise<CreateNotificationResult | null> {
+  input: { formId: string; formName: string; draftId: string; answers: FormAnswers }): Promise<CreateNotificationResult | null> {
   const userIds = await workspaceAdmins(tx, accountId);
   if (!userIds.length) return null;
-  // Counted over all three channels: a member may have in-app off and email or push on.
-  const [recent] = await tx.$queryRaw<{ used: number }[]>`
-    SELECT count(DISTINCT dedupe_key)::int AS used FROM (
-      SELECT dedupe_key FROM notifications
-        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'web-form:%' AND created_at > now() - interval '1 hour'
-      UNION ALL SELECT dedupe_key FROM notification_email_queue
-        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'web-form:%' AND created_at > now() - interval '1 hour'
-      UNION ALL SELECT dedupe_key FROM notification_push_queue
-        WHERE account_id=${accountId}::uuid AND user_id=ANY(${userIds}::uuid[]) AND dedupe_key LIKE 'web-form:%' AND created_at > now() - interval '1 hour') sent`;
-  if ((recent?.used ?? 0) >= WEB_FORM_ALERT_HOURLY_CAP) return null;
+  // Backlog 186: the form's own choice, and a low rating instead of "filled in". Off: every form alerts, as before.
+  let kind: 'low' | 'filled' = 'filled';
+  if (formAlertsEnabled()) {
+    const [form] = await tx.$queryRaw<Parameters<typeof formAlertKind>[0][]>`SELECT alert_on, alert_rating_field, alert_rating_max, definition
+      FROM web_forms WHERE account_id=${accountId}::uuid AND id=${input.formId}::uuid`;
+    const chosen = form && formAlertKind(form, input.answers);
+    if (!chosen) return null;
+    kind = chosen;
+  }
+  const prefix = kind === 'low' ? 'web-form-low' : 'web-form';
+  if ((await alertsLastHour(tx, accountId, userIds, prefix)) >= WEB_FORM_ALERT_HOURLY_CAP) return null;
   const t = getT('WebForms.notice');
   return createNotification(tx, {
     accountId, userIds, event: 'automation_notice',
-    title: t('title', { form: input.formName }),
+    title: kind === 'low' ? getT('FormAlerts.notice')('lowTitle', { form: input.formName }) : t('title', { form: input.formName }),
     body: t('body'),
     link: `/forms/web/${input.formId}?tab=responses`,
-    dedupeKey: `web-form:${input.draftId}`,
+    dedupeKey: `${prefix}:${input.draftId}`,
   });
 }

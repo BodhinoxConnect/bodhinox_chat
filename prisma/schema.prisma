@@ -1654,6 +1654,10 @@ model whatsapp_forms {
   whatsapp_config_id String? @db.Uuid
   waba_id String?
   system_kind String?
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(false)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, name])
   @@unique([account_id, id])
   @@index([account_id, whatsapp_config_id], map: "whatsapp_forms_account_number_idx")
@@ -3102,6 +3106,8 @@ model commerce_settings {
   review_store_orders_since DateTime? @db.Timestamptz(6)
   /// Backlog 340 (20270410220000): where a WhatsApp cart is finished, 'bodhinox' | 'shopify' | 'none'. Read only with SHOPIFY_CART_LINK_ENABLED.
   whatsapp_cart_checkout String @default("bodhinox")
+  /// Backlog 186: a buyer's rating of this many stars or fewer alerts the team; null = off. Read only with FORM_ALERTS_ENABLED.
+  low_review_alert_max Int? @db.SmallInt
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -7094,6 +7100,10 @@ model web_forms {
   email_tool_email_field String?
   /// v2.4-g: the 'opt_in' field that must be true before anything is sent.
   email_tool_consent_field String?
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(true)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }

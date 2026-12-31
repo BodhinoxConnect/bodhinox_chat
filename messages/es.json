@@ -36871,5 +36871,30 @@
       "automation_taken": "Esta automatización ya pertenece a otra publicación.",
       "generic": "Algo salió mal. Vuelve a intentarlo."
     }
+  },
+  "FormAlerts": {
+    "title": "Avisos",
+    "on": "Avisar al equipo de cada envío",
+    "onHint": "Propietarios, administradores y la persona que tiene el chat, si pueden verlo. Cada persona elige cómo en Configuración > Notificaciones > Avisos de automatizaciones.",
+    "onHintWeb": "Propietarios y administradores. Cada persona elige cómo en Configuración > Notificaciones > Avisos de automatizaciones.",
+    "ratingField": "Aviso de valoración baja",
+    "ratingHint": "Elige una pregunta de número o de opción única cuyas opciones empiecen todas por un número. Recibes este aviso también con el interruptor de arriba apagado.",
+    "ratingMax": "Avisar con esta respuesta o una menor",
+    "ratingMaxInvalid": "Escribe un número entero de 0 a 100.",
+    "off": "Desactivado",
+    "saved": "Avisos guardados.",
+    "saveFailed": "No se pudieron guardar los avisos. Inténtalo de nuevo.",
+    "loadFailed": "No se pudieron cargar los avisos.",
+    "review": {
+      "label": "Aviso por valoración baja",
+      "help": "Avisa a propietarios, administradores y a la persona que tiene el chat cuando un cliente valora un pedido así de bajo. Una vez por reseña.",
+      "stars": "{count, plural, one {# estrella} other {# estrellas o menos}}"
+    },
+    "notice": {
+      "lowTitle": "Valoración baja en el formulario \"{form}\"",
+      "chatBody": "Abre el chat para ver las respuestas.",
+      "reviewTitle": "Valoración baja de un pedido",
+      "reviewBody": "Abre el chat para verla."
+    }
   }
 }

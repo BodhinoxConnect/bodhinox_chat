@@ -24,6 +24,7 @@ import { readableCode } from "@/lib/readable-code";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
 import { FieldErrors } from "@/components/forms/field-editor";
+import { FormAlertsCard } from "@/components/forms/form-alerts-card";
 import { FormPreview } from "@/components/forms/form-preview";
 import { QuestionList } from "@/components/forms/question-list";
 import {
@@ -332,6 +333,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
             )}
             {emailToolsUiEnabled() && <EmailToolSection draft={draft} readOnly={readOnly} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
           </section>
+          <div className="mt-6 max-w-xl"><FormAlertsCard key={form.updated_at} kind="web" formId={form.id} canManage={canManage} /></div>
         </TabsContent>
 
         <TabsContent value="responses" className="mt-4">

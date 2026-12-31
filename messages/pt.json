@@ -36871,5 +36871,30 @@
       "automation_taken": "Esta automação já pertence a outra publicação.",
       "generic": "Algo deu errado. Tente de novo."
     }
+  },
+  "FormAlerts": {
+    "title": "Alertas",
+    "on": "Avisar a equipe sobre cada envio",
+    "onHint": "Proprietários, administradores e a pessoa que está com a conversa, se puderem vê-la. Cada pessoa escolhe como em Configurações > Notificações > Avisos de automações.",
+    "onHintWeb": "Proprietários e administradores. Cada pessoa escolhe como em Configurações > Notificações > Avisos de automações.",
+    "ratingField": "Alerta de avaliação baixa",
+    "ratingHint": "Escolha uma pergunta de número ou de escolha única cujas opções comecem todas com um número. Você recebe este alerta mesmo com a opção acima desligada.",
+    "ratingMax": "Avisar com esta resposta ou menor",
+    "ratingMaxInvalid": "Digite um número inteiro de 0 a 100.",
+    "off": "Desligado",
+    "saved": "Alertas salvos.",
+    "saveFailed": "Não foi possível salvar os alertas. Tente de novo.",
+    "loadFailed": "Não foi possível carregar os alertas.",
+    "review": {
+      "label": "Alerta de avaliação baixa",
+      "help": "Avisa proprietários, administradores e a pessoa que está com a conversa quando um cliente avalia um pedido com nota tão baixa. Uma vez por avaliação.",
+      "stars": "{count, plural, one {# estrela} other {# estrelas ou menos}}"
+    },
+    "notice": {
+      "lowTitle": "Avaliação baixa no formulário \"{form}\"",
+      "chatBody": "Abra a conversa para ver as respostas.",
+      "reviewTitle": "Avaliação baixa de um pedido",
+      "reviewBody": "Abra a conversa para ver."
+    }
   }
 }

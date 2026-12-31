@@ -44,6 +44,7 @@ import {
   withoutMetaErrors,
 } from "./form-editing";
 import { FieldErrors } from "./field-editor";
+import { FormAlertsCard } from "./form-alerts-card";
 import { FormPreview } from "./form-preview";
 import { FormReport } from "./form-report";
 import { FormResponses } from "./form-responses";
@@ -522,6 +523,8 @@ export function FormBuilder({
                   </GroupedListField>
                 </GroupedList>
               </section>
+              {/* Saved on its own: a published form is locked, its alerts are not. Reads the saved questions again after a save. */}
+              <FormAlertsCard key={form.updated_at} kind="whatsapp" formId={form.id} canManage={canManage} />
             </div>
 
             <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">

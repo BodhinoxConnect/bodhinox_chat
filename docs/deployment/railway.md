@@ -3446,3 +3446,12 @@ WhatsApp form reports (backlog 180, `b/feat/b24-forms-and-alerts`), off by defau
 - **Check:** in an internal workspace send a published form from a chat to a team phone. Forms > the form > Report shows one sent, then delivered and read. Submit it: one completed, with the time. "Message people who completed it" opens a segment with that one contact.
 - **Turning it off:** unset the variable on Bodhinox-Web first, then on the worker. Segments with the condition match nobody and no new campaign can be made with one. **Campaigns already made still send, scheduled and paused ones too:** their people were fixed when they were made. Cancel those that should not go out (Campaigns > the campaign > Cancel). They still leave out who has completed the form since. Links already saved stay.
 - **Rollback:** unset the variable, cancel the campaigns to people who did not complete a form (an older image sends them without checking again; `SELECT id, name, status FROM broadcasts WHERE audience_filter ? 'skipIfFormCompleted' AND status IN ('scheduled','sending','paused');`) and delete the segments with the condition "WhatsApp form" (an older image cannot read them), then the previous image. Leave the migrations in place.
+
+Alerts for form submissions and low ratings (backlog 186, `b/feat/b24-forms-and-alerts`), off by default:
+
+- **Migrations (additive, four):** `20270427120000_whatsapp_form_alerts`, `20270427120100_web_form_alerts` and `20270427120200_low_review_alert` (columns with constant defaults and checks `NOT VALID`, one table each) and `20270427120300_form_alerts_validate`. Each waits at most 5 seconds for its lock. If one gives up: `npx prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order:** migrations first, then the release on both services: the new code names the columns also while the variable is unset.
+- **One new variable:** `FORM_ALERTS_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough. No new job type, dependency, outbound call or Meta permission.
+- **Check:** in an internal workspace open a published WhatsApp form, switch on "Tell the team about each submission" and save. Submit it from a team phone: owners, admins and the person with the chat get one notification that opens the chat.
+- **Turning it off:** unset the variable on Bodhinox-Web first, then on the worker. Web forms whose alert was switched off alert again.
+- **Rollback:** unset the variable, then the previous image. Leave the migrations in place.

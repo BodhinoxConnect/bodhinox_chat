@@ -13,6 +13,7 @@ import { validateGstin } from '@/lib/billing/gst';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
+import { formAlertsEnabled } from '@/lib/whatsapp/forms/alerts-flag';
 import { queueCatalogPush } from './catalog-push';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from './money';
 import type { PricingSettings, PricingShippingRate } from './pricing';
@@ -127,6 +128,8 @@ export interface StoreSettings {
   external_orders_on?: boolean;
   /** Where a WhatsApp catalogue cart is finished; only while SHOPIFY_CART_LINK_ENABLED is on (backlog 340). */
   whatsapp_cart_checkout?: CartCheckout;
+  /** Backlog 186: a rating of this many stars or fewer alerts the team; null = off. Absent while FORM_ALERTS_ENABLED is off. */
+  low_review_alert_max?: number | null;
   /** A Shopify store is connected (read-only, same condition). */
   shopify_connected?: boolean;
   /** True once any variant is priced: the currency can no longer change. */
@@ -137,7 +140,7 @@ export interface StoreSettings {
 
 type ReadOnly = 'configured' | 'currency_locked' | 'online_payment_ready' | 'external_orders_on' | 'shopify_connected';
 type ReviewTools = 'review_request_delay_days' | 'review_store_orders';
-type CartTools = 'whatsapp_cart_checkout';
+type CartTools = 'whatsapp_cart_checkout' | 'low_review_alert_max';
 
 const DEFAULTS: Omit<StoreSettings, ReadOnly | ReviewTools | CartTools> = {
   currency: null, prices_include_tax: true, default_tax_rate_bps: null, reservation_minutes: 15, checkout_enabled: false,
@@ -148,7 +151,7 @@ const DEFAULTS: Omit<StoreSettings, ReadOnly | ReviewTools | CartTools> = {
 };
 
 type SettingsRow = Omit<StoreSettings, ReadOnly | ReviewTools | CartTools> & { review_request_delay_days: number; review_store_orders_since: Date | null;
-  whatsapp_cart_checkout: CartCheckout };
+  whatsapp_cart_checkout: CartCheckout; low_review_alert_max: number | null };
 type RawSettingsRow = Omit<SettingsRow, 'cod_fee_minor'> & { cod_fee_minor: bigint | number };
 
 export async function loadSettingsRow(tx: TenantTransaction, accountId: string, lock = false): Promise<SettingsRow | null> {
@@ -156,12 +159,12 @@ export async function loadSettingsRow(tx: TenantTransaction, accountId: string, 
     ? await tx.$queryRaw<RawSettingsRow[]>`SELECT currency, prices_include_tax, default_tax_rate_bps, reservation_minutes, checkout_enabled,
         low_stock_default, legal_name, gstin, address, state_code, document_prefix, storefront_title, return_window_days,
         checkout_template_name, checkout_template_language, cod_enabled, cod_fee_minor, abandoned_cart_delay_minutes, cod_confirm_enabled,
-        review_requests_enabled, review_request_delay_days, review_store_orders_since, whatsapp_cart_checkout
+        review_requests_enabled, review_request_delay_days, review_store_orders_since, whatsapp_cart_checkout, low_review_alert_max
       FROM commerce_settings WHERE account_id=${accountId}::uuid FOR UPDATE`
     : await tx.$queryRaw<RawSettingsRow[]>`SELECT currency, prices_include_tax, default_tax_rate_bps, reservation_minutes, checkout_enabled,
         low_stock_default, legal_name, gstin, address, state_code, document_prefix, storefront_title, return_window_days,
         checkout_template_name, checkout_template_language, cod_enabled, cod_fee_minor, abandoned_cart_delay_minutes, cod_confirm_enabled,
-        review_requests_enabled, review_request_delay_days, review_store_orders_since, whatsapp_cart_checkout
+        review_requests_enabled, review_request_delay_days, review_store_orders_since, whatsapp_cart_checkout, low_review_alert_max
       FROM commerce_settings WHERE account_id=${accountId}::uuid`;
   const row = rows[0];
   return row ? { ...row, cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0 } : null;
@@ -169,10 +172,11 @@ export async function loadSettingsRow(tx: TenantTransaction, accountId: string, 
 
 /** The stored settings as the API shows them. */
 function settingsView(row: SettingsRow | null): Omit<StoreSettings, Exclude<ReadOnly, 'external_orders_on'>> {
-  if (!row) return { ...DEFAULTS, ...reviewToolsView(REVIEW_DELAY_DAYS.default, null), ...cartView('bodhinox') };
-  const { review_request_delay_days: days, review_store_orders_since: since, whatsapp_cart_checkout: cart, ...rest } = row;
-  return { ...rest, ...reviewToolsView(days, since), ...cartView(cart) };
+  if (!row) return { ...DEFAULTS, ...reviewToolsView(REVIEW_DELAY_DAYS.default, null), ...cartView('bodhinox'), ...alertView(null) };
+  const { review_request_delay_days: days, review_store_orders_since: since, whatsapp_cart_checkout: cart, low_review_alert_max: alertMax, ...rest } = row;
+  return { ...rest, ...reviewToolsView(days, since), ...cartView(cart), ...alertView(alertMax) };
 }
+const alertView = (max: number | null) => (formAlertsEnabled() ? { low_review_alert_max: max } : {});
 const cartView = (cart: CartCheckout) => (shopifyCartLinkEnabled() ? { whatsapp_cart_checkout: cart } : {});
 const reviewToolsView = (days: number, since: Date | null) => (reviewToolsEnabled()
   ? { review_request_delay_days: days, review_store_orders: since !== null, external_orders_on: externalOrdersEnabled() } : {});
@@ -280,6 +284,8 @@ export function parseStoreSettings(body: unknown): StoreSettingsInput {
   if (tools && b.review_store_orders !== undefined && typeof b.review_store_orders !== 'boolean') throw new StoreError('invalid', { field: 'review_store_orders' });
   const cart = shopifyCartLinkEnabled() ? b.whatsapp_cart_checkout : undefined;
   if (cart !== undefined && !isCartCheckout(cart)) throw new StoreError('invalid', { field: 'whatsapp_cart_checkout' });
+  const alertRaw = formAlertsEnabled() ? b.low_review_alert_max : undefined;
+  const alertMax = alertRaw === undefined || alertRaw === null ? alertRaw : int(alertRaw, 1, 5, 'low_review_alert_max');
   const abandonedDelay = b.abandoned_cart_delay_minutes === undefined || b.abandoned_cart_delay_minutes === null
     ? b.abandoned_cart_delay_minutes : int(b.abandoned_cart_delay_minutes, 30, 2880, 'abandoned_cart_delay_minutes');
   return {
@@ -306,6 +312,7 @@ export function parseStoreSettings(body: unknown): StoreSettingsInput {
     ...(reviewDays === undefined ? {} : { review_request_delay_days: reviewDays }),
     ...(tools && typeof b.review_store_orders === 'boolean' && { review_store_orders: b.review_store_orders }),
     ...(cart === undefined ? {} : { whatsapp_cart_checkout: cart }),
+    ...(alertMax === undefined ? {} : { low_review_alert_max: alertMax }),
   };
 }
 
@@ -330,13 +337,14 @@ export async function saveStoreSettings(ctx: TenantContext & { userId: string },
     await tx.$executeRaw`INSERT INTO commerce_settings(account_id,currency,prices_include_tax,default_tax_rate_bps,reservation_minutes,
         checkout_enabled,low_stock_default,legal_name,gstin,address,state_code,document_prefix,storefront_title,return_window_days,
         checkout_template_name,checkout_template_language,cod_enabled,cod_fee_minor,abandoned_cart_delay_minutes,cod_confirm_enabled,review_requests_enabled,
-        review_request_delay_days,review_store_orders_since,whatsapp_cart_checkout)
+        review_request_delay_days,review_store_orders_since,whatsapp_cart_checkout,low_review_alert_max)
       VALUES(${ctx.accountId}::uuid,${input.currency},${input.prices_include_tax},${input.default_tax_rate_bps},${input.reservation_minutes},
         ${input.checkout_enabled},${input.low_stock_default},${input.legal_name},${input.gstin},${input.address},${input.state_code},
         ${input.document_prefix},${input.storefront_title},${input.return_window_days},${input.checkout_template_name},
         ${input.checkout_template_language},${codEnabled},${codFeeMinor},${abandonedDelay},${codConfirm},${reviewRequests},
         ${reviewDays},CASE WHEN ${askStoreBuyers}::boolean THEN COALESCE(${keepSince}::timestamptz, now()) END,
-        ${input.whatsapp_cart_checkout ?? current?.whatsapp_cart_checkout ?? 'bodhinox'})
+        ${input.whatsapp_cart_checkout ?? current?.whatsapp_cart_checkout ?? 'bodhinox'},
+        ${input.low_review_alert_max === undefined ? current?.low_review_alert_max ?? null : input.low_review_alert_max}::smallint)
       ON CONFLICT (account_id) DO UPDATE SET currency=EXCLUDED.currency,prices_include_tax=EXCLUDED.prices_include_tax,
         default_tax_rate_bps=EXCLUDED.default_tax_rate_bps,reservation_minutes=EXCLUDED.reservation_minutes,
         checkout_enabled=EXCLUDED.checkout_enabled,low_stock_default=EXCLUDED.low_stock_default,legal_name=EXCLUDED.legal_name,
@@ -346,7 +354,8 @@ export async function saveStoreSettings(ctx: TenantContext & { userId: string },
         cod_enabled=EXCLUDED.cod_enabled,cod_fee_minor=EXCLUDED.cod_fee_minor,
         abandoned_cart_delay_minutes=EXCLUDED.abandoned_cart_delay_minutes,cod_confirm_enabled=EXCLUDED.cod_confirm_enabled,
         review_requests_enabled=EXCLUDED.review_requests_enabled,review_request_delay_days=EXCLUDED.review_request_delay_days,
-        review_store_orders_since=EXCLUDED.review_store_orders_since,whatsapp_cart_checkout=EXCLUDED.whatsapp_cart_checkout`;
+        review_store_orders_since=EXCLUDED.review_store_orders_since,whatsapp_cart_checkout=EXCLUDED.whatsapp_cart_checkout,
+        low_review_alert_max=EXCLUDED.low_review_alert_max`;
     const before = current && { ...current, review_store_orders: storeSince !== null };
     const changed = Object.keys(input).filter((k) => !before || before[k as keyof typeof before] !== input[k as keyof StoreSettingsInput]);
     // Checkout turned on (Bodhinox becomes the seller of record) or the store currency changed: push linked
