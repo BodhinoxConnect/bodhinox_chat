@@ -234,6 +234,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment links with item lin
     const text = await send(long);
     expect(text).toMatchObject({ status: 201, body: { send: { status: 'sent' } } });
     expect((instagram[1] as { text: string }).text).toBe(`${long}\n${text.body.link.short_url}`);
+    // The card has no room for the total, the text has: the text goes out.
+    await send('m'.repeat(630));
+    expect((instagram[2] as { text: string }).text).toMatch(/^m{630}\n[^]*Total: ₹600\.50\nhttps:/);
   });
 
   it('refuses the same request id with another chosen expiry, but never for minutes from now', async () => {

@@ -86,7 +86,7 @@ export function CreatePaymentLinkDialog({
   const [items, setItems] = useState<ItemDraft[]>([]);
   /** A wall-clock time in the workspace time zone; empty: no chosen date. */
   const [expires, setExpires] = useState("");
-  /** An earlier attempt of this opening may have made a link: every later one keeps its request id. Only while items are allowed. */
+  /** An earlier attempt of this opening may have made a link: every later one keeps its request id. Used only while items are allowed. */
   const [unresolved, setUnresolved] = useState(false);
 
   useEffect(() => {
@@ -149,11 +149,13 @@ export function CreatePaymentLinkDialog({
     } catch (err) {
       const { status = 0, code } = err as { status?: number; code?: string };
       // A definite refusal created nothing; anything else keeps the id so the retry reconciles.
-      const refused = status >= 400 && status < 500 && status !== 409 && status !== 429;
-      if (!refused) setUnresolved(allowItems);
-      else if (!unresolved) setRequestId(crypto.randomUUID());
+      const refused = (status >= 400 && status < 500 && status !== 409 && status !== 429)
+        || (allowItems && (code === "provider_rejected" || code === "provider_auth"));
+      const mayExist = allowItems && unresolved;
+      if (!refused) setUnresolved(true);
+      else if (!mayExist) setRequestId(crypto.randomUUID());
       // The link of the earlier attempt may exist, and this form cannot get past that: say where to look for it.
-      const look = unresolved && (refused || code === "reference_conflict");
+      const look = mayExist && (refused || code === "reference_conflict");
       toast.error(err instanceof Error ? err.message : t("failed"), ...(look ? [{ description: t("unknownHelp") }] : []));
     } finally {
       setBusy(false);

@@ -1234,8 +1234,11 @@ export async function sendPaymentLinkMessage(args: SendLinkArgs): Promise<{ what
   const text = withUrl(body((value) => (prepared.channel === 'instagram' ? validInstagramText(withUrl(value)) : withUrl(value).length <= WHATSAPP_TEXT_MAX)));
   // A staff payment link is not a composer reply, so it never carries the Human Agent tag.
   const igContext: InstagramSendContext = { sender: 'automated', now: new Date() };
-  // Instagram gets a card (the message with a "Pay now" button); the plain text when the link or message cannot be one.
-  const card = prepared.channel === 'instagram' ? paymentCard(body((value) => charLength(value) <= INSTAGRAM_LIMITS.buttonTemplateTextChars), prepared.shortUrl) : null;
+  // Instagram gets a card (the message with a "Pay now" button); the plain text when the link or message cannot be one, or when only
+  // the text has room for the total.
+  const cardBody = body((value) => charLength(value) <= INSTAGRAM_LIMITS.buttonTemplateTextChars);
+  const onlyTextHasTotal = cardBody === message && text !== withUrl(message);
+  const card = prepared.channel === 'instagram' && !onlyTextHasTotal ? paymentCard(cardBody, prepared.shortUrl) : null;
   const ig: InstagramTarget | null = prepared.channel !== 'instagram' ? null
     : await worker(args.accountId, async (tx) => {
       const target = await loadInstagramTarget(tx, args.accountId, prepared.conversationId);

@@ -294,6 +294,25 @@ describe('the request id of the create dialog', () => {
     expect(h.error.mock.calls.slice(1)).toEqual([['invalid_expiry', help], ['items_off', help], ['reference_conflict', help]]);
   });
 
+  it('stays the same when the first attempt was lost before the server said that items are allowed', async () => {
+    const d = useCreate();
+    h.answers = [lost, refuse(400), refuse(400)];
+    const first = d.submit(); // sent while the question about items is still open
+    await first;
+    await settle();
+    for (let i = 0; i < 2; i++) await d.submit();
+    expect(new Set(ids()).size).toBe(1);
+  });
+
+  it.each(['provider_rejected', 'provider_auth'])('is new after %s: the provider made nothing; not when an earlier attempt was lost', async (code) => {
+    const d = useCreate();
+    await settle(); // the server's answer about items
+    h.answers = [refuse(502, code), lost, refuse(502, code)];
+    for (let i = 0; i < 4; i++) await d.submit();
+    expect(ids()[1]).not.toBe(ids()[0]);
+    expect(new Set(ids().slice(1)).size).toBe(1);
+  });
+
   it('is new when the dialog is opened again, and a refusal renews it again', async () => {
     const d = useCreate();
     await settle(); // the server's answer about items
