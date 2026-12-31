@@ -191,14 +191,18 @@ describe('playback', () => {
     expect(h.range.mock.calls[0][0]).toBe(callRecordingKey(ACCOUNT, REC));
     expect(h.lib.auditPlayback).toHaveBeenCalledTimes(1);
   });
-  it('serves one byte range, auditing only the request that starts at byte 0', async () => {
+  it('serves one byte range and audits every one, wherever it starts', async () => {
     const first = await play({ range: 'bytes=0-' });
     expect([first.status, first.headers.get('content-range')]).toEqual([206, 'bytes 0-99/100']);
     const later = await play({ range: 'bytes=50-59' });
     expect([later.status, later.headers.get('content-range'), later.headers.get('content-length')]).toEqual([206, 'bytes 50-59/100', '10']);
-    expect(h.lib.auditPlayback).toHaveBeenCalledTimes(1);
+    expect(h.lib.auditPlayback).toHaveBeenCalledTimes(2);
+    // Skipping byte 0 must not fetch nearly the whole recording unseen.
+    expect((await play({ range: 'bytes=1-' })).status).toBe(206);
+    expect(h.lib.auditPlayback).toHaveBeenCalledTimes(3);
     const beyond = await play({ range: 'bytes=100-' });
     expect([beyond.status, beyond.headers.get('content-range')]).toEqual([416, 'bytes */100']);
+    expect(h.lib.auditPlayback).toHaveBeenCalledTimes(3);
   });
   it('reads a range header strictly', () => {
     expect(parseByteRange('bytes=10-500', 100)).toEqual({ start: 10, end: 99 });
@@ -211,6 +215,7 @@ describe('playback', () => {
     h.lib.openRecording.mockResolvedValue({ id: REC, mime_type: 'audio/webm', byte_size: 100 });
     h.lib.auditPlayback.mockRejectedValue(new Error('db down'));
     expect((await play()).status).toBe(500);
+    expect((await play({ range: 'bytes=1-' })).status).toBe(500);
   });
 });
 
