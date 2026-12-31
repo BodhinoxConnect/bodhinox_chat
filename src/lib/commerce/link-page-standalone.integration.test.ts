@@ -22,6 +22,7 @@ import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/ro
 import { getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { prepareLibraryDelete } from '@/lib/inbox/media-library';
 import { getLinkPage, loadPublicLinkPage, loadStandaloneLinkPage, saveLinkPage } from './link-page';
 import { getLinkPageStats, resolveLinkPageClick } from './link-page-analytics';
 import { linkKey, productKey } from './link-page-keys';
@@ -493,6 +494,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     // The table holds the limits too.
     for (const bad of ['{}', '"x"', JSON.stringify(items(...Array.from({ length: 25 }, () => picture))), JSON.stringify([{ id: picture, alt: 'x'.repeat(17000) }])])
       await expect(q('UPDATE shop_link_page SET gallery=$2::jsonb WHERE account_id=$1', [account, bad]), bad.slice(0, 20)).rejects.toThrow(/shop_link_page_gallery_check/);
+  });
+
+  it('waits for a delete of a picked file that is under way, then refuses the file and writes nothing (backlog 302)', async () => {
+    galleryOn();
+    await saveLinkPage(asAdmin, input({ handle, gallery: items(picture) }));
+    const going = randomUUID();
+    await q(`INSERT INTO media_objects(id,account_id,uploaded_by,bucket,object_key,content_type,byte_size,in_library)
+      VALUES($1,$2::uuid,$3,'chat-media','account-' || $2::text || '/library/going.png','image/png',3,true)`, [going, account, owner]);
+    let saving: Promise<unknown> | undefined;
+    // The library's own delete, held open until the save waits for it.
+    await withTenant(asAdmin, async (tx) => {
+      expect(await prepareLibraryDelete(tx, account, going, asAdmin)).toMatchObject({ outcome: 'remove' });
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      saving = storeRefusal(saveLinkPage(asAdmin, input({ bio: 'Changed', gallery: items(picture, going) })));
+      saving.catch(() => undefined);
+      await expect.poll(async () => (await q('SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid])).length, { timeout: 4_000 }).toBe(1);
+    });
+    expect(await saving).toEqual({ code: 'invalid', field: 'gallery.1.id' });
+    expect(await getLinkPage(asAdmin)).toMatchObject({ bio: 'Hi', gallery: [{ id: picture }] });
+    expect(await storedGallery()).toEqual(items(picture));
   });
 
   it('keeps showing a gallery file that was taken out of the library, and drops one that is gone (backlog 302)', async () => {
