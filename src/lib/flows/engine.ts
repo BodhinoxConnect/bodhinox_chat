@@ -33,9 +33,10 @@ import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
-import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
+import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
 import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
+import { isFlowSettingsUnread } from "./settings";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { storeOrderMarketingRefused } from "@/lib/commerce/store-order-marketing";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
@@ -138,7 +139,7 @@ export async function advanceFromNodeKey(
     // past the window ends here with window_closed instead of failing a send.
     if (channel === "instagram" && needsMessagingWindow(node.node_type) && run.conversation_id) {
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
-        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!, new Date(), run.id), getWorkerPrisma());
       if (!open) {
         const failure = await takeSendFailurePath(db, run, node, "window_closed");
         if (failure) {
@@ -478,7 +479,7 @@ export async function advanceFromNodeKey(
     if (node.node_type === "ai_reply") {
       // The AI answers the customer's latest message. One answer moves on
       // through a port; with more turns the step waits for follow-ups.
-      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1);
+      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1, run.id);
       if (turn.ended) return { outcome: "completed" };
       if (turn.vars) {
         try {
@@ -604,8 +605,9 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key;
         continue;
       }
+      let arrived: boolean;
       try {
-        await sendTemplateNode(db, run, node);
+        arrived = await sendTemplateNode(db, run, node);
       } catch (err) {
         if (guard.reserved) await releaseUntriedTemplate(run, node);
         const failure = await divertSendFailure(db, run, node, err);
@@ -623,6 +625,12 @@ export async function advanceFromNodeKey(
       if (!templateWaits(node.config)) {
         currentKey = cfg.next_node_key ?? null;
         continue;
+      }
+      // v2.3-d: nobody can tap a button of a template that did not arrive. With a timeout the run still waits for it, so the steps after it keep their
+      // distance; without one it ends now, as it would when no answer comes.
+      if (!arrived && !nodeTimeout(node.config, node.node_type)) {
+        await endRun(db, run.id, "timed_out", "timed_out_on_reply");
+        return { outcome: "completed" };
       }
       const advanced = await advanceCurrentNodeKey(db, run, run.current_node_key, node.node_key);
       if (!advanced) {
@@ -1211,6 +1219,8 @@ export async function dispatchInboundToFlows(
     return await startNewRun(db, entry.flow, input, nodes, entry.vars, undefined, false, flowEntryLimit(entry.flow));
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
+    // A06: read before any flow was chosen, so nothing was sent: the job tries again.
+    if (isFlowSettingsUnread(err)) throw err;
     console.error(
       "[flows] dispatchInboundToFlows threw:",
       err instanceof Error ? err.message : err,

@@ -5,14 +5,16 @@
 //
 // The account is checked as the member first (withTenant + RLS), so another
 // workspace's id is a 404 before the token is loaded; the token is read as the
-// worker, used for one GET /{ig-user-id}/media and never returned or logged.
+// worker, used only for GET /{ig-user-id}/media and never returned or logged.
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant } from '@/lib/db/tenant';
+import { flowsForPost, type PostFlow } from './comment-flows';
 import { instagramConfig } from './config';
 import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
-import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaPage, type InstagramMediaPage, onConnection } from './graph';
+import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaPage, type InstagramMedia, type InstagramMediaPage, onConnection } from './graph';
+import { postLinkCode } from './post-link';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,6 +27,38 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * meta_error), never Meta's text; a malformed cursor is invalid_request.
  */
 export async function listPickerMedia(actor: InstagramActor, instagramAccountId: string, after?: string): Promise<InstagramMediaPage> {
+  return readMedia(actor, instagramAccountId, (kind, igUserId, token) => onConnection(kind, () => listMediaPage(igUserId, token, after)));
+}
+
+/** 8 pages of 50: the newest 400 posts. */
+const LINK_PAGES = 8;
+
+/**
+ * A06 (130): the account's post a link belongs to, or null when it is not among the newest 400, and the flows that listen on
+ * its comments. Only the code in the link is used, compared with the posts' own addresses, page by page until it is found; the
+ * link itself is never opened. Refusals as listPickerMedia; a text that is no post link is invalid_request.
+ */
+export async function findPostByLink(actor: InstagramActor, instagramAccountId: string, link: string): Promise<{ post: InstagramMedia | null; flows: PostFlow[] }> {
+  const code = postLinkCode(link);
+  if (!code) throw new InstagramError('invalid_request');
+  let newest: InstagramMedia[] = [];
+  const post = await readMedia(actor, instagramAccountId, async (kind, igUserId, token) => {
+    let after: string | undefined;
+    for (let page = 0; page < LINK_PAGES; page++) {
+      const { media, next } = await onConnection(kind, () => listMediaPage(igUserId, token, after));
+      if (page === 0) newest = media;
+      const post = media.find((m) => postLinkCode(m.permalink) === code);
+      if (post || !next) return post ?? null;
+      after = next;
+    }
+    return null;
+  });
+  // As the worker, like the engine: which post a "next post" flow is bound to is in its runs. Only flow ids leave here.
+  return { post, flows: post ? await asWorker(actor.accountId, (tx) => flowsForPost(tx, { accountId: actor.accountId, instagramAccountId }, post.id, newest)) : [] };
+}
+
+/** Checks the member, the plan and the account, then reads with the account's own token and connection kind. */
+async function readMedia<T>(actor: InstagramActor, instagramAccountId: string, read: (kind: string | null, igUserId: string, token: string) => Promise<T>): Promise<T> {
   if (!instagramConfig()) throw new InstagramError('instagram_not_enabled');
   if (!hasMinRole(actor.role, 'agent')) throw new InstagramError('forbidden');
   if (!UUID.test(instagramAccountId)) throw new InstagramError('not_found');
@@ -40,7 +74,7 @@ export async function listPickerMedia(actor: InstagramActor, instagramAccountId:
   const token = readToken(secret);
   if (!token) throw new InstagramError('instagram_token_invalid');
   try {
-    return await onConnection(secret.connection_kind, () => listMediaPage(secret.ig_user_id, token, after));
+    return await read(secret.connection_kind, secret.ig_user_id, token);
   } catch (error) {
     if (error instanceof InstagramGraphInputError) throw new InstagramError('invalid_request');
     if (isMetaTokenInvalid(error)) throw new InstagramError('instagram_token_invalid');

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { authFetch } from "@/lib/auth/client";
 import { discountCodeVars } from "@/lib/flows/types";
+import { useOptionalFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { useCustomFields } from "./use-pickers";
 
@@ -79,6 +80,16 @@ export function flowVariables(nodes: readonly BuilderNode[], excludeKey?: string
     }
   }
   return [...keys].sort();
+}
+
+type LinkVariable = { key: string; label: "linkKey" | "linkData" };
+const LINK_VARIABLES: readonly LinkVariable[] = [{ key: "ig_ref", label: "linkKey" }, { key: "ig_ref_data", label: "linkData" }];
+const NO_VARIABLES: readonly LinkVariable[] = [];
+
+/** A06: the variables of a flow that starts from a ref link, with their label keys; none for other flows. */
+export function refLinkVariables(flow: { trigger_type: string; extra_triggers?: ReadonlyArray<{ trigger_type: string }> }): readonly LinkVariable[] {
+  const starts = flow.trigger_type === "ig_ref" || (flow.extra_triggers ?? []).some((t) => t.trigger_type === "ig_ref");
+  return starts ? LINK_VARIABLES : NO_VARIABLES;
 }
 
 interface WorkspaceAttribute { key: string; is_secret?: boolean }
@@ -144,6 +155,8 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
   const tContact = useTranslations("Contacts");
   const customFields = useCustomFields();
   const workspaceFields = useWorkspaceFields();
+  const editor = useOptionalFlowEditor();
+  const linkVariables = editor?.refExtras ? refLinkVariables(editor.state) : NO_VARIABLES;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [fallback, setFallback] = useState("");
@@ -151,8 +164,10 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
     ...CONTACT_PLACEHOLDER_FIELDS.map((key) => ({ source: "contact" as const, key, label: tContact(key === "username" ? "instagramFacts.username" : `segments.fields.${key}`) })),
     ...customFields.map((f) => ({ source: "custom" as const, key: f.id, label: f.field_name })),
     ...workspaceFields.map((a) => ({ source: "workspace" as const, key: a.key, label: readableKey(a.key) })),
-    ...flowVariables(nodes, currentKey).map((key) => ({ source: "vars" as const, key, label: readableKey(key) })),
-  ], [customFields, workspaceFields, nodes, currentKey, tContact]);
+    ...linkVariables.map((v) => ({ source: "vars" as const, key: v.key, label: t(v.label) })),
+    ...flowVariables(nodes, currentKey).filter((key) => !linkVariables.some((v) => v.key === key))
+      .map((key) => ({ source: "vars" as const, key, label: readableKey(key) })),
+  ], [customFields, workspaceFields, nodes, currentKey, tContact, linkVariables, t]);
   const groups = variableGroups(options, query);
   const pick = (o: VariableOption) => {
     onInsert(placeholderToken(o.source, o.key, fallback));

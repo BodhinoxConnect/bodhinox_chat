@@ -9,13 +9,15 @@
  * sent again.
  *
  * The member's email choice is read again here, so an alert held by quiet hours is not emailed after they
- * switched its email off. Only a forced entry (phone-app disconnect warning) ignores the choice.
+ * switched its email off. Only a forced entry (phone-app disconnect warning, or a reminder its member wants by email, A04) ignores
+ * the choice. Runs while either feature's switch is on; without the urgent alerts' own, only such reminders are in the queue.
  *
  * Entries of a member in quiet hours, or past INSTANT_EMAIL_HOURLY_CAP emails in the last hour, stay
  * unclaimed. The digest takes any instant entry older than INSTANT_FRESH_MS, so nothing is lost and nothing
  * goes out twice. Titles and links only; nothing but a member id is logged.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { scheduleToolsEnabled } from '@/lib/inbox/resolve-flags';
 import { withTenant } from '@/lib/db/tenant';
 import { INSTANT_EMAIL_HOURLY_CAP, INSTANT_FRESH_MS, instantAlertEmailEnabled } from './alert-settings';
 import {
@@ -36,7 +38,7 @@ export async function sendInstantAlertEmails(
 ): Promise<DigestResult> {
   if (!UUID.test(accountId)) throw new Error('Invalid instant email account');
   const origin = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
-  if (!instantAlertEmailEnabled() || !emailDigestAvailable() || !origin) return { status: 'unconfigured', claimed: 0, sent: 0, deferred: 0 };
+  if (!(instantAlertEmailEnabled() || scheduleToolsEnabled()) || !emailDigestAvailable() || !origin) return { status: 'unconfigured', claimed: 0, sent: 0, deferred: 0 };
   return withDigestMailer(options, '[notifications] instant', (send) => deliverInstant(accountId, origin, options.now ?? new Date(), send));
 }
 

@@ -33,7 +33,8 @@ import { IgReplyVariants } from "./ig-reply-variants";
 import { addIds, addRefKeys, readStrings, replyDelayParts, setAnyAd, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FLOW_TRIGGER_LIMITS } from "@/lib/flows/types";
+import { FLOW_TRIGGER_LIMITS, IG_REF_DATA_EXAMPLE } from "@/lib/flows/types";
+import { RefQrButtons } from "@/components/instagram/ref-link-extras";
 
 type Config = Record<string, unknown>;
 type Props = { config: Config; onChange: (c: Config) => void };
@@ -509,9 +510,13 @@ export function IgLiveCommentTriggerFields({ config, onChange }: Props) {
   );
 }
 
+/** What a ref link sets in the run (triggers.ts refTriggerMatch); the second only for a link that carries data (A06). */
+const REF_LINK_VARIABLES = ["ig_ref", "ig_ref_data"] as const;
+
 /** A ref link: the keys that start the flow, and the ig.me link for each on the chosen (or only) account. */
 export function IgRefTriggerFields({ config, onChange }: Props) {
   const t = useTranslations("Flows.triggers.igRef");
+  const refExtras = useOptionalFlowEditor()?.refExtras === true;
   const tb = useTranslations("Flows.builder");
   const accounts = useInstagramAccounts();
   const [draft, setDraft] = useState("");
@@ -566,12 +571,13 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
               {refs.map((key) => {
                 const link = refLinkUrl(account.username ?? "", key);
                 return link ? (
-                  <li key={key} className="flex items-center gap-2 text-xs">
-                    <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1">{link}</code>
+                  <li key={key} className={refExtras ? "flex flex-wrap items-center gap-2 text-xs" : "flex items-center gap-2 text-xs"}>
+                    <code dir="ltr" className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1">{link}</code>
                     <button type="button" aria-label={t("copyLink", { key })} onClick={() => copy(link)}
                       className="text-muted-foreground hover:text-foreground rounded p-1">
                       <Copy className="size-3.5" />
                     </button>
+                    {refExtras && <span className="flex basis-full flex-wrap gap-2"><RefQrButtons link={link} name={key} /></span>}
                   </li>
                 ) : null;
               })}
@@ -579,6 +585,15 @@ export function IgRefTriggerFields({ config, onChange }: Props) {
           ) : (
             <p className="text-muted-foreground text-xs">{t("chooseAccountForLinks")}</p>
           )}
+        </div>
+      )}
+      {refExtras && (
+        <div>
+          <span className={label}>{t("variables")}</span>
+          <div className="flex flex-wrap gap-1.5" dir="ltr">
+            {REF_LINK_VARIABLES.map((v) => <code key={v} className="border-border bg-muted rounded-full border px-2 py-0.5 text-xs">{`{{vars.${v}}}`}</code>)}
+          </div>
+          <p className={help}>{t("dataHelp", { example: IG_REF_DATA_EXAMPLE })}</p>
         </div>
       )}
       <MessageAccessNote />

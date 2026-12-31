@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Cell = { value?: unknown; deps?: unknown[]; cleanup?: unknown; run?: () => unknown };
 const h = vi.hoisted(() => ({
   on: false, cells: [] as Cell[], next: 0, dirty: false, pending: [] as Cell[], canSend: true,
+  followUps: null as unknown as { onLost: (words: string, fromComposer: boolean) => boolean },
   upload: vi.fn(), remove: vi.fn(), fetch: vi.fn(), error: vi.fn(), warning: vi.fn(), typing: vi.fn(),
 }));
 vi.mock('react', async (importOriginal) => {
@@ -64,7 +65,7 @@ vi.mock('@/lib/inbox/customer-typing-ping', () => ({ tellCustomerTyping: h.typin
 vi.mock('opus-recorder', () => ({ default: class { ondataavailable?: (bytes: Uint8Array) => void; start = async () => {}; stop = async () => { this.ondataavailable?.(new Uint8Array(5)); }; } }));
 vi.mock('./ai-assist/ai-translate', () => ({ TranslationPanel: () => null, useAiTranslate: () => ({ available: false }) }));
 vi.mock('./ai-assist/ai-rewrite', () => ({ DictateButton: () => null, RewriteMenuItems: () => null, useAiRewrite: () => ({ available: false }) }));
-vi.mock('./follow-up-bar', () => ({ useFollowUps: () => ({ list: null, dialogs: null, menuItems: null }) }));
+vi.mock('./follow-up-bar', () => ({ useFollowUps: (options: typeof h.followUps) => { h.followUps = options; return { list: null, dialogs: null, menuItems: null }; } }));
 vi.mock('./voice-player', () => ({ useVoicePlayer: () => null }));
 
 import type { QuickReplyFile } from '@/types';
@@ -133,6 +134,30 @@ beforeEach(() => {
   draw();
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('the words of a refused scheduled message (A04, 218)', () => {
+  const lost = (typed: string, fromComposer: boolean, options: { note?: boolean; back?: boolean; tab?: boolean } = {}) => {
+    const typedTexts: NonNullable<Props['typedTexts']> = new Map([['c1', { text: typed, note: options.note === true }]]);
+    leave(); h.cells = [];
+    draw({ conversationId: 'c1', typedTexts: options.tab === false ? undefined : typedTexts });
+    const { onLost } = h.followUps;
+    openOther();
+    if (options.back) { leave(); h.cells = []; draw({ conversationId: 'c1' }); }
+    return [onLost('My words', fromComposer), typedTexts.get('c1')?.text];
+  };
+
+  it('go back to the composer they came from, or to an empty one', () => {
+    expect(lost('My', true)).toEqual([true, 'My words']);
+    expect(lost(' ', false)).toEqual([true, 'My words']);
+  });
+
+  it('never replace something else, a note or the text of a chat that is open again, and say so', () => {
+    expect(lost('Something else', false)).toEqual([false, 'Something else']);
+    expect(lost('A note', true, { note: true })).toEqual([false, 'A note']);
+    expect(lost('My', true, { back: true })).toEqual([false, 'My']);
+    expect(lost('My', true, { tab: false })[0]).toBe(false);
+  });
+});
 
 describe('several files', () => {
   const five = ['1.png', '2.png', '3.png', '4.png', '5.png'].map((n) => file(n));

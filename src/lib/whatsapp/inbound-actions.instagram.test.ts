@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   waSettings: vi.fn(),
   flowSend: vi.fn(),
   startFlow: vi.fn(),
+  noteStop: vi.fn(),
+  start: vi.fn(),
   settings: null as null | Record<string, unknown>,
   instagramPlan: true,
 }));
@@ -40,6 +42,8 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
 });
 vi.mock('@/lib/contacts/consent-settings', async (original) => ({
   ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
+// When the customer sent a STOP and whether a START still counts: SQL in consent-order.integration.test.ts.
+vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start, stopOvertaken: async () => false }));
 vi.mock('@/lib/flows/channel-send', () => ({ flowSend: h.flowSend }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: vi.fn() }));
@@ -87,6 +91,7 @@ beforeEach(() => {
   h.automations.mockResolvedValue(false);
   h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null });
   h.away.mockResolvedValue('off');
+  h.start.mockResolvedValue(true);
 });
 
 describe('Instagram inbound pipeline', () => {
@@ -122,7 +127,7 @@ describe('Instagram inbound pipeline', () => {
     h.ai.mockResolvedValueOnce('deferred');
     await processInboundActions(message());
     expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
-    expect(h.lifecycle).toHaveBeenCalledTimes(1);
+    expect(h.lifecycle.mock.calls).toEqual([[expect.objectContaining({ aiTurn: 'deferred' })]]);
     expect(h.calls).not.toContain('away_message');
     // A re-leased job reads the stored "deferred" outcome and still leaves the away message to the burst job.
     h.calls = [];
@@ -236,7 +241,7 @@ describe('Instagram inbound pipeline', () => {
   it('lets START through for an unsubscribed contact (the gate sits after the keyword check)', async () => {
     h.contact = { blocked_at: null, instagram_opted_out_at: '2026-11-10T00:00:00Z' };
     await processInboundActions(message({ contentText: 'START' }));
-    expect(h.igConsent).toHaveBeenCalledWith(ID, ID, 'opted_in');
+    expect(h.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ contactId: ID, messageId: ID }), 'instagram', false);
     expect(h.flow).not.toHaveBeenCalled();
   });
 
@@ -261,8 +266,16 @@ describe('Instagram inbound pipeline', () => {
     h.settings = { opt_in_reply: 'Welcome back.' };
     h.flowSend.mockRejectedValueOnce(new InstagramError('instagram_window_closed'));
     await expect(processInboundActions(message({ contentText: 'start' }))).resolves.not.toThrow();
-    expect(h.igConsent).toHaveBeenCalledWith(ID, ID, 'opted_in');
+    expect(h.start).toHaveBeenCalledOnce();
     expect(h.stages.get('consent_reply:opt_in')).toBe('skipped');
+  });
+
+  it('a START that a later STOP overtook gets no answer, no opt-in flow and no bot', async () => {
+    h.settings = { opt_in_reply: 'Welcome back.', opt_in_flow_id: '00000000-0000-4000-8000-0000000000f1' };
+    h.start.mockResolvedValue(false);
+    await processInboundActions(message({ contentText: 'START' }));
+    for (const fn of [h.flowSend, h.startFlow, h.flow, h.automations, h.ai, h.away]) expect(fn).not.toHaveBeenCalled();
+    expect(h.webhook.mock.calls.filter((call) => call[2] === 'message.received')).toHaveLength(1);
   });
 
   // v1.1-h: STOP and START on every channel.
@@ -274,7 +287,8 @@ describe('Instagram inbound pipeline', () => {
       await processInboundActions(message({ contentText: 'STOP' }));
       h.instagramPlan = false;
       await processInboundActions(message({ contentText: 'START' }));
-      expect((all ? h.allConsent : h.igConsent).mock.calls.map((call) => call[2])).toEqual(['opted_out', 'opted_in']);
+      expect((all ? h.allConsent : h.igConsent).mock.calls.map((call) => call[2])).toEqual(['opted_out']);
+      expect(h.start).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'instagram', all);
       if (all) expect(h.allConsent).toHaveBeenCalledWith(ID, ID, 'opted_out', 'instagram');
       expect(all ? h.igConsent : h.allConsent).not.toHaveBeenCalled();
     });

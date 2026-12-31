@@ -93,6 +93,13 @@ describe('/api/account/member-alert-defaults', () => {
     expect(h.save).not.toHaveBeenCalled();
   });
 
+  it('does not let an admin preset the assignment alert (A03 236): only the member turns it on', async () => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true');
+    expect((await (await GET()).json()).events.map((e: { event: string }) => e.event)).not.toContain('conversation_assigned');
+    expect((await put({ defaults: { ...defaults, events: [{ ...defaults.events[0], event: 'conversation_assigned' }] } })).status).toBe(400);
+    expect(h.save).not.toHaveBeenCalled();
+  });
+
   it('limits how often an admin can save', async () => {
     h.limit.mockResolvedValue({ success: false, limit: 30, remaining: 0, reset: Date.now() + 1000 });
     expect((await put({ defaults })).status).toBe(429);

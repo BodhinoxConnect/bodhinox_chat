@@ -6,7 +6,7 @@ import type { MessageActionsPayload } from '@/lib/whatsapp/ingest';
 
 const h = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>, rows: [] as unknown[], order: [] as string[],
-  text: vi.fn(), buttons: vi.fn(), dispatch: vi.fn(), apply: vi.fn(), applyAll: vi.fn(), suspended: false, number: { status: 'connected', access_token: 'x' },
+  text: vi.fn(), buttons: vi.fn(), dispatch: vi.fn(), apply: vi.fn(), applyAll: vi.fn(), start: vi.fn(), suspended: false, number: { status: 'connected', access_token: 'x' },
 }));
 vi.mock('./consent-settings', async (original) => {
   const actual = await original<typeof import('./consent-settings')>();
@@ -14,6 +14,7 @@ vi.mock('./consent-settings', async (original) => {
 });
 vi.mock('./consent', async (original) => ({ ...(await original<typeof import('./consent')>()), applyConsentKeyword: h.apply }));
 vi.mock('./channel-consent', async (original) => ({ ...(await original<typeof import('./channel-consent')>()), applyConsentAllChannels: h.applyAll }));
+vi.mock('./consent-order', () => ({ recordStart: h.start }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_context: unknown, fn: (tx: unknown) => unknown) => fn({
   $queryRaw: async () => h.rows, $executeRaw: async () => { h.order.push('audit'); return 1; },
@@ -25,7 +26,7 @@ vi.mock('@/lib/automations/meta-send', () => ({ engineSendText: h.text }));
 vi.mock('@/lib/flows/meta-send', () => ({ engineSendInteractiveButtons: h.buttons }));
 vi.mock('@/lib/jobs/dispatch', async (original) => ({ ...(await original<typeof import('@/lib/jobs/dispatch')>()), dispatchOnce: h.dispatch }));
 
-import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from './whatsapp-consent-inbound';
@@ -41,8 +42,7 @@ let stages: Map<string, unknown>;
 const stage = async <T>(name: string, action: () => Promise<T>): Promise<T> => { const result = await action(); stages.set(name, result); return result; };
 async function run(input: MessageActionsPayload) {
   const resolved = await resolveWhatsAppInboundConsent(input, input.contentText ?? '');
-  await recordWhatsAppConsent({} as never, input, resolved, stage);
-  await replyToWhatsAppConsent(input, resolved, stage);
+  if (await recordWhatsAppConsent({} as never, input, resolved)) await replyToWhatsAppConsent(input, resolved, stage);
 }
 
 beforeEach(() => {
@@ -51,6 +51,7 @@ beforeEach(() => {
   h.settings = {}; h.rows = [{ ok: true }]; h.order = []; h.suspended = false; h.number = { status: 'connected', access_token: 'x' };
   h.dispatch.mockImplementation(async (_account: string, _key: string, send: () => unknown) => { h.order.push('send'); return send(); });
   h.apply.mockImplementation(async () => { h.order.push('consent'); });
+  h.start.mockImplementation(async () => { h.order.push('consent'); return true; });
   h.applyAll.mockImplementation(async () => { h.order.push('consent-all'); return true; });
 });
 
@@ -83,7 +84,7 @@ describe('resolveWhatsAppInboundConsent', () => {
 describe('recordWhatsAppConsent and replyToWhatsAppConsent', () => {
   it('records the consent and sends nothing without a saved reply', async () => {
     await run(message({ contentText: 'STOP' }));
-    expect(h.apply).toHaveBeenCalledWith(expect.anything(), ID, ID, 'opt_out');
+    expect(h.apply).toHaveBeenCalledWith(expect.anything(), ID, ID);
     expect(h.dispatch).not.toHaveBeenCalled();
     expect(stages.size).toBe(0);
   });
@@ -118,18 +119,22 @@ describe('recordWhatsAppConsent and replyToWhatsAppConsent', () => {
     await run(message({ contentText: 'STOP' }));
     expect(h.applyAll).toHaveBeenCalledWith(ID, ID, 'opted_out', 'whatsapp');
     expect(h.apply).not.toHaveBeenCalled();
+    await run(message({ contentText: 'START' }));
+    expect(h.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ messageId: STOP_ID }), 'whatsapp', true);
   });
-  it('writes an audit row for a button tap, inside the once-per-message opt-in step', async () => {
+  it('writes an audit row for a button tap', async () => {
     await run(tap(`bnx_resub:${STOP_ID}`));
     expect(h.order).toEqual(['consent', 'audit']);
-    expect(stages.get('consent_opt_in')).toBe('recorded');
     h.order = [];
     await run(message({ contentText: 'START' }));
     expect(h.order).toEqual(['consent']);
   });
-  it('releases the opt-in step when the local write fails, so the job retries', async () => {
-    h.apply.mockRejectedValue(new Error('connection reset'));
-    await expect(run(message({ contentText: 'START' }))).rejects.toBeInstanceOf(NotDispatchedError);
+  it('a START or a tap that a later opt-out overtook gets no confirmation and no audit row', async () => {
+    h.settings = { opt_in_reply: 'Welcome back.' };
+    h.start.mockResolvedValue(false);
+    await run(message({ contentText: 'START' }));
+    await run(tap(`bnx_resub:${STOP_ID}`));
+    expect(h.order).toEqual([]);
   });
   it('skips a suspended workspace, a disconnected number and a blocked contact before any send', async () => {
     h.settings = { opt_out_reply: 'Done.' };

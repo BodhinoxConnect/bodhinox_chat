@@ -916,11 +916,13 @@
       "windowOpen": "24 小时窗口还剩 {time}",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "快捷回复（或输入 /）",
-      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。"
+      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。",
+      "nameShown": "客户看到您的姓名：<bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "照片",
       "deletedByCustomer": "客户已删除此消息",
+      "edited": "已编辑",
       "deletedInPhoneApp": "此消息已在 WhatsApp Business 应用中删除",
       "video": "视频",
       "audio": "音频",
@@ -965,7 +967,8 @@
         "seen": "已查看"
       },
       "deletedByCustomerKept": "已被客户删除",
-      "sticker": "贴纸"
+      "sticker": "贴纸",
+      "sentAs": "以 <bdi>{name}</bdi> 的名义发送"
     },
     "mediaViewer": {
       "counter": "{index}/{total}",
@@ -1343,14 +1346,19 @@
         "tooFar": "提醒最多可提前一年设置。",
         "notFound": "此提醒已不存在。",
         "failed": "无法保存提醒。请重试。",
-        "forbidden": "您的角色不能设置提醒。"
+        "forbidden": "您的角色不能设置提醒。",
+        "messageNotFound": "这条消息已不存在。",
+        "emailUnavailable": "现在无法发送邮件。请取消勾选邮件，然后重新保存。"
       },
       "changeTitle": "更改提醒",
       "followUp": "跟进 {when}",
       "done": "完成",
       "change": "更改",
       "woken": "对话已恢复",
-      "cleared": "提醒已清除"
+      "cleared": "提醒已清除",
+      "aboutMessage": "关于您选择的消息",
+      "alsoEmail": "同时发送邮件",
+      "alsoEmailHint": "发送到您自己的邮箱，不含客户的姓名或消息。"
     },
     "scheduled": {
       "title": "定时回复",
@@ -1370,14 +1378,21 @@
         "failed": "失败",
         "unknown": "需要检查",
         "cancelled": "已取消",
-        "skipped": "已跳过"
+        "skipped": "已跳过",
+        "paused": "已暂停"
       },
       "reason": {
         "window_closed": "消息窗口已关闭。",
         "conversation_closed": "对话已解决。",
         "channel_off": "渠道已关闭。",
         "human_agent_off": "无法在 24 小时后回复。",
-        "send_failed": "消息无法发送。"
+        "send_failed": "消息无法发送。",
+        "missed": "未能按时发送。",
+        "creator_left": "创建它的成员无法再处理此聊天。",
+        "contact_blocked": "联系人已被屏蔽。",
+        "opted_out": "联系人不想再接收消息。",
+        "spam": "聊天在垃圾消息中。",
+        "other": "消息未发出。"
       },
       "reconcile": {
         "title": "检查此消息",
@@ -1398,9 +1413,51 @@
         "notPending": "它已发送或已取消。",
         "failed": "无法安排回复。请重试。",
         "forbidden": "您的角色不能安排定时回复。",
-        "demo_workspace": "这是演示工作区，因此不会发送。"
+        "demo_workspace": "这是演示工作区，因此不会发送。",
+        "workspace_manual_blocked": "Bodhinox 支持团队已暂停此工作区的回复。详情请联系 Bodhinox 支持团队。",
+        "notPaused": "这条消息没有暂停。",
+        "newTimeNeeded": "这个时间已过。请选择新的时间。",
+        "repeatEndTooEarly": "最后一天不能早于第一条消息。",
+        "repeatTooLong": "最后一天最多为今天起 90 天内。",
+        "repeatWeekday": "第一条消息必须在周一至周五。",
+        "repeatExists": "此聊天已有一条重复消息。",
+        "repeatEnded": "此重复已结束。",
+        "repeatNotPossible": "现在无法在这里设置重复消息。",
+        "changeFailed": "无法保存更改。请重试。"
       },
-      "message": "消息"
+      "message": "消息",
+      "repeatStopped": {
+        "title": "重复消息已停止",
+        "conversation_closed": "聊天已关闭，您的重复消息不会再发送。",
+        "contact_blocked": "联系人已被屏蔽，您的重复消息不会再发送。",
+        "opted_out": "联系人不想再接收消息，您的重复消息不会再发送。",
+        "spam": "聊天在垃圾消息中，您的重复消息不会再发送。",
+        "creator_left": "您无法再处理此聊天，您的重复消息不会再发送。",
+        "skips": "连续 3 条消息未能发出，您的重复消息已停止。",
+        "send_failed": "上一条消息未能发送，您的重复消息已停止。",
+        "unclear": "我们无法确认上一条消息是否已发送，您的重复消息已停止。再次发送前请先查看聊天。",
+        "merged": "两个联系人已合并，而聊天中已有一条重复消息，您的重复消息不会再发送。"
+      },
+      "editTitle": "更改定时消息",
+      "newTimeTitle": "选择新时间",
+      "save": "保存",
+      "edit": "更改",
+      "pause": "暂停",
+      "resume": "继续",
+      "duplicate": "创建副本",
+      "endRepeat": "结束重复",
+      "options": "{when} 消息的选项",
+      "repeat": {
+        "label": "重复",
+        "none": "不重复",
+        "daily": "每天",
+        "weekdays": "周一至周五",
+        "weekly": "每周",
+        "until": "最后一天",
+        "line": "{rule}，直到 {until}",
+        "skipped": "连续跳过：{count}",
+        "hint": "只有客户在过去 24 小时内发过消息，每条消息才会发出。连续跳过 {count} 条消息后，重复结束。"
+      }
     },
     "pause": {
       "running": "流程和 AI 回复已开启",
@@ -3170,7 +3227,11 @@
       "twoStepCode": "两步验证代码",
       "twoStepCodeHint": "来自身份验证器应用的代码，或恢复代码。",
       "changePassword": "更改密码",
-      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。"
+      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。",
+      "customerName": "客户看到的姓名",
+      "customerNameHint": "显示在您撰写的 WhatsApp 文本回复上方。留空则使用您的名字。",
+      "customerNameOff": "目前不向客户显示姓名。管理员可以在对话分配中开启。",
+      "customerNameInvalid": "最多 {max} 个字符：只能使用字母、空格、点、连字符和撇号。请以字母开头，不要填写网址。"
     },
     "appearance": {
       "title": "外观",
@@ -3433,6 +3494,15 @@
       "sumWithin": "工作时间内",
       "sumOutside": "工作时间外",
       "unnamedNumber": "号码 {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "邮箱地址",
+      "emailHint": "我们也会将链接发送到此地址。",
+      "dialogDescEmail": "创建一个只能使用一次的链接。您可以自己分享，也可以通过邮件发送。",
+      "emailInvalid": "请输入一个正确的邮箱地址。",
+      "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
+      "emailNotSent": "邮件未发送。请复制链接并自行分享。",
+      "emailLimit": "邮件未发送，因为已达到邀请邮件的上限。请复制链接并自行分享。"
     }
   },
   "SignupPage": {
@@ -3745,7 +3815,9 @@
       "method_round_robin": "轮流分配",
       "method_fewest_open": "进行中对话最少的客服",
       "ownerAuto": "将对话的负责人设为联系人的负责人",
-      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。"
+      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。",
+      "routeToOwner": "将新对话分配给联系人的负责人",
+      "routeToOwnerHint": "AI 和机器人仍会先回复。如果负责人不在或对话过多，则由您的其他设置决定。自动分配关闭时，只有来电会先转给负责人。"
     },
     "visibility": {
       "title": "客服可查看的内容",
@@ -3876,6 +3948,30 @@
         "invalid_label": "该标记已不存在。请选择其他标记。"
       },
       "more": "{name} 的更多操作"
+    },
+    "agentName": {
+      "title": "客服姓名",
+      "label": "向客户显示客服的姓名",
+      "description": "WhatsApp 文本回复以撰写者的姓名开头。每位成员可以在个人资料中选择姓名。模板、文件、机器人和 AI 回复不带姓名。"
+    },
+    "waitReply": {
+      "title": "等待回复",
+      "description": "在您的工作时间内等待太久的客户会收到这一条文字。在有人回复之前只发送一次，12 小时内最多一次。",
+      "limits": "如果等待在下班后才结束，则不会发送任何内容。机器人暂停时也会发送这条文字。",
+      "whatsapp": "在 WhatsApp 上发送",
+      "instagram": "在 Instagram 上发送",
+      "text": "文字",
+      "useSuggestion": "使用建议的文字",
+      "textMissing": "请先填写文字。",
+      "textTooLong": "文字太长。请缩短。",
+      "textInvalid": "请不要使用 {marks} 和制表符。",
+      "minutes": "等待分钟数",
+      "minutesInvalid": "请输入 {min} 到 {max} 之间的整数。",
+      "offline": "无人在线时提前发送",
+      "offlineHint": "此时会在 {count} 分钟后发送。",
+      "later": "聊天后续也发送",
+      "laterHint": "有人回复之后也会发送。关闭时，只在首次回复之前发送。",
+      "incomplete": "开启渠道之前，请填写文字和分钟数。"
     }
   },
   "Templates": {
@@ -4000,6 +4096,11 @@
     "task_due": {
       "label": "任务提醒",
       "description": "您或团队成员为任务设置的提醒已到时间。"
+    },
+    "conversation_assigned": {
+      "label": "分配给我的对话",
+      "description": "其他成员、规则或自动化将对话分配给您。",
+      "alert": "{count, plural, other {有 # 个对话分配给您}}"
     }
   },
   "TimeZonePicker": {
@@ -4029,7 +4130,8 @@
     "inAppFor": "{event}的应用内通知",
     "emailFor": "{event}的邮件摘要",
     "emailUnavailable": "邮件摘要不可用，因为此工作区尚未设置邮件发送。",
-    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。"
+    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。",
+    "inAppAlways": "应用内提醒始终开启。"
   },
   "InboxSearch": {
     "placeholder": "搜索消息",
@@ -4574,7 +4676,11 @@
       "sms": "SMS",
       "inbox-rules": "收件箱规则",
       "close-reasons": "关闭原因",
-      "quiet-messages": "安静的 Instagram 消息"
+      "quiet-messages": "安静的 Instagram 消息",
+      "route-to-owner": "将新对话分配给联系人的负责人",
+      "agent-name": "客服姓名",
+      "customer-name": "客户看到的姓名",
+      "wait-reply": "等待回复"
     }
   },
   "Workspaces": {
@@ -4871,7 +4977,9 @@
     "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
     "unknownDetail": "未知",
     "mfaCodeSubject": "您的 Bodhinox 登录代码",
-    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。"
+    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。",
+    "inviteSubject": "邀请您加入 Bodhinox Connect 上的“{workspace}”",
+    "inviteBody": "您被邀请加入 Bodhinox Connect 上的工作区“{workspace}”。\n角色：{role}\n\n打开此链接即可加入：{link}\n此链接在 {until} 之前有效，且只能使用一次。任何拥有此链接的人都可以使用它，请不要转发此邮件。\n\n如果您没有预料到此邀请，请忽略此邮件。"
   },
   "MfaPage": {
     "title": "账户安全",
@@ -5997,6 +6105,9 @@
       "members": {
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      },
+      "invitations": {
+        "emailInvalid": "请输入一个有效的电子邮件地址"
       }
     },
     "templates": {
@@ -6005,6 +6116,9 @@
         "notPaused": "此模板未处于暂停状态。请刷新页面查看其状态。",
         "notConfigured": "请先连接此模板的 WhatsApp 号码。"
       }
+    },
+    "send": {
+      "tooLongWithName": "客户会在此消息上方看到您的姓名，因此消息最多 {max} 个字符。请缩短后重新发送。"
     }
   },
   "Platform": {
@@ -6340,11 +6454,20 @@
       "productsInvalid": "请选择最多 30 个商品，分为最多 10 个分组，每个商品只能选一次，分组标题最多 24 个字符。"
     },
     "inboxSettings": {
-      "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。"
+      "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。",
+      "invalid_wait_reply": "等待回复的开关必须为开启或关闭。",
+      "invalid_wait_reply_text": "等待回复可包含 1 到 300 个字符。请勿使用双花括号。",
+      "invalid_wait_reply_minutes": "请选择 5 到 720 分钟的等待时间。",
+      "wait_reply_incomplete": "开启前，请先填写等待回复并选择等待时间。",
+      "invalid_route_to_contact_owner": "将新聊天发送给联系人负责人的设置必须为开启或关闭。",
+      "invalid_show_agent_name": "向客户显示团队成员姓名的设置必须为开启或关闭。"
     },
     "routingRules": {
       "conditions_masked": "电话号码对您隐藏，因此您无法设置或更改规则中的电话条件。"
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "感谢您的留言。我们的团队会尽快回复您。"
   },
   "FindTools": {
     "views": {

@@ -107,6 +107,11 @@ describe('ranking and public replies', () => {
     ]);
     expect(ranked.map((f) => f.flowId)).toEqual(['specific', 'ad', 'next', 'any']);
   });
+  it('the own order (A06) decides between equal scopes only', () => {
+    const flow = (flowId: string, place: number, over: Partial<IgCommentTriggerConfig> = {}) => ({ flowId, place, createdAt: `2026-01-0${flowId.length}T00:00:00Z`, config: cfg(over) });
+    const ranked = rankCommentFlows([flow('a', 3), flow('bb', 0), flow('ccc', 3), flow('dddd', 2, { post_scope: 'specific', media_ids: ['1'] })]);
+    expect(ranked.map((f) => f.flowId)).toEqual(['dddd', 'bb', 'a', 'ccc']);
+  });
   it('ranks specific, then next, then any; oldest first within a scope', () => {
     const ranked = rankCommentFlows([
       { flowId: 'a', createdAt: '2026-01-01T00:00:00Z', config: cfg() },

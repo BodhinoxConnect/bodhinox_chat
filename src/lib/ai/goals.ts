@@ -49,6 +49,8 @@ export * from './goal-rules';
 export type GoalTurnResult =
   /** AI is off, out of budget or not configured: the step follows its handoff port. */
   | { outcome: 'unavailable' }
+  /** Nothing to answer yet (no_message_yet): the step waits for the first message. */
+  | { outcome: 'waiting' }
   /** A reply was sent; the step waits for the next message. `vars` are written to the run. */
   | { outcome: 'continue'; vars?: Record<string, string> }
   /** Every goal is met or given up: the step follows `finish_next`. */
@@ -360,12 +362,15 @@ export async function runGoalTurn(run: FlowRunRow, node: FlowNodeRow, message: P
       config: cfg,
       goalGuidance: guidance,
       intentKey,
+      ...(message ? {} : { runId: run.id }),
       allowedUrls: goal.type === 'share_link' ? [goal.url] : [],
     });
     if (outcome.kind === 'handoff') return { outcome: 'handoff' };
     if (outcome.kind === 'unavailable') {
       // The answer may have reached the person: never continue with more bot messages on top of it.
       if (outcome.reason === 'send_uncertain' || outcome.reason === 'turn_uncertain') return { outcome: 'handoff' };
+      // A06: nothing written since the tap that started the run: this visit is no turn.
+      if (outcome.reason === 'no_message_yet') return { outcome: 'waiting' };
       return { outcome: 'unavailable' };
     }
     state = { ...state, turns: state.turns + 1 };

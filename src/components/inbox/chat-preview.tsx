@@ -23,12 +23,16 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from '@/lib/instagram/graph-limits';
 import { instagramWindowBanner } from '@/lib/instagram/window';
 import { cn } from '@/lib/utils';
 import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
+import { customerNameTextLimit } from '@/lib/inbox/customer-name';
+import { useCustomerName } from '@/hooks/use-customer-name';
+import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { Bdi } from '@/components/ui/bdi';
 import type { Conversation, ConversationChannel, Message } from '@/types';
 import { conversationChannel } from './channel-badge';
 import { ChannelGlyph } from './channel-glyph';
 import { FormattedText, WhatsAppFormatting } from './chat-tools/formatted-text';
 import { OptedOutBanner } from './consent';
-import { WHATSAPP_TEXT_MAX } from './message-composer';
+import { SentAs } from './sent-as';
 import { MessageFailure } from './message-failure';
 import { failedSendUpdate } from './message-thread';
 import { buildReplyPreview } from './reply-quote';
@@ -42,13 +46,14 @@ export function previewCanReply(channel: ConversationChannel, lastCustomerAt: st
   return getSessionWindow(lastCustomerAt, now).active;
 }
 
-export function previewTextTooLong(channel: ConversationChannel, text: string): boolean {
+/** `sentName`: the name customers see above a WhatsApp text (A03, 235); it counts too. */
+export function previewTextTooLong(channel: ConversationChannel, text: string, sentName: string | null = null): boolean {
   if (channel === 'instagram') return utf8Bytes(text.trim()) > INSTAGRAM_LIMITS.textBytes;
-  return text.trim().length > (channel === 'webchat' ? WEBCHAT_MAX_TEXT : WHATSAPP_TEXT_MAX);
+  return text.trim().length > (channel === 'webchat' ? WEBCHAT_MAX_TEXT : customerNameTextLimit(sentName));
 }
 
-/** One request, never a second one: what became of the message, as the thread shows it. */
-export async function sendPreviewReply(conversationId: string, text: string): Promise<Partial<Message>> {
+/** One request, never a second one: what became of the message, as the thread shows it. `nameTooLong` says why a text that is too long with the name was refused. */
+export async function sendPreviewReply(conversationId: string, text: string, nameTooLong?: (max: number) => string): Promise<Partial<Message>> {
   try {
     const res = await authFetch('/api/whatsapp/send', {
       method: 'POST',
@@ -56,6 +61,7 @@ export async function sendPreviewReply(conversationId: string, text: string): Pr
       body: JSON.stringify({ conversation_id: conversationId, message_type: 'text', content_text: text }),
     });
     const answer = await res.json().catch(() => ({}));
+    if (!res.ok && nameTooLong && answer?.code === 'text_too_long_with_name') answer.error = nameTooLong(answer.max_length);
     return res.ok ? confirmedSendUpdate(answer) : failedSendUpdate(answer, res.status);
   } catch {
     return { status: 'failed', failure_reason: 'connection_lost' };
@@ -136,6 +142,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const tQuote = useTranslations('Inbox.replyQuote');
   const tBubble = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
+  const tApi = useTranslations('Api');
   const { formatWith } = useWorkspaceTime();
   const now = useSessionClock();
   const id = conversation.id;
@@ -175,7 +182,10 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const lastCustomerAt = messages.reduce(latestCustomerMessageAt, conversation.last_customer_message_at ?? null);
   const blocked = !!conversation.contact?.blocked_at;
   const open = previewCanReply(channel, lastCustomerAt, humanAgent, now);
-  const tooLong = previewTextTooLong(channel, text);
+  const teamTools = useWorkspaceChannels().data?.teamTools === true;
+  const customerName = useCustomerName(canReply && channel === 'whatsapp', id);
+  const sentName = customerName.data?.sent_name ?? null;
+  const tooLong = previewTextTooLong(channel, text, sentName);
 
   const send = async () => {
     const content = text.trim();
@@ -193,7 +203,10 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
     };
     setMessages((prev) => [...prev, temp]);
     setText('');
-    const update = await sendPreviewReply(id, content);
+    const update = await sendPreviewReply(id, content, (max) => {
+      customerName.reload();
+      return tApi('send.tooLongWithName', { max: String(max) });
+    });
     sentId.current = update.id ?? null;
     setMessages((prev) => applyMessageUpdate(prev, temp.id, update));
     if (update.status !== 'sent') {
@@ -227,6 +240,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
                   <span className="sr-only">{ours ? tThread('you') : name}: </span>
                   <p dir="auto" className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={buildReplyPreview(message, tQuote, true)} /></p>
                 </div>
+                {teamTools && <SentAs message={message} />}
                 <span className="text-muted-foreground mt-0.5 px-1 text-[11px] tabular-nums">
                   {message.status === 'sending' ? t('sending') : formatWith(message.created_at, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
                 </span>
@@ -246,8 +260,10 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
             void send();
           }}
         >
+          {sentName && <p id="preview-sent-name" data-composer-name className="text-muted-foreground truncate text-[11px]">{tComposer.rich('nameShown', { name: sentName, bdi: () => <Bdi>{sentName}</Bdi> })}</p>}
           <Textarea
             data-preview-text
+            aria-describedby={sentName ? 'preview-sent-name' : undefined}
             dir="auto"
             rows={2}
             value={text}

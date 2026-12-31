@@ -69,7 +69,7 @@ function clearMessage({ accountId, instagramAccountId, igsid, mid, at }: UnsendI
       WHERE m.account_id=${accountId}::uuid AND m.message_id=ANY(${stored}::text[]) AND m.sender_type='customer'
         AND c.channel='instagram' AND c.instagram_account_id=${instagramAccountId}::uuid AND i.external_id=${igsid}
       ORDER BY m.id
-      FOR NO KEY UPDATE OF m, c`;
+      FOR NO KEY UPDATE OF c, m`;
     if (!rows.length) return 'not_found';
     const ids = rows.filter((row) => !row.deleted).map((row) => row.id);
     if (!ids.length) return 'already';

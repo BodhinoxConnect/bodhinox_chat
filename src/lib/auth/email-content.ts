@@ -49,6 +49,14 @@ export function workspaceReadyEmail(name: string, link: string, locale?: AppLoca
   return { subject: t('workspaceReadySubject'), text: t('workspaceReadyBody', { name, link }) };
 }
 
+/** A03 (202): an invite to a workspace, for somebody who may have no account. The values are plain text, already cleaned. */
+export function inviteEmail(invite: { workspace: string; role: string; link: string; expiresAt: Date; timeZone: string }, locale: AppLocale): AuthEmailContent {
+  const t = translator(locale);
+  const role = getLocaleT(locale, 'Sidebar')(invite.role === 'admin' ? 'roleAdmin' : invite.role === 'agent' ? 'roleAgent' : 'roleViewer');
+  const until = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long', timeZone: invite.timeZone }).format(invite.expiresAt);
+  return { subject: t('inviteSubject', { workspace: invite.workspace }), text: t('inviteBody', { workspace: invite.workspace, role, link: invite.link, until }) };
+}
+
 export function deliveryTestEmail(locale?: AppLocale): AuthEmailContent {
   const t = translator(locale);
   return { subject: t('deliveryTestSubject'), text: t('deliveryTestBody') };

@@ -51,6 +51,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('profile', 'Your profile', ['name', 'avatar', 'photo', 'me']),
   setting('language', 'Language', 'profile', ['locale', 'translation', 'english', 'spanish', 'korean', 'portuguese', 'email language']),
   setting('accent-color', 'Accent color', 'profile', ['theme', 'appearance', 'color', 'colour', 'accent']),
+  setting('customer-name', 'Name customers see', 'profile', ['name', 'signature', 'whatsapp', 'agent name', 'customers'], 'customer-name'),
   section('security', 'Login & security', ['password', 'two-factor', '2fa', 'mfa', 'sessions', 'devices', 'email address']),
   setting('password', 'Change password', 'security', ['password', 'reset', 'login']),
   setting('two-factor', 'Two-factor authentication', 'security', ['2fa', 'mfa', 'authenticator', 'code']),
@@ -79,12 +80,17 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
   section('inbox', 'Working hours', ['business hours', 'office hours', 'schedule', 'open', 'closed', 'inbox', 'conversations', 'auto resolve']),
   setting('away-message', 'Away message', 'inbox', ['out of office', 'after hours', 'auto reply', 'closed message'], 'away-message'),
+  // A04: hidden like the cards below while the server does not offer it.
+  setting('wait-reply', 'Holding reply', 'inbox', ['waiting', 'no answer', 'auto reply', 'automatic reply', 'delay', 'nobody online'], 'wait-reply'),
   setting('reply-target', 'Reply-time target', 'inbox', ['sla', 'first reply', 'response time', 'reply time'], 'reply-target'),
   section('assignment', 'Chat assignment', ['assign', 'inbox', 'who gets each chat', 'distribution']),
   setting('routing', 'Routing rules', 'assignment', ['assign', 'round robin', 'distribution', 'route'], 'routing'),
   setting('automation-pause', 'Pause automations', 'assignment', ['bot', 'pause', 'human takeover'], 'automation-pause'),
   setting('handoff-reminder', 'Reminder for chats waiting for a person', 'assignment', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment-mode', 'Assignment mode', 'assignment', ['assign', 'auto assign', 'manual'], 'assignment'),
+  // A03: hidden in the same way while the server does not offer the team tools (and 'customer-name' below).
+  setting('route-to-owner', "Send new chats to the contact's owner", 'assignment', ['contact owner', 'account manager', 'assign', 'routing', 'calls'], 'assignment'),
+  setting('agent-name', 'Agent name', 'assignment', ['agent name', 'signature', 'customers', 'whatsapp', 'show name'], 'agent-name'),
   // A04: the settings page hides these three, and so their search results, while the server does not offer the cards.
   setting('inbox-rules', 'Inbox rules', 'assignment', ['label', 'archive', 'ignore', 'sender', 'topic', 'mute', 'conditions'], 'inbox-rules'),
   setting('close-reasons', 'Closing reasons', 'assignment', ['close', 'resolve', 'reason', 'why', 'compulsory', 'outcome'], 'close-reasons'),

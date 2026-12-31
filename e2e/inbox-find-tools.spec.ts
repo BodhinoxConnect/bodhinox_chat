@@ -82,7 +82,17 @@ test.describe('finding and arranging', () => {
     try {
       const agent = await other.newPage();
       await login(agent, users.agent);
+      // The inbox waits 4 seconds for the layout and the views, then opens on all chats and stays there: the list never
+      // changes under a member who has begun. A slow test server can miss that, so here the inbox waits for the answers.
+      await agent.addInitScript(() => {
+        const start = window.setTimeout.bind(window);
+        window.setTimeout = ((run: TimerHandler, ms?: number, ...rest: unknown[]) =>
+          start(run, ms === 4000 && !window.location.search ? 2 ** 30 : ms, ...rest)) as typeof window.setTimeout;
+      });
+      const answers = ['/api/account/preferences/inbox-layout', '/api/inbox/saved-filters'].map((path) =>
+        agent.waitForResponse((response) => new URL(response.url()).pathname === path, { timeout: 90_000 }));
       await openInbox(agent);
+      await Promise.all(answers);
       await expect(agent).toHaveURL(/filter=unread/, { timeout: 30_000 });
       // A link with a filter always wins.
       await openInbox(agent, '?filter=closed');

@@ -10,7 +10,7 @@ describe('worker lanes', () => {
     for (const type of ['whatsapp.webhook', 'inbound.actions', 'instagram.webhook', 'instagram.private_reply', 'meta.page_webhook',
       'events.dispatch', 'webhooks.record_event', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.voice_followup', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
       'payments.razorpay_event', 'payments.whatsapp_pay_event', 'payments.whatsapp_pay_order_status',
-      'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
+      'payments.whatsapp_pay_cancel', 'whatsapp.call_recording_notice', 'flow.ref_start', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
       'ai.retention_sweep', 'ai.price_refresh', 'appointments.reminder', 'commerce.browse_reminder', 'sequences.due', 'payments.reconcile_sweep', 'payments.link_reminder', 'payments.failed_check', 'commerce.cod_prepaid_offer', 'commerce.cod_followup', 'inbox.handoff_reminder', 'broadcast.ab_decide'])
       expect(jobLane(type)).toBe('timers');
@@ -77,6 +77,7 @@ describe('worker lanes', () => {
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
+    expect(jobLane('inbox.assignment_alert')).toBe('timers');
     expect(jobLane('api_keys.expiry_reminders')).toBe('timers');
   });
 

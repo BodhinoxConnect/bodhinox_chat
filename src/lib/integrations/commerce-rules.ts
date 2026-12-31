@@ -1,11 +1,13 @@
 import { Prisma } from '@prisma/client';
 
-import { COMMERCE_EVENTS, COMMERCE_SOURCES, isVariableMap, type CommerceEventName, type CommerceSource } from '@/lib/commerce/event-rules';
+import { COMMERCE_EVENTS, COMMERCE_SOURCES, isVariableMap, ruleBackupIsMarketing, templateCategory, type CommerceEventName, type CommerceSource } from '@/lib/commerce/event-rules';
 import { stopSourceFollowupsTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { appOrigin } from '@/lib/auth/csrf';
-import { STOP_LINK_FIELD } from '@/lib/commerce/variable-map';
+import { PAYLOAD_FIELD, STOP_LINK_FIELD } from '@/lib/commerce/variable-map';
+import type { FallbackRule } from '@/lib/fallback/rule';
+import { FallbackSaveError, parentFallbackToStore, parseParentFallback, publicFallback, type FallbackInput } from '@/lib/fallback/save';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import type { SmsVariable } from '@/lib/sms/types';
 import { WOO_CART_LIMITS, wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
@@ -28,6 +30,8 @@ export interface CommerceRulePublic {
   variable_map: Record<string, string>;
   /** Set: the notice goes by SMS with this DLT template instead of WhatsApp (v2.3-b); template_name is then that template's name. */
   sms_template_id: string | null;
+  /** The backup SMS of a WhatsApp notice (v2.3-d). */
+  fallback: ReturnType<typeof publicFallback>;
   updated_at: string;
 }
 
@@ -54,12 +58,13 @@ export function isCommerceEvent(v: unknown): v is CommerceEventName {
 
 const select = {
   id: true, source: true, event: true, enabled: true, template_name: true, template_language: true,
-  whatsapp_config_id: true, delay_minutes: true, variable_map: true, sms_template_id: true, updated_at: true,
+  whatsapp_config_id: true, delay_minutes: true, variable_map: true, sms_template_id: true, fallback_rule: true, updated_at: true,
 } as const;
 
 type Row = Prisma.commerce_event_rulesGetPayload<{ select: typeof select }>;
-const toPublic = (r: Row): CommerceRulePublic => ({
+const toPublic = ({ fallback_rule, ...r }: Row): CommerceRulePublic => ({
   ...r,
+  fallback: publicFallback(fallback_rule),
   source: r.source as CommerceSource,
   event: r.event as CommerceEventName,
   variable_map: isVariableMap(r.variable_map) ? r.variable_map : {},
@@ -81,6 +86,8 @@ export interface CommerceRuleInput {
   delayMinutes: number;
   variableMap: Record<string, string>;
   smsTemplateId: string | null;
+  /** undefined keeps the stored one (v2.3-d). */
+  fallback?: FallbackInput | null;
 }
 
 /**
@@ -109,6 +116,7 @@ export function parseCommerceRuleInput(body: unknown, opts: { wooCart: boolean }
   return {
     source: b.source, event: b.event, enabled: b.enabled === true, templateName, templateLanguage: lang as string | null,
     whatsappConfigId: number as string | null, delayMinutes: delay, variableMap: map, smsTemplateId: sms,
+    fallback: parseParentFallback(b.fallback, 'store_rule', (field) => PAYLOAD_FIELD.test(field)),
   };
 }
 
@@ -134,6 +142,19 @@ export async function checkRuleSms(tx: TenantTransaction, accountId: string, sou
   return row.name;
 }
 
+/** The fallback_rule to write with a rule (v2.3-d); undefined leaves the column. A notice that goes by SMS itself has no backup. */
+export async function ruleFallbackToStore(tx: TenantTransaction, accountId: string, source: CommerceSource, rule: { event: CommerceEventName; enabled: boolean;
+  template: { name: string; language: string | null } | null; fallback?: FallbackInput | null }): Promise<FallbackRule | null | undefined> {
+  if (!rule.template) {
+    if (rule.fallback) throw new FallbackSaveError('invalid_rule');
+    return null;
+  }
+  if (!rule.fallback) return rule.fallback;
+  const [row] = await tx.$queryRaw<{ stored: unknown }[]>`SELECT fallback_rule AS stored FROM commerce_event_rules WHERE account_id=${accountId}::uuid AND source=${source} AND event=${rule.event}`;
+  const marketing = ruleBackupIsMarketing(rule.event, await templateCategory(tx, accountId, rule.template.name, rule.template.language));
+  return parentFallbackToStore(tx, accountId, rule.fallback, { stored: row?.stored, enabled: rule.enabled, marketing });
+}
+
 /** Creates or replaces the account's rule for (source, event). Admin only (RLS). */
 export async function saveCommerceRule(tx: TenantTransaction, accountId: string, input: CommerceRuleInput): Promise<CommerceRulePublic> {
   if (input.whatsappConfigId) {
@@ -142,6 +163,8 @@ export async function saveCommerceRule(tx: TenantTransaction, accountId: string,
     if (!found.length) throw new CommerceRuleInputError('number_invalid');
   }
   const smsName = input.smsTemplateId ? await checkRuleSms(tx, accountId, input.source, { ...input, smsTemplateId: input.smsTemplateId }) : null;
+  const fallback = await ruleFallbackToStore(tx, accountId, input.source, { event: input.event, enabled: input.enabled, fallback: input.fallback,
+    template: smsName === null ? { name: input.templateName, language: input.templateLanguage } : null });
   const data = {
     enabled: input.enabled,
     template_name: smsName ?? input.templateName,
@@ -150,6 +173,7 @@ export async function saveCommerceRule(tx: TenantTransaction, accountId: string,
     whatsapp_config_id: input.whatsappConfigId,
     delay_minutes: input.delayMinutes,
     variable_map: input.variableMap,
+    fallback_rule: fallback === null ? Prisma.DbNull : fallback,
   };
   const row = await tx.commerce_event_rules.upsert({
     where: { account_id_source_event: { account_id: accountId, source: input.source, event: input.event } },

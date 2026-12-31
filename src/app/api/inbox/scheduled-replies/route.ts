@@ -5,6 +5,10 @@
 //   400 empty | tooLong | tooLongInstagram | past | tooFarWhatsapp | tooFarInstagram | invalid_request;
 //   404 notFound; 409 windowClosed | humanAgentOff (Instagram) or an Instagram account refusal; 503 instagram_not_enabled.
 // The channel comes from the conversation row, never from the client.
+// A04, while INBOX_SCHEDULE_TOOLS_ENABLED is on (off: ignored and absent): POST also takes repeat: { rule: 'daily'|'weekdays'|'weekly',
+//   until: 'YYYY-MM-DD' }, the last day in the workspace's time zone, at most 90 days ahead; send_at is the first message and gives the
+//   time of day (and the weekday). 400 repeatEndTooEarly | repeatTooLong | repeatWeekday; 409 repeatExists (one live repeat for each
+//   chat) | repeatNotPossible with `reason`. Every scheduled reply has `repeat` (null for a single one), and GET lists paused ones.
 
 import { NextResponse } from 'next/server';
 

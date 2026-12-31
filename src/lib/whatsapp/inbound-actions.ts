@@ -7,7 +7,7 @@ import { flowSend } from "@/lib/flows/channel-send";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
 import { instagramAiReadable, instagramAiUnreadable } from "@/lib/instagram/ai-readable";
-import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerConsentSettings, type ConsentState, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
+import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerConsentSettings, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
 import { dispatchWebhookEvent } from "@/lib/webhooks/deliver";
@@ -16,6 +16,7 @@ import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
 import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
+import { noteStop, recordStart, stopOvertaken } from "@/lib/contacts/consent-order";
 import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -27,6 +28,7 @@ import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
 import { applyLabelRules } from "@/lib/inbox/inbox-rules";
 import { inQuietTurn, quietChatOpened } from "@/lib/inbox/quiet-chats";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
+import { queueWaitReply } from "@/lib/inbox/wait-reply-queue";
 import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
 import { handleBookingCode } from "@/lib/appointments/inbound";
@@ -71,7 +73,7 @@ function validatePayload(input: InboundActionsPayload): void {
     (input.interactiveReplyId!==null && typeof input.interactiveReplyId!=="string") ||
     (input.contextMetaId!==undefined && (typeof input.contextMetaId!=="string" || input.contextMetaId.length>256)) ||
     (input.templateQuickReply!==undefined && input.templateQuickReply!==true) ||
-    [input.spam,input.contactCard,input.ignored,input.quiet,input.opened].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
+    [input.spam,input.contactCard,input.ignored,input.quiet,input.opened,input.aiButtonTap].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
   if (input.kind==="message" && input.adReferral!==undefined && !validAdReferral(input.adReferral)) throw new Error("Invalid message actions contract");
   if (input.kind==="status" && !["sent","delivered","read","failed"].includes(input.status)) throw new Error("Invalid status actions contract");
 }
@@ -141,6 +143,29 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // Cancel on the cash-on-delivery question) are still recorded and answered.
     // A04: the same for a message an inbox rule ignores (never one of those).
     const spam=(spamProtectionEnabled()&&(stored.spam||input.spam===true))||input.ignored===true;
+    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
+    // such a code, also one that is not this workspace's, so STOP needs no lookup; the inbox and webhooks keep it.
+    const tracked=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId;
+    const said=input.contentText??"";
+    const consentText=tracked ? withoutRef(said) : said;
+    // A STOP/START message only records consent, and a blocked contact gets
+    // no automated response; both still reach the message.received webhook.
+    // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
+    // Before every external stage and other write: an unclear stage ends the job for good, and must not take a STOP or START with it.
+    // A START that a later opt-out overtook changes nothing (consent-order.ts): no bot answers it, and neither does the confirmation.
+    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,consentText) : null;
+    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,consentText);
+    // Neither does a STOP that is tried again after a START the customer sent later: it ends no flow and gets no answer.
+    let counts=true;
+    if(keyword==="opt_out") {
+      await noteStop(input.accountId,input.messageId);
+      counts=!await stopOvertaken(input,"whatsapp",consent?.settings.all_channels===true);
+    }
+    if(counts&&consent?.keyword) counts=await recordWhatsAppConsent(db,input,consent);
+    else if(counts&&keyword==="opt_out") await applyConsentKeyword(db,input.accountId,input.contactId);
+    else if(keyword==="opt_in") await recordStart(input,"whatsapp",false);
+    // STOP also ends the contact's running flows, so no timer or payment resume sends more.
+    if(keyword==="opt_out"&&counts) await endRunsOnOptOut(db,input);
     // v3.2-d: read only while WEBHOOK_SOURCE_ENABLED is on and an endpoint will receive the webhook. The text goes in only when it can name a tracked link.
     const source=()=>messageWebhookSource({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
       metaMessageId:input.metaMessageId,linkText:chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId ? input.contentText??null : null});
@@ -149,11 +174,6 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     },...webhookSourceOptions(source)));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     const campaignReply=await markBroadcastReply(db,input);
-    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
-    // such a code, also one that is not this workspace's, so STOP needs no lookup; the inbox and webhooks keep it.
-    const tracked=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId;
-    const said=input.contentText??"";
-    const consentText=tracked ? withoutRef(said) : said;
     const form=await submittedForm(db,input);
     // A trusted submission fills the contact fields its form maps answers to.
     // Idempotent writes, applied whatever the contact's consent: the customer sent them.
@@ -161,15 +181,6 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const definition=await withTenant({accountId:input.accountId,role:"owner"},tx=>loadFormDefinition(tx,input.accountId,form.form_id!),getWorkerPrisma());
       if(definition) await applyFormSaveTo(db,input.accountId,input.contactId,definition,form.answers);
     }
-    // A STOP/START message only records consent, and a blocked contact gets
-    // no automated response; both still reach the message.received webhook.
-    // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
-    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,consentText) : null;
-    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,consentText);
-    if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
-    else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
-    // STOP also ends the contact's running flows, so no timer or payment resume sends more.
-    if(keyword==="opt_out") await endRunsOnOptOut(db,input);
     // Which link it was: a local write, once per message, after STOP is recorded and before the bots and routing. A failure
     // only loses the link. The bots match the message without our own code; an unknown code is the customer's own text.
     let chatLink:ChatLinkMatch|null=null, linkUnknown=false;
@@ -260,6 +271,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       await labelByRules(input,text);
+      // A04 237: the holding reply looks again after the workspace's minutes. Local, once per message; before the away message,
+      // whose unclear send would stop the job.
+      await queueWaitReply(input.accountId,input.messageId);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!input.contactCard&&!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
@@ -274,7 +288,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     },...webhookSourceOptions(source)));
     // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
     // ended flows and the webhook.
-    if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
+    if(consent?.keyword&&counts) await replyToWhatsAppConsent(input,consent,stage);
     // Advisory AI assessment (Phase 13): only queues a debounced job for typed
     // customer text, never sends, and never throws. The env check keeps the
     // stage off the hot path when the deployment kill switch is off.
@@ -349,14 +363,15 @@ type Db=ReturnType<typeof createAdminClient>;
 /**
  * The stored conversation's channel and current contact. Only a stored
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
- * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
+ * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path. A chat that is gone: from the job.
  */
 async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
   const {data,error}=await db.from("conversations").select(spamProtectionEnabled() ? "channel,contact_id,bot_paused,bot_paused_until,spam_at" : "channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null;spam_at?:string|null}|null;
-  const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
+  // Without the chat (deleted while its job ran) as recordWaitingStops tells them apart: a WhatsApp message names its number.
+  const channel=row ? (row.channel==="instagram"||row.channel==="webchat" ? row.channel : "whatsapp") : input.whatsappConfigId ? "whatsapp" : "instagram";
   return {channel,contactId:row?.contact_id??null,
     pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row,spam:Boolean(row?.spam_at)};
 }
@@ -394,16 +409,17 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     }
     // A menu set to "answer with AI" keeps its run and hands this question over (consumed, outcome 'ai_fallback'). With the
     // AI switched off that call hands the chat to a person instead of leaving the visitor without an answer.
+    let aiDeferred=false;
     if(aiFallback||(!consumed&&webchatAiEnabled())) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
-      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+      if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
         ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-      }));
+      })))==="deferred";
       else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
     }
     await applyInboundLifecycle({accountId:input.accountId,
-      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -413,7 +429,7 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
 }
 
 /**
- * Instagram inbound: the conversation.created webhook, STOP/START consent,
+ * Instagram inbound: STOP/START consent, the conversation.created webhook,
  * then flows, the Instagram automations (Stage 1), the Instagram AI
  * auto-reply, lifecycle and routing (channel-neutral), the away message, and
  * the message.received webhook (Stage 2), each external step behind its own
@@ -430,21 +446,28 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
  * stays closed, without routing, alert, labels or away message, unless one of them handed it over or assigned somebody.
  */
 async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
-  if(input.wasConversationCreated&&!input.ignored) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
-    conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
-  },...webhookSourceOptions(null,{channel:"instagram"})));
   const text=input.contentText??"";
   // Stage 5: Instagram consent is per channel. STOP (built-in or the workspace's
   // own words) sets instagram_opted_out_at only and ends the contact's Instagram
   // runs; START clears it. The contact-wide WhatsApp opt-out is touched only with the
-  // workspace's all-channels switch (recordInstagramConsent).
+  // workspace's all-channels switch (instagramConsentOnAllChannels).
   const consent=await workerConsentSettings(input.accountId);
   const keyword=inboundConsentKeyword(input,text,customKeywords(consent));
+  // Before every stage: an unclear one ends the job for good, and must not take a STOP or START with it.
+  // A START that a later opt-out overtook, or a STOP that a later START did, changes nothing and gets no answer (consent-order.ts).
+  let counts=true;
+  if(keyword==="opt_out") {
+    await noteStop(input.accountId,input.messageId);
+    counts=!await stopOvertaken(input,"instagram",await instagramConsentOnAllChannels(input.accountId));
+    if(counts) await recordInstagramStop(input);
+  } else if(keyword) counts=await recordStart(input,"instagram",await instagramConsentOnAllChannels(input.accountId));
+  if(input.wasConversationCreated&&!input.ignored) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
+    conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
+  },...webhookSourceOptions(null,{channel:"instagram"})));
   // A plan without Instagram: the message was stored and is routed below, but nothing automatic
-  // answers (no consent reply, flow, automation, AI or away message). STOP/START is still recorded.
+  // answers (no consent reply, flow, automation, AI or away message). STOP/START is recorded above.
   const planned=await planIncludes(input.accountId,"instagram");
-  if(keyword&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
-  else if(keyword) await recordInstagramConsent(input,keyword==="opt_out" ? "opted_out" : "opted_in");
+  if(keyword&&counts&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
   if(input.ignored) return;
   const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at,instagram_opted_out_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
@@ -491,10 +514,11 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     }));
     if(await open()) {
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
+        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : aiDeferred ? {aiTurn:"deferred" as const} : {})});
       // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
       await alertTeam(input);
       await labelByRules(input,text);
+      await queueWaitReply(input.accountId,input.messageId);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
@@ -509,15 +533,18 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed) await transcribeStage(input,stage);
 }
 
-/** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
-async function recordInstagramConsent(input:MessageInput,state:ConsentState): Promise<void> {
-  if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(input.accountId)).all_channels)
-    await applyConsentAllChannels(input.accountId,input.contactId,state,"instagram");
-  else await applyInstagramConsent(input.accountId,input.contactId,state);
+/** Whether the workspace chose that an Instagram STOP or START counts on every channel (v1.1-h, switch on). */
+async function instagramConsentOnAllChannels(accountId:string): Promise<boolean> {
+  return whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(accountId)).all_channels;
+}
+
+async function recordInstagramStop({accountId,contactId}:Pick<MessageInput,"accountId"|"contactId">): Promise<void> {
+  if(await instagramConsentOnAllChannels(accountId)) await applyConsentAllChannels(accountId,contactId,"opted_out","instagram");
+  else await applyInstagramConsent(accountId,contactId,"opted_out");
 }
 
 /**
- * An Instagram STOP or START: record it (ending Instagram runs on STOP), then
+ * The answer to an Instagram STOP or START the caller already recorded:
  * the workspace's confirmation and attached flow, each at most once per
  * inbound message. The confirmation is one text through the Instagram sender
  * (flowSend: window and account re-checked, outbound intent keyed by the
@@ -527,8 +554,6 @@ async function recordInstagramConsent(input:MessageInput,state:ConsentState): Pr
  * consent is already recorded. The attached opt-out flow may run that one time.
  */
 async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeyword,consent:InstagramConsentSettings,stage:Stage): Promise<void> {
-  const state=keyword==="opt_out" ? "opted_out" as const : "opted_in" as const;
-  await recordInstagramConsent(input,state);
   const reply=keyword==="opt_out" ? consent.opt_out_reply : consent.opt_in_reply;
   if(reply) await stage(`consent_reply:${keyword}`,async()=>{
     try {
@@ -561,7 +586,7 @@ async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeywo
  * a message an automation already answered.
  */
 async function respondWithInstagramAutomations(input:MessageInput,text:string,stage:Stage): Promise<{replied:boolean|"ai_fallback";matched:boolean}> {
-  const context={message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined};
+  const context={message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined,...(input.aiButtonTap ? {tap:true as const} : {})};
   const replied=await stage("reply_resume",()=>resumeAwaitingReply({
     accountId:input.accountId,contactId:input.contactId,channel:"instagram",reserveMenuTextForAi:input.contentType==="text",context,
   }));
@@ -656,10 +681,19 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
 }
 
 /** Cancels the contact's active flow runs after a STOP. Idempotent on a retried job. */
-async function endRunsOnOptOut(db:Db,input:MessageInput): Promise<void> {
+async function endRunsOnOptOut(db:Db,input:Pick<MessageInput,"accountId"|"contactId">): Promise<void> {
   const {error}=await db.from("flow_runs").update({status:"cancelled",ended_at:new Date().toISOString(),end_reason:"contact_opted_out",wait_until:null})
     .eq("account_id",input.accountId).eq("contact_id",input.contactId).eq("status","active");
   if(error) throw new Error("Flow run opt-out update failed");
+}
+
+/** A04 249: a message the customer edited into a stop word (inbox/message-edit.ts). What a STOP records, without its answer. Repeats safely. */
+export async function recordEditedStop(channel:"whatsapp"|"instagram",accountId:string,contactId:string): Promise<void> {
+  if(channel==="instagram") return recordInstagramStop({accountId,contactId});
+  const db=createAdminClient({accountId,role:"owner"});
+  if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(accountId)).all_channels) await applyConsentAllChannels(accountId,contactId,"opted_out","whatsapp");
+  else await applyConsentKeyword(db,accountId,contactId);
+  await endRunsOnOptOut(db,{accountId,contactId});
 }
 
 const MEDIA_TYPES=new Set(["image","video","document","audio"]);
@@ -698,7 +732,8 @@ async function flowMessageBody(db:ReturnType<typeof createAdminClient>,input:Mes
     const context_template=await repliedTemplate(db,input);
     return {kind:"interactive_reply",reply_id:input.interactiveReplyId,reply_title:text,meta_message_id,...(context_template?{context_template}:{})};
   }
-  if(!MEDIA_TYPES.has(input.contentType)&&input.contentType!=="location"&&input.contentType!=="interactive") return {kind:"text",text,meta_message_id};
+  if(!MEDIA_TYPES.has(input.contentType)&&input.contentType!=="location"&&input.contentType!=="interactive")
+    return {kind:"text",text,meta_message_id,...(input.aiButtonTap ? {tap:true as const} : {})};
   const {data,error}=await db.from("messages").select("media_url,media_type,interactive_payload")
     .eq("account_id",input.accountId).eq("id",input.messageId).maybeSingle();
   if(error) throw new Error("Inbound message lookup failed");
@@ -808,7 +843,7 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
     // The AI's own buttons are text for the flows too; a button of an allowed message still starts the flow made for it.
     const message=explicit.handled ? null : aiTap&&isOwnAiReplyId(input.interactiveReplyId)
-      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId} : await flowMessage(db,input,text);
+      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId,tap:true as const} : await flowMessage(db,input,text);
     // Backlog 71: a campaign set to "directly" gives the chat to a person, and nothing below answers this message. A button with its
     // own action or flow, a form and an order come first; the lifecycle then gives the chat. Local and transactional: no checkpoint.
     if(campaignReply&&message&&!isForm&&!await buttonStartsFlow(db,input,message)&&await giveDirectly({accountId:input.accountId,

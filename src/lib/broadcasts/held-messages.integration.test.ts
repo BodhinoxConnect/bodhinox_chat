@@ -15,11 +15,13 @@ import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { createCampaign } from './create-campaign';
+import { recordSentRecipient } from './failed-tags';
 import { heldSummary } from './held-messages';
 import { cancelRemainingBroadcast, unpauseBroadcast } from './pause';
 
 const seed = String(Date.now()).slice(-5);
 let phones = 0;
+const backupOn = () => { for (const flag of ['SMS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'SEND_FALLBACK_ENABLED']) vi.stubEnv(flag, 'true'); };
 const phone = () => `+9196${seed}${String(phones++).padStart(3, '0')}`;
 
 interface Call { to: string; done: boolean; reply: (response: Response) => void }
@@ -135,7 +137,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
     await disconnectDatabases();
   });
 
-  it('marks only a held person, with the message number; they stay "sent" and no later pass sends to them', async () => {
+  it.each([false, true])('marks only a held person, with the message number; they stay "sent" and no later pass sends to them (backup SMS switch: %s)', async (backup) => {
+    if (backup) backupOn();
     const answers = [held, accepted, silent, answerOf('something_new')];
     auto = () => answers[(calls.length - 1) % 4]();
     const { id } = await create(4);
@@ -152,6 +155,16 @@ describe.skipIf(!fixtureDatabaseUrls())('Campaign messages Meta holds, on Postgr
     for (const payload of [{}, { scope: 'pending' }, { scope: 'failed', retryId: randomUUID() }, { scope: 'all' }]) await pass(id, payload).catch(() => {});
     expect((await press(id, 'failed')).body.resuming).toBe(0);
     expect(calls).toHaveLength(4);
+  });
+
+  it('dropped before the person was saved: with the backup SMS switch on they fail with the reason of a held message', async () => {
+    backupOn();
+    const { id } = await create(1);
+    await pass(id);
+    const [{ id: person, mid, held_at: heldAt }] = await people(id);
+    await q("UPDATE messages SET status='failed', error_code=132015 WHERE message_id=$1", [mid]);
+    await recordSentRecipient(pair.a.accountId, person, mid, heldAt.toISOString());
+    expect(await states(id)).toEqual(['failed -132015']);
   });
 
   it.each([1, 5])('a job repeated after a crash says the same, without a second message (%i under way at once)', async (places) => {

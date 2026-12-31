@@ -58,7 +58,8 @@ import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import type { CampaignControl } from '@/lib/broadcasts/daily-limit';
-import { recordFailedRecipient, recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
+import { recordFailedRecipient, recordSkippedRecipients, recordSentRecipient } from '@/lib/broadcasts/failed-tags';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { repeatOnDeadlock } from '@/lib/db/deadlock';
@@ -1022,6 +1023,10 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       }
       priceAnswers.push({ key: priceKey, position, refused: false });
       const sentAt = new Date().toISOString();
+      if (options && sendFallbackEnabled()) {
+        await save(() => recordSentRecipient(options.accountId, recipient.recipientRowId, sentMessageId, heldAt));
+        return;
+      }
       await save(() => db
         .from('broadcast_recipients')
         .update({
@@ -1041,8 +1046,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       // The answers about a maximum price have codes of their own (backlog 95).
       if (price) errorCode = price.code;
       const errorMessage = price?.message ?? (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
-      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
-      if (options && !uncertain && campaignFailureTagEnabled()) {
+      // With the campaign failure tag (v1.3-p) or the backup SMS (v2.3-d) on, the failure commits together with them.
+      if (options && !uncertain && (campaignFailureTagEnabled() || sendFallbackEnabled())) {
         await save(() => recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode }));
         return;
       }

@@ -151,6 +151,8 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  // A03 (202): whether an invite can also go out by email; absent while INVITE_EMAIL_ENABLED is off.
+  const [inviteByEmail, setInviteByEmail] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const confirm = useConfirm();
@@ -203,8 +205,9 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
           toast.error(payload.error || t('loadInvitationsFailed'));
           return;
         }
-        const idata = (await ires.json()) as { invitations: Invitation[] };
+        const idata = (await ires.json()) as { invitations: Invitation[]; email_available?: boolean };
         setInvitations(idata.invitations);
+        setInviteByEmail(idata.email_available === true);
       } else {
         setInvitations([]);
       }
@@ -738,6 +741,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
         open={inviteOpen}
         onOpenChange={onInviteOpenChange}
         onCreated={loadEverything}
+        emailAvailable={inviteByEmail}
       />
 
     </section>

@@ -8,6 +8,7 @@
 // visibility and lets the row triggers send the realtime events.
 // Marking as read also queues WhatsApp read receipts when the workspace sends them (v1.3-q, read-receipts.ts).
 // Ids only reach the audit log; no customer content is logged.
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import {
@@ -27,6 +28,7 @@ import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { hasV2ListParams, parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
 import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
+import { queueBulkAssignmentAlert } from '@/lib/notifications/assignment-alert';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 
 /** The most conversations one "every conversation matching" action reaches. */
@@ -108,6 +110,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
   if (action.type === 'resolve' && !closeReasonId && closeToolsEnabled()) await withTenant(ctx, (tx) => requireCloseReason(tx, ctx.accountId, ids));
 
   let changed = 0;
+  const bulkId = randomUUID();
   for (let start = 0; start < ids.length; start += BULK_CHUNK) {
     const chunk = ids.slice(start, start + BULK_CHUNK);
     changed += await withTenant(ctx, async (tx) => {
@@ -119,6 +122,10 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           changedIds = await assignConversations(tx, ctx.accountId, chunk, action.agentId);
           if (action.agentId) await ownerFromAssignment(tx, ctx, changedIds, action.agentId);
+          // A03 (236): one email and push for all of them; for a single chat the trigger queues it.
+          if (action.agentId && ids.length > 1)
+            await queueBulkAssignmentAlert(tx, { accountId: ctx.accountId, actorUserId: ctx.userId, agentId: action.agentId,
+              conversationIds: changedIds, bulkId, part: start / BULK_CHUNK, parts: Math.ceil(ids.length / BULK_CHUNK) });
           break;
         case 'resolve':
           // v1.2-c: closing several chats at once sends no conversation.closed webhooks.

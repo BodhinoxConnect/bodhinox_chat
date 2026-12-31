@@ -65,6 +65,7 @@ import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { contactCardsText, type ContactCard } from '@/lib/whatsapp/contact-cards';
 import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
+import { withCustomerName } from '@/lib/inbox/customer-name';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
 import { parseSendLocation, type SendLocation } from './send-location';
@@ -171,6 +172,11 @@ export interface SendMessageParams {
    * member), so those messages stay unattributed.
    */
   senderId?: string | null;
+  /**
+   * `messageType === 'text'` from the inbox only (A03, 235): the member's name for customers, read and measured by the send route.
+   * WhatsApp gets it above the text; the stored text stays without it and messages.sender_name keeps it.
+   */
+  senderName?: string | null;
   /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
   source?: 'api';
 }
@@ -309,6 +315,7 @@ export async function sendMessageToConversation(
   const location = messageType === 'location' ? parseSendLocation(params.location) : null;
   const contactCards = messageType === 'contacts' ? params.contactCards ?? [] : null;
   const sticker = messageType === 'sticker';
+  const senderName = messageType === 'text' ? params.senderName || null : null;
 
   if (!conversationId) {
     throw new SendMessageError(
@@ -614,7 +621,7 @@ export async function sendMessageToConversation(
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
-      text: contentText!,
+      text: senderName ? withCustomerName(senderName, contentText!) : contentText!,
       contextMessageId,
       ...(params.linkPreview === true ? { linkPreview: true } : {}),
     });
@@ -728,6 +735,7 @@ export async function sendMessageToConversation(
       conversation_id: conversationId,
       sender_type: 'agent',
       sender_id: senderId || null,
+      ...(senderName ? { sender_name: senderName } : {}),
       content_type: storedType,
       content_text: persistedText,
       media_url: mediaUrl || null,

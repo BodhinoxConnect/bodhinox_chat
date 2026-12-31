@@ -24,6 +24,7 @@ import { TemplateTtlNote } from "@/components/templates/template-ttl-note";
 import type { ApiRequestNodeConfig, SendTemplateNodeConfig } from "@/lib/flows/types";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
+import { BackupSmsFields } from "./backup-sms-fields";
 import { NextNodeRow } from "./fields";
 import { keptRoute, rememberedRoutes } from "./template-routes";
 import { FLOW_OFFER_MAX_MINUTES } from "@/lib/whatsapp/template-send-params";
@@ -212,6 +213,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
           label={t("advancesTo")}
         />
       )}
+      <BackupSmsFields key={node.node_key} node={node} allNodes={allNodes} category={selected?.category} onUpdateConfig={onUpdateConfig} />
     </>
   );
 }

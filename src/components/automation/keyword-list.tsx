@@ -6,7 +6,8 @@
  * (a DM, a comment, a story reply, a Live comment), the channel, the automation it starts and
  * whether that automation is live. A word that starts two live automations on the same channel
  * is flagged, so one message does not set off both. "Add keyword" makes a flow that starts on
- * the word and opens it. Reads the same APIs as the Automation list; they enforce role and tenancy.
+ * the word and opens it. A06, while its switch is on: the one switch for all keyword replies in chats, and at a clash of
+ * flows, as far as it is live, a button to the window that says which one answers first. Reads the same APIs as the Automation list; they enforce role and tenancy.
  */
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
@@ -37,18 +38,28 @@ import { GatedButton } from '@/components/ui/gated-button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { PageLoading } from '@/components/ui/page-loading';
+import { FlowOrderDialog, type FlowOrderRequest } from '@/components/flows/flow-order-dialog';
+import { KeywordRepliesCard, useFlowToolsState } from './flow-tools';
 import { automationItems, type FlowRow, type RuleRow } from './automation-items';
-import { keywordRows, type KeywordRow } from './keyword-rows';
+import { keywordRows, type KeywordPlace, type KeywordRow } from './keyword-rows';
 
 type MatchChoice = 'contains' | 'exact' | 'word' | 'starts_with';
 const MATCH_CHOICES: readonly MatchChoice[] = ['contains', 'exact', 'word', 'starts_with'];
+/** The kind of start a word in each place belongs to, for the order window. */
+const PLACE_KIND: Record<KeywordPlace, FlowOrderRequest['kind']> = { dm: 'keyword', comment: 'ig_comment', story: 'ig_story_reply', live: 'ig_live_comment' };
 const ROW_GRID = 'lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.6fr)_64px_20px]';
 
 export function KeywordList() {
   const t = useTranslations('AutomationKeywords');
   const tChannel = useTranslations('Inbox.channel');
   const tGate = useTranslations('GatedButton');
+  const tManage = useTranslations('AutomationList.manage');
   const router = useRouter();
+  const { tools, failed: toolsFailed, retry: retryTools } = useFlowToolsState(true);
+  // Live flows whose draft starts on the same as what is live. This table shows drafts, so only their clashes are sure.
+  const sure = new Set(tools?.settings.live_flows?.filter((flow) => !flow.draft_differs).map((flow) => flow.id));
+  const admin = useCan('edit-settings');
+  const [ordering, setOrdering] = useState<FlowOrderRequest | null>(null);
   const canCreate = useCan('send-messages');
   const { data: channelData } = useWorkspaceChannels();
   const channels = navChannels(channelData?.enabled);
@@ -155,6 +166,8 @@ export function KeywordList() {
           {headerActions && createPortal(newButton('sr-only xl:not-sr-only'), headerActions)}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+            {tools && <KeywordRepliesCard tools={tools} />}
+            {toolsFailed && <InlineError message={tManage('keywords.loadError')} onRetry={retryTools} className="border-border border-b py-4" />}
             {empty ? (
               <div className="p-4 sm:p-6">
                 <EmptyState icon={Type} title={t('emptyTitle')} body={t('emptyBody')}
@@ -183,14 +196,14 @@ export function KeywordList() {
                             <ChannelGlyph channel={row.channel} className="ring-background absolute -right-1 -bottom-1 ring-2" />
                           </span>
                           <span className="flex min-w-0 flex-col gap-0.5">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-semibold text-foreground">{row.keyword}</span>
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="max-w-full truncate rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-semibold text-foreground">{row.keyword}</span>
                               {row.clashes.length > 0 && (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"
-                                  title={t('clashHint', { names: row.clashes.map((c) => c.name).join(', ') })}>
+                                  title={tools ? tManage('order.sameWordHint', { names: row.clashes.map((c) => c.name).join(', ') }) : t('clashHint', { names: row.clashes.map((c) => c.name).join(', ') })}>
                                   <AlertTriangle className="h-3 w-3" aria-hidden />
                                   {/* Tablet-wide tables keep the word whole: the badge shows its icon, the words stay for readers. */}
-                                  <span className="lg:max-xl:sr-only">{t('clash', { count: row.clashes.length })}</span>
+                                  <span className="lg:max-xl:sr-only">{tools ? tManage('order.sameWord', { count: row.clashes.length }) : t('clash', { count: row.clashes.length })}</span>
                                 </span>
                               )}
                             </span>
@@ -215,6 +228,10 @@ export function KeywordList() {
                         </span>
                         <ChevronRight className="col-start-2 row-start-1 h-4 w-4 justify-self-end text-muted-foreground lg:col-start-auto lg:row-start-auto" aria-hidden />
                       </button>
+                      {admin && row.item.flow && sure.has(row.item.id) && row.clashes.some((other) => other.flow && sure.has(other.id)) && (
+                        <Button variant="link" className="ms-12 min-h-11 px-2 text-[13px] sm:min-h-8" aria-label={`${tManage('order.title')}: ${row.keyword}`}
+                          onClick={() => setOrdering({ channel: row.channel, kind: PLACE_KIND[row.place] })}>{tManage('order.title')}</Button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -224,6 +241,7 @@ export function KeywordList() {
         </div>
       </div>
 
+      <FlowOrderDialog request={ordering} onClose={() => setOrdering(null)} />
       <NewKeywordDialog open={adding && canCreate} channels={channels} onOpenChange={setAdding}
         onCreated={(id, channel) => router.push(channelPath(channel, 'flows', id))} />
     </div>

@@ -269,6 +269,10 @@ model messages {
   pricing_subtype String?
   /// 20270412120000 (A02): when the customer first played a voice message; set only by src/lib/whatsapp/ingest.ts.
   played_at DateTime? @db.Timestamptz(6)
+  /// 20270413221200 (A03): the member's name the customer saw above this WhatsApp text (content_text is without it); set only by src/lib/whatsapp/send-message.ts.
+  sender_name String?
+  /// 20270413225000 (A04): when the customer last edited it (content_text is the new text); set only by src/lib/inbox/message-edit.ts.
+  edited_by_customer_at DateTime? @db.Timestamptz(6)
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
@@ -473,6 +477,9 @@ model broadcasts {
   channel String @default("whatsapp")
   /// 20270413100000: the DLT template of an SMS campaign (sms_templates; no FK, see the SQL).
   sms_template_id String? @db.Uuid
+  /// 20270414100100: the campaign's backup rule (lib/fallback/rule.ts), NULL = none, and the most backup SMS it may send.
+  fallback_rule Json? @db.JsonB
+  fallback_max Int?
   message_text String?
   paused_at DateTime? @db.Timestamptz(6)
   /// 20261123016500: first move into 'sending' and last move into 'sent'/'failed' (set by a trigger).
@@ -810,6 +817,16 @@ model flows {
   /// Stage 5 (20261118000100): flow_folders row; ON DELETE SET NULL (composite FK owned by the SQL).
   folder_id String? @db.Uuid
   @@unique([account_id, id])
+}
+
+/// A06 (20270414200000): the switch for keyword replies and the order of flows (src/lib/flows/settings.ts); no row = the defaults.
+model automation_settings {
+  account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  keyword_replies_off Boolean @default(false)
+  keyword_replies_changed_at DateTime? @db.Timestamptz(6)
+  keyword_replies_changed_by String? @db.Uuid
+  /// At most 500 flow ids, first first; ids of flows that are gone are ignored.
+  flow_order String[] @db.Uuid @default([])
 }
 
 model flow_nodes {
@@ -1853,6 +1870,8 @@ model commerce_event_rules {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270413100200: sends by SMS with this DLT template; NULL = WhatsApp (sms_templates; no FK, see the SQL).
   sms_template_id String? @db.Uuid
+  /// 20270414100200: the backup rule (lib/fallback/rule.ts); NULL = none.
+  fallback_rule Json? @db.JsonB
   followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
@@ -1988,6 +2007,22 @@ model workspace_inbox_settings {
   close_reason_mode String @default("off")
   /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
   instagram_quiet_messages String[] @default([])
+  /// A03 (20270413220000): new chats, and calls in a chat nobody has, go to the contact's owner first (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  route_to_contact_owner Boolean @default(false)
+  /// A03 (20270413221000): WhatsApp text replies written by a member start with that member's customer_name (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  show_agent_name Boolean @default(false)
+
+  /// A04 (20270413223000): the holding reply, all read only while INBOX_WAIT_REPLY_ENABLED is on. Each channel has its own switch over one text and wait.
+  wait_reply_whatsapp_enabled Boolean @default(false)
+  wait_reply_instagram_enabled Boolean @default(false)
+  /// 1 to 300 characters; needed while a channel is on, as are the minutes.
+  wait_reply_text String?
+  /// 5 to 720.
+  wait_reply_minutes Int?
+  /// After 2 minutes when nobody is online.
+  wait_reply_sooner_when_offline Boolean @default(false)
+  /// Also after a person answered in the chat.
+  wait_reply_later_in_chat Boolean @default(false)
 }
 
 model routing_rules {
@@ -2090,6 +2125,10 @@ model member_preferences {
   inbox_sort String?
   /// A03 (20270413200300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
   inbox_layout Json? @db.JsonB
+  /// A03 (20270413221100): the name customers see for this member, 1 to 40 characters (src/lib/inbox/customer-name.ts); NULL = the first word of the profile name.
+  customer_name String?
+  /// A06 (20270414200100): the flows this member starred, at most 100 (src/lib/flows/settings.ts).
+  favourite_flows String[] @db.Uuid @default([])
   @@id([account_id, user_id])
 }
 
@@ -2121,6 +2160,8 @@ model notification_push_queue {
   outcome String?
   /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
   conversation_id String? @db.Uuid
+  /// A03 (20270413220300): how many chats one assignment alert is about; NULL = one chat, or another alert.
+  chat_count Int?
   @@unique([account_id, id])
 }
 
@@ -3869,6 +3910,10 @@ model conversation_reminders {
   fired_at DateTime? @db.Timestamptz(6)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413224500): the message it is about; emptied when that message is deleted (key of 20270413224700, partial index of 224600).
+  message_id String? @db.Uuid
+  /// A04: also sent to the member's own address when it is due.
+  also_email Boolean @default(false)
   @@unique([account_id, id])
   @@index([account_id, user_id, status, remind_at], map: "conversation_reminders_owner_idx")
   @@index([account_id, conversation_id], map: "conversation_reminders_conversation_idx")
@@ -3888,7 +3933,7 @@ model scheduled_replies {
   created_by_user_id String? @db.Uuid
   content String
   send_at DateTime @db.Timestamptz(6)
-  /// 'pending' | 'sending' | 'sent' | 'failed' | 'unknown' | 'cancelled' | 'skipped'
+  /// 'pending' | 'paused' (A04) | 'sending' | 'sent' | 'failed' | 'unknown' | 'cancelled' | 'skipped'
   status String @default("pending")
   claimed_at DateTime? @db.Timestamptz(6)
   attempts Int @default(0)
@@ -3897,10 +3942,21 @@ model scheduled_replies {
   reason_code String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413224000): 'daily' | 'weekdays' | 'weekly', empty for a single message. Each message of a repeat is a row of its own.
+  repeat_rule String?
+  /// The last day it may go out, in the workspace's time zone.
+  repeat_until DateTime? @db.Date
+  /// The day and time this row is meant for, as the clock on the wall shows it; the next one is counted from here.
+  repeat_local_at DateTime? @db.Timestamp(6)
+  /// The same for every row of one repeat.
+  series_id String? @db.Uuid
+  /// Written by the worker only: messages skipped one after the other. The third ends the repeat.
+  skipped_in_row Int @default(0) @db.SmallInt
   @@unique([account_id, id])
   @@index([account_id, conversation_id, status], map: "scheduled_replies_conversation_idx")
   // 20261117190100 also owns the partial index scheduled_replies_due_idx, the status guard trigger and
-  // crm_due_scheduled_reply_accounts().
+  // crm_due_scheduled_reply_accounts(). 20270413224000 to 224400 (A04) own crm_due_scheduled_repeat_accounts() and the partial unique
+  // indexes scheduled_replies_series_time (series and time) and scheduled_replies_one_repeat (one live repeat for each chat).
 }
 
 /// Phase 13 (20261111100000_ai_workspace_settings): per-workspace AI assistant switches; a missing row means all off.
@@ -7759,4 +7815,66 @@ model sms_kept_opt_outs {
   number_code Bytes
   opted_out_at DateTime @db.Timestamptz(6)
   @@id([account_id, number_code])
+}
+
+/// v2.3-d (20270414100000_message_fallbacks): one row per source message that has, or may need, a backup on another channel. Ids and codes,
+/// and `values` (worker only, NULL once the backup ended). Members read, only the worker writes. Checks, forced RLS and the composite FKs
+/// (contacts, accounts) are owned by the SQL.
+model message_fallbacks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// campaign | flow | store_rule | order_message
+  source_kind String
+  source_key String
+  source_id String @db.Uuid
+  contact_id String @db.Uuid
+  provider_message_id String?
+  rule Json @db.JsonB
+  values Json? @db.JsonB
+  /// armed | waiting | running | done | stopped
+  state String
+  /// Meta's error code of the failure.
+  reason_code Int?
+  stop_reason String?
+  due_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, source_key])
+  @@index([account_id, source_kind, source_id], map: "message_fallbacks_source_idx")
+  @@index([account_id, contact_id], map: "message_fallbacks_contact_idx")
+  @@index([account_id, created_at], map: "message_fallbacks_created_idx")
+}
+
+/// v2.3-d (20270414100000): one channel tried for a backup, claimed before anything is sent. The state words are those of sms_messages.
+/// Composite FKs to message_fallbacks (cascade) and sms_messages (SET NULL) are owned by the SQL.
+model message_fallback_steps {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  fallback_id String @db.Uuid
+  position Int @default(0) @db.SmallInt
+  /// sms, email (v2.3-e)
+  channel String
+  state String @default("queued")
+  reason_code String?
+  sms_message_id String? @db.Uuid
+  /// v2.3-e: when the mail server took the email.
+  sent_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([fallback_id, channel])
+  @@index([account_id, fallback_id], map: "message_fallback_steps_fallback_idx")
+}
+
+/// v2.3-d (20270414100300_order_message_fallbacks): the backup rule of one kind of order message (order_messages.kind). Members read, admins write.
+model order_message_fallbacks {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  kind String
+  rule Json @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, kind])
 }

@@ -3,16 +3,18 @@
  * per event with in-app, email-digest and browser push switches. Reads and writes run as the
  * signed-in member through the app role; RLS limits writes to their own rows.
  * An event with no stored row uses defaultPreference(event) (push on only for PUSH_DEFAULT_ON_EVENTS,
- * everything off for ALL_CHATS_NOTIFICATION_EVENTS).
+ * everything off for ALL_CHATS_NOTIFICATION_EVENTS). In-app is always on for IN_APP_FIXED_EVENTS, whatever is sent or stored.
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import {
   ALL_CHATS_NOTIFICATION_EVENTS,
   CALL_NOTIFICATION_EVENTS,
   defaultPreference,
+  IN_APP_FIXED_EVENTS,
   NOTIFICATION_EVENTS,
   type NotificationEvent,
 } from '@/lib/inbox/notify';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag';
@@ -41,11 +43,12 @@ export function emailDigestAvailable(): boolean {
   return Boolean(process.env.SMTP_URL && process.env.AUTH_EMAIL_FROM && (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL));
 }
 
-/** The events a member can set: the calling, "all chats", template approved, failure summary and task ones only while their own switch is on. */
+/** The events a member can set: the calling, "all chats", assignment, template approved, failure summary and task ones only while their own switch is on. */
 export function visibleNotificationEvents(env: Record<string, string | undefined> = process.env): readonly NotificationEvent[] {
   const hidden: readonly string[] = [
     ...(callingEnabled(env) ? [] : CALL_NOTIFICATION_EVENTS),
     ...(notifyAllChatsEnabled(env) ? [] : ALL_CHATS_NOTIFICATION_EVENTS),
+    ...(teamToolsEnabled(env) ? [] : ['conversation_assigned']),
     ...(templateApprovalAutosendEnabled(env) ? [] : ['template_approved']),
     ...(failureSummaryEnabled(env) ? [] : ['automation_summary']),
     // Customer ticket alerts (v2.2-e) follow the task reminder setting.
@@ -62,7 +65,7 @@ export function mergePreferences(stored: StoredPreference[]): NotificationPrefer
     const fallback = defaultPreference(event);
     return {
       event,
-      in_app: row ? row.in_app : fallback.in_app,
+      in_app: IN_APP_FIXED_EVENTS.includes(event) || (row ? row.in_app : fallback.in_app),
       email: row ? row.email : fallback.email,
       push: row?.push ?? fallback.push,
     };
@@ -93,7 +96,9 @@ export function parsePreferenceUpdate(body: unknown): PreferenceUpdate[] {
       throw new NotificationPreferenceError('In-app and email must be true or false.');
     if (push !== undefined && typeof push !== 'boolean')
       throw new NotificationPreferenceError('Push must be true or false.');
-    return push === undefined ? { event: event as NotificationEvent, in_app, email } : { event: event as NotificationEvent, in_app, email, push };
+    const known = event as NotificationEvent;
+    const choice = { event: known, in_app: in_app || IN_APP_FIXED_EVENTS.includes(known), email };
+    return push === undefined ? choice : { ...choice, push };
   });
 }
 
