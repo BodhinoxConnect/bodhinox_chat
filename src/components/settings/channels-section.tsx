@@ -14,14 +14,17 @@ import { useChannelEnabled } from './channel-enable-row';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
 import { WhatsAppConfig } from './whatsapp-config';
+import { MessengerSection } from './messenger/messenger-section';
 import { WebchatSection } from './webchat/webchat-section';
 
-type ChannelTab = 'whatsapp' | 'instagram' | 'webchat';
+type ChannelTab = 'whatsapp' | 'instagram' | 'webchat' | 'messenger';
 
 export function ChannelsSection({ active }: { active: ChannelTab }) {
   const { accountId } = useAuth();
   // V1.2 website chat (WEBCHAT_ENABLED): its own page, without the WhatsApp/Instagram switch, keywords or shortcuts.
   if (active === 'webchat') return <div data-support-area="settings.channels"><WebchatSection key={accountId} /></div>;
+  // v2.3-f Messenger (MESSENGER_ENABLED): the same.
+  if (active === 'messenger') return <div data-support-area="settings.channels"><MessengerSection key={accountId} /></div>;
   return <MessagingChannel active={active} accountId={accountId} />;
 }
 

@@ -154,6 +154,8 @@ interface ContactRow extends Contact {
   owner_name?: string | null;
   last_seen_at?: string | null;
   instagram_username?: string | null;
+  /** v2.3-f: they write on Messenger; without a name they are a "Facebook user". */
+  on_messenger?: boolean;
 }
 
 /** Stage 5: the contacts page's channel filter ('' is every contact). */
@@ -1476,7 +1478,7 @@ function ContactsPeople() {
                             <span className="flex min-w-0 flex-col">
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate text-[14px] font-semibold">
-                                  {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                                  {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{contact.on_messenger ? tList('facebookUser') : t('unnamed')}</span>}
                                 </span>
                                 <LeadScoreCell entry={leadScores[contact.id]} />
                               </span>
@@ -1687,7 +1689,7 @@ function ContactsPeople() {
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="flex min-w-0 items-center gap-1.5">
                             <span className={cn('truncate text-[14px] font-semibold', open ? 'text-primary-foreground' : 'text-foreground')}>
-                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className={cn('font-normal italic', quiet)}>{t('unnamed')}</span>}
+                              {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className={cn('font-normal italic', quiet)}>{contact.on_messenger ? tList('facebookUser') : t('unnamed')}</span>}
                             </span>
                             <span className={cn('contents', open && '**:data-lead-temperature:bg-primary-foreground/20! **:data-lead-temperature:text-primary-foreground! **:data-lead-temperature:ring-primary-foreground/40!')}>
                               <LeadScoreCell entry={leadScores[contact.id]} />

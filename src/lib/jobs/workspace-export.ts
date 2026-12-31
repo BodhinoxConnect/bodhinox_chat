@@ -57,6 +57,10 @@ export const EXPORT_DOMAINS = [
   { file: 'conversation_close_reasons', table: 'conversation_close_reasons', key: ['id'], skipWhenEmpty: true },
   { file: 'inbox_rules', table: 'inbox_rules', key: ['id'], skipWhenEmpty: true },
   { file: 'messages', table: 'messages', key: ['id'] },
+  // v3.4-c: customer messages in the team language, by message_id; absent for a workspace that has none.
+  { file: 'message_translations', table: 'message_translations', key: ['message_id'], skipWhenEmpty: true },
+  // v3.4-e: values the AI proposed for the outside CRM; absent for a workspace that has none.
+  { file: 'ai_crm_proposals', table: 'ai_crm_proposals', key: ['id'], skipWhenEmpty: true },
   { file: 'pipelines', table: 'pipelines', key: ['id'] },
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
   { file: 'deals', table: 'deals', key: ['id'] },
@@ -81,16 +85,21 @@ export const EXPORT_DOMAINS = [
   { file: 'web_widgets', table: 'web_widgets', key: ['id'] },
   { file: 'web_visitors', table: 'web_visitors', key: ['id'] },
   { file: 'web_chat_sessions', table: 'web_chat_sessions', key: ['id'] },
+  // v2.3-f: the Facebook Pages that chats name (page_token_enc is dropped by EXCLUDED_COLUMN).
+  { file: 'messenger_pages', table: 'messenger_pages', key: ['id'], skipWhenEmpty: true },
   // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
   // Left out of the archive (no file, no manifest count) when the workspace has none, so exports are unchanged until a CRM is used.
   { file: 'crm_record_links', table: 'crm_record_links', key: ['id'], skipWhenEmpty: true },
+  // v3.3-d: Instagram posts made here and the facts of their files (the keys are dropped by EXCLUDED_COLUMN).
+  { file: 'instagram_posts', table: 'instagram_scheduled_posts', key: ['id'], skipWhenEmpty: true },
+  { file: 'instagram_post_files', table: 'instagram_scheduled_post_media', key: ['id'], skipWhenEmpty: true },
 ] as const satisfies readonly { file: string; table: string; key: readonly string[]; skipWhenEmpty?: boolean }[];
 
 /**
  * Columns never exported: encrypted values, secrets, tokens, hashes, passwords,
  * one-time codes and internal object keys.
  */
-export const EXCLUDED_COLUMN = /(_enc|_hash|_secret|secret|token|password|_code_hash|^hold_code$|_object_key$|^token_epoch$)/i;
+export const EXCLUDED_COLUMN = /(_enc|_hash|_secret|secret|token|password|_code_hash|^hold_code$|(^|_)object_key$|^token_epoch$)/i;
 
 /** A row as exported: excluded columns removed. */
 export function sanitizeRow(row: Record<string, unknown>): Record<string, unknown> {

@@ -32,14 +32,12 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { isValidTimeZone } from '@/lib/automations/time-of-day';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import type { Channel } from '@/lib/channels/capabilities';
 import { databaseAdmin } from './admin-client';
 import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { addCalendarDays, daysBeforeOf, flowDateDaysBeforeEnabled } from './date-days-before';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
 import { isPaymentEventTrigger, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
-import { isWebchat } from '@/lib/webchat/channel-guard';
 
 /** The Rules-into-Flows switch (docs/release/feature-flags.md). Default off. */
 export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -197,21 +195,21 @@ export async function handleFlowContactEvent(accountId: string, payload: Record<
   const [conversation, contact] = await Promise.all([
     conversationId
       ? conversationQuery.eq('id', conversationId).maybeSingle()
-      : conversationQuery.order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      : conversationQuery.neq('channel', 'messenger').order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     db.from('contacts').select('id, blocked_at, opted_out_at').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
   ]);
   if (conversation.error || contact.error) throw new Error('Event flow ownership lookup failed');
   const row = (Array.isArray(conversation.data) ? conversation.data[0] : conversation.data) as
     { id: string; channel?: string | null; whatsapp_config_id?: string | null } | null | undefined;
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
-  if (!row || !person || person.blocked_at || person.opted_out_at) return 0;
-  // Website chat starts no flows (v1.2-w2).
-  if (isWebchat(row.channel)) return 0;
-  const channel: Channel = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  // v2.3-g: opted_out_at is not Messenger's STOP; startChannel asks for that one, the switch and the plan.
+  if (!row || !person || person.blocked_at || (person.opted_out_at && row.channel !== 'messenger')) return 0;
+  // Loaded on use: the engine imports the tag writer, which imports this module.
+  const { flowListensOnConversation, startChannel, startEventRun } = await import('./engine');
+  const channel = await startChannel(accountId, contactId, row.channel);
+  if (!channel) return 0;
   if (channel === 'instagram' && !(await instagramAutomationAllowed(accountId, contactId))) return 0;
 
-  // Loaded on use: the engine imports the tag writer, which imports this module.
-  const { flowListensOnConversation, startEventRun } = await import('./engine');
   const target = { channel, whatsappConfigId: row.whatsapp_config_id ?? null };
   const matches = (await liveFlows(accountId)).filter((flow) => flow.trigger_type === kind
     && flowListensOnConversation(flow, target) && contactEventMatches(kind, flow.trigger_config as Record<string, unknown>, subject));
@@ -363,7 +361,7 @@ export async function handleFlowDateStart(accountId: string, payload: Record<str
   if (!flow.data || !person || person.blocked_at || person.opted_out_at) return 'unavailable';
   const tied = (flow.data as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null;
   let query = db.from('conversations').select('id, channel').eq('account_id', accountId).eq('contact_id', contactId)
-    .neq('channel', 'instagram');
+    .neq('channel', 'instagram').neq('channel', 'messenger');
   if (tied) query = query.eq('whatsapp_config_id', tied);
   const conversation = await query.order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
   if (conversation.error) throw new Error('Date flow conversation lookup failed');

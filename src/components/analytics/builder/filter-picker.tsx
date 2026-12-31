@@ -31,7 +31,9 @@ const SHORT = 8;
 /** What can be ticked: the values that came back, the fixed words that did not, and the ones chosen before. */
 export function optionsOf(group: GroupId, rows: readonly { key: string; name?: string }[], chosen: readonly Value[]): { key: string; name?: string }[] {
   const all = new Map<string, { key: string; name?: string }>();
-  const words = (SLOTS[group] ?? FIXED_VALUES[group] ?? []).map((key) => ({ key }));
+  const words = (SLOTS[group] ?? FIXED_VALUES[group] ?? [])
+    // Messenger (v2.3-f) is offered only when it has figures.
+    .filter((key) => !(group === 'channel' && key === 'messenger')).map((key) => ({ key }));
   for (const row of [...rows, ...words, ...chosen]) {
     // Every chat has a channel, so the server knows no "none" there.
     if (!all.has(row.key) && !(group === 'channel' && row.key === 'none')) all.set(row.key, row);

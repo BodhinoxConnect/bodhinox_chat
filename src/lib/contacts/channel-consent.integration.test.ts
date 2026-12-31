@@ -6,7 +6,7 @@
 // - instagramAutomationAllowed follows it, and is false for another workspace's contact.
 // - Settings: admins save (RLS), agents cannot; an attached flow must be this
 //   workspace's Instagram or any-channel flow (another workspace's id is invalid_flow).
-// - applyConsentAllChannels (v1.1-h) changes WhatsApp and Instagram in one transaction.
+// - applyConsentAllChannels (v1.1-h) changes WhatsApp, Instagram and Messenger in one transaction.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -144,18 +144,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram consent per chann
 
   describe('on every channel (v1.1-h)', () => {
     const reset = (patch = '') => q(`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=NULL, opt_in_source=NULL,
-      instagram_opted_out_at=NULL, instagram_opted_in_at=NULL WHERE id=$1`, [a.contact])
+      instagram_opted_out_at=NULL, instagram_opted_in_at=NULL, messenger_opted_out_at=NULL, messenger_opted_in_at=NULL WHERE id=$1`, [a.contact])
       .then(() => patch ? q(`UPDATE contacts SET ${patch} WHERE id=$1`, [a.contact]) : undefined);
     const full = async (id = a.contact) => (await q(`SELECT opted_out_at, opt_out_source, opted_in_at, opt_in_source, instagram_opted_out_at,
-      instagram_opted_in_at FROM contacts WHERE id=$1`, [id])).rows[0];
+      instagram_opted_in_at, messenger_opted_out_at, messenger_opted_in_at FROM contacts WHERE id=$1`, [id])).rows[0];
 
-    it('opts out of both together and ends every run, once', async () => {
+    it('opts out of all together and ends every run, once', async () => {
       await reset();
       const igRun = await run(A, igFlowA, ownerA, a, a.ig);
       const igWait = await parked(A, ownerA, a.contact, 'instagram');
       expect(await applyConsentAllChannels(A, a.contact, 'opted_out', 'whatsapp')).toBe(true);
       const row = await full();
-      expect(row).toMatchObject({ opted_out_at: expect.any(Date), opt_out_source: 'keyword', instagram_opted_out_at: expect.any(Date) });
+      expect(row).toMatchObject({ opted_out_at: expect.any(Date), opt_out_source: 'keyword', instagram_opted_out_at: expect.any(Date), messenger_opted_out_at: expect.any(Date) });
       expect(await runRow(igRun)).toEqual({ status: 'cancelled', end_reason: 'contact_opted_out' });
       expect((await q("SELECT count(*)::int AS n FROM flow_runs WHERE contact_id=$1 AND status='active'", [a.contact])).rows[0].n).toBe(0);
       expect((await q('SELECT status FROM automation_pending_executions WHERE id=$1', [igWait.pending])).rows[0].status).toBe('expired');
@@ -169,7 +169,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram consent per chann
       expect(await full()).toMatchObject({ opted_out_at: new Date('2026-01-02T00:00:00Z'), opt_out_source: 'agent', instagram_opted_out_at: expect.any(Date) });
     });
 
-    it('changes neither column when ending the runs fails', async () => {
+    it('changes no column when ending the runs fails', async () => {
       await reset();
       const active = await run(A, igFlowA, ownerA, a, a.ig);
       await q(`CREATE FUNCTION consent_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'consent test'; END $$`);
@@ -180,22 +180,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram consent per chann
         await q('DROP TRIGGER consent_test_fail ON flow_runs');
         await q('DROP FUNCTION consent_test_fail()');
       }
-      expect(await full()).toMatchObject({ opted_out_at: null, instagram_opted_out_at: null });
+      expect(await full()).toMatchObject({ opted_out_at: null, instagram_opted_out_at: null, messenger_opted_out_at: null });
       await q("UPDATE flow_runs SET status='cancelled', ended_at=now() WHERE id=$1", [active]);
     });
 
-    it('opts back in to both, stamping the other channel only when it had been opted out', async () => {
-      await reset('opted_out_at=now(), instagram_opted_out_at=now()');
+    it('opts back in to all, stamping the other channels only when it had been opted out', async () => {
+      await reset('opted_out_at=now(), instagram_opted_out_at=now(), messenger_opted_out_at=now()');
       expect(await applyConsentAllChannels(A, a.contact, 'opted_in', 'whatsapp')).toBe(true);
       expect(await full()).toMatchObject({ opted_out_at: null, opt_out_source: null, opted_in_at: expect.any(Date), opt_in_source: 'keyword',
-        instagram_opted_out_at: null, instagram_opted_in_at: expect.any(Date) });
+        instagram_opted_out_at: null, instagram_opted_in_at: expect.any(Date), messenger_opted_out_at: null, messenger_opted_in_at: expect.any(Date) });
       await reset('opted_out_at=now()');
       await applyConsentAllChannels(A, a.contact, 'opted_in', 'whatsapp');
-      expect(await full()).toMatchObject({ opted_out_at: null, opted_in_at: expect.any(Date), instagram_opted_in_at: null });
+      expect(await full()).toMatchObject({ opted_out_at: null, opted_in_at: expect.any(Date), instagram_opted_in_at: null, messenger_opted_in_at: null });
       await reset('instagram_opted_out_at=now()');
       expect(await applyConsentAllChannels(A, a.contact, 'opted_in', 'instagram')).toBe(true);
       expect(await full()).toMatchObject({ opted_in_at: null, opt_in_source: null, instagram_opted_out_at: null, instagram_opted_in_at: expect.any(Date) });
       expect(await applyConsentAllChannels(A, a.contact, 'opted_in', 'instagram')).toBe(false);
+      await reset('messenger_opted_out_at=now()');
+      expect(await applyConsentAllChannels(A, a.contact, 'opted_in', 'instagram')).toBe(true);
+      expect(await full()).toMatchObject({ opted_in_at: null, instagram_opted_in_at: null, messenger_opted_out_at: null, messenger_opted_in_at: expect.any(Date) });
     });
 
     it("never acts on another workspace's contact", async () => {

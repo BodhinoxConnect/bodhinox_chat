@@ -29,6 +29,7 @@ export interface StagingRecipients {
   emails: Set<string>;
   domains: Set<string>;
   instagram: Set<string>;
+  messenger: Set<string>;
   exact: Set<string>;
   instagramComments: boolean;
 }
@@ -36,13 +37,14 @@ export interface StagingRecipients {
 const PHONE = /^\+?[\d\s().-]+$/;
 
 export function stagingAllowedRecipients(env: Env = process.env): StagingRecipients {
-  const out: StagingRecipients = { phones: new Set(), emails: new Set(), domains: new Set(), instagram: new Set(), exact: new Set(), instagramComments: false };
+  const out: StagingRecipients = { phones: new Set(), emails: new Set(), domains: new Set(), instagram: new Set(), messenger: new Set(), exact: new Set(), instagramComments: false };
   for (const raw of (env.STAGING_ALLOWED_RECIPIENTS ?? '').split(',')) {
     const item = raw.trim();
     if (!item) continue;
     const lower = item.toLowerCase();
     if (lower === 'ig:comments') out.instagramComments = true;
     else if (lower.startsWith('ig:')) { const id = item.slice(3).trim(); if (id) out.instagram.add(id); }
+    else if (lower.startsWith('msgr:')) { const id = item.slice(5).trim(); if (id) out.messenger.add(id); }
     else if (item.startsWith('@')) { const domain = lower.slice(1); if (domain) out.domains.add(domain); }
     else if (item.includes('@')) out.emails.add(lower);
     else if (PHONE.test(item) && /\d/.test(item)) out.phones.add(item.replace(/\D/g, ''));

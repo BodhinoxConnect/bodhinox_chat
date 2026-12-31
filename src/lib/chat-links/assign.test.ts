@@ -26,7 +26,7 @@ describe('assignFromChatLink', () => {
       vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', flag);
       const tx = { $queryRaw: vi.fn(), $executeRaw: vi.fn() };
       for (const phase of ['message', 'routing'] as const)
-        expect(await assignFromChatLink(tx as unknown as TenantTransaction, { accountId: ID, conversationId: ID, messageId: ID, conversation: { channel }, phase })).toBeNull();
+        expect(await assignFromChatLink(tx as unknown as TenantTransaction, { accountId: ID, conversationId: ID, messageId: ID, conversation: { channel, messenger_page_id: null }, phase })).toBeNull();
       expect(tx.$queryRaw).not.toHaveBeenCalled();
       expect(tx.$executeRaw).not.toHaveBeenCalled();
     });

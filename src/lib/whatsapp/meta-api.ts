@@ -18,6 +18,7 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
 
 import { metaContacts, type ContactCard } from './contact-cards'
 import { isBusinessScopedUserId } from './wa-identity'
+import type { UsernameNow } from './username'
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
@@ -1978,6 +1979,52 @@ export async function updateBusinessProfile(args: {
     body: JSON.stringify({ messaging_product: 'whatsapp', ...args.profile }),
   })
   if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+// ============================================================
+// The number's own username (A06, 107)
+// ============================================================
+
+type UsernameArgs = { phoneNumberId: string; accessToken: string }
+
+const usernameState = (status: unknown): UsernameNow['state'] =>
+  status === 'approved' ? 'active' : status === 'reserved' ? 'reserved' : null
+
+/** The number's username at Meta. Meta leaves `username` out when it has none. */
+export async function getNumberUsername(args: UsernameArgs): Promise<UsernameNow> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username`, {
+    signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = (await response.json()) as { username?: unknown; status?: unknown }
+  return typeof data.username === 'string' && data.username
+    ? { username: data.username, state: usernameState(data.status) }
+    : { username: null, state: 'none' }
+}
+
+/** The names Meta keeps for the business that owns the number. */
+export async function getUsernameSuggestions(args: UsernameArgs): Promise<string[]> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username_suggestions`, {
+    signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const { data } = (await response.json()) as { data?: { username_suggestions?: unknown[] }[] }
+  return (data ?? []).flatMap((entry) => entry.username_suggestions ?? []).filter((name) => typeof name === 'string')
+}
+
+/**
+ * Asks Meta for this username, once. Never sends `transfer_action`, so a name is never taken from another number.
+ * Null: Meta said yes without a state we know; the caller reads the name again.
+ */
+export async function setNumberUsername(args: UsernameArgs & { username: string }): Promise<UsernameNow['state']> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/username`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(15_000),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ username: args.username }),
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  return usernameState(((await response.json()) as { status?: unknown }).status)
 }
 
 // ============================================================

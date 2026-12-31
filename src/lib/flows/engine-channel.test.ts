@@ -55,7 +55,7 @@ const h = vi.hoisted(() => ({
   igCards: vi.fn(async () => ({ messageId: "mid.3", recipientId: "9001" })),
   igButtonTemplate: vi.fn(async () => ({ messageId: "mid.4", recipientId: "9001" })),
   privateReply: vi.fn<(args: Record<string, unknown>) => Promise<string>>(async () => "sent"),
-  publicReply: vi.fn<(accountId: string, eventId: string, text: string) => Promise<string>>(async () => "posted"),
+  publicReply: vi.fn<(accountId: string, eventId: string, reply: string | readonly string[]) => Promise<string>>(async () => "posted"),
   optIn: vi.fn(async () => {}),
   profile: vi.fn<() => Promise<Record<string, unknown> | null>>(async () => null),
   enqueue: vi.fn(async () => ({})),
@@ -96,7 +96,17 @@ vi.mock("@/lib/webhooks/deliver", () => ({ dispatchWebhookEvent: async () => {} 
 vi.mock("@/lib/db/tenant", () => ({ withTenant: async (_c: unknown, work: (tx: unknown) => unknown) => work({
   $executeRaw: h.executeRaw,
   // The 24-hour window check reads the last customer message (Stage 2).
-  $queryRaw: async () => [{ last_customer_at: h.lastCustomerAt, ...h.rawRow }],
+  $queryRaw: async (sql: readonly string[], ...values: unknown[]) => {
+    // insertRun with a limit (once_per_24h) writes the run in its own transaction, then counts the earlier ones.
+    if (sql[0]?.startsWith("INSERT INTO flow_runs")) {
+      const [flow_id, account_id, user_id, contact_id, conversation_id, status, current_node_key, vars] = values;
+      const row = { flow_id, account_id, user_id, contact_id, conversation_id, status, current_node_key, vars: JSON.parse(String(vars)) };
+      h.state.inserted.push({ table: "flow_runs", row });
+      h.state.insertedRun = { id: h.runId, reprompt_count: 0, transition_seq: 0, ...row };
+      return [{ run: h.state.insertedRun }];
+    }
+    return [{ last_customer_at: h.lastCustomerAt, entered: false, ...h.rawRow }];
+  },
 }) }));
 vi.mock("@/lib/db/prisma", () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock("@/lib/automations/meta-send", () => ({ engineSendTemplate: h.waTemplate }));
@@ -758,8 +768,8 @@ describe("Instagram Phase 1 engine (Stage 2C)", () => {
     // The event is linked to the run (compare-and-set) before anything is sent.
     expect((h.executeRaw.mock.calls as unknown as string[][][]).some((c) => c[0].join("?").includes("SET flow_run_id"))).toBe(true);
     // Trigger reply and the step reply share one per-comment key in private-reply.ts.
-    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, "Sent you a DM");
-    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, "Check your DMs!");
+    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, ["Sent you a DM"]);
+    expect(h.publicReply).toHaveBeenCalledWith("acct-1", EVENT, ["Check your DMs!"]);
     expect(h.privateReply).toHaveBeenCalledTimes(1);
     expect(h.privateReply.mock.calls[0][0]).toMatchObject({ eventId: EVENT, runId: RUN, text: "Want the link?",
       quickReplies: [{ title: "Send it", payload: `optin:${RUN}:pr` }] });

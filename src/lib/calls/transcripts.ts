@@ -7,9 +7,11 @@
  * the recording, the call or the contact was deleted meanwhile there is no row, and the text is dropped.
  *
  * The text is customer content: never in logs, job payloads, events, audit rows or the call list. Nothing is sent to anyone.
+ * With a finished text, and only while a workspace has it on, the reading of contact details is queued too (v3.4-b, src/lib/ai/call-details.ts).
  */
 import { Prisma } from '@prisma/client';
 
+import { aiContactDetailsEnabled } from '@/lib/ai/contact-details-flag';
 import { logAiEvent } from '@/lib/ai/log';
 import { transcribeAudio, TranscribeError, type Transcript, type TranscribeErrorCode } from '@/lib/ai/transcribe';
 import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
@@ -27,6 +29,7 @@ import {
 } from './transcript-limits';
 
 export const TRANSCRIBE_JOB = 'whatsapp.call_transcribe';
+export const CALL_DETAILS_JOB = 'ai.call_details';
 const MAX_ATTEMPTS = 3;
 /** One transcript at a time, in all workspaces: one can take minutes, and campaigns share the few bulk slots. */
 const LANE_KEY = 'call-transcribe';
@@ -120,15 +123,24 @@ export async function readTranscript(ctx: TenantContext, callId: string): Promis
 
 type Outcome = { status: 'failed'; errorCode: string } | ({ status: 'ready' | 'empty' } & Transcript);
 
-/** Stores the result of request `request` while the row still waits for it. */
+/** Stores the result of request `request` while the row still waits for it, and queues what reads a finished text in the same transaction. */
 async function finish(accountId: string, recordingId: string, request: number, outcome: Outcome): Promise<void> {
   const ok = outcome.status === 'failed' ? null : outcome;
   const language = ok?.language && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(ok.language) ? ok.language : null;
-  await worker(accountId, (tx) => tx.$executeRaw`
+  await worker(accountId, async (tx) => {
+    const stored = await tx.$executeRaw`
     UPDATE whatsapp_call_transcripts SET status = ${outcome.status}, text = ${ok?.status === 'ready' ? ok.text : null}, language = ${language},
       error_code = ${outcome.status === 'failed' ? outcome.errorCode : null}, provider = ${ok?.provider ?? null}, model = ${ok?.model ?? null},
       duration_seconds = ${ok?.durationSeconds ?? null}::int, updated_at = now()
-    WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`);
+    WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`;
+    if (!stored || ok?.status !== 'ready' || !aiContactDetailsEnabled()) return;
+    // Ids only: the job reads the text and the contact itself.
+    await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts, lane_key)
+      SELECT ${CALL_DETAILS_JOB}, s.account_id, ${JSON.stringify({ recordingId, request })}::jsonb,
+        ${`call-details:${recordingId}:${request}`}, ${MAX_ATTEMPTS}, ${LANE_KEY}
+      FROM ai_workspace_settings s WHERE s.account_id = ${accountId}::uuid AND s.call_details_enabled AND s.call_detail_fields <> '[]'::jsonb
+      ON CONFLICT (dedupe_key) DO NOTHING`;
+  });
 }
 
 async function loadRecordingAudio(accountId: string, recordingId: string): Promise<Uint8Array> {

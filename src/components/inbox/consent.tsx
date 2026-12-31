@@ -184,7 +184,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
         )}
       </div>
       {confirmBox}
-      <ConsentHistory key={`${contact.id}:${contact.opted_out_at ?? ''}:${contact.opted_in_at ?? ''}`} contactId={contact.id} />
+      <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.messenger_opted_out_at, contact.messenger_opted_in_at].join(':')} contactId={contact.id} />
     </section>
   );
 }

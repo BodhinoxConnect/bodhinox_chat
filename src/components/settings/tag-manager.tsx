@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Hash, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -26,6 +27,7 @@ import type { Tag } from '@/types';
 import { DeletePicture, ManageGroup, ManageRow } from '@/components/contacts/manage-rows';
 import { AskWindow } from '@/components/contacts/profile-section';
 import { SettingsBlock, SettingsGroup } from './settings-row';
+import { aiRemovePatch, TagAiFields, type AiRemoveDraft } from './tag-ai-fields';
 
 const PRESET_COLORS = [
   { name: 'red', value: '#ef4444' },
@@ -45,15 +47,18 @@ const PRESET_COLORS = [
  * chips with its own Add tag; `variant="page"` (Contacts › Tags) is a list of
  * rows, each with one "..." menu, and an empty state, while the page's own
  * filled Add tag button opens the window through `addOpen`/`onAddOpenChange`.
+ * `aiRemove` (v3.4-b) offers admins "AI may remove this tag" on a tag they edit.
  */
-export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
+export function TagManager({ variant = 'card', aiRemove = false, addOpen, onAddOpenChange }: {
   variant?: 'card' | 'page';
+  aiRemove?: boolean;
   addOpen?: boolean;
   onAddOpenChange?: (open: boolean) => void;
 } = {}) {
   const t = useTranslations('Settings.tagsAndFields');
   const db = createClient();
   const { user, accountId, loading: authLoading } = useAuth();
+  const canAiRemove = useCan('edit-settings', 'contacts') && aiRemove;
 
   const [loading, setLoading] = useState(true);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -66,6 +71,8 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[3].value);
   const [editTag, setEditTag] = useState<Tag | null>(null);
   const [editCategory, setEditCategory] = useState('');
+  const [editAi, setEditAi] = useState<AiRemoveDraft>({ on: false, when: '' });
+  const [whenMissing, setWhenMissing] = useState(false);
   const [addingLocal, setAddingLocal] = useState(false);
   const adding = addOpen ?? addingLocal;
   const setAdding = (open: boolean) => (onAddOpenChange ? onAddOpenChange(open) : setAddingLocal(open));
@@ -139,15 +146,27 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
     }
   }
 
-  async function saveCategory() {
+  function openEdit(tag: Tag) {
+    setEditTag(tag);
+    setEditCategory(tag.category ?? '');
+    setEditAi({ on: tag.ai_may_remove === true, when: tag.ai_remove_when ?? '' });
+    setWhenMissing(false);
+  }
+
+  async function saveTag() {
     if (!editTag) return;
+    const ai = canAiRemove ? aiRemovePatch(editAi) : {};
+    if (!ai) {
+      setWhenMissing(true);
+      return;
+    }
     try {
       setSaving(true);
-      const category = editCategory.trim() || null;
-      const { error } = await db.from('tags').update({ category }).eq('id', editTag.id);
+      const patch = { category: editCategory.trim() || null, ...ai };
+      const { error } = await db.from('tags').update(patch).eq('id', editTag.id);
       if (error) throw error;
       toast.success(t('tagUpdated'));
-      setTags((prev) => prev.map((tag) => (tag.id === editTag.id ? { ...tag, category } : tag)));
+      setTags((prev) => prev.map((tag) => (tag.id === editTag.id ? { ...tag, ...patch } : tag)));
       setEditTag(null);
     } catch (err) {
       console.error('Update error:', err);
@@ -248,7 +267,7 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
         </DialogContent>
       </Dialog>
 
-      {/* Edit category */}
+      {/* Edit category, and whether the AI may remove the tag */}
       <Dialog open={editTag !== null} onOpenChange={(open) => !open && setEditTag(null)}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -266,11 +285,14 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
               onChange={(e) => setEditCategory(e.target.value)}
             />
           </div>
+          {canAiRemove && (
+            <TagAiFields value={editAi} disabled={saving} missing={whenMissing} onChange={(next) => { setEditAi(next); setWhenMissing(false); }} />
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditTag(null)} disabled={saving}>
               {t('cancel')}
             </Button>
-            <Button onClick={saveCategory} disabled={saving}>
+            <Button onClick={saveTag} disabled={saving}>
               {saving && <Loader2 className="size-4 animate-spin" />}
               {t('save')}
             </Button>
@@ -323,11 +345,12 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
                     icon={<span className="size-3 rounded-full" style={{ backgroundColor: tag.color }} />}
                     name={tag.name}
                     title={tag.name}
-                    onOpen={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}
+                    onOpen={() => openEdit(tag)}
+                    detail={canAiRemove && tag.ai_may_remove ? <p className="text-[13px] text-muted-foreground">{t('aiMayRemove')}</p> : undefined}
                     menuLabel={t('actionsFor', { name: tag.name })}
                     menu={
                       <>
-                        <DropdownMenuItem onClick={() => { setEditTag(tag); setEditCategory(tag.category ?? ''); }}>
+                        <DropdownMenuItem onClick={() => openEdit(tag)}>
                           <Pencil className="size-4" />
                           {t('editTag')}
                         </DropdownMenuItem>
@@ -390,10 +413,7 @@ export function TagManager({ variant = 'card', addOpen, onAddOpenChange }: {
                           {tag.name}
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditTag(tag);
-                              setEditCategory(tag.category ?? '');
-                            }}
+                            onClick={() => openEdit(tag)}
                             aria-label={t('editAria', { name: tag.name })}
                             className="-m-1 ml-0 rounded-full p-1.5 opacity-70 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                           >

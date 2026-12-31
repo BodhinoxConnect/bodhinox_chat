@@ -16,6 +16,7 @@ import {
   FLOW_STEP_LIMITS,
   PAUSE_MINUTES_CHOICES,
   SYSTEM_FACTS,
+  type FlowActionType,
   type FlowChannelScope,
   makesDiscountCodes,
 } from "./types";
@@ -28,6 +29,15 @@ const tDelay = getT("Flows.nodes.smartDelay");
 const tSheets = getT("Flows.nodes.googleSheets");
 const tGoals = getT("Flows.aiGoals");
 const tSaveTo = getT("Flows.saveTo");
+const tMessenger = getT("Flows.messenger");
+
+/**
+ * v2.3-g: actions a Messenger flow may not have. Consent is WhatsApp's or Instagram's own and must never change from a Messenger chat,
+ * conversions are logged for those two channels only (analytics/conversion-log.ts), there are no sequences on Messenger, and a discount
+ * code is for the shop, which no Messenger step opens.
+ */
+export const MESSENGER_REFUSED_ACTIONS: ReadonlySet<FlowActionType> = new Set(["set_channel_consent", "log_conversion", "subscribe_sequence", "unsubscribe_sequence",
+  "create_discount_code"]);
 
 export interface Stage5Issue {
   severity: "error" | "warning";
@@ -75,6 +85,8 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
   if (!raw || typeof raw !== "object") return tActions("invalid");
   const a = raw as Record<string, unknown>;
   if (!(FLOW_ACTION_TYPES as readonly unknown[]).includes(a.type)) return tActions("invalid");
+  if (consent.channelScope === "messenger" && MESSENGER_REFUSED_ACTIONS.has(a.type as FlowActionType))
+    return tMessenger("issueAction", { action: tActions(a.type === "set_channel_consent" && a.channel === "whatsapp" ? "recordConsent" : `types.${a.type as FlowActionType}`) });
   switch (a.type) {
     case "add_tag":
     case "remove_tag":
@@ -378,19 +390,20 @@ function smartDelayIssues(node: NodeInput, scope?: FlowChannelScope | null): Sta
   const long = longest === null || longest > INSTAGRAM_LONG_WAIT_MS;
   if (long && scopeIncludes(scope, "instagram")) at("mode", tDelay("instagramWarning"), "warning");
   if (long && scopeIncludes(scope, "whatsapp")) at("mode", tDelay("whatsappWarning"), "warning");
+  if (long && scopeIncludes(scope, "messenger")) at("mode", tDelay("messengerWarning"), "warning");
   return issues;
 }
 
 /**
  * Row 8 (P3 B5): the AI step runs on both channels, but "grow followers" is
- * met only by Instagram's follow fact. On a WhatsApp flow it could never be
+ * met only by Instagram's follow fact. On a WhatsApp or Messenger flow it could never be
  * met (an error); on a flow for both channels it is given up on WhatsApp only
  * after the step's answer limit (a warning).
  */
 function growFollowersIssues(node: NodeInput, scope?: FlowChannelScope | null): Stage5Issue[] {
   const goals = Array.isArray(node.config?.goals) ? node.config.goals : [];
   if (!goals.some((g) => g && typeof g === "object" && (g as Record<string, unknown>).type === "grow_followers")) return [];
-  if (!scopeIncludes(scope, "whatsapp")) return [];
+  if (!scopeIncludes(scope, "whatsapp") && scope !== "messenger") return [];
   return [{ severity: scopeIncludes(scope, "instagram") ? "warning" : "error", scope: "node", node_key: node.node_key, field: "goals",
     message: tGoals("errors.instagramOnly") }];
 }

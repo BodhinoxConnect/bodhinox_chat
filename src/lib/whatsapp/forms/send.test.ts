@@ -155,6 +155,14 @@ describe('sendForm', () => {
     expect(h.sql.some((q) => q.sql.includes('whatsapp_form_sessions'))).toBe(false);
   });
 
+  it.each([['messenger', 'channel_not_supported', 409], ['instagram', 'not_configured', 400], ['webchat', 'not_configured', 400]])(
+    'refuses a %s chat with %s before any intent, session or send', async (channel, code, status) => {
+      h.rows['FROM conversations c JOIN contacts'] = [{ ...(h.rows['FROM conversations c JOIN contacts'][0] as object), channel }];
+      await expect(sendForm(args)).rejects.toMatchObject({ code, status });
+      expect(h.steps).toEqual([]);
+      expect(h.sendFlow).not.toHaveBeenCalled();
+    });
+
   it('refuses outside the 24-hour window and for a blocked contact', async () => {
     h.rows['FROM conversations c JOIN contacts'] = [{ contact_id: 'ct-1', last_customer_message_at: new Date(Date.now() - 2 * 86_400_000), ...contact }];
     await expect(sendForm(args)).rejects.toBeInstanceOf(FormSendError);

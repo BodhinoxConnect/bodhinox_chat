@@ -17,14 +17,14 @@
 //      bound to the admin, workspace and this flow, for the choice.
 //   3. listUnifiedChoices / connectUnifiedAccount: ids and usernames only; the
 //      chosen id must be in the sealed list Meta returned, never trusted from
-//      the client alone.
+//      the client alone. connectUnifiedAccounts (v3.3-c) does several, one by one.
 // Connecting: cross-workspace check (account_in_use), plan room, webhook
 // subscription on graph.facebook.com, the linked Facebook Page's subscription
 // (when the login shared it; Meta delivers the account's DMs only once the app
 // is subscribed to that Page), then saveConnection with kind 'unified',
 // the encrypted token, client_business_id and config_id. The token never
 // reaches a browser API, a URL or a log.
-import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
@@ -34,7 +34,7 @@ import {
   asWorker, metaFailure, ownerOf, requireAdmin, requireEntitled, requireRoomUnlessHeld, saveConnection, webhookFieldsFor,
   type InstagramActor, type InstagramAccountStatus,
 } from './connection';
-import { InstagramError } from './errors';
+import { InstagramError, type UnifiedConnectCode } from './errors';
 import {
   buildUnifiedLoginUrl, exchangeUnifiedCode, getClientBusinessId, inspectUnifiedToken, listAssignedInstagramAccounts,
   linkedPage, onConnection, scopesFromUnifiedPermissions, subscribe, unsubscribe,
@@ -52,7 +52,9 @@ export const UNIFIED_SETTINGS_PATH = '/settings?tab=instagram';
 /** A system user token that never expires is stored with this far-future expiry, so nothing treats it as expiring. */
 const NEVER_EXPIRES_MS = 10 * 365 * 24 * 60 * 60_000;
 /** At most this many shared accounts are offered (and sealed into the pick cookie). */
-const MAX_CHOICES = 20;
+export const MAX_CHOICES = 20;
+/** connectUnifiedAccounts starts no further account after this long (each one can need several Meta calls). */
+const CONNECT_MANY_MS = 60_000;
 
 function requireConfig(): UnifiedLoginConfig {
   const config = unifiedLoginConfig();
@@ -283,6 +285,46 @@ export async function connectUnifiedAccount(actor: InstagramActor,
   return { instagramAccountId: await connectAssigned(actor, pick, chosen) };
 }
 
+export type UnifiedConnectResult =
+  | { instagramUserId: string; ok: true; instagramAccountId: string }
+  | { instagramUserId: string; ok: false; code: UnifiedConnectCode };
+
+/**
+ * Admin (v3.3-c): connect several of the shared accounts, one after another in the order they were listed. An id that
+ * is not in the list Meta returned refuses the whole request before any Meta call; after that one account that fails
+ * never undoes or stops the others. On a full plan connectAssigned refuses each new account before it calls Meta.
+ */
+export async function connectUnifiedAccounts(actor: InstagramActor,
+  input: { pickCookie: string | null; instagramUserIds: string[] }): Promise<UnifiedConnectResult[]> {
+  requireConfig();
+  requireAdmin(actor);
+  const ids = new Set(input.instagramUserIds);
+  if (ids.size === 0 || ids.size > MAX_CHOICES || ids.size !== input.instagramUserIds.length || ![...ids].every((id) => NUMERIC_ID.test(id)))
+    throw new InstagramError('invalid_request');
+  const pick = openUnifiedPick(actor, input.pickCookie);
+  if (!pick) throw new InstagramError('state_mismatch');
+  await requireEntitled(actor.accountId);
+  const chosen = pick.accounts.filter((acc) => ids.has(acc.id));
+  if (chosen.length !== ids.size) throw new InstagramError('not_found');
+
+  const stopAt = Date.now() + CONNECT_MANY_MS;
+  const results: UnifiedConnectResult[] = [];
+  for (const account of chosen) {
+    if (Date.now() >= stopAt) {
+      results.push({ instagramUserId: account.id, ok: false, code: 'not_tried' });
+      continue;
+    }
+    try {
+      results.push({ instagramUserId: account.id, ok: true, instagramAccountId: await connectAssigned(actor, pick, account) });
+    } catch (error) {
+      // connectAssigned logged a Meta failure itself; anything unexpected (a database error) is logged here.
+      if (!(error instanceof InstagramError)) logUnified('connect_failed', { step: 'unexpected', code: 'meta_error' }, error);
+      results.push({ instagramUserId: account.id, ok: false, code: error instanceof InstagramError ? error.code : 'meta_error' });
+    }
+  }
+  return results;
+}
+
 /** Cross-workspace check, plan room, webhook subscription, then saveConnection (kind 'unified'). */
 async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, account: AssignedInstagramAccount): Promise<string> {
   const owner = await ownerOf(actor.accountId, account.id);
@@ -303,41 +345,47 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
   const dmReady = missingScopes(grant.scopes, 'dm').length === 0;
   const status: InstagramAccountStatus = dmReady ? 'active' : 'permission_missing';
   let subscribed = false;
-  let page: FacebookPageLink | null = null;
   let step = 'subscribe_account';
+  const save = (page: FacebookPageLink | null, undoPage?: () => Promise<void>) => {
+    step = 'save';
+    // A no-Page account is saved as connected, but Meta may not deliver its DMs: the line says which case this was.
+    logUnified('connect_ok', { status, subscribed, linkedPage: page !== null });
+    return saveConnection(actor, {
+      me: { userId: account.id, username: account.username, name: null },
+      token: grant.token,
+      expiresAt: new Date(grant.tokenExpiresAt ?? Date.now() + NEVER_EXPIRES_MS),
+      scopes: grant.scopes,
+      status,
+      subscribed,
+      kind: 'unified',
+      facebookPageId: page?.pageId ?? null,
+      clientBusinessId: grant.clientBusinessId,
+      configId: grant.configId,
+      release: async () => {
+        await onConnection('unified', () => unsubscribe(account.id, grant.token));
+        await undoPage?.();
+      },
+    });
+  };
   if (dmReady) {
     try {
       await onConnection('unified', () => subscribe(account.id, grant.token, webhookFieldsFor(grant.scopes)));
       subscribed = true;
       step = 'linked_page';
-      page = await linkedPage(grant.token, account.id);
+      const page = await linkedPage(grant.token, account.id);
       step = 'subscribe_page';
-      if (page) await subscribePageFor(actor.accountId, page, 'unified');
+      // Saved while the Page is still locked, so a disconnect elsewhere sees this account and leaves its fields alone.
+      if (page) return await subscribePageFor(actor.accountId, page, 'unified', (undo) => save(page, undo));
     } catch (error) {
+      if (step === 'save') throw error;
       // An account this workspace already holds keeps its subscription: its messages still arrive on the old login.
-      if (subscribed && !owner) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
+      // Asked again now: another request (a second try while the first still runs) may have connected it meanwhile. When unsure, keep it.
+      if (subscribed && !owner && await ownerOf(actor.accountId, account.id).catch(() => 'unknown') === null)
+        await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
       const failure = metaFailure(error);
       logUnified('connect_failed', { step, code: failure.code }, error);
       throw failure;
     }
   }
-  // A no-Page account is saved as connected, but Meta may not deliver its DMs: the line says which case this was.
-  logUnified('connect_ok', { status, subscribed, linkedPage: page !== null });
-  const linked = page;
-  return saveConnection(actor, {
-    me: { userId: account.id, username: account.username, name: null },
-    token: grant.token,
-    expiresAt: new Date(grant.tokenExpiresAt ?? Date.now() + NEVER_EXPIRES_MS),
-    scopes: grant.scopes,
-    status,
-    subscribed,
-    kind: 'unified',
-    facebookPageId: linked?.pageId ?? null,
-    clientBusinessId: grant.clientBusinessId,
-    configId: grant.configId,
-    release: async () => {
-      await onConnection('unified', () => unsubscribe(account.id, grant.token));
-      if (linked) await releasePageFor(actor.accountId, linked, 'instagram');
-    },
-  });
+  return save(null);
 }

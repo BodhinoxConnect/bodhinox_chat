@@ -504,12 +504,14 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM chat notes (real database)', { time
       await run(pair.a, (await jobs(pair.a)).at(-1)!);
       expect(hub.notes).toHaveLength(1);
 
-      const out = await chat(pair.a, conn);
-      await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [out.contactId]);
-      await resolve(pair.a, out.id);
-      await run(pair.a, (await jobs(pair.a)).at(-1)!);
-      expect(hub.notes).toHaveLength(1);
-      expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'skipped', code: 'opted_out' });
+      for (const column of ['opted_out_at', 'instagram_opted_out_at', 'messenger_opted_out_at']) {
+        const out = await chat(pair.a, conn);
+        await q(`UPDATE contacts SET ${column}=now() WHERE id=$1`, [out.contactId]);
+        await resolve(pair.a, out.id);
+        await run(pair.a, (await jobs(pair.a)).at(-1)!);
+        expect(hub.notes).toHaveLength(1);
+        expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'skipped', code: 'opted_out' });
+      }
     });
   });
 

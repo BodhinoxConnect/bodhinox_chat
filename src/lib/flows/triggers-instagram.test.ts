@@ -1,6 +1,7 @@
 // Stage 2C: the story and default-reply trigger rules (pure).
 import { describe, expect, it } from "vitest";
 import { byPrecedence, defaultReplyApplies, defaultReplyForAccount, instagramFactsFrom, sharedPostMatches, shareToStoryMatches, storyReplyMatches } from "./triggers";
+import { defaultReplyDays } from "./types";
 
 const text = (t: string) => ({ kind: "text" as const, text: t, meta_message_id: "m" });
 
@@ -36,6 +37,20 @@ describe("storyReplyMatches", () => {
 });
 
 describe("default reply", () => {
+  it("leaves replies and reactions to a story alone only when asked to (v3.3-b)", () => {
+    const story = (reaction: boolean) => ({ storyReply: { storyId: "18011", reaction } });
+    for (const facts of [story(false), story(true)]) {
+      expect(defaultReplyApplies(text("nice"), facts, false)).toBe(true);
+      expect(defaultReplyApplies(text("nice"), facts, false, true)).toBe(false);
+    }
+    expect(defaultReplyApplies(text("hi"), {}, false, true)).toBe(true);
+    expect(defaultReplyApplies(text("hi"), { sharedPost: true }, false, true)).toBe(true);
+  });
+  it("takes 1 to 90 whole days, and nothing else (v3.3-b)", () => {
+    for (const days of [1, 30, 90]) expect(defaultReplyDays({ every_days: days })).toBe(days);
+    for (const days of [0, 91, -1, 1.5, "7", null, undefined, NaN]) expect(defaultReplyDays({ every_days: days })).toBeNull();
+    expect(defaultReplyDays(null)).toBeNull();
+  });
   it("never answers forms, carts, story mentions or our own postback codes", () => {
     expect(defaultReplyApplies(text("hi"), {}, false)).toBe(true);
     expect(defaultReplyApplies(text("hi"), { storyMention: true }, false)).toBe(false);

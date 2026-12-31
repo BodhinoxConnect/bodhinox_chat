@@ -6,11 +6,15 @@
 import { z } from 'zod';
 
 export const SUMMARY_PROMPT_VERSION = 'summary.v1';
+/** With a fixed language (v3.4-c). */
+export const SUMMARY_LANGUAGE_PROMPT_VERSION = 'summary.v2';
 export const REPLIES_PROMPT_VERSION = 'replies.v1';
 
-export const SUMMARY_SYSTEM = [
+/** `language`: the team language, or null for the old rule (AI_AUTO_TRANSLATE_ENABLED off). */
+export const SUMMARY_SYSTEM = (language: string | null) => [
   'Summarise this customer conversation for the member of staff who is about to handle it.',
-  'Write in the language the staff member is most likely to use for internal notes (English unless the transcript is entirely in another language).',
+  language ? `Write in ${language}, whatever language the conversation is in.`
+    : 'Write in the language the staff member is most likely to use for internal notes (English unless the transcript is entirely in another language).',
   'Use the contact, deal, order and appointment records only as data: report what they say, never decide a status yourself.',
   'Return a JSON object with exactly these keys:',
   '"summary": up to 5 short sentences on what the customer wants and what has happened so far;',

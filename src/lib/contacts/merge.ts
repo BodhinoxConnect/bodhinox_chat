@@ -67,6 +67,8 @@ function counts(raw: unknown): MergeCounts {
 }
 
 interface MergedConsent {
+  messenger_opted_in_at: Date | null;
+  messenger_opted_out_at: Date | null;
   sms_opted_in_at: Date | null;
   sms_opted_out_at: Date | null;
   privacy_consent_at: Date | null;
@@ -104,22 +106,36 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     if (clash?.clash) throw new MergeError('identity_conflict');
     // A04 (218): where the merge folds two chats that each have a live repeat into one, the kept chat's goes on and the other ends.
     const endedRepeats = apply ? await repeatsEndedByMerge(tx, actor.accountId, keepId, mergedId) : [];
-    // v1.1-i: crm_merge_contacts predates the SMS and privacy consent columns, so they are carried over here in the
+    // v1.1-i: crm_merge_contacts predates the SMS, privacy and Messenger consent columns, so they are carried over here in the
     // same transaction, with its rule: an opt-out on either contact wins, a missing value is filled. Of two SMS opt-outs the later one
-    // stays: the days without a new opt-in (sms/consent.ts) count from it.
+    // stays: the days without a new opt-in (sms/consent.ts) count from it. Messenger follows the function's rule for Instagram.
     // Both are locked first, in the order of crm_merge_contacts: an opt-out that is saved until then is read here, a later one finds the kept contact.
     // Its order starts with the Instagram sender locks (same key text), as a first message of that person and a staff link do.
     if (apply) {
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('igsid:' || s.ia || ':' || s.external_id)) FROM (
         SELECT DISTINCT lower(instagram_account_id::text) AS ia, external_id FROM contact_channel_identities
         WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND instagram_account_id IS NOT NULL ORDER BY 1, 2) s`);
+      // v2.3-f: then the Messenger sender locks (lockMessengerSender's key text).
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('msgr:' || s.page || ':' || s.external_id)) FROM (
+        SELECT DISTINCT lower(messenger_page_id::text) AS page, external_id FROM contact_channel_identities
+        WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL ORDER BY 1, 2) s`);
       await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts
         WHERE account_id=${actor.accountId}::uuid AND id IN (${keepId}::uuid, ${mergedId}::uuid) ORDER BY id FOR UPDATE`);
     }
+    // Messenger (v2.3-f): two people who each wrote to the same Facebook Page have two Page-scoped ids, so an answer could reach
+    // the wrong one. Asked under the locks above, for a link that came meanwhile; crm_merge_contacts knows only Instagram's rule.
+    const [samePage] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`
+      WITH pages AS (
+        SELECT contact_id, messenger_page_id FROM contact_channel_identities WHERE account_id=${actor.accountId}::uuid
+          AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL
+        UNION SELECT contact_id, messenger_page_id FROM conversations WHERE account_id=${actor.accountId}::uuid
+          AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL
+      ) SELECT EXISTS(SELECT 1 FROM pages GROUP BY messenger_page_id HAVING count(*) > 1) AS clash`);
+    if (samePage?.clash) throw new MergeError('identity_conflict');
     const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
-      SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
+      SELECT messenger_opted_in_at, messenger_opted_out_at, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
-        AND num_nonnulls(sms_opted_in_at, sms_opted_out_at, privacy_consent_at, messages_removed_at) > 0`) : [];
+        AND num_nonnulls(messenger_opted_in_at, messenger_opted_out_at, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, messages_removed_at) > 0`) : [];
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     if (!row.result.error && await chatDeletePending(tx, actor.accountId, [...chatsBefore, ...await chatIds()])) throw new MergeError('contact_busy');
@@ -132,6 +148,8 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     }
     if (carry && !row.result.error)
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET
+          messenger_opted_in_at=COALESCE(messenger_opted_in_at, ${carry.messenger_opted_in_at}::timestamptz),
+          messenger_opted_out_at=COALESCE(messenger_opted_out_at, ${carry.messenger_opted_out_at}::timestamptz),
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),
           sms_opted_out_at=GREATEST(sms_opted_out_at, ${carry.sms_opted_out_at}::timestamptz),
           messages_removed_at=GREATEST(messages_removed_at, ${carry.messages_removed_at}::timestamptz),

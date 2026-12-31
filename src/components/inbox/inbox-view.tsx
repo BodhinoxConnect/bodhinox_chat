@@ -14,6 +14,7 @@ import { ChannelStatusBanner } from '@/components/channels/channel-gate';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import {
+  allViewInUse,
   conversationChannelOf,
   channelStatusBanners,
   conversationInboxPath,
@@ -64,6 +65,11 @@ import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
 import { useInboxShortcuts } from '@/components/inbox/use-inbox-shortcuts';
 import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { CrmProposalBanner, useCrmProposals } from '@/components/inbox/crm-proposals';
+import { Bdi } from '@/components/ui/bdi';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { useMessengerPages, type MessengerPageOption } from '@/components/messenger/use-messenger-pages';
+import { messengerPageProblem, type MessengerPageProblem } from '@/lib/messenger/composer';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
@@ -115,9 +121,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tTools = useTranslations('ChatTools');
   const tRow = useTranslations('Inbox.rowMenu');
   const tList = useTranslations('Inbox.conversationList');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tResolve = useTranslations('InboxResolve');
   const tTabs = useTranslations('FindTools.tabs');
-  const { user, accountId, canSendMessages, accountRole } = useAuth();
+  const { user, accountId, canSendMessages, canEditSettings, accountRole } = useAuth();
+  const messengerPages = useMessengerPages();
   const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   // v2.1-k: an /inbox/open link with no visible chat for its number lands on ?compose=1 (the digits wait in sessionStorage).
@@ -128,8 +136,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const basePath = inboxPath(scope);
   const { data: workspaceChannels } = useWorkspaceChannels();
   const enabledChannels = workspaceChannels?.enabled;
-  // Website chat (v1.2-w3): web chats are listed only here in the All view, which then stays.
-  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
+  // Website chat (v1.2-w3) and Messenger (v2.3-f): their chats are listed only here in the All view, which then stays.
+  const allViewStays = allViewInUse(workspaceChannels);
   /**
    * `?c=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
@@ -222,6 +230,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     });
   }, [widePanel, activeConversationId]);
 
+  // v3.4-e: what the AI proposes to change in the CRM. A proposal comes minutes after the message, so each new one of the customer looks again.
+  const crmProposals = useCrmProposals(activeConversationId, canSendMessages && workspaceChannels?.crm === true,
+    messages.findLast((m) => m.conversation_id === activeConversationId && m.sender_type === 'customer')?.id);
+  const reviewCrmProposals = () => {
+    crmProposals.show();
+    if (!panelShown) handleToggleContactPanel();
+  };
+
   // Escape closes the slide-over.
   useEffect(() => {
     if (widePanel || !overlayFor) return;
@@ -287,7 +303,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // v2.1-k: ?compose=1 opens New message once with the number filled in, then leaves the URL.
   const composeParam = searchParams.get('compose');
   // Waits for the role, and in the All view for the channels: with one channel the effect below moves to that inbox, keeping the query.
-  const composeWaits = !accountRole || (scope === 'all' && (!enabledChannels || (!deepLinkConvId && !webchatInUse && enabledChannels.length === 1)));
+  const composeWaits = !accountRole || (scope === 'all' && (!enabledChannels || (!deepLinkConvId && !allViewStays && enabledChannels.length === 1)));
   useEffect(() => {
     if (!composeParam || composeHandledRef.current || composeWaits) return;
     composeHandledRef.current = true;
@@ -303,10 +319,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // covers a request it could not resolve (an access cookie refreshed later).
   // A ?c= link stays: the All view lists and opens that conversation.
   useEffect(() => {
-    if (scope !== 'all' || deepLinkConvId || webchatInUse || enabledChannels?.length !== 1) return;
+    if (scope !== 'all' || deepLinkConvId || allViewStays || enabledChannels?.length !== 1) return;
     const query = searchParams.toString();
     router.replace(`${inboxPath(enabledChannels[0])}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [scope, deepLinkConvId, webchatInUse, enabledChannels, router, searchParams]);
+  }, [scope, deepLinkConvId, allViewStays, enabledChannels, router, searchParams]);
 
   /**
    * Synchronous mirror of the conversation ids currently in `conversations`
@@ -1344,6 +1360,32 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           ),
         } satisfies InboxBannerRow]
       : []),
+    // Messenger has no inbox of its own: its chats, and so its broken Pages, are in the All view. The sentence sends members to an admin.
+    ...(scope === 'all' ? messengerBannerRows(messengerPages, conversations) : []).map((row): InboxBannerRow => ({
+      key: `messenger-${row.id}`,
+      rank: 0,
+      render: (trailing) => (
+        <div
+          data-messenger-banner={row.problem}
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
+        >
+          <ChannelGlyph channel="messenger" className="size-4 shrink-0" />
+          {/* On a phone the sentence keeps the glyph (1rem and the gap) on its first line; the link goes below. */}
+          <p className="min-w-0 text-xs text-amber-700 max-sm:basis-[calc(100%-1.5rem)] dark:text-amber-400">
+            <Bdi>{row.label}</Bdi>: {tMessenger(`failure.${row.problem}`)}
+          </p>
+          {canEditSettings && (
+            <Link
+              href="/settings?tab=messenger"
+              className="text-xs font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+            >
+              {tMessenger('openSettings')}
+            </Link>
+          )}
+          {trailing}
+        </div>
+      ),
+    })),
     ...instagramBanners.map((row): InboxBannerRow => ({
       key: `instagram-${row.id}`,
       rank: 0,
@@ -1503,6 +1545,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             folders={folders}
             typedTexts={findTools ? typedTexts : undefined}
             actionsRef={threadActions}
+            banner={<CrmProposalBanner items={crmProposals.items} onReview={reviewCrmProposals} />}
           />
         </div>
         </div>
@@ -1544,6 +1587,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               topics={features?.inbox_rules === true}
               onCollapse={handleToggleContactPanel}
               change={panelChange}
+              crmProposals={crmProposals}
               handlingKey={`${activeConversation?.assigned_agent_id ?? ''}:${activeConversation?.status ?? ''}`}
               onUpdated={handleContactUpdated}
               botPaused={activeConversation?.bot_paused ?? false}
@@ -1638,6 +1682,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 /** The chat P shows: the row with the focus, else the one under the pointer, else the open chat. */
 export function previewTarget(focused: string | null, hovered: string | null, open: string | null): string | null {
   return (focused !== open ? focused : null) ?? hovered ?? open;
+}
+
+/** One banner per Facebook Page that nobody can answer from: it needs reconnecting, or it is disconnected while its chats are still listed. */
+export function messengerBannerRows(pages: MessengerPageOption[], conversations: Pick<Conversation, 'messenger_page_id'>[]): { id: string; label: string; problem: MessengerPageProblem }[] {
+  return pages.flatMap((page) => {
+    const problem = messengerPageProblem(page.status);
+    return problem && (page.status !== 'disconnected' || conversations.some((c) => c.messenger_page_id === page.id)) ? [{ id: page.id, label: page.label, problem }] : [];
+  });
 }
 
 interface InstagramBannerAccount {

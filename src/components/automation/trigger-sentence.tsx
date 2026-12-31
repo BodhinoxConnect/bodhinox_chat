@@ -36,6 +36,8 @@ export interface Sentence {
   chips: Chip[];
   /** Words after "with" (the keywords of a comment or story trigger). */
   words: string[];
+  /** v3.3-a: the second list of a comment trigger, one of which is needed as well. */
+  also?: string[];
 }
 
 const list = (value: unknown): string[] =>
@@ -73,7 +75,9 @@ export function triggerSentence(type: string, config: Record<string, unknown> | 
       : cfg.post_scope === 'next' ? { key: 'nextPost' }
         : cfg.post_scope === 'caption_code' && typeof cfg.caption_code === 'string' ? { key: 'captionCode', code: `#${cfg.caption_code}` }
           : posts ? { key: 'posts', count: posts } : { key: 'anyPost' };
-    return { ...base, when: 'igComment', chips: [scope], words: list(cfg.include_keywords ?? cfg.keywords) };
+    const words = list(cfg.include_keywords ?? cfg.keywords), second = list(cfg.include_keywords_2);
+    // Without a first list the second one is the only one.
+    return { ...base, when: 'igComment', chips: [scope], words: words.length ? words : second, ...(words.length && second.length ? { also: second } : {}) };
   }
   if (type === 'ig_story_reply') return { ...base, when: 'igStoryReply', words: list(cfg.keywords) };
   if (type === 'ig_live_comment') return { ...base, when: 'igLiveComment', words: list(cfg.keywords) };
@@ -123,11 +127,14 @@ export function TriggerSentence({ sentence, className }: { sentence: Sentence; c
       : isKnownTrigger(sentence.type) ? tRules(`${sentence.type}.label`) : sentence.type;
   const chipText = (chip: Chip) => ('text' in chip ? chip.text
     : chip.key === 'captionCode' ? t('captionCode', { code: chip.code }) : t(chip.key, { count: chip.count ?? 0 }));
-  const all = [...sentence.chips.map(chipText), ...sentence.words];
-  const shown = all.slice(0, MAX_CHIPS);
+  const chips = sentence.chips.map(chipText), also = sentence.also ?? [];
+  const all = [...chips, ...sentence.words, ...also];
+  // A second list always shows its first word, so "+N" never hides that two words are needed.
+  const shown = [...chips, ...sentence.words].slice(0, also.length ? MAX_CHIPS - 1 : MAX_CHIPS);
   const firstWord = sentence.chips.length;
+  const title = [lead, ...chips, ...sentence.words, ...(also.length ? ['&', ...also] : [])].join(' ');
   return (
-    <span className={cn('flex min-w-0 flex-wrap items-center gap-1', className)} title={[lead, ...all].join(' ')}>
+    <span className={cn('flex min-w-0 flex-wrap items-center gap-1', className)} title={title}>
       {/* A long lead ("Someone messages for the first time") wraps inside its column, not over the next. */}
       <span className="min-w-0">{lead}</span>
       {shown.map((text, i) => (
@@ -136,6 +143,7 @@ export function TriggerSentence({ sentence, className }: { sentence: Sentence; c
           <ChipView>{text}</ChipView>
         </span>
       ))}
+      {also.length > 0 && <span className="inline-flex min-w-0 items-center gap-1"><span>&amp;</span><ChipView>{also[0]}</ChipView></span>}
       {all.length > MAX_CHIPS && <span className="shrink-0 text-xs">{t('more', { count: all.length - MAX_CHIPS })}</span>}
     </span>
   );

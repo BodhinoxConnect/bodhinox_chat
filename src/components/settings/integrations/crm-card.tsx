@@ -20,7 +20,9 @@ import { formatDate } from '@/lib/format/date';
 import {
   CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProvider, type CrmProviderDto,
 } from '@/lib/integrations/crm/providers';
+import { CRM_AI_WRITE_FIELDS_MAX } from '@/lib/integrations/crm/ai-write-fields';
 import { SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { CrmAiFieldsSheet } from './crm-ai-fields';
 import { CrmBackfillSheet } from './crm-backfill';
 import { CrmDisplayFieldsSheet } from './crm-display-fields';
 import { CrmFieldMapSheet } from './crm-field-map';
@@ -84,12 +86,13 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
   const t = useTranslations('Crm.card');
   const ts = useTranslations('Crm.salesforce');
   const tDisplay = useTranslations('Crm.display');
+  const tAi = useTranslations('Crm.aiFields');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
   const errorText = useCrmErrorText();
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<'fields' | 'display' | 'log' | 'backfill' | null>(null);
+  const [sheet, setSheet] = useState<'fields' | 'display' | 'ai' | 'log' | 'backfill' | null>(null);
   const { connection, available } = entry;
   const provider = CRM_PROVIDER_NAMES[entry.provider];
   const url = `/api/integrations/crm/${entry.provider}`;
@@ -202,13 +205,21 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
                 onCheckedChange={(on) => void setSwitch('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
           </>}
           {available && !invalid && <GroupedListRow title={t('chooseFields')} subtitle={t('fieldsCount', { count: settings.field_map.length })} chevron onClick={() => setSheet('fields')} />}
-          {available && !invalid && <GroupedListRow title={tDisplay('row')} subtitle={tDisplay('rowCount', { count: settings.display_fields.length })} chevron
+          {available && !invalid && <GroupedListRow title={tDisplay('row')} chevron
+            subtitle={<>{tDisplay('rowCount', { count: settings.display_fields.length })}{!!settings.ai_read_fields?.length && <> · {tDisplay('aiCount', { count: settings.ai_read_fields.length })}</>}</>}
             onClick={() => setSheet('display')} />}
+          {/* v3.4-e. Without the access to change a record nothing could be written: the row says where to allow it. A saved list can still be opened. */}
+          {available && !invalid && settings.ai_write_fields && (settings.chat_link_ready || settings.ai_write_fields.length > 0
+            ? <GroupedListRow title={tAi('title')} subtitle={tAi('count', { count: settings.ai_write_fields.length, max: CRM_AI_WRITE_FIELDS_MAX })} chevron onClick={() => setSheet('ai')} />
+            : <GroupedListRow title={tAi('title')} subtitle={t('pushChangesReconnect', { provider })} />)}
           <GroupedListRow title={t('viewLog')} chevron onClick={() => setSheet('log')} />
-          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} savedChatLink={settings.chat_link_field} chatLinkReady={settings.chat_link_ready} open={sheet === 'fields'} onClose={() => setSheet(null)}
+          <CrmFieldMapSheet provider={entry.provider} saved={settings.field_map} savedChatLink={settings.chat_link_field} chatLinkReady={settings.chat_link_ready}
+            aiFields={settings.ai_write_fields} open={sheet === 'fields'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
-          <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
+          <CrmDisplayFieldsSheet provider={entry.provider} saved={settings.display_fields} savedAi={settings.ai_read_fields} open={sheet === 'display'} onClose={() => setSheet(null)}
             onSaved={() => { setSheet(null); onChanged(); }} />
+          {settings.ai_write_fields && <CrmAiFieldsSheet provider={entry.provider} saved={settings.ai_write_fields} open={sheet === 'ai'} onClose={() => setSheet(null)}
+            onSaved={() => { setSheet(null); onChanged(); }} />}
           <CrmSyncLogSheet provider={entry.provider} open={sheet === 'log'} onClose={() => setSheet(null)} />
         </>
       )}

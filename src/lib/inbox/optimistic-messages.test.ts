@@ -50,6 +50,14 @@ describe('applyRealtimeInsert', () => {
     expect(ids(applyRealtimeInsert([temp], row))).toEqual(['row-1']);
   });
 
+  it('never shows an echo beside the bubble that is still sending, on Messenger as on Instagram', () => {
+    const temp = msg('temp-1', { content_text: 'Hello', status: 'sending' });
+    for (const key of ['ig', 'messenger']) {
+      const row = msg('echo-1', { content_text: 'Hello', created_at: temp.created_at, interactive_payload: { [key]: { external_echo: true } } as never });
+      expect(ids(applyRealtimeInsert([temp], row)), key).toEqual(['temp-1']);
+    }
+  });
+
   it('replaces sending contact cards with the stored row, whose numbers the server read again (A02)', () => {
     const cards = (phone: object) => ({ contacts: [{ name: 'Asha', phones: [phone] }] }) as never;
     const temp = msg('temp-1', { content_type: 'interactive', content_text: 'Asha', status: 'sending', interactive_payload: cards({ phone: '+9198' }) });

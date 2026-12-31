@@ -6,5 +6,11 @@
 /** True for a conversation row's channel 'webchat'. */
 export const isWebchat = (channel: unknown): boolean => channel === 'webchat';
 
+/**
+ * True for a chat on a channel that runs no automation, AI draft or scheduled reply: website chat, and Messenger (v2.3-f).
+ * Every place that would otherwise treat an unknown channel as WhatsApp asks this first.
+ */
+export const runsNoAutomation = (channel: unknown): boolean => channel === 'webchat' || channel === 'messenger';
+
 /** The refusal reason the guards log and return. */
 export const WEBCHAT_UNSUPPORTED = 'channel_not_supported';

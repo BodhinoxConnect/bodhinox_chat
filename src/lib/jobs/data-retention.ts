@@ -47,6 +47,8 @@
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
+//   - files of Instagram posts (v3.3-d), per workspace, whatever IG_PUBLISHING_ENABLED says: uploads no post used within a day and
+//     files of posts finished 30 days ago (src/lib/instagram/post-media.ts); the posts themselves stay;
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
@@ -128,6 +130,7 @@ export const SCHEDULE_JOB_TYPES = [
   'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', 'whatsapp.phone_app_inactivity', DATA_RETENTION_JOB,
   'automations.failure_summary',
   'automations.health_scan',
+  'instagram.posts_due',
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',
@@ -174,7 +177,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; messageFallbacks: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; instagramPostFiles: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number; messageFallbacks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -244,6 +247,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let productSyncRuns = 0;
   let numberCosts = 0;
   let presenceSpans = 0;
+  let instagramPostFiles = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -391,6 +395,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
           AND s.started_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)
           AND COALESCE(s.ended_at, p.last_seen_at, s.started_at) < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)) o
       WHERE m.account_id=${accountId}::uuid LIMIT ${batchSize})`, db)));
+    instagramPostFiles += await step('instagram_post_files', failed, async () => (await import('@/lib/instagram/post-media')).sweepPostMedia(accountId));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -417,7 +422,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, instagramPostFiles, smsMessages, productSyncRuns, numberCosts, presenceSpans, messageFallbacks, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

@@ -127,6 +127,9 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
+  /** Messenger-only STOP and START (v2.3-g, src/lib/contacts/channel-consent.ts). */
+  messenger_opted_out_at?: string | null;
+  messenger_opted_in_at?: string | null;
   /** v1.1-i: SMS consent (src/lib/sms/consent.ts) and privacy consent (website chat form). */
   sms_opted_in_at?: string | null;
   sms_opted_out_at?: string | null;
@@ -147,6 +150,9 @@ export interface Tag {
   color: string;
   /** Optional grouping label (Settings → Fields & tags). */
   category?: string | null;
+  /** v3.4-b: the AI may take it off a contact, and when. Written together; refused while AI_CONTACT_DETAILS_V2_ENABLED is off. */
+  ai_may_remove?: boolean;
+  ai_remove_when?: string | null;
   created_at: string;
 }
 
@@ -195,8 +201,12 @@ export type Channel = 'whatsapp' | 'instagram';
  * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
  * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
  * left-e: also the channel a flow runs on (flow scope 'webchat', WEBCHAT_FLOWS_ENABLED).
+ * 'messenger' (v2.3-f Facebook Messenger, MESSENGER_ENABLED) is not an app section either; v2.3-g: also a channel a flow runs on
+ * (flow scope 'messenger', MESSENGER_AUTOMATION_ENABLED).
  */
-export type ConversationChannel = Channel | 'webchat';
+export type ConversationChannel = Channel | 'webchat' | 'messenger';
+/** The channels a flow can run on: every one. */
+export type FlowChannel = ConversationChannel;
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -442,6 +452,8 @@ export interface Conversation {
   instagram_account_id?: string | null;
   /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
   web_widget_id?: string | null;
+  /** v2.3-f: the Facebook Page (messenger_pages.id) of a Messenger chat; set by the server only. */
+  messenger_page_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;
@@ -499,6 +511,7 @@ export const NOTIFICATION_TYPES = [
   'conversation_assigned',
   'whatsapp_number_health',
   'instagram_account_health',
+  'instagram_post_failed',
   'payment_received',
   'assigned_message',
   'mention',
@@ -523,6 +536,7 @@ export const NOTIFICATION_TYPES = [
   'ai_key_failing',
   'automation_summary',
   'task_due',
+  'hot_lead',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -538,7 +552,7 @@ export interface Notification {
   actor_user_id?: string;
   /** The WhatsApp number a whatsapp_number_health alert is about; null once that number is removed. */
   whatsapp_config_id?: string | null;
-  /** The Instagram account an instagram_account_health alert is about. */
+  /** The Instagram account an instagram_account_health or instagram_post_failed alert is about. */
   instagram_account_id?: string | null;
   /** Server-side idempotency key for an alert (one per recipient per observed change). */
   dedupe_key?: string | null;

@@ -162,7 +162,10 @@ export function useChatClosing(on: boolean, openChatId: string | null) {
       if (result === 'done' || result === 'failed') return result === 'done';
       // The setting was changed meanwhile, or the inbox does not know yet that reasons are asked for.
       refused = true;
-      list = await read();
+      const again = read();
+      // Another chat is open: this one ends here, not after the read, when its own chat may be open again.
+      if (elsewhere(target)) return false;
+      list = await again;
     }
     if (current.current || elsewhere(target)) return false;
     target.onWindow?.();

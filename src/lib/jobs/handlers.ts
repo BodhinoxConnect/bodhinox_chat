@@ -192,6 +192,9 @@ export async function scheduleWork() {
   // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
   await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
     .catch(() => console.error('[worker] instagram caption code scheduling failed'));
+  // v3.3-d: Instagram posts due soon, to publish or to settle, one job per workspace; nothing while INSTAGRAM_ENABLED is off.
+  await import('@/lib/instagram/scheduled-posts').then((m) => m.scheduleInstagramPosts())
+    .catch(() => console.error('[worker] instagram post scheduling failed'));
   // Stage 3: subscribe accounts connected earlier to live_comments, once per workspace; nothing while the flag is off.
   await import('@/lib/instagram/resubscribe').then((m) => m.scheduleInstagramResubscribe())
     .catch(() => console.error('[worker] instagram resubscribe scheduling failed'));
@@ -280,6 +283,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   if (job.type === 'instagram.webhook')
     // One verified Instagram webhook delivery; each entry is resolved to its workspace by entry[].id.
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
+  if (job.type === 'messenger.webhook')
+    // One Page's Messenger events of a verified delivery (v2.3-f); resolved to its workspace by Page id.
+    return (await import('@/lib/messenger/jobs')).handleMessengerWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
     return;
@@ -789,6 +795,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // v2.0-e2: writes out one call recording; stores only whatsapp_call_transcripts, never sends.
       await (await import('@/lib/calls/transcripts')).handleCallTranscribeJob(accountId,
         { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'ai.call_details')
+      // v3.4-b: fills empty contact fields from that text and stores suggestions; safe to run again, sends nothing.
+      await (await import('@/lib/ai/call-details')).handleCallDetailsJob(accountId,
+        { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'whatsapp.revoked_media_delete')
       // v1.1-r: the stored file of a message the customer deleted.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);
@@ -1092,6 +1102,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Reminders, customer notices, staff/automation/webhook fan-out, hold expiry and follow-up.
       // Each re-checks the appointment version, so a superseded job is a no-op.
       await (await import('@/lib/appointments/job-handlers')).handleAppointmentJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'ai.crm_proposals')
+      // v3.4-e: stores values for CRM fields as proposals; the write is a crm.sync job of its own.
+      await (await import('@/lib/ai/crm-proposals')).handleCrmProposalsJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
     else if (job.type === 'ai.assess_conversation')
       // Advisory intent and lead assessment; writes only ai_assessments, never sends.
       await (await import('@/lib/ai/assess/job')).handleAssessConversationJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
@@ -1121,6 +1134,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.transcribe_audio')
       // Writes out one customer voice note; stores only message_transcripts, never sends.
       await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
+    else if (job.type === 'ai.translate_message')
+      // Translates one incoming message for staff; stores only message_translations, never sends.
+      await (await import('@/lib/ai/auto-translate')).handleTranslateMessageJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'ai.voice_followup')
       // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
       // inbound's stage checkpoints, so a re-leased job never sends twice.
@@ -1208,6 +1224,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('messenger.'))
+      // The name of a new Messenger contact (v2.3-f), and the check of an echo (v2.3-g); returns early while Messenger is off.
+      await (await import('@/lib/messenger/jobs')).handleMessengerJob(accountId, job.type, job.payload);
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

@@ -1,7 +1,8 @@
 // HubSpot (v2.1-d). Adds and links contacts. A contact already there is changed only by the opt-in chat-link field (v2.1-k).
 import { phoneMatch } from '../phone-match';
+import { aiField, fieldLister, joinAiFields } from '../ai-fields';
 import type { CrmField } from '../providers';
-import { CrmError, type CrmAdapter, type CrmSession } from '../types';
+import { CrmError, type CrmAdapter, type CrmAiField, type CrmSession } from '../types';
 import { CONTACTS, host, hubspotAuthorizeUrl, hubspotCall, hubspotToken, isId, OBJECTS, OWNERS, PROPERTIES, requireConfig } from './api';
 import { hubspotStatus } from './config';
 
@@ -54,6 +55,36 @@ async function readable(session: CrmSession, path: string): Promise<Record<strin
   }
 }
 
+const CORE = { first_name: 'firstname', last_name: 'lastname', phone: 'phone', email: 'email', company: 'company', city: 'city' } as const;
+const PROPERTY_NAME = /^[A-Za-z][A-Za-z0-9_]{0,99}$/;
+// Every property with its options: far larger than other answers.
+const allProperties = async (session: CrmSession) =>
+  rowsOf((await hubspotCall(session, 'GET', PROPERTIES, undefined, { maxBytes: 1024 * 1024 })).json) as Record<string, unknown>[];
+
+/** HubSpot moves the lifecycle stage forward only, so an old value could not be put back. The six core details have their own way there. */
+const NOT_FOR_AI: ReadonlySet<string> = new Set([...Object.values(CORE), 'lifecyclestage']);
+/** select and radio hold one option; checkbox holds several, and booleancheckbox is a yes or no. */
+const ONE_OPTION: readonly unknown[] = ['select', 'radio'];
+/**
+ * v3.4-e. HubSpot's guides: an enumeration takes the option's internal value, a date YYYY-MM-DD. A semicolon separates options, so an option
+ * with one in it is left out. Owner and user fields keep their options outside the property or name the object they refer to.
+ */
+async function aiFields(session: CrmSession): Promise<CrmAiField[]> {
+  return joinAiFields((await allProperties(session)).map((raw) => {
+    const meta = (raw.modificationMetadata ?? {}) as Record<string, unknown>;
+    const type = raw.type === 'number' ? 'number' : raw.type === 'string' ? 'text' : raw.type === 'date' ? 'date'
+      : raw.type === 'enumeration' && ONE_OPTION.includes(raw.fieldType) ? 'choice' : null;
+    if (!type || raw.hidden === true || raw.archived === true || raw.calculated === true || meta.readOnlyValue === true) return null;
+    if (raw.fieldType === 'calculation_equation' || raw.externalOptions === true || raw.referencedObjectType) return null;
+    if (raw.dataSensitivity !== undefined && raw.dataSensitivity !== 'non_sensitive') return null;
+    if (typeof raw.name !== 'string' || !PROPERTY_NAME.test(raw.name) || NOT_FOR_AI.has(raw.name)) return null;
+    const options = (Array.isArray(raw.options) ? raw.options : []).filter((o): o is { value: unknown; label?: unknown } =>
+      !!o && typeof o === 'object' && o.hidden !== true && !String(o.value).includes(';'));
+    return aiField(OBJECT, raw.name, raw.label, type, { options,
+      money: raw.showCurrencySymbol === true || raw.numberDisplayHint === 'currency' || !!raw.currencyPropertyName });
+  }));
+}
+
 export const hubspotAdapter: CrmAdapter = {
   provider: 'hubspot',
   auth: 'oauth',
@@ -63,27 +94,25 @@ export const hubspotAdapter: CrmAdapter = {
   status: (env) => hubspotStatus(env),
   stateSecret: () => requireConfig().clientSecret,
   hostAllowed: host.hostAllowed,
-  coreFields: { first_name: 'firstname', last_name: 'lastname', phone: 'phone', email: 'email', company: 'company', city: 'city' },
+  coreFields: CORE,
   redirectUri: () => requireConfig().redirectUri,
   authorizeUrl: hubspotAuthorizeUrl,
   exchangeCode: ({ code, redirectUri }) => hubspotToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
   refresh: (credentials) => hubspotToken({ grant_type: 'refresh_token', refresh_token: credentials.refresh_token }),
 
-  async listFields(session, purpose = 'map') {
+  listFields: fieldLister(async (session, purpose) => {
     const display = purpose === 'display';
-    // Every property with its options: far larger than other answers.
-    const { json } = await hubspotCall(session, 'GET', PROPERTIES, undefined, { maxBytes: 1024 * 1024 });
     const fields: CrmField[] = [];
-    for (const raw of rowsOf(json) as Record<string, unknown>[]) {
+    for (const raw of await allProperties(session)) {
       const meta = (raw.modificationMetadata ?? {}) as Record<string, unknown>;
       const type = raw.type === 'number' ? 'number' : raw.type === 'string' || display ? 'text' : null;
       if (!type || raw.hidden === true || raw.archived === true) continue;
       if (display ? raw.dataSensitivity !== undefined && raw.dataSensitivity !== 'non_sensitive' : raw.calculated === true || meta.readOnlyValue === true) continue;
-      if (typeof raw.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(raw.name)) continue;
+      if (typeof raw.name !== 'string' || !PROPERTY_NAME.test(raw.name)) continue;
       fields.push({ name: raw.name, label: typeof raw.label === 'string' && raw.label ? raw.label.slice(0, 200) : raw.name, type });
     }
     return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, display ? 1000 : 500);
-  },
+  }, aiFields),
 
   async findByPhone(session, e164) {
     const exact = (propertyName: string) => ({ filters: [{ propertyName, operator: 'EQ', value: e164 }] });

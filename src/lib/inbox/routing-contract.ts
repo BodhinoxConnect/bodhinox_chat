@@ -1,3 +1,5 @@
+import type { LeadTemperature } from '@/lib/ai/assess/temperature';
+
 /**
  * Routing rule shapes and limits shared by the server (src/lib/inbox/routing.ts)
  * and the settings UI. Pure: no I/O, safe to import from client components.
@@ -18,14 +20,16 @@ export interface RoutingConditions {
   keywords_any?: string[];
   /** Matches conversations on this WhatsApp number (whatsapp_config.id). */
   whatsapp_config_id?: string;
-  /** Matches conversations on this channel (Phase 11; 'webchat' from v1.2-w2, accepted only while WEBCHAT_ENABLED is on); absent matches every channel. */
-  channel?: 'whatsapp' | 'instagram' | 'webchat';
+  /** Matches conversations on this channel (Phase 11; 'webchat' from v1.2-w2, accepted only while WEBCHAT_ENABLED is on; 'messenger' from v2.3-f, with MESSENGER_ENABLED); absent matches every channel. */
+  channel?: 'whatsapp' | 'instagram' | 'webchat' | 'messenger';
   /** Matches web chats on this website widget (web_widgets.id, v1.2-w7); only together with channel 'webchat'. */
   web_widget_id?: string;
   /** true: only inside working hours; false: only outside them. */
   within_working_hours?: boolean;
   /** Matches when every one of these holds for the contact (v3.0-d; accepted and matched only while ROUTING_V2_ENABLED is on). */
   contact_fields?: ContactFieldCondition[];
+  /** Matches when the contact's newest lead score has this temperature (v3.4-a; accepted and matched only while ROUTING_V2_ENABLED and AI_HOT_LEADS_ENABLED are on). */
+  lead_temperature?: LeadTemperature;
 }
 
 // v3.0-d: conditions on the contact's own fields and the workspace's custom fields.
@@ -61,6 +65,8 @@ export interface RoutingRuleInput {
   name: string;
   enabled: boolean;
   conditions: RoutingConditions;
+  /** Set by the server from `conditions.lead_temperature: null` in an update: the only way to take that condition off a stored rule. */
+  lead_removed?: true;
   assign_to: AssignTo;
   reassign_after_minutes: number | null;
 }

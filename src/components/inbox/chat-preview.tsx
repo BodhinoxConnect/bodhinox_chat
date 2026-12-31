@@ -15,13 +15,16 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { shouldSendOnEnter } from '@/lib/inbox/composer-keyboard';
-import { isUnclearFailure, messageFailureReason } from '@/lib/inbox/message-failure';
+import { isUnclearFailure, messageFailureReason, messengerFailure } from '@/lib/inbox/message-failure';
 import { loadMessagePage } from '@/lib/inbox/message-history';
 import { applyMessageUpdate, confirmedSendUpdate, isTempMessage, mergeFetchedPage, newTempMessageId } from '@/lib/inbox/optimistic-messages';
 import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { INSTAGRAM_LIMITS, utf8Bytes } from '@/lib/instagram/graph-limits';
 import { instagramWindowBanner } from '@/lib/instagram/window';
 import { cn } from '@/lib/utils';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
+import { messengerReply } from '@/lib/messenger/composer';
+import { MESSENGER_LIMITS } from '@/lib/messenger/config';
 import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
 import { customerNameTextLimit } from '@/lib/inbox/customer-name';
 import { useCustomerName } from '@/hooks/use-customer-name';
@@ -39,30 +42,31 @@ import { buildReplyPreview } from './reply-quote';
 
 export const PREVIEW_MESSAGES = 10;
 
-/** Whether a free text may go out now: the rules of the thread (24 hours; Instagram with its staff window; website chat always). */
+/** Whether a free text may go out now: the rules of the thread (24 hours; Instagram and Messenger with their staff window; website chat always). */
 export function previewCanReply(channel: ConversationChannel, lastCustomerAt: string | null, humanAgent: boolean, now: number): boolean {
   if (channel === 'webchat') return true;
-  if (channel === 'instagram') return instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(now)).kind !== 'closed';
+  if (channel === 'instagram' || channel === 'messenger') return instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(now)).kind !== 'closed';
   return getSessionWindow(lastCustomerAt, now).active;
 }
 
 /** `sentName`: the name customers see above a WhatsApp text (A03, 235); it counts too. */
 export function previewTextTooLong(channel: ConversationChannel, text: string, sentName: string | null = null): boolean {
   if (channel === 'instagram') return utf8Bytes(text.trim()) > INSTAGRAM_LIMITS.textBytes;
-  return text.trim().length > (channel === 'webchat' ? WEBCHAT_MAX_TEXT : customerNameTextLimit(sentName));
+  return text.trim().length > (channel === 'webchat' ? WEBCHAT_MAX_TEXT : channel === 'messenger' ? MESSENGER_LIMITS.textChars : customerNameTextLimit(sentName));
 }
 
 /** One request, never a second one: what became of the message, as the thread shows it. `nameTooLong` says why a text that is too long with the name was refused. */
-export async function sendPreviewReply(conversationId: string, text: string, nameTooLong?: (max: number) => string): Promise<Partial<Message>> {
+export async function sendPreviewReply(conversationId: string, text: string, nameTooLong?: (max: number) => string, channel: ConversationChannel = 'whatsapp'): Promise<Partial<Message>> {
   try {
     const res = await authFetch('/api/whatsapp/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ conversation_id: conversationId, message_type: 'text', content_text: text }),
+      body: JSON.stringify({ conversation_id: conversationId, message_type: 'text', content_text: text,
+        ...(channel === 'messenger' ? { client_request_id: crypto.randomUUID() } : {}) }),
     });
     const answer = await res.json().catch(() => ({}));
     if (!res.ok && nameTooLong && answer?.code === 'text_too_long_with_name') answer.error = nameTooLong(answer.max_length);
-    return res.ok ? confirmedSendUpdate(answer) : failedSendUpdate(answer, res.status);
+    return res.ok ? confirmedSendUpdate(answer) : failedSendUpdate(answer, res.status, channel);
   } catch {
     return { status: 'failed', failure_reason: 'connection_lost' };
   }
@@ -138,6 +142,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const t = useTranslations('FindTools.preview');
   const tThread = useTranslations('Inbox.messageThread');
   const tComposer = useTranslations('Inbox.composer');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tPrimitives = useTranslations('UiPrimitives');
   const tQuote = useTranslations('Inbox.replyQuote');
   const tBubble = useTranslations('Inbox.bubble');
@@ -181,8 +186,17 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
 
   const lastCustomerAt = messages.reduce(latestCustomerMessageAt, conversation.last_customer_message_at ?? null);
   const blocked = !!conversation.contact?.blocked_at;
-  const open = previewCanReply(channel, lastCustomerAt, humanAgent, now);
-  const teamTools = useWorkspaceChannels().data?.teamTools === true;
+  const { data: workspace, loading } = useWorkspaceChannels();
+  const pages = useMessengerPages();
+  // Messenger (v2.3-f): read-only without its switch or with a broken Page, and its own Human Agent approval.
+  const [messengerOff, setMessengerOff] = useState(false);
+  const reply = channel === 'messenger'
+    ? messengerReply({ loading: !workspace && loading, on: !!workspace?.messenger && !messengerOff, pageStatus: pages.find((page) => page.id === conversation.messenger_page_id)?.status })
+    : 'open';
+  // Not known yet: the box stands there, disabled.
+  const waiting = reply === 'loading';
+  const open = reply === 'open' && previewCanReply(channel, lastCustomerAt, channel === 'messenger' ? workspace?.messenger?.humanAgent === true : humanAgent, now);
+  const teamTools = workspace?.teamTools === true;
   const customerName = useCustomerName(canReply && channel === 'whatsapp', id);
   const sentName = customerName.data?.sent_name ?? null;
   const tooLong = previewTextTooLong(channel, text, sentName);
@@ -190,7 +204,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const send = async () => {
     const content = text.trim();
     // The ref, not the state: two presses can come before the button is drawn as disabled.
-    if (!content || tooLong || busy.current) return;
+    if (!content || tooLong || waiting || busy.current) return;
     busy.current = true;
     setSending(true);
     heldRef.current = true;
@@ -206,15 +220,18 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
     const update = await sendPreviewReply(id, content, (max) => {
       customerName.reload();
       return tApi('send.tooLongWithName', { max: String(max) });
-    });
+    }, channel);
     sentId.current = update.id ?? null;
     setMessages((prev) => applyMessageUpdate(prev, temp.id, update));
     if (update.status !== 'sent') {
       // Also said when the window was closed meanwhile.
       const reason = messageFailureReason({ ...temp, ...update } as Message, channel);
       const unclear = isUnclearSend(update, channel);
+      const onMessenger = channel === 'messenger' ? messengerFailure(update) : null;
+      // Of a text this only means that the channel was switched off meanwhile.
+      if (onMessenger === 'channel_not_supported') setMessengerOff(true);
       toast.error(unclear ? `${name}: ${tBubble('failure.unclearAdvice')}`
-        : tThread('sendFailed', { reason: reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tReason(`${reason.id}.title`) : update.error_title ?? tBubble('notDelivered') }));
+        : tThread('sendFailed', { reason: onMessenger ? tMessenger(`failure.${onMessenger}`) : reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tReason(`${reason.id}.title`) : update.error_title ?? tBubble('notDelivered') }));
       // Refused for certain: the words are back in the box, for the member to change or send.
       if (!unclear) setText((typed) => typed || content);
     }
@@ -252,7 +269,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
         </ol>
       </div>
       {channel === 'whatsapp' && <OptedOutBanner contact={conversation.contact} />}
-      {canReply && open && !blocked ? (
+      {canReply && (open || waiting) && !blocked ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
@@ -263,6 +280,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
           {sentName && <p id="preview-sent-name" data-composer-name className="text-muted-foreground truncate text-[11px]">{tComposer.rich('nameShown', { name: sentName, bdi: () => <Bdi>{sentName}</Bdi> })}</p>}
           <Textarea
             data-preview-text
+            disabled={waiting}
             aria-describedby={sentName ? 'preview-sent-name' : undefined}
             dir="auto"
             rows={2}
@@ -281,7 +299,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
           <div className="flex items-center justify-end gap-2">
             {tooLong && <p role="alert" className="text-destructive me-auto text-xs">{t('tooLong')}</p>}
             <Button type="button" variant="ghost" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
-            <Button type="submit" disabled={sending || !text.trim() || tooLong} data-preview-send className="pointer-coarse:h-11">
+            <Button type="submit" disabled={sending || waiting || !text.trim() || tooLong} data-preview-send className="pointer-coarse:h-11">
               {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <SendHorizontal className="size-4 rtl:-scale-x-100" aria-hidden />}
               {tComposer('send')}
             </Button>
@@ -289,7 +307,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
         </form>
       ) : (
         <div className="flex items-center justify-end gap-3">
-          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : tComposer('windowClosedShort')}</p>}
+          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : reply === 'off' ? tMessenger('readOnly') : reply !== 'open' && reply !== 'loading' ? tMessenger(`failure.${reply}`) : channel === 'messenger' ? tMessenger('windowClosedShort') : tComposer('windowClosedShort')}</p>}
           <Button type="button" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
         </div>
       )}

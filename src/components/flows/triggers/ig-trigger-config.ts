@@ -9,8 +9,10 @@
 import {
   FLOW_TRIGGER_LIMITS,
   IG_TRIGGER_LIMITS,
+  newCaptionCode,
   startsFromComment,
   type FlowTriggerType,
+  type IgCommentKeywordMode,
   type IgKeywordMode,
   type IgPostScope,
   type TriggerFrequency,
@@ -23,15 +25,7 @@ import { clipChars, firstPrivateReplies, withPrivateReplyEntry } from "../nodes/
 
 type Config = Record<string, unknown>;
 
-/** v2.4-d: the letters and digits of a caption code, without the confusable o, l, i, 0 and 1. */
-const CAPTION_CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
-
-/** v2.4-d: a new caption code, 'bx' plus 4 random characters (crypto.getRandomValues), e.g. bx4k2p. */
-export function newCaptionCode(): string {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return "bx" + Array.from(bytes, (b) => CAPTION_CODE_CHARS[b % CAPTION_CODE_CHARS.length]).join("");
-}
+export { newCaptionCode };
 
 /** The settings a trigger starts with when the author picks it. */
 export function defaultTriggerConfig(type: FlowTriggerType): Config {
@@ -237,9 +231,26 @@ export function setTriggerAccount(config: Config, accountId: string | null, now:
   return next;
 }
 
-/** Public replies posted under the comment: at most 3, each within the comment cap; blanks are kept while typing. */
+/** Every way a comment trigger's words match, in the order the chips show. The last two need IG_COMMENT_MATCH_V2_ENABLED (v3.3-a). */
+const COMMENT_MODES: readonly IgCommentKeywordMode[] = ["exact", "contains", "word", "starts_with"];
+
+/** A comment trigger's stored mode. The v3.3-a ones are kept as they are: read as "contains", a save would answer more comments. */
+export const commentMode = (value: unknown): IgCommentKeywordMode => COMMENT_MODES.find((mode) => mode === value) ?? "contains";
+
+/** The modes offered: the two older ones, and with the switch on the new ones. A saved one stays in the list. */
+export const commentModes = (matchV2: boolean | null, saved: IgCommentKeywordMode): IgCommentKeywordMode[] =>
+  COMMENT_MODES.filter((mode) => mode === "exact" || mode === "contains" || matchV2 === true || mode === saved);
+
+/** Stores or removes a setting that is absent when it is not used (v3.3-a: one typing mistake, the second list). */
+export function setOptional(config: Config, key: "include_typos" | "include_keywords_2" | "skip_story_replies", value: true | string[] | null): Config {
+  const { [key]: _old, ...rest } = config;
+  void _old;
+  return value === null || (Array.isArray(value) && !value.length) ? rest : { ...rest, [key]: value };
+}
+
+/** Public replies posted under the comment, each within the comment cap; blanks are kept while typing. How many may be added is maxReplyVariants. */
 export function setPublicReplies(replies: readonly string[]): string[] {
-  return replies.slice(0, IG_TRIGGER_LIMITS.publicReplies).map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
+  return replies.map((r) => clipChars(r, INSTAGRAM_LIMITS.commentReplyChars));
 }
 
 /**

@@ -16,9 +16,11 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useInstagramPostsVisible } from '@/components/instagram/use-instagram-accounts';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { allViewInUse } from '@/lib/inbox/inbox-scope';
 import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
 import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, openSections, sectionFor } from './sections';
 
@@ -35,11 +37,12 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
   const { data: channels } = useWorkspaceChannels();
+  const postsVisible = useInstagramPostsVisible();
   const plan = usePlan();
   const fadeRef = useEdgeFade<HTMLElement>();
   const rulesIntoFlows = useRulesIntoFlows();
   const { isOpen } = useAreaAccess();
-  const found = sectionFor(pathname, openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen));
+  const found = sectionFor(pathname, openSections(buildSections(channels?.enabled, { allView: allViewInUse(channels), tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true, posts: postsVisible }), isOpen));
   // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
   const section = found && rulesTabHidden(rulesIntoFlows)
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }

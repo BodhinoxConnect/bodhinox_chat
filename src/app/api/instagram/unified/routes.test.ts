@@ -14,7 +14,7 @@ const IG_ROW = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'admin', signedIn: true, mutationOk: true, sessions: 0, cookies: {} as Record<string, string>, calls: [] as unknown[][],
-  fail: null as unknown, demo: false, outcome: { pickCookie: 'sealed-pick' } as Record<string, string>,
+  fail: null as unknown, results: [] as unknown[], demo: false, outcome: { pickCookie: 'sealed-pick' } as Record<string, string>,
 }));
 
 vi.mock('@/lib/auth/session', () => ({
@@ -55,6 +55,11 @@ vi.mock('@/lib/instagram/unified-login', async (original) => ({
     if (h.fail) throw h.fail;
     h.calls.push(['connect', input]);
     return { instagramAccountId: IG_ROW };
+  },
+  connectUnifiedAccounts: async (_actor: unknown, input: unknown) => {
+    if (h.fail) throw h.fail;
+    h.calls.push(['connectMany', input]);
+    return h.results;
   },
 }));
 
@@ -253,6 +258,77 @@ describe('when configured', () => {
     const taken = await connect(req('/api/instagram/unified/connect', 'POST', { instagramUserId: IG_ID }));
     expect(taken.status).toBe(409);
     expect((await taken.json()).error).toBe('account_in_use');
+  });
+});
+
+describe('connect with several ids (v3.3-c)', () => {
+  const IG_ID2 = '17841400000000002';
+  const several = { instagramUserIds: [IG_ID, IG_ID2] };
+  const post = (body: unknown = several) => connect(req('/api/instagram/unified/connect', 'POST', body));
+  const okRow = { instagramUserId: IG_ID, ok: true, instagramAccountId: IG_ROW };
+  beforeEach(() => {
+    enable();
+    vi.stubEnv('IG_MULTI_CONNECT_ENABLED', 'true');
+    h.cookies.bx_ig_un_pick = 'sealed-pick';
+    h.results = [okRow];
+  });
+
+  it('is refused with 400 while the switch is off, and the old body works either way', async () => {
+    expect((await post({ instagramUserId: IG_ID })).status).toBe(200);
+    vi.stubEnv('IG_MULTI_CONNECT_ENABLED', '');
+    expect((await post()).status).toBe(400);
+    expect((await post({ instagramUserId: IG_ID })).status).toBe(200);
+    expect(h.calls.map(([name]) => name)).toEqual(['connect', 'connect']);
+  });
+
+  it('needs a session, a valid Origin/CSRF proof, the admin role and a real workspace', async () => {
+    h.signedIn = false;
+    expect((await post()).status).toBe(401);
+    h.signedIn = true;
+    h.mutationOk = false;
+    expect((await post()).status).toBe(403);
+    h.mutationOk = true;
+    h.role = 'agent';
+    expect((await post()).status).toBe(403);
+    h.role = 'admin';
+    h.demo = true;
+    expect((await (await post()).json()).code).toBe('demo_workspace');
+    expect(h.calls).toEqual([]);
+  });
+
+  it('takes 1 to 20 different numeric ids and nothing else', async () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => String(1000 + i));
+    for (const body of [{ instagramUserIds: [] }, { instagramUserIds: ids(21) }, { instagramUserIds: [IG_ID, IG_ID] }, { instagramUserIds: ['abc'] },
+      { instagramUserIds: IG_ID }, { ...several, instagramUserId: IG_ID }, { ...several, token: 'EAAG-x' }])
+      expect((await post(body)).status).toBe(400);
+    expect(h.calls).toEqual([]);
+    expect((await post({ instagramUserIds: ids(20) })).status).toBe(200);
+  });
+
+  it('answers 200 with every outcome and keeps the sealed cookie only while one can be tried again', async () => {
+    const failed = (code: string) => ({ instagramUserId: IG_ID2, ok: false, code });
+    for (const code of ['account_in_use', 'limit_reached', 'instagram_token_invalid']) {
+      h.results = [okRow, failed(code)];
+      const res = await post();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ results: [okRow, failed(code)] });
+      expect(cookiesOf(res)).toEqual([expect.stringMatching(/^bx_ig_un_pick=;.*Max-Age=0/i)]);
+    }
+    for (const code of ['meta_error', 'page_busy', 'not_tried']) {
+      h.results = [okRow, failed(code)];
+      const res = await post();
+      expect(res.status).toBe(200);
+      expect(cookiesOf(res)).toEqual([]);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+    }
+    expect(h.calls[0]).toEqual(['connectMany', { pickCookie: 'sealed-pick', instagramUserIds: [IG_ID, IG_ID2] }]);
+  });
+
+  it('answers a refusal of the whole request with its fixed code', async () => {
+    h.fail = new InstagramError('state_mismatch');
+    const res = await post();
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('state_mismatch');
   });
 });
 

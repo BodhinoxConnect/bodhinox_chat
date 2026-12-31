@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowNodeRow, FlowRunRow, ParsedInbound } from '@/lib/flows/types';
 
 const mocks = vi.hoisted(() => ({
   runFlowAiReply: vi.fn(),
   generateReply: vi.fn(),
   writeContactField: vi.fn(async () => true),
+  removeContactTag: vi.fn(async () => true),
   dispatchOnce: vi.fn(async (_a: string, _k: string, work: () => Promise<unknown>) => work()),
   queryRaw: vi.fn(async () => [] as unknown[]),
 }));
@@ -24,13 +25,16 @@ vi.mock('@/lib/jobs/dispatch', async (importOriginal) => ({ ...(await importOrig
 vi.mock('@/lib/contacts/field-write', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/contacts/field-write')>()), writeContactField: mocks.writeContactField,
 }));
+vi.mock('@/lib/contacts/tag-write', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/contacts/tag-write')>()), removeContactTag: mocks.removeContactTag,
+}));
 vi.mock('@/lib/db/prisma', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/db/prisma')>()), getWorkerPrisma: vi.fn(() => ({})) }));
 vi.mock('@/lib/db/tenant', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/db/tenant')>()),
   withTenant: vi.fn(async (_ctx: unknown, work: (tx: unknown) => Promise<unknown>) => work({ $queryRaw: mocks.queryRaw })),
 }));
 
-import { acceptExtracted, EXTRACTION_MIN_CONFIDENCE, extractContactPoints, runGoalTurn, typedLeadValues, validLeadValue } from './goals';
+import { acceptExtracted, acceptTagRemovals, EXTRACTION_MIN_CONFIDENCE, extractContactPoints, runGoalTurn, typedLeadValues, validLeadValue } from './goals';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const run = (vars: Record<string, unknown> = {}): FlowRunRow => ({
@@ -63,6 +67,7 @@ describe('extraction validation', () => {
   });
   it('reads emails and phones without a model, using the input formats', async () => {
     expect(await extractContactPoints('mail me at Asha@Example.com, thanks', ['email', 'phone'])).toEqual({ email: 'asha@example.com' });
+    expect(await extractContactPoints('from staff@shop.example, mine is asha@example.com', ['email'], (v) => v === 'staff@shop.example')).toEqual({ email: 'asha@example.com' });
     expect(await validLeadValue('email', 'not-an-email')).toBeNull();
     expect(await validLeadValue('name', 'two\nlines')).toBeNull();
   });
@@ -144,6 +149,86 @@ describe('runGoalTurn', () => {
     expect(await runGoalTurn(run(), node({ goals: [{ type: 'grow_followers' }] }), text('hi'))).toEqual({ outcome: 'handoff' });
     mocks.runFlowAiReply.mockResolvedValueOnce({ kind: 'unavailable', reason: 'session_closed' });
     expect(await runGoalTurn(run(), node({ goals: [{ type: 'grow_followers' }] }), text('hi'))).toEqual({ outcome: 'unavailable' });
+  });
+});
+
+describe('tags the AI may take off (v3.4-b)', () => {
+  const VIP = '99999999-9999-4999-8999-999999999991', TRIAL = '99999999-9999-4999-8999-999999999992';
+  const CONTACT = '55555555-5555-4555-8555-555555555555';
+  const marked = [{ id: VIP, when: 'the customer no longer wants offers' }, { id: TRIAL, when: 'the trial\nis over' }];
+  const share = node({ goals: [{ type: 'share_link', url: 'https://shop.example/a' }] });
+  /** The marked tags answer their own query; every other read finds nothing. */
+  const contactHas = (tags: unknown[]) => mocks.queryRaw.mockImplementation((async (query: TemplateStringsArray) =>
+    query.join('?').includes('ai_may_remove') ? tags : []) as never);
+  const answered = () => mocks.runFlowAiReply.mockResolvedValue({ kind: 'answered', text: 'Sure.', whatsappMessageId: 'm', score: 1, citations: [] });
+  beforeEach(() => { vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', 'true'); answered(); });
+  afterEach(() => { vi.unstubAllEnvs(); mocks.queryRaw.mockImplementation(async () => []); mocks.runFlowAiReply.mockReset(); });
+
+  it('keeps only known keys that are confident enough', () => {
+    const pick = (remove_tags: unknown, confidence: unknown) => acceptTagRemovals({ remove_tags, confidence }, marked);
+    expect(pick(['t1', 't2'], { t1: EXTRACTION_MIN_CONFIDENCE, t2: 0.79 })).toEqual([VIP]);
+    expect(pick(['t3', VIP, 'vip', 't0', 7], { t3: 1, [VIP]: 1, vip: 1, t0: 1 })).toEqual([]);
+    expect(pick(['t1'], {})).toEqual([]);
+    expect(pick('t1', { t1: 1 })).toEqual([]);
+    expect(acceptTagRemovals('not json', marked)).toEqual([]);
+  });
+
+  it('an answer with a broken tag list still gives the details', async () => {
+    for (const remove_tags of [null, 't1', { t1: true }])
+      expect(await acceptExtracted({ values: { name: 'Asha Rao' }, confidence: { name: 1 }, remove_tags }, ['name']), JSON.stringify(remove_tags))
+        .toEqual({ values: { name: 'Asha Rao' }, refused: false });
+  });
+
+  it('asks about a marked tag also when no detail is missing, tells the model no id, and removes it as the AI', async () => {
+    contactHas(marked);
+    let stored: unknown;
+    mocks.dispatchOnce.mockImplementationOnce(async (_a, _k, work) => { stored = await work(); return stored; });
+    model({ remove_tags: ['t1', 't9'], confidence: { t1: 0.95, t9: 1 } });
+    expect(await runGoalTurn(run(), share, text('please no more offers'))).toMatchObject({ outcome: 'continue' });
+    expect(mocks.removeContactTag.mock.calls).toEqual([[expect.anything(), { accountId: ACCOUNT, contactId: CONTACT, tagId: VIP, byAi: true }]]);
+    const prompt = mocks.generateReply.mock.calls[0][0].systemPrompt as string;
+    expect(prompt).toContain('t1: the customer no longer wants offers; t2: the trial is over');
+    expect(prompt).not.toContain(VIP);
+    // The send record keeps the tag's id, never what was said: a repeated turn finishes the removal without asking again.
+    expect(stored).toEqual({ fields: [], refused: false, tags: [VIP] });
+    mocks.dispatchOnce.mockImplementationOnce(async () => stored);
+    await runGoalTurn(run(), share, text('please no more offers'));
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    expect(mocks.removeContactTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once for a detail and a tag together, and a refusal of nothing is none', async () => {
+    contactHas(marked);
+    model({ values: { name: 'Asha Rao' }, confidence: { name: 0.95, t2: 0.9 }, remove_tags: ['t2'] });
+    expect(await runGoalTurn(run(), node({ goals: [{ type: 'capture_lead', fields: ['name'], on_refusal: 'handoff' }] }), text('Asha Rao, my trial ended')))
+      .toMatchObject({ outcome: 'finished', vars: { ai_lead_name: 'Asha Rao' } });
+    expect(mocks.removeContactTag).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tagId: TRIAL, byAi: true }));
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    model({ refused: true });
+    expect(await runGoalTurn(run(), share, text('no'))).toMatchObject({ outcome: 'continue' });
+  });
+
+  it('removes nothing on low confidence, and goes on when a removal fails', async () => {
+    contactHas(marked);
+    model({ remove_tags: ['t1'], confidence: { t1: 0.5 } });
+    await runGoalTurn(run(), share, text('hm'));
+    expect(mocks.removeContactTag).not.toHaveBeenCalled();
+    mocks.removeContactTag.mockRejectedValueOnce(new Error('gone'));
+    model({ remove_tags: ['t1', 't2'], confidence: { t1: 1, t2: 1 } });
+    expect(await runGoalTurn(run(), share, text('stop both'))).toMatchObject({ outcome: 'continue' });
+    expect(mocks.removeContactTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes no extra call without a marked tag, and does not even look while the switch is off', async () => {
+    contactHas([]);
+    await runGoalTurn(run(), share, text('please no more offers'));
+    vi.stubEnv('AI_CONTACT_DETAILS_V2_ENABLED', '1');
+    contactHas(marked);
+    mocks.queryRaw.mockClear();
+    await runGoalTurn(run(), share, text('please no more offers'));
+    expect(mocks.queryRaw.mock.calls.some((call) => String((call as unknown[])[0]).includes('ai_may_remove'))).toBe(false);
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+    expect(mocks.removeContactTag).not.toHaveBeenCalled();
   });
 });
 

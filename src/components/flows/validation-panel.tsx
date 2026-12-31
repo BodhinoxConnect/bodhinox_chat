@@ -75,7 +75,8 @@ export function ValidationPanel() {
  */
 export function shownInPlace(issue: ValidationIssue, nodeType?: string): boolean {
   const field = issue.field ?? "";
-  return /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(field)
+  // What a flow file left open has its own note (to-fill-note.tsx).
+  return issue.code === "toFill" || /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(field)
     || (issue.severity === "error" && (
       (nodeType === "collect_input" && field === "skip_if_known")
       || (nodeType === "condition" && /^(rules\.\d+\.)?subject_key$/.test(field))

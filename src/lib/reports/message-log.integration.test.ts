@@ -83,6 +83,7 @@ describe.skipIf(!fixtureDatabaseUrls())('message log on PostgreSQL', { timeout: 
       ['ai', chat, { sender_type: 'bot', ai_generated: true, pricing_category: 'service', pricing_billable: false }],
       ['phone_app', chat, { coexistence_origin: 'echo' }],
       ['phone_app', igChat.id, { interactive_payload: JSON.stringify({ ig: { external_echo: true } }) }],
+      ['phone_app', chat, { interactive_payload: JSON.stringify({ messenger: { external_echo: true } }) }],
       ['api', chat, { interactive_payload: JSON.stringify({ sent_via: 'api' }) }],
       ['automation', chat, { sender_type: 'bot' }],
       ['team', chat, { sender_id: owner }],

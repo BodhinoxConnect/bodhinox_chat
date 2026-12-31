@@ -24,7 +24,7 @@ import {
 } from './graph';
 import { sealPick, signPageLoginState } from './page-login';
 import {
-  completeUnifiedLogin, connectUnifiedAccount, listUnifiedChoices, openUnifiedPick, readUnifiedState, sealUnifiedPick,
+  completeUnifiedLogin, connectUnifiedAccount, connectUnifiedAccounts, listUnifiedChoices, openUnifiedPick, readUnifiedState, sealUnifiedPick,
   signUnifiedState, startUnifiedLogin, UNIFIED_TTL_MS,
 } from './unified-login';
 
@@ -155,6 +155,9 @@ describe('Graph calls', () => {
     ]);
     expect(scopesFromUnifiedPermissions(['instagram_basic', 'instagram_manage_comments'])).toEqual([]);
     expect(scopesFromUnifiedPermissions([])).toEqual([]);
+    // v3.3-d
+    expect(scopesFromUnifiedPermissions([...ALL, 'instagram_content_publish'])).toEqual([...scopesFromUnifiedPermissions(ALL), 'instagram_business_content_publish']);
+    expect(scopesFromUnifiedPermissions(['instagram_basic', 'instagram_content_publish'])).toEqual([]);
   });
 });
 
@@ -164,6 +167,7 @@ describe('gating', () => {
     expect(await codeOf(callback(goodState()))).toBe('instagram_not_enabled');
     expect(await codeOf(() => listUnifiedChoices(admin, pickFor()))).toBe('instagram_not_enabled');
     expect(await codeOf(connectUnifiedAccount(admin, { pickCookie: pickFor(), instagramUserId: IG_A }))).toBe('instagram_not_enabled');
+    expect(await codeOf(connectUnifiedAccounts(admin, { pickCookie: pickFor(), instagramUserIds: [IG_A] }))).toBe('instagram_not_enabled');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -175,6 +179,7 @@ describe('gating', () => {
       expect(await codeOf(callback(goodState(), {}, actor))).toBe('forbidden');
       expect(await codeOf(() => listUnifiedChoices(actor, pickFor()))).toBe('forbidden');
       expect(await codeOf(connectUnifiedAccount(actor, { pickCookie: pickFor(), instagramUserId: IG_A }))).toBe('forbidden');
+      expect(await codeOf(connectUnifiedAccounts(actor, { pickCookie: pickFor(), instagramUserIds: [IG_A] }))).toBe('forbidden');
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -265,6 +270,16 @@ describe('callback', () => {
     expect(released).toEqual([`/${IG_A}/subscribed_apps`, `/${PAGE}/subscribed_apps`]);
   });
 
+  it('gives both subscriptions up under the Page lock it still holds when the save is refused, and passes the reason on', async () => {
+    meta({ pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }] });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    conn.saveConnection.mockImplementation(async (_actor: unknown, input: { release: () => Promise<void> }) => { await input.release(); throw new InstagramError('limit_reached'); });
+    expect(await codeOf(callback(goodState()))).toBe('limit_reached');
+    const released = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'DELETE').map(([url]) => new URL(String(url)).pathname.replace(/^\/v\d+\.0/, ''));
+    expect(released).toEqual([`/${IG_A}/subscribed_apps`, `/${PAGE}/subscribed_apps`]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('connect_failed');
+  });
+
   it('connects without a Page when none linked to the account was shared, and fails cleanly when the Page refuses', async () => {
     meta({ pages: [] });
     await callback(goodState());
@@ -291,6 +306,18 @@ describe('callback', () => {
     });
     await expect(callback(goodState())).rejects.toBeInstanceOf(InstagramError);
     expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
+  });
+
+  it('keeps the subscription when the account was connected meanwhile, or when that cannot be told, and this attempt fails at the Page', async () => {
+    for (const later of [() => Promise.resolve(ACCOUNT), () => Promise.resolve(OTHER), () => Promise.reject(new Error('no connection'))]) {
+      conn.ownerOf.mockReset().mockResolvedValueOnce(null).mockImplementationOnce(later);
+      meta({
+        pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }],
+        pageSubscribe: json({ error: { message: 'x', code: 2 } }, 500),
+      });
+      expect(await codeOf(callback(goodState()))).toBe('meta_error');
+      expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit).method === 'DELETE')).toBe(false);
+    }
   });
 
   it('seals the token and the shared accounts for a choice when several were shared', async () => {
@@ -382,5 +409,71 @@ describe('choice', () => {
       expect(await codeOf(connectUnifiedAccount(admin, { pickCookie: cookie, instagramUserId: IG_A }))).toBe('state_mismatch');
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('several at once (v3.3-c)', () => {
+  const IG_C = '17841400000000003';
+  const ROW = '44444444-4444-4444-8444-444444444444';
+  const three = () => pickFor({ accounts: [{ id: IG_A, username: 'a' }, { id: IG_B, username: 'b' }, { id: IG_C, username: 'c' }] });
+  const many = (instagramUserIds: string[], pickCookie: string | null = three()) => connectUnifiedAccounts(admin, { pickCookie, instagramUserIds });
+  const connected = (instagramUserId: string) => ({ instagramUserId, ok: true, instagramAccountId: ROW });
+  beforeEach(() => { enable(); meta(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('connects each one in the order they were listed, and answers no token', async () => {
+    const results = await many([IG_C, IG_A]);
+    expect(results).toEqual([connected(IG_A), connected(IG_C)]);
+    expect(conn.saveConnection.mock.calls.map((call) => call[1].me.userId)).toEqual([IG_A, IG_C]);
+    expect(JSON.stringify(results)).not.toContain(SUAT);
+  });
+
+  it('refuses the whole request before any Meta call: an id Meta did not share, a repeated or malformed id, none, too many, no sign-in', async () => {
+    expect(await codeOf(many([IG_A, '17841400000000999']))).toBe('not_found');
+    for (const ids of [[IG_A, IG_A], [IG_A, 'x1'], [], Array.from({ length: 21 }, (_, i) => String(100 + i))])
+      expect(await codeOf(many(ids))).toBe('invalid_request');
+    for (const cookie of [null, pickFor({ expiresAt: Date.now() - 1 }), pickFor({ accountId: OTHER }), pickFor({ userId: OTHER })])
+      expect(await codeOf(many([IG_A], cookie))).toBe('state_mismatch');
+    const { PlanLimitError } = await import('@/lib/billing/entitlements');
+    conn.requireEntitled.mockRejectedValue(new PlanLimitError('instagram'));
+    await expect(many([IG_A])).rejects.toBeInstanceOf(PlanLimitError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(conn.saveConnection).not.toHaveBeenCalled();
+  });
+
+  it('a failure in the middle keeps the others, with a fixed code and no text in the answer or the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string | URL, init?: RequestInit) => (String(url).includes(`/${IG_B}/subscribed_apps`)
+      ? json({ error: { message: `secret detail ${SUAT}`, code: 2 } }, 500) : answer(url, init)));
+    expect(await many([IG_A, IG_B, IG_C])).toEqual([connected(IG_A), { instagramUserId: IG_B, ok: false, code: 'meta_error' }, connected(IG_C)]);
+
+    conn.ownerOf.mockImplementation(async (_account: string, id: string) => (id === IG_B ? OTHER : null));
+    conn.saveConnection.mockRejectedValueOnce(new Error(`database detail ${IG_A}`));
+    expect(await many([IG_A, IG_B, IG_C])).toEqual([
+      { instagramUserId: IG_A, ok: false, code: 'meta_error' }, { instagramUserId: IG_B, ok: false, code: 'account_in_use' }, connected(IG_C),
+    ]);
+    const lines = warn.mock.calls.flat().join(' ');
+    expect(lines).toContain('"step":"unexpected"');
+    expect(lines).not.toMatch(/detail|EAAG|1784140/);
+  });
+
+  it('on a full plan refuses the new accounts without a Meta call and still reconnects one it holds', async () => {
+    const { PlanLimitError } = await import('@/lib/billing/entitlements');
+    conn.requireRoomUnlessHeld.mockImplementation(async (_tx: unknown, _account: string, id: string) => {
+      if (id !== IG_C) throw new PlanLimitError('instagram_accounts');
+    });
+    expect(await many([IG_A, IG_B, IG_C])).toEqual([
+      { instagramUserId: IG_A, ok: false, code: 'limit_reached' }, { instagramUserId: IG_B, ok: false, code: 'limit_reached' }, connected(IG_C),
+    ]);
+    expect(urls().some((url) => url.includes(IG_A) || url.includes(IG_B))).toBe(false);
+  });
+
+  it('starts no further account after 60 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const cookie = three();
+    conn.saveConnection.mockImplementation(async () => { vi.setSystemTime(Date.now() + 30_000); return ROW; });
+    expect(await many([IG_A, IG_B, IG_C], cookie)).toEqual([connected(IG_A), connected(IG_B), { instagramUserId: IG_C, ok: false, code: 'not_tried' }]);
+    expect(urls().some((url) => url.includes(IG_C))).toBe(false);
   });
 });

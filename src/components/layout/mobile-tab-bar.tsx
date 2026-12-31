@@ -16,6 +16,7 @@ import { useAreaAccess } from '@/hooks/use-area';
 import { showBars } from '@/hooks/use-tuck-bars';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { allViewInUse } from '@/lib/inbox/inbox-scope';
 import { cn } from '@/lib/utils';
 
 const ICONS: Partial<Record<SectionId, LucideIcon>> = { home: House, inbox: MessageCircle, contacts: UsersRound, campaigns: Send, automation: Zap };
@@ -31,7 +32,7 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
   const unread = useTotalUnread();
   const { data: channels } = useWorkspaceChannels();
   const { isOpen } = useAreaAccess();
-  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen);
+  const sections = openSections(buildSections(channels?.enabled, { allView: allViewInUse(channels), tasks: channels?.tasks === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen);
   const tabs = PLACES.flatMap((id) => sections.filter((s) => s.id === id)).slice(0, 4);
   const open = tabs.findIndex((s) => s.id === sectionFor(pathname, sections)?.id);
   // Everything that has no tab of its own lives under More.

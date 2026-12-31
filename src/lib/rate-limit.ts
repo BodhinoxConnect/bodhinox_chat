@@ -212,6 +212,8 @@ export const RATE_LIMITS = {
   /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
   crmRefreshUser: { limit: 30, windowMs: 60_000 },
   crmRefreshAccount: { limit: 120, windowMs: 60_000 },
+  /** v3.4-b: reading what the AI heard in calls about a contact, per member: every contact and chat opened reads it once. */
+  aiSuggestionsRead: { limit: 120, windowMs: 60_000 },
   /** v2.1-k: opening a chat by phone number (/inbox/open), per member. */
   inboxOpen: { limit: 60, windowMs: 60_000 },
   /** ie-c: saving a typed new number from New message (/api/inbox/new-number), per member. */
@@ -222,6 +224,8 @@ export const RATE_LIMITS = {
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
   flowTestRequest: { limit: 10, windowMs: 60_000 },
+  /** A06: saving flows to a file, and loading one, each per member (src/lib/flows/flow-file.ts). */
+  flowFile: { limit: 10, windowMs: 3_600_000 },
   /** Public REST API (`/api/v1/*`), keyed per API key. 120/min ≈ 2
    *  req/s sustained — comfortable for a polling integration or an
    *  automation firing on inbound events, while bounding a runaway

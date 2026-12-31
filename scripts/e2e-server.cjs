@@ -114,6 +114,14 @@ process.env.TEAM_REPORTS_ENABLED = 'true';
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
 process.env.AI_TRANSCRIBE_PROVIDER = 'openai';
 process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
+// v3.4-b contact details from calls and the tag tick are off by default; e2e/ai-contact-suggestions.spec.ts needs them on. No worker runs here.
+process.env.AI_CONTACT_DETAILS_V2_ENABLED = 'true';
+// v3.4-c automatic translation is off by default; e2e/auto-translate.spec.ts needs it on. No worker runs here: its translations are seeded.
+process.env.AI_AUTO_TRANSLATE_ENABLED = 'true';
+// v3.4-a scoring rules, the hot lead alert and routing on the lead temperature are off by default; e2e/hot-leads.spec.ts needs them on. No worker runs here,
+// so nothing is scored; without a rule the inbox is as before.
+process.env.AI_HOT_LEADS_ENABLED = 'true';
+process.env.ROUTING_V2_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
@@ -155,8 +163,19 @@ process.env.FLOW_MANAGE_TOOLS_ENABLED = 'true';
 process.env.FLOW_STEP_OPTIONS_ENABLED = 'true';
 // A06 the QR code and the data of Instagram ref links are off by default.
 process.env.INSTAGRAM_REF_EXTRAS_ENABLED = 'true';
+// A06 saving flows to a file and loading one are off by default.
+process.env.FLOW_FILES_ENABLED = 'true';
+// A06 the WhatsApp username of a number is off by default. Meta is never asked: e2e/whatsapp-username.spec.ts answers the route itself.
+process.env.WHATSAPP_USERNAME_ENABLED = 'true';
+// A06 collaboration invites are off by default. Instagram itself stays off here, so Meta is never asked: e2e/instagram-collab-invites.spec.ts
+// answers the status and the invites itself.
+process.env.INSTAGRAM_COLLAB_INVITES_ENABLED = 'true';
 // v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
 process.env.CUSTOM_ROLES_ENABLED = 'true';
+// v3.4-d the steps along which the AI may move a lead are off by default; e2e/ai-crm-deals.spec.ts needs them on. No worker runs here, so none is taken.
+process.env.AI_DEAL_STAGES_ENABLED = 'true';
+// v3.4-e the CRM values the AI proposes are off by default; e2e/ai-crm-updates.spec.ts needs them on. No CRM key and no worker here, so nothing is written.
+process.env.AI_CRM_WRITE_ENABLED = 'true';
 // v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
 // key that cannot be read, so no SMS leaves.
 process.env.SMS_ENABLED = 'true';
@@ -169,6 +188,14 @@ process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
 // v2.3-e the backup email likewise.
 process.env.SEND_FALLBACK_EMAIL_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED = 'true';
+// v2.3-f Facebook Messenger is off by default; e2e/messenger-inbox.spec.ts needs it on. Made-up app and login configuration; the stub above
+// answers instead of Meta. A workspace without a Page keeps its inbox as before.
+process.env.MESSENGER_ENABLED = 'true';
+process.env.META_APP_ID = '100000000000002';
+process.env.MESSENGER_LOGIN_CONFIG_ID = '100000000000003';
+process.env.META_PAGE_WEBHOOK_VERIFY_TOKEN = 'e2e-only-page-verify';
+// v2.3-g flows and the AI on Messenger are off by default; e2e/messenger-flows.spec.ts needs them on. A workspace without a Messenger flow or agent is as before.
+process.env.MESSENGER_AUTOMATION_ENABLED = 'true';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';

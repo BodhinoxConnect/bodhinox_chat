@@ -254,6 +254,19 @@ describe('website chat (v1.5-i)', () => {
   })
 })
 
+describe('Messenger (v2.3-g)', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  it('is accepted on a new agent only while the server switch is on, never by an edit', () => {
+    vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', '')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['whatsapp', 'messenger'] }, true).channels).toEqual(['whatsapp'])
+    expect(legacyAgent(null).channels).not.toContain('messenger')
+    vi.stubEnv('MESSENGER_ENABLED', 'true')
+    vi.stubEnv('MESSENGER_AUTOMATION_ENABLED', 'true')
+    expect(parseAgentInput({ name: 'A', instructions: 'x', channels: ['messenger', 'whatsapp'] }, true).channels).toEqual(['whatsapp', 'messenger'])
+    expect(parseAgentInput({ channels: ['whatsapp', 'messenger'] }, false).channels).toEqual(['whatsapp'])
+  })
+})
+
 describe('page agents in pickAgentTx (v1.5-j)', () => {
   const ACCOUNT = '11111111-1111-4111-8111-111111111111'
   const CONV = '22222222-2222-4222-8222-222222222222'

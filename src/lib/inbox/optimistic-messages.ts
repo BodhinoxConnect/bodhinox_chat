@@ -43,11 +43,11 @@ function sameOutgoingContent(temp: Message, row: Message, comparePayload = true)
 
 /**
  * Instagram's echo of a message the business sent, stored by the webhook as an agent row marked
- * interactive_payload.ig.external_echo (a reply typed in the Instagram app, or our own send's echo).
+ * interactive_payload.ig.external_echo (a reply typed in the Instagram app, or our own send's echo); Messenger's under `messenger`.
  */
 export function isExternalEcho(message: Pick<Message, 'sender_type' | 'interactive_payload'>): boolean {
-  const ig = (message.interactive_payload as { ig?: { external_echo?: unknown } } | null | undefined)?.ig;
-  return message.sender_type === 'agent' && ig?.external_echo === true;
+  const payload = message.interactive_payload as { ig?: { external_echo?: unknown }; messenger?: { external_echo?: unknown } } | null | undefined;
+  return message.sender_type === 'agent' && (payload?.ig?.external_echo === true || payload?.messenger?.external_echo === true);
 }
 
 export function applyRealtimeInsert(prev: Message[], row: Message): Message[] {

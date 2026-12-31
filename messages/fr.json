@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Chat du site",
           "sms": "SMS",
           "all": "Tous les canaux"
@@ -3430,7 +3431,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -4490,6 +4492,7 @@
       "resubscribeLabel": "Texte du bouton",
       "allChannels": "Appliquer STOP et START à tous les canaux",
       "allChannelsHelp": "Un STOP ou START sur WhatsApp ou Instagram vaut pour les deux.",
+      "allChannelsMessengerHelp": "Un STOP ou START sur WhatsApp, Instagram ou Messenger vaut pour tous.",
       "save": "Enregistrer",
       "saved": "Paramètres de désinscription enregistrés",
       "saveFailed": "Échec de l’enregistrement. Réessayez.",
@@ -4868,6 +4871,40 @@
     "pageLogin": {
       "errors": {
         "pageRefused": "Facebook a refusé cette connexion pour la Page. Recommencez avec le compte Facebook qui a connecté Ads et acceptez toutes les autorisations."
+      }
+    },
+    "collabInvites": {
+      "title": "Invitations à collaborer",
+      "intro": "Un autre compte Instagram peut vous demander d’être coauteur de sa publication. Vos invitations en attente sont lues sur Instagram quand vous les demandez.",
+      "show": "Afficher les invitations",
+      "again": "Regarder à nouveau",
+      "loading": "Demande à Instagram…",
+      "empty": "Aucune invitation en attente.",
+      "count": "Invitations en attente : {count}.",
+      "more": "Instagram en a d’autres. Répondez à celles-ci, puis regardez à nouveau.",
+      "unknownOwner": "Un compte Instagram",
+      "noText": "Sans texte",
+      "accept": "Accepter",
+      "decline": "Refuser",
+      "acceptTitle": "Accepter l’invitation de {owner} ?",
+      "acceptBody": "La publication apparaîtra aussi sur votre profil.",
+      "declineTitle": "Refuser l’invitation de {owner} ?",
+      "declineBody": "La publication n’apparaîtra pas sur votre profil.",
+      "accepted": "Invitation acceptée. La publication apparaît aussi sur votre profil.",
+      "declined": "Invitation refusée.",
+      "gone": "Instagram n’affiche plus cette invitation : elle a donc reçu une réponse.",
+      "openSettings": "Ouvrir les réglages Instagram",
+      "errors": {
+        "other_login": "Instagram ne montre les invitations qu’aux comptes connectés avec la connexion professionnelle Meta. Dans les réglages Instagram, choisissez « Connect another account », puis ce même compte.",
+        "reconnect": "Instagram n’accepte plus la connexion de ce compte. Reconnectez-le, puis réessayez.",
+        "no_permission": "Instagram ne laisse pas Bodhinox Connect voir les invitations de ce compte. Reconnectez-le et autorisez tout ce qui est demandé.",
+        "disconnected": "Ce compte est déconnecté. Reconnectez-le d’abord.",
+        "busy": "Trop de demandes pour ce compte Instagram. Réessayez plus tard.",
+        "refused": "Instagram n’a pas accepté. Rien n’a été modifié. L’invitation a peut-être déjà reçu une réponse ou a été retirée. Regardez à nouveau.",
+        "unclear": "Instagram n’a pas donné de réponse claire. Nous n’avons pas envoyé votre réponse une deuxième fois. Regardez à nouveau dans quelques minutes avant de répondre encore.",
+        "read_failed": "Les invitations n’ont pas pu être lues sur Instagram. Réessayez.",
+        "not_found": "Ce compte n’est pas connecté à cet espace de travail.",
+        "forbidden": "Seuls les administrateurs peuvent voir les invitations et y répondre."
       }
     }
   },
@@ -6551,6 +6588,72 @@
       "sending": "Envoi…",
       "openChat": "Ouvrir la discussion",
       "tooLong": "Ce message est trop long."
+    }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "Nom d’utilisateur",
+      "title": "Nom d’utilisateur WhatsApp",
+      "current": "Nom d’utilisateur actuel",
+      "none": "Pas encore de nom d’utilisateur",
+      "reserved": "Réservé",
+      "reservedHint": "Ce nom est gardé pour vous. Les clients ne le voient pas encore.",
+      "active": "Actif",
+      "activeHint": "Les clients voient ce nom là où WhatsApp propose les noms d’utilisateur.",
+      "phoneApp": "Ce numéro est aussi utilisé dans l’application WhatsApp Business. Modifiez son nom d’utilisateur dans l’application.",
+      "suggested": "Suggérés par WhatsApp",
+      "suggestedHint": "WhatsApp acceptera plus facilement ceux-ci.",
+      "field": "Nouveau nom d’utilisateur",
+      "rules": "De 3 à 35 caractères : a à z, chiffres, points et tirets bas, avec au moins une lettre.",
+      "same": "C’est déjà le nom d’utilisateur de ce numéro.",
+      "save": "Réserver le nom d’utilisateur",
+      "saving": "Demande à WhatsApp…",
+      "confirmTitle": "Utiliser {username} pour {name} ?",
+      "confirmBody": "Vous pouvez le modifier au plus 2 fois en 14 jours.",
+      "confirmOld": "WhatsApp vous garde votre ancien nom {username} pendant 60 jours.",
+      "confirm": "Réserver",
+      "savedReserved": "{username} est réservé",
+      "savedActive": "{username} est actif",
+      "adminsOnly": "Seuls les administrateurs peuvent modifier le nom d’utilisateur.",
+      "loading": "Chargement du nom d’utilisateur…",
+      "openManager": "Ouvrir WhatsApp Manager",
+      "newTab": "S’ouvre dans un nouvel onglet",
+      "problems": {
+        "length": "Utilisez de 3 à 35 caractères.",
+        "characters": "Utilisez uniquement a à z, des chiffres, des points et des tirets bas.",
+        "letter": "Utilisez au moins une lettre.",
+        "dots": "Un point ne peut pas être au début ni à la fin, et deux points ne peuvent pas se suivre.",
+        "www": "Un nom d’utilisateur ne peut pas commencer par www.",
+        "domain": "Un nom d’utilisateur ne peut pas finir comme une adresse web, par exemple .com."
+      },
+      "guide": {
+        "title": "Bon à savoir",
+        "what": "On peut trouver votre entreprise sur WhatsApp par son nom d’utilisateur, par exemple @yourshop.",
+        "number": "Votre numéro de téléphone reste visible.",
+        "each": "Chaque numéro a besoin de son propre nom d’utilisateur.",
+        "old": "Après une modification, WhatsApp vous garde l’ancien nom pendant 60 jours.",
+        "manager": "Vous pouvez aussi le modifier ou le supprimer dans WhatsApp Manager : Numéros de téléphone, votre numéro, Profil, Nom d’utilisateur."
+      },
+      "errors": {
+        "invalid_username": "WhatsApp n’accepte pas un nom d’utilisateur de cette forme. Essayez-en un autre.",
+        "taken": "Ce nom d’utilisateur est pris ou n’est pas autorisé. Essayez-en un autre.",
+        "limit_too_low": "Votre entreprise a besoin d’une limite de messages WhatsApp plus élevée pour avoir un nom d’utilisateur.",
+        "linked_page": "Ce nom d’utilisateur appartient à une Page Facebook. Associez d’abord ce numéro à cette Page dans Meta, puis réessayez.",
+        "linked_instagram": "Ce nom d’utilisateur appartient à un compte Instagram. Associez d’abord ce numéro à ce compte dans Meta, puis réessayez.",
+        "other_number": "Un autre numéro de votre entreprise utilise ce nom d’utilisateur. Vous pouvez le déplacer dans WhatsApp Manager.",
+        "other_reserved": "Ce numéro a déjà un autre nom d’utilisateur réservé. Utilisez celui-ci ou supprimez-le d’abord dans WhatsApp Manager.",
+        "too_many_changes": "Ce numéro a épuisé ses modifications de nom d’utilisateur. WhatsApp en permet une autre 14 jours après la plus ancienne.",
+        "not_registered": "Ce numéro n’est pas encore entièrement configuré avec WhatsApp. Terminez sa configuration, puis réessayez.",
+        "no_permission": "WhatsApp ne permet pas à Bodhinox Connect de gérer ce numéro. Donnez-lui un accès complet au compte WhatsApp dans les paramètres Meta Business, puis réessayez.",
+        "number_unknown": "WhatsApp ne trouve pas ce numéro avec la connexion actuelle. Reconnectez le numéro, puis réessayez.",
+        "reconnect": "WhatsApp n’accepte plus la connexion de ce numéro. Reconnectez le numéro, puis réessayez.",
+        "busy": "Trop de demandes en ce moment. Attendez une minute, puis réessayez.",
+        "refused": "WhatsApp n’a pas accepté. Rien n’a été modifié.",
+        "unclear": "WhatsApp n’a pas donné de réponse claire. Nous n’avons pas demandé une deuxième fois. Revenez voir ici dans quelques minutes avant de réessayer.",
+        "read_failed": "Impossible de lire le nom d’utilisateur dans WhatsApp. Réessayez.",
+        "disconnected": "Ce numéro est déconnecté. Reconnectez-le d’abord.",
+        "not_found": "Ce numéro n’est pas connecté à cet espace de travail."
+      }
     }
   }
 }

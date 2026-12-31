@@ -6,6 +6,8 @@ export const AI_ASSESS_JOB = 'ai.assess_conversation';
 export const AI_ASSESS_SLOT_MS = 10 * 60_000;
 /** Prompt version stored with every assessment. */
 export const ASSESS_PROMPT_VERSION = 'assess.v1';
+/** The same prompt with the workspace's own scoring rules (v3.4-a); only when some were sent. */
+export const ASSESS_RULES_PROMPT_VERSION = 'assess.v2';
 
 export interface AssessJobPayload {
   conversationId: string;

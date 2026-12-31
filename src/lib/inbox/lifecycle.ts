@@ -15,9 +15,10 @@ import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { errorCode } from '@/lib/ops/error-scrub';
 import { notHolding } from './holding-mark';
 import { isOpen, workingHoursV2Enabled } from './hours';
+import { conversationChannelOf } from './inbox-scope';
 import { readInboxSettings } from './inbox-settings';
 import { readyContactOwner, routedContactOwner } from './owner-route';
-import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
+import { leadRoutingEnabled, pickRoutingRule, queueReassign, type RoutingContext } from './routing';
 import { spamProtectionEnabled } from './spam/config';
 import { closeToolsEnabled, scheduleToolsEnabled } from './resolve-flags';
 import { isWithinWorkingHours } from './working-hours';
@@ -101,13 +102,26 @@ export function isAssigneeRefusal(error: unknown): boolean {
   return dataError(error).code === '42501';
 }
 
-type ConversationRow = {
+export type ConversationRow = {
   status: string; lifecycle_state: LifecycleState; assigned_agent_id: string | null; bot_paused: boolean;
   whatsapp_config_id: string | null; instagram_account_id: string | null; reopened_count: number; channel: string;
-  web_widget_id: string | null;
+  web_widget_id: string | null; messenger_page_id: string | null;
   /** Read only with spam protection on. */
   spam_at?: Date | null;
 };
+
+/** The chat as routing needs it, locked for the rest of the transaction. */
+export async function lockConversation(tx: TenantTransaction, accountId: string, conversationId: string): Promise<ConversationRow | undefined> {
+  const [row] = await tx.$queryRaw<ConversationRow[]>`SELECT status,lifecycle_state,assigned_agent_id::text AS assigned_agent_id,bot_paused,
+      whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,reopened_count,channel,
+      web_widget_id::text AS web_widget_id,messenger_page_id::text AS messenger_page_id${spamProtectionEnabled() ? Prisma.sql`,spam_at` : Prisma.empty}
+    FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
+  return row;
+}
+
+/** Selects `spoken`, the words of a voice note in `messages`, while voice replies are on. */
+const spokenSql = () => (voiceRepliesEnabled() ? Prisma.sql`,(SELECT tr.text FROM message_transcripts tr WHERE tr.account_id=messages.account_id
+    AND tr.message_id=messages.id AND tr.status='ready' AND messages.content_type='audio') AS spoken` : Prisma.empty);
 
 /**
  * Whether the customer wrote something after this message that gets its own turn. A STOP or START does not: it only
@@ -134,7 +148,7 @@ async function supersededByCustomer(tx: TenantTransaction, { accountId, conversa
 
 /** What routing rules and inbox rules compare for a message: the contact's tags, the words, the number or account, and the hours at `at`. */
 export async function inboundRuleContext(tx: TenantTransaction, accountId: string,
-  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id'>,
+  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id' | 'messenger_page_id'>,
   message: { conversationId: string; contactId: string; text: string }, at: Date): Promise<RoutingContext> {
   const settings = await readInboxSettings(tx, accountId);
   const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
@@ -143,9 +157,10 @@ export async function inboundRuleContext(tx: TenantTransaction, accountId: strin
     tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
     text: message.text,
     whatsappConfigId: chat.whatsapp_config_id,
-    channel: chat.channel === 'instagram' ? 'instagram' : chat.channel === 'webchat' ? 'webchat' : 'whatsapp',
+    channel: conversationChannelOf(chat),
     instagramAccountId: chat.instagram_account_id,
     webWidgetId: chat.web_widget_id,
+    messengerPageId: chat.messenger_page_id,
     // v3.0-d: rules on contact fields read them from here.
     contactId: message.contactId,
     // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
@@ -153,6 +168,105 @@ export async function inboundRuleContext(tx: TenantTransaction, accountId: strin
       ? await isOpen(tx, accountId, { kind: 'conversation', conversationId: message.conversationId }, at)
       : isWithinWorkingHours(settings, at),
   };
+}
+
+type Routed = Pick<InboundLifecycleResult, 'state' | 'routedTo' | 'ruleId'>;
+const UNROUTED: Routed = { state: 'requesting', routedTo: null, ruleId: null };
+
+interface RoutingStep {
+  accountId: string;
+  conversationId: string;
+  /** Unassigned, and locked by this transaction. */
+  row: ConversationRow;
+  context: RoutingContext;
+  now: Date;
+  /** The tracked chat link's choice (inbound only). */
+  fromLink?: ((phase: 'message' | 'routing') => Promise<string | null>) | null;
+  /** The campaign this message may answer, by its contact (inbound only, backlog 71). */
+  campaign?: Parameters<typeof claimCampaignReply>[1] | null;
+  /** The AI may still answer this message: the contact's owner does not get the chat yet. */
+  aiMayAnswer?: boolean;
+  /** v3.4-a: only the rules with a condition on the lead temperature decide; no link, no campaign and no contact owner. */
+  leadOnly?: boolean;
+}
+
+/** The routing step for an unassigned chat: pick, assign, the contact's owner and the reassign check. Worker, in the caller's transaction. */
+async function assignByRouting(tx: TenantTransaction, step: RoutingStep): Promise<Routed> {
+  const { accountId, conversationId, row, context, now, fromLink = null, campaign = null, aiMayAnswer = false, leadOnly = false } = step;
+  // Per-channel team access: an admin can remove the chosen member's access between the
+  // pick and the write, and the assignee trigger then refuses (42501). The pick and the
+  // write share a savepoint, so a refusal undoes the round-robin step with them and the
+  // pick runs once more on the committed list (the next eligible member); a second
+  // refusal leaves the conversation unassigned. The inbound message is never failed.
+  let route: Awaited<ReturnType<typeof pickRoutingRule>> = null;
+  let assigned: { at: Date }[] = [];
+  const channel = conversationChannelOf(row);
+  // Outside the savepoint: a refused pick does not give the campaign a second turn.
+  const campaignId = campaign && !leadOnly ? await claimCampaignReply(tx, campaign) : null;
+  for (let attempt = 0; attempt < ROUTE_ATTEMPTS; attempt++) {
+    await tx.$executeRaw`SAVEPOINT inbound_route`;
+    let ownerStep = false;
+    try {
+      // The tracked link first, then the campaign, then the contact's owner; after a refusal only the rules, so the link's mark and
+      // the team's turn stay undone.
+      let member = attempt > 0 ? null : (fromLink && await fromLink('routing'))
+        ?? (campaignId && await pickForCampaign(tx, accountId, campaignId,
+          { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id, messenger_page_id: row.messenger_page_id }));
+      if (attempt === 0 && !member && !leadOnly) {
+        ownerStep = true;
+        member = await readyContactOwner(tx, accountId, conversationId, { ...row, channel });
+        // The AI goes first here too: its job comes back with aiTurn 'ended', or the newer message has its own turn.
+        if (member && aiMayAnswer) return UNROUTED;
+        ownerStep = member !== null;
+      }
+      route = member ? { ruleId: null, assignee: member, reassignAfterMinutes: null } : await pickRoutingRule(tx, accountId, context, undefined, leadOnly);
+      // The assignment trigger moves it to 'assigned' and notifies the member.
+      // Database clock, the same one that stamps messages.created_at, for the reassign check.
+      if (route)
+        assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${route.assignee}::uuid
+          WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL RETURNING now() AS at`;
+      await tx.$executeRaw`RELEASE SAVEPOINT inbound_route`;
+      break;
+    } catch (error) {
+      await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_route`;
+      // Nothing that goes wrong with the owner holds the message up: the rules decide.
+      if (ownerStep && !isAssigneeRefusal(error)) console.error('[contact-owner-route] rules decide', { accountId, code: errorCode(error) });
+      else if (!isAssigneeRefusal(error)) throw error;
+      route = null;
+    }
+  }
+  if (!route) return UNROUTED;
+  if (assigned.length) await ownerFromAssignment(tx, { accountId }, [conversationId], route.assignee);
+  if (route.reassignAfterMinutes && assigned.length)
+    await queueReassign(tx, {
+      accountId, conversationId, ruleId: route.ruleId, assignee: route.assignee, cycle: row.reopened_count, attempt: 0,
+      assignedAt: assigned[0].at.toISOString(), runAt: new Date(now.getTime() + route.reassignAfterMinutes * 60_000),
+    });
+  return { state: 'assigned', routedTo: route.assignee, ruleId: route.ruleId };
+}
+
+/**
+ * v3.4-a: the lead score comes up to ten minutes after the message, so a chat whose score just crossed the hot line gets the routing
+ * step once more, for the rules on the lead temperature alone. A chat that is assigned, closed, in Spam or with a bot is left alone.
+ * Runs in the assessment's worker transaction, which holds the chat (lockConversation). Returns the member it went to.
+ */
+export async function routeHotLead(tx: TenantTransaction, input: { accountId: string; conversationId: string; contactId: string;
+  chat: ConversationRow; leadScore: number | null }, now: Date = new Date()): Promise<string | null> {
+  const { accountId, conversationId, contactId, chat, leadScore } = input;
+  if (!leadRoutingEnabled() || chat.status === 'closed' || chat.assigned_agent_id || chat.spam_at || chat.lifecycle_state === 'bot') return null;
+  const [last] = await tx.$queryRaw<{ text: string | null; spoken?: string | null; received_at: Date; flow: boolean; ai: boolean }[]>`
+    SELECT content_text AS text${spokenSql()},created_at AS received_at,
+      EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.conversation_id=${conversationId}::uuid AND r.status='active'
+        AND NOT ${limitWaitRun}) AS flow,
+      EXISTS(SELECT 1 FROM messages b WHERE b.account_id=${accountId}::uuid AND b.conversation_id=${conversationId}::uuid
+        AND b.sender_type='bot' AND b.ai_generated AND b.created_at >= messages.created_at) AS ai
+    FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND sender_type='customer'
+    ORDER BY created_at DESC,arrival_sequence DESC LIMIT 1`;
+  if (!last || ((last.flow || last.ai) && !chat.bot_paused)) return null;
+  // Words, hours and tags as for the customer's newest message.
+  const text = usableTranscript(last.spoken) ?? withoutRef(last.text ?? '');
+  const context = await inboundRuleContext(tx, accountId, chat, { conversationId, contactId, text }, last.received_at);
+  return (await assignByRouting(tx, { accountId, conversationId, row: chat, context: { ...context, leadScore }, now, leadOnly: true })).routedTo;
 }
 
 /**
@@ -163,11 +277,7 @@ export async function inboundRuleContext(tx: TenantTransaction, accountId: strin
 export async function applyInboundLifecycle(input: InboundLifecycleInput, now: Date = new Date()): Promise<InboundLifecycleResult> {
   const { accountId, conversationId, aiTurn } = input;
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const rows = await tx.$queryRaw<ConversationRow[]>`SELECT status,lifecycle_state,assigned_agent_id::text AS assigned_agent_id,bot_paused,
-        whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,reopened_count,channel,
-        web_widget_id::text AS web_widget_id${spamProtectionEnabled() ? Prisma.sql`,spam_at` : Prisma.empty}
-      FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
-    const row = rows[0];
+    const row = await lockConversation(tx, accountId, conversationId);
     const result: InboundLifecycleResult = {
       state: row?.lifecycle_state ?? 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null,
     };
@@ -180,9 +290,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     if (aiTurn === 'ended') {
       if (row.assigned_agent_id) return result;
       if (!await botsFirst() && !await routedContactOwner(tx, accountId, conversationId)) return result;
-      const spoken = voiceRepliesEnabled() ? Prisma.sql`,(SELECT tr.text FROM message_transcripts tr WHERE tr.account_id=messages.account_id
-          AND tr.message_id=messages.id AND tr.status='ready' AND messages.content_type='audio') AS spoken` : Prisma.empty;
-      const [message] = await tx.$queryRaw<{ text: string | null; spoken?: string | null }[]>`SELECT content_text AS text${spoken} FROM messages
+      const [message] = await tx.$queryRaw<{ text: string | null; spoken?: string | null }[]>`SELECT content_text AS text${spokenSql()} FROM messages
         WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${input.messageId}::uuid`;
       if (!message || await supersededByCustomer(tx, input)) return result;
       text = usableTranscript(message.spoken) ?? withoutRef(message.text ?? '');
@@ -202,10 +310,10 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // After an AI turn that ended without an answer, an AI message is only the holding message: a person is needed.
     result.botOwned = handled[0]?.flow === true || (handled[0]?.ai === true && aiTurn !== 'ended' && aiTurn !== 'unanswered');
     result.botReplied = handled[0]?.replied === true;
-    const channel = row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const;
+    const channel = conversationChannelOf(row);
     const fromLink = linkMayAssign(channel)
       ? (phase: 'message' | 'routing') => assignFromChatLink(tx, { accountId, conversationId, messageId: input.messageId, phase,
-          conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id } })
+          conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id, messenger_page_id: row.messenger_page_id } })
       : null;
     // A link set to 'always' takes the chat from its owner or a bot. A refusal (see below) undoes the pick; the chat then
     // goes on as if the link had none.
@@ -249,55 +357,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
 
     // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
     const context = await inboundRuleContext(tx, accountId, row, { conversationId, contactId: input.contactId, text }, handled[0]?.received_at ?? now);
-    // Per-channel team access: an admin can remove the chosen member's access between the
-    // pick and the write, and the assignee trigger then refuses (42501). The pick and the
-    // write share a savepoint, so a refusal undoes the round-robin step with them and the
-    // pick runs once more on the committed list (the next eligible member); a second
-    // refusal leaves the conversation unassigned. The inbound message is never failed.
-    let route: Awaited<ReturnType<typeof pickRoutingRule>> = null;
-    let assigned: { at: Date }[] = [];
-    // Outside the savepoint: a refused pick does not give the campaign a second turn.
-    const campaignId = campaign ? await claimCampaignReply(tx, campaign) : null;
-    for (let attempt = 0; attempt < ROUTE_ATTEMPTS; attempt++) {
-      await tx.$executeRaw`SAVEPOINT inbound_route`;
-      let ownerStep = false;
-      try {
-        // The tracked link first, then the campaign, then the contact's owner; after a refusal only the rules, so the link's mark and
-        // the team's turn stay undone.
-        let member = attempt > 0 ? null : (fromLink && await fromLink('routing'))
-          ?? (campaignId && await pickForCampaign(tx, accountId, campaignId,
-            { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id }));
-        if (attempt === 0 && !member) {
-          ownerStep = true;
-          member = await readyContactOwner(tx, accountId, conversationId, { ...row, channel });
-          // The AI goes first here too: its job comes back with aiTurn 'ended', or the newer message has its own turn.
-          if (member && aiMayAnswer) return { ...result, state: 'requesting' };
-          ownerStep = member !== null;
-        }
-        route = member ? { ruleId: null, assignee: member, reassignAfterMinutes: null } : await pickRoutingRule(tx, accountId, context);
-        // The assignment trigger moves it to 'assigned' and notifies the member.
-        // Database clock, the same one that stamps messages.created_at, for the reassign check.
-        if (route)
-          assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${route.assignee}::uuid
-            WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND assigned_agent_id IS NULL RETURNING now() AS at`;
-        await tx.$executeRaw`RELEASE SAVEPOINT inbound_route`;
-        break;
-      } catch (error) {
-        await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbound_route`;
-        // Nothing that goes wrong with the owner holds the message up: the rules decide.
-        if (ownerStep && !isAssigneeRefusal(error)) console.error('[contact-owner-route] rules decide', { accountId, code: errorCode(error) });
-        else if (!isAssigneeRefusal(error)) throw error;
-        route = null;
-      }
-    }
-    if (!route) return { ...result, state: 'requesting' };
-    if (assigned.length) await ownerFromAssignment(tx, { accountId }, [conversationId], route.assignee);
-    if (route.reassignAfterMinutes && assigned.length)
-      await queueReassign(tx, {
-        accountId, conversationId, ruleId: route.ruleId, assignee: route.assignee, cycle: row.reopened_count, attempt: 0,
-        assignedAt: assigned[0].at.toISOString(), runAt: new Date(now.getTime() + route.reassignAfterMinutes * 60_000),
-      });
-    return { ...result, state: 'assigned', routedTo: route.assignee, ruleId: route.ruleId };
+    return { ...result, ...await assignByRouting(tx, { accountId, conversationId, row, context, now, fromLink, campaign, aiMayAnswer }) };
   }, getWorkerPrisma());
 }
 

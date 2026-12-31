@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_KEYWORDS,
   nextReassignee,
@@ -8,6 +8,7 @@ import {
   parseRoutingRuleInput,
   parseRuleOrder,
   pickAssignee,
+  readRule,
   RoutingRuleError,
   ruleMatches,
   type AssignTo,
@@ -161,5 +162,37 @@ describe('team targets', () => {
     expect(pickAssignee(resolved, new Set(ids), ids[0])).toBe(ids[1]);
     const member = { mode: 'member' as const, user_id: ids[0] };
     expect(await resolveAssignTo(tx as never, TEAM, member)).toBe(member);
+  });
+});
+
+describe('lead temperature (v3.4-a)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const context = { tagIds: new Set<string>(), text: '', whatsappConfigId: null, withinWorkingHours: true };
+  const body = (lead_temperature: unknown) => ({ name: 'Hot', conditions: { lead_temperature }, assign_to: { mode: 'member', user_id: A } });
+
+  it.each([['hot', 70, 100], ['warm', 40, 69], ['cold', 0, 39]] as const)('%s matches %i to %i only', (lead_temperature, low, high) => {
+    for (const leadScore of [0, 39, 40, 69, 70, 100])
+      expect(ruleMatches({ lead_temperature }, { ...context, leadScore }), String(leadScore)).toBe(leadScore >= low && leadScore <= high);
+    // No score, or none loaded because the switch is off: nothing, never everything.
+    expect(ruleMatches({ lead_temperature }, { ...context, leadScore: null })).toBe(false);
+    expect(ruleMatches({ lead_temperature }, context)).toBe(false);
+  });
+
+  it('is accepted for a new rule only while both switches are on', () => {
+    expect(code(() => parseRoutingRuleInput(body('hot')))).toBe('invalid_conditions');
+    vi.stubEnv('AI_HOT_LEADS_ENABLED', 'true');
+    expect(code(() => parseRoutingRuleInput(body('hot')))).toBe('invalid_conditions');
+    vi.stubEnv('ROUTING_V2_ENABLED', 'true');
+    expect(parseRoutingRuleInput(body('hot')).conditions).toEqual({ lead_temperature: 'hot' });
+    for (const bad of ['HOT', '', 70, ['hot'], {}]) expect(code(() => parseRoutingRuleInput(body(bad))), JSON.stringify(bad)).toBe('invalid_conditions');
+    expect(parseRoutingRuleInput(body(null)).conditions).toEqual({});
+  });
+
+  it('a stored rule keeps its condition while the switch is off; other rules that never pass it refuse it', () => {
+    expect(readRule({ conditions: { lead_temperature: 'warm' }, assign_to: { mode: 'member', user_id: A } })?.conditions).toEqual({ lead_temperature: 'warm' });
+    expect(parseRoutingRuleInput(body('warm'), true).conditions).toEqual({ lead_temperature: 'warm' });
+    expect(parseConditions({ lead_temperature: 'warm' }, true, true, true)).toBeNull();
+    // What an older release does not know matches nothing.
+    expect(readRule({ conditions: { lead_temperature: 'boiling' }, assign_to: { mode: 'member', user_id: A } })).toBeNull();
   });
 });

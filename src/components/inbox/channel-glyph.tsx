@@ -4,7 +4,7 @@ import type { ConversationChannel } from '@/types';
 /**
  * The channel as a small brand-coloured badge with its glyph: a speech bubble with a
  * handset on WhatsApp green, a camera outline on the Instagram gradient, a globe on
- * sky blue for website chat. Drawn here
+ * sky blue for website chat, a bubble with a bolt on Messenger blue. Drawn here
  * (not an icon font) so it stays crisp from 12px up. Decorative: pair it with text or
  * an aria-label where the channel matters.
  */
@@ -19,6 +19,7 @@ export function ChannelGlyph({
 }) {
   const instagram = channel === 'instagram';
   const webchat = channel === 'webchat';
+  const messenger = channel === 'messenger';
   return (
     <span
       aria-hidden={title ? undefined : true}
@@ -28,7 +29,7 @@ export function ChannelGlyph({
       data-channel-glyph={channel}
       className={cn(
         'inline-flex size-4 shrink-0 items-center justify-center rounded-full text-white',
-        instagram ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : webchat ? 'bg-sky-600' : 'bg-[#25D366]',
+        instagram ? 'bg-[linear-gradient(45deg,#f9a03f,#d6338a_55%,#7b3fe4)]' : webchat ? 'bg-sky-600' : messenger ? 'bg-[#0866FF]' : 'bg-[#25D366]',
         className
       )}
     >
@@ -43,6 +44,12 @@ export function ChannelGlyph({
           <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
           <circle cx="12" cy="12" r="4" />
           <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
+        </svg>
+      ) : messenger ? (
+        // Messenger (v2.3-f): a speech bubble with a bolt.
+        <svg viewBox="0 0 24 24" className="size-[72%]" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round">
+          <path d="M12 3.2c-5 0-8.8 3.6-8.8 8.2 0 2.5 1.1 4.7 2.9 6.2v3.2l3-1.6c.9.2 1.9.4 2.9.4 5 0 8.8-3.6 8.8-8.2S17 3.2 12 3.2Z" />
+          <path d="m7.6 13.4 3-3.2 2.7 2.2 3.1-2.8" />
         </svg>
       ) : (
         <svg viewBox="0 0 24 24" className="size-[72%]" fill="none">

@@ -342,3 +342,38 @@ describe('Salesforce chat-link field (v2.1-k)', () => {
     expect(h.safeFetch.mock.calls.length).toBe(calls);
   });
 });
+
+describe('Salesforce fields for the AI (v3.4-e)', () => {
+  const field = (name: string, over = {}) => ({ name, label: name.toUpperCase(), type: 'string', updateable: true, calculated: false, deprecatedAndHidden: false, ...over });
+  const option = (value: string, label = value, active = true) => ({ value, label, active, defaultValue: false, validFor: null });
+  const pick = (name: string, ...picklistValues: object[]) => field(name, { type: 'picklist', dependentPicklist: false, picklistValues });
+  const list = async (leads: object[], contacts: object[] = []) => {
+    answer(200, { fields: leads }); answer(200, { fields: contacts });
+    return sf.listFields(SESSION, 'ai');
+  };
+  it('offers writable text, picklist and date fields of leads and contacts, each with the records that have it', async () => {
+    expect(await list(
+      [field('A__c', { type: 'textarea' }), field('B__c', { type: 'date' }), pick('C__c', option('hot', 'Hot!'), option('old', 'Old', false), option('lead')), pick('Status', option('Open')), field('Mixed__c')],
+      [field('B__c', { type: 'date' }), pick('C__c', option('hot', 'Hot!')), pick('CurrencyIsoCode', option('INR')), field('Mixed__c', { type: 'date' })],
+    )).toEqual([
+      { name: 'A__c', label: 'A__C', type: 'text', objects: ['lead'] }, { name: 'B__c', label: 'B__C', type: 'date', objects: ['lead', 'contact'] },
+      { name: 'C__c', label: 'C__C', type: 'choice', objects: ['lead', 'contact'], options: [{ value: 'hot', label: 'Hot!' }] },
+      { name: 'CurrencyIsoCode', label: 'CURRENCYISOCODE', type: 'choice', objects: ['contact'], options: [{ value: 'INR', label: 'INR' }], staffOnly: 'money' },
+      { name: 'Status', label: 'STATUS', type: 'choice', objects: ['lead'], options: [{ value: 'Open', label: 'Open' }], staffOnly: 'stage' },
+    ]);
+    expect([call(0).url, call(1).url]).toEqual([`${API}/sobjects/Lead/describe`, `${API}/sobjects/Contact/describe`]);
+  });
+  it.each([
+    ['not updateable', { updateable: false }], ['calculated', { calculated: true }], ['hidden', { deprecatedAndHidden: true }], ['multi-select', { type: 'multipicklist', picklistValues: [option('a')] }],
+    ['a dependent picklist', { type: 'picklist', dependentPicklist: true, picklistValues: [option('a')] }], ['a choice without active options', { type: 'picklist', picklistValues: [option('a', 'A', false)] }],
+    ['an owner', { name: 'OwnerId', type: 'reference' }], ['a number', { type: 'double' }], ['money', { type: 'currency' }], ['a date with a time', { type: 'datetime' }], ['an email', { type: 'email' }],
+    ['a core detail', { name: 'Company' }], ['a contact\'s city', { name: 'MailingCity' }], ['a bad name', { name: 'bad name' }],
+  ])('refuses %s', async (_, over) => {
+    expect(await list([field('X__c', over)])).toEqual([]);
+  });
+  it('sends a picklist value and a date as yyyy-MM-dd', async () => {
+    answer(204, '');
+    await sf.updateRecord(SESSION, 'contact', id('003', 1), { Level__c: 'hot', Renewal__c: '2027-04-22' });
+    expect(call().json()).toEqual({ Level__c: 'hot', Renewal__c: '2027-04-22' });
+  });
+});

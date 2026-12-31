@@ -25,14 +25,16 @@ import {
 } from "@/components/ui/select";
 import { listTimeZones } from "@/lib/automations/time-of-day";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { conditionRules } from "@/lib/flows/conditions";
+import { conditionRules, isFollowGate } from "@/lib/flows/conditions";
 import type { ConditionNodeConfig, ConditionRule, ConditionSubject, FlowChannelScope, FlowSaveTo } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { ContactTimeZoneField, FieldError, NextNodeRow, TextRow, useFieldIssue } from "./fields";
-import { useCustomFields, useSegments, useSequences, useUserTags } from "./use-pickers";
+import { useCustomFields, useSegments, useSequences } from "./use-pickers";
+import { TagSelect } from "./tag-select";
 import { useWorkspaceFields } from "./variable-picker";
 import { ActionsEditor, readActions } from "./actions-form";
+import { FollowGateOptions } from "./follow-gate-options";
 import { DateAnswerSettings } from "./date-answer-settings";
 import { DATE_ANSWER_DEFAULTS } from "@/lib/flows/date-answer";
 import { ANSWER_EXPIRY_MAX_HOURS } from "@/lib/flows/answer-expiry";
@@ -169,13 +171,14 @@ function SkipKnownField({ node, onUpdateConfig }: { node: BuilderNode; onUpdateC
 // Questions: collect_input (Ask question), ask_media, ask_location, ask_address
 // ============================================================
 
-export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = false, messenger = false }: {
   node: BuilderNode;
   allNodes: BuilderNode[];
   onUpdateConfig: Patch;
   t: T;
-  /** Instagram flows (Stage 5): "Save answer to" and actions on a valid answer. */
+  /** Instagram flows (Stage 5) and Messenger flows: "Save answer to" and actions on a valid answer. */
   instagram?: boolean;
+  messenger?: boolean;
 }) {
   const cfg = node.config as Record<string, unknown>;
   const key = node.node_key;
@@ -197,6 +200,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
     number: "validationNumberHelp",
     date: "validationDateHelp",
     boolean: "validationBooleanHelp",
+    time: "validationTimeHelp",
+    url: "validationUrlHelp",
   };
   return (
     <>
@@ -217,9 +222,11 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
               <SelectItem value="any">{t("validationAny")}</SelectItem>
               <SelectItem value="number">{t("validationNumber")}</SelectItem>
               <SelectItem value="date">{t("validationDate")}</SelectItem>
+              <SelectItem value="time">{t("validationTime")}</SelectItem>
               <SelectItem value="boolean">{t("validationBoolean")}</SelectItem>
               <SelectItem value="email">{t("validationEmail")}</SelectItem>
               <SelectItem value="phone">{t("validationPhone")}</SelectItem>
+              <SelectItem value="url">{t("validationUrl")}</SelectItem>
               <SelectItem value="regex">{t("validationRegex")}</SelectItem>
             </SelectContent>
           </Select>
@@ -241,7 +248,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
           )}
         </div>
       )}
-      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} />}
+      {node.node_type === "collect_input" && format === "date" && <DateAnswerSettings cfg={cfg} onUpdateConfig={onUpdateConfig} instagram={instagram} messenger={messenger} />}
       {node.node_type === "ask_media" && (
         <fieldset>
           <legend className={label}>{t("acceptedMedia")}</legend>
@@ -262,11 +269,11 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "ask_location" && <p className="text-xs text-muted-foreground">{t("locationHelp", { name: varName })}</p>}
       {node.node_type === "ask_address" && <p className="text-xs text-muted-foreground">{t("addressHelp", { name: varName })}</p>}
       <VarKeyField id={`var-${key}`} value={typeof cfg.var_key === "string" ? cfg.var_key : ""} onChange={(var_key) => onUpdateConfig({ var_key })} t={t} />
-      {node.node_type === "collect_input" && (instagram || showKnown || saveTo) && (
+      {node.node_type === "collect_input" && (instagram || messenger || showKnown || saveTo) && (
         <SaveToField id={`save-to-${key}`} value={saveTo} onChange={(save_to) => onUpdateConfig({ save_to })} />
       )}
       {showKnown && <SkipKnownField node={node} onUpdateConfig={onUpdateConfig} />}
-      {instagram && node.node_type === "collect_input" && (
+      {(instagram || messenger) && node.node_type === "collect_input" && (
         <div className="space-y-2">
           <p className="text-xs font-medium text-foreground">{tActions("onSuccess")}</p>
           <ActionsEditor idBase={`on-success-${key}`} actions={readActions(cfg.on_success_actions)} allNodes={allNodes} currentKey={key}
@@ -437,7 +444,6 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const cfg = node.config as unknown as ConditionNodeConfig;
   const rules = conditionRules(cfg);
-  const tags = useUserTags();
   const fields = useCustomFields();
   const usesClock = rules.some((r) => r.subject === "time" || r.subject === "date");
   // Rules are always saved in the grouped shape; the single-test fields are cleared.
@@ -452,6 +458,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
       value2: undefined,
       // A new clock test reads the workspace time zone (saved on the node, so it can be changed).
       ...(clock && !cfg.timezone ? { timezone: workspaceZone } : {}),
+      // v3.3-b: only "follows you" on its own may remember people or count tries; a step that asks more is refused with them.
+      ...(isFollowGate({ ...cfg, rules: next }) ? {} : { follow_remember: undefined, follow_max_tries: undefined }),
       ...extra,
     });
   };
@@ -539,11 +547,8 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                   <label htmlFor={`${id}-key`} className={label}>
                     {rule.subject === "var" ? t("varName") : rule.subject === "tag" ? t("tagLabel") : t("fieldLabel")}
                   </label>
-                  {rule.subject === "tag" && tags.length > 0 ? (
-                    <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
-                      <SelectTrigger id={`${id}-key`} className="bg-muted"><SelectValue placeholder={t("pickTag")} /></SelectTrigger>
-                      <SelectContent>{tags.map((tag) => <SelectItem key={tag.id} value={tag.id}>{tag.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                  {rule.subject === "tag" ? (
+                    <TagSelect id={`${id}-key`} value={rule.subject_key} onChange={(subject_key) => update(i, { subject_key })} />
                   ) : rule.subject === "contact_field" || rule.subject === "custom_field" ? (
                     <Select value={rule.subject_key} onValueChange={(subject_key) => update(i, { subject_key: subject_key ?? "" })}>
                       <SelectTrigger id={`${id}-key`} className="bg-muted">
@@ -560,7 +565,7 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
                       id={`${id}-key`}
                       value={rule.subject_key}
                       onChange={(e) => update(i, { subject_key: e.target.value })}
-                      placeholder={rule.subject === "var" ? t("varKeyPlaceholder") : t("tagUuidPlaceholder")}
+                      placeholder={t("varKeyPlaceholder")}
                       className="bg-muted font-mono text-xs"
                     />
                   )}
@@ -630,6 +635,10 @@ export function ConditionForm({ node, allNodes, onUpdateConfig, t, scope = "what
           <Plus className="size-3.5" /> {t("addRule")}
         </Button>
       ))}
+      {isFollowGate(cfg) && (
+        <FollowGateOptions remember={cfg.follow_remember === true} tries={cfg.follow_max_tries}
+          onRemember={(follow_remember) => onUpdateConfig({ follow_remember })} onTries={(follow_max_tries) => onUpdateConfig({ follow_max_tries })} />
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <NextNodeRow

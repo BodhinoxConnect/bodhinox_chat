@@ -130,31 +130,48 @@ export function readKey(key: string): string {
 
 /**
  * Step names for a run's events: the flow's steps as people read them ("Ask question · What's your order?"),
- * never the raw step key. The flow is read once; a step since removed reads its key as words.
+ * never the raw step key. The flow is read once; a step since removed reads its key as words. `messenger`: a Messenger flow (useRunReason).
  */
-export function useRunStepNames(flowId: string | undefined): (key: string) => string {
+export function useRunStepNames(flowId: string | undefined): { stepName: (key: string) => string; messenger: boolean } {
   const [nodes, setNodes] = useState<BuilderNode[]>([]);
+  const [messenger, setMessenger] = useState(false);
   const name = useStepName();
   useEffect(() => {
     if (!flowId) return;
     let cancelled = false;
     authFetch(`/api/flows/${encodeURIComponent(flowId)}`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ nodes?: BuilderNode[] }>) : null))
-      .then((json) => { if (!cancelled && json?.nodes) setNodes(json.nodes); })
+      .then((res) => (res.ok ? (res.json() as Promise<{ flow?: { channel_scope?: string | null }; nodes?: BuilderNode[] }>) : null))
+      .then((json) => { if (!cancelled && json?.nodes) { setNodes(json.nodes); setMessenger(json.flow?.channel_scope === "messenger"); } })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [flowId]);
-  return useCallback((key: string) => {
+  const stepName = useCallback((key: string) => {
     const node = nodes.find((n) => n.node_key === key);
     return node ? name(node) : readKey(key);
   }, [nodes, name]);
+  return { stepName, messenger };
 }
 
-export function EventLine({ ev, stepName = readKey }: { ev: EventRow; stepName?: (key: string) => string }) {
+/** v2.3-g: why a run stopped or a send was refused, in words on a Messenger flow (the inbox's sentences where it has one); elsewhere the code read aloud. */
+export function useRunReason(messenger: boolean): (code: string) => string {
+  const tOwn = useTranslations("Flows.messenger.reasons");
+  const tFailure = useTranslations("Inbox.messenger.failure");
+  return useCallback((code: string) => {
+    if (!messenger) return readKey(code);
+    const refused = /^meta_(\d+)$/.exec(code);
+    if (refused) return tOwn("refused", { code: refused[1] });
+    if (code === "channel_off" || code === "contact_opted_out") return tOwn(code);
+    const key = code === "window_closed" ? "messenger_window_closed" : code;
+    return tFailure.has(key) ? tFailure(key) : readKey(code);
+  }, [messenger, tOwn, tFailure]);
+}
+
+export function EventLine({ ev, stepName = readKey, messenger = false }: { ev: EventRow; stepName?: (key: string) => string; messenger?: boolean }) {
   const t = useTranslations("Flows.logs.events");
   const cls = EVENT_COLOR[ev.event_type] ?? "text-muted-foreground";
   const { formatWith } = useWorkspaceTime();
-  const detail = describePayload(ev.payload, t, stepName);
+  const reason = useRunReason(messenger);
+  const detail = describePayload(ev.payload, t, stepName, reason, messenger);
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 text-xs">
       <span className="w-16 shrink-0 text-[11px] text-muted-foreground tabular-nums">
@@ -173,16 +190,29 @@ export function EventLine({ ev, stepName = readKey }: { ev: EventRow; stepName?:
   );
 }
 
-function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string): string {
+/** What "Ask to follow" (v3.3-b) says about itself, engine/follow-gate.ts. */
+const FOLLOW_REASONS: Record<string, "followRemembered" | "followSentAnyway" | "followTryNotCounted" | undefined> = {
+  follow_remembered: "followRemembered",
+  follow_gate_sent_anyway: "followSentAnyway",
+  follow_try_not_counted: "followTryNotCounted",
+};
+
+export function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string,
+  reason: (code: string) => string, messenger: boolean): string {
   // The one detail that explains the event; every value is in the run's details.
   const text = (k: string) => (typeof payload[k] === "string" || typeof payload[k] === "number" ? String(payload[k]).slice(0, 80) : "");
   if (text("reply_id")) return t("tapped", { reply: readKey(text("reply_id")) });
   if (text("captured_key")) return t("savedAs", { key: text("captured_key") });
   if (payload.reason === BACKUP_SMS_REASON) return t(sendFallbackEmailUiEnabled() ? "backup" : "backupSms");
+  const follow = FOLLOW_REASONS[text("reason")];
+  if (follow) return t(follow);
+  // On Messenger the refusal itself: the Failed path's code, or "Messenger: <code>" in the detail of a failed step.
+  const refusal = messenger ? text("code") || /^Messenger: (\w+)$/.exec(text("detail"))?.[1] : undefined;
+  if (refusal) return t("reason", { reason: reason(refusal) });
   if (text("reason")) {
     // An error's detail (e.g. Meta's reason for refusing a send) is what explains it.
     const extra = typeof payload.detail === "string" && payload.detail ? ` — ${payload.detail.slice(0, 300)}` : "";
-    return t("reason", { reason: readKey(text("reason")) }) + extra;
+    return t("reason", { reason: reason(text("reason")) }) + extra;
   }
   if (text("advancing_to")) return t("next", { step: stepName(text("advancing_to")) });
   return "";

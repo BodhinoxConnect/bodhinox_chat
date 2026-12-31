@@ -13,6 +13,7 @@ import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebho
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { isPaymentSwitchEvent, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import {
@@ -29,9 +30,12 @@ export class WebhookInputError extends Error {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const URL_INVALID ="'url' must be a valid https:// URL";
 const EVENTS_INVALID = "'events' must be a non-empty array of known event names";
-const channelsInvalid = () => webchatEnabled()
-  ? "'channels' must be a non-empty array of 'whatsapp', 'instagram' and/or 'webchat'"
-  : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
+const channelsInvalid = () => {
+  const names = ["'whatsapp'", "'instagram'", ...(webchatEnabled() ? ["'webchat'"] : []), ...(messengerEnabled() ? ["'messenger'"] : [])];
+  return `'channels' must be a non-empty array of ${names.slice(0, -1).join(', ')} and/or ${names.at(-1)}`;
+};
+/** A channel whose switch is off: it cannot be added. */
+const isOffChannel = (channel: string) => (channel === 'webchat' && !webchatEnabled()) || (channel === 'messenger' && !messengerEnabled());
 
 const isCallEvent = (event: string) => (CALL_WEBHOOK_EVENTS as readonly string[]).includes(event);
 /** An event of a feature that is off (calling, customer tickets, comment webhooks, payment events): it cannot be added, and nothing is sent for it. */
@@ -73,7 +77,7 @@ export async function createWebhook(
   const events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
   if (!events || events.some(isOffEvent)) throw new WebhookInputError(EVENTS_INVALID);
   // Omitted: the column default, WhatsApp only (what every endpoint received before Instagram).
-  const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels, webchatEnabled());
+  const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels, webchatEnabled(), messengerEnabled());
   if (!channels) throw new WebhookInputError(channelsInvalid());
   const secret = generateWebhookSecret();
   const { data, error } = await db
@@ -119,14 +123,12 @@ export async function updateWebhook(
     updates.events = events;
   }
   if ('channels' in body) {
-    let channels = normalizeWebhookChannels(body.channels, webchatEnabled());
-    // Switch off (a rollback): an endpoint that already opted into 'webchat' may keep it on any edit;
-    // only adding 'webchat' is refused. Nothing is sent to it while the switch is off.
-    if (!channels && !webchatEnabled()) {
-      const kept = normalizeWebhookChannels(body.channels, true);
-      if (kept?.includes('webchat') && await storedWebchatOptIn(db, accountId, id)) channels = kept;
-    }
-    if (!channels) throw new WebhookInputError(channelsInvalid());
+    const channels = normalizeWebhookChannels(body.channels, true, true);
+    // Switch off (a rollback): an endpoint that already opted into 'webchat' or 'messenger' may keep it on any edit;
+    // only adding it is refused.
+    const off = channels?.filter(isOffChannel) ?? [];
+    const stored = off.length ? await storedChannels(db, accountId, id) : [];
+    if (!channels || off.some((channel) => !stored.includes(channel))) throw new WebhookInputError(channelsInvalid());
     updates.channels = channels;
   }
   if ('is_active' in body) {
@@ -149,10 +151,10 @@ export async function updateWebhook(
   return data ? serializeWebhookEndpoint(data as Record<string, unknown>) : null;
 }
 
-async function storedWebchatOptIn(db: DataClient, accountId: string, id: string): Promise<boolean> {
+async function storedChannels(db: DataClient, accountId: string, id: string): Promise<string[]> {
   const { data, error } = await db.from('webhook_endpoints').select('channels').eq('id', id).eq('account_id', accountId).maybeSingle();
   if (error) throw storeError('update', error);
-  return endpointChannels((data as { channels?: unknown } | null)?.channels).includes('webchat');
+  return endpointChannels((data as { channels?: unknown } | null)?.channels);
 }
 
 async function storedEvents(db: DataClient, accountId: string, id: string): Promise<string[]> {

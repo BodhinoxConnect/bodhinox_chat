@@ -11,6 +11,8 @@ export interface Job { id: string; type: string; tenant_id: string | null; paylo
 export interface JobOptions { tenantId?: string; runAt?: Date; dedupeKey?: string; maxAttempts?: number; requeueCompleted?: boolean }
 const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigger', 'broadcast.dispatch', 'webhook.delivery', 'automation.resume', 'automation.schedule', 'flow.sweep', 'flow.timer', 'whatsapp.health_sync', 'inbox.notification_digest', 'inbox.notification_push', 'whatsapp.status_retry',
   'instagram.token_sweep', 'instagram.insights_sync', 'instagram.caption_code_poll', 'instagram.profile_fetch', 'instagram.private_reply', 'instagram.resubscribe',
+  // v3.3-d: one step of one Instagram post (instagram.posts_due is queued per workspace by scheduleInstagramPosts).
+  'instagram.post_step',
   // Phase 12: replay of a failed flow run, and due scheduled reports per workspace.
   'flow.replay', 'analytics.report_schedules',
   // Phase 13: AI assessment (debounced per conversation), insight runs and daily AI data retention.
@@ -29,6 +31,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'automations.health_scan',
   // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
   'ai.transcribe_audio',
+  // v3.4-c: one incoming message in the team language (inserted directly with its message_translations row by lib/ai/auto-translate.ts).
+  'ai.translate_message',
   // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
   'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
@@ -64,6 +68,10 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
   // v2.0-e2: writes out one call recording (inserted directly with its row by lib/calls/transcripts.ts).
   'whatsapp.call_transcribe',
+  // v3.4-b: reads contact details from that text (inserted directly with it by lib/calls/transcripts.ts).
+  'ai.call_details',
+  // v3.4-e: reads a customer's newest messages for values of chosen CRM fields.
+  'ai.crm_proposals',
   // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
   'whatsapp.revoked_media_delete',
   // v1.1-r: a delete notice handled before its message was stored, tried again.

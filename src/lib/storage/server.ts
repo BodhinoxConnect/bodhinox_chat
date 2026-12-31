@@ -191,7 +191,7 @@ export async function removeMedia(
   );
 }
 /** The object in our own storage a media address names, or null for any other address. */
-function ownMediaObject(url: string): { bucket: string; key: string } | null {
+export function ownMediaObject(url: string): { bucket: string; key: string } | null {
   const origin =
     process.env.APP_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||

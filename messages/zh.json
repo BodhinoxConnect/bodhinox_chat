@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "网站聊天",
           "sms": "短信",
           "all": "所有渠道"
@@ -3430,7 +3431,8 @@
     },
     "plan": {
       "features": {
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       }
     },
     "routingRules": {
@@ -4490,6 +4492,7 @@
       "resubscribeLabel": "按钮文字",
       "allChannels": "将 STOP 和 START 应用到所有渠道",
       "allChannelsHelp": "在 WhatsApp 或 Instagram 上发送的 STOP 或 START 对两者均有效。",
+      "allChannelsMessengerHelp": "在 WhatsApp、Instagram 或 Messenger 上发送的 STOP 或 START 对所有渠道均有效。",
       "save": "保存",
       "saved": "退订设置已保存",
       "saveFailed": "无法保存。请重试。",
@@ -4868,6 +4871,40 @@
     "pageLogin": {
       "errors": {
         "pageRefused": "Facebook 拒绝了此主页的这次登录。请使用连接 Ads 的 Facebook 账号重新开始，并接受所有权限。"
+      }
+    },
+    "collabInvites": {
+      "title": "合作邀请",
+      "intro": "其他 Instagram 帐号可以邀请你成为其帖子的共同作者。只有在你点击查看时，才会从 Instagram 读取待处理的邀请。",
+      "show": "显示邀请",
+      "again": "重新查看",
+      "loading": "正在询问 Instagram…",
+      "empty": "没有待处理的邀请。",
+      "count": "待处理的邀请：{count}。",
+      "more": "Instagram 还有更多邀请。请先答复这些，再重新查看。",
+      "unknownOwner": "一个 Instagram 帐号",
+      "noText": "没有文字",
+      "accept": "接受",
+      "decline": "拒绝",
+      "acceptTitle": "接受 {owner} 的邀请？",
+      "acceptBody": "该帖子也会显示在你的主页上。",
+      "declineTitle": "拒绝 {owner} 的邀请？",
+      "declineBody": "该帖子不会显示在你的主页上。",
+      "accepted": "已接受邀请。该帖子也会显示在你的主页上。",
+      "declined": "已拒绝邀请。",
+      "gone": "Instagram 不再列出此邀请，说明它已得到答复。",
+      "openSettings": "打开 Instagram 设置",
+      "errors": {
+        "other_login": "Instagram 只向通过 Meta 商务登录连接的帐号提供邀请。请在 Instagram 设置中选择“Connect another account”，然后选择同一个帐号。",
+        "reconnect": "Instagram 不再接受此帐号的连接。请重新连接，然后重试。",
+        "no_permission": "Instagram 不允许 Bodhinox Connect 查看此帐号的邀请。请重新连接并允许所有请求的权限。",
+        "disconnected": "此帐号已断开连接。请先重新连接。",
+        "busy": "此 Instagram 帐号的请求过多。请稍后重试。",
+        "refused": "Instagram 没有接受。未作任何更改。该邀请可能已得到答复或被撤回。请重新查看。",
+        "unclear": "Instagram 没有给出明确答复。我们没有再次发送你的答复。请过几分钟重新查看，然后再决定是否答复。",
+        "read_failed": "无法从 Instagram 读取邀请。请重试。",
+        "not_found": "此帐号未连接到此工作区。",
+        "forbidden": "只有管理员可以查看和答复邀请。"
       }
     }
   },
@@ -6551,6 +6588,72 @@
       "sending": "正在发送…",
       "openChat": "打开聊天",
       "tooLong": "这条消息太长了。"
+    }
+  },
+  "whatsappNumbers": {
+    "username": {
+      "menu": "用户名",
+      "title": "WhatsApp 用户名",
+      "current": "当前用户名",
+      "none": "还没有用户名",
+      "reserved": "已保留",
+      "reservedHint": "此名称已为您保留。客户暂时看不到。",
+      "active": "已启用",
+      "activeHint": "在 WhatsApp 提供用户名功能的地区，客户会看到此名称。",
+      "phoneApp": "此号码也在 WhatsApp Business 应用中使用。请在该应用中更改用户名。",
+      "suggested": "WhatsApp 推荐",
+      "suggestedHint": "WhatsApp 更有可能接受这些名称。",
+      "field": "新用户名",
+      "rules": "3 到 35 个字符：a 到 z、数字、点和下划线，至少包含一个字母。",
+      "same": "这已经是此号码的用户名。",
+      "save": "保留用户名",
+      "saving": "正在询问 WhatsApp…",
+      "confirmTitle": "将 {username} 用于 {name}？",
+      "confirmBody": "14 天内最多可以更改 2 次。",
+      "confirmOld": "WhatsApp 会为您保留旧名称 {username} 60 天。",
+      "confirm": "保留",
+      "savedReserved": "{username} 已保留",
+      "savedActive": "{username} 已启用",
+      "adminsOnly": "只有管理员可以更改用户名。",
+      "loading": "正在加载用户名…",
+      "openManager": "打开 WhatsApp Manager",
+      "newTab": "在新标签页中打开",
+      "problems": {
+        "length": "请使用 3 到 35 个字符。",
+        "characters": "只能使用 a 到 z、数字、点和下划线。",
+        "letter": "请至少使用一个字母。",
+        "dots": "点不能在开头或结尾，也不能连续出现两个点。",
+        "www": "用户名不能以 www. 开头。",
+        "domain": "用户名不能像网址那样结尾，例如 .com。"
+      },
+      "guide": {
+        "title": "须知",
+        "what": "人们可以在 WhatsApp 上通过用户名找到您的商家，例如 @yourshop。",
+        "number": "您的电话号码仍然可见。",
+        "each": "每个号码都需要自己的用户名。",
+        "old": "更改后，WhatsApp 会为您保留旧名称 60 天。",
+        "manager": "您也可以在 WhatsApp Manager 中更改或删除：电话号码、您的号码、资料、用户名。"
+      },
+      "errors": {
+        "invalid_username": "WhatsApp 不接受这种格式的用户名。请换一个。",
+        "taken": "此用户名已被占用或不允许使用。请换一个。",
+        "limit_too_low": "您的商家需要更高的 WhatsApp 消息限额才能拥有用户名。",
+        "linked_page": "此用户名属于一个 Facebook 主页。请先在 Meta 中将此号码与该主页关联，然后重试。",
+        "linked_instagram": "此用户名属于一个 Instagram 账号。请先在 Meta 中将此号码与该账号关联，然后重试。",
+        "other_number": "您商家的另一个号码正在使用此用户名。您可以在 WhatsApp Manager 中转移它。",
+        "other_reserved": "此号码已保留另一个用户名。请使用该用户名，或先在 WhatsApp Manager 中将其删除。",
+        "too_many_changes": "此号码的用户名更改次数已用完。最早一次更改的 14 天后，WhatsApp 才允许再次更改。",
+        "not_registered": "此号码尚未在 WhatsApp 中完成设置。请完成设置，然后重试。",
+        "no_permission": "WhatsApp 不允许 Bodhinox Connect 管理此号码。请在 Meta 商务设置中授予对该 WhatsApp 账号的完整访问权限，然后重试。",
+        "number_unknown": "WhatsApp 通过当前连接找不到此号码。请重新连接该号码，然后重试。",
+        "reconnect": "WhatsApp 不再接受此号码的连接。请重新连接该号码，然后重试。",
+        "busy": "当前请求过多。请等待一分钟，然后重试。",
+        "refused": "WhatsApp 没有接受。未作任何更改。",
+        "unclear": "WhatsApp 没有给出明确答复。我们没有再次请求。请过几分钟再来这里查看，然后再决定是否重试。",
+        "read_failed": "无法从 WhatsApp 读取用户名。请重试。",
+        "disconnected": "此号码已断开连接。请先重新连接。",
+        "not_found": "此号码未连接到此工作区。"
+      }
     }
   }
 }

@@ -285,10 +285,10 @@ export function storyReplyMatches(facts: InstagramInboundFacts, text: string, cf
  * Whether a message may start a default_reply flow: an ordinary message (not
  * a form, a cart or a story mention) that nothing else matched. Our own
  * postback codes (conversation starters, opt-in and follow-check taps) never
- * fall through to it.
+ * fall through to it. With `skipStoryReplies` (v3.3-b) a reply or reaction to a story does not either.
  */
-export function defaultReplyApplies(message: ParsedInbound, facts: InstagramInboundFacts, isOurPostback: boolean): boolean {
-  if (message.kind === "form" || message.kind === "order") return false;
+export function defaultReplyApplies(message: ParsedInbound, facts: InstagramInboundFacts, isOurPostback: boolean, skipStoryReplies = false): boolean {
+  if (message.kind === "form" || message.kind === "order" || (skipStoryReplies && facts.storyReply)) return false;
   return !facts.storyMention && !facts.shareToStory && !isOurPostback;
 }
 

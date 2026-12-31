@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { Check, Clapperboard, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { useInstagramAccounts as useWorkspaceInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
+import { loadInstagramStatus, useInstagramAccounts as useWorkspaceInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
 import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
@@ -69,18 +69,39 @@ export function useAdCommentsEnabled(): boolean | null {
   return useInstagramSwitch("adCommentsEnabled");
 }
 
+/**
+ * v3.3-a: whether comment words may match in the new ways (IG_COMMENT_MATCH_V2_ENABLED): whole word, begins with, one
+ * typing mistake, a second list, suggestions. Null while loading and on failure.
+ */
+export function useCommentMatchV2Enabled(): boolean | null {
+  return useInstagramSwitch("commentMatchV2Enabled");
+}
+
+/** v3.3-a: whether public replies may have 5 wordings and the commenter's @username (IG_PUBLIC_REPLY_V2_ENABLED). Null while loading and on failure. */
+export function usePublicReplyV2Enabled(): boolean | null {
+  return useInstagramSwitch("publicReplyV2Enabled");
+}
+
+/** v3.3-b: whether a default reply may wait a number of days and leave story replies out (IG_DEFAULT_REPLY_V2_ENABLED). Null while loading and on failure. */
+export function useDefaultReplyV2Enabled(): boolean | null {
+  return useInstagramSwitch("defaultReplyV2Enabled");
+}
+
+/** v3.3-b: whether "Ask to follow" may remember followers and let people pass after some tries (IG_FOLLOW_GATE_V2_ENABLED). Null while loading and on failure. */
+export function useFollowGateV2Enabled(): boolean | null {
+  return useInstagramSwitch("followGateV2Enabled");
+}
+
 function useInstagramSwitch(
-  name: "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
+  name: "defaultReplyV2Enabled" | "followGateV2Enabled" | "commentMatchV2Enabled" | "publicReplyV2Enabled" | "shareToStoryEnabled" | "backupPublicReplyEnabled" | "adCommentsEnabled" | "captionCodeEnabled" | "sharedPostTriggerEnabled",
 ): boolean | null {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
-    authFetch("/api/instagram/status", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: ({ enabled?: boolean } & Partial<Record<typeof name, boolean>>) | null) => {
-        if (!cancelled && json) setEnabled(json.enabled === true && json[name] === true);
-      })
-      .catch(() => {});
+    void loadInstagramStatus().then((body) => {
+      const json = body as ({ enabled?: boolean } & Partial<Record<typeof name, boolean>>) | null;
+      if (!cancelled && json) setEnabled(json.enabled === true && json[name] === true);
+    });
     return () => {
       cancelled = true;
     };

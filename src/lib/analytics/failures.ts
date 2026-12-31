@@ -107,7 +107,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       FROM whatsapp_config w WHERE w.account_id=${acc}),
     f AS (
       SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k,
-        CASE WHEN COALESCE(c.channel,'whatsapp') = 'instagram' THEN NULL ELSE m.error_code END AS code,
+        CASE WHEN c.channel IN ('instagram','messenger') THEN NULL ELSE m.error_code END AS code,
         CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain,
         m.created_at AS at
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id

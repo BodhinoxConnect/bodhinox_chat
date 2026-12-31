@@ -2,7 +2,7 @@
 
 import { isValidTimeZone, isWithinTimeWindow } from '@/lib/automations/time-of-day'
 import { parseDateInput, parseNumberInput } from './input-formats'
-import type { ConditionNodeConfig, ConditionOperator, ConditionRule } from './types'
+import { FOLLOW_TRIES_MAX, type ConditionNodeConfig, type ConditionOperator, type ConditionRule } from './types'
 
 export interface RuleClock { now: Date; timezone: string }
 
@@ -20,6 +20,19 @@ export function returningRuleFields(node: { node_type: string; config: Record<st
   const grouped = Array.isArray(node.config.rules) && node.config.rules.length > 0
   return conditionRules(node.config as unknown as ConditionNodeConfig).flatMap((rule, i) =>
     rule?.subject === 'system' && rule.subject_key === 'returning' ? [grouped ? `rules.${i}.subject_key` : 'subject_key'] : [])
+}
+
+/** v3.3-b: "Ask to follow": a condition step whose only rule is "follows you". Only such a step may remember people or count tries. */
+export function isFollowGate(cfg: object): boolean {
+  const rules = conditionRules(cfg as ConditionNodeConfig)
+  const rule = rules[0]
+  return rules.length === 1 && rule?.subject === 'ig_profile' && rule.subject_key === 'follows_business' && rule.operator === 'equals' && rule.value === 'true'
+}
+
+/** After how many tries a follow gate lets people pass; null when it never does (also for a number it cannot use). */
+export function followMaxTries(cfg: { follow_max_tries?: unknown }): number | null {
+  const tries = cfg.follow_max_tries
+  return typeof tries === 'number' && Number.isInteger(tries) && tries >= 1 && tries <= FOLLOW_TRIES_MAX ? tries : null
 }
 
 export function clockTimezone(cfg: Pick<ConditionNodeConfig, 'timezone'>): string {

@@ -237,7 +237,7 @@ describe('disconnect', () => {
       return [];
     };
     await disconnect(admin);
-    expect(releasePageFor).toHaveBeenCalledWith(admin.accountId, { pageId: '222', pageToken: 't' }, 'leads');
+    expect(releasePageFor).toHaveBeenCalledWith(admin.accountId, { pageId: '222', pageToken: 't' }, 'leads', 'c1');
     expect(JSON.stringify(h.queries.find((q) => /INSERT INTO audit_logs/.test(q.sql))!.values)).not.toContain('unsubscribeSkipped');
   });
 });

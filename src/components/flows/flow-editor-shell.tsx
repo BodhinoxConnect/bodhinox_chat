@@ -36,8 +36,9 @@ import { EditorHeader } from "./header";
 import { FlowSettings } from "./flow-settings";
 import { FlowPreview } from "./flow-preview";
 import { PreviewFromContext } from "./preview-context";
+import { ToFillBar } from "./to-fill-note";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 
 /**
  * Below this viewport width the canvas needs its touch layout
@@ -62,7 +63,7 @@ interface Props {
   initialNodes: FlowNodeRow[];
   initialDraftHash?: string | null;
   /** The channel section the editor is open in (Stage 1). */
-  section?: ConversationChannel;
+  section?: FlowChannel;
   /** v1.3-f: the server's FLOW_SEND_FAILURE_PATH_ENABLED. */
   sendFailurePath?: boolean;
   oneTimeCodes?: boolean;
@@ -142,6 +143,8 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
           );
           return inHeader && editorSlot ? createPortal(bar, editorSlot) : bar;
         })()}
+
+        <ToFillBar />
 
         {/* ---- stage: the active view, edge to edge, owning its own overflow ---- */}
         <div className={`relative min-h-0 flex-1 overflow-hidden border-border bg-card-2${inHeader ? "" : " border-t"}`}>

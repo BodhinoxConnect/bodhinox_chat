@@ -113,6 +113,21 @@ describe('website chat list filter (v1.2-w3)', () => {
   });
 });
 
+describe('Facebook Page list filter (v2.3-f)', () => {
+  const PAGE = 'AAAAAAAA-1111-4111-8111-111111111111';
+  it('round-trips, narrows the list, and ignores junk', () => {
+    const base = parseListQuery(new URLSearchParams());
+    expect(base).not.toHaveProperty('messengerPageId');
+    expect(parseListQuery(new URLSearchParams({ messenger_page: "x' OR 1=1" }))).toEqual(base);
+    const query = { ...base, channel: 'messenger' as const, messengerPageId: PAGE.toLowerCase() };
+    expect(parseListQuery(listQueryParams(query), { messenger: true })).toEqual(query);
+    expect(listSession(query, false)).toBe('all');
+  });
+  it('is kept while Messenger is switched off, so it never widens to other channels', () => {
+    expect(parseListQuery(new URLSearchParams({ channel: 'messenger', messenger_page: PAGE }))).toMatchObject({ channel: null, messengerPageId: PAGE.toLowerCase() });
+  });
+});
+
 describe('Spam view (spam-a)', () => {
   const spam = { ...conversation, unread_count: 1, spam_at: '2026-10-24T11:00:00Z' };
   it('holds a spam chat and nothing else does', () => {

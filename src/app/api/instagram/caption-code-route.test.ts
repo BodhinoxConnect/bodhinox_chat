@@ -1,4 +1,4 @@
-// v2.4-d: GET /api/instagram/flows/{id}/caption-code. While a switch is off it answers 503 before any session or
+// v2.4-d, v3.3-e: GET /api/instagram/flows/{id}/caption-code. While its switches are off it answers 503 before any session or
 // database work; then session, role and id, and only then the service (mocked here; caption-codes.integration.test.ts
 // runs it on PostgreSQL).
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -19,6 +19,7 @@ vi.mock('@/lib/instagram/caption-codes', () => ({
     h.calls.push([actor.accountId, flowId]);
     return [{ triggerIndex: 0, code: 'bx4k2p', mediaId: '178', permalink: 'https://www.instagram.com/p/abc/', boundAt: '2026-12-19T00:00:00.000Z' }];
   },
+  listFlowPosts: async () => [{ code: 'bx4k2p', postId: FLOW, status: 'scheduled', scheduledAt: '2027-05-12T10:00:00.000Z' }],
 }));
 
 import { GET } from './flows/[id]/caption-code/route';
@@ -61,4 +62,12 @@ it('answers any member who can view flows with the bindings only, private and un
   expect(body).toEqual({ bindings: [{ triggerIndex: 0, code: 'bx4k2p', mediaId: '178', permalink: 'https://www.instagram.com/p/abc/', boundAt: '2026-12-19T00:00:00.000Z' }] });
   expect(JSON.stringify(body)).not.toMatch(/token|caption/i);
   expect(h.calls).toEqual([[ACCOUNT, FLOW]]);
+});
+
+it('with posting on, also without caption codes, adds the posts made here; only for a workspace that may post (v3.3-e)', async () => {
+  vi.stubEnv('IG_CAPTION_CODE_ENABLED', '');
+  vi.stubEnv('IG_PUBLISHING_ENABLED', 'true');
+  expect(await (await get()).json()).toMatchObject({ bindings: [{ code: 'bx4k2p' }], posts: [{ postId: FLOW, status: 'scheduled' }] });
+  vi.stubEnv('IG_PUBLISHING_ACCOUNTS', FLOW);
+  expect(await (await get()).json()).not.toHaveProperty('posts');
 });

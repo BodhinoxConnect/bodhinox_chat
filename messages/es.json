@@ -215,7 +215,8 @@
     "shopBlog": "Blog",
     "analyticsCustom": "Mis paneles",
     "analyticsSpend": "Gasto",
-    "callHistory": "Historial de llamadas"
+    "callHistory": "Historial de llamadas",
+    "posts": "Publicaciones"
   },
   "Header": {
     "notificationsUnread": "{count, plural, =1 {Notificaciones, 1 sin leer} other {Notificaciones, # sin leer}}",
@@ -695,6 +696,7 @@
       "bulkConfirmResolve": "Las conversaciones resueltas salen de la vista Abiertas.",
       "loadingMore": "Cargando más",
       "websiteVisitor": "Visitante del sitio web",
+      "facebookUser": "Usuario de Facebook",
       "lastMessage": "Último mensaje",
       "lastMessageFrom": "Desde",
       "lastMessageTo": "Hasta",
@@ -1299,7 +1301,39 @@
       "openSettings": "Abrir ajustes de Instagram",
       "webchat": "Chat web",
       "webchatFileTypes": "El chat web admite fotos (PNG, JPEG, WEBP, GIF de hasta 5 MB) y PDF (hasta 16 MB)",
-      "notOnWebchat": "No disponible en el chat web"
+      "notOnWebchat": "No disponible en el chat web",
+      "messenger": "Messenger",
+      "messengerUnsupported": "Este tipo de mensaje de Messenger aún no es compatible",
+      "messengerMediaUnavailable": "El archivo ya no está disponible en Messenger"
+    },
+    "messenger": {
+      "pageFilter": "Página de Facebook",
+      "allPages": "Todas las páginas",
+      "readOnly": "Aquí puedes leer los chats de Messenger. Para responder, usa la bandeja de entrada de tu página de Facebook.",
+      "windowClosed": "La ventana de respuesta de 24 horas está cerrada. Se vuelve a abrir cuando el cliente escribe.",
+      "windowClosedShort": "Ventana de respuesta cerrada",
+      "audio": "Archivo de audio",
+      "notHere": "No disponible en Messenger",
+      "attachAgain": "El archivo no se guardó. Vuelve a adjuntarlo antes de enviarlo.",
+      "openSettings": "Abrir ajustes de Messenger",
+      "failure": {
+        "messenger_window_closed": "El tiempo para responder terminó. Podrás escribir de nuevo cuando el cliente escriba.",
+        "messenger_page_disconnected": "Esta página de Facebook está desconectada. Un administrador puede volver a conectarla en Configuración, Messenger.",
+        "messenger_token_invalid": "Facebook finalizó el acceso a esta página. Un administrador debe volver a conectarla en Configuración, Messenger.",
+        "messenger_permission_missing": "Falta un permiso de Facebook para esta página. Un administrador debe volver a conectarla en Configuración, Messenger.",
+        "contact_blocked": "Este contacto está bloqueado. Desbloquéalo para escribir.",
+        "recipient_unavailable": "Ahora no es posible contactar a esta persona en Messenger. Puede que haya bloqueado la página o cerrado su cuenta.",
+        "channel_not_supported": "Esto no se puede enviar por Messenger desde aquí. Usa la bandeja de entrada de tu página de Facebook.",
+        "text_too_long": "El mensaje es demasiado largo para Messenger. Acórtalo o envíalo por partes.",
+        "invalid_request": "No se pudo leer el mensaje. Revísalo y envíalo de nuevo.",
+        "unsupported_media": "Este archivo no se puede enviar por Messenger. Vuelve a adjuntarlo o elige otro archivo.",
+        "file_too_large": "El archivo es demasiado grande para Messenger. Envía uno más pequeño.",
+        "media_refused": "Facebook no pudo usar este archivo. Envíalo en otro formato.",
+        "rate_limited": "Hay demasiados mensajes en este momento. Espera un minuto y envíalo de nuevo.",
+        "meta_error": "Facebook no aceptó el mensaje. Inténtalo de nuevo en unos minutos.",
+        "save_failed": "Algo salió mal y el mensaje no se envió. Envíalo de nuevo.",
+        "delivery_uncertain": "No se sabe si este mensaje llegó. Revisa el chat en la bandeja de entrada de tu página de Facebook antes de escribirlo de nuevo."
+      }
     },
     "channelInbox": {
       "whatsappTitle": "Bandeja de entrada de WhatsApp",
@@ -1607,6 +1641,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Chat web",
           "sms": "SMS",
           "all": "Todos los canales"
@@ -2682,6 +2717,10 @@
           "optedInOn": "Aceptó recibir mensajes el {date}",
           "noRecord": "Recibe mensajes. No hay consentimiento registrado.",
           "subscribed": "Suscrito a los mensajes",
+          "askTitle": "¿Activar los mensajes de WhatsApp para {name}?",
+          "askText": "Registra el consentimiento solo si aceptó recibir tus mensajes. El cambio se guarda con tu nombre.",
+          "yesAgreed": "Sí, lo aceptó",
+          "onlyClear": "Solo quitar la baja",
           "smsName": "SMS promocionales",
           "smsUnknown": "No se sabe, así que no se envía ninguno",
           "smsRefused": "No quiere SMS",
@@ -2691,11 +2730,7 @@
           "smsStopTitle": "¿Detener los SMS promocionales para {name}?",
           "smsStopText": "Ya no recibirá SMS promocionales, y nadie podrá volver a activarlos durante {days} días.",
           "smsStopYes": "Sí, detener",
-          "smsLocked": "Esta persona se dio de baja hace menos de {days} días, así que aún no se pueden activar los SMS.",
-          "askTitle": "¿Activar los mensajes de WhatsApp para {name}?",
-          "askText": "Registra el consentimiento solo si aceptó recibir tus mensajes. El cambio se guarda con tu nombre.",
-          "yesAgreed": "Sí, lo aceptó",
-          "onlyClear": "Solo quitar la baja"
+          "smsLocked": "Esta persona se dio de baja hace menos de {days} días, así que aún no se pueden activar los SMS."
         },
         "errors": {
           "failed": "No se pudo guardar. Inténtalo de nuevo.",
@@ -2744,7 +2779,11 @@
           "cancelled": "Cancelled {service} booking",
           "completed": "Completed {service}",
           "no_show": "Missed {service} booking (no-show)"
-        }
+        },
+        "aiFilled": "La IA completó {field}",
+        "aiUsed": "Se usó la sugerencia de la IA para {field}",
+        "aiTagRemoved": "La IA quitó la etiqueta «{name}»",
+        "aiTagRemovedDeleted": "La IA quitó una etiqueta"
       },
       "segmentsTab": {
         "hint": "Los segmentos se actualizan solos cuando cambian los contactos.",
@@ -3018,6 +3057,27 @@
       "aboutDays": "{days, plural, =0 {Menos de un día} one {Aprox. # día} other {Aprox. # días}}",
       "topCategories": "Categorías principales",
       "capped": "Las cifras abarcan los {count, number} pedidos pagados más recientes."
+    },
+    "aiSuggestions": {
+      "title": "Sugerido por la IA a partir de una llamada",
+      "now": "Ahora",
+      "empty": "Vacío",
+      "heard": "Escuchado",
+      "from": "Escuchado en una llamada el {date}",
+      "use": "Usar",
+      "useLabel": "Usar la sugerencia para {field}",
+      "dismiss": "Descartar",
+      "dismissLabel": "Descartar la sugerencia para {field}",
+      "waiting": "{count, plural, one {# sugerencia de la IA a partir de una llamada} other {# sugerencias de la IA a partir de una llamada}}",
+      "used": "Guardado en el contacto.",
+      "dismissed": "Sugerencia descartada.",
+      "errors": {
+        "changed": "Este dato se cambió mientras tanto. Revisa el valor que tiene ahora.",
+        "decided": "Un compañero ya decidió sobre esta sugerencia.",
+        "notWritable": "Este campo ya no acepta este valor. Puedes descartar la sugerencia.",
+        "gone": "Esta sugerencia ya no está disponible.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo."
+      }
     }
   },
   "Pipelines": {
@@ -3152,6 +3212,35 @@
       "lostThisMonth": "Perdidos este mes",
       "lostThisMonthTooltip": "Desde el día 1 de este mes.",
       "title": "Datos del embudo"
+    },
+    "aiMoves": {
+      "title": "La IA puede mover leads",
+      "help": "Después de responder, la IA puede mover el lead abierto del cliente por estos pasos. Nunca puede marcar un lead como ganado o perdido.",
+      "starts": "Un movimiento puede iniciar automatizaciones y flujos que envían mensajes.",
+      "limits": "Como máximo 3 movimientos por lead en 24 horas. Si hay más de un lead abierto con un paso, la IA no mueve ninguno.",
+      "step": "Paso {n}",
+      "from": "De la etapa",
+      "to": "A la etapa",
+      "when": "Cuándo",
+      "placeholder": "Por ejemplo: pide un precio o un presupuesto",
+      "add": "Añadir un paso",
+      "remove": "Quitar paso",
+      "count": "{count} de {max} pasos",
+      "fromLimit": "Como máximo {max} pasos desde una etapa",
+      "duplicate": "Este paso ya está en la lista",
+      "same": "Elige dos etapas distintas",
+      "whenMissing": "Escribe cuándo debe hacerlo la IA",
+      "empty": "Todavía no hay pasos. La IA no mueve leads en este pipeline.",
+      "readOnly": "Solo los administradores que pueden cambiar los ajustes de IA pueden cambiar estos pasos.",
+      "loadFailed": "No se pudieron cargar los pasos para la IA.",
+      "retry": "Reintentar",
+      "saveFailed": "No se pudieron guardar los pasos para la IA. Inténtalo de nuevo.",
+      "refused": "Los pasos para la IA no se aceptaron. Puede que se haya eliminado una etapa. Cierra esta ventana y ábrela de nuevo.",
+      "gone": "La IA ya no puede mover leads en este pipeline.",
+      "rateLimited": "Demasiados cambios a la vez. Espera un minuto e inténtalo de nuevo.",
+      "moved": "La IA lo movió de {from} a {to}",
+      "movedUnknown": "La IA lo movió a otra etapa",
+      "history": "Movido por la IA"
     }
   },
   "Broadcasts": {
@@ -4363,14 +4452,14 @@
         "reason": "Motivo: {reason}",
         "next": "Siguiente: {step}",
         "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo.",
-        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo."
+        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo.",
+        "followRemembered": "Se vio que te seguía en los últimos 30 días, no se le volvió a preguntar",
+        "followSentAnyway": "Se agotaron los intentos, continuó sin seguirte",
+        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona"
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
     "builder": {
-      "smsForm": {
-        "sampleProblem": "Con la persona de ejemplo, este valor no encaja: {reason} Quienes tengan un valor así no reciben el SMS."
-      },
       "basic": {
         "stepsNav": "Pasos",
         "startingStep": "Paso inicial",
@@ -4485,7 +4574,6 @@
         "actionLabel": "Acción",
         "addTag": "Agregar etiqueta",
         "removeTag": "Quitar etiqueta",
-        "tagUuidPlaceholder": "UUID de la etiqueta",
         "thenAdvanceTo": "Luego",
         "mediaTypeLabel": "Tipo de archivo",
         "imageLabel": "Imagen (PNG, JPEG, WebP)",
@@ -4512,6 +4600,10 @@
         "validationBoolean": "Sí / No",
         "validationNumberHelp": "Guarda el número. Deja vacío el mínimo o el máximo para no limitar.",
         "validationDateHelp": "Acepta 2026-11-02 o 02/11/2026 (día primero) y guarda AAAA-MM-DD.",
+        "validationTime": "Hora del día",
+        "validationTimeHelp": "Acepta 17:30, 5:30 pm o 5pm y guarda 17:30. Pide am o pm en tu pregunta: 5:30 sin am ni pm cuenta como la mañana.",
+        "validationUrl": "Enlace web",
+        "validationUrlHelp": "Acepta un enlace como https://example.com. El enlace se guarda, no se abre.",
         "validationBooleanHelp": "Acepta sí/no (también s/n, true/false) y guarda true o false.",
         "minLabel": "Mínimo",
         "maxLabel": "Máximo",
@@ -4755,10 +4847,6 @@
           "label": "Enviar ubicación",
           "blurb": "Envía un lugar en el mapa"
         },
-        "send_sms": {
-          "label": "Enviar SMS",
-          "blurb": "Envía una plantilla de SMS aprobada a su número de teléfono"
-        },
         "collect_input": {
           "label": "Capturar respuesta",
           "blurb": "Hace una pregunta y guarda la respuesta"
@@ -4878,6 +4966,10 @@
         "google_sheets": {
           "label": "Google Sheets",
           "blurb": "Añade, busca o actualiza una fila en una hoja de cálculo"
+        },
+        "send_sms": {
+          "label": "Enviar SMS",
+          "blurb": "Envía una plantilla de SMS aprobada a su número de teléfono"
         }
       },
       "ports": {
@@ -4934,7 +5026,6 @@
         "branchFalse": "La condición no se cumple",
         "branchFallback": "Cualquier otro resultado",
         "template": "Plantilla: {name}",
-        "sms": "Por SMS",
         "templateUnset": "Plantilla (sin elegir)",
         "emptyMessage": "(mensaje vacío)",
         "listFallback": "Opciones",
@@ -4965,6 +5056,7 @@
           "conversion_event": "Se envía una conversión a Meta (simulado; no se envía nada)",
           "book_appointment": "Ofrece horarios libres y reserva el que elija el cliente (simulado; no se reserva nada)",
           "condition_true": "La condición es verdadera para este contacto",
+          "follow_gate_sent_anyway": "Se agotaron los intentos; el flujo continúa sin que te siga",
           "condition_false": "La condición es falsa para este contacto",
           "api_port": "El resultado de API que elegiste: {port}",
           "send_failed": "Envío fallido (simulado)",
@@ -4997,7 +5089,9 @@
         "today": "Hoy",
         "tomorrow": "Mañana",
         "calendarLabel": "Elige un día",
-        "phoneSubtitleWebchat": "Chat del sitio web"
+        "phoneSubtitleWebchat": "Chat del sitio web",
+        "sms": "Por SMS",
+        "phoneSubtitleMessenger": "Messenger"
       },
       "studioLockedHint": "El lienzo está bloqueado. Desbloquéalo para editar este paso.",
       "triggerOrderReceivedTitle": "Un cliente envía un carrito desde el catálogo",
@@ -5146,7 +5240,10 @@
       "triggerMessageReceivedTitle": "Llega cualquier mensaje",
       "triggerButtonReplyTitle": "Se toca un botón u opción de lista",
       "triggerScheduleTitle": "Según un horario",
-      "triggerNewWebchatTitle": "Nuevo chat del sitio web"
+      "triggerNewWebchatTitle": "Nuevo chat del sitio web",
+      "smsForm": {
+        "sampleProblem": "Con la persona de ejemplo, este valor no encaja: {reason} Quienes tengan un valor así no reciben el SMS."
+      }
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -5465,7 +5562,8 @@
       "templateUnavailable": "Esta plantilla no funciona en {channel}.",
       "previewSubtitleInstagram": "Lo que ve un cliente en los mensajes directos de Instagram. No se envía nada.",
       "moveTo": "Mover este borrador a",
-      "chipWebchat": "Flujo del chat del sitio web"
+      "chipWebchat": "Flujo del chat del sitio web",
+      "chipMessenger": "Flujo de Messenger"
     },
     "triggers": {
       "frequency": {
@@ -5477,7 +5575,17 @@
       "defaultReply": {
         "help": "Se ejecuta cuando un mensaje no inicia ningún otro flujo y ningún flujo espera respuesta.",
         "oneOnly": "Solo puede haber una respuesta predeterminada activa por canal.",
-        "accountHelp": "Una respuesta para una cuenta se usa en esa cuenta en lugar de la de todas las cuentas."
+        "accountHelp": "Una respuesta para una cuenta se usa en esa cuenta en lugar de la de todas las cuentas.",
+        "everyDays": "Una vez por persona cada varios días",
+        "days": "Días",
+        "daysHelp": "De 1 a {max}. Una persona recibe esta respuesta como máximo una vez en ese tiempo.",
+        "skipStory": "No responder a las respuestas a historias",
+        "skipStoryHelp": "Las respuestas y reacciones a tus historias no reciben la respuesta predeterminada.",
+        "badEveryDays": "Escribe un número entero de días de 1 a {max}.",
+        "everyDaysOff": "Responder una vez cada varios días aún no está activado en este espacio de trabajo. Hasta entonces, cada persona recibe esta respuesta como máximo una vez cada 24 horas.",
+        "badSkipStory": "Elige si se responde a las respuestas a historias.",
+        "skipStoryOff": "Excluir las respuestas a historias aún no está activado en este espacio de trabajo. Hasta entonces, esta respuesta también las contesta.",
+        "skipStoryOnlyInstagram": "Solo Instagram tiene respuestas a historias. Desactiva esta opción."
       },
       "igComment": {
         "help": "Se inicia cuando alguien comenta tu publicación.",
@@ -5498,6 +5606,9 @@
         "captionCodeLinked": "Vinculada a una publicación el {date}",
         "viewPost": "Ver publicación",
         "captionCodeExpired": "Ninguna publicación con {code} en 30 días. Elige un código nuevo.",
+        "waitsForScheduled": "Espera tu publicación programada del {date}",
+        "waitsForDraft": "Espera tu borrador de publicación",
+        "waitsForPost": "Espera una publicación. Vincúlala a una en Publicaciones de Instagram.",
         "choosePosts": "Elegir publicaciones",
         "postsChosen": "{count, plural, one {# publicación elegida} other {# publicaciones elegidas}}",
         "noPosts": "No hay publicaciones. Publica algo en Instagram primero.",
@@ -5541,6 +5652,37 @@
         "backupRepliesHelp": "Se publica debajo del comentario solo cuando Instagram no entrega el mensaje directo, por ejemplo, si la persona no acepta mensajes. Todo el mundo puede verla. Cada vez se elige una. Hasta {max}.",
         "badPublicReplyWhen": "Elige cuándo se publica la respuesta pública.",
         "needsBackupReply": "Añade al menos una respuesta de respaldo.",
+        "badKeywordMatch": "Elige cómo deben coincidir las palabras del comentario.",
+        "commentMatchOff": "Las nuevas formas de buscar palabras en los comentarios están desactivadas en este espacio de trabajo, así que esta automatización no iniciaría nada. Usa “contiene” o “es”, sin las otras opciones, para activarla.",
+        "secondListExact": "Un comentario que debe ser exactamente una palabra no puede necesitar además una palabra de la segunda lista. Elige otra forma de coincidencia.",
+        "publicReplyUsernameOff": "Añadir el @username de quien comenta está desactivado en este espacio de trabajo. Quítalo de las respuestas públicas para activarla.",
+        "publicReplyOnlyUsername": "Escribe algo de texto junto al @username de quien comenta en cada respuesta pública.",
+        "publicRepliesMinimum": "Escribe al menos {min} respuestas públicas distintas. Un administrador lo estableció para esta cuenta de Instagram.",
+        "wordHelp": "Palabra completa: precio coincide con “¿precio?”, pero no con “precios”.",
+        "startsWithHelp": "Empieza por: el comentario debe empezar por la palabra. precio coincide con “precios”, pero no con “@shop precio”.",
+        "typos": "Perdonar un error de escritura",
+        "typosHelp": "Solo en palabras de 5 letras o más. Puede coincidir con otra palabra real, como precio y premio.",
+        "typosNotUsed": "Solo funciona con “contiene” y “palabra completa”.",
+        "secondList": "También necesita una de estas palabras",
+        "secondListHelp": "El comentario debe tener una palabra de cada lista.",
+        "matchInactive": "Aún no está activo: las nuevas formas de buscar palabras están desactivadas en este espacio de trabajo, así que este disparador no inicia nada.",
+        "suggest": "Sugerir palabras clave",
+        "suggestBusy": "Leyendo comentarios",
+        "suggestPickPost": "Primero elige una publicación.",
+        "suggestHelp": "Muestra palabras que varias personas usaron en los últimos 200 comentarios de esta publicación.",
+        "suggestLastPost": "Muestra palabras que varias personas usaron en los últimos 200 comentarios de la publicación que elegiste al final.",
+        "suggestFound": "{count, plural, one {Lo más usado en # comentario. Elige las palabras que quieras.} other {Lo más usado en # comentarios. Elige las palabras que quieras.}}",
+        "suggestEmpty": "{count, plural, =0 {Esta publicación no tiene comentarios para leer.} one {Ninguna palabra fue usada por 3 o más personas en el último # comentario.} other {Ninguna palabra fue usada por 3 o más personas en los últimos # comentarios.}}",
+        "suggestAdd": "Añadir {word}",
+        "suggestAdded": "{word}, añadida",
+        "suggestFailed": "No se pudieron leer los comentarios. Inténtalo de nuevo.",
+        "suggestWait": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+        "suggestReconnect": "Instagram no nos dejó leer los comentarios. Vuelve a conectar esta cuenta y permite los comentarios.",
+        "suggestBadPost": "Esta publicación no se encontró en esta cuenta de Instagram. Elige otra.",
+        "publicRepliesTurnsHelp": "Opcional. Las respuestas se turnan, así que no se publica la misma dos veces seguidas en esta cuenta. Hasta {max}.",
+        "addUsername": "Añadir @username",
+        "usernameHelp": "Se sustituye por el nombre de usuario de quien comenta. Si no se conoce, se omite.",
+        "usernameSkipped": "Esta respuesta se omite: añadir el @username de quien comenta está desactivado en este espacio de trabajo.",
         "chooseAccountFirst": "Elige una cuenta de Instagram para escoger sus publicaciones.",
         "loadingPosts": "Cargando publicaciones…",
         "untitledPost": "Publicación sin texto",
@@ -5801,7 +5943,16 @@
       },
       "igProfile": {
         "onlyInstagram": "Las comprobaciones del perfil de Instagram solo funcionan en flujos de Instagram.",
-        "badFact": "Elige un dato del perfil de Instagram para comprobar."
+        "badFact": "Elige un dato del perfil de Instagram para comprobar.",
+        "remember": "No volver a preguntar a los seguidores durante 30 días",
+        "rememberHelp": "Alguien que deje de seguirte aún puede pasar durante hasta 30 días.",
+        "sendAnyway": "Enviarlo de todos modos después de algunos intentos",
+        "tries": "Intentos",
+        "triesHelp": "De 1 a {max}. Después de esos intentos, la persona continúa sin seguirte. La primera vez que se le pide no cuenta.",
+        "followOptionsOnly": "Esta opción solo funciona cuando el paso comprueba una sola cosa: que la persona te sigue.",
+        "followOptionsOff": "Esta opción aún no está activada en este espacio de trabajo. Hasta entonces, se pide a las personas que te sigan cada vez.",
+        "badFollowRemember": "Elige si se recuerda a los seguidores durante 30 días.",
+        "badFollowTries": "Escribe un número entero de intentos de 1 a {max}."
       },
       "actions": {
         "discountCodeVar": "Guardar el código como",
@@ -5909,6 +6060,7 @@
         "max": "Espera como máximo 365 días.",
         "instagramWarning": "Instagram solo permite mensajes automáticos dentro de las 24 horas posteriores al último mensaje de la persona. Una espera más larga suele terminar con la ventana cerrada y entonces el mensaje no se envía.",
         "whatsappWarning": "WhatsApp solo permite mensajes libres dentro de las 24 horas posteriores al último mensaje de la persona. Después de una espera más larga, envía primero una plantilla aprobada: cualquier otro mensaje se rechaza y la automatización se detiene.",
+        "messengerWarning": "Messenger solo permite mensajes automáticos dentro de las 24 horas posteriores al último mensaje de la persona. Una espera más larga suele terminar con la ventana cerrada y entonces el mensaje no se envía.",
         "invalid": "Indica cuánto esperar o hasta qué fecha."
       },
       "googleSheets": {
@@ -5974,7 +6126,8 @@
         "orders": "Pedidos y pagos",
         "leads": "Formularios y clientes potenciales",
         "appointments": "Citas",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "chooseFirstStep": "Elige el primer paso",
       "chooseFirstStepHint": "Un mensaje, una pregunta, un paso de IA o una acción.",
@@ -6273,7 +6426,8 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "any": "Ambos canales",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "summaryStatus": "Estado",
       "summaryTriggers": "Disparadores",
@@ -6308,7 +6462,9 @@
     "goLive": {
       "progress": "Problema {index} de {total}. Pulsa Activar de nuevo para ver el siguiente.",
       "connectsToWhatsapp": "Lleva a «{name}», una automatización de WhatsApp. Los contactos de Instagram pueden no tener número de WhatsApp, así que se detiene ahí.",
-      "connectsToWebchat": "Lleva a «{name}», una automatización del chat del sitio web. No puede ejecutarse para contactos de Instagram, así que se detiene ahí."
+      "connectsToWebchat": "Lleva a «{name}», una automatización del chat del sitio web. No puede ejecutarse para contactos de Instagram, así que se detiene ahí.",
+      "connectsToMessenger": "Va a «{name}», una automatización de Messenger. Solo funciona para quienes escriben por Messenger, así que no se inicia allí.",
+      "messengerConnectsElsewhere": "Va a «{name}», una automatización de otro canal. No puede funcionar en un chat de Messenger, así que no se inicia allí."
     },
     "testMode": {
       "menu": "Modo de prueba",
@@ -6389,9 +6545,172 @@
       "issueOnSuccess": "Las acciones tras una respuesta válida no se ejecutan en el chat del sitio web. Quítalas de esta pregunta.",
       "issueAiGoals": "Los objetivos de IA y las tareas que guardan respuestas no funcionan en el chat del sitio web. Quítalos de este paso."
     },
+    "messenger": {
+      "issueTextTooLong": "Los mensajes de Messenger tienen un límite de {max} caracteres. Acorta este.",
+      "issueMediaType": "Messenger puede enviar una imagen (PNG, JPEG o GIF), un video MP4, un PDF, un archivo de Office o un archivo de texto. Elige otro archivo.",
+      "issueMediaSource": "Messenger solo puede enviar un archivo que se haya subido aquí. Quita este y vuelve a subir el archivo.",
+      "issueList": "Messenger muestra una lista como respuestas rápidas: como máximo {max} opciones, cada una con un título de hasta {chars} caracteres.",
+      "issueButtonText": "En Messenger, el texto sobre los botones, con su encabezado y pie, puede tener como máximo {max} caracteres. Acórtalo.",
+      "issueBuyButton": "Los botones de compra no funcionan en Messenger. Quita este botón.",
+      "issueAction": "La acción \"{action}\" no funciona en Messenger. Quítala.",
+      "footer": "Los flujos responden en los chats de Messenger antes que la IA, y solo dentro de las 24 horas posteriores al último mensaje de la persona. Cuando alguien de tu equipo responde, el flujo se retira.",
+      "empty": "Aún no hay flujos. Crea uno para dar la bienvenida o responder preguntas frecuentes en Messenger.",
+      "namePlaceholder": "Bienvenida en Messenger",
+      "linkButtonsHelp": "Tocar un enlace no hace avanzar el flujo.",
+      "imageLabel": "Imagen (PNG, JPEG, GIF)",
+      "videoLabel": "Vídeo (MP4)",
+      "listHint": "Las opciones aparecen como botones debajo del mensaje (hasta {max}). Cada opción lleva a su propio paso siguiente.",
+      "calendarHelp": "Messenger no tiene calendario: \"Otra fecha\" les pide que la escriban.",
+      "failurePathHint": "Si Messenger rechaza este mensaje al enviarlo, o la ventana de 24 horas está cerrada, el flujo continúa por el puerto Fallido en lugar de detenerse. No se usa cuando no está claro si el mensaje salió.",
+      "reasons": {
+        "channel_off": "Los flujos de Messenger están desactivados o no están en tu plan",
+        "contact_opted_out": "La persona escribió STOP en Messenger",
+        "refused": "Facebook rechazó el mensaje (error {code})"
+      },
+      "notice": {
+        "title": "Avisa que es un asistente automático",
+        "body": "Meta lo recomienda para todo chat automático, y en algunos países la ley lo exige. Cambia el texto si quieres.",
+        "policy": "Leer la política de Meta",
+        "label": "Texto para el cliente",
+        "text": "¡Hola! Estás chateando con nuestro asistente automático. Si quieres hablar con una persona, solo dilo.",
+        "addFirst": "Añadir como primer mensaje",
+        "liveWithout": "Activar sin él",
+        "added": "Añadido como primer mensaje. Revísalo y vuelve a pulsar Activar."
+      }
+    },
     "contactTimezone": {
       "label": "Usar la zona horaria del contacto",
       "help": "Se toma del país del número de teléfono, solo si todo el país tiene la misma hora (por ejemplo, India o Alemania). En los demás casos, como EE. UU. o un contacto sin número de teléfono, vale la zona horaria de este paso y, si no hay, la del espacio de trabajo."
+    },
+    "file": {
+      "save": {
+        "open": "Guardar como archivo",
+        "title": "Guardar flujos en un archivo",
+        "desc": "Se guarda el borrador de cada flujo, no la versión activa. El archivo no incluye miembros, contactos, números ni valores de los pasos de API. De etiquetas, campos y plantillas solo se guarda el nombre.",
+        "find": "Buscar flujos",
+        "all": "Seleccionar todo",
+        "none": "Quitar selección",
+        "count": "{count} de {max} elegidos",
+        "limit": "Un archivo admite como máximo {max} flujos.",
+        "empty": "Ningún flujo tiene este nombre.",
+        "submit": "Guardar archivo",
+        "done": "{count, plural, one {# flujo guardado en un archivo} other {# flujos guardados en un archivo}}",
+        "cancel": "Cancelar"
+      },
+      "load": {
+        "open": "Cargar desde archivo",
+        "title": "Cargar flujos desde un archivo",
+        "desc": "Cada flujo del archivo se agrega como borrador nuevo. Nada se activa y ninguno de tus flujos cambia.",
+        "hint": "Un archivo guardado con «Guardar como archivo», de hasta {max} flujos y {size} MB.",
+        "choose": "Elegir archivo",
+        "change": "Elegir otro",
+        "found": "{count, plural, one {# flujo en este archivo} other {# flujos en este archivo}}",
+        "submit": "Cargar como borradores",
+        "loading": "Cargando…",
+        "cancel": "Cancelar",
+        "done": "{count, plural, one {# flujo agregado como borrador} other {# flujos agregados como borradores}}",
+        "openFlow": "Abrir {name}",
+        "complete": "Nada que completar",
+        "missing": "{count, plural, one {# dato por completar} other {# datos por completar}}",
+        "more": "{count, plural, one {# más, se muestra en el flujo} other {# más, se muestran en el flujo}}",
+        "flowItself": "Ajustes del flujo",
+        "note": "Nota",
+        "close": "Listo",
+        "reasons": {
+          "no_match": "no se encontró aquí",
+          "several_matches": "hay varios con este nombre",
+          "left_out": "no está en el archivo"
+        }
+      },
+      "errors": {
+        "invalid_request": "Elige al menos un flujo e inténtalo de nuevo.",
+        "flow_not_found": "Uno de estos flujos ya no existe. La lista está actualizada. Revisa tu selección y guarda otra vez.",
+        "too_many_flows": "Un archivo admite como máximo {max} flujos.",
+        "too_many_steps": "«{flow}» tiene más de {max} pasos, demasiados para un archivo.",
+        "file_too_large": "El archivo es demasiado grande. El máximo es {size} MB.",
+        "invalid_file": "Este archivo está dañado o fue modificado, por eso no se puede cargar.",
+        "invalid_flow": "El flujo número {number} de este archivo está dañado o fue modificado, por eso no se cargó nada.",
+        "wrong_format": "Este no es un archivo de flujos guardados. Elige un archivo guardado con «Guardar como archivo».",
+        "unsupported_version": "Este archivo viene de una versión más nueva de la app y no se puede cargar aquí.",
+        "unknown_step": "«{flow}» tiene un paso que esta app no conoce: {step}. No se cargó nada.",
+        "unknown_trigger": "«{flow}» empieza con algo que esta app no conoce: {trigger}. No se cargó nada.",
+        "step_not_enabled": "«{flow}» usa un paso que no está activado aquí: {step}. No se cargó nada.",
+        "trigger_not_enabled": "«{flow}» usa un inicio que no está activado aquí: {trigger}. No se cargó nada.",
+        "setting_not_enabled": "«{flow}» usa un SMS de respaldo, que no está activado aquí. No se cargó nada.",
+        "channel_not_available": "El archivo tiene un flujo para {channel, select, messenger {Messenger} other {el chat del sitio web}}, que no se puede usar aquí. No se cargó nada.",
+        "secret_needs_admin": "«{flow}» usa valores secretos de este espacio de trabajo. Pide a un administrador que cargue el archivo.",
+        "discount_code_needs_admin": "«{flow}» crea códigos de descuento. Pide a un administrador que cargue el archivo.",
+        "already_loaded": "Este archivo se cargó hace un momento. Mira primero tu lista. Puedes cargarlo otra vez en {seconds} segundos.",
+        "cannot_be_saved": "«{flow}» no se puede guardar porque contiene un ID interno que no se puede quitar. Quítalo de la selección o vuelve a crear esa parte del flujo.",
+        "not_available": "Los archivos de flujos no están activados.",
+        "busy": "Demasiados archivos en poco tiempo. Inténtalo más tarde.",
+        "forbidden": "No tienes permiso para esto. Pídeselo a un administrador.",
+        "failed": "No funcionó. No se cambió nada. Inténtalo de nuevo.",
+        "unclear": "No llegó respuesta. Puede que los flujos se hayan agregado; mira tu lista antes de intentarlo otra vez."
+      },
+      "fill": {
+        "title": "Falta completar",
+        "intro": "El archivo no pudo traer esto. Complétalo abajo o indica que puede quedar así.",
+        "introFill": "El archivo no pudo traer esto. Complétalo abajo.",
+        "required": "El flujo necesita esto antes de activarse.",
+        "leave": "Dejar como está",
+        "leaveNamed": "Dejar como está: {what}",
+        "left": "{what}: queda como está",
+        "entry": "{what}, número {entry}",
+        "entryNamed": "{what} ({entry})",
+        "issue": "El archivo no pudo traer esto. Complétalo o elige «Dejar como está».",
+        "bar": "{count, plural, one {Falta completar # dato del archivo} other {Falta completar # datos del archivo}}",
+        "next": "Ver siguiente",
+        "empty": {
+          "everyAd": "Vacío: cualquier anuncio inicia el flujo.",
+          "everyAccount": "Vacío: vale para todas las cuentas de Instagram.",
+          "everyStory": "Vacío: cualquier historia inicia el flujo.",
+          "everyPost": "Vacío: cualquier publicación inicia el flujo.",
+          "everyForm": "Vacío: cualquier formulario inicia el flujo.",
+          "everyPipeline": "Vacío: cualquier embudo inicia el flujo.",
+          "everyStage": "Vacío: cualquier etapa inicia el flujo.",
+          "everyService": "Vacío: valen todos los servicios.",
+          "everyMember": "Vacío: se inicia con cualquier miembro.",
+          "nobodyExcluded": "Vacío: no se excluye a nadie.",
+          "everyLocation": "Vacío: el cliente puede recibir cualquier ubicación.",
+          "nobodyAssigned": "Vacío: el chat no se asigna a un miembro.",
+          "sentEmpty": "Vacío: se envía sin valor.",
+          "noBody": "Vacío: la solicitud se envía sin contenido.",
+          "noLimit": "Vacío: una persona puede entrar cuantas veces quiera.",
+          "everyNumber": "Vacío: el flujo se inicia en todos los números de WhatsApp.",
+          "kept": "Se quitó una parte. Revisa lo que queda.",
+          "other": "Queda vacío."
+        }
+      },
+      "kinds": {
+        "tag": "Etiqueta",
+        "field": "Campo",
+        "segment": "Segmento",
+        "workspace_field": "Campo del espacio de trabajo",
+        "sequence": "Secuencia",
+        "template": "Plantilla",
+        "sms_template": "Plantilla de SMS",
+        "form": "Formulario",
+        "service": "Servicio",
+        "location": "Ubicación",
+        "pipeline": "Embudo",
+        "stage": "Etapa",
+        "product": "Producto",
+        "conversion": "Evento de conversión",
+        "flow": "Flujo",
+        "value": "Valor",
+        "file": "Imagen o archivo",
+        "address": "Dirección web",
+        "member": "Miembro",
+        "customer": "Dato del cliente",
+        "number": "Número de WhatsApp",
+        "account": "Cuenta de Instagram",
+        "post": "Publicación de Instagram",
+        "ad": "Anuncio",
+        "spreadsheet": "Hoja de Google",
+        "id": "ID interno",
+        "text": "Texto"
+      }
     }
   },
   "Settings": {
@@ -6483,7 +6802,8 @@
         "badge": "{count, plural, one {# canal} other {# canales}}",
         "badgeNone": "Sin canales",
         "webchat": "Chat web",
-        "webchatAll": "Todos los chats web"
+        "webchatAll": "Todos los chats web",
+        "messenger": "Páginas de Facebook"
       },
       "loginPhone": {
         "menu": "Teléfono de acceso",
@@ -6603,7 +6923,12 @@
       "failedToUpdateTag": "No se pudo actualizar la etiqueta",
       "tagNameLabel": "Nombre de la etiqueta",
       "noTagsTitle": "Aún no hay etiquetas",
-      "actionsFor": "Acciones de {name}"
+      "actionsFor": "Acciones de {name}",
+      "aiMayRemove": "La IA puede quitar esta etiqueta",
+      "aiMayRemoveHelp": "La IA la quita cuando el mensaje de un cliente da claramente el motivo de abajo. Puede equivocarse. Quitar una etiqueta puede iniciar automatizaciones.",
+      "aiWhen": "¿Cuándo debe quitarla la IA?",
+      "aiWhenPlaceholder": "p. ej., El cliente dice que ya no quiere esto",
+      "aiWhenRequired": "Indica cuándo debe la IA quitar esta etiqueta."
     },
     "templates": {
       "title": "Plantillas de mensaje",
@@ -7143,6 +7468,7 @@
       "workspace": "General",
       "integrations": "Integraciones",
       "audit-log": "Registro de auditoría",
+      "messenger": "Messenger",
       "webchat": "Chat web",
       "sms": "SMS",
       "assignment": "Asignación de chats",
@@ -7722,6 +8048,8 @@
         "required": "Elige al menos un canal.",
         "instagramNote": "Los eventos de Instagram incluyen el canal y los ID de Instagram, nunca un número de teléfono.",
         "webchat": "Chat del sitio web",
+        "messenger": "Messenger",
+        "messengerNote": "Los eventos de Messenger incluyen los ID del canal y del chat, nunca un número de teléfono.",
         "webchatNote": "Los eventos del chat del sitio web llevan el canal y los ids del chat, nunca un número de teléfono."
       },
       "successRate": "{percent}% entregado ({delivered} de {total} recientes)",
@@ -7795,7 +8123,8 @@
         "shop_unbranded": "Tienda sin la marca Bodhinox",
         "link_page_plus": "Página de enlaces: más enlaces",
         "link_page": "Página de enlaces sin tienda",
-        "sms": "SMS"
+        "sms": "SMS",
+        "messenger": "Facebook Messenger"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -7825,7 +8154,8 @@
         "knowledge_sources": "Fuentes de conocimiento de IA",
         "knowledge_file_bytes": "Archivo de conocimiento más grande",
         "ai_context_tokens": "Contexto de IA por respuesta (tokens)",
-        "web_widgets": "Widgets de chat web"
+        "web_widgets": "Widgets de chat web",
+        "messenger_pages": "Páginas de Facebook para Messenger"
       },
       "loadFailed": "No se pudo cargar tu plan",
       "retry": "Reintentar",
@@ -8119,6 +8449,7 @@
       "addRange": "Añadir horario",
       "awayTitle": "Mensaje de ausencia",
       "awayDescription": "Se envía una vez por periodo cerrado al cliente que escribe fuera del horario, salvo que un bot o flujo ya haya respondido.",
+      "awayMessenger": "También se aplica a los chats de Messenger.",
       "awayText": "Texto del mensaje de ausencia",
       "awayPlaceholder": "¡Gracias por tu mensaje! Ahora estamos cerrados y te responderemos cuando abramos.",
       "slaLabel": "Avisar si no hay primera respuesta después de (minutos)",
@@ -8195,6 +8526,7 @@
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
       "channelWebchat": "Chat del sitio web",
+      "channelMessenger": "Messenger",
       "widget": "Widget del sitio web",
       "anyWidget": "Cualquier widget",
       "deletedWidget": "widget eliminado",
@@ -8228,7 +8560,8 @@
         "tags": "Tienen una etiqueta de contacto",
         "channel": "Vienen de un canal",
         "number": "Llegan a un número",
-        "hours": "Llegan a cierta hora"
+        "hours": "Llegan a cierta hora",
+        "lead": "Tienen una temperatura de cliente"
       },
       "whoTitle": "¿Quién los recibe?",
       "modeHint": {
@@ -8245,6 +8578,16 @@
       "sumNumber": "a {number}",
       "sumWithin": "en horario laboral",
       "sumOutside": "fuera del horario laboral",
+      "sumLead": {
+        "hot": "cliente caliente",
+        "warm": "cliente tibio",
+        "cold": "cliente frío"
+      },
+      "leadNeeds": "Requiere Puntuación de clientes potenciales (Comportamiento de la IA).",
+      "leadHelp": "La puntuación llega hasta diez minutos después del mensaje. Un chat sin asignar que pasa a ser caliente vuelve a pasar una vez por estas reglas. Un chat asignado nunca cambia de responsable.",
+      "leadScoringOff": "Ahora mismo ningún chat recibe una nueva puntuación, porque la puntuación de clientes potenciales está desactivada o no puede funcionar.",
+      "leadScoringOpen": "Abrir la puntuación de clientes potenciales",
+      "leadUnavailable": "Las condiciones sobre la temperatura del cliente están desactivadas ahora. Esta regla no coincide con ningún chat hasta que vuelvan. Puedes cambiar el resto de la regla o desactivarla.",
       "unnamedNumber": "Número {phoneNumberId}"
     },
     "teams": {
@@ -8563,6 +8906,68 @@
       "copyFailed": "No se pudo copiar.",
       "adminOnly": "Solo los administradores pueden cambiar la conexión con Shiprocket."
     },
+    "messenger": {
+      "title": "Messenger",
+      "description": "Conecta tus páginas de Facebook para leer y responder sus chats de Messenger en la bandeja de entrada.",
+      "planLocked": "Tu plan no incluye Messenger. Las páginas ya conectadas aún se pueden comprobar y desconectar.",
+      "upgrade": "Ver planes",
+      "memberReadOnly": "Solo los administradores pueden cambiar la configuración de Messenger.",
+      "pagesTitle": "Páginas de Facebook",
+      "connect": "Conectar con Facebook",
+      "openingFacebook": "Abriendo Facebook...",
+      "loadFailed": "No se pudieron cargar tus páginas de Facebook.",
+      "empty": "Aún no hay ninguna página de Facebook conectada.",
+      "statusActive": "Conectada",
+      "statusTokenInvalid": "Hay que reconectar",
+      "statusPermissionMissing": "Falta un permiso",
+      "statusDisconnected": "Desconectada",
+      "tokenInvalidHelp": "Facebook finalizó el acceso a esta página. Vuelve a conectarla para recibir y responder mensajes.",
+      "permissionMissingHelp": "Falta un permiso de Facebook para esta página. Vuelve a conectarla y permite todo lo que pida Facebook.",
+      "disconnectedHelp": "Los chats se conservan. Vuelve a conectar esta página para recibir y responder mensajes.",
+      "lastMessage": "Último mensaje recibido {date}",
+      "noMessages": "Aún no se han recibido mensajes",
+      "checkNow": "Comprobar ahora",
+      "checked": "La conexión funciona",
+      "reconnect": "Volver a conectar",
+      "disconnect": "Desconectar",
+      "disconnectConfirm": "¿Desconectar {name}?",
+      "disconnectBody": "Dejan de llegar mensajes nuevos y nadie puede responder aquí. Los chats que tienes permanecen en la bandeja de entrada.",
+      "disconnected": "Página desconectada",
+      "pageActions": "Más opciones para {name}",
+      "pickTitle": "Elige las páginas",
+      "pickHelp": "Marca las páginas que quieres conectar, hasta {max} a la vez. Marca una página conectada para reparar su conexión.",
+      "pickLimit": "Ese es el máximo por vez ({max}). Para más páginas, conecta primero estas y vuelve a usar Conectar con Facebook.",
+      "pickConnected": "Ya conectada",
+      "missingTasks": "Es posible que tu cuenta de Facebook no pueda gestionar los mensajes y la actividad de la comunidad en esta página. Pide a un administrador de la página acceso completo y vuelve a conectar.",
+      "noAccess": "Facebook no dio acceso a esta página. Vuelve a conectar y permite esta página.",
+      "noPagesShared": "No compartiste ninguna página de Facebook. Vuelve a iniciar sesión y elige al menos una página.",
+      "loginAgain": "Iniciar sesión de nuevo",
+      "connectPages": "{count, plural, =0 {Conectar} one {Conectar # página} other {Conectar # páginas}}",
+      "connecting": "Conectando...",
+      "connectingHelp": "{count, plural, one {Conectando # página.} other {Conectando # páginas.}} Puede tardar unos minutos. Mantén esta página abierta.",
+      "connected": "{count, plural, one {# página conectada} other {# páginas conectadas}}",
+      "noAnswer": "No llegó la respuesta. Puede que algunas páginas se hayan conectado: revisa la lista de abajo y vuelve a intentarlo con las demás.",
+      "errors": {
+        "not_found": "Esta página o Messenger ya no está disponible aquí. Vuelve a cargar esta pantalla.",
+        "forbidden": "Solo los administradores pueden cambiar la configuración de Messenger.",
+        "invalid_request": "No se pudo usar la respuesta de Facebook. Vuelve a conectar.",
+        "state_mismatch": "El inicio de sesión de Facebook terminó o lo inició otra persona. Vuelve a iniciar sesión.",
+        "plan_limit": "Tu plan no tiene espacio para esta página. Desconecta otra página o cambia de plan.",
+        "page_in_use": "Esta página está conectada a otro espacio de trabajo. Desconéctala allí primero.",
+        "page_busy": "Otro cambio en esta página sigue en curso. Espera un minuto e inténtalo de nuevo.",
+        "messenger_token_invalid": "Facebook ya no acepta el inicio de sesión. Vuelve a iniciar sesión con Facebook.",
+        "messenger_permission_missing": "Falta un permiso de Facebook. Vuelve a conectar y permite todo lo que pida Facebook. Necesitas acceso completo a la página.",
+        "rate_limited": "Facebook está recibiendo demasiadas solicitudes. Espera unos minutos e inténtalo de nuevo.",
+        "meta_error": "Facebook tuvo un problema y no se cambió nada. Inténtalo de nuevo en unos minutos.",
+        "save_failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+        "signed_out": "Se cerró tu sesión. Inicia sesión aquí y vuelve a conectar.",
+        "denied": "No permitiste el acceso en Facebook. Vuelve a conectar y permite usar Messenger aquí.",
+        "pageNotShared": "El inicio de sesión de Facebook no incluyó esta página. Vuelve a iniciar sesión y elígela.",
+        "tooMany": "Demasiados intentos. Espera hasta una hora e inténtalo de nuevo.",
+        "demo": "El espacio de trabajo de demostración no puede conectar una página de Facebook.",
+        "generic": "Algo salió mal. Inténtalo de nuevo."
+      }
+    },
     "instagram": {
       "title": "Instagram",
       "description": "Conecta una cuenta profesional de Instagram para responder mensajes directos y responder en privado a comentarios desde la bandeja de entrada.",
@@ -8662,7 +9067,13 @@
         "token_invalidTitle": "{name}: el acceso a Instagram caducó",
         "token_invalidBody": "Vuelve a conectar la cuenta en Configuración → Instagram para seguir respondiendo.",
         "permission_missingTitle": "{name}: falta un permiso de Instagram",
-        "permission_missingBody": "Vuelve a conectar la cuenta en Configuración → Instagram y concede el permiso de mensajes."
+        "permission_missingBody": "Vuelve a conectar la cuenta en Configuración → Instagram y concede el permiso de mensajes.",
+        "postFailedTitle": "{name}: no se publicó una publicación",
+        "postFailedBody": "Instagram no la aceptó. Abre la publicación para ver el motivo.",
+        "postNotPublishedTitle": "{name}: revisa una publicación",
+        "postNotPublishedBody": "No se publicó a su hora. Abre la publicación para ver el motivo y vuelve a intentarlo.",
+        "postUnclearTitle": "{name}: revisa una publicación en Instagram",
+        "postUnclearBody": "Instagram no la confirmó. Mira primero en Instagram, luego abre la publicación y dinos qué ves."
       },
       "chooser": {
         "title": "Conectar Instagram",
@@ -8686,7 +9097,13 @@
         "noAccounts": "No hay ninguna cuenta de Instagram compartida pendiente. Vuelve a conectar.",
         "connect": "Conectar esta cuenta",
         "connected": "Cuenta de Instagram conectada",
+        "multiTitle": "Conectar cuentas de Instagram",
+        "multiHelp": "Compartiste más de una cuenta de Instagram. Marca las que quieras conectar a este espacio de trabajo.",
+        "multiConnect": "{count, plural, =0 {Conectar cuentas} one {Conectar # cuenta} other {Conectar # cuentas}}",
+        "multiConnecting": "Conectando cuentas, puede tardar un minuto",
+        "multiDone": "{connected, number} de {total, number} cuentas conectadas",
         "errors": {
+          "notTried": "Aún sin intentar",
           "expired": "Este inicio de sesión caducó. Vuelve a conectar.",
           "alreadyConnected": "Esta cuenta de Instagram ya está conectada a otro espacio de trabajo.",
           "planLimit": "Tu plan no tiene espacio para otra cuenta de Instagram.",
@@ -9359,6 +9776,7 @@
       "low_stock": "Existencias bajas",
       "payment_exception": "Pago por revisar",
       "instagram_account_health": "Cuenta de Instagram",
+      "instagram_post_failed": "Publicación de Instagram",
       "automation_notice": "Aviso de automatización",
       "webhook_disabled": "Webhook desactivado",
       "appointment_no_show": "No-show",
@@ -9372,7 +9790,8 @@
       "ai_key_failing": "La clave de IA falla",
       "automation_summary": "Resumen de automatizaciones fallidas",
       "template_approved": "Plantilla aprobada",
-      "task_due": "Recordatorio de tarea"
+      "task_due": "Recordatorio de tarea",
+      "hot_lead": "Cliente caliente"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -13307,6 +13726,70 @@
       "copied": "Copiado",
       "copyFailed": "No se pudo copiar",
       "details": "Detalles para el soporte de Meta"
+    },
+    "username": {
+      "menu": "Nombre de usuario",
+      "title": "Nombre de usuario de WhatsApp",
+      "current": "Nombre de usuario actual",
+      "none": "Aún no tiene nombre de usuario",
+      "reserved": "Reservado",
+      "reservedHint": "Este nombre está guardado para ti. Los clientes aún no lo ven.",
+      "active": "Activo",
+      "activeHint": "Los clientes ven este nombre donde WhatsApp ofrece nombres de usuario.",
+      "phoneApp": "Este número también se usa en la app WhatsApp Business. Cambia su nombre de usuario en la app.",
+      "suggested": "Sugeridos por WhatsApp",
+      "suggestedHint": "Es más probable que WhatsApp acepte estos.",
+      "field": "Nuevo nombre de usuario",
+      "rules": "De 3 a 35 caracteres: de la a a la z, dígitos, puntos y guiones bajos, con al menos una letra.",
+      "same": "Este ya es el nombre de usuario de este número.",
+      "save": "Reservar nombre de usuario",
+      "saving": "Consultando a WhatsApp…",
+      "confirmTitle": "¿Usar {username} para {name}?",
+      "confirmBody": "Puedes cambiarlo como máximo 2 veces en 14 días.",
+      "confirmOld": "WhatsApp te guarda tu nombre anterior {username} durante 60 días.",
+      "confirm": "Reservar",
+      "savedReserved": "{username} está reservado",
+      "savedActive": "{username} está activo",
+      "adminsOnly": "Solo los administradores pueden cambiar el nombre de usuario.",
+      "loading": "Cargando el nombre de usuario…",
+      "openManager": "Abrir WhatsApp Manager",
+      "newTab": "Se abre en una pestaña nueva",
+      "problems": {
+        "length": "Usa de 3 a 35 caracteres.",
+        "characters": "Usa solo letras de la a a la z, dígitos, puntos y guiones bajos.",
+        "letter": "Usa al menos una letra.",
+        "dots": "El punto no puede ir al principio ni al final, y no puede haber dos puntos seguidos.",
+        "www": "El nombre de usuario no puede empezar por www.",
+        "domain": "El nombre de usuario no puede terminar como una dirección web, por ejemplo .com."
+      },
+      "guide": {
+        "title": "Conviene saber",
+        "what": "Las personas pueden encontrar tu negocio en WhatsApp por su nombre de usuario, por ejemplo @yourshop.",
+        "number": "Tu número de teléfono sigue visible.",
+        "each": "Cada número necesita su propio nombre de usuario.",
+        "old": "Después de un cambio, WhatsApp te guarda el nombre anterior durante 60 días.",
+        "manager": "También puedes cambiarlo o eliminarlo en WhatsApp Manager: Números de teléfono, tu número, Perfil, Nombre de usuario."
+      },
+      "errors": {
+        "invalid_username": "WhatsApp no acepta un nombre de usuario con esta forma. Prueba con otro.",
+        "taken": "Este nombre de usuario está ocupado o no está permitido. Prueba con otro.",
+        "limit_too_low": "Tu negocio necesita un límite de mensajes de WhatsApp más alto para tener un nombre de usuario.",
+        "linked_page": "Este nombre de usuario pertenece a una página de Facebook. Primero vincula este número a esa página en Meta y vuelve a intentarlo.",
+        "linked_instagram": "Este nombre de usuario pertenece a una cuenta de Instagram. Primero vincula este número a esa cuenta en Meta y vuelve a intentarlo.",
+        "other_number": "Otro número de tu negocio usa este nombre de usuario. Puedes moverlo en WhatsApp Manager.",
+        "other_reserved": "Este número ya tiene reservado otro nombre de usuario. Usa ese o elimínalo primero en WhatsApp Manager.",
+        "too_many_changes": "Este número ya agotó sus cambios de nombre de usuario. WhatsApp permite otro 14 días después del más antiguo.",
+        "not_registered": "Este número aún no está configurado del todo en WhatsApp. Termina la configuración y vuelve a intentarlo.",
+        "no_permission": "WhatsApp no permite que Bodhinox Connect gestione este número. Dale acceso total a la cuenta de WhatsApp en la configuración del negocio de Meta y vuelve a intentarlo.",
+        "number_unknown": "WhatsApp no encuentra este número con la conexión actual. Vuelve a conectar el número e inténtalo de nuevo.",
+        "reconnect": "WhatsApp ya no acepta la conexión de este número. Vuelve a conectar el número e inténtalo de nuevo.",
+        "busy": "Hay demasiadas solicitudes en este momento. Espera un minuto y vuelve a intentarlo.",
+        "refused": "WhatsApp no lo aceptó. No se cambió nada.",
+        "unclear": "WhatsApp no dio una respuesta clara. No lo pedimos por segunda vez. Vuelve a mirar aquí en unos minutos antes de intentarlo de nuevo.",
+        "read_failed": "No se pudo leer el nombre de usuario de WhatsApp. Inténtalo de nuevo.",
+        "disconnected": "Este número está desconectado. Vuelve a conectarlo primero.",
+        "not_found": "Este número no está conectado a este espacio de trabajo."
+      }
     }
   },
   "Commerce": {
@@ -20557,6 +21040,10 @@
       "label": "Recordatorios de tareas",
       "description": "Llegó la hora de un recordatorio que tú o un compañero pusieron en una tarea."
     },
+    "hot_lead": {
+      "label": "Clientes calientes",
+      "description": "La puntuación de la IA de un contacto llega al nivel caliente, como máximo una vez por contacto en 7 días."
+    },
     "conversation_assigned": {
       "label": "Chats asignados a mí",
       "description": "Otra persona, una regla o una automatización te asigna un chat.",
@@ -20694,6 +21181,21 @@
       "unavailable": "El servicio de transcripción está ocupado.",
       "provider_error": "No se pudo transcribir la nota de voz."
     }
+  },
+  "InboxTranslations": {
+    "label": "Traducido por IA",
+    "hide": "Ocultar traducción",
+    "show": "Mostrar traducción",
+    "translating": "Traduciendo…",
+    "chat": "Traducir este chat",
+    "follow": "Como el espacio de trabajo",
+    "followOn": "Como el espacio de trabajo (activado)",
+    "followOff": "Como el espacio de trabajo (desactivado)",
+    "on": "Activado",
+    "off": "Desactivado",
+    "saved": "Se aplica a partir del próximo mensaje.",
+    "needsTranslation": "Guardado, pero la Traducción está desactivada en el espacio de trabajo.",
+    "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
   },
   "Billing": {
     "title": "Facturación",
@@ -21716,7 +22218,8 @@
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "whatsappOnlyNote": "Las cifras de campañas y plantillas son solo de WhatsApp.",
-      "webchat": "Chat del sitio web"
+      "webchat": "Chat del sitio web",
+      "messenger": "Messenger"
     },
     "insights": {
       "chart": {
@@ -22936,6 +23439,7 @@
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
           "webchat": "Chat web",
+          "messenger": "Messenger",
           "none": "Se desconoce"
         },
         "member": {
@@ -25844,7 +26348,9 @@
       "budget_mentioned": "Presupuesto",
       "decision_maker": "Decide la compra",
       "complaint": "Queja"
-    }
+    },
+    "rules": "Tus reglas",
+    "rulesLimited": "Se cuenta como {points}, el máximo que las reglas pueden cambiar en total."
   },
   "AiKnowledgeAccess": {
     "visibleTo": "Visible para",
@@ -27925,6 +28431,7 @@
   },
   "Channels": {
     "names": {
+      "messenger": "Messenger",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "webchat": "Chat del sitio web"
@@ -28075,6 +28582,7 @@
       "finish": "Crear flujo",
       "creating": "Creando…",
       "created": "Borrador de flujo creado. Revísalo y publícalo cuando esté listo.",
+      "createdForPost": "Automatización creada. Actívala antes de que salga la publicación.",
       "createFailed": "No se pudo crear el flujo. Inténtalo de nuevo.",
       "empty": "Todavía no hay plantillas.",
       "commentLinks": {
@@ -28328,6 +28836,7 @@
         "postsHeader": "Publicaciones",
         "worksOnNext": "Esta automatización funcionará en tu próxima publicación o reel.",
         "worksOnAny": "Esta automatización funciona en todas tus publicaciones y reels.",
+        "worksOnThisPost": "Esta automatización responde solo a los comentarios de tu publicación programada.",
         "pickAPost": "Elige una publicación o reel para verla aquí.",
         "reel": "Reel",
         "morePosts": "{count, plural, =1 {+ # publicación más} other {+ # publicaciones más}}",
@@ -28343,6 +28852,7 @@
       "scopeAnyHelp": "Todas tus publicaciones y reels, actuales y futuros.",
       "scopeNext": "Tu próxima publicación o reel",
       "scopeNextHelp": "Empieza con la primera publicación o reel que publiques después de esto.",
+      "scopeThisPost": "Esta publicación programada",
       "postsFrom": "Publicaciones de",
       "noAccount": "Conecta una cuenta de Instagram para elegir una publicación.",
       "commentHas": "Y el comentario tiene",
@@ -28353,7 +28863,7 @@
       "wordsAny": "Cualquier palabra",
       "wordsAnyHelp": "Todos los comentarios reciben el DM.",
       "replyUnder": "Responder públicamente a su comentario",
-      "replyUnderHelp": "Añade hasta 3 respuestas; se turnan para parecer menos automáticas.",
+      "replyUnderHelp": "Añade hasta {max} respuestas; se turnan para parecer menos automáticas.",
       "replyN": "Respuesta {n}",
       "removeReply": "Quitar respuesta {n}",
       "addReply": "Añadir otra respuesta",
@@ -28944,6 +29454,9 @@
       "saveLimits": "Guardar límites",
       "limitsSaved": "Límites guardados.",
       "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite.",
+      "wordingsTitle": "Respuestas públicas",
+      "minWordings": "Mínimo de textos de respuesta pública",
+      "minWordingsHelp": "Una automatización necesita al menos esta cantidad de respuestas públicas distintas para activarse. 1 significa sin regla. Las automatizaciones activas siguen funcionando.",
       "autoHideTitle": "Ocultar comentarios automáticamente",
       "autoHideLinks": "Ocultar comentarios con un enlace",
       "autoHideLinksHelp": "Direcciones web como example.com. Las menciones y los hashtags no cuentan.",
@@ -28960,6 +29473,40 @@
       "autoHideSaved": "Reglas guardadas.",
       "autoHiddenLastDay": "{count, plural, one {# comentario ocultado automáticamente en las últimas 24 horas} other {# comentarios ocultados automáticamente en las últimas 24 horas}}",
       "autoHideFooter": "Un comentario oculto no inicia ninguna automatización. Búscalo en Moderar para volver a mostrarlo. En un directo no se ocultan comentarios por enlaces ni palabras."
+    },
+    "collabInvites": {
+      "title": "Invitaciones de colaboración",
+      "intro": "Otra cuenta de Instagram puede pedirte que seas coautor de su publicación. Tus invitaciones abiertas se leen de Instagram cuando las pides.",
+      "show": "Mostrar invitaciones",
+      "again": "Volver a mirar",
+      "loading": "Consultando a Instagram…",
+      "empty": "No hay invitaciones abiertas.",
+      "count": "Invitaciones abiertas: {count}.",
+      "more": "Instagram tiene más. Responde a estas y vuelve a mirar.",
+      "unknownOwner": "Una cuenta de Instagram",
+      "noText": "Sin texto",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "acceptTitle": "¿Aceptar la invitación de {owner}?",
+      "acceptBody": "La publicación también aparecerá en tu perfil.",
+      "declineTitle": "¿Rechazar la invitación de {owner}?",
+      "declineBody": "La publicación no aparecerá en tu perfil.",
+      "accepted": "Invitación aceptada. La publicación también aparece en tu perfil.",
+      "declined": "Invitación rechazada.",
+      "gone": "Instagram ya no muestra esta invitación, así que ya tiene respuesta.",
+      "openSettings": "Abrir los ajustes de Instagram",
+      "errors": {
+        "other_login": "Instagram solo comparte invitaciones con cuentas conectadas con el inicio de sesión empresarial de Meta. En los ajustes de Instagram, elige «Conectar otra cuenta» y selecciona esta misma cuenta.",
+        "reconnect": "Instagram ya no acepta la conexión de esta cuenta. Vuelve a conectarla e inténtalo de nuevo.",
+        "no_permission": "Instagram no permite que Bodhinox Connect vea las invitaciones de esta cuenta. Vuelve a conectarla y permite todo lo que pide.",
+        "disconnected": "Esta cuenta está desconectada. Vuelve a conectarla primero.",
+        "busy": "Demasiadas solicitudes para esta cuenta de Instagram. Inténtalo más tarde.",
+        "refused": "Instagram no lo aceptó. No se cambió nada. Puede que la invitación ya tenga respuesta o se haya retirado. Vuelve a mirar.",
+        "unclear": "Instagram no dio una respuesta clara. No enviamos tu respuesta por segunda vez. Vuelve a mirar en unos minutos antes de responder de nuevo.",
+        "read_failed": "No se pudieron leer las invitaciones de Instagram. Inténtalo de nuevo.",
+        "not_found": "Esta cuenta no está conectada a este espacio de trabajo.",
+        "forbidden": "Solo los administradores pueden ver y responder invitaciones."
+      }
     }
   },
   "AutomationList": {
@@ -30167,7 +30714,8 @@
       "channels": {
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
-        "webchat": "Chat del sitio web"
+        "webchat": "Chat del sitio web",
+        "messenger": "Messenger"
       },
       "hoursAlways": "Siempre activo",
       "hoursDuring": "De {from} a {to}",
@@ -30544,6 +31092,10 @@
         "insights": {
           "name": "Información del negocio",
           "desc": "Escribe un breve resumen de tus cifras de analítica cuando alguien lo pide."
+        },
+        "callDetails": {
+          "name": "Leer datos de contacto en las transcripciones de llamadas",
+          "desc": "Cuando se ha transcrito una llamada grabada, la IA busca los datos que elijas. Completa los campos vacíos. Si un campo ya tiene un valor, tu equipo recibe una sugerencia para usarla o descartarla."
         }
       }
     },
@@ -30616,7 +31168,9 @@
         "translate": "Traducción",
         "rewrite": "Pulir mi mensaje",
         "transcribe": "Notas de voz como texto",
-        "other": "Pruebas y otros"
+        "other": "Pruebas y otros",
+        "call_details": "Datos de contacto de las llamadas",
+        "crm_proposals": "Valores de CRM de los chats"
       }
     },
     "quality": {
@@ -30825,13 +31379,30 @@
         "agentOn": "Este agente responde aquí",
         "agentOnButOff": "Elegido, pero este agente está desactivado",
         "agentOff": "Este agente no responde aquí",
-        "agentOffElse": "Aquí responde {agent}"
+        "agentOffElse": "Aquí responde {agent}",
+        "messengerPlan": "Messenger no está incluido en tu plan",
+        "messengerOff": "La IA está desactivada en Messenger. Actívala arriba.",
+        "messengerOffAgent": "Elegido, pero la IA está desactivada en Messenger en Configuración › Canales de la IA"
       },
       "webchat": {
         "title": "Chat del sitio web",
         "description": "La IA responde a los visitantes de tu sitio web. Cada widget también tiene su propio interruptor de respuestas de IA.",
         "switch": "Respuestas de IA en el chat del sitio web",
         "settingsLink": "Ajustes del chat del sitio web"
+      },
+      "messenger": {
+        "title": "Messenger",
+        "switch": "La IA responde en Messenger",
+        "description": "La IA responde en las páginas de abajo que tienen un agente.",
+        "none": "No hay ninguna página de Facebook conectada.",
+        "note": "Una página que conectes más tarde queda desactivada hasta que la actives aquí. En Messenger, la IA solo lee y envía texto sin formato.",
+        "intro": "Activa o desactiva la IA en cada número de WhatsApp, cuenta de Instagram y página de Facebook, y elige el agente que responde allí.",
+        "defaultNote": "Los números de WhatsApp y las cuentas de Instagram que conectes más adelante se responden de forma predeterminada.",
+        "agentDefaultNote": "Los números de WhatsApp y las cuentas de Instagram que conectes más adelante los responde este agente.",
+        "instruction": "En Messenger, empieza tu primera respuesta de un chat con este texto: {text}",
+        "noticeAdd": "Añadir y activar",
+        "noticeSkip": "Activar sin él",
+        "noticeHint": "Se añade a las instrucciones de {agents}, solo para Messenger. Puedes cambiarlo allí después."
       }
     },
     "master": {
@@ -30928,6 +31499,74 @@
       "thanksAgent": "Gracias. Ahora un administrador puede añadirlo a lo que sé.",
       "next": "Siguiente",
       "count": "{n} de {total}"
+    },
+    "callDetails": {
+      "needs": "La grabación de llamadas y «Transcribir las llamadas grabadas» deben estar activadas, en Configuración > WhatsApp. Usa una acción de IA por llamada. La IA no sabe quién está hablando y puede equivocarse.",
+      "fields": "Datos que se buscan",
+      "count": "{n} de {max} elegidos",
+      "none": "No hay nada elegido, así que las llamadas no se leen.",
+      "loadFailed": "No se pudieron cargar tus campos personalizados.",
+      "save": "Guardar",
+      "saved": "Datos que se buscan guardados"
+    },
+    "autoTranslate": {
+      "name": "Traducir todos los mensajes entrantes",
+      "desc": "Cada mensaje nuevo de un cliente se muestra en el idioma del equipo debajo del original. No se envía nada al cliente.",
+      "needsTranslation": "Activa primero la Traducción.",
+      "estimate": "Unos {messages} mensajes en los últimos 30 días, unos {credits} créditos al mes.",
+      "ownKey": "Paga tu propia clave de IA, así que no usa créditos.",
+      "limit": "Máximo de mensajes al día",
+      "save": "Guardar",
+      "limitSaved": "Número diario guardado",
+      "limitError": "Escribe un número entero de 1 a 10.000.",
+      "usedToday": "Traducidos hoy: {count}",
+      "paused": {
+        "credits": "En pausa: se ha usado el 80% de los créditos de IA de este mes. El resto se reserva para las respuestas de la IA.",
+        "tokens": "En pausa: se ha usado el 80% de los tokens de IA de este mes. El resto se reserva para las respuestas de la IA.",
+        "daily": "En pausa hasta mañana: se ha alcanzado el número de hoy."
+      }
+    },
+    "leadRules": {
+      "title": "Reglas de puntuación",
+      "help": "Hasta {max} frases. La IA indica cuáles son ciertas para el chat. Sus puntos se suman a la puntuación, como máximo {effect} hacia arriba o hacia abajo en total.",
+      "hotFrom": "Caliente empieza en {score}.",
+      "off": {
+        "feature_off": "La puntuación de clientes potenciales está desactivada, así que estas reglas no tienen efecto.",
+        "quota": "El límite de IA se ha agotado, así que por ahora los chats no reciben una nueva puntuación.",
+        "no_permission": "Tu función no puede usar la puntuación de clientes potenciales."
+      },
+      "readOnly": "Tu función ya no puede cambiar estas reglas.",
+      "ruleLabel": "Regla {n}",
+      "placeholder": "p. ej. menciona un presupuesto",
+      "pointsLabel": "Puntos de la regla {n}",
+      "enabledLabel": "Usar la regla {n}",
+      "remove": "Quitar la regla {n}",
+      "add": "Añadir regla",
+      "full": "Tienes {max} reglas, el máximo posible. Quita una para añadir otra.",
+      "example": "{text} ({points})",
+      "examples": {
+        "budget": "menciona un presupuesto",
+        "date": "indica una fecha",
+        "quantity": "pide una cantidad",
+        "onlyPrice": "pregunta solo por el precio"
+      },
+      "tooShort": "Escribe al menos {min} caracteres.",
+      "tooLong": "{n} caracteres. Usa como máximo {max}.",
+      "loadFailed": "No se pudieron cargar tus reglas de puntuación.",
+      "saved": "Reglas de puntuación guardadas",
+      "saveFailed": "No se pudieron guardar las reglas de puntuación. Inténtalo de nuevo.",
+      "refused": "No se aceptaron las reglas de puntuación. Revisa cada frase.",
+      "gone": "Las reglas de puntuación están desactivadas ahora. No se guardó nada.",
+      "rateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un minuto.",
+      "builtInTitle": "Puntos incluidos",
+      "builtIn": {
+        "start": "Cada chat empieza con",
+        "openDeal": "Tiene una oportunidad abierta",
+        "wroteDay": "Escribió en el último día",
+        "wroteWeek": "Escribió en los últimos 7 días",
+        "messages15": "Envió 15 mensajes o más",
+        "messages5": "Envió de 5 a 14 mensajes"
+      }
     }
   },
   "SettingsRedesign": {
@@ -31246,6 +31885,7 @@
       "resubscribeLabel": "Texto del botón",
       "allChannels": "Aplicar STOP y START a todos los canales",
       "allChannelsHelp": "Un STOP o START en WhatsApp o Instagram vale para ambos.",
+      "allChannelsMessengerHelp": "Un STOP o START en WhatsApp, Instagram o Messenger vale para todos.",
       "save": "Guardar",
       "saved": "Ajustes de baja guardados",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
@@ -31936,6 +32576,7 @@
       "campaign": "Mensaje de campaña",
       "scheduled_reply": "Respuesta programada",
       "instagram_comment": "Acción en un comentario de Instagram",
+      "instagram_post": "Publicación de Instagram",
       "crm": "Contacto enviado a tu CRM",
       "sms": "SMS",
       "other": "Mensaje",
@@ -31974,6 +32615,7 @@
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Números de teléfono",
       "instagram": "Instagram",
+      "messenger": "Messenger",
       "webchat": "Chat del sitio web",
       "sms": "SMS",
       "members": "Equipo",
@@ -32452,7 +33094,8 @@
       "word": "Contiene la palabra completa",
       "starts_with": "Empieza con",
       "not_contains": "No contiene",
-      "exclude": "Excluida"
+      "exclude": "Excluida",
+      "also": "También necesaria"
     },
     "place": {
       "dm": "Mensaje",
@@ -34383,7 +35026,8 @@
       "no_phone": "Este contacto no tiene número de teléfono, así que no se puede añadir.",
       "needs_review": "Puede que un intento anterior haya llegado. Un administrador debe revisarlo primero en Por revisar.",
       "generic": "Algo salió mal. Inténtalo de nuevo.",
-      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero."
+      "backfill_running": "Ya hay un envío en curso. Espera a que termine o detenlo primero.",
+      "ai_list_too_long": "Esta lista es demasiado larga. Quita un campo con muchas opciones, como una lista de países."
     },
     "leadsquared": {
       "where": "En LeadSquared, abre My Account > Settings > API and Webhooks. Usa las claves de un usuario administrador: dejan de funcionar cuando se desactiva ese usuario.",
@@ -34415,7 +35059,8 @@
       "chatLinkNone": "Ninguno",
       "chatLinkHint": "Escribe una vez, al vincular un contacto por primera vez, un enlace que abre el chat de esta persona en Bodhinox. Sobrescribe el campo elegido, también en registros que ya estaban en {provider}: elige un campo de URL o de texto propio y vacío.",
       "chatLinkReconnect": "Iniciar sesión para permitir el enlace",
-      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat."
+      "chatLinkReconnectHint": "{provider} se conectó sin acceso para cambiar registros. Inicia sesión de nuevo y permítelo para elegir un campo del enlace al chat.",
+      "proposedByAi": "La IA puede proponer un valor para {field}. Quítalo primero de esa lista."
     },
     "log": {
       "title": "Enviado a {provider}",
@@ -34436,7 +35081,8 @@
       "ai_summary": "Resumen del chat",
       "call_log": "Llamada",
       "chat_link": "Enlace al chat",
-      "contact_update": "Cambio de contacto"
+      "contact_update": "Cambio de contacto",
+      "ai_update": "Cambio de la IA"
     },
     "statuses": {
       "working": "Enviando",
@@ -34518,7 +35164,12 @@
       "missing": "El campo ya no está disponible",
       "save": "Guardar",
       "saved": "Campos guardados.",
-      "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
+      "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí.",
+      "aiUse": "La IA puede usar esto al responder a los clientes",
+      "aiHelp": "La IA puede decirle al cliente lo que pone en un campo marcado. No ve direcciones de correo ni números de teléfono. Al principio no hay nada marcado.",
+      "aiWhere": "Solo en chats de WhatsApp y solo cuando el CRM tiene exactamente un registro con el número de teléfono del cliente.",
+      "aiProvider": "Lo que pone en un campo marcado se envía al proveedor de IA. También lo usan los resúmenes y las respuestas sugeridas para tu equipo.",
+      "aiCount": "Usados por la IA: {count}"
     },
     "backfill": {
       "title": "Enviar contactos existentes a {provider}",
@@ -34546,6 +35197,69 @@
         "workspace_paused": "El último envío se detuvo porque el espacio de trabajo está en pausa.",
         "stopped_by_admin": "Un administrador detuvo el último envío.",
         "stalled": "El último envío se detuvo de forma inesperada. Inicia otro para continuar."
+      }
+    },
+    "proposals": {
+      "title": "Sugerido por la IA",
+      "banner": "{count, plural, one {La IA sugiere # cambio en tu CRM} other {La IA sugiere # cambios en tu CRM}}",
+      "review": "Revisar",
+      "before": "Antes",
+      "new": "Nuevo",
+      "gone": "Mensaje eliminado",
+      "wrote": "El cliente escribió",
+      "unproven": "No está comprobado que este registro sea de este cliente. Revísalo antes de aceptar.",
+      "sending": "Enviando a {provider}",
+      "updated": "Actualizado en {provider}",
+      "auto": "Por la IA, sin preguntar.",
+      "notUpdated": "No actualizado",
+      "notUpdatedWhy": "No actualizado: {reason}",
+      "changed": "El valor cambió en {provider} mientras tanto. No se escribió nada.",
+      "unclear": "No está claro si llegó. Un administrador decide en Por revisar.",
+      "openReview": "Abrir Por revisar",
+      "accept": "Aceptar",
+      "undo": "Restaurar el valor anterior",
+      "undoNote": "Restaura el valor anterior",
+      "clearByHand": "El campo estaba vacío antes. Vacíalo en {provider}.",
+      "changeByHand": "La opción anterior ya no existe en {provider}. Cámbiala allí.",
+      "dismissed": "Sugerencia descartada.",
+      "showAll": "{count, plural, one {Mostrar todo (#)} other {Mostrar todo (#)}}",
+      "codes": {
+        "not_listed": "Este campo ya no está en la lista.",
+        "not_proven": "Espera tu decisión porque el registro no está comprobado.",
+        "record_missing": "El registro ya no está en {provider}."
+      },
+      "errors": {
+        "decided": "Alguien se te adelantó.",
+        "open": "Otro valor para este campo sigue pendiente en este chat.",
+        "not_undoable": "Esto ya no se puede restaurar."
+      }
+    },
+    "aiFields": {
+      "title": "Campos que la IA puede proponer",
+      "text": "Cuando un cliente escribe algo que corresponde a uno de estos campos, tu equipo recibe una sugerencia en el chat. No se escribe nada hasta que alguien la acepta.",
+      "whenPlaceholder": "Por ejemplo: dice cuántas personas trabajan allí",
+      "auto": "Aplicar sin preguntar",
+      "autoHelp": "Solo el propietario puede activarlo. Solo para chats de WhatsApp y solo cuando el CRM tiene exactamente un registro con el número de teléfono del cliente. Como máximo 20 al día.",
+      "autoCheck": "No podemos saber si un campo es inofensivo. Eso lo decide el propietario.",
+      "ownerOnly": "Solo el propietario puede cambiar esto.",
+      "refused": {
+        "number": "No es posible para un número.",
+        "text": "No es posible para un texto. Solo para una opción o una fecha.",
+        "stage": "No es posible para una etapa o un estado.",
+        "money": "No es posible para dinero."
+      },
+      "count": "{count} de {max} campos",
+      "none": "Tu CRM no ofrece ningún campo para esto.",
+      "notOffered": "No aparecen los campos de propietario, teléfono, correo y consentimiento, ni los que {provider} ya recibe de Bodhinox.",
+      "types": {
+        "text": "Texto",
+        "number": "Número",
+        "choice": "Opción",
+        "date": "Fecha"
+      },
+      "kinds": {
+        "lead": "Solo leads",
+        "contact": "Solo contactos"
       }
     }
   },
@@ -35665,5 +36379,292 @@
     "done": "Listo. La empresa que te envió este enlace ya no te enviará SMS promocionales.",
     "error": "Algo salió mal. Inténtalo de nuevo.",
     "tooMany": "Demasiadas personas están haciendo esto ahora mismo. Inténtalo de nuevo en un minuto."
+  },
+  "InstagramPosts": {
+    "title": "Publicaciones",
+    "review": {
+      "open": "Abrir publicaciones de Instagram",
+      "notSentBody": "Sale de esta lista. Abre la publicación en Instagram, Publicaciones, para publicarla de nuevo."
+    },
+    "description": "Crea imágenes, carruseles, reels e historias para Instagram y publícalos ahora o más tarde.",
+    "new": "Nueva publicación",
+    "filter": "Filtrar por estado",
+    "allStates": "Todos los estados",
+    "status": {
+      "draft": "Borrador",
+      "scheduled": "Programada",
+      "publishing": "Publicando",
+      "published": "Publicada",
+      "failed": "Fallida",
+      "needs_look": "Por revisar",
+      "cancelled": "Cancelada"
+    },
+    "empty": "Aún no hay publicaciones",
+    "emptyBody": "Crea tu primera publicación. Puedes guardarla como borrador o programarla.",
+    "emptyFiltered": "Ninguna publicación coincide",
+    "noCaption": "{kind} sin descripción",
+    "noTime": "Sin hora definida",
+    "openOnInstagram": "Abrir en Instagram: {post}",
+    "waiting": "Aún no ha empezado: {reason}",
+    "off": "La publicación está desactivada",
+    "offBody": "No se publica nada nuevo. Puedes ver tus publicaciones y cancelar las que están en espera.",
+    "readOnly": "Solo los administradores pueden crear y cambiar publicaciones.",
+    "loadFailed": "No se pudieron cargar tus publicaciones.",
+    "range": "{from} a {to} de {total}",
+    "pages": {
+      "nav": "Páginas de publicaciones",
+      "previous": "Página anterior",
+      "next": "Página siguiente",
+      "page": "Página {page}"
+    },
+    "saved": {
+      "now": "Tu publicación va camino a Instagram. Puede tardar unos minutos.",
+      "schedule": "Tu publicación está programada.",
+      "draft": "Tu borrador se guardó."
+    },
+    "calendar": {
+      "view": "Vista",
+      "list": "Lista",
+      "calendar": "Calendario",
+      "previous": "Mes anterior",
+      "next": "Mes siguiente",
+      "today": "Hoy",
+      "emptyDay": "No hay publicaciones este día",
+      "emptyMonth": "No hay publicaciones este mes",
+      "more": "{count} más",
+      "less": "Mostrar menos",
+      "move": "Mover a otro día",
+      "moveNamed": "Mover a otro día: {post}",
+      "save": "Mover",
+      "cancel": "Cancelar",
+      "moved": "Movida al {date}, {time}",
+      "publishing": "Esta publicación se está publicando y no se puede mover.",
+      "changed": "Alguien cambió esta publicación. Esta es la versión más reciente."
+    },
+    "autoDm": {
+      "title": "DM automático",
+      "help": "Cuando salga esta publicación, la automatización responde solo a sus comentarios. El texto no necesita ningún código.",
+      "none": "Ninguno",
+      "choose": "Elige una automatización",
+      "create": "Crear una",
+      "taken": "Ya la usa otra publicación",
+      "empty": "Todavía no hay ninguna automatización que espere una publicación.",
+      "off": "El DM automático está desactivado",
+      "open": "Abrir la automatización",
+      "deleted": "La automatización se eliminó. La publicación saldrá igualmente, sin DM automático.",
+      "deletedAfter": "La automatización se eliminó. Nadie recibe un DM automático por esta publicación.",
+      "linked": "Responde a los comentarios de esta publicación",
+      "notLinked": "El DM automático no está vinculado a esta publicación. Abre la automatización y elige allí esta publicación.",
+      "loadFailed": "No se pudieron cargar tus automatizaciones.",
+      "retry": "Intentar de nuevo"
+    },
+    "firstComment": {
+      "title": "Primer comentario",
+      "help": "Se publica una sola vez desde tu cuenta, justo después de salir la publicación.",
+      "waiting": "El primer comentario se está publicando.",
+      "posted": "Primer comentario publicado.",
+      "unknown": "Instagram no confirmó si se publicó el primer comentario. Mira la publicación. No se envía otra vez.",
+      "review": "Abrir la lista para revisarlo",
+      "failed": "No se publicó el primer comentario: {reason}.",
+      "failedHelp": "Puedes escribirlo tú en Instagram.",
+      "reasons": {
+        "off": "la publicación está desactivada",
+        "blocked": "el espacio de trabajo no puede enviar ahora",
+        "notConnected": "la cuenta de Instagram no está conectada",
+        "reconnect": "vuelve a conectar la cuenta de Instagram",
+        "permission": "la cuenta no permite comentar; vuelve a conectarla",
+        "limit": "se alcanzó el límite de Instagram",
+        "refused": "Instagram lo rechazó",
+        "checked": "alguien lo revisó y no está allí",
+        "unknownPost": "Instagram no indicó qué publicación es",
+        "notSent": "no se pudo enviar desde aquí",
+        "generic": "Instagram no lo aceptó"
+      }
+    },
+    "sheet": {
+      "newTitle": "Nueva publicación",
+      "editTitle": "Editar publicación",
+      "account": "Cuenta",
+      "kind": "Tipo de publicación",
+      "kinds": {
+        "picture": "Imagen",
+        "carousel": "Carrusel",
+        "reel": "Reel",
+        "story": "Historia"
+      },
+      "caption": "Descripción",
+      "counters": {
+        "characters": "{count} de {max} caracteres",
+        "hashtags": "{count} de {max} hashtags",
+        "mentions": "{count} de {max} @nombres"
+      },
+      "storyNote": "Una historia no tiene descripción. Desaparece de Instagram después de 24 horas.",
+      "shareToFeed": "Mostrar también en el feed",
+      "shareToFeedHelp": "Desactivado: el reel solo aparece en la pestaña Reels.",
+      "when": "Publicar",
+      "whenNow": "Ahora",
+      "whenLater": "Más tarde",
+      "time": "Fecha y hora",
+      "draft": "Guardar borrador",
+      "now": "Publicar ahora",
+      "schedule": "Programar",
+      "nowTitle": "¿Publicar en {account} ahora?",
+      "nowBody": "Todos pueden verla en Instagram. No puedes eliminarla desde aquí.",
+      "discardTitle": "¿Cerrar sin guardar?",
+      "discardBody": "Se perderán tus cambios.",
+      "discard": "Cerrar sin guardar",
+      "waitForFiles": "Podrás guardar cuando se suban los archivos.",
+      "accountsFailed": "No se pudieron cargar tus cuentas de Instagram.",
+      "noAccounts": "Ninguna cuenta de Instagram conectada",
+      "connect": "Conectar Instagram",
+      "reconnectTitle": "Vuelve a conectar para poder publicar",
+      "reconnectBody": "{account} no ha dado permiso para publicar. Vuelve a conectarla en los ajustes de Instagram.",
+      "reconnect": "Abrir ajustes de Instagram",
+      "conflictTitle": "Esta publicación cambió mientras tanto",
+      "conflictBody": "Tu texto sigue aquí. Conserva tu versión y guarda de nuevo, o carga la nueva y pierde tus cambios.",
+      "conflictKeep": "Conservar mi versión",
+      "conflictLoad": "Cargar la nueva",
+      "showPost": "Ver la publicación"
+    },
+    "files": {
+      "title": "Imágenes y videos",
+      "upload": "Subir",
+      "library": "Elegir de la biblioteca",
+      "hint": {
+        "picture": "Una imagen JPG, PNG o WebP, hasta 16 MB. Entre 4:5 (vertical) y 1.91:1 (horizontal).",
+        "carousel": "De 2 a 10 imágenes o videos. Instagram los recorta todos con la forma del primero.",
+        "reel": "Un video MP4 o MOV, hasta 100 MB y de 3 segundos a 15 minutos.",
+        "story": "Una imagen de hasta 16 MB, o un video de hasta 100 MB y de 3 a 60 segundos."
+      },
+      "unnamed": "Archivo {position}",
+      "uploading": "Subiendo, {percent}%",
+      "copying": "Copiando de la biblioteca",
+      "progress": "Subida de {name}",
+      "stop": "Detener la subida de {name}",
+      "remove": "Quitar {name}",
+      "up": "Subir {name} de posición",
+      "down": "Bajar {name} de posición",
+      "moved": "{name} está ahora en la posición {position} de {count}",
+      "altText": "Texto alternativo: describe la imagen para quienes no pueden verla",
+      "altTextFor": "Texto alternativo de {name}",
+      "problem": "{name}: {reason}"
+    },
+    "preview": {
+      "title": "Vista previa en un teléfono",
+      "noCaption": "Tu descripción",
+      "count": "{count} archivos, desliza para verlos",
+      "note": "Instagram puede mostrarla un poco distinta."
+    },
+    "details": {
+      "title": "Publicación",
+      "account": "Cuenta",
+      "accountGone": "Cuenta eliminada",
+      "kind": "Tipo",
+      "scheduledFor": "Programada para",
+      "publishedAt": "Publicada",
+      "madeBy": "Creada por",
+      "onInstagram": "Ver en Instagram",
+      "files": "Archivos",
+      "picture": "Imagen {position}",
+      "video": "Video {position}",
+      "notFound": "Esta publicación ya no existe",
+      "loadFailed": "No se pudo cargar esta publicación.",
+      "edit": "Editar",
+      "cancelPost": "Cancelar publicación",
+      "keep": "Conservarla",
+      "cancelTitle": "¿Cancelar esta publicación?",
+      "cancelBody": "No se publicará. No se puede deshacer.",
+      "cancelDone": "La publicación está cancelada.",
+      "lookFirst": "Mira primero en Instagram",
+      "lookFirstBody": "Instagram no nos dijo si esta publicación se publicó. Abre Instagram, comprueba si está y elige abajo. Si está y lo intentas de nuevo, aparecerá dos veces.",
+      "lookFirstMember": "Instagram no nos dijo si esta publicación se publicó. Un administrador tiene que revisarlo y decidir.",
+      "openInstagram": "Abrir el perfil",
+      "isPublished": "Está en Instagram",
+      "tryAgain": "No está, reintentar",
+      "drop": "No publicarla",
+      "publishNow": "Publicar ahora",
+      "publishedDone": "Marcada como publicada.",
+      "tryAgainDone": "La publicación va camino a Instagram.",
+      "dropDone": "La publicación no se publicará.",
+      "reuse": "Usarla para una publicación nueva",
+      "onItsWay": "La estamos enviando a Instagram y comprobando que haya llegado. Puede tardar unos minutos.",
+      "scheduleAgainTitle": "¿Programarla de nuevo?",
+      "tryAgainTitle": "¿Publicarla de nuevo ahora?",
+      "tryAgainBody": "Hazlo solo si miraste en Instagram y la publicación no está.",
+      "publishMissedTitle": "¿Publicarla ahora?",
+      "reconnect": "Abrir ajustes de Instagram",
+      "publishMissedBody": "No se publicó a su hora. Una vez publicada, todos pueden verla en Instagram.",
+      "dropTitle": "¿No publicar esta publicación?",
+      "dropBody": "Se cancelará. No se puede deshacer."
+    },
+    "reasons": {
+      "container_error": "Instagram no pudo usar el archivo. Revisa su duración y formato, o prueba con otro.",
+      "container_timeout": "Instagram tardó demasiado en preparar el archivo.",
+      "meta_rejected": "Instagram rechazó la publicación.",
+      "file_missing": "Falta un archivo de la publicación.",
+      "limit_reached": "La cuenta ya usó su número de publicaciones para 24 horas.",
+      "outcome_unknown": "Instagram no confirmó la publicación. Puede que esté publicada.",
+      "missed_time": "La publicación pasó su hora por más de una hora y no se publicó.",
+      "meta_unreachable": "Instagram no respondió al preparar la publicación. No se publicó.",
+      "publishing_off": "La publicación está desactivada.",
+      "workspace_blocked": "Este espacio de trabajo no puede publicar ahora.",
+      "account_not_found": "La cuenta de Instagram ya no existe.",
+      "account_disconnected": "La cuenta de Instagram está desconectada.",
+      "token_invalid": "El acceso a Instagram caducó. Vuelve a conectar la cuenta.",
+      "permission_missing": "La cuenta no ha dado permiso para publicar. Vuelve a conectarla.",
+      "generic": "Algo salió mal al publicar."
+    },
+    "errors": {
+      "invalid_request": "Algo en esta publicación no está bien. Revísala y vuelve a intentarlo.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "not_found": "Esta publicación o archivo ya no existe.",
+      "instagram_not_enabled": "La publicación está desactivada por ahora.",
+      "publishing_off": "La publicación está desactivada por ahora.",
+      "rate_limited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+      "plan": "Tu plan no incluye Instagram.",
+      "network": "Sin conexión. Revisa tu internet y vuelve a intentarlo.",
+      "maybe_saved": "No recibimos respuesta, así que quizá la publicación ya se guardó. Cierra esto y mira en la lista antes de intentarlo de nuevo.",
+      "caption_too_long": "La descripción es demasiado larga. Instagram admite 2,200 caracteres.",
+      "too_many_hashtags": "Demasiados hashtags. Instagram admite 30.",
+      "too_many_mentions": "Demasiados @nombres. Instagram admite 20.",
+      "caption_not_allowed": "Una historia no tiene descripción.",
+      "alt_text_too_long": "Un texto alternativo es demasiado largo. Puede tener 1,000 caracteres.",
+      "alt_text_not_allowed": "Solo las imágenes tienen texto alternativo.",
+      "file_count": "El número de archivos no es correcto. Un carrusel lleva de 2 a 10; las demás publicaciones, uno.",
+      "file_kind": "Este tipo de publicación no admite este archivo. Una publicación con imagen necesita una imagen; un reel, un video.",
+      "file_shape": "Una imagen es demasiado alta o ancha. Su forma debe estar entre 4:5 y 1.91:1.",
+      "file_unavailable": "Falta un archivo o pertenece a otra publicación. Si acabas de guardarla, mira primero en la lista.",
+      "time_missing": "Elige una fecha y hora.",
+      "time_invalid": "Esa hora no existe ese día porque cambia el reloj. Elige otra.",
+      "time_past": "Esa hora ya pasó. Elige una posterior.",
+      "time_too_far": "Puedes programar con un máximo de 90 días de antelación.",
+      "zone_changed": "Se acaba de corregir la zona horaria del espacio de trabajo. Revisa la hora y vuelve a intentarlo.",
+      "version_changed": "La publicación cambió mientras tanto. Vuelve a revisarla.",
+      "not_changeable": "Esta publicación se está publicando o ya terminó, así que no se puede cambiar.",
+      "not_open": "Alguien ya resolvió esta publicación.",
+      "already_published": "Instagram dice que esta publicación ya está publicada. No se envió nada de nuevo.",
+      "check_failed": "Instagram no respondió, así que no se cambió nada. Inténtalo más tarde.",
+      "account_not_found": "La cuenta de Instagram ya no existe. Elige otra.",
+      "account_disconnected": "Esta cuenta de Instagram está desconectada.",
+      "token_invalid": "El acceso a Instagram caducó.",
+      "permission_missing": "Vuelve a conectar para poder publicar.",
+      "workspace_blocked": "Este espacio de trabajo no puede publicar ahora.",
+      "unsupported_type": "Este tipo de archivo no sirve. Usa JPG, PNG, WebP, MP4 o MOV.",
+      "type_mismatch": "El archivo no es lo que indica su nombre. Usa JPG, PNG, WebP, MP4 o MOV.",
+      "too_large": "El archivo es demasiado grande. Las imágenes pueden tener 16 MB y los videos 100 MB.",
+      "size_mismatch": "La subida no se completó. Vuelve a intentarlo.",
+      "too_small": "La imagen es demasiado pequeña. Debe tener al menos 320 píxeles de ancho.",
+      "unreadable": "No se puede leer el archivo. Prueba con otro.",
+      "stalled": "La subida se detuvo. Vuelve a intentarlo.",
+      "limit_reached": "No queda espacio para archivos en tu plan.",
+      "first_comment_too_long": "El primer comentario puede tener hasta 2200 caracteres.",
+      "first_comment_not_allowed": "Una historia no puede tener un primer comentario.",
+      "auto_dm_not_allowed": "Una historia no puede tener un DM automático aquí.",
+      "automation_not_found": "Esta automatización se eliminó. Elige otra.",
+      "automation_not_waiting": "Esta automatización ya no espera una publicación. Elige otra.",
+      "automation_other_account": "Esta automatización es para otra cuenta de Instagram.",
+      "automation_taken": "Esta automatización ya pertenece a otra publicación.",
+      "generic": "Algo salió mal. Vuelve a intentarlo."
+    }
   }
 }

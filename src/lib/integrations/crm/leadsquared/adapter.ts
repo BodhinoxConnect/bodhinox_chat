@@ -4,9 +4,10 @@
 // records the customer already has, and a repeat would leave a mark.
 import { z } from 'zod';
 import { callingCodeLength } from '@/lib/inbox/masking';
+import { aiField, fieldLister, joinAiFields } from '../ai-fields';
 import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
-import { CrmError, type CrmAdapter, type CrmGrant, type CrmSession } from '../types';
+import { CrmError, type CrmAdapter, type CrmAiField, type CrmGrant, type CrmSession } from '../types';
 import { host, isLeadId, isObject, lsqCall, PATHS, rowsOf, UNKNOWN_REFUSAL, writtenId, type Json } from './api';
 import { leadSquaredStatus, leadSquaredWebHost, parseLeadSquaredHost } from './config';
 
@@ -83,6 +84,28 @@ const attributes = (values: Record<string, string>) => Object.entries(values).fi
   return { Attribute, Value: `+${digits.slice(0, code)}-${digits.slice(code)}` };
 });
 
+const FIELD_NAME = /^mx_[A-Za-z0-9_]{1,60}$/;
+/** A 'Select' can also be a MultiSelect. */
+const ONE_OPTION: readonly unknown[] = ['Dropdown', 'SearchableDropdown', 'DropdownWithOthers'];
+/**
+ * v3.4-e. LeadSquared's guides: a dropdown takes the option's Value. Dates are left out: every date is a date and time in UTC there, and no
+ * guide says which day an account in another time zone then shows. A dropdown that hangs on another field, and a field locked after the lead
+ * is made, are left out too. Only custom fields, as for 'map', so never the owner or the lead stage.
+ */
+async function aiFields(session: CrmSession): Promise<CrmAiField[]> {
+  // With the options, so much larger than the list for 'map'.
+  const rows = rowsOf(await lsqCall(session, 'GET', PATHS.leadFields, { maxBytes: 4 * 1024 * 1024 }));
+  return joinAiFields(rows.map((raw) => {
+    const type = raw.DataType === 'Number' ? 'number' : raw.DataType === 'Text' || raw.DataType === 'String' ? 'text'
+      : raw.DataType === 'Select' && ONE_OPTION.includes(raw.RenderTypeTextValue) && raw.AllowMultiple !== true ? 'choice' : null;
+    if (!type || raw.IsReadOnly === true || raw.IsEncrypted === true || raw.IsDerived === true || raw.IsVisible === false) return null;
+    if (raw.ParentField || raw.LockAfterCreate === true || raw.LockAfterCreate === 1) return null;
+    if (typeof raw.SchemaName !== 'string' || !FIELD_NAME.test(raw.SchemaName) || raw.SchemaName === CITY) return null;
+    const options = (Array.isArray(raw.Options) ? raw.Options.filter(isObject) : []).map((o) => ({ value: o.Value }));
+    return aiField(OBJECT, raw.SchemaName, raw.DisplayName, type, { options });
+  }));
+}
+
 export const leadsquaredAdapter: CrmAdapter = {
   provider: 'leadsquared',
   auth: 'keys',
@@ -104,17 +127,17 @@ export const leadsquaredAdapter: CrmAdapter = {
     }
   },
 
-  async listFields(session) {
+  listFields: fieldLister(async (session) => {
     const fields: CrmField[] = [];
     for (const raw of rowsOf(await lsqCall(session, 'GET', PATHS.leadFields, { query: { excludeOptionSets: '1' }, maxBytes: 1024 * 1024 }))) {
       const type = raw.DataType === 'Number' ? 'number' : raw.DataType === 'Text' || raw.DataType === 'String' ? 'text' : null;
       if (!type || raw.IsReadOnly === true || raw.IsEncrypted === true || raw.IsDerived === true) continue;
       const name = raw.SchemaName;
-      if (typeof name !== 'string' || !/^mx_[A-Za-z0-9_]{1,60}$/.test(name) || name === CITY) continue;
+      if (typeof name !== 'string' || !FIELD_NAME.test(name) || name === CITY) continue;
       fields.push({ name, label: typeof raw.DisplayName === 'string' && raw.DisplayName ? raw.DisplayName.slice(0, 200) : name, type });
     }
     return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 500);
-  },
+  }, aiFields),
 
   // The number has to be in the address: it is the only documented way. Nothing here or in http.ts logs an address.
   async findByPhone(session, e164) {

@@ -1,6 +1,6 @@
 'use client';
 
-// "Where the AI answers": every WhatsApp number and Instagram account with its
+// "Where the AI answers": every WhatsApp number, Instagram account and (v2.3-g) Facebook Page with its
 // switch and, on AI → Channels, the agent that answers there. The agent editor
 // shows the same list for one agent ("Where this agent answers"). One source:
 // GET /api/ai/channels; writes go to PATCH /api/ai/channels (Channels) or
@@ -23,11 +23,14 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Switch } from '@/components/ui/switch';
 import {
   accountState, accountStateText, agentCovers, BINDING_CHANNELS, coveringAgents, switchesBlocked,
-  type AiChannelsView, type BindingChannel, type ChannelAccountView,
+  type AccountChannel, type AiChannelsView, type ChannelAccountView,
 } from '@/lib/ai/agent-accounts-view';
 import { cn } from '@/lib/utils';
+import { AutomatedNoticeDialog } from '@/components/messenger/automated-notice';
+import { addNotice, agentsWithoutNotice, noticeMarker, startsOnMessenger } from './messenger-notice';
 
-const SETTINGS_TAB: Record<BindingChannel, string> = { whatsapp: '/settings?tab=whatsapp', instagram: '/settings?tab=instagram' };
+const SETTINGS_TAB: Record<AccountChannel, string> = { whatsapp: '/settings?tab=whatsapp', instagram: '/settings?tab=instagram', messenger: '/settings?tab=messenger' };
+const EMPTY_TEXT: Record<AccountChannel, string> = { whatsapp: 'noWhatsapp', instagram: 'noInstagram', messenger: 'messenger.none' };
 /** A row with a 28px mark at its start; its hairline begins after the mark. */
 const ROW = cn(ROW_HAIRLINE, 'flex min-h-11 items-start gap-3 px-4 py-3 not-first:before:start-14');
 const ACTION = 'inline-flex min-h-11 items-center text-[13px] font-medium text-primary sm:min-h-8';
@@ -58,23 +61,25 @@ export function useAiChannels(onChange?: (view: AiChannelsView) => void) {
   return { view, failed, load, update };
 }
 
-export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
+export function WhereAiAnswers({ agentId, onChange, onOpenSetup, onNoticeAdded }: {
   /** Set inside the agent editor: the switches are this agent's. Unset: the whole workspace (Settings › AI channels). */
   agentId?: string;
   onChange?: (view: AiChannelsView) => void;
   /** Opens Settings › AI setup (the "Not set up" action). */
   onOpenSetup?: () => void;
+  /** Agent editor: this line was added to the agent's saved instructions, so its open form takes it over. */
+  onNoticeAdded?: (line: string) => void;
 }) {
   const t = useTranslations('AiStudio.where');
   const { view, failed, load, update } = useAiChannels(onChange);
   const [pending, setPending] = useState<string | null>(null);
-  // v1.5-i: the workspace's website chat AI switch (Channels tab only).
-  const saveWebchat = async (on: boolean) => {
-    setPending('webchat');
+  // v2.3-g: Meta's advice, shown before the AI starts on Messenger; `save` is the change it holds back.
+  const [notice, setNotice] = useState<{ agents: Awaited<ReturnType<typeof agentsWithoutNotice>>; save: () => Promise<void> } | null>(null);
+
+  const send = async (key: string, url: string, method: 'PATCH' | 'PUT', body: Record<string, unknown>) => {
+    setPending(key);
     try {
-      const res = await authFetch('/api/ai/channels', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ webchat_ai: on }),
-      });
+      const res = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.view) { toast.error(data.error ?? t('failed')); return; }
       update(data.view);
@@ -86,33 +91,57 @@ export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
     }
   };
 
+  /** Saves at once, or first shows the advice when these agents start on Messenger without saying what they are. */
+  const advise = async (ids: string[], key: string, save: () => Promise<void>) => {
+    if (!ids.length) return save();
+    setPending(key);
+    try {
+      const agents = await agentsWithoutNotice(ids, noticeMarker((text) => t('messenger.instruction', { text })));
+      if (agents.length) setNotice({ agents, save });
+      else await save();
+    } catch {
+      toast.error(t('failed'));
+    } finally {
+      setPending(null);
+    }
+  };
+  const addAndSave = async (text: string) => {
+    if (!notice) return;
+    const line = t('messenger.instruction', { text });
+    setPending('notice');
+    try {
+      await addNotice(notice.agents, line);
+    } catch (error) {
+      toast.error((error instanceof Error && error.message) || t('failed'));
+      setPending(null);
+      return;
+    }
+    setNotice(null);
+    onNoticeAdded?.(line);
+    await notice.save();
+  };
+
   if (failed) return <InlineError message={t('loadFailed')} onRetry={() => void load()} />;
   if (!view) return <PageLoading rows={3} />;
   return (
-    <WhereAiAnswersList view={view} agentId={agentId} pending={pending} onOpenSetup={onOpenSetup}
-      onWebchat={agentId ? undefined : saveWebchat}
-      onSave={async (account, value) => {
-        setPending(account.id);
-        try {
-          const res = agentId
-            ? await authFetch(`/api/ai/agents/${agentId}/accounts`, {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ channel: account.channel, account_id: account.id, on: value !== null }),
-            })
-            : await authFetch('/api/ai/channels', {
-              method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ channel: account.channel, account_id: account.id, agent_id: value }),
-            });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.view) { toast.error(data.error ?? t('failed')); return; }
-          update(data.view);
-          toast.success(t('saved'));
-        } catch {
-          toast.error(t('failed'));
-        } finally {
-          setPending(null);
-        }
-      }} />
+    <>
+      <WhereAiAnswersList view={view} agentId={agentId} pending={pending} onOpenSetup={onOpenSetup}
+        // v1.5-i and v2.3-g: the workspace's website chat and Messenger switches (Channels tab only).
+        onWebchat={agentId ? undefined : (on) => send('webchat', '/api/ai/channels', 'PATCH', { webchat_ai: on })}
+        onMessenger={agentId ? undefined : (on) => advise(on ? startsOnMessenger(view, { on }) : [], 'messenger',
+          () => send('messenger', '/api/ai/channels', 'PATCH', { messenger_ai: on }))}
+        onSave={(account, value) => advise(account.channel === 'messenger' && value !== null ? startsOnMessenger(view, { agentId: value }) : [], account.id,
+          () => (agentId
+            ? send(account.id, `/api/ai/agents/${agentId}/accounts`, 'PUT', { channel: account.channel, account_id: account.id, on: value !== null })
+            : send(account.id, '/api/ai/channels', 'PATCH', { channel: account.channel, account_id: account.id, agent_id: value })))} />
+      {notice && (
+        <AutomatedNoticeDialog open busy={pending !== null} addLabel={t('messenger.noticeAdd')} skipLabel={t('messenger.noticeSkip')}
+          hint={t('messenger.noticeHint', { agents: notice.agents.map((a) => a.name).join(', ') })}
+          onOpenChange={(open) => { if (!open) setNotice(null); }}
+          onAdd={(text) => void addAndSave(text)}
+          onSkip={() => { setNotice(null); void notice.save(); }} />
+      )}
+    </>
   );
 }
 
@@ -121,7 +150,7 @@ export function WhereAiAnswers({ agentId, onChange, onOpenSetup }: {
  * in the editor a non-null value means "this agent on"; on Channels it is the
  * agent that alone answers there, null switches the AI off for the account.
  */
-export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOpenSetup, onWebchat }: {
+export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOpenSetup, onWebchat, onMessenger }: {
   view: AiChannelsView;
   agentId?: string;
   pending?: string | null;
@@ -129,6 +158,8 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
   onOpenSetup?: () => void;
   /** v1.5-i: the website chat AI switch; its card shows only on the Channels tab and while it is available. */
   onWebchat?: (on: boolean) => void | Promise<void>;
+  /** v2.3-g: the workspace's Messenger AI switch (Channels tab only). */
+  onMessenger?: (on: boolean) => void | Promise<void>;
 }) {
   const t = useTranslations('AiStudio.where');
   const blocked = switchesBlocked(view);
@@ -141,7 +172,9 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
     const state = accountState(view, account);
     const disconnected = account.connection === 'disconnected';
     const igBlocked = account.channel === 'instagram' && !view.instagram_available;
-    const disabled = blocked !== null || disconnected || igBlocked || pending === account.id || (!agent && realAgents.length === 0);
+    const noPlan = igBlocked || (account.channel === 'messenger' && !view.messenger?.available);
+    const messengerOff = account.channel === 'messenger' && !view.messenger?.on;
+    const disabled = blocked !== null || disconnected || noPlan || pending === account.id || (!agent && realAgents.length === 0);
     const covering = coveringAgents(view, account);
     let checked: boolean;
     let status: string;
@@ -149,7 +182,8 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
       checked = agentCovers(view, agent, account);
       const other = covering.find((a) => a.id !== agent.id && a.enabled);
       status = disconnected ? t('state.disconnected')
-        : checked ? t(agent.enabled ? 'state.agentOn' : 'state.agentOnButOff')
+        : noPlan && !igBlocked ? t('state.messengerPlan')
+        : checked ? t(!agent.enabled ? 'state.agentOnButOff' : messengerOff ? 'state.messengerOffAgent' : 'state.agentOn')
           : other ? t('state.agentOffElse', { agent: other.name }) : t('state.agentOff');
     } else {
       checked = covering.length > 0;
@@ -203,7 +237,7 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
           </div>
         </div>
       )}
-      {BINDING_CHANNELS.map((channel) => {
+      {[...BINDING_CHANNELS, ...(view.messenger ? ['messenger' as const] : [])].map((channel) => {
         const accounts = view.accounts.filter((a) => a.channel === channel);
         if (channel === 'instagram' && !view.instagram_available && accounts.length === 0) {
           return (
@@ -214,9 +248,20 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
           );
         }
         return (
-          <GroupedList key={channel} header={t(channel)}>
+          <GroupedList key={channel} header={t(channel === 'messenger' ? 'messenger.title' : channel)} footer={channel === 'messenger' ? t('messenger.note') : undefined}>
+            {channel === 'messenger' && !agent && onMessenger && view.messenger && (
+              <div className={ROW}>
+                <ChannelBadge channel="messenger" compact className={MARK} />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-body">{t('messenger.switch')}</span>
+                  <span className="block text-footnote text-muted-foreground">{t(view.messenger.available ? 'messenger.description' : 'state.messengerPlan')}</span>
+                </div>
+                <Switch className="self-center" checked={view.messenger.on} aria-label={t('messenger.switch')} onCheckedChange={(on: boolean) => void onMessenger(on)}
+                  disabled={!view.can_edit || pending === 'messenger' || ((blocked !== null || !view.messenger.available) && !view.messenger.on)} />
+              </div>
+            )}
             {accounts.length ? accounts.map(row) : (
-              <EmptyRow channel={channel} text={t(channel === 'whatsapp' ? 'noWhatsapp' : 'noInstagram')}
+              <EmptyRow channel={channel} text={t(EMPTY_TEXT[channel])}
                 action={view.can_edit ? <Link className={ACTION} href={SETTINGS_TAB[channel]}>{t('connect')}</Link> : null} />
             )}
           </GroupedList>
@@ -238,13 +283,14 @@ export function WhereAiAnswersList({ view, agentId, pending = null, onSave, onOp
           </div>
         </GroupedList>
       )}
-      <p className="px-4 text-footnote text-muted-foreground">{t(agent ? 'agentDefaultNote' : 'defaultNote')}</p>
+      {/* With Pages in the list it names the channels it is about: a new Page stays off (messenger.note, just above). */}
+      <p className="px-4 text-footnote text-muted-foreground">{t(`${view.messenger ? 'messenger.' : ''}${agent ? 'agentDefaultNote' : 'defaultNote'}`)}</p>
     </div>
   );
 }
 
 /** A channel with nothing to switch: its mark, one line that says why, and at most one link. */
-function EmptyRow({ channel, text, action }: { channel: BindingChannel; text: string; action: React.ReactNode }) {
+function EmptyRow({ channel, text, action }: { channel: AccountChannel; text: string; action: React.ReactNode }) {
   return (
     <div className={cn(ROW, 'items-center')}>
       <ChannelBadge channel={channel} showWhatsApp compact className={MARK} />

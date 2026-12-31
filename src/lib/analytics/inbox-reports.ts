@@ -125,7 +125,7 @@ export async function inboxReport(tx: TenantTransaction, accountId: string, rang
   // A number is asked about like a chat on it.
   const usable = new Map((await tx.$queryRaw<{ id: string; label: string | null }[]>(Prisma.sql`
     SELECT w.whatsapp_config_id::text AS id, w.label FROM (SELECT account_id, 'whatsapp'::text AS channel, id AS whatsapp_config_id,
-        NULL::uuid AS instagram_account_id, COALESCE(NULLIF(display_name, ''), display_phone_number) AS label
+        NULL::uuid AS instagram_account_id, NULL::uuid AS messenger_page_id, COALESCE(NULLIF(display_name, ''), display_phone_number) AS label
       FROM whatsapp_config WHERE account_id=${acc}) w WHERE ${Prisma.raw(channelAccessSql('w'))}`)).map((n) => [n.id, n.label]));
 
   const { schedules, numbers, members } = await chatSchedules(tx, accountId);

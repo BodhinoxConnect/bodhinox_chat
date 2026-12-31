@@ -689,6 +689,11 @@ List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Each conversation embeds its contact + tags.
 
+`channel` says where the chat is: `whatsapp`, `instagram`, `webchat` (website
+chat) or `messenger` (Facebook Messenger), also on
+`GET /api/v1/conversations/{id}`. Only `whatsapp` and `instagram` chats can be
+answered through the API. A `webchat` or `messenger` contact may have no phone.
+
 Only while `WEBHOOK_SOURCE_ENABLED=true` on the installation, each
 conversation also has `source`, how the chat started: its first ad, its first
 tracked link and the product its first message asked about. Same four keys as
@@ -960,6 +965,15 @@ arrives without one is not sent, and nothing is sent while the account's own
 username is not known yet. After you rename the Instagram account, your own
 comments can be sent until Bodhinox reads the new name (its daily check), so an
 automatic reply must not answer its own replies.
+
+### Channels
+
+An endpoint receives message and conversation events only of the channels in
+its `channels`: `whatsapp` (the default), `instagram`, and, where the
+installation has them on, `webchat` and `messenger` (Facebook Messenger; adding
+it elsewhere is refused with `400`). A Messenger `message.received` has
+`channel: "messenger"`, `conversation_id`, `contact_id`, `messenger_message_id`,
+`content_type` and `content_text`.
 
 ### Managing endpoints
 
