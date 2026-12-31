@@ -74,10 +74,14 @@ export function TicketNoticeLine({ notice }: { notice: TicketNoticeDto }) {
 export function TicketFormAnswersBox({ answers }: { answers: TicketFormAnswers }) {
   const t = useTranslations('CustomerTickets.formAnswers');
   return (
-    <section aria-labelledby="ticket-form-answers" data-testid="ticket-form-answers" className="space-y-1.5">
+    <div data-testid="ticket-form-answers" className="space-y-1.5">
       <h3 id="ticket-form-answers" className="text-sm font-medium">{t('title')}</h3>
-      <p dir="auto" className={answers.text === null ? 'text-xs text-muted-foreground' : 'text-sm break-words whitespace-pre-wrap'}>{answers.text ?? t('gone')}</p>
-    </section>
+      {answers.text === null
+        ? <p className="text-xs text-muted-foreground">{t('gone')}</p>
+        : <div role="region" aria-labelledby="ticket-form-answers" tabIndex={0} className="max-h-30 overflow-y-auto rounded-lg border border-border p-2 outline-none sm:max-h-40 focus-visible:ring-2 focus-visible:ring-ring">
+            <p dir="auto" className="text-sm wrap-anywhere whitespace-pre-wrap">{answers.text}</p>
+          </div>}
+    </div>
   );
 }
 

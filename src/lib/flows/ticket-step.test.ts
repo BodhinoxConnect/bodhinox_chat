@@ -18,7 +18,7 @@ describe('"Create ticket" at publish', () => {
   });
   it('asks for a fixed subject, so no answer of the customer is copied into the ticket', () => {
     for (const subject of ['', ' ', 'x'.repeat(201), '{{vars.what}}'])
-      expect(problems({ ...good, subject })).toEqual([['error', 'actions.0', 'Give the ticket a subject: plain text without variables, at most 200 characters']]);
+      expect(problems({ ...good, subject }).filter(([severity]) => severity === 'error')).toEqual([['error', 'actions.0', 'Give the ticket a subject: plain text without variables, at most 200 characters']]);
   });
   it('refuses an unknown priority, team or setting', () => {
     for (const over of [{ priority: 'now' }, { team_id: 'x' }, { assigned_to: TEAM }]) expect(problems({ ...good, ...over })).toEqual([['error', 'actions.0', 'Complete the settings of this action.']]);

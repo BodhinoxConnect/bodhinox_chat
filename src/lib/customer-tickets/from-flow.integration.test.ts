@@ -189,10 +189,10 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create ticket" flow action (backlog 17
     expect([refused.status, JSON.stringify(refused.body).includes('lamp')]).toEqual([404, false]);
     await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [a.accountId]);
     vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
-    await q('UPDATE messages SET hidden_at=now() WHERE id=$1', [sent.messageId]);
+    await q('UPDATE messages SET hidden_at=now(), hidden_by=$2 WHERE id=$1', [sent.messageId, a.users.owner.userId]);
     expect(await text(agent)).toBeNull();
     expect(await text(a.users.owner)).toContain('The lamp');
-    await q('UPDATE messages SET hidden_at=NULL, deleted_by_customer_at=now() WHERE id=$1', [sent.messageId]);
+    await q('UPDATE messages SET hidden_at=NULL, hidden_by=NULL, deleted_by_customer_at=now() WHERE id=$1', [sent.messageId]);
     expect(await text(a.users.owner)).toBeNull();
     await q('DELETE FROM messages WHERE id=$1', [sent.messageId]);
     expect((await get(a.users.owner, ticket)).body).toMatchObject({ item: { message_id: null }, form_answers: { text: null } });
