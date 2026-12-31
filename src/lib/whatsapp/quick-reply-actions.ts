@@ -1,6 +1,7 @@
 import type { DataClient } from '@/lib/data/types';
 import { runAutomationById } from '@/lib/automations/engine';
 import { startFlowById } from '@/lib/flows/engine';
+import { restoreTimedPause } from '@/lib/inbox/automation-pause';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 
 interface QuickReplyInput {
@@ -10,6 +11,56 @@ interface QuickReplyInput {
 export type QuickReplyActionResult = { handled: false } | {
   handled: true; outcome: 'started' | 'unavailable' | 'conflict';
 };
+
+/** What a start answers when it did not get to run: the chat is gone, or it changed at this very moment. */
+type NotHandedBack = { outcome: 'unavailable'; notHandedBack: true };
+const NOT_HANDED_BACK: NotHandedBack = { outcome: 'unavailable', notHandedBack: true };
+
+/**
+ * Runs `start` with the chat handed back to the bot, and pauses the bot again unless it answered 'started' (a throw
+ * too). Shared by a saved reply button (below) and a member's "Start automation" (flows/member-start.ts).
+ */
+export async function withBotHandedBack<T extends { outcome: string }>(db: DataClient,
+  chat: { accountId: string; conversationId: string; contactId: string }, start: () => Promise<T>): Promise<T | NotHandedBack> {
+  const conversation = await db.from('conversations').select('id,bot_paused,bot_paused_until,bot_paused_by,updated_at')
+    .eq('account_id', chat.accountId).eq('id', chat.conversationId).eq('contact_id', chat.contactId).maybeSingle();
+  if (conversation.error) throw new NotDispatchedError('Quick reply conversation lookup failed');
+  if (!conversation.data) return NOT_HANDED_BACK;
+  let handoffAt: string | null = null;
+  if (conversation.data.bot_paused === true) {
+    if (typeof conversation.data.updated_at !== 'string') return NOT_HANDED_BACK;
+    const resumed = await db.from('conversations').update({ bot_paused: false })
+      .eq('account_id', chat.accountId).eq('id', chat.conversationId).eq('contact_id', chat.contactId)
+      .eq('bot_paused', true).eq('updated_at', conversation.data.updated_at).select('id,updated_at').maybeSingle();
+    if (resumed.error) throw new Error('Quick reply conversation resume failed');
+    if (!resumed.data) return NOT_HANDED_BACK;
+    // The repository and DB trigger own mutation timestamps. Keep the returned JSON
+    // timestamp intact: converting through Date would truncate PostgreSQL microseconds.
+    if (typeof resumed.data.updated_at !== 'string') throw new Error('Quick reply conversation handoff timestamp unavailable');
+    handoffAt = resumed.data.updated_at;
+  }
+  let started = false;
+  try {
+    const result = await start();
+    started = result.outcome === 'started';
+    return result;
+  } finally {
+    if (!started && handoffAt) {
+      // A target/run may change after preflight. Restore only our own untouched handoff;
+      // a newer agent update or engine send owns the conversation state from then on.
+      const { bot_paused_until: until, bot_paused_by: by } = conversation.data;
+      if (typeof until === 'string') {
+        // A pause with an end keeps it: a plain write would make it "until resumed".
+        await restoreTimedPause(chat.accountId, chat.conversationId, { until, byUserId: typeof by === 'string' ? by : null, since: handoffAt });
+      } else {
+        const restored = await db.from('conversations').update({ bot_paused: true })
+          .eq('account_id', chat.accountId).eq('id', chat.conversationId).eq('contact_id', chat.contactId)
+          .eq('bot_paused', false).eq('updated_at', handoffAt);
+        if (restored.error) throw new Error('Quick reply conversation handoff restore failed');
+      }
+    }
+  }
+}
 
 /** Route only an opaque button on the exact persisted prompt this customer answered. */
 export async function dispatchQuickReplyAction(db: DataClient, input: QuickReplyInput): Promise<QuickReplyActionResult> {
@@ -49,40 +100,12 @@ export async function dispatchQuickReplyAction(db: DataClient, input: QuickReply
   }
 
   // A manually sent quick reply pauses bot replies. This explicit, bound tap hands control back.
-  const conversation = await db.from('conversations').select('id,bot_paused,updated_at')
-    .eq('account_id', input.accountId).eq('id', input.conversationId).eq('contact_id', input.contactId).maybeSingle();
-  if (conversation.error) throw new NotDispatchedError('Quick reply conversation lookup failed');
-  if (!conversation.data) return { handled: true, outcome: 'unavailable' };
-  let handoffAt: string | null = null;
-  if (conversation.data.bot_paused === true) {
-    if (typeof conversation.data.updated_at !== 'string') return { handled: true, outcome: 'unavailable' };
-    const resumed = await db.from('conversations').update({ bot_paused: false })
-      .eq('account_id', input.accountId).eq('id', input.conversationId).eq('contact_id', input.contactId)
-      .eq('bot_paused', true).eq('updated_at', conversation.data.updated_at).select('id,updated_at').maybeSingle();
-    if (resumed.error) throw new Error('Quick reply conversation resume failed');
-    if (!resumed.data) return { handled: true, outcome: 'unavailable' };
-    // The repository and DB trigger own mutation timestamps. Keep the returned JSON
-    // timestamp intact: converting through Date would truncate PostgreSQL microseconds.
-    if (typeof resumed.data.updated_at !== 'string') throw new Error('Quick reply conversation handoff timestamp unavailable');
-    handoffAt = resumed.data.updated_at;
-  }
-  const context = { conversation_id: input.conversationId, message_text: String(inbound.data.content_text ?? ''), interactive_reply_id: input.interactiveReplyId };
-  let started = false;
-  try {
-    const result = action.type === 'automation'
-      ? await runAutomationById({ accountId: input.accountId, automationId: action.targetId, contactId: input.contactId, context })
-      : await startFlowById({ accountId: input.accountId, flowId: action.targetId, userId: input.userId, contactId: input.contactId, conversationId: input.conversationId,
-        message: { kind: 'interactive_reply', reply_id: input.interactiveReplyId, reply_title: context.message_text, meta_message_id: input.metaMessageId } });
-    started = result.outcome === 'started';
-    return { handled: true, outcome: result.outcome };
-  } finally {
-    if (!started && handoffAt) {
-      // A target/run may change after preflight. Restore only our own untouched handoff;
-      // a newer agent update or engine send owns the conversation state from then on.
-      const restored = await db.from('conversations').update({ bot_paused: true })
-        .eq('account_id', input.accountId).eq('id', input.conversationId).eq('contact_id', input.contactId)
-        .eq('bot_paused', false).eq('updated_at', handoffAt);
-      if (restored.error) throw new Error('Quick reply conversation handoff restore failed');
-    }
-  }
+  const { targetId } = action;
+  const text = String(inbound.data.content_text ?? ''), replyId = input.interactiveReplyId;
+  const result = await withBotHandedBack<{ outcome: 'started' | 'unavailable' | 'conflict' }>(db, input, () => action.type === 'automation'
+    ? runAutomationById({ accountId: input.accountId, automationId: targetId, contactId: input.contactId,
+      context: { conversation_id: input.conversationId, message_text: text, interactive_reply_id: replyId } })
+    : startFlowById({ accountId: input.accountId, flowId: targetId, userId: input.userId, contactId: input.contactId, conversationId: input.conversationId, entryLimit: false,
+      message: { kind: 'interactive_reply', reply_id: replyId, reply_title: text, meta_message_id: input.metaMessageId } }));
+  return { handled: true, outcome: result.outcome };
 }

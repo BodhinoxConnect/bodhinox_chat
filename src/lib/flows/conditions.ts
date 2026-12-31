@@ -14,6 +14,14 @@ export function conditionRules(cfg: ConditionNodeConfig): ConditionRule[] {
   return [{ subject: cfg.subject ?? 'var', subject_key: cfg.subject_key ?? '', operator: cfg.operator ?? 'equals', value: cfg.value, value2: cfg.value2 }]
 }
 
+/** A05: the fields of a condition step's rules that ask "returning customer?". */
+export function returningRuleFields(node: { node_type: string; config: Record<string, unknown> | null }): string[] {
+  if (node.node_type !== 'condition' || !node.config) return []
+  const grouped = Array.isArray(node.config.rules) && node.config.rules.length > 0
+  return conditionRules(node.config as unknown as ConditionNodeConfig).flatMap((rule, i) =>
+    rule?.subject === 'system' && rule.subject_key === 'returning' ? [grouped ? `rules.${i}.subject_key` : 'subject_key'] : [])
+}
+
 export function clockTimezone(cfg: Pick<ConditionNodeConfig, 'timezone'>): string {
   return isValidTimeZone(cfg.timezone) ? cfg.timezone : 'UTC'
 }

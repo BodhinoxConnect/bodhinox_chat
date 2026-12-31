@@ -39,6 +39,7 @@ import {
 } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -66,6 +67,7 @@ import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
 import { csvText } from '@/lib/audience/csv-cell';
 import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
+import { smsPauseKey, smsRecipientReason } from '@/components/broadcasts/sms/sms-client';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -113,16 +115,21 @@ export default function BroadcastDetailPage() {
   const tl = useTranslations('Campaigns.dailyLimit');
   const tst = useTranslations('Campaigns.sendTime');
   const { formatDate, timeZone } = useWorkspaceTime();
+  const tSms = useTranslations('Campaigns.sms');
+  const tSmsReason = useTranslations('Sms.reasons');
   // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
   // `full` adds Meta's own text, for the CSV and the cell's tooltip.
   const recipientReason = (r: BroadcastRecipient, full = false): string | null => {
+    const smsReason = broadcast?.channel === 'sms' ? smsRecipientReason(r.error_message) : null;
+    if (smsReason) return tSmsReason(smsReason);
     const failure = recipientFailure(r);
     if (!failure || 'text' in failure) return failure?.text ?? null;
     const text = `${tReason(`${failure.reason.id}.title`)}. ${tReason(`${failure.reason.id}.advice`)}`;
     const coded = failure.code === null ? text : `${text} (${failure.code})`;
     return full && failure.metaText ? `${coded}: ${failure.metaText}` : coded;
   };
-  const canSend = useCan('send-messages');
+  const canOpenOrders = useCan('send-messages');
+  const canSend = useFeature('campaigns.send') && canOpenOrders;
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
   const canReconcile = useCan('edit-settings');
@@ -154,6 +161,8 @@ export default function BroadcastDetailPage() {
   const [retryableCount, setRetryableCount] = useState(0);
   // Sends Meta never confirmed: left out of "Retry failed" until staff mark them.
   const [uncertainTotal, setUncertainTotal] = useState(0);
+  // They could not be read now, so the retry count may hold some of them; the server leaves them out all the same.
+  const [uncertainUnread, setUncertainUnread] = useState(false);
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
@@ -214,6 +223,7 @@ export default function BroadcastDetailPage() {
         setUncertain([]);
       }
       setUncertainTotal(uncertainCount);
+      setUncertainUnread(!unc?.ok);
       // An extra: a failed read leaves the line out rather than failing the page.
       const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
       const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
@@ -244,7 +254,7 @@ export default function BroadcastDetailPage() {
   }, [fetchData]);
 
   // Only a marketing template waits, so the template's category is read while quiet hours are switched on.
-  const guardedTemplate = sendGuard?.settings.quiet_hours_enabled && broadcast?.status === 'sending' && broadcast.channel !== 'instagram' ? broadcast.template_name : null;
+  const guardedTemplate = sendGuard?.settings.quiet_hours_enabled && broadcast?.status === 'sending' && (broadcast.channel ?? 'whatsapp') === 'whatsapp' ? broadcast.template_name : null;
   useEffect(() => {
     if (!guardedTemplate) return;
     let live = true;
@@ -273,6 +283,9 @@ export default function BroadcastDetailPage() {
   }, [fetchData]);
   const actions = useBroadcastActions({ onChanged: changed, afterDelete: () => router.push('/broadcasts') });
 
+  const channel = broadcast?.channel ?? 'whatsapp';
+  const sms = channel === 'sms';
+
   function handleExport() {
     if (!broadcast) return;
     const header = [
@@ -281,7 +294,7 @@ export default function BroadcastDetailPage() {
       t('table.status'),
       t('table.sent'),
       t('table.delivered'),
-      t('table.read'),
+      ...(sms ? [] : [t('table.read')]),
       t('table.error'),
       ...(ab ? [tAb('version')] : []),
     ];
@@ -291,7 +304,7 @@ export default function BroadcastDetailPage() {
       r.status,
       r.sent_at ?? '',
       r.delivered_at ?? '',
-      r.read_at ?? '',
+      ...(sms ? [] : [r.read_at ?? '']),
       recipientReason(r, true) ?? '',
       ...(ab ? [versionLabel(r)] : []),
     ]);
@@ -325,7 +338,7 @@ export default function BroadcastDetailPage() {
       }
 
       const left = numberLeftOut(payload);
-      toast.success([t(...resumeToast(payload)), ...(left ? [tnum(...left)] : [])].join(' '));
+      toast.success([sms && payload.resuming ? tSms('toastQueued') : t(...resumeToast(payload)), ...(left ? [tnum(...left)] : [])].join(' '));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();
@@ -473,17 +486,17 @@ export default function BroadcastDetailPage() {
               </span>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
-                  <ChannelDot channel={broadcast.channel === 'instagram' ? 'instagram' : 'whatsapp'} />
-                  {broadcast.channel === 'instagram' ? tc('channels.instagram') : tc('channels.whatsapp')}
+                  <ChannelDot channel={channel} />
+                  {tc(`channels.${channel}`)}
                 </span>
                 <span aria-hidden className="max-sm:hidden">·</span>
-                {broadcast.channel !== 'instagram' && (
+                {channel === 'whatsapp' && (
                   <>
                     <span>{t('template', { name: broadcast.template_name })}</span>
                     <span aria-hidden className="max-sm:hidden">·</span>
                   </>
                 )}
-                {broadcast.channel !== 'instagram' && numbers.length > 1 && (() => {
+                {channel === 'whatsapp' && numbers.length > 1 && (() => {
                   const id = (broadcast as Broadcast & { whatsapp_config_id?: string | null }).whatsapp_config_id;
                   const n = id ? numbers.find((x) => x.id === id) : undefined;
                   return (
@@ -524,7 +537,7 @@ export default function BroadcastDetailPage() {
         />
       </div>
       {actions.dialogs}
-      {actions.organise && canSend && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
+      {actions.organise && canOpenOrders && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
 
       {/* The report on the left; the message, in its phone, stays in view on the right (below the figures on a phone). */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] xl:gap-x-10">
@@ -570,7 +583,7 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
-            {broadcast.pause_reason && (
+            {sms ? <p className="font-medium text-foreground">{tSms(`pauseReason.${smsPauseKey(broadcast.pause_reason)}`)}</p> : broadcast.pause_reason && (
               <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, once Meta changed it, once its offer ended, or when it has no products. */}
@@ -596,7 +609,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {canSend && broadcast.channel !== 'instagram' && broadcast.kind !== 'api' && (
+      {canSend && channel === 'whatsapp' && broadcast.kind !== 'api' && (
         <CampaignNumbersCard campaign={broadcast} onMoved={(goOn) => goOn ? handleResume('pending') : fetchData()} />
       )}
 
@@ -604,10 +617,12 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
-              {waitsForQuietHours ? t('quietWaitTitle') : isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
+              {sms && isStalled ? tSms('waitingTitle') : waitsForQuietHours ? t('quietWaitTitle') : isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
             </p>
             <p className="mt-0.5 text-muted-foreground">
-              {waitsForQuietHours
+              {sms
+                ? tSms(isStalled ? 'waitingHint' : uncertainUnread ? 'retryHintUnread' : 'retryHint', { count: isStalled ? pendingCount : retryableCount })
+                : waitsForQuietHours
                 ? t('quietWaitHint')
                 : isStalled
                 ? t('resumeStalledHint', { count: pendingCount })
@@ -649,6 +664,11 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {/* Failed people whom "Retry failed" does not take, so no card above says why. */}
+      {sms && !notStarted && !isPaused && retryableCount === 0 && (statusCounts.failed ?? 0) > uncertainTotal && (
+        <p className="text-sm text-muted-foreground">{tSms('retryNone')}</p>
+      )}
+
       {/* Sends Meta never confirmed (audit finding 12): staff check, then mark each one. */}
       {uncertainTotal > 0 && (
         <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
@@ -656,7 +676,7 @@ export default function BroadcastDetailPage() {
             <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
             <div>
               <p className="font-medium text-foreground">{t('uncertainTitle', { count: uncertainTotal })}</p>
-              <p className="mt-0.5 text-muted-foreground">{t('uncertainHint')}</p>
+              <p className="mt-0.5 text-muted-foreground">{sms ? tSms('uncertainHint') : t('uncertainHint')}</p>
               {uncertainTotal > uncertain.length && (
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {t('uncertainShowing', { shown: uncertain.length, total: uncertainTotal })}
@@ -713,7 +733,7 @@ export default function BroadcastDetailPage() {
 
       {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
       {showFigures && <section data-support-area="campaigns.broadcast-detail.funnel" aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-group border border-separator bg-separator sm:grid-cols-3">
-        <div className="flex flex-col gap-1 bg-grouped-surface px-3.5 py-4 sm:px-5">
+        <div className={cn('flex flex-col gap-1 bg-grouped-surface px-3.5 py-4 sm:px-5', channel !== 'whatsapp' && 'col-span-2')}>
           <span className="text-[13px] font-medium text-muted-foreground">{t('stats.totalRecipients')}</span>
           <b className="text-[28px] leading-8 font-semibold tracking-tight tabular-nums text-foreground">{broadcast.total_recipients.toLocaleString()}</b>
         </div>
@@ -743,7 +763,7 @@ export default function BroadcastDetailPage() {
               {t('sales.title')}
             </span>
             <span className="flex items-baseline gap-4 tabular-nums">
-              {actions.organise && canSend && sales.orders > 0 ? (
+              {actions.organise && canOpenOrders && sales.orders > 0 ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -765,7 +785,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {canSend && showFigures && broadcast.channel !== 'instagram' && (
+      {canSend && showFigures && channel === 'whatsapp' && (
         <CampaignPaymentsCard campaign={broadcast} refreshKey={`${broadcast.status}:${broadcast.sent_count}`} />
       )}
 
@@ -786,7 +806,7 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {showFigures && broadcast.channel !== 'instagram' && <ButtonClicksCard broadcastId={broadcast.id} status={broadcast.status} />}
+      {showFigures && channel === 'whatsapp' && <ButtonClicksCard broadcastId={broadcast.id} status={broadcast.status} />}
 
       {broadcast.kind === 'api' && (
         <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-group border border-separator bg-grouped-surface p-4">
@@ -799,9 +819,9 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Instagram campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
+      {/* Instagram and SMS campaigns have no Meta charge. The cap of an API campaign cannot be changed: only the monthly limit applies,
           and an admin can allow its people without a price. */}
-      {broadcast.channel !== 'instagram' && (
+      {channel === 'whatsapp' && (
         <CampaignSpendCard
           broadcastId={broadcast.id}
           refreshKey={`${broadcast.status}:${broadcast.sent_count}`}
@@ -810,7 +830,7 @@ export default function BroadcastDetailPage() {
           isAdmin={canReconcile}
         />
       )}
-      <CampaignCostCard broadcastId={broadcast.id} />
+      {!sms && <CampaignCostCard broadcastId={broadcast.id} />}
       </div>
 
       <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" />
@@ -885,7 +905,7 @@ export default function BroadcastDetailPage() {
                   {ab && <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{tAb('version')}</TableHead>}
                   <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{t('table.sent')}</TableHead>
                   <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{t('table.delivered')}</TableHead>
-                  <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{t('table.read')}</TableHead>
+                  {!sms && <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{t('table.read')}</TableHead>}
                   <TableHead className="h-9 px-4 text-xs font-medium text-muted-foreground">{t('table.error')}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -912,9 +932,9 @@ export default function BroadcastDetailPage() {
                       <TableCell className="text-muted-foreground">
                         {recipient.delivered_at ? formatDate(recipient.delivered_at) : '-'}
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
+                      {!sms && <TableCell className="text-muted-foreground">
                         {recipient.read_at ? formatDate(recipient.read_at) : '-'}
-                      </TableCell>
+                      </TableCell>}
                       <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400" title={recipientReason(recipient, true) ?? undefined}>
                         {recipientReason(recipient) ?? '-'}
                       </TableCell>

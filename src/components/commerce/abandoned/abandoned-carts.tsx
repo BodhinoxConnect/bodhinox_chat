@@ -2,13 +2,13 @@
 
 /** Orders → Abandoned carts: who left what, what it is worth, whether a reminder went out and whether they came back. */
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, ShoppingCart } from "lucide-react";
 
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
+import { AreaLink } from "@/components/auth/area-link";
 import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -63,9 +63,9 @@ export function AbandonedCarts() {
                   <li key={cart.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1 basis-60">
                       <p className="flex flex-wrap items-center gap-2">
-                        <Link href={`/contacts?contact=${cart.contact.id}`} className="min-w-0 break-words text-sm font-medium hover:underline">
+                        <AreaLink href={`/contacts?contact=${cart.contact.id}`} className="min-w-0 break-words text-sm font-medium hover:underline">
                           {cart.contact.name || cart.contact.phone || t("unknown")}
-                        </Link>
+                        </AreaLink>
                         {cart.recovered && <StateBadge tone="ok">{t("recovered")}</StateBadge>}
                       </p>
                       {cart.contact.name && cart.contact.phone && <p className="text-xs text-muted-foreground" dir="ltr">{cart.contact.phone}</p>}
@@ -80,9 +80,9 @@ export function AbandonedCarts() {
                     <div className="flex items-center gap-3 sm:flex-row-reverse">
                       {page.currency && <span className="text-sm font-medium tabular-nums">{formatMoney(cart.value_minor, page.currency, { locale })}</span>}
                       {cart.conversation_id && (
-                        <Link href={`/inbox?c=${encodeURIComponent(cart.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
+                        <AreaLink hide href={`/inbox?c=${encodeURIComponent(cart.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
                           {t("openChat")}
-                        </Link>
+                        </AreaLink>
                       )}
                     </div>
                   </li>

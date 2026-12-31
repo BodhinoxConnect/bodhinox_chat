@@ -402,14 +402,14 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
     await q("DELETE FROM jobs WHERE tenant_id=$1 AND type=$2", [A, CHAT_DELETE_JOB]);
 
-    // The merge is under way (held at the contact's row) when an admin asks to clear the chat it moves messages into.
+    // The merge is under way (held at the contacts' rows, which it locks before the merge function, for the SMS stop) when an admin asks to clear the chat it moves messages into.
     const holder = new pg.Client({ connectionString: ownerUrl });
     await holder.connect();
     try {
       await holder.query('BEGIN');
       await holder.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [keep.contactId]);
       const merging = mergeContacts(asAdmin, keep.contactId, other.contactId);
-      await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%crm_merge_contacts%' AND pid<>pg_backend_pid()"), { timeout: 10_000 }).toBe(1);
+      await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%FROM contacts%ORDER BY id FOR UPDATE%' AND pid<>pg_backend_pid()"), { timeout: 10_000 }).toBe(1);
       await expect(requestChatDelete(asAdmin, keep.id, 'clear')).rejects.toMatchObject({ code: 'chat_busy', status: 409 });
       await holder.query('COMMIT');
       expect(await merging).toMatchObject({ combinedConversations: 1 });

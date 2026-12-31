@@ -97,7 +97,8 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
 
 /** The filter chips: All, Unread, then one per kind of notification. */
 export const FILTERS = ["all", "unread", "chats", "bookings", "payments", "alerts"] as const;
-export type Filter = (typeof FILTERS)[number];
+/** "archived" (A03) is a list of its own on the Notifications page, not a kind. */
+export type Filter = (typeof FILTERS)[number] | "archived";
 
 function kindOf(type: Type): Filter {
   if (type.startsWith("appointment_")) return "bookings";
@@ -111,6 +112,7 @@ function kindOf(type: Type): Filter {
 
 export function matchesFilter(n: Notification, filter: Filter): boolean {
   if (filter === "all") return true;
+  if (filter === "archived") return !!n.archived_at;
   if (filter === "unread") return !n.read_at;
   return kindOf(n.type) === filter;
 }

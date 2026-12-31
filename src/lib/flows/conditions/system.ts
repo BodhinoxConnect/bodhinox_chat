@@ -11,6 +11,10 @@
 //                        (Instagram: instagram_opted_out_at and the contact-wide
 //                        STOP; WhatsApp: the contact-wide STOP)
 //   contact_id           the contact's id
+//   returning            "true"/"false" (A05): the contact wrote to the
+//                        workspace, in any chat, more than 24 hours before this
+//                        run started, so later messages never change it. A
+//                        hidden or deleted message does not count
 //
 // Dates are days so the existing ordering operators (before/after a date)
 // compare them. Every read is scoped to the run's workspace and conversation;
@@ -23,7 +27,9 @@ import { instagramWindow, STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import type { Channel } from '@/lib/channels/capabilities';
 import { SYSTEM_FACTS } from '../types';
 
-interface SystemRun { account_id: string; contact_id: string | null; conversation_id: string | null }
+interface SystemRun { account_id: string; contact_id: string | null; conversation_id: string | null; started_at?: Date | string }
+
+const RETURNING_AFTER_MS = 24 * 3_600_000;
 
 const day = (value: Date | string | null | undefined): string | undefined => {
   if (!value) return undefined;
@@ -60,6 +66,18 @@ export async function systemSubject(run: SystemRun, key: string, channel: Channe
       const [row] = await tx.$queryRaw<{ opted_out_at: Date | null; instagram_opted_out_at: Date | null }[]>(Prisma.sql`
         SELECT opted_out_at, instagram_opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`);
       return row ? String(subscribedOn(channel, row)) : undefined;
+    }
+    if (key === 'returning') {
+      const started = new Date(run.started_at ?? NaN).getTime();
+      if (!Number.isFinite(started)) return undefined;
+      // One arm per channel: each reads that channel's own (account_id, contact_id) index, then the customer-message index.
+      const [row] = await tx.$queryRaw<{ returning: boolean }[]>(Prisma.sql`
+        SELECT EXISTS(SELECT 1 FROM conversations v JOIN messages m ON m.account_id=v.account_id AND m.conversation_id=v.id
+          WHERE v.account_id=${accountId}::uuid AND ((v.channel='whatsapp' AND v.contact_id=${contactId}::uuid)
+              OR (v.channel='instagram' AND v.contact_id=${contactId}::uuid) OR (v.channel='webchat' AND v.contact_id=${contactId}::uuid))
+            AND m.account_id=${accountId}::uuid AND m.sender_type='customer' AND m.created_at < ${new Date(started - RETURNING_AFTER_MS)}::timestamptz
+            AND m.hidden_at IS NULL AND m.deleted_by_customer_at IS NULL) AS returning`);
+      return String(row?.returning === true);
     }
     if (!conversationId) return undefined;
     if (key === 'ig_username') {

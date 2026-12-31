@@ -53,6 +53,9 @@ export const EXPORT_DOMAINS = [
   { file: 'list_members', table: 'contact_list_members', key: ['contact_id', 'list_id'] },
   { file: 'segments', table: 'segments', key: ['id'] },
   { file: 'conversations', table: 'conversations', key: ['id'] },
+  // Named by conversations.close_reason_id (A04); absent for a workspace that has none.
+  { file: 'conversation_close_reasons', table: 'conversation_close_reasons', key: ['id'], skipWhenEmpty: true },
+  { file: 'inbox_rules', table: 'inbox_rules', key: ['id'], skipWhenEmpty: true },
   { file: 'messages', table: 'messages', key: ['id'] },
   { file: 'pipelines', table: 'pipelines', key: ['id'] },
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
@@ -62,6 +65,7 @@ export const EXPORT_DOMAINS = [
   { file: 'automations', table: 'automations', key: ['id'] },
   { file: 'automation_steps', table: 'automation_steps', key: ['id'] },
   { file: 'templates', table: 'message_templates', key: ['id'] },
+  // The worker reads as nobody, so members' private replies are not in it (policy own_or_shared, A02).
   { file: 'quick_replies', table: 'quick_replies', key: ['id'] },
   { file: 'catalogue_products', table: 'products', key: ['id'] },
   { file: 'shop_products', table: 'shop_products', key: ['id'] },

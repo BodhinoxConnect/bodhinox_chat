@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ArrowDown, ChevronLeft, ArrowUp, Copy, ExternalLink, Loader2, Lock, Plus, Save, Send, Trash2 } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useFeature } from "@/hooks/use-feature";
 import { GatedButton } from "@/components/ui/gated-button";
 import { GroupedList, GroupedListField, groupedInput, groupedSelect } from "@/components/ui/grouped-list";
 import { Input } from "@/components/ui/input";
@@ -77,6 +78,7 @@ export function FormBuilder({
   initialTab?: "build" | "responses";
 }) {
   const router = useRouter();
+  const mayExport = useFeature("contacts.export");
   const t = useTranslations("Forms.builder");
   const tType = useTranslations("Forms.fieldTypes");
   const tCat = useTranslations("Forms.categories");
@@ -531,7 +533,7 @@ export function FormBuilder({
 
         <TabsContent value="responses" className="mt-4">
           {tab === "responses" && (
-            <FormResponses formId={form.id} definition={form.definition} canExport={canManage} />
+            <FormResponses formId={form.id} definition={form.definition} canExport={canManage && mayExport} />
           )}
         </TabsContent>
       </Tabs>

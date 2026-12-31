@@ -481,7 +481,9 @@ contact's most recent conversation on a channel the flow covers. The
 start is queued before the `202`; the flow's own steps then apply every
 channel rule (on Instagram the 24-hour window is checked before each
 send, and a contact who unsubscribed from Instagram automation gets
-nothing there).
+nothing there). A flow that limits how often one person may enter it does
+not start again for a contact before that time is over; the answer is still
+`202`.
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
 repeated request with the same key queues once. A key is used up for
@@ -772,6 +774,9 @@ fails with `400 bad_request`. Response (202):
 Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
+`channel` is `whatsapp`, `instagram` or `sms`; an SMS campaign has an empty
+`template_name`, and its `read_count` stays 0. `replied_count` counts for
+WhatsApp campaigns only.
 
 ### `GET /api/v1/calls`
 

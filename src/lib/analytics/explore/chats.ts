@@ -7,6 +7,7 @@ import {
   AGGREGATES, assertFilters, channelWhere, emptyRow, factsSql, groupedJson, groupJoin, keyExpr,
   type FactKind, type GroupRow, type MetricGroup,
 } from '../insights';
+import { memberFiguresVisible } from '../member-figures';
 import { AnalyticsInputError } from '../queries';
 import type { AnalyticsRange } from '../range';
 import { isTimeGroup, MAX_ROWS, type GroupId, type MeasureId } from './catalogue';
@@ -55,6 +56,9 @@ export function chatWhere(accountId: string, range: AnalyticsRange, where: reado
 
 /** Facts carry a member only when somebody asks for one. */
 export const byMember = (group: GroupId | 'clock', where: readonly ExploreFilter[]) => group === 'member' || where.some((f) => f.group === 'member');
+/** Then only the members whose figures the reader may see count (member-figures.ts), as in the Team report. */
+export const membersWhere = (group: GroupId | 'clock', where: readonly ExploreFilter[]) =>
+  byMember(group, where) ? Prisma.sql` AND ${memberFiguresVisible('f.member')}` : Prisma.empty;
 
 /** The name of the member or label a row's key (alias r) stands for. */
 function nameSql(accountId: string, group: MetricGroup): Prisma.Sql {
@@ -76,7 +80,7 @@ export const chatsSource: ExploreSource = {
     });
     if (!figures.length) throw new AnalyticsInputError('Invalid figure');
     const kinds = [...new Set(figures.map((f) => f.kind))];
-    const where = Prisma.sql`AND f.f IN (${Prisma.join(kinds)}) ${channelWhere(filters)}${chatWhere(accountId, range, kept)}`;
+    const where = Prisma.sql`AND f.f IN (${Prisma.join(kinds)}) ${channelWhere(filters)}${chatWhere(accountId, range, kept)}${membersWhere(asked, kept)}`;
     // A chat found by one label has others too: only the chosen ones are ranked, so none of them is pushed out of the list.
     const chosen = whereSql(kept.filter((f) => f.group === 'label' && asked === 'label'), () => keyExpr(group, range));
     // A column name from the list above, never from the request.

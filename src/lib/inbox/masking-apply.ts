@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
 import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { withTenant } from '@/lib/db/tenant';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import { MASK_CHAR, maskHandle, maskPhone, maskPhonesInText, shouldMask } from './masking';
 
 /**
@@ -26,6 +27,13 @@ export function isMaskedContactField(field: string): field is MaskedContactField
   return MASKED.has(field);
 }
 
+/** Columns whose text can quote a number, masked when read: a masked member cannot filter or sort on them. */
+const QUOTING_COLUMNS = new Set(['messages.interactive_payload', 'broadcast_recipients.template_params', 'notifications.title', 'notifications.body']);
+
+export function mayQuoteNumbers(table: string, field: string): boolean {
+  return QUOTING_COLUMNS.has(`${table}.${field}`);
+}
+
 /** Most digits a masked member may search a number by (its last four). */
 export const MAX_MASKED_SEARCH_DIGITS = 4;
 
@@ -36,6 +44,8 @@ export const MAX_MASKED_SEARCH_DIGITS = 4;
  * replaces only single-key objects carrying it.
  */
 export const PHONE_MASK_MARKER = '$bodhinox_masked_phone';
+/** The same for free text that may quote a number (notification titles and bodies), also inside another resource. */
+export const TEXT_MASK_MARKER = '$bodhinox_masked_text';
 
 export const PHONE_LIKE = /^\+?[\d\s().-]+$/;
 
@@ -94,7 +104,7 @@ export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   return out as T;
 }
 
-/** Replaces every PHONE_MASK_MARKER object in a JSON value with the masked value. */
+/** Replaces every PHONE_MASK_MARKER and TEXT_MASK_MARKER object in a JSON value with the masked value. */
 export function maskMarkers<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => maskMarkers(item)) as T;
   if (!value || typeof value !== 'object' || value instanceof Date) return value;
@@ -104,6 +114,7 @@ export function maskMarkers<T>(value: T): T {
     const raw = record[PHONE_MASK_MARKER];
     return (raw == null ? null : maskContactIdentifier(raw)) as T;
   }
+  if (keys.length === 1 && keys[0] === TEXT_MASK_MARKER) return maskPhonesInText(record[TEXT_MASK_MARKER] as string | null) as T;
   return Object.fromEntries(keys.map((key) => [key, maskMarkers(record[key])])) as T;
 }
 
@@ -148,10 +159,28 @@ export function maskTemplateParams<T>(value: T): T {
 }
 
 /**
+ * Contact cards in a message (A02: interactive_payload.contacts) hold phone numbers, also of the workspace's own saved
+ * contacts when a teammate shared one. Masked in every `interactive_payload` at any depth of a result.
+ */
+export function maskContactCards<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => maskContactCards(item)) as T;
+  if (!value || typeof value !== 'object' || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
+    key === 'interactive_payload' && isContactCards(item) ? { ...item, contacts: item.contacts.map(maskCard) } : maskContactCards(item)])) as T;
+}
+function maskCard(card: unknown): unknown {
+  const phones = (card as { phones?: unknown } | null)?.phones;
+  if (!Array.isArray(phones)) return card;
+  // Without wa_id: it is the number itself.
+  // The name too: a contact without one is sent under its number.
+  return { ...(maskTextDeep(card) as object), phones: phones.map((entry) => ({ phone: maskContactIdentifier((entry as { phone?: unknown } | null)?.phone) })) };
+}
+
+/**
  * Realtime outbox payloads carry whole rows in `new`/`old`. Mask any number
  * field in them (only contacts rows have these columns), numbers quoted in
  * notification titles and bodies, and numbers in broadcast recipients'
- * template variables.
+ * template variables, and numbers on contact cards.
  */
 export function maskRealtimePayload(payload: unknown, mask: boolean): unknown {
   if (!mask || !payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
@@ -161,7 +190,7 @@ export function maskRealtimePayload(payload: unknown, mask: boolean): unknown {
       ? maskNotificationRow(row, true)
       : event.table === 'broadcast_recipients'
         ? maskTemplateParams(row)
-        : maskContactRow(row, true);
+        : maskContactCards(maskContactRow(row, true));
   return { ...event, new: maskRow(event.new), old: maskRow(event.old) };
 }
 

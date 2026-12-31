@@ -15,6 +15,7 @@ import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { buttonVariants } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { planAllows, type PlanView } from '@/lib/billing/client';
 import { channelPath } from '@/lib/channels/routes';
 import { cn } from '@/lib/utils';
@@ -132,7 +133,8 @@ function PromoCard({ title, sub, href, action, filled, wide, children }: {
 
 /** The cards this member and plan can use, in order. Both are WhatsApp's. */
 export function usePromos(plan: PlanView | null, whatsapp: boolean): ('campaign' | 'ads')[] {
-  const canSend = useCan('send-messages', 'campaigns');
+  const canSendFeature = useFeature('campaigns.send');
+  const canSend = useCan('send-messages', 'campaigns') && canSendFeature;
   const canAdvertise = useCan('send-messages', 'ads');
   if (!whatsapp) return [];
   return [...(canSend && planAllows(plan, 'broadcasts') ? ['campaign' as const] : []), ...(canAdvertise && planAllows(plan, 'meta_ads') ? ['ads' as const] : [])];

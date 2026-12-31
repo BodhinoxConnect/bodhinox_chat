@@ -182,6 +182,8 @@ describe('SSRF refusal', () => {
   it.each([
     'http://127.0.0.1/', 'http://10.0.0.5/', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/',
     'http://localhost/', 'http://db.internal/', 'http://printer.local/', 'http://intranet/', 'https://example.com:8443/',
+    'http://localhost./', 'http://web.railway.internal./', 'http://printer.local../', 'http://intranet./',
+    'http://[fec0::1]/', 'http://[::ffff:0:127.0.0.1]/',
   ])('blocks %s before connecting', async (url) => {
     expect(checkCrawlUrl(url)).toEqual({ ok: false, error: 'blocked' })
     expect(await crawlFetch(url, { maxBytes: 1024, accept: '*/*' })).toEqual({ ok: false, error: 'blocked' })

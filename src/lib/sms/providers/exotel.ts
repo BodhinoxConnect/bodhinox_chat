@@ -33,7 +33,7 @@ const NAMED_REASONS: Record<string, SmsProviderCode> = {
   FAILED_INVALID_SENDER: 'sender_not_registered', FAILED_DLT_ENTITY: 'entity_not_registered', FAILED_DLT_TEMPLATE: 'template_mismatch', FAILED_EXPIRED: 'phone_unreachable',
 };
 
-function call(credentials: SmsCredentials, path: string, form?: Record<string, string>): Promise<SafeFetchResult> {
+function call(credentials: SmsCredentials, path: string, form?: Record<string, string>, timeoutMs = EXOTEL_TIMEOUT_MS): Promise<SafeFetchResult> {
   const body = form && new URLSearchParams(form).toString();
   return safeFetch(`https://${HOSTS[credentials.region]}/v1/Accounts/${encodeURIComponent(credentials.accountSid)}${path}`, {
     method: form ? 'POST' : 'GET',
@@ -43,7 +43,7 @@ function call(credentials: SmsCredentials, path: string, form?: Record<string, s
       ...(body !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': String(Buffer.byteLength(body)) } : {}),
     },
     body,
-  }, { timeoutMs: EXOTEL_TIMEOUT_MS });
+  }, { timeoutMs });
 }
 
 function part(body: string, key: 'SMSMessage' | 'RestException'): Record<string, unknown> | null {
@@ -82,12 +82,12 @@ export const exotel: SmsAdapter = {
     return answer.status === 429 || answer.status >= 500 ? 'unreachable' : 'unexpected_answer';
   },
 
-  async send(credentials, message) {
+  async send(credentials, message, timeoutMs) {
     const answer = await call(credentials, '/Sms/send.json', {
       From: message.header, To: `+${message.to}`, Body: message.text, EncodingType: message.unicode ? 'unicode' : 'plain',
       DltEntityId: message.entityId, DltTemplateId: message.templateId, SmsType: TYPES[message.category],
-      StatusCallback: message.reportUrl, CustomField: message.reference,
-    });
+      ...(message.reportUrl === null ? {} : { StatusCallback: message.reportUrl }), ...(message.reference === null ? {} : { CustomField: message.reference }),
+    }, timeoutMs);
     if (!answer.ok) {
       // Refused here, before any connection.
       if (answer.error === 'blocked' || answer.error === 'invalid_url') throw new SmsRefusedError('blocked');
@@ -95,8 +95,10 @@ export const exotel: SmsAdapter = {
     }
     const providerCode = code(part(answer.body, 'RestException')?.Code);
     if (answer.status >= 400 && answer.status < 500 && answer.status !== 408) {
-      // 429 with 40404 is the used-up limit of a trial account: trying again does not help.
-      throw new SmsRefusedError(answer.status === 401 ? 'key_invalid' : REASONS[providerCode ?? ''] ?? (answer.status === 429 ? 'rate_limited' : 'rejected'),
+      // 429 with 40404 is the used-up limit of a trial account: trying again does not help. A 403 we have no code for is about the account
+      // (check() reads it the same way), never about this one person.
+      throw new SmsRefusedError(answer.status === 401 ? 'key_invalid' : REASONS[providerCode ?? '']
+        ?? (answer.status === 429 ? 'rate_limited' : answer.status === 403 ? 'account_not_ready' : 'rejected'),
         providerCode ?? String(answer.status));
     }
     const sent = answer.status === 200 ? part(answer.body, 'SMSMessage') : null;

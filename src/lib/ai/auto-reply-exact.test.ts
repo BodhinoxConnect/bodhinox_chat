@@ -41,7 +41,7 @@ vi.mock('./admin-client', () => ({
   databaseAdmin: () => ({
     from: (table: string) => {
       if (table === 'messages') {
-        const chain = { select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
+        const chain = { select: () => chain, eq: () => chain, is: () => chain, in: () => chain, order: () => chain, limit: () => chain,
           maybeSingle: async () => ({ data: { message_id: h.state.newest, content_type: 'text', content_text: 'x' }, error: null }) }
         return chain
       }

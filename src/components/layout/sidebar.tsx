@@ -19,7 +19,8 @@ import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
-import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
+import { useTabUnread } from '@/hooks/use-tab-unread';
+import { useUnreadBookingNotifications, useUnreadNotifications } from '@/hooks/use-unread-notifications';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import { addChannelPrompt } from '@/components/layout/page-search-navigation';
@@ -83,6 +84,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   useAppBadge(unread.all);
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
+  const alerts = useUnreadNotifications();
+  useTabUnread(channels?.findTools ? alerts : 0);
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
   const { isOpen } = useAreaAccess();

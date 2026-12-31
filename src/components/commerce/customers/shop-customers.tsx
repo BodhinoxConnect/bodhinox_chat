@@ -2,13 +2,13 @@
 
 /** Orders → Customers: contacts with orders, what they spent and when they last ordered. Each row opens the contact. */
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Loader2, Search, Users } from "lucide-react";
 
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { authFetch } from "@/lib/auth/client";
+import { AreaLink } from "@/components/auth/area-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -90,7 +90,7 @@ export function ShopCustomers() {
               <ul className="divide-y divide-separator overflow-hidden rounded-2xl border border-border bg-card" data-support-redact="">
                 {page.customers.map((c) => (
                   <li key={c.contact.id}>
-                    <Link href={`/contacts?contact=${c.contact.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/60">
+                    <AreaLink href={`/contacts?contact=${c.contact.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/60">
                       <span className="min-w-0 flex-1 basis-52">
                         <span className="block break-words text-sm font-medium">{c.contact.name || c.contact.phone || t("unknown")}</span>
                         {c.contact.name && c.contact.phone && <span className="block text-xs text-muted-foreground" dir="ltr">{c.contact.phone}</span>}
@@ -102,7 +102,7 @@ export function ShopCustomers() {
                         <span className="block font-medium tabular-nums">{t("spent", { amount: money(c.spent_minor) })}</span>
                         <span className="block text-xs text-muted-foreground">{t("orders", { count: c.orders })} · {t("lastOrder", { date: formatWith(c.last_order_at, { dateStyle: "medium" }) })}</span>
                       </span>
-                    </Link>
+                    </AreaLink>
                   </li>
                 ))}
               </ul>

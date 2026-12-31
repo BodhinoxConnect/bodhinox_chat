@@ -57,7 +57,7 @@ import { MAX_CHUNK_BYTES } from '@/lib/calls/recording-limits';
 import { RecordingError } from '@/lib/calls/recordings';
 import { callTranscriptsConfigured } from '@/lib/calls/transcript-flag';
 import { callRecordingKey } from '@/lib/storage/policy';
-import { parseByteRange } from './_lib/recording';
+import { parseByteRange } from '@/lib/media/byte-range';
 import { PUT as chunkPUT } from './[id]/recording/chunks/[index]/route';
 import { POST as completePOST } from './[id]/recording/complete/route';
 import { DELETE, GET, POST } from './[id]/recording/route';

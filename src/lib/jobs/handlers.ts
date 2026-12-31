@@ -376,7 +376,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
+        const channel = await broadcastChannel(accountId, broadcastId);
+        if (channel === 'sms')
+          return await (await import('@/lib/broadcasts/sms')).runSmsBroadcastPass(accountId, broadcastId, { id: job.id, payload: job.payload },
+            { assertLease, shouldStop, deadline: Date.now() + BROADCAST_PASS_BUDGET_MS });
+        if (channel === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });
@@ -1152,6 +1156,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'flow.member_start')
+      // A05: a member started a flow, rule or sequence from the chat; ids re-checked, the browser's request id makes a retry a no-op.
+      await (await import('@/lib/flows/member-start')).handleFlowMemberStart(accountId, job.payload, job.attempts > 1);
     else if (job.type === 'api.contacts_bulk')
       // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
       await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);

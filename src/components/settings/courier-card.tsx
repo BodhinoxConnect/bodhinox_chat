@@ -19,6 +19,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { SettingsBlock, SettingsGroup, SettingsRow } from "./settings-row";
 import { Input } from "@/components/ui/input";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { authFetch } from "@/lib/auth/client";
 
 export type CourierCardProvider = "delhivery" | "shipway";
@@ -47,7 +48,8 @@ async function errorText(res: Response, fallback: string): Promise<string> {
 export function CourierCard({ provider }: { provider: CourierCardProvider }) {
   const t = useTranslations("Settings.couriers");
   const confirm = useConfirm();
-  const canEdit = useCan("edit-settings");
+  const isAdmin = useCan("edit-settings");
+  const canEdit = useFeature("commerce.shipments") && isAdmin;
   const endpoint = `/api/integrations/couriers/${provider}`;
   const [status, setStatus] = useState<CourierStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);

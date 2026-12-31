@@ -14,7 +14,10 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { PrivateMark, QuickReplyLine, quickReplyText } from "@/components/inbox/quick-replies/reply-details";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { SettingsPanelHead } from "./settings-panel-head";
+import { QuickReplyFilesField, type DraftFile } from "./quick-reply-files-field";
 import {
   InteractiveBuilder,
   blankButtonsPayload,
@@ -34,6 +37,12 @@ interface DraftState {
   kind: QuickReplyKind;
   content_text: string;
   interactive_payload: InteractiveMessagePayload;
+  /** A02, both ignored while composerTools is off. */
+  files: DraftFile[];
+  /** "Only me". */
+  private: boolean;
+  /** Saved for the whole team already: it can no longer be made private. */
+  shared: boolean;
 }
 
 function emptyDraft(): DraftState {
@@ -42,6 +51,9 @@ function emptyDraft(): DraftState {
     kind: "text",
     content_text: "",
     interactive_payload: blankButtonsPayload(),
+    files: [],
+    private: false,
+    shared: false,
   };
 }
 
@@ -83,6 +95,7 @@ export function QuickRepliesManager() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const tSearch = useTranslations("SettingsRedesign.quickReplies");
+  const composerTools = useWorkspaceChannels().data?.composerTools === true;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,6 +121,9 @@ export function QuickRepliesManager() {
       content_text: qr.content_text ?? "",
       interactive_payload:
         qr.interactive_payload ?? blankButtonsPayload(),
+      files: qr.files ?? [],
+      private: !!qr.owner_user_id,
+      shared: !qr.owner_user_id,
     });
 
   const save = useCallback(async () => {
@@ -120,10 +136,16 @@ export function QuickRepliesManager() {
       const valid = validateInteractivePayload(draft.interactive_payload);
       if (!valid.ok) { toast.error(valid.error); return; }
     }
-    const payload =
+    const content =
       draft.kind === "interactive"
         ? { title: draft.title, kind: "interactive", interactive_payload: draft.interactive_payload }
         : { title: draft.title, kind: "text", content_text: draft.content_text };
+    const payload = {
+      ...content,
+      ...(composerTools && draft.kind === "text" ? { file_ids: draft.files.map((file) => file.id) } : {}),
+      // Sharing is for good, so an edit names it only when the owner chose it; a reply that stays private says nothing.
+      ...(composerTools && !draft.shared && (!draft.id || !draft.private) ? { private: draft.private } : {}),
+    };
 
     setSaving(true);
     try {
@@ -137,7 +159,7 @@ export function QuickRepliesManager() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.error ?? t("saveError"));
+        toast.error(data.code === "file_not_found" ? tSearch("filesChanged") : data.error ?? t("saveError"));
         return;
       }
       toast.success(draft.id ? t("updated") : t("created"));
@@ -148,7 +170,7 @@ export function QuickRepliesManager() {
     } finally {
       setSaving(false);
     }
-  }, [draft, load, t]);
+  }, [composerTools, draft, load, t, tSearch]);
 
   const remove = useCallback(
     async (id: string) => {
@@ -166,7 +188,7 @@ export function QuickRepliesManager() {
   // Search by name, text or the interactive message's preview.
   const needle = query.trim().toLowerCase();
   const visible = needle
-    ? items.filter((qr) => [qr.title, qr.content_text ?? "", qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : ""]
+    ? items.filter((qr) => composerTools ? `${qr.title}\n${quickReplyText(qr)}`.toLowerCase().includes(needle) : [qr.title, qr.content_text ?? "", qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : ""]
       .some((text) => text.toLowerCase().includes(needle)))
     : items;
 
@@ -210,12 +232,24 @@ export function QuickRepliesManager() {
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{qr.title}</p>
-                <p className="truncate text-sm text-muted-foreground">
-                  {qr.kind === "interactive" && qr.interactive_payload
-                    ? interactivePayloadPreviewText(qr.interactive_payload)
-                    : qr.content_text}
-                </p>
+                {composerTools ? (
+                  <>
+                    <p className="flex min-w-0 items-center gap-2">
+                      <span dir="auto" className="truncate text-sm font-medium text-foreground">{qr.title}</span>
+                      <PrivateMark qr={qr} />
+                    </p>
+                    <QuickReplyLine qr={qr} className="text-sm" />
+                  </>
+                ) : (
+                  <>
+                    <p className="truncate text-sm font-medium text-foreground">{qr.title}</p>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {qr.kind === "interactive" && qr.interactive_payload
+                        ? interactivePayloadPreviewText(qr.interactive_payload)
+                        : qr.content_text}
+                    </p>
+                  </>
+                )}
               </div>
               {/* Edit is the row's action; delete sits in its more menu. */}
               <div className="flex shrink-0 items-center gap-1">
@@ -274,13 +308,29 @@ export function QuickRepliesManager() {
                   onChange={(p) => setDraft({ ...draft, interactive_payload: p })}
                 />
               )}
+              {composerTools && draft.kind === "text" && (
+                <QuickReplyFilesField files={draft.files} onChange={(files) => setDraft({ ...draft, files })} />
+              )}
+              {composerTools && !draft.shared && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground" aria-hidden>{tSearch("audience")}</p>
+                  <SegmentedControl<"team" | "me">
+                    value={draft.private ? "me" : "team"}
+                    onValueChange={(who) => setDraft({ ...draft, private: who === "me" })}
+                    aria-label={tSearch("audience")}
+                    className="w-full"
+                    options={[{ value: "team", label: tSearch("audienceTeam") }, { value: "me", label: tSearch("audienceMe") }]}
+                  />
+                  <p role="status" className="text-xs text-muted-foreground">{tSearch(draft.private ? "audienceMeHint" : "audienceTeamHint")}</p>
+                </div>
+              )}
             </div>
           )}
           <SettingsSheetFooter>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>
               {t("cancel")}
             </Button>
-            <Button onClick={save} disabled={saving || !draft?.title.trim() || (draft.kind === 'interactive' ? !validateInteractivePayload(draft.interactive_payload).ok : !draft.content_text.trim())}>
+            <Button onClick={save} disabled={saving || !draft?.title.trim() || (draft.kind === 'interactive' ? !validateInteractivePayload(draft.interactive_payload).ok : !draft.content_text.trim() && !(composerTools && draft.files.length > 0))}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("save")}
             </Button>

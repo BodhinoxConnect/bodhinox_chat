@@ -8,7 +8,7 @@
  * (older code, after a rollback, can still open areas the role had closed).
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
+import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, requirePermission, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
 import { ForbiddenError } from './errors';
 import { hasMinRole, isAccountRole, type AccountRole } from './roles';
 import { AREAS, isArea, tableArea, type Area, type RouteArea } from './route-areas';
@@ -39,6 +39,13 @@ export interface CustomRole {
   /** Features taken away from this role, on top of the workspace's restrictions for the base role. */
   restricted: readonly string[];
 }
+
+/** Ready-made roles (v3.2-b). A template is only a filled-in form: creating it makes an ordinary custom role. */
+export const ROLE_TEMPLATES = [
+  /** Plan, usage, invoices and billing details; no chats, contacts, campaigns or anything else. */
+  { key: 'billing_admin', base_role: 'admin', restricted: [],
+    access: { ...Object.fromEntries(AREAS.map((area) => [area, 'none'])), billing: 'admin' } as Record<Area, AreaLevel> },
+] as const satisfies readonly { key: string; base_role: CustomBaseRole; access: Record<Area, AreaLevel>; restricted: readonly FeaturePermission[] }[];
 
 /** The area whose level decides each feature. */
 export const PERMISSION_AREAS: Readonly<Record<FeaturePermission, Area>> = {
@@ -117,6 +124,14 @@ export function areaRole(member: RoleHolder, area: RouteArea): AccountRole | nul
 export function requireAreaRole(member: RoleHolder, area: Area, min: AccountRole): void {
   const role = areaRole(member, area);
   if (!role || !hasMinRole(role, min)) throw new ForbiddenError('Your role has no access to this part of the workspace');
+}
+
+/**
+ * 403 when the member's custom role may not use the feature (v3.2-b). For a route that asked only for a level until then: a
+ * member without a custom role is not asked for the feature, as before.
+ */
+export async function requireCustomFeature(member: RoleHolder & { accountId: string; userId: string }, permission: FeaturePermission): Promise<void> {
+  if (member.customRole) await requirePermission({ accountId: member.accountId, userId: member.userId, role: member.role }, permission);
 }
 
 /** A custom member sees masked numbers when masked by hand, or without access to contacts (no area may list the numbers then). */

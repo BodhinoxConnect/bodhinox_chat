@@ -59,6 +59,16 @@ export async function dateReplyFor(run: FlowRunRow, node: FlowNodeRow, message: 
 }
 
 /**
+ * A05: a stored day as this Date answer step would take it now, or null. Only a real date counts: a stored "tomorrow"
+ * meant the day after it was written.
+ */
+export async function knownDateFor(run: FlowRunRow, node: FlowNodeRow, stored: string): Promise<{ day: string; text: string } | null> {
+  const { today, working_hours: hours, holidays } = await businessDay(run);
+  const reply = decideDateReply({ picked: stored }, readDateAnswer(node.config as Record<string, unknown>), today, hours, undefined, holidays);
+  return reply.kind === "answer" ? reply : null;
+}
+
+/**
  * "Pick a date" (WhatsApp) or "Other date" (Instagram) was tapped: the number's calendar form when
  * it is Ready, tied to this run and step, else a hint to type the date. One send per inbound message,
  * so a redelivered tap never sends twice. A failure is logged; the step keeps waiting either way.

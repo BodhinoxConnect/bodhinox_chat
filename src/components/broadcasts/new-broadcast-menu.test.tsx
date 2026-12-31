@@ -29,7 +29,7 @@ const render = (canApi: boolean, onApi = vi.fn(), numbers: Partial<WhatsAppNumbe
   </NextIntlClientProvider>,
 );
 
-beforeEach(() => { h.items = []; });
+beforeEach(() => { h.items = []; vi.unstubAllEnvs(); });
 
 describe('NewBroadcastMenu', () => {
   it('offers the wizard, the wizard on CSV upload, and an API campaign', () => {
@@ -39,6 +39,12 @@ describe('NewBroadcastMenu', () => {
     expect(html).toContain('Broadcasts.page.launch.csv');
     expect(html).toContain('Broadcasts.page.launch.api');
     expect(h.items.map((i) => i.render?.props.href ?? null)).toEqual(['/broadcasts/new', '/broadcasts/new?audience=csv', null]);
+  });
+
+  it('offers an SMS campaign only while its switch is on', () => {
+    vi.stubEnv('NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED', 'true');
+    expect(render(true)).toContain('Broadcasts.page.launch.sms');
+    expect(h.items.map((i) => i.render?.props.href ?? null)).toEqual(['/broadcasts/new', '/broadcasts/new?audience=csv', '/broadcasts/new/sms', null]);
   });
 
   it('opens the API campaign dialog when the plan allows it', () => {

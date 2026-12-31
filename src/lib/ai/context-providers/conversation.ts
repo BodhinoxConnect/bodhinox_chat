@@ -7,6 +7,7 @@
 
 import { conversationVisible, messageNotHidden } from '@/lib/inbox/visibility-sql';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import type { UntrustedBlock } from '../types';
 import { SENSITIVE_WINDOW } from '../assess/classify';
 import { emptyContext, type ContextProvider, type ContextRequest, type ContextResult } from './core';
@@ -48,6 +49,7 @@ const record = (value: unknown): Record<string, unknown> =>
 /** The text a message showed, or a marker for media. Never ids, URLs or actions. */
 export function visibleMessageText(row: Pick<MessageRow, 'content_type' | 'content_text' | 'interactive_payload'>): string {
   const type = row.content_type ?? 'text';
+  if (isContactCards(row.interactive_payload)) return '[contact card]';
   const text = typeof row.content_text === 'string' ? row.content_text.trim() : '';
   if (!TEXT_TYPES.has(type)) return text ? `[${type}] ${text}`.slice(0, MAX_MESSAGE_CHARS) : `[${type}]`;
   if (text) return text.slice(0, MAX_MESSAGE_CHARS);

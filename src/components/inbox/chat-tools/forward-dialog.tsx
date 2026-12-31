@@ -56,6 +56,7 @@ export function ForwardDialog({ messages, onStart, onClose }: {
   const t = useTranslations('ChatTools');
   const tThread = useTranslations('Inbox.messageThread');
   const tReason = useTranslations('FailureReasons.reasons');
+  const tExtras = useTranslations('Inbox.extras');
   const tSearch = useTranslations('InboxSearch');
   const tUi = useTranslations('UiPrimitives');
   const [open, setOpen] = useState(true);
@@ -146,6 +147,7 @@ export function ForwardDialog({ messages, onStart, onClose }: {
   const reasonText = (step: ForwardStep): string | null => {
     const reason = step.state === 'failed' ? reasons.get(stepKey(step)) : null;
     if (!reason) return null;
+    if ('extras' in reason) return tExtras(`refused.${reason.extras}`);
     return 'key' in reason ? t(`forward.${reason.key}` as 'forward.gone') : 'reason' in reason ? tReason(`${reason.reason}.title` as 'connection_lost.title') : reason.words;
   };
   const count = (state: ForwardState) => steps?.filter((step) => step.state === state).length ?? 0;
@@ -298,7 +300,7 @@ export function ForwardProgress({ steps, running, chatOf, messages, reasonText, 
                   <li key={step.messageId} data-forward-step={step.state} className="flex items-start gap-2 text-[13px]">
                     <Icon className={cn('mt-0.5 size-4 shrink-0 motion-reduce:animate-none', className)} aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="customer-text block truncate">{message ? buildReplyPreview(message, tQuote) : ''}</span>
+                      <span className="customer-text block truncate">{message ? buildReplyPreview(message, tQuote, true) : ''}</span>
                       <span className="text-muted-foreground block text-xs">{t(`forward.state.${step.state}`)}{reason ? ` · ${reason}` : ''}</span>
                     </span>
                   </li>

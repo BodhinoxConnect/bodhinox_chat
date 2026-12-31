@@ -1,7 +1,7 @@
 'use client';
 
 import { ContactAppointmentsCard } from "@/components/appointments/contact-appointments-card";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useNow, useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -41,6 +41,8 @@ import { MASK_CHAR } from '@/lib/inbox/masking';
 import type { Contact, ConversationChannel } from '@/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { OrderedCards } from '@/components/inbox/ordered-cards';
+import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
 import { Bdi, Ltr } from "@/components/ui/bdi";
 import { safeName } from "@/lib/ui/bidi";
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -81,6 +83,8 @@ interface ContactSidebarProps {
   onAccount?: { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
   /** Stage 5: labels and favourites of the open conversation (hidden without them). */
   folders?: InboxFolders;
+  /** A04 (198): labels can be topics here (features.inbox_rules). */
+  topics?: boolean;
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
   botPaused?: boolean;
   pauseKey?: string;
@@ -98,6 +102,7 @@ export function ContactSidebar({
   conversationId,
   onAccount = null,
   folders,
+  topics = false,
   botPaused = false,
   pauseKey,
   lastMessageAt = null,
@@ -139,6 +144,8 @@ export function ContactSidebar({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   // v1.3-i: the contact's open tasks (hidden while tasks on leads are off).
   const workspaceChannels = useWorkspaceChannels().data;
+  // A03: the member's own order of the cards.
+  const cardOrder = useInboxLayout().cards;
   const tasksOn = workspaceChannels?.tasks === true;
   const [openTasks, setOpenTasks] = useState<number | null>(null);
   // v2.2-d: the contact's customer tickets (hidden while they are off).
@@ -476,6 +483,9 @@ export function ContactSidebar({
                   summaryClassName={summaryClass}
                 />
               )}
+              {/* The cards a member can move (LAYOUT_CARDS, inbox-layout.ts); below, their standard order. */}
+              <OrderedCards order={cardOrder}>
+              <Fragment key="tags">
               <div aria-hidden className="studio-panel-gap" />
               {/* Tags: the contact's tags as chips; + opens the picker below them (like Labels). */}
               <details data-panel-section="tags" data-support-area="inbox.contact-sidebar.tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
@@ -571,8 +581,10 @@ export function ContactSidebar({
                 </div>
               </details>
               {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} canDelete={canEditSettings} />
+                <LabelPicker conversationId={conversationId} folders={folders} topicsOn={topics} canEdit={canSendMessages} canDelete={canEditSettings} />
               )}
+              </Fragment>
+              <Fragment key="details">
               <div aria-hidden className="studio-panel-gap" />
               {/* Details: the contact's fields as a quiet list with hairlines; the header's pencil edits them. */}
               <details data-panel-section="details" data-support-area="inbox.contact-sidebar.details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
@@ -708,6 +720,8 @@ export function ContactSidebar({
                   </div>
                 )}
               </details>
+              </Fragment>
+              <Fragment key="notes">
               <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
               <details data-panel-section="notes" data-support-area="inbox.contact-sidebar.notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
@@ -801,8 +815,9 @@ export function ContactSidebar({
                   )}
                 </div>
               </details>
+              </Fragment>
               {tasksOn && isOpen('/tasks') && (
-                <>
+                <Fragment key="tasks">
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tasks" data-support-area="inbox.contact-sidebar.tasks">
                     <summary className={summaryClass}>
@@ -813,10 +828,10 @@ export function ContactSidebar({
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canTask} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
                   </details>
-                </>
+                </Fragment>
               )}
               {ticketsOn && isOpen('/tickets') && (
-                <>
+                <Fragment key="tickets">
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tickets" data-support-area="inbox.contact-sidebar.tickets">
                     <summary className={summaryClass}>
@@ -827,8 +842,9 @@ export function ContactSidebar({
                     <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canTask}
                       onCount={setOpenTickets} />
                   </details>
-                </>
+                </Fragment>
               )}
+              <Fragment key="shop">
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce
@@ -842,9 +858,12 @@ export function ContactSidebar({
                   <div className="bg-muted h-9 animate-pulse rounded-lg" />
                 </div>
               )}
+              </Fragment>
               {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
-              <CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" />
-              <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
+              <Fragment key="crm"><CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" /></Fragment>
+              <AreaScope key="appointments" area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
+              {/* The chat's history moves with the flow answers. */}
+              <Fragment key="flow_answers">
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />
@@ -881,6 +900,8 @@ export function ContactSidebar({
                   <p className="text-muted-foreground text-xs">{t('noFlowAnswers')}</p>
                 )}
               </details>
+              </Fragment>
+              </OrderedCards>
             </>
           )}
         </div>

@@ -236,8 +236,8 @@ export async function campaignCostStatus(scope: TenantContext, broadcastId: stri
       FROM broadcasts b, LATERAL (
         SELECT coalesce(sum(claimed_minor),0)::text AS spent, coalesce(sum(messages),0)::int AS messages, coalesce(sum(unpriced),0)::int AS unpriced
         FROM campaign_cost_spend WHERE account_id=b.account_id AND broadcast_id=b.id) s
-      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`);
-    if (!row) return null;
+      WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel<>'sms'`);
+    if (!row) return null; // An SMS campaign too: only WhatsApp prices are known.
     const month = await readWorkspaceCost(tx, scope.accountId);
     // Nothing priced yet and nothing that could be: "cannot estimate", never a zero.
     const unknown = row.messages > 0 ? row.unpriced >= row.messages : !month.rate_available[costRateCategory(row.category)];

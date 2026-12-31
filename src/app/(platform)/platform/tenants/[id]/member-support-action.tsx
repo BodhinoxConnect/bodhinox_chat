@@ -46,7 +46,7 @@ export function MemberSupportAction({ action, accountId, userId, name }: { actio
 
   return (
     <>
-      <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" aria-label={t('buttonNamed', { name })}
+      <Button type="button" variant="link" size="sm" className="h-auto min-h-11 px-0 text-xs sm:min-h-8 pointer-coarse:min-h-11" aria-label={t('buttonNamed', { name })}
         onClick={() => { setError(null); setOpen(true); }}>
         {t('button')}
       </Button>

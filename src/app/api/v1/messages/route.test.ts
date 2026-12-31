@@ -83,6 +83,18 @@ describe('POST /api/v1/messages phone_number_id', () => {
     expect(h.resolved[0][4]).toEqual({ whatsappConfigId: null });
   });
 
+  it('refuses contact cards and stickers, also while the inbox may send them (A02)', async () => {
+    vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'true');
+    for (const type of ['contacts', 'sticker']) {
+      const res = await send({ to: '+15551234567', type, media_url: 'https://example.com/a.webp', contacts: [{ name: 'x' }] });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain('Unsupported type');
+    }
+    expect(h.resolved).toHaveLength(0);
+    expect(h.sent).toBe(0);
+    vi.unstubAllEnvs();
+  });
+
   it("refuses type 'location' (not part of the v1 contract) before creating anything", async () => {
     const res = await send({ to: '+15551234567', type: 'location', location: { latitude: 1, longitude: 2 } });
     expect(res.status).toBe(400);

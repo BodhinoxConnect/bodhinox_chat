@@ -35,7 +35,7 @@ export type HookStatus = (typeof HOOK_STATUSES)[number];
 /** Reasons stored on a receipt (translated under IncomingHooks.reasons). 'fields_skipped' goes with status 'done'. */
 export const HOOK_REASONS = [
   'no_phone', 'invalid_phone', 'contact_limit', 'contact_blocked', 'contact_opted_out', 'no_marketing_consent',
-  'template_not_found', 'template_refused', 'number_unavailable', 'bot_paused', 'flow_unavailable', 'flow_busy',
+  'template_not_found', 'template_refused', 'number_unavailable', 'bot_paused', 'flow_unavailable', 'flow_busy', 'flow_entry_limit',
   'provider_rejected', 'outcome_unknown', 'hook_disabled', 'plan_locked', 'switched_off', 'workspace_suspended',
   'values_expired', 'internal_error', 'fields_skipped',
 ] as const;

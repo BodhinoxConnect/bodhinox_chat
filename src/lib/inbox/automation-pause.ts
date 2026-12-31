@@ -136,6 +136,20 @@ export async function handBackOnResolve(tx: TenantTransaction, accountId: string
 }
 
 /**
+ * Puts back a pause with an end that was lifted only to start something (withBotHandedBack), when the start did not
+ * happen. Only while the chat is untouched since then (`since`, its updated_at as PostgreSQL wrote it).
+ */
+export async function restoreTimedPause(accountId: string, conversationId: string,
+  pause: { until: string; byUserId: string | null; since: string }): Promise<void> {
+  await run(accountId, async (t) => {
+    await markExplicitPause(t);
+    await t.$executeRaw`UPDATE conversations SET bot_paused=true, bot_paused_until=${pause.until}::timestamptz,
+        bot_paused_by=${pause.byUserId}::uuid, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND NOT bot_paused AND updated_at=${pause.since}::timestamptz`;
+  });
+}
+
+/**
  * Clears a pause whose time has passed, so code that reads bot_paused directly
  * sees it resumed. Idempotent; a pause that is still running, or one until
  * resumed, is untouched. Returns whether it cleared one.

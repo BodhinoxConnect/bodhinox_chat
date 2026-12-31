@@ -6,12 +6,15 @@ import { cn } from '@/lib/utils';
 export function EmptyState({
   icon: Icon,
   title,
+  heading: Title = 'p',
   body,
   action,
   className,
 }: {
   icon?: ComponentType<{ className?: string }>;
   title: string;
+  /** Where the title is the heading of the page or section. */
+  heading?: 'p' | 'h1' | 'h2';
   body?: string;
   action?: ReactNode;
   className?: string;
@@ -23,7 +26,7 @@ export function EmptyState({
           <Icon className="h-5 w-5" />
         </div>
       )}
-      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <Title className="text-sm font-semibold text-foreground">{title}</Title>
       {body && <p className="max-w-sm text-sm text-muted-foreground">{body}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

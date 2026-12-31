@@ -8,6 +8,7 @@ import { PackageX } from "lucide-react";
 
 import { AttentionRow } from "@/components/commerce/orders/attention-row";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { resolutionsFor } from "@/lib/fulfilment/status-map";
 import type { ShipmentExceptionResolution } from "@/lib/fulfilment/types";
@@ -23,7 +24,8 @@ import { listShipmentExceptions, resolveShipmentException, type ShipmentExceptio
 export function ShipmentExceptions() {
   const t = useTranslations("Commerce.shipmentExceptions");
   const format = useFormatter();
-  const isAdmin = useCan("edit-settings");
+  const canAdmin = useCan("edit-settings");
+  const isAdmin = useFeature("commerce.shipments") && canAdmin;
   const [items, setItems] = useState<ShipmentExceptionView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 

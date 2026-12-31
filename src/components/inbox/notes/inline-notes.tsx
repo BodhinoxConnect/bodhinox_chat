@@ -59,7 +59,8 @@ export function useThreadNotes(conversationId: string | null | undefined, revisi
         return false;
       }
       const { note } = (await response.json()) as { note: ConversationNoteView };
-      setLoaded((prev) => ({ id: conversationId, notes: [...(prev?.id === conversationId ? prev.notes : []).filter((n) => n.id !== note.id), note] }));
+      // Another chat may be open by now: its notes stay.
+      setLoaded((prev) => (prev && prev.id !== conversationId ? prev : { id: conversationId, notes: [...(prev?.notes ?? []).filter((n) => n.id !== note.id), note] }));
       toast.success(t("added"));
       return true;
     } catch {

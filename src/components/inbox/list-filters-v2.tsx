@@ -38,7 +38,8 @@ export function useListFilterChoices(on: boolean): ListFilterChoices {
     const db = createClient();
     void (async () => {
       const [campaigns, fields] = await Promise.all([
-        Promise.resolve(db.from('broadcasts').select('id,name').order('created_at', { ascending: false }).limit(100)).catch(() => null),
+        // An SMS campaign is in no chat, so the filter would always find nothing.
+        Promise.resolve(db.from('broadcasts').select('id,name').neq('channel', 'sms').order('created_at', { ascending: false }).limit(100)).catch(() => null),
         Promise.resolve(db.from('custom_fields').select('id,field_name').order('field_name')).catch(() => null),
       ]);
       if (cancelled) return;

@@ -237,6 +237,16 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
     expect(JSON.stringify(toMeta)).not.toContain('sent_via');
   });
 
+  it('passes linkPreview on only when it is true (A02)', async () => {
+    const { sendTextMessage } = await import('./meta-api');
+    const send = (extra: { linkPreview?: boolean }) =>
+      sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'text', contentText: 'Hi', ...extra });
+    await send({});
+    expect(vi.mocked(sendTextMessage).mock.lastCall![0]).not.toHaveProperty('linkPreview');
+    await send({ linkPreview: true });
+    expect(vi.mocked(sendTextMessage).mock.lastCall![0]).toMatchObject({ text: 'Hi', linkPreview: true });
+  });
+
   it('pauses automated replies for this conversation before the send (Stage 5: the workspace setting decides how long)', async () => {
     agentPause.calls.length = 0;
     await sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'text', contentText: 'Hi' });

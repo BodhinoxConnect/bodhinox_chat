@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { useAreaAccess } from '@/hooks/use-area';
 import { cn } from '@/lib/utils';
 import { usePercent } from './format';
 
@@ -704,6 +705,7 @@ export interface BarRow {
 /** Horizontal bars with their values; rows can be buttons or links. `limit` folds a long list behind "Show all". `wideNames` gives long names half the row. `low`, the lowest value, makes room before a shared zero line when it is below zero. */
 export function BarList({ rows, max, low = 0, label, limit, wideNames }: { rows: BarRow[]; max?: number; low?: number; label: string; limit?: number; wideNames?: boolean }) {
   const t = useTranslations('Analytics.kit.bars');
+  const { isOpen } = useAreaAccess();
   const [all, setAll] = useState(false);
   const shown = limit && !all ? rows.slice(0, limit) : rows;
   const both = low < 0;
@@ -733,7 +735,7 @@ export function BarList({ rows, max, low = 0, label, limit, wideNames }: { rows:
         );
         return (
           <li key={r.key}>
-            {r.href ? (
+            {r.href && isOpen(r.href) ? (
               <Link href={r.href} className={cn(cls, interactive)} aria-label={r.action}>{inner}</Link>
             ) : r.onClick ? (
               <button type="button" onClick={r.onClick} className={cn(cls, interactive)} aria-label={r.action}>{inner}</button>

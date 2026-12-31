@@ -5,8 +5,8 @@
  * figures, the funnel from sent to order (counts or rates), the busiest
  * automations by runs or click rate (each links to its editor), runs by kind,
  * the period's broadcasts (select one for its own funnel and export), then the
- * Meta charges, the flow drop-off and the comparisons. Broadcast figures are
- * WhatsApp only. Orders and revenue are the 7-day attribution of the newest 50
+ * Meta charges, the flow drop-off and the comparisons. Answers are counted
+ * for WhatsApp only, so Instagram campaigns are left out of the reply figures; SMS campaigns are not in this report. Orders and revenue are the 7-day attribution of the newest 50
  * campaigns (/api/broadcasts/sales), shown from agent up: a viewer cannot read orders. Owners and admins also see what the
  * period's messages cost at Meta (MessageCostsCard).
  */
@@ -25,7 +25,7 @@ import { formatMoney } from '@/lib/format/money';
 import type { AutomationRunRow, AutomationStats } from '@/lib/analytics/insights';
 import type { CampaignFunnel, FlowStats, FunnelCounts } from '@/lib/analytics/queries';
 import type { CampaignSales } from '@/lib/broadcasts/attribution';
-import { CompareSection } from '@/components/analytics/compare-section';
+import { CompareSection, countsReplies } from '@/components/analytics/compare-section';
 import { FlowDropOff } from '@/components/analytics/flow-dropoff';
 import { Block, PageGrid } from '@/components/analytics/kit/block';
 import { FunnelSteps, type FunnelStep } from '@/components/analytics/kit/funnel-steps';
@@ -43,10 +43,11 @@ import { Empty, MiniToggle, SortableTable, type Column } from './parts';
 interface CampaignsResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
   funnel: CampaignFunnel;
-  previous: { totals: FunnelCounts; count: number };
+  previous: { totals: FunnelCounts; answers: Sends; count: number };
 }
 type Broadcast = CampaignFunnel['broadcasts'][number];
 type Sales = Record<string, CampaignSales>;
+type Sends = CampaignFunnel['answers'];
 
 const STEPS = ['sent', 'delivered', 'read', 'replied', 'clicked', 'failed'] as const;
 const ratio = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : null);
@@ -95,17 +96,18 @@ export function automationHref(a: Pick<AutomationRunRow, 'id' | 'kind' | 'channe
   return a.channel === 'instagram' ? `/instagram/sequences/${a.id}` : '/automation/sequences';
 }
 
-/** Sent to order. `ordersOf` is the delivered count of the campaigns the orders were counted for; `orders` undefined leaves the step out. */
+/** Sent to order. `ordersOf` is the delivered count of the campaigns the orders were counted for; `orders` undefined leaves the step out.
+ * `answers`: the sends whose answers are counted; without any there is no such step. */
 function useFunnelSteps() {
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const percent = usePercent();
-  return (counts: FunnelCounts, orders: number | null | undefined, ordersOf: number): FunnelStep[] => {
+  return (counts: FunnelCounts, orders: number | null | undefined, ordersOf: number, answers: Sends = counts): FunnelStep[] => {
     const ofDelivered = (value: number, whole = counts.delivered) => (whole ? t('ofDelivered', { percent: percent(value, whole) }) : undefined);
     const step = (key: 'sent' | 'delivered' | 'read'): FunnelStep => ({ key, name: ts(key), value: counts[key], kind: 'step' });
     return [
       step('sent'), step('delivered'), step('read'),
-      { key: 'replied', name: ts('replied'), value: counts.replied, kind: 'outcome', of: ofDelivered(counts.replied) },
+      ...(answers.sent > 0 || !counts.sent ? [{ key: 'replied', name: ts('replied'), value: counts.replied, kind: 'outcome' as const, of: ofDelivered(counts.replied, answers.delivered), whole: answers.sent }] : []),
       { key: 'clicked', name: ts('clicked'), value: counts.clicked, kind: 'outcome', of: ofDelivered(counts.clicked) },
       ...(orders === undefined ? [] : [{ key: 'ordered', name: t('ordered'), value: orders, kind: 'outcome' as const, of: orders === null ? undefined : ofDelivered(orders, ordersOf) }]),
       { key: 'failed', name: ts('failed'), value: counts.failed, kind: 'failed', of: counts.sent ? t('ofSent', { percent: percent(counts.failed, counts.sent) }) : undefined },
@@ -154,6 +156,7 @@ export function CampaignsTab() {
   const tot = f?.totals;
   const a = automations.data?.automations;
   const has = Boolean(f && f.broadcasts.length);
+  const repliedOf = (b: Broadcast) => (countsReplies(b) ? ratio(b.replied, b.delivered) : null);
   // Orders are closed to viewers (RLS), so their zeros would be wrong: nothing about sales is asked or shown.
   const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ids = canSeeProducts ? salesIds(f?.broadcasts ?? []) : [];
@@ -162,7 +165,7 @@ export function CampaignsTab() {
   const covered = new Set(ids);
   const coveredSum = (key: 'sent' | 'delivered') => f?.broadcasts.reduce((sum, b) => sum + (covered.has(b.id) ? b[key] : 0), 0) ?? 0;
   // Orders are known for the newest campaigns only, so their share is out of those campaigns' sends.
-  const steps = tot ? funnelSteps(tot, canSeeProducts ? total?.orders ?? null : undefined, coveredSum('delivered')).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
+  const steps = tot ? funnelSteps(tot, canSeeProducts ? total?.orders ?? null : undefined, coveredSum('delivered'), f?.answers).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
 
   const stats: Metric[] = [
     ...(whatsappHidden ? [] : [
@@ -170,7 +173,8 @@ export function CampaignsTab() {
       { key: 'sent', label: t('stats.sent'), value: tot ? n(tot.sent) : '–', delta: tot && prev ? change(tot.sent, prev.totals.sent) : null },
       { key: 'delivered', label: t('stats.delivered'), value: tot && has ? pct(ratio(tot.delivered, tot.sent)) : '–', delta: tot && prev && has ? change(ratio(tot.delivered, tot.sent), ratio(prev.totals.delivered, prev.totals.sent)) : null },
       { key: 'read', label: t('stats.read'), value: tot && has ? pct(ratio(tot.read, tot.delivered), 0) : '–', delta: tot && prev && has ? change(ratio(tot.read, tot.delivered), ratio(prev.totals.read, prev.totals.delivered)) : null },
-      { key: 'replied', label: t('stats.replied'), value: tot && has ? pct(ratio(tot.replied, tot.delivered)) : '–', delta: tot && prev && has ? change(ratio(tot.replied, tot.delivered), ratio(prev.totals.replied, prev.totals.delivered)) : null },
+      { key: 'replied', label: t('stats.replied'), value: f && has ? pct(ratio(f.totals.replied, f.answers.delivered)) : '–',
+        delta: f && prev && has ? change(ratio(f.totals.replied, f.answers.delivered), ratio(prev.totals.replied, prev.answers.delivered)) : null },
     ]),
     { key: 'runs', label: t('stats.runs'), value: a ? n(a.total) : '–', delta: a ? change(a.total, automations.data!.previousTotal) : null },
   ];
@@ -195,7 +199,7 @@ export function CampaignsTab() {
     { key: 'sent', label: ts('sent'), numeric: true, sort: (b) => b.sent, cell: (b) => n(b.sent) },
     { key: 'delivered', label: ts('delivered'), numeric: true, sort: (b) => ratio(b.delivered, b.sent) ?? -1, cell: (b) => pct(ratio(b.delivered, b.sent)) },
     { key: 'read', label: ts('read'), numeric: true, sort: (b) => ratio(b.read, b.delivered) ?? -1, cell: (b) => pct(ratio(b.read, b.delivered), 0) },
-    { key: 'replied', label: ts('replied'), numeric: true, sort: (b) => ratio(b.replied, b.delivered) ?? -1, cell: (b) => pct(ratio(b.replied, b.delivered)) },
+    { key: 'replied', label: ts('replied'), numeric: true, sort: (b) => repliedOf(b) ?? -1, cell: (b) => pct(repliedOf(b)) },
     ...(canSeeProducts ? [{ key: 'orders', label: t('cols.orders'), numeric: true, sort: (b) => sales?.[b.id]?.orders ?? -1, cell: (b) => (sales?.[b.id] ? n(sales[b.id].orders) : '–') },
     {
       // Sorted by the largest currency's amount.
@@ -210,7 +214,7 @@ export function CampaignsTab() {
   ];
   const exportBroadcasts = () => f && downloadCsv(`${t('fileName')} ${campaigns.data?.range.startDay ?? ''} ${campaigns.data?.range.endDay ?? ''}`,
     [t('cols.broadcast'), t('cols.template'), t('cols.sentOn'), ...STEPS.map((k) => ts(k))],
-    f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => b[k])]));
+    f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => (k === 'replied' && !countsReplies(b) ? '' : b[k]))]));
   // Meta spend is billing-class: owners and admins (the API and the table's RLS enforce it too).
   const canSeeCosts = accountRole ? hasMinRole(accountRole, 'admin') : false;
 
@@ -284,6 +288,7 @@ export function CampaignsTab() {
 
 /** `sales` is null outside the newest 50 campaigns and until they load, undefined for a member who cannot read orders. */
 function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcast; sales: CampaignSales | null | undefined; onClose: () => void }) {
+  const answered = countsReplies(b);
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
@@ -291,7 +296,7 @@ function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcas
   const n = (v: number) => format.number(v);
   const pct = (v: number | null, digits = 1) => (v == null ? '–' : `${format.number(v, { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`);
   const exportOne = () => downloadCsv(b.name, [t('cols.step'), t('cols.people'), t('cols.shareOfSent')],
-    STEPS.map((k) => [ts(k), b[k], ratio(b[k], b.sent) == null ? '' : `${(ratio(b[k], b.sent) as number).toFixed(1)}%`]));
+    STEPS.filter((k) => answered || k !== 'replied').map((k) => [ts(k), b[k], ratio(b[k], b.sent) == null ? '' : `${(ratio(b[k], b.sent) as number).toFixed(1)}%`]));
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
@@ -305,9 +310,9 @@ function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcas
           { key: 'sent', label: ts('sent'), value: n(b.sent) },
           { key: 'delivered', label: ts('delivered'), value: pct(ratio(b.delivered, b.sent)) },
           { key: 'read', label: ts('read'), value: pct(ratio(b.read, b.delivered), 0) },
-          { key: 'replied', label: ts('replied'), value: pct(ratio(b.replied, b.delivered)) },
+          ...(answered ? [{ key: 'replied', label: ts('replied'), value: pct(ratio(b.replied, b.delivered)) }] : []),
         ]} />
-        <FunnelSteps label={t('funnelHero')} steps={funnelSteps(b, sales === undefined ? undefined : sales?.orders ?? null, b.delivered)} format={n} compact />
+        <FunnelSteps label={t('funnelHero')} steps={funnelSteps(b, sales === undefined ? undefined : sales?.orders ?? null, b.delivered, answered ? undefined : { sent: 0, delivered: 0 })} format={n} compact />
         {sales && <SalesLine total={sales} />}
         <DialogFooter>
           <Button variant="outline" onClick={exportOne}><Download aria-hidden />{t('exportCsv')}</Button>

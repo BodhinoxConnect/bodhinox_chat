@@ -159,6 +159,12 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // Opened from the ⋮ menu, so they live out here: the menu's content unmounts when it closes.
   const [dryRunOpen, setDryRunOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Set live on a flow with a wrong entry limit opens Settings, where it is.
+  const [seenReveal, setSeenReveal] = useState(reveal);
+  if (reveal !== seenReveal) {
+    setSeenReveal(reveal);
+    if (reveal?.target === "flow" && reveal.field === "fallback_policy.entry_limit") setSettingsOpen(true);
+  }
   const testers = (state.test_numbers ?? []).length + (state.test_usernames ?? []).length;
   const [duplicating, setDuplicating] = useState(false);
   // The copy is made from the saved draft, so save what is pending first.

@@ -23,7 +23,7 @@ import { minorFromDb } from './money';
 import type { CartLine } from './pricing';
 import {
   assertSellable, buyerContactId, checkOtp, enforceShopLimit, inShopTenant, isShopHidden, normaliseBuyerPhone, openShopRow, parseCartLines,
-  parseOtpVerify, resolvePublicShop, seedSessionCart, sendOtp,
+  parseOtpVerify, resolvePublicShop, seedSessionCart, sendOtp, type OtpStarted,
 } from './public-shop';
 import {
   ACCOUNT_ORDERS_PAGE_SIZE, CUSTOMER_SESSION_DAYS, CUSTOMER_TOKEN, MAX_SAVED_ADDRESSES, maskPhone,
@@ -47,8 +47,8 @@ export interface Customer {
 // ---------------------------------------------------------------------------
 // Sign in and out
 
-/** Send a sign-in code to the buyer's WhatsApp. Same refusals as the cart's code, minus the cart ones. */
-export function startSignIn(handle: string, input: { phone: unknown; clientIp: string }): Promise<{ challengeId: string; expiresAt: string } | null> {
+/** Send a sign-in code to the buyer's phone. Same refusals as the cart's code, minus the cart ones. */
+export function startSignIn(handle: string, input: { phone: unknown; clientIp: string }): Promise<OtpStarted | null> {
   const phone = normaliseBuyerPhone(input.phone);
   if (!phone) throw new StoreError('invalid', { field: 'phone' });
   return sendOtp(handle, { phone, lines: [], purpose: 'sign_in', clientIp: input.clientIp });

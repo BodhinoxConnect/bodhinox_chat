@@ -315,6 +315,15 @@ describe('coexistence webhook content', () => {
     for (const f of ['messages', 'account_update', 'message_template_status_update']) expect(isCoexistenceWebhookField(f)).toBe(false);
   });
 
+  it('stores a contact card only while INBOX_WHATSAPP_EXTRAS_ENABLED is on (A02)', () => {
+    const message = { type: 'contacts', contacts: [{ name: { formatted_name: 'Asha' }, phones: [{ phone: '+91 98765' }] }] };
+    expect(coexistenceContent(message)).toBeNull();
+    vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'true');
+    expect(coexistenceContent(message)).toEqual({ contentType: 'interactive', contentText: 'Asha', mediaUrl: null, mediaType: null,
+      interactivePayload: { contacts: [{ name: 'Asha', phones: [{ phone: '+91 98765' }] }] } });
+    vi.unstubAllEnvs();
+  });
+
   it('maps message types to what the Inbox stores, and skips what it does not show', () => {
     expect(coexistenceContent({ type: 'text', text: { body: 'Hi' } })).toEqual({ contentType: 'text', contentText: 'Hi', mediaUrl: null, mediaType: null });
     expect(coexistenceContent({ type: 'image', image: { id: '2423', caption: 'Plant', mime_type: 'image/jpeg' } }))

@@ -83,7 +83,8 @@ async function readState(accountId: string, { conversationId, messageId }: Voice
       JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
       LEFT JOIN message_transcripts tr ON tr.account_id=m.account_id AND tr.message_id=m.id
       LEFT JOIN LATERAL (
-        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template')) AS typed,
+        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template')
+            AND (x.interactive_payload->'contacts') IS NULL) AS typed,
           array_agg(x.content_text) FILTER (WHERE x.sender_type='customer' AND x.content_type='story_reply') AS stories,
           bool_or(x.sender_type='customer' AND x.content_type='audio' AND x.deleted_by_customer_at IS NULL AND x.deleted_in_phone_app_at IS NULL
             AND COALESCE(xt.for_ai_reply AND xt.status='ready', false)) AS voice,

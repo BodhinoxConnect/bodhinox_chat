@@ -27,11 +27,17 @@ export const SMS_PROVIDER_CODES = ['key_invalid', 'rate_limited', 'no_balance', 
   'provider_failed'] as const;
 export type SmsProviderCode = (typeof SMS_PROVIDER_CODES)[number];
 
+/** Why a contact may not get an SMS (./consent). 'opted_out' is also the provider's own answer. */
+export const SMS_REFUSALS = ['contact_blocked', 'opted_out', 'no_consent'] as const;
+export type SmsRefusal = (typeof SMS_REFUSALS)[number];
+
 /** Every reason_code of an sms_messages row (shown translated in Settings). */
 export const SMS_REASON_CODES = [...SMS_RENDER_CODES, ...SMS_PROVIDER_CODES,
   'sms_off', 'workspace_paused', 'not_in_plan', 'not_connected', 'template_archived', 'no_phone', 'daily_limit', 'staging_refused', 'outcome_unknown',
   // The typed number of a test went with the erasure of a contact; our own error before the call, on the last attempt.
-  'number_removed', 'internal_error'] as const;
+  'number_removed', 'internal_error', 'contact_blocked', 'no_consent', 'waited_too_long',
+  // The store event ended while its SMS waited: an order was placed, the cart emptied, the rule changed.
+  'notice_stopped'] as const;
 export type SmsReasonCode = (typeof SMS_REASON_CODES)[number];
 
 /** Refusals the /api/sms routes answer with (besides SMS_RENDER_CODES on a test). */
@@ -50,9 +56,10 @@ export interface SmsOutgoing {
   entityId: string;
   templateId: string;
   category: SmsCategory;
-  reportUrl: string;
+  /** Null: no delivery report is asked for. */
+  reportUrl: string | null;
   /** Our own id, given back in the provider's records. */
-  reference: string;
+  reference: string | null;
 }
 /** A delivery state as the provider names it, reduced to ids and codes. */
 export interface SmsReport { providerMessageId: string; state: 'accepted' | 'delivered' | 'failed'; providerCode: string | null; reason: SmsProviderCode | null }
@@ -64,7 +71,7 @@ export interface SmsAdapter {
   /** A read-only call that proves the key. */
   check(credentials: SmsCredentials): Promise<SmsCheck>;
   /** One call for one person. Throws SmsRefusedError for a definite refusal; any other error means the outcome is unclear. */
-  send(credentials: SmsCredentials, message: SmsOutgoing): Promise<{ providerMessageId: string; providerCode: string | null }>;
+  send(credentials: SmsCredentials, message: SmsOutgoing, timeoutMs?: number): Promise<{ providerMessageId: string; providerCode: string | null }>;
   /** Null for a report that says nothing we know. */
   readReport(fields: Record<string, unknown>): SmsReport | null;
   /** Null when the provider does not know the id or did not answer. */

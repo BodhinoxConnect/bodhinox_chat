@@ -83,9 +83,12 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
   accountId: string; userId: string; broadcastId: string; recipientIds: string[]; resolution: ReconcileResolution;
 }): Promise<{ resolved: number }> {
   const { accountId, userId, broadcastId, resolution } = args;
+  const ids = [...new Set(args.recipientIds)].slice(0, MAX_RECONCILE_BATCH);
+  // The SMS of these people first (v2.3-b): a delivery report takes the SMS, then the person, then the campaign.
+  if (ids.length) await tx.$queryRaw(Prisma.sql`SELECT 1 FROM sms_messages WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid
+    AND status IN ('queued','unclear') AND split_part(intent_key, ':', 3) IN (${Prisma.join(ids.map((id) => id.toLowerCase()))}) ORDER BY id FOR UPDATE`);
   // Serialises with another reconcile of the same campaign.
   await assertBroadcast(tx, accountId, broadcastId, true);
-  const ids = [...new Set(args.recipientIds)].slice(0, MAX_RECONCILE_BATCH);
   if (!ids.length) return { resolved: 0 };
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT r.id::text FROM broadcast_recipients r
     WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
@@ -102,6 +105,12 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
       WHERE account_id=${accountId}::uuid AND status IN ('pending','dispatching','unknown')
         AND idempotency_key LIKE ${likePrefix(`${accountId}:broadcast:${broadcastId}:${id}:`)}`);
   }
+
+  // An SMS campaign (v2.3-b): the person's SMS row follows, in the same transaction. Not sent: "Retry failed" opens it again.
+  await tx.$executeRaw(Prisma.sql`UPDATE sms_messages SET status=${resolution === 'sent' ? 'accepted' : 'failed'}, reason_code=${resolution === 'sent' ? null : 'outcome_unknown'},
+      accepted_at=CASE WHEN ${resolution === 'sent'} THEN COALESCE(accepted_at, now()) ELSE accepted_at END
+    WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid AND status IN ('queued','unclear')
+      AND split_part(intent_key, ':', 3) IN (${Prisma.join(resolvedIds)})`);
 
   const idList = Prisma.join(resolvedIds.map((id) => Prisma.sql`${id}::uuid`));
   if (resolution === 'sent') {

@@ -96,6 +96,7 @@ export async function startFlowsForEvent(input: {
       contactId: event.contact_id,
       conversationId: chatId,
       flowId: flow.id,
+      entryLimit: true,
       // A synthetic start event: no customer text.
       message: { kind: 'text', text: '', meta_message_id: `event:${event.id}:${flow.id}` },
       vars,

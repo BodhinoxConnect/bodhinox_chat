@@ -84,7 +84,7 @@ const OFFLINE = {
   retry: (params.get('or') || 'Try again').slice(0, 40),
   lang: /^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(LANG) ? LANG : 'en',
 };
-const SKIP = /^\/(api|widget|_next|s|book|shop|r|w|join|my-booking|unsubscribe|c|f)(\/|$)/;
+const SKIP = /^\/(api|widget|_next|s|book|shop|r|w|join|my-booking|unsubscribe|c|f|u)(\/|$)/;
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (value) => value.replace(/[&<>"']/g, (c) => ENTITIES[c]);
 

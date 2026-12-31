@@ -19,8 +19,10 @@ import {
   AlertTriangle, Ban, Banknote, Bell, Copy, CreditCard, Loader2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Scale, Search, Send, ShoppingBag, User,
 } from "lucide-react";
 
+import { useAreaAccess } from "@/hooks/use-area";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
+import { AreaLink } from "@/components/auth/area-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -131,6 +133,7 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
 
 /** Payment links, newest first (agents and above). */
 export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpen: boolean; onCreateOpenChange: (open: boolean) => void }) {
+  const { isOpen } = useAreaAccess();
   const t = useTranslations("Payments.list");
   const ts = useTranslations("Sales.payments");
   const tStatus = useTranslations("Payments.statuses");
@@ -301,10 +304,10 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
             {link.order_id && (
               <DropdownMenuItem render={<Link href={`/commerce/orders/${link.order_id}`} />}><ShoppingBag className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
             )}
-            {link.conversation_id && (
+            {link.conversation_id && isOpen("/inbox") && (
               <DropdownMenuItem render={<Link href={`/inbox?c=${link.conversation_id}`} />}><MessageSquare className="h-4 w-4" /> {ts("openChat")}</DropdownMenuItem>
             )}
-            {link.contact_id && (
+            {link.contact_id && isOpen("/contacts") && (
               <DropdownMenuItem render={<Link href={`/contacts?contact=${link.contact_id}`} />}><User className="h-4 w-4" /> {ts("openContact")}</DropdownMenuItem>
             )}
             {canAct && live && (
@@ -388,7 +391,7 @@ export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpe
                       <div className="truncate font-medium text-foreground">{link.description || t("noDescription")}</div>
                       <div className="text-xs text-muted-foreground">
                       {link.conversation_id ? (
-                        <Link href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
+                        <AreaLink href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</AreaLink>
                       ) : link.order_id ? (
                         <Link href={`/commerce/orders/${link.order_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{t("sourceOrder")}</Link>
                       ) : (

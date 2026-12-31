@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetFooter, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cleanOptions } from "@/lib/commerce/catalogue/variant-matrix";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
   const tEditor = useTranslations("Commerce.catalogue.editor");
   const errorText = useCatalogueError();
   const canManage = useCan("edit-settings");
+  const mayStock = useFeature("commerce.inventory");
   const inSheet = useInSheet();
   const [product, setProduct] = useState<ShopProduct | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing" | "failed">(id ? "loading" : "ready");
@@ -257,7 +259,7 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
               <div className="space-y-1">
                 <Label htmlFor="pf-stock">{t("stock")}</Label>
                 <Input id="pf-stock" inputMode="numeric" value={single.track ? single.stock : ""} placeholder={single.track ? "0" : t("madeToOrder")}
-                  readOnly={readOnly || !single.track} onChange={(e) => setSingle({ stock: e.target.value })} />
+                  readOnly={readOnly || !mayStock || !single.track} onChange={(e) => setSingle({ stock: e.target.value })} />
                 {singleErrors.has("stock") && <p className="text-xs text-destructive">{t("invalid.stock")}</p>}
                 <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground sm:min-h-0">
                   <Checkbox checked={!single.track} disabled={readOnly} onCheckedChange={(checked) => setSingle({ track: !checked })} />
