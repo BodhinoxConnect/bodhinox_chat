@@ -8,7 +8,7 @@ import { withDb } from './journeys';
 // requests to the username route are answered here, so Meta is never asked. The route itself: username.integration.test.ts.
 const t = en.whatsappNumbers.username;
 type View = { username: string | null; state: string | null; managed_in_app: boolean; suggestions: string[] };
-type Answer = { status: number; json: object } | 'lost';
+type Answer = { status: number; json: object; after?: Promise<void> } | 'lost';
 
 let numberId = '';
 test.beforeAll(async () => {
@@ -33,7 +33,9 @@ async function stub(page: Page, view: Partial<View> = {}, writes: Answer[] = [])
     }
     meta.sent.push(route.request().postDataJSON());
     const answer = meta.writes.shift()!;
-    return answer === 'lost' ? route.abort('connectionreset') : route.fulfill(answer);
+    if (answer === 'lost') return route.abort('connectionreset');
+    await answer.after;
+    return route.fulfill({ status: answer.status, json: answer.json });
   });
   return meta;
 }
@@ -120,6 +122,40 @@ test('an admin reserves a username with the keyboard only', async ({ page }) => 
   await page.keyboard.press('Escape');
   await expect(window).toHaveCount(0);
   await expect(menu(page)).toBeFocused();
+});
+
+test('a reserved name has its own question, a fault of ours does not name WhatsApp, and a refusal after closing is a toast', async ({ page }) => {
+  test.setTimeout(180_000);
+  await login(page, fixtures().users.admin);
+  let release = () => {};
+  const after = new Promise<void>((done) => { release = done; });
+  const meta = await stub(page, { username: 'bloom.shop', state: 'reserved' }, [
+    { status: 500, json: { error: 'Internal server error' } },
+    { status: 422, json: { error: 'other_reserved', code: 'other_reserved' }, after },
+  ]);
+  await openByKeyboard(page);
+  const ask = page.getByRole('alertdialog');
+  const send = async () => {
+    await sheet(page).getByLabel(t.field, { exact: true }).fill('bloom.boutique');
+    await page.keyboard.press('Enter');
+    await expect(ask).toContainText(at(t.confirmBodyReserved, 'bloom.shop'));
+    await expect(ask).not.toContainText(t.confirmBody);
+  };
+  await send();
+  await shot(page, 'username-9-reserved-question');
+  await ask.getByRole('button', { name: t.confirm, exact: true }).click();
+  await expect(sheet(page).getByRole('alert')).toHaveText(t.errors.failed);
+  expect([meta.sent.length, meta.reads], 'the name is not read again').toEqual([1, 1]);
+  await shot(page, 'username-10-own-fault');
+
+  await send();
+  await ask.getByRole('button', { name: t.confirm, exact: true }).click();
+  await expect.poll(() => meta.sent.length).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  release();
+  await expect(page.getByText(t.errors.other_reserved)).toBeVisible();
+  await shot(page, 'username-11-toast');
 });
 
 test.describe('on a phone', () => {

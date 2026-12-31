@@ -33,6 +33,22 @@ describe("set_tag", () => {
   });
 });
 
+describe("condition on a tag", () => {
+  const ruled = (rule: object, grouped = true) => validateFlowForActivation({ ...validFlow, entry_node_id: "c" }, [{ node_key: "c", node_type: "condition",
+    config: { ...(grouped ? { rules: [rule] } : rule), true_next: "ho", false_next: "ho" } }, validNodes[2]]).map((i) => [i.severity, i.node_key, i.field]);
+  it("takes only the id of a tag, as Set tag does", () => {
+    for (const operator of ["present", "absent"]) {
+      const tag = (subject_key: unknown) => ({ subject: "tag", subject_key, operator });
+      expect(ruled(tag("11111111-1111-4111-8111-111111111111"))).toEqual([]);
+      for (const bad of ["", undefined, null, 5, "VIP", "11111111-1111", " 11111111-1111-4111-8111-111111111111"]) {
+        expect(ruled(tag(bad))).toEqual([["error", "c", "rules.0.subject_key"]]);
+        expect(ruled(tag(bad), false)).toEqual([["error", "c", "subject_key"]]);
+      }
+    }
+    expect(ruled({ subject: "var", subject_key: "VIP", operator: "present" })).toEqual([]);
+  });
+});
+
 describe("validateFlowForActivation — happy path", () => {
   it("produces no issues on a well-formed flow", () => {
     expect(validateFlowForActivation(validFlow, validNodes)).toEqual([]);
