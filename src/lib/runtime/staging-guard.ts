@@ -13,7 +13,7 @@ export class StagingSendRefusedError extends Error {
   }
 }
 
-export type StagingChannel = 'whatsapp' | 'instagram' | 'email' | 'instagram_comment';
+export type StagingChannel = 'whatsapp' | 'instagram' | 'email' | 'instagram_comment' | 'sms';
 
 function allowed(channel: StagingChannel, recipient: string): boolean {
   const list = stagingAllowedRecipients();
@@ -23,6 +23,8 @@ function allowed(channel: StagingChannel, recipient: string): boolean {
       if (/^\+?[\d\s().-]+$/.test(recipient) && digits && list.phones.has(digits)) return true;
       return list.exact.has(recipient);
     }
+    // v2.3-a: a number only, on the same phone list as WhatsApp.
+    case 'sms': return /^\+?\d+$/.test(recipient) && list.phones.has(recipient.replace(/\D/g, ''));
     case 'instagram': return list.instagram.has(recipient);
     case 'instagram_comment': return list.instagramComments;
     case 'email': {

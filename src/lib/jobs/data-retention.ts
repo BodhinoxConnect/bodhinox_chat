@@ -56,6 +56,7 @@ import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
 import { KNOWN_DEVICE_RETENTION_DAYS } from '@/lib/auth/device-alerts-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { settleAbandonedSms } from '@/lib/sms/send';
 import { deleteSupportObjects } from '@/lib/support/objects';
 import { WEB_POPUP_CODE_KEEP_DAYS, WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
 import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
@@ -99,6 +100,8 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
+  /** v2.3-a: SMS rows (some hold the text); one whose outcome is still unclear (an open send record) stays. Longer than the 90 days DLT counts as unused. */
+  smsMessageDays: 400,
   /** v3.2-e: a bulk contact update still open after this long fails; its row (counts, row numbers and codes) goes after 7 days. */
   apiContactJobOpenHours: 24,
   apiContactJobDays: 7,
@@ -168,7 +171,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; productSyncRuns: number; numberCosts: number; presenceSpans: number;
+  instagramInsights: number; emailToolPushes: number; apiContactJobs: number; apiUploads: number; smsMessages: number; productSyncRuns: number; numberCosts: number; presenceSpans: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -231,6 +234,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let linkPageClicks = 0;
   let instagramInsights = 0;
   let emailToolPushes = 0;
+  let smsMessages = 0;
   let apiContactJobs = 0;
   let apiUploads = 0;
   let productSyncRuns = 0;
@@ -341,6 +345,13 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    // v2.3-a: removes nothing: settles SMS rows whose job is failed or gone, before the rows below are judged by their state.
+    await step('sms_abandoned', failed, () => settleAbandonedSms(accountId));
+    smsMessages += await step('sms_messages', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE id IN (
+      SELECT m.id FROM sms_messages m WHERE m.account_id=${accountId}::uuid
+        AND (m.status NOT IN ('queued','unclear') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
+          AND i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status IN ('dispatching','unknown')))
+        AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
     apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       await tx.$executeRaw`UPDATE api_contact_jobs SET status='failed', items=NULL, finished_at=now()
         WHERE account_id=${accountId}::uuid AND items IS NOT NULL
@@ -394,7 +405,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, productSyncRuns, numberCosts, presenceSpans, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, apiContactJobs, apiUploads, smsMessages, productSyncRuns, numberCosts, presenceSpans, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

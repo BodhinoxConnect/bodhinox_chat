@@ -73,6 +73,10 @@ describe('areaOfPath', () => {
     // Role management and "what may I do" run with the standing role: never an admin, and never closed.
     for (const path of ['/api/account/roles', '/api/account/roles/abc', '/api/account/my-access']) expect(areaOfPath(path), path).toBe('own');
     expect(areaOfPath('/api/billing/subscription/')).toBe('billing');
+    for (const path of ['connection', 'senders']) expect(areaOfPath(`/api/sms/${path}`), path).toBe('channels');
+    for (const path of ['test', 'messages']) expect(areaOfPath(`/api/sms/${path}`), path).toBe('chats');
+    expect(areaOfPath('/api/sms/templates/abc')).toBe('templates');
+    expect(areaOfPath('/api/integrations/sms/webhook/abc')).toBe('outside');
   });
 
   it('knows nothing about an address nobody listed', () => {

@@ -8,7 +8,7 @@ import en from '../../../messages/en.json';
 
 // The plan as the workspace's plan read returns it: API access off, everything else on, no limits.
 // h.env holds the switches the route stripped the payload with (plan-keys.ts).
-const h = vi.hoisted(() => ({ env: { WEBCHAT_ENABLED: 'true', SHOP_WHITE_LABEL_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true' } as Record<string, string | undefined> }));
+const h = vi.hoisted(() => ({ env: { WEBCHAT_ENABLED: 'true', SHOP_WHITE_LABEL_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', SMS_ENABLED: 'true' } as Record<string, string | undefined> }));
 vi.mock('@/lib/billing/client', async (original) => {
   const { withoutSwitchedPlanKeys } = await import('@/lib/webchat/plan-keys');
   return {

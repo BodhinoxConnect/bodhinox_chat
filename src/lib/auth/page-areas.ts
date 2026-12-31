@@ -58,6 +58,7 @@ const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
   channels: 'channels',
   instagram: 'channels',
   webchat: 'channels',
+  sms: 'channels',
   inbox: 'chats',
   assignment: 'chats',
   media: 'chats',
