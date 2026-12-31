@@ -910,7 +910,7 @@ export interface Broadcast {
   pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | 'held_dropped' | null;
   /** Backlog 79: a sending campaign goes on by itself then; past or null = not waiting. */
   waiting_until?: string | null;
-  /** Its number reached its own daily limit, or (backlog 92) the next people's own time has not come, or it could not send and tries again. */
+  /** Its number reached its own daily limit, or (backlog 92) the next people's own time has not come, or it could not send and tries again (Instagram, backlog 262: its account is limited). */
   waiting_reason?: 'daily_limit' | 'local_time' | 'retry' | null;
   /** Backlog 92: each person gets it at a time where they are, minutes after midnight; null = the same moment for everyone. */
   send_time_mode?: SendTimeMode | null;

@@ -134,7 +134,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const retryId = scope === 'pending' ? undefined : randomUUID()
     // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
     // One that waits for its people's own times (backlog 92) has nobody to go on with: its pass finds that out and waits again.
-    const went = scope === 'pending' && data.waiting_until && data.waiting_reason !== 'local_time' ? await goOnNow({ accountId, userId, role }, id) : false
+    // One that waits for a limited Instagram account (backlog 262): the same, and it has no number to check.
+    const went = scope === 'pending' && data.channel !== 'instagram' && data.waiting_until && data.waiting_reason !== 'local_time' ? await goOnNow({ accountId, userId, role }, id) : false
     if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
     if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).

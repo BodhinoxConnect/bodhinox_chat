@@ -30519,7 +30519,8 @@
         "best": "Cada persona lo recibe a su mejor hora o, si no, a las {time} donde está; nunca a las {latest} ni después."
       },
       "nextTry": "Próximo intento: {when}",
-      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío."
+      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío.",
+      "instagramHint": "Instagram limita esta cuenta ahora. Las personas que faltan reciben el mensaje después de forma automática, si su ventana de 24 horas sigue abierta entonces."
     },
     "organise": {
       "archivedTab": "Archivadas",

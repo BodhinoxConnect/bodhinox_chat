@@ -30519,7 +30519,8 @@
         "best": "Each person gets it at their best time, or at {time} where they are; never at or after {latest}."
       },
       "nextTry": "Next try: {when}",
-      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send."
+      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send.",
+      "instagramHint": "Instagram limits this account now. The people left get the message by themselves afterwards, if their 24-hour window is still open then."
     },
     "organise": {
       "archivedTab": "Archived",
