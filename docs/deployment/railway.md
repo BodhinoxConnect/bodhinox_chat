@@ -2633,7 +2633,7 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 `GET /api/account/mobile-config` tells the phone app which features to show a member and the oldest app version still supported. No migration, job, dependency or build variable, and nothing changes in the web app.
 
 - **Variable (Bodhinox-Web only, optional):** `MOBILE_MIN_VERSION`, exactly `x.y.z`. Unset: no minimum. Set it only after that version can be downloaded from the stores, because older apps then ask their members to update.
-- **Leave unset for now:** `AI_MEMBER_IMAGES_ENABLED`. It only reports a feature whose route does not exist yet.
+- **Pictures:** `AI_MEMBER_IMAGES_ENABLED` is described in the next section.
 - **Switches:** the answer follows the feature switches already set on Bodhinox-Web. A switch turned on for the worker only does not show here.
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
@@ -2720,6 +2720,16 @@ Sends the alerts a member turned on for push to their phones, through Firebase C
 - **Load:** one job at a time over all workspaces, on one bulk slot, at most 15 seconds of new work a run. While Firebase is slow (answers of 4 to 5 seconds) that is about 13 members a minute for all workspaces together; alerts older than an hour are dropped (the in-app notification stays).
 - **iPhone:** the message has no text of its own, so Apple delivers it when it sees fit and not to an app the person closed by hand.
 - **Rollback:** unset the switch. Leave the migrations in place; an older worker ignores the columns, and a phone job it finds fails without sending.
+
+### AI pictures for a member (phone app), off by default
+
+- **Migrations (additive, four):** `20270424160000_ai_images` makes a new table with forced row-level security; `20270424160001` and `20270424160002` add its keys to `media_objects` and `account_memberships` (each blocks writes to that table for a moment, under `lock_timeout = '5s'`); `20270424160003` validates them. If one aborts, nothing of it is applied: `prisma migrate resolve --rolled-back <name>`, then deploy again.
+- **One switch:** `AI_MEMBER_IMAGES_ENABLED=true` (exactly) on Bodhinox-Web only. It also needs the `S3_*` storage values and `AI_ENABLED` not off. Read at run time: a restart is enough. No job type, dependency, Meta permission or build variable.
+- **Who gets it:** agents and above with `ai.assist`, in a workspace whose AI is on and uses OpenAI (with the workspace's own key) or Gemini (with the server's `GEMINI_API_KEY`). Not on Bodhinox AI.
+- **Provider calls:** `gemini-2.5-flash-image` or `gpt-image-2.6-flare`, up to 90 seconds in one web request. A logo goes to the provider with the prompt.
+- **Check:** as an agent in an internal workspace, `create_image` is true in `/api/account/mobile-config`; make one square, one portrait and one wide picture, see each in that shape in the media library, and see the AI usage go up by one request each.
+- **Watch:** `"feature":"member_image"` lines in the web log (a reason code only, never the prompt or the picture).
+- **Rollback:** unset the variable. The route answers 404 and the phone app hides the tool; pictures stay in the media library. Leave the migrations in place.
 
 ### More chat list filters (v3.0-b), off by default
 

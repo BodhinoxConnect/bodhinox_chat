@@ -82,6 +82,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['ai/crm-proposals', 'chats'],
   ['ai/assess', 'chats'],
   ['ai/draft', 'chats'],
+  ['ai/images', 'chats'],
   ['ai/autoreply', 'chats'],
   ['ai/campaign-assistant', 'campaigns'],
   ['ai/generate-flow', 'automation'],

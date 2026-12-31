@@ -43,6 +43,7 @@ describe.skipIf(!fixtureDatabaseUrls())('GET /api/account/mobile-config on Postg
 
   it('keeps each workspace\'s plan and AI setup to itself, and never shows a key', async () => {
     vi.stubEnv('AI_MEMBER_IMAGES_ENABLED', 'true');
+    for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, 'storage-test');
     const a = await read(pair.a.users.owner), b = await read(pair.b.users.owner);
     expect(a.response.status).toBe(200);
     expect(a.response.headers.get('cache-control')).toBe('private, no-store');
