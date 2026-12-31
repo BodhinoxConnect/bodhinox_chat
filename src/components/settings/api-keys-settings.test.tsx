@@ -113,6 +113,18 @@ describe('API keys screen', () => {
     expect(sheet('CreateKeyDialog')!.map((e) => e.name)).toContain('ExpirySelect');
   });
 
+  it('offers the scopes the server names, and today\'s list when it names none (v3.2-e)', async () => {
+    const offered = () => sheet('CreateKeyDialog')!.filter((e) => e.name === 'label').map((e) => text(elements(e.props.children))).join(' ');
+    await load({ keys: [] });
+    expect(offered()).toContain('contacts:read');
+    expect(offered()).not.toMatch(/lists:|media:/);
+    stores.clear(); h.ran.clear();
+    await load({ keys: [], offered_scopes: ['contacts:read', 'lists:write', 'media:read', 'newer:scope'] });
+    expect(offered()).toContain('lists:write|Add and remove list members');
+    expect(offered()).toContain('media:read|Download the files of messages');
+    expect(offered()).not.toMatch(/messages:send|newer:scope/);
+  });
+
   it('a revoked or expired key has no Renew', async () => {
     await load({ keys: [key({ revoked_at: at(-HOUR) }), key({ id: 'k-2', expires_at: at(-HOUR) })], api_key_expiry_enabled: true });
     expect(text(page())).not.toMatch(/\brenew\b|expiresSoon/);
