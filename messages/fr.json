@@ -3104,7 +3104,8 @@
         "blocked": "Bloqué",
         "opted_out": "Désinscrit",
         "joined_before": "Dans cette séquence, maintenant ou avant",
-        "no_address": "Injoignable sur son canal"
+        "no_address": "Injoignable sur son canal",
+        "no_access": "Sur un canal auquel vous n’avez pas accès"
       },
       "notRunning": "Cette séquence est désactivée. Ils la rejoignent maintenant et ses messages partiront quand elle sera activée.",
       "tooMany": "Une séquence accepte au plus {max, number} contacts à la fois. Choisissez moins de contacts.",

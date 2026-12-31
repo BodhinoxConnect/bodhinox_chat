@@ -26,7 +26,7 @@ const INSTAGRAM = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
 };
 const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED', 'TEMPLATE_ORGANISE_ENABLED',
-  'CAMPAIGN_HELD_ENABLED', 'CAMPAIGN_REPORTS_ENABLED', 'CLICK_DETAILS_ENABLED'];
+  'CAMPAIGN_HELD_ENABLED', 'CAMPAIGN_REPORTS_ENABLED', 'CLICK_DETAILS_ENABLED', 'SMS_ENABLED', 'SMS_CAMPAIGNS_ENABLED', 'CONTACT_BULK_SEQUENCE_ENABLED', 'INBOX_START_AUTOMATION_ENABLED'];
 
 describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on PostgreSQL', { timeout: 180_000 }, () => {
   let pair: TenantPair;
@@ -52,6 +52,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
     '/api/whatsapp/broadcast/ID/reconcile': () => import('@/app/api/whatsapp/broadcast/[id]/reconcile/route'),
     '/api/automations/engine': () => import('@/app/api/automations/engine/route'),
     '/api/sequences/ID/subscribers': () => import('@/app/api/sequences/[id]/subscribers/route'),
+    '/api/contacts/bulk': () => import('@/app/api/contacts/bulk/route'),
+    '/api/conversations/ID/start': () => import('@/app/api/conversations/[id]/start/route'),
+    '/api/broadcasts/ID/fallback': () => import('@/app/api/broadcasts/[id]/fallback/route'),
     '/api/broadcasts/ID/ab-results': () => import('@/app/api/broadcasts/[id]/ab-results/route'),
     '/api/broadcasts/ID/retries': () => import('@/app/api/broadcasts/[id]/retries/route'),
     '/api/broadcasts/ID/cost-cap': () => import('@/app/api/broadcasts/[id]/cost-cap/route'),
@@ -306,6 +309,34 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await change(agent, wa, 'unsubscribe', newestB.id)).toEqual({ status: 200, body: { status: 'unsubscribed' } });
     });
 
+    it('many at once: the same people are left out, already in the count', async () => {
+      const people = [await person([X, A, B]), await person([B, A, Y]), await person([])].map((one) => one.id);
+      const add = (user: FixtureUser, sequenceId: string, preview: boolean) => call(user, 'POST', '/api/contacts/bulk',
+        { scope: { contactIds: people }, action: { type: 'add_to_sequence', sequenceId, ...(preview && { preview }) }, expected: people.length });
+      const inside = async (id: string) => (await q('SELECT contact_id::text AS id FROM sequence_subscriptions WHERE sequence_id=$1', [id])).map((row) => row.id).sort();
+      const [wa, ig] = [await sequence('whatsapp'), await sequence('instagram')];
+      await only(A, X);
+      // On Instagram the person without a chat cannot be reached at all.
+      for (const [id, changed, no_address, joined] of [[wa, 2, 0, [people[1], people[2]]], [ig, 1, 1, [people[0]]]] as const) {
+        for (const preview of [true, false]) expect(await add(agent, id, preview)).toMatchObject({ status: 200, body: { matched: 3, changed, left_out: { no_access: 1, no_address } } });
+        expect(await inside(id)).toEqual([...joined].sort());
+      }
+      await free();
+      for (const user of [owner, admin, agent]) expect((await add(user, await sequence('whatsapp'), false)).body).toMatchObject({ changed: 3, left_out: { no_access: 0 } });
+    });
+
+    it('from a chat: a sequence that would write in another chat is not offered and not started', async () => {
+      const wa = await sequence('whatsapp');
+      const start = (user: FixtureUser, chat: string) => call(user, 'POST', '/api/conversations/ID/start', { kind: 'sequence', id: wa, request_id: randomUUID() }, chat);
+      const offered = async (user: FixtureUser, chat: string) => (await call(user, 'GET', '/api/conversations/ID/start', undefined, chat)).body.sequences.some((one: { id: string }) => one.id === wa);
+      const elsewhere = (await person([A, B])).chats[0], here = (await person([B, A])).chats[1];
+      await only(A);
+      expect([await offered(agent, elsewhere), (await start(agent, elsewhere)).status]).toEqual([false, 403]);
+      expect((await q("SELECT count(*)::int AS n FROM jobs WHERE type='flow.member_start' AND payload->>'conversationId'=$1", [elsewhere]))[0].n).toBe(0);
+      expect([await offered(agent, here), (await start(agent, here)).status]).toEqual([true, 202]);
+      expect([await offered(owner, elsewhere), (await start(owner, elsewhere)).status]).toEqual([true, 202]);
+    });
+
     it('is as before for owners, admins, members without a limit and automations', async () => {
       const wa = await sequence('whatsapp');
       for (const user of [owner, admin, agent]) expect((await change(user, wa, 'subscribe', (await person([A, B])).id)).body).toEqual({ status: 'subscribed' });
@@ -316,11 +347,13 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
 
   describe('reading a campaign', () => {
     let onA = '', onB = '', split = '';
+    const BACKUP = JSON.stringify({ steps: [{ channel: 'email', subject: 'Sale', text: 'Hello', values: {} }], on_marketing_limit: false, marketing: false });
     beforeAll(async () => {
       [onA, onB, split] = [await campaign(A), await campaign(B), await campaign(A, [A, B])];
       for (const id of [onA, onB, split]) {
         await q(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language) VALUES($1,$2,0,'welcome','en'),($1,$2,1,'welcome','en')`, [account(), id]);
         await q("INSERT INTO broadcast_labels(account_id,broadcast_id,name) VALUES($1,$2,'Eid')", [account(), id]);
+        await q('UPDATE broadcasts SET fallback_rule=$2::jsonb, fallback_max=10 WHERE id=$1', [id, BACKUP]);
       }
     });
     const reads: [string, string, unknown?][] = [
@@ -328,7 +361,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       ['GET', '/api/broadcasts/ID/orders'], ['GET', '/api/broadcasts/ID/payment-groups'], ['GET', '/api/broadcasts/ID/payment-groups?group=paid'],
       ['GET', '/api/whatsapp/broadcast/ID/reconcile'], ['POST', '/api/broadcasts/ID/segment', { result: 'failed' }],
       ['GET', '/api/broadcasts/estimate?broadcastId=ID'], ['GET', '/api/audience/retarget-options?broadcastId=ID'],
-      ['GET', '/api/broadcasts/ID/held'], ['GET', '/api/broadcasts/ID/button-clicks'], ['GET', '/api/analytics/campaign-details?campaignId=ID'],
+      ['GET', '/api/broadcasts/ID/held'], ['GET', '/api/broadcasts/ID/fallback'], ['GET', '/api/broadcasts/ID/button-clicks'], ['GET', '/api/analytics/campaign-details?campaignId=ID'],
     ];
 
     it('answers like an unknown campaign unless all its numbers are theirs', async () => {
@@ -387,6 +420,20 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await seen()).toEqual([1, 0]);
       await only(A);
       expect(await seen()).toEqual([0, 0]);
+    });
+
+    it('an SMS campaign has no channel of the list: everybody sees it and may resume it', async () => {
+      const id = await campaign(null, [], { status: 'paused' });
+      onTestFinished(async () => { await q('DELETE FROM broadcasts WHERE id=$1', [id]); });
+      await q("UPDATE broadcasts SET channel='sms', template_name='' WHERE id=$1", [id]);
+      for (const channels of [[A], [X], []]) {
+        await only(...channels);
+        expect([(await read(agent, 'broadcasts', ['id', id])).length, (await read(agent, 'broadcast_recipients', ['broadcast_id', id])).length]).toEqual([1, 2]);
+        for (const path of ['/api/broadcasts/ID/retries', '/api/whatsapp/broadcast/ID/reconcile', '/api/analytics/campaign-details?campaignId=ID'])
+          expect((await call(agent, 'GET', path, undefined, id)).status, path).toBe(200);
+        expect((await call(agent, 'GET', '/api/dashboard/operations')).body.latestBroadcast).toMatchObject({ id, channel: 'sms' });
+      }
+      expect((await call(agent, 'POST', '/api/whatsapp/broadcast/ID/resume', { scope: 'pending' }, id)).status).toBe(202);
     });
 
     it('members without a channel list cost nothing per campaign: nobody\'s people are read for the list', async () => {

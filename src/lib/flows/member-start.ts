@@ -13,6 +13,7 @@
 // The member's role and chat visibility are checked by the caller's session and in requestMemberStart. Everything else
 // is read on the worker connection inside the workspace (the web and the job read the same). Logs and audit: ids and codes only.
 import { Prisma } from '@prisma/client';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { suspensionReason } from '@/lib/billing/suspension';
 import { loadInstagramTarget } from '@/lib/channels/sender';
 import { scopeIncludes, type Channel } from '@/lib/channels/capabilities';
@@ -27,6 +28,7 @@ import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/
 import { conversationLaneKey } from '@/lib/jobs/lanes';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { startedRunStatus } from '@/lib/api/v1/start-flow';
+import { sequenceChatAllowed } from '@/lib/sequences/store';
 import { subscribeInTx } from '@/lib/sequences/subscriptions';
 import { assertNumberConnected, getNumberConfig, NoNumberError } from '@/lib/whatsapp/numbers';
 import { subscribedOn, windowOpenUntil } from './conditions/system';
@@ -245,11 +247,15 @@ async function assertVisible(actor: MemberStartActor, conversationId: string): P
   if (!seen.length) throw new MemberStartError('not_found');
 }
 
+/** A sequence writes in the customer's newest chat on its channel, which can be another one than this. */
+const sequencesAllowed = (actor: MemberStartActor, chat: Pick<Chat, 'channel' | 'contactId'>): Promise<boolean> =>
+  withTenant(actor, (tx) => sequenceChatAllowed(tx, actor, chat.channel, chat.contactId));
+
 /** What the member could start in this chat. */
 export async function listMemberStarts(actor: MemberStartActor, conversationId: string): Promise<MemberStartList> {
   await assertVisible(actor, conversationId);
   const { accountId } = actor;
-  return inWorkspace(accountId, async (tx) => {
+  const list = await inWorkspace(accountId, async (tx) => {
     const chat = await loadChat(tx, accountId, conversationId);
     if (!chat) throw new MemberStartError('not_found');
     const { refusal } = chat;
@@ -262,10 +268,12 @@ export async function listMemberStarts(actor: MemberStartActor, conversationId: 
       SELECT flow_id::text AS flow_id, max(started_at) AS at FROM flow_runs
       WHERE account_id=${accountId}::uuid AND contact_id=${chat.contactId}::uuid AND flow_version_id IS NOT NULL
       GROUP BY flow_id`).map((row) => [row.flow_id, row.at.toISOString()]) : []);
-    return { channel: chat.channel, refusal, bot_paused: chat.botPaused, window_open: chat.windowOpen,
+    return { contactId: chat.contactId, channel: chat.channel, refusal, bot_paused: chat.botPaused, window_open: chat.windowOpen,
       flows: flows.map((flow) => ({ ...flow, last_started_at: last.get(flow.id) ?? null })),
       rules: await offered('rule'), sequences: await offered('sequence') };
   });
+  const { contactId, ...starts } = list;
+  return starts.sequences.length && !(await sequencesAllowed(actor, { channel: list.channel, contactId })) ? { ...starts, sequences: [] } : starts;
 }
 
 // ------------------------------------------------------------ the request
@@ -313,14 +321,15 @@ export async function requestMemberStart(actor: MemberStartActor, conversationId
   const dedupeKey = `member-start:${accountId}:${requestId}`;
   // First, so that a second click is answered like the first one and not with "a flow is already running".
   if (await alreadyQueued(accountId, dedupeKey, start)) return;
-  const refusal = await inWorkspace(accountId, async (tx): Promise<MemberStartErrorCode | null> => {
+  const { refusal, inChat } = await inWorkspace(accountId, async (tx): Promise<{ refusal: MemberStartErrorCode | null; inChat?: Chat }> => {
     const chat = await loadChat(tx, accountId, conversationId);
-    if (!chat) return 'not_found';
-    if (chat.refusal === 'channel_not_supported') return chat.refusal;
+    if (!chat) return { refusal: 'not_found' };
+    if (chat.refusal === 'channel_not_supported') return { refusal: chat.refusal };
     const [target] = await loadTargets(tx, accountId, chat, kind, id);
-    return target ? chat.refusal ?? target.reason : 'target_not_found';
+    return { refusal: target ? chat.refusal ?? target.reason : 'target_not_found', inChat: chat };
   });
   if (refusal) throw new MemberStartError(refusal);
+  if (kind === 'sequence' && inChat && !(await sequencesAllowed(actor, inChat))) throw new ForbiddenError('No access to this channel');
   // On the worker connection: an agent's own transaction reads nothing from the audit log.
   const queued = await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     // The first lock, as for an incoming message (conversation, then jobs): two presses in one chat go one after the other.

@@ -3180,7 +3180,8 @@
         "blocked": "Bloqueado",
         "opted_out": "Descadastrado",
         "joined_before": "Está ou já esteve nesta sequência",
-        "no_address": "Não pode ser contatado no canal dela"
+        "no_address": "Não pode ser contatado no canal dela",
+        "no_access": "Em um canal ao qual você não tem acesso"
       },
       "notRunning": "Esta sequência está desativada. Eles entram agora, e as mensagens saem quando ela for ativada.",
       "tooMany": "Uma sequência aceita no máximo {max, number} contatos por vez. Escolha menos contatos.",

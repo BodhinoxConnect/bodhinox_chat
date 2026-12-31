@@ -3104,7 +3104,8 @@
         "blocked": "已屏蔽",
         "opted_out": "已退订",
         "joined_before": "现在或以前在此序列中",
-        "no_address": "无法通过其渠道联系"
+        "no_address": "无法通过其渠道联系",
+        "no_access": "在您无权访问的渠道上"
       },
       "notRunning": "此序列已关闭。他们现在加入，序列开启后才会发送消息。",
       "tooMany": "一个序列一次最多可添加 {max, number} 位联系人。请减少选择的联系人。",

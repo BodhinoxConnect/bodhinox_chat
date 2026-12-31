@@ -16,7 +16,7 @@ import { callRoute } from '@/test/tenancy/request-scope';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const insert = async (sql: string, values: unknown[]) => (await q<{ id: string }>(`${sql} RETURNING id::text AS id`, values))[0].id;
-const NONE = { archived: 0, blocked: 0, opted_out: 0, joined_before: 0, no_address: 0 };
+const NONE = { archived: 0, blocked: 0, opted_out: 0, joined_before: 0, no_address: 0, no_access: 0 };
 
 describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] many contacts into a sequence (A07)', { timeout: 120_000 }, () => {
   let a: TenantFixture, b: TenantFixture, instagram = '', n = 0;
@@ -62,7 +62,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01] many contacts into a sequence 
     }
     const others = [await person({ opted_out_at: new Date() }), await person({ blocked_at: new Date(), opted_out_at: new Date() }), await person({ archived_at: new Date() }), await person({ phone: '' }), ...before];
     const everyone = [good, byName, igOut, ...others];
-    const answer = { matched: 10, changed: 3, left_out: { archived: 1, blocked: 1, opted_out: 1, joined_before: 3, no_address: 1 } };
+    const answer = { matched: 10, changed: 3, left_out: { archived: 1, blocked: 1, opted_out: 1, joined_before: 3, no_address: 1, no_access: 0 } };
     const started = async () => (await q('SELECT (SELECT count(*) FROM jobs WHERE tenant_id=$1)::int AS jobs, (SELECT count(*) FROM flow_runs WHERE account_id=$1)::int AS runs', [a.accountId]))[0];
     const nothing = await started();
     expect(await add(id, everyone, { preview: true })).toEqual({ status: 200, body: answer });

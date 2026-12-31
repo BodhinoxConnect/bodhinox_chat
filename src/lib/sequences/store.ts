@@ -571,10 +571,13 @@ export async function reorderMessages(ctx: TenantContext, id: string, order: unk
   });
 }
 
-/**
- * A member subscribes or unsubscribes one contact of the workspace by hand. Subscribing follows the member's channel access: the
- * chat the worker would write in now must be on a channel of theirs. Without a chat it writes to nobody, so that stays possible.
- */
+/** The chat a sequence would write to this contact in now is on a channel the member may use. Without a chat it writes to nobody, so that is true. */
+export async function sequenceChatAllowed(tx: TenantTransaction, ctx: TenantContext, channel: string, contactId: string): Promise<boolean> {
+  const chat = await (channel === 'instagram' ? instagramSequenceChat(tx, ctx.accountId, contactId) : pickConversation(tx, ctx.accountId, contactId, null));
+  return !chat || allowsConversation(await campaignNumberAccess(tx, ctx), chat);
+}
+
+/** A member subscribes or unsubscribes one contact of the workspace by hand. Subscribing follows the member's channel access. */
 export async function changeSubscriber(ctx: TenantContext, id: string, input: SubscriberAction): Promise<{ status: string }> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
@@ -584,8 +587,7 @@ export async function changeSubscriber(ctx: TenantContext, id: string, input: Su
     if (!contact) throw notFound();
     if (input.action === 'unsubscribe')
       return { status: (await unsubscribeInTx(tx, ctx.accountId, input.contactId, id)) ? 'unsubscribed' : 'not_subscribed' };
-    const chat = await (channel === 'instagram' ? instagramSequenceChat(tx, ctx.accountId, input.contactId) : pickConversation(tx, ctx.accountId, input.contactId, null));
-    if (chat && !allowsConversation(await campaignNumberAccess(tx, ctx), chat)) throw new SequenceError('forbidden', 403);
+    if (!(await sequenceChatAllowed(tx, ctx, channel, input.contactId))) throw new SequenceError('forbidden', 403);
     return { status: await subscribeInTx(tx, ctx.accountId, input.contactId, id) };
   });
 }

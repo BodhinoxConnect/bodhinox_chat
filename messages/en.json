@@ -3180,7 +3180,8 @@
         "blocked": "Blocked",
         "opted_out": "Opted out",
         "joined_before": "In this sequence now or before",
-        "no_address": "Cannot be reached on its channel"
+        "no_address": "Cannot be reached on its channel",
+        "no_access": "On a channel you do not have access to"
       },
       "notRunning": "This sequence is switched off. They join now, and its messages go out once it is switched on.",
       "tooMany": "A sequence takes at most {max, number} contacts at once. Choose fewer contacts.",

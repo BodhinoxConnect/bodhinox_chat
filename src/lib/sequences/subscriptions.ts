@@ -13,6 +13,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import type { ChannelAccess } from '@/lib/inbox/channel-access';
 import { instagramConfig } from '@/lib/instagram/config';
 import type { SequenceDelayUnit } from '@/types';
 import { dueAt } from './schedule';
@@ -62,17 +63,19 @@ async function firstDue(tx: TenantTransaction, accountId: string, sequenceId: st
   return first ? dueAt(now, { amount: first.delay_amount, unit: first.delay_unit }) : null;
 }
 
-/** Why many-at-once leaves a person out; the first that applies. `joined_before`: is in this sequence, or was at any time. */
-export const SEQUENCE_LEFT_OUT = ['archived', 'blocked', 'opted_out', 'joined_before', 'no_address'] as const;
+/** Why many-at-once leaves a person out; the first that applies. `joined_before`: is in this sequence, or was at any time;
+ * `no_access`: the chat it would write in is on a channel the member may not use. */
+export const SEQUENCE_LEFT_OUT = ['archived', 'blocked', 'opted_out', 'joined_before', 'no_address', 'no_access'] as const;
 export type SequenceLeftOut = Record<(typeof SEQUENCE_LEFT_OUT)[number], number>;
 
 /**
  * Many contacts into one sequence (A07, 172), for contacts/bulk.ts, which holds their rows. Unlike subscribeInTx it never starts an
  * ended subscription again, so one click never sends the same messages twice. `preview` only counts. Null when the sequence is
- * archived, not in this workspace, or on Instagram while that is off here. Starts no flow and sends no webhook.
+ * archived, not in this workspace, or on Instagram while that is off here. Starts no flow and sends no webhook. `access`: the channels of
+ * the member who asks; the rule for one contact (store.ts), for all of them at once.
  */
 export async function subscribeManyInTx(tx: TenantTransaction, accountId: string, contactIds: readonly string[], sequenceId: string,
-  { preview = false, now = new Date() }: { preview?: boolean; now?: Date } = {}): Promise<{ joined: number; leftOut: SequenceLeftOut } | null> {
+  { preview = false, now = new Date(), access }: { preview?: boolean; now?: Date; access?: ChannelAccess } = {}): Promise<{ joined: number; leftOut: SequenceLeftOut } | null> {
   // Held, so archiving the sequence waits; a count needs no lock.
   const [sequence] = await tx.$queryRaw<{ channel: string }[]>(Prisma.sql`SELECT channel FROM sequences
     WHERE account_id = ${accountId}::uuid AND id = ${sequenceId}::uuid AND status <> 'archived' ${preview ? Prisma.empty : Prisma.sql`FOR SHARE`}`);
@@ -81,11 +84,19 @@ export async function subscribeManyInTx(tx: TenantTransaction, accountId: string
   const address = instagram
     ? Prisma.sql`EXISTS (SELECT 1 FROM conversations v WHERE v.account_id = c.account_id AND v.contact_id = c.id AND v.channel = 'instagram' AND v.instagram_account_id IS NOT NULL)`
     : Prisma.sql`(c.phone_normalized <> '' OR c.wa_user_id IS NOT NULL)`;
+  // The chat as in instagramSequenceChat and pickConversation. No chat: no rule, as nothing is written.
+  const elsewhere = !access?.restricted ? Prisma.sql`false` : instagram
+    ? Prisma.sql`(SELECT (v.instagram_account_id = ANY(${[...access.instagram]}::uuid[])) IS NOT TRUE FROM conversations v
+        WHERE v.account_id = c.account_id AND v.contact_id = c.id AND v.channel = 'instagram' ORDER BY v.last_message_at DESC NULLS LAST, v.created_at DESC LIMIT 1)`
+    : Prisma.sql`(SELECT (v.whatsapp_config_id = ANY(${[...access.whatsapp]}::uuid[])) IS NOT TRUE FROM conversations v
+        WHERE v.account_id = c.account_id AND v.contact_id = c.id AND v.channel = 'whatsapp'
+        ORDER BY (SELECT max(m.created_at) FROM messages m WHERE m.account_id = v.account_id AND m.conversation_id = v.id AND m.sender_type = 'customer') DESC NULLS LAST,
+          v.created_at DESC LIMIT 1)`;
   const people = await tx.$queryRaw<{ id: string; reason: keyof SequenceLeftOut | null }[]>(Prisma.sql`
     SELECT c.id::text AS id, CASE WHEN c.archived_at IS NOT NULL THEN 'archived' WHEN c.blocked_at IS NOT NULL THEN 'blocked'
       WHEN c.opted_out_at IS NOT NULL OR (${instagram} AND c.instagram_opted_out_at IS NOT NULL) THEN 'opted_out'
       WHEN EXISTS (SELECT 1 FROM sequence_subscriptions s WHERE s.account_id = c.account_id AND s.sequence_id = ${sequenceId}::uuid AND s.contact_id = c.id) THEN 'joined_before'
-      WHEN NOT ${address} THEN 'no_address' END AS reason
+      WHEN NOT ${address} THEN 'no_address' WHEN ${elsewhere} THEN 'no_access' END AS reason
     FROM contacts c WHERE c.account_id = ${accountId}::uuid AND c.id = ANY(${[...contactIds]}::uuid[])`);
   const leftOut = Object.fromEntries(SEQUENCE_LEFT_OUT.map((reason) => [reason, people.filter((p) => p.reason === reason).length])) as SequenceLeftOut;
   const joining = people.filter((p) => !p.reason).map((p) => p.id);

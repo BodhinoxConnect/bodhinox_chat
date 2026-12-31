@@ -3104,7 +3104,8 @@
         "blocked": "Blockiert",
         "opted_out": "Abgemeldet",
         "joined_before": "Jetzt oder früher in dieser Sequenz",
-        "no_address": "Auf ihrem Kanal nicht erreichbar"
+        "no_address": "Auf ihrem Kanal nicht erreichbar",
+        "no_access": "Auf einem Kanal, auf den Sie keinen Zugriff haben"
       },
       "notRunning": "Diese Sequenz ist ausgeschaltet. Die Kontakte treten jetzt bei, die Nachrichten gehen erst nach dem Einschalten hinaus.",
       "tooMany": "Eine Sequenz nimmt höchstens {max, number} Kontakte auf einmal auf. Wählen Sie weniger Kontakte aus.",

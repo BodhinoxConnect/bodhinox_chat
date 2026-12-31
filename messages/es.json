@@ -3180,7 +3180,8 @@
         "blocked": "Bloqueado",
         "opted_out": "Dado de baja",
         "joined_before": "Está o estuvo en esta secuencia",
-        "no_address": "No se le puede contactar en su canal"
+        "no_address": "No se le puede contactar en su canal",
+        "no_access": "En un canal al que no tienes acceso"
       },
       "notRunning": "Esta secuencia está desactivada. Se unen ahora y los mensajes saldrán cuando se active.",
       "tooMany": "Una secuencia admite como máximo {max, number} contactos a la vez. Elige menos contactos.",
