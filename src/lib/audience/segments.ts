@@ -170,6 +170,8 @@ export interface ContactPage {
   search?: string;
   /** The caller's numbers are masked: phone search by last digits only, numbers masked in the page. */
   maskPhones?: boolean;
+  /** 'any': archived contacts too (A07, 152), for a result that is no audience. */
+  archived?: 'any';
 }
 
 /** `AND (name, phone or email contains term)` over `contacts c`; empty for no term. */
@@ -190,7 +192,7 @@ export async function pageContacts(
   const search = contactSearchSql(page.search, page.maskPhones === true);
   const rows = await tx.$queryRaw<(Record<string, unknown> & { total_count: number })[]>(Prisma.sql`
     SELECT ${CONTACT_COLUMNS}, count(*) OVER()::int AS total_count
-    FROM contacts c WHERE ${compileAudienceFilter(accountId, filter)} ${search}
+    FROM contacts c WHERE ${compileAudienceFilter(accountId, filter, page.archived)} ${search}
     ORDER BY c.created_at DESC, c.id LIMIT ${page.limit} OFFSET ${page.offset}`);
   return { contacts: rows.map((row) => maskContactRow(row, page.maskPhones === true)), total: rows[0]?.total_count ?? 0 };
 }

@@ -326,7 +326,8 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
       sellable: true, codAvailable: true, weightGrams: current?.weightGrams ?? null,
     });
   }
-  const address = order.shipping_address && typeof order.shipping_address === 'object' && !Array.isArray(order.shipping_address)
+  // A manual order was priced with no delivery charge, also with a "Deliver to" address (A07, 175): an edit adds none.
+  const address = order.source !== 'manual' && order.shipping_address && typeof order.shipping_address === 'object' && !Array.isArray(order.shipping_address)
     ? order.shipping_address as { country?: unknown; postal_code?: unknown; state?: unknown; state_code?: unknown } : null;
   const pricingAddress = address && typeof address.country === 'string' && typeof address.postal_code === 'string'
     ? { country: address.country, postalCode: address.postal_code, state: typeof address.state === 'string' ? address.state : null,

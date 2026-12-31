@@ -3047,6 +3047,60 @@
         "tasks": "Tareas"
       }
     },
+    "activityStats": {
+      "title": "Actividad, últimos {days} días",
+      "period": "Últimos {days} días",
+      "status": {
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "none": "Aún no ha escrito"
+      },
+      "lastWrote": "Escribió por última vez",
+      "received": "Mensajes recibidos",
+      "templates": "Plantillas enviadas",
+      "sent": "Otros mensajes enviados",
+      "handedOver": "Pasado a una persona",
+      "note": "Activo significa que el cliente escribió en los últimos {days} días. Solo se cuentan los chats que puedes ver.",
+      "failed": "No se pudieron cargar las cifras."
+    },
+    "addresses": {
+      "title": "Direcciones de entrega",
+      "hint": "Las mismas direcciones que el cliente ve en tu tienda.",
+      "none": "Todavía no hay direcciones guardadas.",
+      "add": "Añadir dirección",
+      "edit": "Editar dirección",
+      "editOne": "Editar dirección: {address}",
+      "deleteOne": "Eliminar dirección: {address}",
+      "save": "Guardar dirección",
+      "saved": "Dirección guardada",
+      "deleted": "Dirección eliminada",
+      "deleteTitle": "¿Eliminar esta dirección?",
+      "deleteText": "El cliente ya no la verá en tu tienda. Los pedidos que la tienen la conservan.",
+      "delete": "Eliminar",
+      "loadFailed": "No se pudieron cargar las direcciones.",
+      "saveFailed": "No se pudo guardar la dirección. Inténtalo de nuevo.",
+      "deleteFailed": "No se pudo eliminar la dirección. Inténtalo de nuevo.",
+      "limit": "Un cliente puede tener hasta {max} direcciones guardadas. Elimina una para añadir otra.",
+      "masked": "No puedes cambiar direcciones porque los números de teléfono están ocultos para ti.",
+      "gone": "Esta dirección ya no existe.",
+      "checkField": "Revisa este campo.",
+      "countryHint": "Dos letras, por ejemplo IN.",
+      "deliverTo": "Entregar en",
+      "noAddress": "Sin dirección de entrega",
+      "deliverToHint": "El total no cambia. No se añade ningún gasto de envío.",
+      "customerHasNone": "Este cliente no tiene direcciones guardadas. Puedes añadir una en la página del contacto.",
+      "fields": {
+        "name": "Nombre completo",
+        "phone": "Teléfono",
+        "line1": "Dirección",
+        "line2": "Piso, referencia (opcional)",
+        "city": "Ciudad",
+        "state": "Estado o provincia",
+        "postal_code": "Código postal",
+        "country": "Código de país",
+        "instructions": "Indicaciones de entrega (opcional)"
+      }
+    },
     "shopStats": {
       "paidOrders": "Pedidos pagados",
       "netSpend": "Gasto neto",
@@ -3078,6 +3132,62 @@
         "gone": "Esta sugerencia ya no está disponible.",
         "failed": "No se pudo guardar. Inténtalo de nuevo."
       }
+    },
+    "views": {
+      "saveAsNew": "Guardar como vista nueva",
+      "kept": "Una vista conserva los filtros, el orden, las columnas y el diseño. Solo tú la ves.",
+      "searchNotKept": "El texto de búsqueda no se guarda con la vista.",
+      "manageHint": "Cambia el nombre o el orden de tus vistas, o elimínalas. Solo tú las ves.",
+      "rename": "Cambiar el nombre de la vista {name}",
+      "limit": "Puedes guardar hasta {max} vistas.",
+      "gone": "Esta vista ya no existe. Puedes guardar la tabla como una vista nueva.",
+      "edited": "Modificada",
+      "notes": {
+        "segment": "Se eliminó el segmento de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "list": "Se eliminó la lista de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "tags": "Se eliminó una etiqueta de esta vista. Ahora la tabla puede mostrar más contactos.",
+        "lead": "Ahora no puedes usar la puntuación del cliente potencial, así que esta vista funciona sin ella. La tabla puede mostrar más contactos."
+      }
+    },
+    "archive": {
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "view": "Archivo",
+      "active": "Sin archivar",
+      "archived": "Contactos archivados",
+      "exportAll": "Exportar contactos archivados",
+      "on": "Archivado el {date}",
+      "onBy": "Archivado el {date} por {name}",
+      "hint": "No aparece en la lista de contactos, las listas, los segmentos ni las campañas nuevas. Un mensaje nuevo de esta persona lo trae de vuelta.",
+      "title": "¿Archivar {count, plural, =1 {# contacto} other {# contactos}}?",
+      "body": "No aparecerán en la lista de contactos, las listas, los segmentos ni las campañas nuevas hasta que vuelvan a escribir o los restaures. Los chats, los pedidos y el historial se conservan. Las secuencias en curso terminan y no se reinician al restaurar. Una campaña ya preparada se envía igualmente.",
+      "restoreTitle": "¿Restaurar {count, plural, =1 {# contacto} other {# contactos}}?",
+      "restoreBody": "Vuelven a la lista de contactos, las listas y los segmentos, y pueden recibir campañas de nuevo. Las secuencias que terminaron no se reinician.",
+      "done": "Contacto archivado",
+      "restored": "Contacto restaurado. Las secuencias que terminaron no se reinician.",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "bulkSequence": {
+      "action": "Añadir a una secuencia",
+      "body": "La secuencia envía sus mensajes a todos los que se unen, el primero en cuanto toque. Nadie se une dos veces a la misma secuencia.",
+      "choose": "Elige una secuencia",
+      "empty": "Todavía no hay ninguna secuencia a la que añadir contactos.",
+      "counting": "Contando quién se unirá…",
+      "willJoin": "{count, plural, =0 {Nadie se unirá} one {Se unirá # contacto} other {Se unirán # contactos}}",
+      "leftOut": "{count, plural, one {# contacto queda fuera} other {# contactos quedan fuera}}",
+      "reasons": {
+        "archived": "Archivado",
+        "blocked": "Bloqueado",
+        "opted_out": "Dado de baja",
+        "joined_before": "Está o estuvo en esta secuencia",
+        "no_address": "No se le puede contactar en su canal"
+      },
+      "notRunning": "Esta secuencia está desactivada. Se unen ahora y los mensajes saldrán cuando se active.",
+      "tooMany": "Una secuencia admite como máximo {max, number} contactos a la vez. Elige menos contactos.",
+      "add": "{count, plural, =0 {Añadir} one {Añadir # contacto} other {Añadir # contactos}}",
+      "added": "{count, plural, one {# contacto añadido a {name}} other {# contactos añadidos a {name}}}",
+      "failed": "No se pudo confirmar que se añadieron. Puedes intentarlo de nuevo: nadie se une dos veces.",
+      "gone": "Esta secuencia ya no existe. Elige otra."
     }
   },
   "Pipelines": {
@@ -6928,7 +7038,41 @@
       "aiMayRemoveHelp": "La IA la quita cuando el mensaje de un cliente da claramente el motivo de abajo. Puede equivocarse. Quitar una etiqueta puede iniciar automatizaciones.",
       "aiWhen": "¿Cuándo debe quitarla la IA?",
       "aiWhenPlaceholder": "p. ej., El cliente dice que ya no quiere esto",
-      "aiWhenRequired": "Indica cuándo debe la IA quitar esta etiqueta."
+      "aiWhenRequired": "Indica cuándo debe la IA quitar esta etiqueta.",
+      "manage": {
+        "renameHint": "Las importaciones y las herramientas conectadas usan el nuevo nombre a partir de ahora.",
+        "nameTaken": "Otra etiqueta ya tiene este nombre.",
+        "emojiHint": "Se muestra en lugar del color. Un solo emoji.",
+        "emojiInvalid": "Usa exactamente un emoji.",
+        "descriptionHint": "Para qué sirve la etiqueta. Tu equipo lo ve como ayuda.",
+        "editDesc": "Verás el cambio en todos los contactos que tienen esta etiqueta.",
+        "extrasNotSaved": "La etiqueta se añadió, pero sin su emoji ni su descripción. Inténtalo de nuevo.",
+        "gone": "Una etiqueta ya no existe. La lista ya está actualizada.",
+        "unsure": "No llegó la respuesta. La lista muestra cómo están tus etiquetas ahora.",
+        "tooFast": "Demasiados cambios en poco tiempo. Espera un minuto e inténtalo de nuevo.",
+        "barLabel": "Acciones para las etiquetas seleccionadas",
+        "max": "{count} seleccionadas (el máximo a la vez)",
+        "change": "Cambiar color o categoría",
+        "changeTitle": "{count, plural, one {Cambiar # etiqueta} other {Cambiar # etiquetas}}",
+        "changeDesc": "Lo que no elijas aquí se queda como está.",
+        "changeCategory": "Cambiar la categoría",
+        "categoryEmpty": "Déjalo vacío para quitar la categoría.",
+        "changed": "{count, plural, one {# etiqueta actualizada} other {# etiquetas actualizadas}}",
+        "notChanged": "{count, plural, one {# etiqueta no se cambió} other {# etiquetas no se cambiaron}}",
+        "deleteTitle": "{count, plural, one {¿Eliminar # etiqueta?} other {¿Eliminar # etiquetas?}}",
+        "deleteDesc": "Una etiqueta eliminada se quita de todos sus contactos. No se puede deshacer.",
+        "delete": "{count, plural, one {Eliminar # etiqueta} other {Eliminar # etiquetas}}",
+        "deleted": "{count, plural, one {# etiqueta eliminada} other {# etiquetas eliminadas}}",
+        "notDeleted": "{count, plural, one {# etiqueta no se eliminó} other {# etiquetas no se eliminaron}}",
+        "checking": "Comprobando dónde se usan las etiquetas…",
+        "usesFailed": "No se pudo comprobar dónde se usan las etiquetas.",
+        "uses": "Dónde se usan las etiquetas",
+        "usedNote": "Lo que usa una etiqueta eliminada se conserva, pero la etiqueta ya no coincide con nadie.",
+        "notUsed": "No se usa en ningún otro sitio",
+        "inboxRule": "Regla de la bandeja",
+        "routingRule": "Regla de asignación",
+        "working": "En curso. Puede tardar un minuto. No cierres esta ventana."
+      }
     },
     "templates": {
       "title": "Plantillas de mensaje",
@@ -13746,6 +13890,7 @@
       "saving": "Consultando a WhatsApp…",
       "confirmTitle": "¿Usar {username} para {name}?",
       "confirmBody": "Puedes cambiarlo como máximo 2 veces en 14 días.",
+      "confirmBodyReserved": "Mientras un nombre de usuario solo está reservado, puedes cambiarlo como máximo 10 veces en 14 días. Es posible que WhatsApp te pida eliminar primero {username} en WhatsApp Manager.",
       "confirmOld": "WhatsApp te guarda tu nombre anterior {username} durante 60 días.",
       "confirm": "Reservar",
       "savedReserved": "{username} está reservado",
@@ -13788,7 +13933,10 @@
         "unclear": "WhatsApp no dio una respuesta clara. No lo pedimos por segunda vez. Vuelve a mirar aquí en unos minutos antes de intentarlo de nuevo.",
         "read_failed": "No se pudo leer el nombre de usuario de WhatsApp. Inténtalo de nuevo.",
         "disconnected": "Este número está desconectado. Vuelve a conectarlo primero.",
-        "not_found": "Este número no está conectado a este espacio de trabajo."
+        "not_found": "Este número no está conectado a este espacio de trabajo.",
+        "signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+        "plan": "Tu plan no incluye esto.",
+        "failed": "Algo salió mal. No se cambió nada. Inténtalo de nuevo."
       }
     }
   },
@@ -14260,6 +14408,7 @@
           "order_not_open": "El pedido ya no estaba abierto",
           "contact_missing": "Este pedido no tiene contacto",
           "contact_blocked": "El contacto está bloqueado",
+          "contact_archived": "El contacto está archivado",
           "opted_out": "El contacto se dio de baja",
           "feature_unavailable": "No está incluido en tu plan",
           "checkout_disabled": "El pago está desactivado",
@@ -29509,7 +29658,10 @@
         "unclear": "Instagram no dio una respuesta clara. No enviamos tu respuesta por segunda vez. Vuelve a mirar en unos minutos antes de responder de nuevo.",
         "read_failed": "No se pudieron leer las invitaciones de Instagram. Inténtalo de nuevo.",
         "not_found": "Esta cuenta no está conectada a este espacio de trabajo.",
-        "forbidden": "Solo los administradores pueden ver y responder invitaciones."
+        "forbidden": "Solo los administradores pueden ver y responder invitaciones.",
+        "signed_out": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+        "plan": "Tu plan no incluye esto.",
+        "failed": "Algo salió mal. No se cambió nada. Inténtalo de nuevo."
       }
     }
   },

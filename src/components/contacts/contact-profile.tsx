@@ -16,7 +16,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFeature } from '@/hooks/use-feature';
 import {
-  ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
+  Archive, ArchiveRestore, ChevronLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, Upload, CircleDot, CalendarDays, GitBranch,
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -60,11 +60,16 @@ import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
 import CrmSection from '@/components/inbox/crm-section';
 import { AiSuggestionsCard } from './ai-suggestions-card';
+import { ArchivedBar, useArchiveContact } from './archive-contact';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
+import { TagMark, useTagHint } from './tag-mark';
+import { ContactAddresses } from './contact-addresses';
 import { ContactPayments } from './contact-payments';
-import { ContactShopStats } from './contact-shop-stats';
+import { ActivityPill, ActivityStatsBlock, ActivityTitle } from './activity-stats';
+import { useContactSummary } from './contact-shop-stats';
+import { ShopStatsBlock } from './shop-stats';
 import { ContactTimeline } from './contact-timeline';
 import { aiMoveText } from '@/components/pipelines/ai-moves';
 import { ActivityRow, AskWindow, EmptyLine, FieldRow, MoreRow, ProfileSection, ROW_CONTROL } from './profile-section';
@@ -97,6 +102,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tArchive = useTranslations('Contacts.archive');
   const tMoves = useTranslations('Pipelines.aiMoves');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
@@ -108,8 +114,10 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const searchParams = useSearchParams();
   const db = createClient();
   const { accountId, defaultCurrency } = useAuth();
+  const archiveContact = useArchiveContact();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
+  const tagHint = useTagHint();
   // v3.2-a: parts of this page that belong to other areas.
   const { isOpen } = useAreaAccess();
   const canShop = useCan('send-messages', 'shop');
@@ -129,6 +137,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const [draft, setDraft] = useState<Record<DetailKey, string>>({ name: '', phone: '', email: '', company: '', city: '' });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<DetailKey | 'owner', string>>>({});
   const [overview, setOverview] = useState<ContactOverview | null>(null);
+  const showShopStats = shopStats && canShop;
+  const showActivity = overview?.contact_tools === true;
+  const summary = useContactSummary(contactId, showShopStats || showActivity);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [savingTag, setSavingTag] = useState(false);
@@ -284,6 +295,14 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     const row = saved.data.contact as Partial<Contact>;
     setContact((prev) => (prev ? { ...prev, blocked_at: row.blocked_at ?? null } : prev));
     toast.success(on ? t('profile.blockedToast', { name: firstName }) : t('profile.unblockedToast', { name: firstName }));
+    refreshAfterChange();
+  }
+
+  async function setArchived(on: boolean) {
+    if (!contact) return;
+    const row = await archiveContact(contact.id, on);
+    if (!row) return;
+    setContact((prev) => (prev ? { ...prev, ...row } : prev));
     refreshAfterChange();
   }
 
@@ -528,6 +547,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
         {t('profile.backToPeople')}
       </Link>}
 
+      {overview?.contact_archive && contact.archived_at && (
+        <ArchivedBar date={formatDay(contact.archived_at, locale, timeZone)}
+          by={contact.archived_by && members.length > 0 ? memberName(members, contact.archived_by) ?? (members.some((m) => m.user_id === contact.archived_by) ? t('owner.unnamedMember') : t('owner.formerMember')) : null}
+          blocked={!!contact.blocked_at} onRestore={canEdit ? () => void setArchived(false) : undefined} />
+      )}
+
       {/* Header: who this is and their labels, then what to do. Centred where it is narrow, like a contact card on a phone. */}
       <header className="flex flex-col items-center gap-4 text-center @2xl:flex-row @2xl:gap-5 @2xl:text-start" data-support-area="contacts.profile.header">
         {picture('size-20 text-[28px]')}
@@ -541,8 +566,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             {contact.opted_out_at && <span className={cn(pill, 'bg-amber-500/15 text-amber-700 dark:text-amber-300')}>{t('badges.optedOut')}</span>}
             {contact.blocked_at && <span data-testid="contact-blocked-badge" className={cn(pill, 'bg-destructive/10 text-destructive')}>{t('badges.blocked')}</span>}
             {contactTags.map((tag) => (
-              <span key={tag.id} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
-                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+              <span key={tag.id} title={tagHint(tag)} className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px] text-foreground has-[button]:pe-1 not-has-[button]:pe-2.5">
+                <TagMark tag={tag} />
                 <span className="truncate"><Bdi>{tag.name}</Bdi></span>
                 {canEdit && (
                   <button type="button" disabled={savingTag} onClick={() => void toggleTag(tag.id)} aria-label={t('profile.removeLabel', { name: tag.name })}
@@ -563,7 +588,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                     <p className="px-3 py-2 text-xs text-muted-foreground">{td('tagsTab.noTagsAvailable')}</p>
                   ) : allTags.map((tag) => (
                     <DropdownMenuCheckboxItem key={tag.id} checked={tagIds.includes(tag.id)} disabled={savingTag} onCheckedChange={() => void toggleTag(tag.id)}>
-                      <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                      <TagMark tag={tag} />
                       {tag.name}
                     </DropdownMenuCheckboxItem>
                   ))}
@@ -610,6 +635,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
               {canEdit && (
                 <>
                   <DropdownMenuSeparator />
+                  {overview?.contact_archive && (
+                    <DropdownMenuItem onClick={() => void setArchived(!contact.archived_at)}>
+                      {contact.archived_at ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                      {contact.archived_at ? tArchive('restore') : tArchive('archive')}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
                     <Trash2 className="size-4" />
                     {tp('deleteAction')}
@@ -803,6 +834,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             </div>
           </ProfileSection>
 
+          {showActivity && (
+            <ProfileSection id="ct-activity-stats" title={<ActivityTitle stats={summary?.activity} />} area="contacts.profile.activity-stats" action={summary?.activity ? <ActivityPill stats={summary.activity} /> : null}>
+              {summary === undefined ? <EmptyLine>{t('loading')}</EmptyLine> : <div className="px-4 pt-3 pb-1"><ActivityStatsBlock stats={summary?.activity ?? null} /></div>}
+            </ProfileSection>
+          )}
+
           <ProfileSection id="ct-convos" title={t('profile.conversations')} area="contacts.profile.conversations">
             {overview && overview.conversations.length > 0 ? overview.conversations.map((c) => (
               <GroupedListRow
@@ -837,7 +874,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </ProfileSection>
 
           <ProfileSection id="ct-orders" title={t('profile.orders')} area="contacts.profile.orders">
-            {shopStats && canShop && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
+            {showShopStats && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ShopStatsBlock stats={summary?.shop_stats} /></div>}
             {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
               <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
                 subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}
@@ -847,6 +884,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
 
           {/* Payments (agents and above, like orders) */}
           {canShop && <ContactPayments contactId={contactId} />}
+          {canShop && overview?.contact_addresses && <ContactAddresses contactId={contact.id} name={contact.name} phone={contact.phone} />}
 
           <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} contactName={contact.name} /></AreaScope>
 

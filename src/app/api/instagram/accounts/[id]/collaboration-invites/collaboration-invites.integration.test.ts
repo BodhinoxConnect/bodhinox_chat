@@ -166,13 +166,13 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] Instagram collaboration invites (A
     expect(calls).toEqual([]);
   });
 
-  it('20 reads and 10 answers an hour for each account, whoever asks', async () => {
+  it('20 reads and 25 answers an hour for each account, whoever asks', async () => {
     for (let i = 0; i < 20; i += 1) expect((await get(i % 2 ? owner : admin)).status).toBe(200);
     expect((await get(admin)).status).toBe(429);
-    for (let i = 0; i < 10; i += 1) expect((await post(YES, i % 2 ? owner : admin)).status).toBe(200);
+    for (let i = 0; i < 25; i += 1) expect((await post(YES, i % 2 ? owner : admin)).status).toBe(200);
     expect((await post(YES)).status).toBe(429);
-    expect(calls).toHaveLength(30);
-    expect(await audits()).toHaveLength(10);
+    expect(calls).toHaveLength(45);
+    expect(await audits()).toHaveLength(25);
     // The other workspace's account keeps its own count.
     expect((await get(pair.b.users.owner, igB)).status).toBe(200);
   });

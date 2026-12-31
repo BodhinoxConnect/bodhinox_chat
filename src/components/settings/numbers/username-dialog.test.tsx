@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NextIntlClientProvider } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 import messages from '../../../../messages/en.json';
 
@@ -8,7 +8,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ limited: false, roleFor: () => 'admin', isOpen: () => true }) }));
 
 import { USERNAME_ERRORS, type UsernameView } from '@/lib/whatsapp/username';
-import { failureOf, UsernameBody } from './username-dialog';
+import { confirmBody, failureOf, UsernameBody } from './username-dialog';
 
 const t = messages.whatsappNumbers.username;
 const escaped = (s: string) => s.replaceAll('&', '&amp;').replaceAll('>', '&gt;').replaceAll("'", '&#x27;');
@@ -47,7 +47,7 @@ describe('UsernameBody', () => {
 
   it('a number in the phone app shows only the hint', () => {
     const html = body(now({ managed_in_app: true, state: null }));
-    expect(html.replace(/<[^>]+>/g, '')).toBe(t.phoneApp);
+    expect(html.split(/<[^>]+>/).join('')).toBe(t.phoneApp);
   });
 
   it('every refusal has its own text', () => {
@@ -67,8 +67,26 @@ describe('failureOf', () => {
     expect(failureOf(429, { error: 'Too many' })).toBe('busy');
     expect(failureOf(403, { error: 'x' })).toBe('forbidden');
     expect(failureOf(404, { code: 'not_available' })).toBe('not_found');
-    expect(failureOf(500, { error: 'x' })).toBeNull();
-    expect(failureOf(502, null)).toBeNull();
-    expect(failureOf(422, { code: 'constructor' })).toBeNull();
+    // Our own refusals never name WhatsApp and never read the name again.
+    expect(failureOf(401, { error: 'x' })).toBe('signed_out');
+    expect(failureOf(402, { error: 'x' })).toBe('plan');
+    expect(failureOf(500, { error: 'x' })).toBe('failed');
+    expect(failureOf(400, { code: 'invalid_request' })).toBe('failed');
+    for (const code of ['signed_out', 'plan', 'failed'] as const) expect(t.errors[code]).not.toMatch(/WhatsApp/);
+    // Nobody knows whether these reached Meta.
+    for (const status of [408, 502, 503, 504]) expect(failureOf(status, null), String(status)).toBeNull();
+    expect(failureOf(422, { code: 'constructor' })).toBe('failed');
   });
+});
+
+it('the question names the limit of the name the number has now', () => {
+  const say = createTranslator({ locale: 'en', messages, namespace: 'whatsappNumbers.username' }) as never;
+  expect(confirmBody(say, now())).toBe(t.confirmBody);
+  const active = confirmBody(say, now({ username: 'old.shop', state: 'active' }));
+  expect(active).toContain(t.confirmBody);
+  expect(active).toContain('60 days');
+  const reserved = confirmBody(say, now({ username: 'old.shop', state: 'reserved' }));
+  expect(reserved).toContain('10 times in 14 days');
+  expect(reserved).toContain('@old.shop');
+  expect(reserved).not.toMatch(/2 times|60 days/);
 });

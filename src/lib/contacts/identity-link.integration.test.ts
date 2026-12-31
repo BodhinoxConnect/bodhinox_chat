@@ -227,6 +227,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Identity linking and Instag
       expect([await photoOf(customer.contact), await photoOf(bystander), await photoOf(foreign)]).toEqual([photo, photo, photo]);
     });
 
+    it('an active person never lands on an archived contact; an archived one changes nothing (A07)', async () => {
+      const customer = await addInstagramCustomer(accountA, ownerA, igA2, `65${seed}`, 'Active');
+      const target = await addContact(accountA, ownerA, `+1454${seed.slice(-7)}`, 'Archived target');
+      const archive = (id: string) => owner.query('UPDATE contacts SET archived_at=now(), archived_by=$2 WHERE id=$1', [id, ownerA]);
+      const stateOf = async (id: string) => (await owner.query('SELECT archived_at IS NOT NULL AS archived, archived_by FROM contacts WHERE id=$1', [id])).rows[0];
+      const move = { contactId: customer.contact, identityId: customer.identity, targetContactId: target };
+      await archive(target);
+      await linkIdentity(asOwner, move);
+      expect(await stateOf(target)).toEqual({ archived: false, archived_by: null });
+      await unlinkIdentity(asOwner, { contactId: target, identityId: customer.identity });
+
+      await archive(target); await archive(customer.contact);
+      await linkIdentity(asOwner, move);
+      expect(await stateOf(target)).toEqual({ archived: true, archived_by: ownerA });
+    });
+
     it('refuses a target that already has a conversation or identity on the same Instagram account', async () => {
       const other = await addInstagramCustomer(accountA, ownerA, igA1, `72${seed}`, 'Other');
       expect(await errorCode(linkIdentity(asOwner, { contactId: ig.contact, identityId: ig.identity, targetContactId: other.contact })))

@@ -118,6 +118,9 @@ export interface Contact {
   opt_in_source?: 'keyword' | 'agent' | 'api' | 'import' | null;
   /** Set when the workspace blocked the contact: no automated messages. */
   blocked_at?: string | null;
+  /** A07 (152): put away, by whom; changed only through POST /api/contacts/[id]/archive and the bulk route. */
+  archived_at?: string | null;
+  archived_by?: string | null;
   name?: string;
   email?: string;
   company?: string;
@@ -153,6 +156,9 @@ export interface Tag {
   /** v3.4-b: the AI may take it off a contact, and when. Written together; refused while AI_CONTACT_DETAILS_V2_ENABLED is off. */
   ai_may_remove?: boolean;
   ai_remove_when?: string | null;
+  /** One emoji in place of the colour dot, and what the tag is for (A07 150). Shown through components/contacts/tag-mark.tsx. */
+  emoji?: string | null;
+  description?: string | null;
   created_at: string;
 }
 

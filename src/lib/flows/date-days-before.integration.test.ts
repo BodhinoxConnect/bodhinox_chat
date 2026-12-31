@@ -343,12 +343,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Date flows that start days 
     expect(await startKeys(flow)).toEqual([`date:${contact}:2027-06-10`]);
   });
 
-  it('blocked people and people who sent STOP get no start, also when it came after the start was queued', async () => {
+  it('blocked and archived people and people who sent STOP get no start, also when it came after the start was queued', async () => {
     const w = await workspace('Asia/Kolkata');
     const flow = await dateFlow(w, { days_before: 7 });
     const [blocked, stopped, later] = [await person(w, '2027-06-10'), await person(w, '2027-06-10'), await person(w, '2027-06-10')];
     await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked]);
     await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [stopped]);
+    await q('UPDATE contacts SET archived_at=now() WHERE id=$1', [await person(w, '2027-06-10')]);
     expect(await sweep(w, '2027-06-03T06:00:00Z')).toBe(1);
     const [job] = await jobsOf(flow);
     expect(job.payload.contactId).toBe(later);

@@ -346,14 +346,16 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     if (notApplicable) return skip(notApplicable);
     if (!order.contact_id) return skip('contact_missing');
     const [contact] = await tx.$queryRaw<{ id: string; name: string | null; phone: string | null; wa_user_id: string | null;
-      blocked_at: Date | null; opted_out_at: Date | null }[]>`
-      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
+      blocked_at: Date | null; opted_out_at: Date | null; archived_at: Date | null }[]>`
+      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at, archived_at FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
     if (!contact) return skip('contact_missing');
     const consent = external ? await contactMarketingRefusalTx(tx, accountId, contact)
       : kind === 'repeat_purchase' ? marketingConsentRefusal(order, contact)
         : consentRefusal(contact, order.paid_at ?? order.created_at);
     if (consent) return skip(consent);
+    // A07 (152): no marketing to an archived contact; the notices about an order still go.
+    if (kind === 'repeat_purchase' && contact.archived_at) return skip('contact_archived');
     if (sharesMarketingGap(kind)) {
       await lockContactNudgesTx(tx, accountId, contact.id);
       if (await recentWinbackTx(tx, accountId, contact.id)) return skip('cooldown');
