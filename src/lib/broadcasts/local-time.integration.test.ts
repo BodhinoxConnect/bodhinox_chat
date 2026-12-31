@@ -614,7 +614,9 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
   });
 
   it('30 days count the extra day, an offer must last until the last person, and the refused combinations say why', async () => {
-    const soon = Date.now();
+    // Tomorrow at noon in India: in the last 20 minutes of a day there, an offer of 20 minutes does reach the next one.
+    const soon = Math.ceil(Date.now() / 86_400_000) * 86_400_000 + 6.5 * 3_600_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: soon });
     await limit(1);
     // Now is past somebody's 00:00 to 01:00 everywhere but there, so the first day is always over for them.
     const late = { sendTime: { mode: 'local', start: 0, latest: 1439 } };
