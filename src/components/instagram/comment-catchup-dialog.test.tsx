@@ -8,7 +8,12 @@ import messages from '../../../messages/en.json';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { CatchupPreviewActions, CatchupPreviewPanel, CatchupRunsPanel, onlyPosts, postsToKeep, showCommentCatchup, triggerPosts, withNextPosts, type CatchupPreviewView } from './comment-catchup-dialog';
+vi.mock('@/components/ui/dialog', () => {
+  const Part = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return { Dialog: Part, DialogContent: Part, DialogDescription: Part, DialogFooter: Part, DialogHeader: Part, DialogTitle: Part };
+});
+
+import { CatchupPreviewActions, CatchupPreviewPanel, CatchupRunsPanel, CommentCatchupDialog, onlyPosts, postsToKeep, showCommentCatchup, triggerPosts, withNextPosts, type CatchupPreviewView } from './comment-catchup-dialog';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
 const preview = (over: Partial<CatchupPreviewView> = {}): CatchupPreviewView => ({
@@ -79,6 +84,15 @@ it('a post tapped before the line answered does not stay chosen when only anothe
   // Still waiting, or a trigger for any post besides: every post is offered, so the choice stays.
   expect(postsToKeep(['1'], [{ post_scope: 'next', next_after: at }], 'a')).toEqual(['1']);
   expect(postsToKeep(['1'], [...linked, { post_scope: 'any' }], 'a')).toEqual(['1']);
+});
+
+it('nothing can be checked before the line has answered for a next post trigger', () => {
+  const check = (...triggers: React.ComponentProps<typeof CommentCatchupDialog>['triggers']) =>
+    render(<CommentCatchupDialog flowId="f" triggers={triggers} open onOpenChange={() => {}} />).match(/<button[^>]*>Check comments<\/button>/)![0];
+  const chosen = { instagram_account_id: 'a', post_scope: 'specific', media_ids: ['1'] };
+  expect(check(chosen)).not.toContain('disabled=""');
+  expect(check(chosen, { instagram_account_id: 'a', post_scope: 'next', next_after: '2027-03-01T00:00:00Z' })).toContain('disabled=""');
+  expect(check(chosen, { instagram_account_id: 'a', post_scope: 'next', resolved_media_id: '2' })).not.toContain('disabled=""');
 });
 
 it('the results name the comments answered in the open chat', () => {

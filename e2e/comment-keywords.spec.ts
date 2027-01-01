@@ -174,10 +174,12 @@ test('backlog 270: a link over the maximum stays typed, and the catch-up dialog 
       await tiles.first().click();
       await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
       expect(await tiles.count()).toBeGreaterThan(1);
+      const check = dialog.getByRole('button', { name: 'Check comments' });
+      await expect(check).toBeDisabled();
       answer();
       await expect(tiles).toHaveCount(1);
       await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
-      await dialog.getByRole('button', { name: 'Check comments' }).click();
+      await check.click();
       await expect.poll(() => catchups).toEqual([{ media_ids: [ids[30]], public_reply: false }]);
       continue;
     }

@@ -16,7 +16,8 @@ import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { IgPostPicker, useCommentSellingEnabled, useInstagramAccounts } from "@/components/flows/triggers/ig-post-picker";
+import { IgPostPicker, useInstagramAccounts } from "@/components/flows/triggers/ig-post-picker";
+import { loadInstagramStatus } from "@/components/instagram/use-instagram-accounts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -88,7 +89,6 @@ export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChan
   const tApi = useTranslations("Api.instagram");
   const tPosts = useTranslations("Flows.triggers.igComment");
   const accounts = useInstagramAccounts();
-  const line = useCommentSellingEnabled();
   const [views, setViews] = useState(NO_VIEWS);
   const triggers = useMemo(() => withNextPosts(given, views), [given, views]);
   const named = useMemo(() => [...new Set(triggers.map((tr) => tr.instagram_account_id ?? null))], [triggers]);
@@ -129,18 +129,26 @@ export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChan
   }, [open]);
 
   // The post a "next post" trigger got in the line: chosen by itself, unless something was chosen meanwhile.
-  const askLine = open && line && given.some((tr) => tr.post_scope === "next" && !tr.resolved_media_id);
+  // Until then the server would refuse any choice, so nothing can be checked; without an answer (switched off, an error) the server decides.
+  const askLine = open && given.some((tr) => tr.post_scope === "next" && !tr.resolved_media_id);
+  const [lineSettled, setLineSettled] = useState(false);
   useEffect(() => {
     if (!askLine) return;
     let cancelled = false;
-    authFetch(`/api/instagram/flows/${encodeURIComponent(flowId)}/next-post`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+    loadInstagramStatus()
+      .then((status) => {
+        const on = status as { enabled?: boolean; commentSellingEnabled?: boolean } | null;
+        return on?.enabled === true && on.commentSellingEnabled === true && !cancelled
+          ? authFetch(`/api/instagram/flows/${encodeURIComponent(flowId)}/next-post`, { cache: "no-store" }) : null;
+      })
+      .then((res) => (res?.ok ? res.json() : null))
       .then((json: { triggers?: NextPostView[] } | null) => {
         if (cancelled || !Array.isArray(json?.triggers)) return;
         setViews(json.triggers);
       })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setLineSettled(true); });
+    return () => { cancelled = true; setLineSettled(false); };
     // Asked once each time the dialog opens.
   }, [askLine, flowId]);
   useEffect(() => {
@@ -248,7 +256,7 @@ export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChan
 
         <DialogFooter>
           {step === "pick" && (
-            <Button onClick={() => void check()} disabled={busy || !account || posts.length === 0}>
+            <Button onClick={() => void check()} disabled={busy || !account || posts.length === 0 || (askLine && !lineSettled)}>
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}{busy ? t("checking") : t("check")}
             </Button>
           )}
