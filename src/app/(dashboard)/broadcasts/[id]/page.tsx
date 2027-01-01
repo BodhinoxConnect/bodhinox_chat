@@ -566,6 +566,7 @@ export default function BroadcastDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
           <p className="text-sm font-medium text-foreground">
             {t('scheduledFor', { when: broadcast.send_time_mode ? formatDate(broadcast.scheduled_at, 'date') : formatDate(broadcast.scheduled_at) })}
+            {broadcast.channel === 'instagram' && <span className="mt-0.5 block text-muted-foreground">{tc('wizard.laterRule')}</span>}
             {broadcast.send_time_mode && (
               <span className="mt-0.5 block text-muted-foreground">
                 {tst(`confirm.${broadcast.send_time_mode}`, { time: formatClock(broadcast.local_start ?? 0), latest: formatClock(broadcast.local_latest ?? 0) })}
