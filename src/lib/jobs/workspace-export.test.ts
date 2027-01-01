@@ -114,6 +114,10 @@ describe('export rows and domains', () => {
     expect(sanitizeRow({ id: 'f', object_key: 'account-1/posts/f', alt_text: 'A cup' })).toEqual({ id: 'f', alt_text: 'A cup' });
   });
 
+  it('exports the ads Khaga wrote that were kept (backlog 61), and no file without any', () => {
+    expect(EXPORT_DOMAINS.find((d) => d.table === 'meta_ad_written')).toEqual({ file: 'written_ads', table: 'meta_ad_written', key: ['id'], skipWhenEmpty: true });
+  });
+
   it('exports a fixed allowlist of tenant tables and never a secret-bearing one', () => {
     const tables = EXPORT_DOMAINS.map((d) => d.table);
     expect(new Set(tables).size).toBe(tables.length);

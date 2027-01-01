@@ -4,11 +4,11 @@
  * Every request goes through crawlFetch, which refuses private and local addresses (checked again on the address it
  * really connects to), passwords in links and unusual ports, and never follows a redirect; redirects are followed here,
  * each one through crawlFetch again. Nothing is stored or logged, not even the link, and every failure is the same null,
- * so the answer says nothing about what is reachable from the server.
+ * so the answer says nothing about what is reachable from the server. loadPageText reads a page for the ad writer the same way.
  */
 import { Resolver } from 'node:dns/promises';
 
-import { crawlFetch, decodeHtml, readHeadTags, type CrawlFetchOptions } from '@/lib/ai/crawler';
+import { crawlFetch, decodeHtml, extractHtml, MIN_PAGE_TEXT_CHARS, readHeadTags, type CrawlFetchOptions } from '@/lib/ai/crawler';
 import { sniffWebchatFile } from '@/lib/webchat/capabilities';
 import { answerLookup, type safeLookup } from '@/lib/webhooks/safe-fetch';
 
@@ -81,6 +81,35 @@ async function picture(src: string | undefined, pageUrl: string, deadline: numbe
   const type = res && sniffWebchatFile(res.body);
   return type === 'image/png' || type === 'image/jpeg' || type === 'image/webp'
     ? `data:${type};base64,${res!.body.toString('base64')}` : null;
+}
+
+/** Of a page an ad is written from: a product page says what matters near the top. */
+const AD_PAGE_CHARS = 4000;
+const AD_PAGE_MAX_BYTES = 1024 * 1024;
+const AD_PAGE_MS = 10_000;
+
+/**
+ * The title and the readable text of one public web page, for ads written from a link (backlog 61), through the same checks as a
+ * preview; null for whatever reason it cannot be read or says too little. Somebody else's words: data for the AI, never
+ * instructions. Without < and >, so the text cannot close the tags it is quoted in. Never throws.
+ */
+export async function loadPageText(rawUrl: string): Promise<{ title: string; text: string } | null> {
+  if (running >= MAX_RUNNING) return null;
+  running++;
+  try {
+    const page = await get(rawUrl, Date.now() + AD_PAGE_MS, { maxBytes: AD_PAGE_MAX_BYTES, accept: 'text/html,application/xhtml+xml', truncate: true });
+    if (!page || !/^(text\/html|application\/xhtml\+xml)\s*(;|$)/.test(page.contentType)) return null;
+    const html = decodeHtml(page.body, page.contentType);
+    const { title, meta } = readHeadTags(html);
+    const name = plain(meta['og:title']) ?? plain(title) ?? '';
+    const text = [name, plain(meta['og:description']) ?? plain(meta.description) ?? '', extractHtml(html, page.url).text]
+      .filter(Boolean).join('\n').replace(/[<>\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[^\P{Cc}\n]/gu, ' ');
+    return text.length < MIN_PAGE_TEXT_CHARS ? null : { title: name, text: [...text.slice(0, 2 * AD_PAGE_CHARS)].slice(0, AD_PAGE_CHARS).join('') };
+  } catch {
+    return null;
+  } finally {
+    running--;
+  }
 }
 
 /** The preview of a web page, or null when there is none for whatever reason. Never throws. */

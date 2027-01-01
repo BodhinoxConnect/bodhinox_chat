@@ -5169,6 +5169,24 @@ model meta_ad_templates {
   @@unique([account_id, id])
 }
 
+/// Ads Khaga wrote, kept (20270501700000, backlog 61): variants is null while the AI is asked. No picture and no ad account.
+model meta_ad_written {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  request_id String @db.Uuid
+  kind String
+  shape String
+  about String @default("")
+  people String @default("")
+  link_url String @default("")
+  product_id String? @db.Uuid
+  variants Json? @db.JsonB
+  created_by String @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, request_id])
+  @@index([account_id, created_at(sort: Desc)], map: "meta_ad_written_newest")
+}
+
 /// Automated ad rules (20261125002000): checked hourly against stored insights; pause through meta_ad_changes, or alert.
 model meta_ad_rules {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))

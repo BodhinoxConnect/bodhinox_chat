@@ -1,5 +1,9 @@
 // POST /api/meta-ads/ai — admin, CSRF. AI help for the Create ad dialog.
 //   { action: 'copy', kind, brief, language?, tone? } -> 200 { variants: [{ primaryText, headline, description }] }
+//     With AD_WRITTEN_ADS_ENABLED also { pageUrl? } (a public web page to write from; then the brief may be empty) and
+//     { requestId?, about?, people?, linkUrl?, shape?, productId? }: the texts are kept (src/lib/meta-ads/written.ts) and the answer
+//     has written (null: not kept). The same requestId again answers the same texts and asks the AI nothing. Off: both are ignored.
+//     422 page_unreadable, 409 change_pending (that request is still being written).
 //   { action: 'image', adAccountId, prompt, shape? } -> 200 { hash, url, preview } — the image is made by
 //     the workspace's AI provider (Gemini or OpenAI) and uploaded to the ad account's image library.
 //     tone: direct | warm | urgent. shape: square (default) | portrait (3:4) | tall (9:16).
@@ -13,11 +17,14 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { loadAiConfig } from '@/lib/ai/config';
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
 import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
+import { promptTokenBound } from '@/lib/ai/feature-budgets';
 import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { AiError } from '@/lib/ai/types';
-import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
+import { loadPageText } from '@/lib/inbox/link-preview';
+import { adWrittenAdsEnabled, metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
 import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
+import { claimWritten, dropClaim, finishWritten, MAX_WRITTEN, parseWrittenInput } from '@/lib/meta-ads/written';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -49,14 +56,36 @@ export async function POST(request: Request) {
       const brief = typeof body?.brief === 'string' ? body.brief.trim() : '';
       const language = typeof body?.language === 'string' && /^[A-Za-z ()-]{2,40}$/.test(body.language) ? body.language : null;
       const tone = body?.tone as AdTone | undefined;
-      if (!KINDS.includes(kind) || !brief || brief.length > AD_BRIEF_MAX || (tone !== undefined && !AD_TONES.includes(tone))) return metaAdsErrorResponse('invalid_request');
-      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
-      const variants = await suggestAdCopy({ config, kind, brief, language, tone, hooks: meter.hooks }).catch(async (error: unknown) => {
-        await meter.finish(error);
+      const pageUrl = adWrittenAdsEnabled() && typeof body?.pageUrl === 'string' ? body.pageUrl.trim() : '';
+      if (!KINDS.includes(kind) || (!brief && !pageUrl) || pageUrl.length > 2048 || brief.length > AD_BRIEF_MAX || (tone !== undefined && !AD_TONES.includes(tone))) return metaAdsErrorResponse('invalid_request');
+      const keep = adWrittenAdsEnabled() && body?.requestId !== undefined ? parseWrittenInput(body, kind) : undefined;
+      if (keep === null) return metaAdsErrorResponse('invalid_request');
+      const actor = actorOf(session);
+      const claim = keep ? await claimWritten(actor, keep) : 'full';
+      if (typeof claim === 'object') return NextResponse.json({ variants: claim.variants, written: claim }, { headers: NO_STORE });
+      try {
+        // Before anything is held or spent.
+        const page = pageUrl ? await loadPageText(pageUrl) : undefined;
+        if (page === null) {
+          if (keep) await dropClaim(actor, keep.requestId);
+          return NextResponse.json({ error: 'page_unreadable' }, { status: 422, headers: NO_STORE });
+        }
+        // Two attempts read the page.
+        const tokens = ROUTE_GENERATION_TOKENS + (page ? 2 * promptTokenBound(page.text) : 0);
+        const meter = requestMeter(accountId, tokens, { memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+        const variants = await suggestAdCopy({ config, kind, brief, language, tone, ...(page ? { page: page.text } : {}), hooks: meter.hooks }).catch(async (error: unknown) => {
+          await meter.finish(error);
+          throw error;
+        });
+        await meter.finish();
+        if (!keep) return NextResponse.json({ variants }, { headers: NO_STORE });
+        const about = keep.about || page?.title || '';
+        const written = claim === 'claimed' ? await finishWritten(actor, keep, about, variants) : null;
+        return NextResponse.json({ variants, written, ...(written ? {} : { about }), ...(claim === 'full' ? { full: MAX_WRITTEN } : {}) }, { headers: NO_STORE });
+      } catch (error) {
+        if (keep) await dropClaim(actor, keep.requestId);
         throw error;
-      });
-      await meter.finish();
-      return NextResponse.json({ variants }, { headers: NO_STORE });
+      }
     }
 
     const adAccountId = typeof body?.adAccountId === 'string' ? body.adAccountId : '';

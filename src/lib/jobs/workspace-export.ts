@@ -90,6 +90,8 @@ export const EXPORT_DOMAINS = [
   // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
   // Left out of the archive (no file, no manifest count) when the workspace has none, so exports are unchanged until a CRM is used.
   { file: 'crm_record_links', table: 'crm_record_links', key: ['id'], skipWhenEmpty: true },
+  // Backlog 61: the ads Khaga wrote that were kept; absent for a workspace that has none.
+  { file: 'written_ads', table: 'meta_ad_written', key: ['id'], skipWhenEmpty: true },
   // v3.3-d: Instagram posts made here and the facts of their files (the keys are dropped by EXCLUDED_COLUMN).
   { file: 'instagram_posts', table: 'instagram_scheduled_posts', key: ['id'], skipWhenEmpty: true },
   { file: 'instagram_post_files', table: 'instagram_scheduled_post_media', key: ['id'], skipWhenEmpty: true },

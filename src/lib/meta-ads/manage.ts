@@ -19,7 +19,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, adWrittenAdsEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { forEachActiveConnection, holdsAdAccountSql, loadActiveConnectionTx, lockLoginsTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, currencyLimitsTx, spendLimitTx, syncedAdAccountsTx, type LoginLimit } from './accounts';
 import { exceedsCap } from './run-times';
@@ -259,6 +259,8 @@ export interface AdManageView {
   totalBudget?: true;
   /** Only while AD_SALES_GOAL_ENABLED is on: a new website ad may aim at sales. */
   salesGoal?: true;
+  /** Only while AD_WRITTEN_ADS_ENABLED is on: written ads are kept, and can come from a web page. */
+  writtenAds?: true;
   /** Permissions the grant lacks for changes. */
   missingScopes: string[];
   /** Permissions the grant lacks to create ads (ads_management, pages_manage_ads). */
@@ -352,6 +354,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       manageEnabled: metaAdsManageEnabled(),
       ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
       ...(adSalesGoalEnabled() ? { salesGoal: true as const } : {}),
+      ...(adWrittenAdsEnabled() ? { writtenAds: true as const } : {}),
       missingScopes: missingScopes(connection?.scopes ?? [], 'manage'),
       createMissingScopes: missingCreateScopes(connection?.scopes ?? []),
       pageName: connection?.page_name ?? null,

@@ -3549,6 +3549,16 @@ Several Facebook logins for ads (backlog 62, `b/feat/b28-ad-accounts-and-written
   2. `CREATE UNIQUE INDEX CONCURRENTLY meta_ad_connections_one_live ON meta_ad_connections(account_id) WHERE status <> 'disconnected';` It fails while a workspace has two; then drop the INVALID index and do step 1 again.
   3. Only then deploy the older version. Without the index it reads and syncs, but connecting Meta Ads fails. With two logins live it takes any one of them for every call, its ad sync deletes the cached ads of the other, and its disconnect ends any one: never let it run like that.
 
+Written ads (backlog 61, `b/feat/b28-ad-accounts-and-written-ads`), off by default: one additive migration, one new variable, one new kind of outbound call (a public web page an admin names). No new job type, permission or dependency.
+
+- **Migration:** `20270501700000_meta_ad_written` adds the table `meta_ad_written` (members read, only the worker role writes). It touches no other table but `accounts` for its key (`lock_timeout = '5s'`). If that is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270501700000_meta_ad_written` and deploy again.
+- **Order:** the migration, then the release, then the variable. The workspace export of the new worker names the table also while the variable is unset.
+- **Turning it on:** `AD_WRITTEN_ADS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. The worker does not read it. `META_ADS_MANAGE_ENABLED` must be on.
+- **Check:** on Ads > Ads agent write ads from the address of a public product page, reload: they are in "Ads written before" with name and time; **Open** shows them again and the AI use in Settings has not grown. With a shop product that has a photo of its own, **Use the product photo** puts it on the card. `http://127.0.0.1/` as page answers "could not be read".
+- **Watch:** `[meta-ads] written ads not kept` in the web log (error name only): the texts reached the screen but are not in the list.
+- **Turning it off:** unset it. The screen is as before; kept rows stay in the table.
+- **Rolling back the code:** safe, older code does not know the table. Leave the migration in place.
+
 After submitting a web form (backlog 189, `b/feat/b08-form-after-submit`): three additive migrations, no new variable, job type, dependency or outbound call. It comes with `WEB_FORMS_ENABLED`.
 - **Migrations:** `20270425160000_web_form_after_submit` adds `web_forms.after_submit` (default `message`, a metadata-only change), `after_submit_url` and `after_submit_media_id`, and a check `NOT VALID`; `20270425160100_web_form_after_submit_media_fkey` adds the key to `media_objects` (`NOT VALID`, alone in its file: it locks both tables for a moment); `20270425160200_web_form_after_submit_validate` validates both. Each waits at most 5 seconds for a lock. If one gives up nothing of that file is applied: `npx prisma migrate resolve --rolled-back <name>` and deploy again.
 - **Order:** migrations first, then the release: the new code names the columns also while the variable is unset.

@@ -21894,6 +21894,108 @@
         "definition": "added_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
+    "meta_ad_written": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid ",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid"
+      },
+      {
+        "name": "request_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "request_id uuid NOT NULL"
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "kind text NOT NULL CHECK (kind IN ('whatsapp','instagram_direct','lead_form','website','messenger'))"
+      },
+      {
+        "name": "shape",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "shape text NOT NULL CHECK (shape IN ('square','portrait','tall'))"
+      },
+      {
+        "name": "about",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "about text NOT NULL DEFAULT '' CHECK (char_length(about) <= 300)"
+      },
+      {
+        "name": "people",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "people text NOT NULL DEFAULT '' CHECK (char_length(people) <= 200)"
+      },
+      {
+        "name": "link_url",
+        "type": "text",
+        "nullable": false,
+        "default": "''",
+        "reference": null,
+        "definition": "link_url text NOT NULL DEFAULT '' CHECK (char_length(link_url) <= 2048)"
+      },
+      {
+        "name": "product_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "product_id uuid"
+      },
+      {
+        "name": "variants",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "variants jsonb CHECK (jsonb_typeof(variants) = 'array' AND jsonb_array_length(variants) BETWEEN 1 AND 3 AND char_length(variants::text) <= 32000)"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid NOT NULL"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
     "meta_ad_insight_platforms": [
       {
         "name": "account_id",

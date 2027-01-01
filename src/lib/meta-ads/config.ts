@@ -98,6 +98,15 @@ export function metaAdsMultiLoginEnabled(env: Env = process.env): boolean {
   return env.META_ADS_MULTI_LOGIN_ENABLED === 'true';
 }
 
+/**
+ * AD_WRITTEN_ADS_ENABLED (backlog 61, exactly "true", web only; default off): the ads Khaga wrote are kept in a list, a web page can
+ * be what they are written from, and a photo of the shop's own product can be their picture. Off: nothing is kept, no page is read
+ * and the routes under /api/meta-ads/written answer 404; rows kept before stay for when it is on again.
+ */
+export function adWrittenAdsEnabled(env: Env = process.env): boolean {
+  return env.AD_WRITTEN_ADS_ENABLED === 'true';
+}
+
 /** The full config, or null unless the flag is on and every required value is set. */
 export function metaAdsConfig(env: Env = process.env): MetaAdsConfig | null {
   if (!metaAdsEnabled(env)) return null;

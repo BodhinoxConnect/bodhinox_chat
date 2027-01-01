@@ -19,8 +19,10 @@ const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] 
   stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
 };
 const userOf = (token: string) => USERS[token.split('-')[0]];
-const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', usd: '', answers: [] as { name: string; values: string[] }[], during: null as null | (() => Promise<unknown>) }));
+const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', usd: '', answers: [] as { name: string; values: string[] }[], photo: new Uint8Array(), during: null as null | (() => Promise<unknown>) }));
 vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
+vi.mock('@/lib/storage/server', async (original) => ({ ...(await original<typeof import('@/lib/storage/server')>()),
+  getMedia: vi.fn(async () => ({ contentType: 'image/png', object: { Body: { transformToByteArray: async () => calls.photo } } })) }));
 vi.mock('./graph', async (original) => {
   const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
   const call = <T>(what: string, answer: (target: string) => T) => vi.fn(async (target: string, token: string) => {
@@ -73,6 +75,7 @@ import { handleLeadgenFetchJob, handleLeadsSyncJob, handlePageWebhookJob, listLe
 import { getAdManageView, handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
 import { addPage, listAvailablePages, listLinkedPages, removePage, setPageCountry } from './pages';
 import { getStoredAdPreview } from './reports';
+import { addProductPhoto, claimWritten, finishWritten, parseWrittenInput } from './written';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -168,6 +171,29 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
         .toEqual([{ id, page_id: ids.page, status: 'created' }]);
       expect(await q('SELECT connection_id::text AS id, status FROM meta_ad_changes WHERE object_id=$1', [ids.campaign])).toEqual([{ id, status: 'applied' }]);
     }
+  });
+
+  it('a product photo goes to Meta with the login of the chosen ad account only, and an expired one does not stop the other (backlog 61)', async () => {
+    const sharp = (await import('sharp')).default;
+    calls.photo = new Uint8Array(await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c02040' } }).png().toBuffer());
+    const [{ id: productId }] = await q("INSERT INTO shop_products(account_id,name) VALUES($1,'Lamp') RETURNING id::text AS id", [accountA]);
+    const [{ id: media }] = await q(`INSERT INTO media_objects(account_id,object_key,bucket,content_type,byte_size)
+      VALUES($1,$2,'chat-media','image/png',100) RETURNING id::text AS id`, [accountA, `account-${accountA}/lamp.png`]);
+    await q('INSERT INTO shop_product_images(account_id,product_id,media_id,position) VALUES($1,$2,$3,0)', [accountA, productId, media]);
+    const request = parseWrittenInput({ requestId: randomUUID(), about: 'Lamp', productId }, 'whatsapp')!;
+    await claimWritten(asA, request);
+    const kept = (await finishWritten(asA, request, 'Lamp', [{ primaryText: 'A', headline: 'B', description: null }]))!;
+    for (const [ids, name] of [[Y, 'second'], [X, 'first']] as const) {
+      expect(await addProductPhoto(asA, kept.id, ids.adAccount)).toMatchObject({ hash: 'h' });
+      expect(used()).toEqual([`${name}-user`]);
+    }
+    calls.expired = 'first-user';
+    expect(await failure(addProductPhoto(asA, kept.id, X.adAccount))).toBe('token_invalid');
+    expect(used()).toEqual(['first-user']);
+    expect(await addProductPhoto(asA, kept.id, Y.adAccount)).toMatchObject({ hash: 'h' });
+    expect(used()).toEqual(['second-user']);
+    expect(await failure(addProductPhoto(asA, kept.id, '999'))).toBe('invalid_choice');
+    expect(calls.list).toEqual([]);
   });
 
   it('sends nothing with another login once the own one is gone', async () => {
