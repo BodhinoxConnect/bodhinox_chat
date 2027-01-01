@@ -45,13 +45,13 @@ const NODES = [
 ];
 const waits = (minutesAgo: number, more: object = {}) => ({ post_scope: 'next', next_after: ago(minutesAgo), ...more });
 
-async function addFlow(trigger: object, o: { extra?: object[]; live?: boolean; status?: string; account?: string; created?: string; published?: string; changed?: string } = {}): Promise<string> {
+async function addFlow(trigger: object, o: { extra?: object[]; nodes?: object[]; live?: boolean; status?: string; account?: string; created?: string; published?: string; changed?: string } = {}): Promise<string> {
   const account = o.account ?? A, by = account === A ? userA : userB, extra = JSON.stringify([...(o.extra ?? []).map((c) => ({ trigger_type: 'ig_comment', config: c })),
     ...(o.live ? [{ trigger_type: 'ig_live_comment', config: { keywords: [], match_mode: 'contains' } }] : [])]);
   const id = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,extra_triggers,entry_node_id,channel_scope,created_at)
     VALUES($1,$2,'Next post flow','ig_comment',$3,$4,'start','instagram',$5) RETURNING id::text AS id`, [account, by, trigger, extra, o.created ?? ago(600)])).rows[0].id as string;
   const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,entry_node_id,fallback_policy,channel_scope,nodes,published_by,published_at)
-    VALUES($1,$2,1,'ig_comment',$3,$4,'start','{}'::jsonb,'instagram',$5,$6,$7) RETURNING id::text AS id`, [account, id, trigger, extra, JSON.stringify(NODES), by, o.published ?? o.created ?? ago(600)])).rows[0].id as string;
+    VALUES($1,$2,1,'ig_comment',$3,$4,'start','{}'::jsonb,'instagram',$5,$6,$7) RETURNING id::text AS id`, [account, id, trigger, extra, JSON.stringify(o.nodes ?? NODES), by, o.published ?? o.created ?? ago(600)])).rows[0].id as string;
   // Without the trigger that sets updated_at to now.
   await owner.query('BEGIN; SET LOCAL session_replication_role = replica');
   await owner.query('UPDATE flows SET status=$1, published_version_id=$2, updated_at=$4 WHERE id=$3', [o.status ?? 'active', version, id, o.changed ?? o.created ?? ago(600)]);
@@ -92,7 +92,7 @@ const postOf = async (flowId: string) => (await owner.query('SELECT media_id FRO
 const places = async (...ids: string[]) => Promise.all(ids.map(async (id) => (await nextPostStatus(asViewer, id))[0]?.place));
 
 /** A comment by a new person, through the webhook and its job. The flow whose run took it, or null. */
-async function comment(igUser: string, mediaId: string, o: { twice?: boolean; text?: string; live?: boolean } = {}): Promise<string | null> {
+async function comment(igUser: string, mediaId: string, o: { twice?: boolean; text?: string; live?: boolean; connects?: boolean } = {}): Promise<string | null> {
   const commentId = next('18'), person = next('7');
   const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now(), changes: [{ field: o.live ? 'live_comments' : 'comments', value: { id: commentId, text: o.text ?? 'hi', media: { id: mediaId }, from: { id: person } } }] }] };
   for (let i = 0; i < (o.twice ? 2 : 1); i++) {
@@ -107,8 +107,8 @@ async function comment(igUser: string, mediaId: string, o: { twice?: boolean; te
     await run();
     if (o.twice) await run();
   }
-  const runs = (await owner.query(`SELECT r.flow_id::text AS flow FROM flow_runs r WHERE r.vars->>'ig_comment_id'=$1`, [commentId])).rows;
-  expect(runs.length).toBeLessThanOrEqual(1);
+  const runs = (await owner.query(`SELECT r.flow_id::text AS flow FROM flow_runs r WHERE r.vars->>'ig_comment_id'=$1 ORDER BY r.started_at`, [commentId])).rows;
+  expect(runs.length).toBeLessThanOrEqual(o.connects ? 2 : 1);
   return runs[0]?.flow ?? null;
 }
 const asRole = async <T>(client: pg.Client, accountId: string, work: () => Promise<T>): Promise<T> => {
@@ -283,10 +283,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     expect(await assignNextPosts(A)).toEqual({ waiting: 2, bound: 1 });
     expect(mediaCalls.filter((from) => from === user1)).toHaveLength(8);
     expect([await postOf(far), await postOf(near)]).toEqual([[], [media.get(user1)![20].id]]);
-    // Known from now on: no more reading for it.
+    // Known from now on: that account is not read again for it, the other one still is.
     mediaCalls = [];
     expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
-    expect(mediaCalls).toEqual([]);
+    expect(mediaCalls).toEqual([user2]);
+  });
+
+  it('too far back on one Instagram account, one that listens on all of them still gets a post of another', async () => {
+    media.set(user1, Array.from({ length: 401 }, (_, i) => ({ id: next('17'), timestamp: ago(i + 10) })));
+    const any = await addFlow(waits(590));
+    expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
+    mediaCalls = [];
+    const p2 = publish(user2, 5);
+    expect(await comment(user2, p2)).toBe(any);
+    expect(await postOf(any)).toEqual([p2]);
+    // The account with too many posts is not read again for it.
+    expect(mediaCalls).toEqual([user2]);
+  });
+
+  it('a Connect flow step settles nothing: the next flow still waits for its own post', async () => {
+    const waiting = await addFlow(waits(50, { include_keywords: ['blue'] }));
+    const nodes = [NODES[0], { node_key: 'pr', node_type: 'connect_flow', config: { flow_id: waiting } }];
+    await addFlow({ post_scope: 'any', include_keywords: ['red'] }, { nodes });
+    await comment(user1, publish(user1, 90), { text: 'red', connects: true });
+    expect((await owner.query('SELECT count(*)::int AS n FROM flow_runs WHERE flow_id=$1', [waiting])).rows[0].n).toBe(1);
+    resetNextPostScheduleForTests();
+    expect(await places(waiting)).toEqual([1]);
+    const p1 = publish(user1, 10);
+    expect(await comment(user1, p1, { text: 'blue' })).toBe(waiting);
+    expect(await postOf(waiting)).toEqual([p1]);
+  });
+
+  it('settled before the switch is found behind the first 2,000 runs, and kept; a look that found nothing goes on from there', async () => {
+    const filler = await addFlow({ post_scope: 'any' }, { status: 'paused' });
+    const settled = await addFlow(waits(60)), open = await addFlow(waits(50));
+    const addRuns = (flow: string, mediaId: string | null, at: string, count = 1) => owner.query(`INSERT INTO flow_runs(account_id,flow_id,user_id,status,vars,flow_version_id,started_at)
+      SELECT $1,$2,$3,'completed',$4,(SELECT published_version_id FROM flows WHERE id=$2),$5::timestamptz + i * interval '1 millisecond' FROM generate_series(1,$6::int) i`,
+    [A, flow, userA, JSON.stringify(mediaId ? { ig_media_id: mediaId } : {}), at, count]);
+    const p1 = publish(user1, 30), p2 = publish(user1, 20);
+    await addRuns(filler, null, ago(48), 2001);
+    await addRuns(settled, p1, ago(29));
+    const state = async () => [(await nextPostStatus(asViewer, settled))[0].post?.mediaId, ...await places(open)];
+    expect(await state()).toEqual([p1, 1]);
+
+    // From before both looks: a second look would find it only by reading everything again.
+    const early = ago(40);
+    await addRuns(open, p2, early);
+    await addRuns(settled, p2, early);
+    const real = Date.now(), clock = vi.spyOn(Date, 'now');
+    clock.mockReturnValue(real + 11 * 60_000);
+    expect(await state()).toEqual([p1, 1]);
+    // A run of an older worker, without the switch, after the last look.
+    await owner.query('DELETE FROM flow_runs WHERE flow_id=$1', [open]);
+    await addRuns(open, p2, new Date(real + 5 * 60_000).toISOString());
+    clock.mockReturnValue(real + 22 * 60_000);
+    expect(await state()).toEqual([p1, null]);
+    expect((await nextPostStatus(asViewer, open))[0].post?.mediaId).toBe(p2);
+    await owner.query('DELETE FROM flow_runs WHERE flow_id=ANY($1::uuid[])', [[filler, settled, open]]);
   });
 
   it('a copy with an older choice, or a trigger that can start nothing now, takes no post; two in one flow each get one', async () => {

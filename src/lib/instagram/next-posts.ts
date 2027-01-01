@@ -12,15 +12,15 @@
 //              at most every 2 minutes per workspace that crm_instagram_next_post_accounts() lists (30 days from the choice
 //              or from the flow's last change or run, such as going live; after that only a comment settles it). A comment
 //              reads only its own account's posts.
-//   how far    page by page back to the choice, at most POST_PAGES. One whose choice is older than that stays waiting: its
-//              real next post was not seen.
+//   how far    page by page back to the choice, at most POST_PAGES per account. One whose choice is older than that takes no
+//              post of that account: its real next post there was not seen. It still takes one of another account.
 //
 // Meta is read outside the transaction; then one workspace at a time (advisory lock) reads the line again and inserts. The
 // two unique keys (a post once, a wait once) hold even without the lock. The jobs only read from Meta and send nothing.
 //
 // Automations settled before the switch keep their post: it is still read from their runs by the rule of then (the first comment
 // run decides, whichever trigger started it), and it is not given away. Runs started with the switch on say in ig_next_after
-// which wait started them, so another trigger's run settles nothing.
+// which wait started them, so the run of another trigger, or of a Connect flow step, settles nothing.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -68,20 +68,18 @@ export interface NewPost { instagramAccountId: string; id: string; at: number; p
 export interface TakenPost { instagramAccountId: string | null; mediaId: string }
 
 /**
- * Whether all posts since the wait began were read. `since` is, per account read, the time of the oldest post read, or
- * -Infinity when there are no older ones.
+ * Which post each one in line gets, the oldest post first. `line` is in its order. `since` is, per account read, the time of the
+ * oldest post read, or -Infinity when there are no older ones: who began to wait before that gets no post of that account.
  */
-export const readBackTo = (wait: WaitingFlow, since: ReadonlyMap<string, number>): boolean =>
-  ![...since].some(([id, at]) => at > wait.from && (wait.instagramAccountId ?? id) === id);
-
-/** Which post each one in line gets, the oldest post first. `line` is in its order. */
-export function handOut(line: readonly WaitingFlow[], posts: readonly NewPost[], taken: readonly TakenPost[]): { waiting: WaitingFlow; post: NewPost }[] {
+export function handOut(line: readonly WaitingFlow[], posts: readonly NewPost[], taken: readonly TakenPost[],
+  since: ReadonlyMap<string, number> = new Map()): { waiting: WaitingFlow; post: NewPost }[] {
   const free = posts.filter((p) => !taken.some((t) => t.mediaId === p.id && (t.instagramAccountId ?? p.instagramAccountId) === p.instagramAccountId))
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const left = [...line];
   const out: { waiting: WaitingFlow; post: NewPost }[] = [];
   for (const post of free) {
-    const i = left.findIndex((w) => post.at > w.from && (w.instagramAccountId ?? post.instagramAccountId) === post.instagramAccountId);
+    const i = left.findIndex((w) => post.at > w.from && w.from >= (since.get(post.instagramAccountId) ?? -Infinity)
+      && (w.instagramAccountId ?? post.instagramAccountId) === post.instagramAccountId);
     if (i !== -1) out.push({ waiting: left.splice(i, 1)[0], post });
   }
   return out;
@@ -94,9 +92,10 @@ export const placeInLine = (line: readonly WaitingFlow[], index: number): number
 // ---------------------------------------------------------------- reading it
 
 /** The run that settled a wait before the switch. */
-interface OldRun { runId: string; mediaId: string }
+interface OldRun { runId: string; mediaId: string; startedAt: Date }
 const OLD_RUN_TTL_MS = 10 * 60 * 1000;
-const oldRuns = new Map<string, { run: OldRun | null; until: number }>();
+/** `from`: the next look starts here: at the run found, or, when none fitted, at the last look less the time a run may need to commit. */
+const oldRuns = new Map<string, { run: OldRun | null; until: number; from: Date }>();
 
 /**
  * What a comment run keeps while the switch is on, when its flow waits for a "next post": the wait that started it, or ''
@@ -111,15 +110,16 @@ export function nextPostRunVars(triggers: readonly { config: unknown }[], starte
 /**
  * The post a trigger was settled on before this switch, by the rule of then (comment-flows.ts boundPost): the flow's first
  * comment run since the choice, on a version with this wait. Test runs of a draft never count. It is mostly among the
- * workspace's first runs since the choice, which the index gives in order; else all runs since then are read. The answer no
- * longer changes, so it is kept for ten minutes (an older worker may still run without the switch for a moment).
+ * workspace's first runs since the choice, which the index gives in order; else all runs since then are read, once: the answer
+ * is kept for ten minutes, and a later look (an older worker may still run without the switch) reads only on from there.
  */
 async function settledByRun(tx: TenantTransaction, accountId: string, flowId: string, nextAfter: string): Promise<OldRun | null> {
   const key = `${accountId}:${flowId}:${nextAfter}`, known = oldRuns.get(key);
-  if (known && known.until > Date.now()) return known.run;
-  const all = Prisma.sql`SELECT * FROM flow_runs WHERE account_id=${accountId}::uuid AND started_at >= ${new Date(nextAfter)}`;
-  const find = (runs: Prisma.Sql) => tx.$queryRaw<{ id: string; media_id: string }[]>`
-    SELECT r.id::text AS id, r.vars->>'ig_media_id' AS media_id
+  const now = Date.now(), from = known?.from ?? new Date(nextAfter);
+  if (known && known.until > now) return known.run;
+  const all = Prisma.sql`SELECT * FROM flow_runs WHERE account_id=${accountId}::uuid AND started_at >= ${from}`;
+  const find = (runs: Prisma.Sql) => tx.$queryRaw<{ id: string; media_id: string; started_at: Date }[]>`
+    SELECT r.id::text AS id, r.vars->>'ig_media_id' AS media_id, r.started_at
     FROM (${runs}) r JOIN flow_versions v ON v.account_id=r.account_id AND v.id=r.flow_version_id
     WHERE r.flow_id=${flowId}::uuid AND r.started_at >= v.published_at
       AND r.vars->>'ig_media_id' IS NOT NULL AND r.vars->>'ig_ad_id' IS NULL AND COALESCE(r.vars->>'ig_next_after', ${nextAfter}) = ${nextAfter}
@@ -127,9 +127,9 @@ async function settledByRun(tx: TenantTransaction, accountId: string, flowId: st
         OR v.extra_triggers @> ${JSON.stringify([{ trigger_type: 'ig_comment', config: { next_after: nextAfter } }])}::jsonb)
     ORDER BY r.started_at, r.id LIMIT 1`;
   const row = (await find(Prisma.sql`${all} ORDER BY started_at, id LIMIT 2000`))[0] ?? (await find(all))[0];
-  const run = row ? { runId: row.id, mediaId: row.media_id } : null;
+  const run = row ? { runId: row.id, mediaId: row.media_id, startedAt: new Date(row.started_at) } : null;
   if (oldRuns.size >= 5000) oldRuns.clear();
-  oldRuns.set(key, { run, until: Date.now() + OLD_RUN_TTL_MS });
+  oldRuns.set(key, { run, until: now + OLD_RUN_TTL_MS, from: run?.startedAt ?? new Date(Math.max(from.getTime(), now - OLD_RUN_TTL_MS)) });
   return run;
 }
 
@@ -192,7 +192,7 @@ export async function flowsNextInLineFor(tx: TenantTransaction, owner: { account
   const posts = recent.flatMap((m) => newPost(owner.instagramAccountId, m));
   // A full page that does not reach back to the choice does not show that flow's next post.
   const since = new Map([[owner.instagramAccountId, recent.length < MEDIA_PAGE_SIZE ? -Infinity : Math.min(...posts.map((p) => p.at))]]);
-  return new Set(handOut(line.filter((w) => readBackTo(w, since)), posts, taken).filter((g) => g.post.id === mediaId).map((g) => g.waiting.flowId));
+  return new Set(handOut(line, posts, taken, since).filter((g) => g.post.id === mediaId).map((g) => g.waiting.flowId));
 }
 
 const newPost = (instagramAccountId: string, media: { id: string; timestamp: string | null; permalink?: string | null }): NewPost[] => {
@@ -204,9 +204,9 @@ const newPost = (instagramAccountId: string, media: { id: string; timestamp: str
 
 interface AccountRow { id: string; ig_user_id: string; access_token_enc: string | null; connection_kind: string | null }
 
-/** Waits that began more than POST_PAGES pages of posts ago, so that they do not cost those reads at every look. */
+/** Waits that began more than POST_PAGES pages of an account's posts ago, so that they do not cost those reads at every look. */
 const tooFarBack = new Set<string>();
-const waitKey = (w: WaitingFlow) => `${w.flowId}:${w.nextAfter}`;
+const farKey = (instagramAccountId: string, w: WaitingFlow) => `${instagramAccountId}:${w.flowId}:${w.nextAfter}`;
 
 /**
  * Gives the workspace's new posts to its line. Returns how many were given. An account Meta does not answer for waits for the
@@ -226,7 +226,7 @@ export async function assignNextPosts(accountId: string, commentOn?: string): Pr
   const posts: NewPost[] = [];
   const since = new Map<string, number>();
   for (const account of accounts) {
-    const waits = line.filter((w) => (w.instagramAccountId ?? account.id) === account.id && !tooFarBack.has(waitKey(w)));
+    const waits = line.filter((w) => (w.instagramAccountId ?? account.id) === account.id && !tooFarBack.has(farKey(account.id, w)));
     if (!account.access_token_enc || !waits.length) continue;
     try {
       const token = decrypt(account.access_token_enc);
@@ -242,7 +242,7 @@ export async function assignNextPosts(accountId: string, commentOn?: string): Pr
       }
       posts.push(...read);
       since.set(account.id, oldest);
-      for (const w of waits) if (w.from < oldest) tooFarBack.add(waitKey(w));
+      for (const w of waits) if (w.from < oldest) tooFarBack.add(farKey(account.id, w));
     } catch (error) {
       if (commentOn && (!(error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || isMetaThrottle(error))) throw error;
     }
@@ -254,7 +254,7 @@ export async function assignNextPosts(accountId: string, commentOn?: string): Pr
     // Read again under the lock: another job may have given some away, or an automation was paused meanwhile.
     const now = await readLine(tx, accountId);
     let n = 0;
-    for (const { waiting, post } of handOut(now.line.filter((w) => readBackTo(w, since)), posts, now.taken)) {
+    for (const { waiting, post } of handOut(now.line, posts, now.taken, since)) {
       n += await tx.$executeRaw`INSERT INTO instagram_next_post_bindings
           (account_id, flow_id, next_after, instagram_account_id, media_id, media_published_at, permalink)
         VALUES (${accountId}::uuid, ${waiting.flowId}::uuid, ${new Date(waiting.nextAfter)}, ${post.instagramAccountId}::uuid, ${post.id},
