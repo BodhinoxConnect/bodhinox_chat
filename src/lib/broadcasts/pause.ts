@@ -21,6 +21,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { likePrefix } from '@/lib/flows/replay';
 import { RESUME_MAX_PER_REQUEST } from '@/lib/whatsapp/broadcast-resume';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { settleInstagramSends } from './instagram-sent';
 import { insideWindow, windowFromRow } from './send-window';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,7 +142,7 @@ export async function openSendIds(tx: TenantTransaction, accountId: string, broa
 /** Unsent recipients become 'cancelled'; rows whose send intent is open stay for reconciliation. */
 export interface CancelRemainingResult {
   cancelled: number;
-  /** Pending rows left as they are because a send intent exists for them (outcome unknown). */
+  /** People whose message may have gone out (outcome unknown): left pending, in an Instagram campaign marked unclear. */
   heldForReview: number;
 }
 
@@ -153,7 +154,8 @@ export interface CancelRemainingResult {
  * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
- * reconciliation; nothing clears an intent here. Returns null when the
+ * reconciliation; nothing clears an intent here. In an Instagram campaign such a person gets
+ * their result first (settleInstagramSends), or "did not receive" would take them in. Returns null when the
  * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
  *
@@ -171,14 +173,16 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
       await assertInWorkspace(tx, scope.accountId, broadcastId);
       return null;
     }
+    const unclear = await settleInstagramSends(tx, scope.accountId, broadcastId);
     const held = JSON.stringify(await openSendIds(tx, scope.accountId, broadcastId));
     const cancelled = await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='cancelled', error_message=NULL
       WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')
         AND id NOT IN (SELECT value::uuid FROM jsonb_array_elements_text(${held}::jsonb))`;
-    const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
+    const [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM broadcast_recipients
       WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending'`;
+    const n = waiting + unclear;
     // Tidy queued passes; the dispatcher would also skip a cancelled campaign.
     await tx.$executeRaw`UPDATE jobs SET status='done', updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND type='broadcast.dispatch' AND status='pending'

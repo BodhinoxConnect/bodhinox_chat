@@ -6,6 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/webhooks/deliver', async (load) => ({ ...(await load<object>()), dispatchWebhookEvent: vi.fn(async () => {}) }));
 
+import { compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
+import { previewAudience } from '@/lib/audience/segments';
+import { withTenant } from '@/lib/db/tenant';
 import { GET, POST } from '@/app/api/broadcasts/instagram/route';
 import { POST as ESTIMATE } from '@/app/api/broadcasts/instagram/estimate/route';
 import { DELETE as CANCEL, PATCH as MOVE } from '@/app/api/broadcasts/[id]/schedule/route';
@@ -18,8 +21,10 @@ import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broad
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
-import { IG_FAILURE, IG_FLOW_NOTE } from './instagram';
+import { IG_FAILURE } from './instagram';
 import { INSTAGRAM_CONTENT_KEY } from './instagram-content-flag';
+import { IG_FLOW_NOTE } from './instagram-sent';
+import { cancelRemainingBroadcast, pauseBroadcast } from './pause';
 
 const ENV = { INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '1000000001', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
   INSTAGRAM_LIMIT_PROTECTION_ENABLED: 'true', INSTAGRAM_CAMPAIGN_CONTENT_ENABLED: 'true' };
@@ -359,6 +364,96 @@ describe.skipIf(!fixtureDatabaseUrls())('what an Instagram campaign sends, and w
     expect(await states(id)).toEqual({ [person.contact]: `sent: ${IG_FLOW_NOTE.interrupted}`, [other.contact]: `failed: ${IG_FAILURE.flowGone}` });
     expect(await intents(id)).toEqual([{ status: 'accepted' }]);
     expect(asked).toEqual([]);
+  });
+
+  /** Two people of a campaign whose worker died: the send record (or flow run) exists, the person's line says nothing yet. */
+  const crashed = async (kind: 'text' | 'card' | 'flow', records: [string, object | null][]) => {
+    const { audience, list } = await people(records.map(() => 1));
+    const target = kind === 'flow' ? await flow(SAY) : '';
+    const id = await made({ audience, ...(kind === 'text' ? { text: 'Hi' } : { content: { type: kind === 'card' ? 'template' : 'flow', id: target || await template(CARDS) } }) });
+    for (const [i, [status, result]] of records.entries()) {
+      const [{ row }] = await q('SELECT id::text AS row FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id=$2', [id, list[i].contact]);
+      await q('INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,$3,$4)', [a, `${a}:${broadcastIntentKey(id, row, 'ig')}`, status, result && JSON.stringify(result)]);
+      if (kind === 'flow') await q("INSERT INTO flow_runs(account_id,user_id,flow_id,contact_id,conversation_id,status,current_node_key,start_key) VALUES($1,$2,$3,$4,$5,'active','say',$6)", [a, owner.userId, target, list[i].contact, list[i].chat, `campaign:${row}`]);
+    }
+    await q("UPDATE broadcasts SET status='sending' WHERE id=$1", [id]);
+    return { id, list };
+  };
+  const reachedOf = async (id: string, list: { contact: string }[]) => {
+    const sets = await followUp(id);
+    return list.map((p) => sets.map((set) => set.has(p.contact)));
+  };
+
+  it.each(['pending', 'failed'])('"Cancel remaining" after a worker died gives who may have got it their result (%s), and a follow-up reaches none of them', async (line) => {
+    const begun = await crashed('flow', [['dispatching', null]]);
+    const text = await crashed('text', [['accepted', { messageId: `mid.took.${line}` }], ['dispatching', null], ['failed', null]]);
+    for (const { id } of [begun, text]) if (line === 'failed') await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [id]);
+    // Also before anything ended: paused, nobody has noted the sends yet.
+    expect(await pauseBroadcast(agent.context, text.id)).toBe(true);
+    expect(await reachedOf(text.id, text.list)).toEqual([[false, false], [false, false], [line === 'failed', true]]);
+    expect(await cancelRemainingBroadcast(agent.context, begun.id)).toEqual({ cancelled: 0, heldForReview: 0 });
+    expect(await states(begun.id)).toEqual({ [begun.list[0].contact]: `sent: ${IG_FLOW_NOTE.interrupted}` });
+    expect(await intents(begun.id)).toEqual([{ status: 'accepted' }]);
+    expect(await cancelRemainingBroadcast(agent.context, text.id)).toEqual({ cancelled: line === 'failed' ? 0 : 1, heldForReview: 1 });
+    expect(await states(text.id)).toEqual({ [text.list[0].contact]: 'sent', [text.list[1].contact]: `failed: ${UNCERTAIN_SEND_MESSAGE}`, [text.list[2].contact]: line === 'failed' ? 'failed: x' : 'cancelled' });
+    expect(await q("SELECT whatsapp_message_id AS mid FROM broadcast_recipients WHERE broadcast_id=$1 AND status='sent'", [text.id])).toEqual([{ mid: `mid.took.${line}` }]);
+    expect(await reachedOf(begun.id, begun.list)).toEqual([[false, false]]);
+    expect(await reachedOf(text.id, text.list)).toEqual([[false, false], [false, false], [line === 'failed', true]]);
+    expect(asked).toEqual([]);
+  });
+
+  it('"Cancel remaining" passes over a person whose result is being saved, so neither waits for the other', async () => {
+    const { id, list } = await crashed('text', [['dispatching', null]]);
+    const saving = await fixtureOwnerPool().connect();
+    try {
+      await saving.query('BEGIN');
+      await saving.query('SELECT 1 FROM broadcast_recipients WHERE broadcast_id=$1 FOR UPDATE', [id]);
+      expect(await cancelRemainingBroadcast(agent.context, id)).toEqual({ cancelled: 0, heldForReview: 1 });
+      await saving.query("UPDATE broadcast_recipients SET status='sent' WHERE broadcast_id=$1", [id]);
+      await saving.query('COMMIT');
+    } finally { saving.release(); }
+    expect(await states(id)).toEqual({ [list[0].contact]: 'sent' });
+  });
+
+  it('a campaign that ends by itself settles a "Retry failed" a worker died in', async () => {
+    const { id, list } = await crashed('text', [['accepted', { messageId: 'mid.retry' }], ['dispatching', null]]);
+    await q("UPDATE broadcast_recipients SET status='failed', error_message='x' WHERE broadcast_id=$1", [id]);
+    await again(id);
+    expect(await states(id)).toEqual({ [list[0].contact]: 'sent', [list[1].contact]: `failed: ${UNCERTAIN_SEND_MESSAGE}` });
+    expect(await statusOf(id)).toBe('sent');
+    expect(asked).toEqual([]);
+  });
+
+  it.each(['text', 'card'] as const)('a %s Meta took, or may have, before the worker died keeps that result when the 24 hours are over', async (kind) => {
+    const { id, list } = await crashed(kind, [['accepted', { messageId: `mid.before.${kind}` }], ['dispatching', null], ['failed', null]]);
+    await q("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id = ANY($1::uuid[])", [list.map((p) => p.chat)]);
+    await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [list[1].contact]);
+    await work(id);
+    expect(await states(id)).toEqual({ [list[0].contact]: 'sent', [list[1].contact]: `failed: ${UNCERTAIN_SEND_MESSAGE}`, [list[2].contact]: `failed: ${IG_FAILURE.windowClosed}` });
+    expect(await q("SELECT conversation_id::text AS chat, content_text AS t FROM messages WHERE message_id=$1", [`mid.before.${kind}`])).toEqual([{ chat: list[0].chat, t: kind === 'text' ? 'Hi' : 'Red saree' }]);
+    expect(asked).toEqual([]);
+    // They write again, so a follow-up could reach them: only the one who certainly got nothing is in it.
+    await q('UPDATE contacts SET instagram_opted_out_at=NULL WHERE id=$1', [list[1].contact]);
+    for (const p of list) await wrote(p.chat, 0);
+    expect(await reachedOf(id, list)).toEqual([[false, false], [false, false], [true, true]]);
+  });
+
+  it('an unclear person is in neither audience and not in its size; for WhatsApp both stay as they were', async () => {
+    const { id, list } = await crashed('text', [['unknown', null], ['failed', null]]);
+    meta = () => Response.json({ error: { code: 100, message: 'refused' } }, { status: 400 });
+    await work(id);
+    expect(await states(id)).toEqual({ [list[0].contact]: `failed: ${UNCERTAIN_SEND_MESSAGE}`, [list[1].contact]: `failed: ${IG_FAILURE.rejected}` });
+    const size = async (op: string) => {
+      const filter = parseAudienceFilter({ conditions: [{ field: 'campaign', broadcastId: id, op }] });
+      const { ids } = await withTenant(agent.context, async (tx) => ({ ids: (await tx.$queryRaw<{ id: string }[]>`SELECT c.id::text AS id FROM contacts c WHERE ${compileAudienceFilter(a, filter)}`).map((r) => r.id) }));
+      expect((await previewAudience(agent.context, { filter })).total).toBe(ids.length);
+      const one = await Promise.all(list.map((p) => withTenant(agent.context, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts c WHERE c.id=${p.contact}::uuid AND ${compileAudienceFilter(a, filter, 'any', p.contact)}`)));
+      expect(one.map((r) => r.length > 0)).toEqual(list.map((p) => ids.includes(p.contact)));
+      return list.map((p) => ids.includes(p.contact));
+    };
+    expect([await size('failed'), await size('not_received')]).toEqual([[false, true], [false, true]]);
+    await q("UPDATE broadcasts SET channel='whatsapp' WHERE id=$1", [id]);
+    expect([await size('failed'), await size('not_received')]).toEqual([[true, true], [true, true]]);
   });
 
   it.each(['text', 'card', 'flow'])('who sends STOP while the campaign is going out gets nothing any more (%s)', async (kind) => {

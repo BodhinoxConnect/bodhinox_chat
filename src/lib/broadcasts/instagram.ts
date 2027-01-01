@@ -56,6 +56,7 @@ import { InstagramTemplateError, parseTemplatePayload, readInstagramTemplate, te
 import { recheckRefusal, storedRecheck } from '@/lib/broadcasts/send-recheck';
 import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
+import { CAMPAIGN_FLOW_RUN, flowStartKey, IG_FLOW_NOTE } from './instagram-sent';
 import { broadcastMessagePayload } from './message-origin';
 import { limitedInstagramAccounts } from './number-access';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -79,12 +80,6 @@ export const IG_FAILURE = {
   flowBusy: 'Another flow is running in this chat',
   flowHeld: 'The flow does not start again yet for this person (its own limit)',
   flowNotStarted: 'The flow could not start in this chat, for example because its bot is paused',
-} as const;
-
-/** Notes on a person who counts as sent, because their flow began. */
-export const IG_FLOW_NOTE = {
-  stopped: 'The flow started but stopped with an error; see the runs of the flow',
-  interrupted: 'The flow started, but the sending was interrupted; see the runs of the flow',
 } as const;
 
 const audience = audienceSchema.superRefine((a, ctx) => {
@@ -298,8 +293,6 @@ class FlowNotStartedError extends NotDispatchedError {
   constructor(readonly reason: string) { super('Campaign flow not started'); }
 }
 
-const flowStartKey = (recipientId: string) => `campaign:${recipientId}`;
-
 /** SQL: recipient `r` (its contact `c`) is opted out or blocked. */
 const OPTED_OUT = Prisma.sql`(c.id IS NULL OR c.opted_out_at IS NOT NULL OR c.instagram_opted_out_at IS NOT NULL OR c.blocked_at IS NOT NULL
   -- The chat may have been linked to another contact since: that contact's STOP counts too.
@@ -374,8 +367,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
     for (const account of paused) limited.set(account.id, new Date(account.until));
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, ch.instagram_account_id::text AS instagram_account_id, r.template_params, r.retry_generation,
         ${OPTED_OUT} AS opted_out,
-        (SELECT f.status FROM flow_runs f WHERE f.account_id=r.account_id AND f.contact_id IN (r.contact_id, ch.contact_id)
-          AND f.start_key=${flowStartKey('')} || r.id::text LIMIT 1) AS flow_run
+        ${CAMPAIGN_FLOW_RUN} AS flow_run
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
         LEFT JOIN conversations ch ON ch.account_id=r.account_id AND ch.id=r.conversation_id
       WHERE ${people}
@@ -433,6 +425,28 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       await sentNow(null, row.flow_run === 'failed' ? IG_FLOW_NOTE.stopped : open && row.flow_run === 'active' ? IG_FLOW_NOTE.interrupted : null);
       continue;
     }
+    const firstName = Array.isArray(row.template_params) && typeof row.template_params[0] === 'string' ? row.template_params[0] : null;
+    // What the chat shows: the text, or the saved message's row (null for a flow, which stores its own messages).
+    const shown = text ? { type: 'text', text: personalizeInstagramText(text, firstName), payload: null }
+      : card && content && content.kind !== 'flow' ? { type: 'interactive', ...templateMessageRow({ id: content.template_id, name: content.name, payload: card }) } : null;
+    const message = shown?.text ?? '';
+    const conversationId = row.conversation_id;
+    /** Meta took it: the chat shows the message, then the person counts as sent. */
+    const accepted = async (mid: string | null, note: string | null) => {
+      if (mid && shown && conversationId) await tenant(accountId, async (tx) => {
+        await storeInstagramSentMessage(tx, { accountId, conversationId, senderType: 'bot', senderId: null, contentType: shown.type,
+          contentText: message, interactivePayload: { ...shown.payload, ...broadcastMessagePayload(broadcastId, name) }, messageId: mid });
+        await tx.$executeRaw`UPDATE conversations SET last_message_text=${message}, last_message_at=now(), updated_at=now()
+          WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      });
+      await sentNow(mid, note);
+    };
+    // The same for a message an earlier pass sent, or may have sent: a closed window or a STOP since then does not make it "not sent".
+    const [earlier] = await tenant(accountId, (tx) => tx.$queryRaw<{ status: string; mid: string | null; flow: string | null }[]>`
+      SELECT status, result->>'messageId' AS mid, result->>'flow' AS flow FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`} AND status<>'failed'`);
+    if (earlier?.status === 'accepted') { await accepted(earlier.mid, earlier.flow === 'stopped' ? IG_FLOW_NOTE.stopped : null); continue; }
+    if (earlier) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
     if (row.opted_out) { await fail(IG_FAILURE.optedOut); continue; }
     // Backlogs 347 and 180: made for people who had not paid, or not completed a form, and this one has since. As in deliverBroadcast.
     const refusal = recheck && await tenant(accountId, (tx) => recheckRefusal(tx, accountId, { recipientId: row.id, recheck,
@@ -441,14 +455,8 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       await fail(refusal.message, false, refusal.code);
       continue;
     }
-    if (!row.conversation_id) { await fail(IG_FAILURE.noConversation); continue; }
-    const firstName = Array.isArray(row.template_params) && typeof row.template_params[0] === 'string' ? row.template_params[0] : null;
-    // What the chat shows: the text, or the saved message's row (null for a flow, which stores its own messages).
-    const shown = text ? { type: 'text', text: personalizeInstagramText(text, firstName), payload: null }
-      : card && content && content.kind !== 'flow' ? { type: 'interactive', ...templateMessageRow({ id: content.template_id, name: content.name, payload: card }) } : null;
-    const message = shown?.text ?? '';
+    if (!conversationId) { await fail(IG_FAILURE.noConversation); continue; }
     const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
-    const conversationId = row.conversation_id;
 
     // Target, window and content are checked before any intent exists, so a refusal never leaves one behind.
     let target;
@@ -511,16 +519,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       throw error;
     }
     // After a send, a storage failure throws (the job retries; the accepted intent replays, never resends).
-    if (mid && shown) {
-      const sentMid = mid;
-      await tenant(accountId, async (tx) => {
-        await storeInstagramSentMessage(tx, { accountId, conversationId, senderType: 'bot', senderId: null, contentType: shown.type,
-          contentText: message, interactivePayload: { ...shown.payload, ...broadcastMessagePayload(broadcastId, name) }, messageId: sentMid });
-        await tx.$executeRaw`UPDATE conversations SET last_message_text=${message}, last_message_at=now(), updated_at=now()
-          WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
-      });
-    }
-    await sentNow(mid, note);
+    await accepted(mid, note);
   }
   if (result.held.length && (restWaits || scope !== 'pending')) result.heldUntil = new Date(Math.min(...[...limited.values()].map((until) => until.getTime())));
   return result;

@@ -131,7 +131,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(send).not.toHaveBeenCalled();
   });
 
-  it.each(['broadcast.dispatch', 'sequences.due', 'automation.schedule', 'flow.sweep'])('never queues a job for many people (%s) again for one message of a flow', async (type) => {
+  it.each(['broadcast.dispatch', 'sequences.due', 'automation.schedule', 'flow.sweep', 'api.contacts_bulk'])('never queues a job for many people (%s) again for one message of a flow', async (type) => {
     const key = `flow:${randomUUID()}:say:0:0`;
     const item = await intent(accountA, key, { job: { status: 'done', type } });
     expect((await listNeedsReview(asA)).items.find((i) => i.id === item.id)).toMatchObject({ kind: 'flow', can_send_again: false });

@@ -286,7 +286,7 @@ type ListRow = {
  * campaign's "Retry failed") and never repeat that message, so "send again" is not offered. Staff write from the chat or replay the run.
  */
 const servesMany = (key: Prisma.Sql) => Prisma.sql`((j.type = 'broadcast.dispatch' AND ${key} NOT LIKE 'broadcast:%')
-  OR (j.type IN ('sequences.due','automation.schedule','flow.sweep') AND ${key} LIKE 'flow%'))`;
+  OR (j.type IN ('sequences.due','automation.schedule','flow.sweep','api.contacts_bulk') AND ${key} LIKE 'flow%'))`;
 
 /** The job that claimed the intent and can send again (never one that servesMany, and not a test SMS whose typed number was erased, v2.3-a): recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
 const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WHERE j.tenant_id = ${accountId}::uuid
