@@ -7,8 +7,10 @@ import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { loadSenderConfig, loadSenderConfigByPhoneNumberId, numberErrorText } from '@/lib/whatsapp/sender-config';
 import { SendMessageError, VALID_MESSAGE_TYPES, validateSendMessageParams } from '@/lib/whatsapp/send-message';
-import { resolveTemplateRow, templateBodyParams, templateContentText } from '@/lib/whatsapp/template-body';
-import type { MessageTemplate } from '@/types';
+import { renderTemplateBody, resolveTemplateRow, templateBodyParams, templateContentText } from '@/lib/whatsapp/template-body';
+import type { CarouselCardSendParams, SendTimeParams } from '@/lib/whatsapp/template-send-builder';
+import { parseSendTimeParams } from '@/lib/whatsapp/template-send-params';
+import type { MessageTemplate, TemplateButton } from '@/types';
 import { apiV1ExtrasEnabled } from './extras-flag';
 import { canSendAs, findSendableMedia } from './media';
 
@@ -138,6 +140,42 @@ export const templateState = (row: MessageTemplate | null) => row && {
   body: row.body_text, footer: row.footer_text, buttons: row.buttons, cards: row.cards, auth: row.auth_options, offer: row.lto,
 };
 
+const fill = (text: string, value: string | undefined) => (value === undefined ? text : text.replace(/\{\{\d+\}\}/g, () => value));
+
+const shownButtons = (buttons: TemplateButton[] | undefined | null, values: Record<number, string> | undefined, coupon?: string) =>
+  (buttons ?? []).map((button, i) => {
+    const value = values?.[i];
+    switch (button.type) {
+      case 'URL': return { type: button.type, text: button.text, url: fill(button.url, value) };
+      case 'PHONE_NUMBER': return { type: button.type, text: button.text, phone_number: button.phone_number };
+      case 'COPY_CODE': return { type: button.type, text: button.text, code: value?.trim() || coupon?.trim() || button.example };
+      case 'QUICK_REPLY': return { type: button.type, text: button.text, ...(value === undefined ? {} : { payload: value }) };
+      case 'FLOW': return { type: button.type, text: button.text, flow_id: button.flow_id };
+      default: return { type: button.type, text: button.text };
+    }
+  });
+
+/** Backlog 290: a template beside its text, with the values of this send. The confirmation covers all of it, so the preview shows all of it. */
+export function templateParts(row: MessageTemplate | null, values: SendTimeParams = {}) {
+  if (!row) return null;
+  const media = (own: string | undefined, sent: Pick<CarouselCardSendParams, 'headerMediaUrl' | 'headerMediaId'>) =>
+    (sent.headerMediaId ? { media_id: sent.headerMediaId } : { media_url: sent.headerMediaUrl ?? own ?? null });
+  return {
+    header: !row.header_type ? null
+      : row.header_type === 'text' ? { type: row.header_type, text: fill(row.header_content ?? '', values.headerText) }
+      : row.header_type === 'location' ? { type: row.header_type, location: values.location ?? null }
+      : { type: row.header_type, ...media(row.header_media_url, values) },
+    footer: row.footer_text ?? null,
+    buttons: shownButtons(row.buttons, values.buttonParams, values.couponCode),
+    ...(row.cards?.length ? { cards: row.cards.map((card, i) => {
+      const own = values.cards?.[i] ?? {};
+      return { header: { type: card.header_type, ...media(card.header_media_url, own) }, text: renderTemplateBody(card.body_text, own.body ?? []), buttons: shownButtons(card.buttons, own.buttonParams) };
+    }) } : {}),
+    ...(row.lto ? { offer: { text: row.lto.text, ends_at: values.offerExpirationTimeMs ? new Date(values.offerExpirationTimeMs).toISOString() : null } } : {}),
+    ...(values.authCode ? { code: values.authCode } : {}),
+  };
+}
+
 /** Backlog 290: what the request would send, from which number, and the state its confirmation is bound to. Writes nothing. */
 export async function previewMessage(ctx: { db: DataClient; accountId: string }, request: MessageRequest) {
   const { params } = request;
@@ -148,6 +186,7 @@ export async function previewMessage(ctx: { db: DataClient; accountId: string },
   });
   const template = params.messageType === 'template' && params.templateName
     ? (await resolveTemplateRow(ctx.db, ctx.accountId, params.templateName, params.templateLanguage)).row : null;
+  const values = parseSendTimeParams(params.templateMessageParams);
   return {
     whatsappConfigId: number.id,
     state: { number: number.id, template: templateState(template) },
@@ -160,7 +199,14 @@ export async function previewMessage(ctx: { db: DataClient; accountId: string },
         : params.messageType === 'interactive' ? params.interactivePayload?.body ?? null : params.contentText,
       media_url: params.mediaUrl,
       filename: params.filename,
-      template: params.templateName && { name: params.templateName, language: template?.language ?? params.templateLanguage },
+      template: params.templateName && { name: params.templateName, language: template?.language ?? params.templateLanguage,
+        // Without a copy the values are shown as they were given.
+        ...(templateParts(template, values.ok ? values.value : undefined) ?? { values: params.templateMessageParams ?? params.templateParams ?? null }) },
+      // Buttons with their links, list rows, header picture and footer, as given.
+      interactive: params.messageType === 'interactive' ? params.interactivePayload : null,
+      reply_to_message_id: params.replyToMessageId,
+      // The name the contact gets.
+      name: request.name,
     },
   };
 }

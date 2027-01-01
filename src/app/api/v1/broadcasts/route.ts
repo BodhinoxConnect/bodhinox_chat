@@ -26,7 +26,7 @@
 
 import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
-import { broadcastState, readBroadcastRequest } from '@/lib/api/v1/broadcast-request';
+import { broadcastState, readBroadcastRequest, settleRecipients } from '@/lib/api/v1/broadcast-request';
 import { assertSameState, claimConfirmation, keepConfirmationResult, takeConfirmation } from '@/lib/api/v1/confirmations';
 import { ApiError, ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
@@ -52,6 +52,7 @@ export const POST = withApiLog('/api/v1/broadcasts', async function POST(request
     if (confirmation?.result) return ok(confirmation.result, 202);
 
     const params = readBroadcastRequest(body);
+    const auditUserId = await resolveAuditUserId(ctx.db, ctx.accountId);
     const answer = (broadcastId: string, accepted: number, rejected: number) => ({
       broadcast_id: broadcastId,
       status: 'sending',
@@ -61,14 +62,16 @@ export const POST = withApiLog('/api/v1/broadcasts', async function POST(request
     });
     if (confirmation) {
       // Used up, compared with the preview and answered in the transaction that queues the campaign.
-      params.onQueue = async (tx, checked, people, rejected) => {
+      params.onQueue = async (tx, checked) => {
         await claimConfirmation(tx, ctx.accountId, confirmation.id);
+        const { people, leftOut } = await settleRecipients(tx, ctx.accountId, auditUserId, params.recipients);
         assertSameState(confirmation, broadcastState(checked, people));
-        return (id) => keepConfirmationResult(tx, ctx.accountId, confirmation.id, answer(id, people.length, rejected));
+        // Counted as for a campaign without a confirmation: a number given twice is not a rejected one.
+        const rejected = leftOut.filter(({ reason }) => reason !== 'duplicate').length;
+        return { deduped: people, rejected, done: (id) => keepConfirmationResult(tx, ctx.accountId, confirmation.id, answer(id, people.length, rejected)) };
       };
     }
 
-    const auditUserId = await resolveAuditUserId(ctx.db, ctx.accountId);
     try {
       const plan = await createBroadcast(ctx.db, ctx.accountId, auditUserId, params);
       return ok(answer(plan.broadcastId, plan.planned.length, plan.rejected), 202);

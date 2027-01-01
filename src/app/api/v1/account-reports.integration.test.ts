@@ -100,6 +100,10 @@ describe.skipIf(!fixtureDatabaseUrls())('public API account reports (backlog 280
       totals: [{ currency: 'INR', charged_messages: 10, free_messages: 0, amount: 12.5, messages_without_amount: 0 }],
       countries: [{ country: 'IN', amount: 12.5 }], categories: [{ category: 'marketing', amount: 12.5 }] });
     expect(JSON.stringify(data)).not.toMatch(/999|estimate|credits/);
+    // The screen's notes: days of the period that nobody read yet are missing in the totals.
+    expect(data).toMatchObject({ incomplete: true, no_amounts: false, days_never_read: 0, incomplete_days: [], numbers_days_not_read_yet: 1, own_numbers_only: false });
+    expect(data.days_not_read_yet).toBeGreaterThan(0);
+    expect((await (await calls.charges(`?from=${ago(3)}&to=${ago(3)}`)).json()).data).toMatchObject({ incomplete: false, days_not_read_yet: 0, totals: [{ amount: 12.5 }] });
     const wrong = await calls.charges('?from=2026-13-01&to=2026-01-01');
     expect([wrong.status, (await wrong.json()).error.code]).toEqual([400, 'bad_request']);
   });

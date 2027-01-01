@@ -194,7 +194,7 @@ describe('conversation send', () => {
     expect(await send(whatsapp, 'Hi', 'w1')).toMatchObject({ ok: false, code: 'window_closed', status: 409 });
     mocks.sendMessageToConversation.mockResolvedValueOnce({ messageId: 'row', whatsappMessageId: 'wamid.1' });
     expect(await send(whatsapp, 'Hi', 'w2')).toMatchObject({ ok: true, sent: { message_id: 'row', provider_message_id: 'wamid.1', channel: 'whatsapp' } });
-    expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(whatsapp, A, { conversationId: CONV, messageType: 'text', contentText: 'Hi', source: 'api' });
+    expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(whatsapp, A, { conversationId: CONV, messageType: 'text', contentText: 'Hi', source: 'api', onDispatch: expect.any(Function) });
   });
 
   it('an unknown conversation is 404', async () => {

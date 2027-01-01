@@ -13,8 +13,9 @@ import type { ApiKeyContext } from '@/lib/auth/api-context';
 import { apiKeyLevelsEnabled } from '@/lib/api-keys/flag';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
+import { refusedUnsent } from './conversation-send';
 import { ApiError, badRequest } from './respond';
 
 export const CONFIRMATION_MINUTES = 10;
@@ -45,6 +46,8 @@ function bindingOf(token: string, kind: ConfirmationKind, target: string, body: 
 const stateOf = (token: string, state: unknown) => sha256(`${token}:state:${canonical(state)}`);
 
 const invalid = (message: string) => new ApiError('confirmation_invalid', message, 409);
+/** A used row is deleted after a while (data-retention.ts), so an unknown value may be one that did send. */
+const unknownOrExpired = () => invalid('This confirmation is unknown or expired. If it was used before, its message or campaign may have been sent: check that first, then prepare it again.');
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
@@ -79,12 +82,11 @@ export async function takeConfirmation(ctx: ApiKeyContext, kind: ConfirmationKin
   const [row] = await worker(ctx.accountId, (tx) => tx.$queryRaw<(Omit<Confirmation, 'token'> & { binding: string; live: boolean; used: boolean })[]>`
     SELECT id::text AS id, binding, state, result, expires_at > now() AS live, used_at IS NOT NULL AS used FROM api_send_confirmations
     WHERE account_id=${ctx.accountId}::uuid AND api_key_id=${ctx.keyId}::uuid AND kind=${kind} AND token_hash=${sha256(token)}`);
-  if (!row) throw invalid('Nothing was sent: this confirmation is unknown. Prepare it again.');
+  if (!row) throw unknownOrExpired();
   if (row.binding !== bindingOf(token, kind, target, body))
     throw invalid('Nothing was sent by this request: it differs from the one that was prepared. Prepare the new one.');
   if (!row.live && !row.result) {
-    if (row.used) throw alreadyUsed();
-    throw invalid('Nothing was sent: this confirmation has expired. Prepare it again.');
+    throw row.used ? alreadyUsed() : unknownOrExpired();
   }
   return { id: row.id, token, state: row.state, result: row.result };
 }
@@ -117,20 +119,23 @@ export async function markConfirmationUsed(accountId: string, id: string): Promi
 
 type Outcome<T> = { sent: T } | { refused: { code: string; status: number; message: string } };
 
-/** Runs `send` (its own checks included) once per confirmation. A repeat gets the stored answer; an unclear one is never sent again. */
-export async function sendConfirmed<T>(accountId: string, confirmation: Confirmation, send: () => Promise<T>): Promise<T> {
+/**
+ * Runs `send` (its own checks included) once per confirmation. A repeat gets the stored answer; an unclear one is never sent again.
+ * `send` calls `asking` right before Meta is asked: an error without it is a refusal, whatever its status.
+ */
+export async function sendConfirmed<T>(accountId: string, confirmation: Confirmation, send: (asking: () => void) => Promise<T>): Promise<T> {
   await markConfirmationUsed(accountId, confirmation.id);
   let outcome: Outcome<T>;
-  let mine = false;
+  let mine = false, asked = false;
   try {
-    outcome = await dispatchOnce<Outcome<T>>(accountId, `api_confirm:${confirmation.id}`, async () => {
+    outcome = await dispatchOnceOrUncertain<Outcome<T>>(accountId, `api_confirm:${confirmation.id}`, async () => {
       mine = true;
       try {
-        return { sent: await send() };
+        return { sent: await send(() => { asked = true; }) };
       } catch (error) {
         // Refused before Meta, or by Meta for certain: the answer a repeat gets too. Anything else may have been delivered.
-        if ((error instanceof SendMessageError && (error.metaCode !== null || (error.status < 500 && error.code !== 'send_uncertain'))) || error instanceof ApiError)
-          return { refused: { code: error.code, status: error.status, message: error.message } };
+        if (error instanceof ApiError) return { refused: { code: error.code, status: error.status, message: error.message } };
+        if (!asked || (error instanceof SendMessageError && error.metaCode !== null)) return { refused: refusedUnsent(error) };
         throw error;
       }
     });
@@ -139,6 +144,9 @@ export async function sendConfirmed<T>(accountId: string, confirmation: Confirma
       throw new SendMessageError('delivery_uncertain', 'This message may have been delivered; check the conversation before sending again', mine ? 502 : 409);
     throw error;
   }
+  if (!outcome) throw alreadyUsed();
   if ('refused' in outcome) throw new SendMessageError(outcome.refused.code, outcome.refused.message, outcome.refused.status);
+  // Its answer was erased with the contact, or a person settled it under Needs review.
+  if (!('sent' in outcome)) throw alreadyUsed();
   return outcome.sent;
 }

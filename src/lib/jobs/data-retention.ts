@@ -112,8 +112,9 @@ export const DATA_RETENTION = {
   /** v3.2-e: a bulk contact update still open after this long fails; its row (counts, row numbers and codes) goes after 7 days. */
   apiContactJobOpenHours: 24,
   apiContactJobDays: 7,
-  /** Backlog 290: confirmations of prepared sends, counted from their end (10 minutes after the preview). */
+  /** Backlog 290: confirmations of prepared sends, counted from their end (10 minutes after the preview); a used one answers a repeat as long as the request log. */
   apiSendConfirmationDays: 1,
+  apiSendConfirmationUsedDays: 30,
   /** Backlog 333: finished runs of the product sync (imports by hand stay). */
   productSyncRunDays: 14,
   /** Backlog 321: Meta's figures per number and the days read. The figures by country stay. */
@@ -377,7 +378,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
     apiSendConfirmations += await step('api_send_confirmations', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_send_confirmations WHERE id IN (
       SELECT id FROM api_send_confirmations WHERE account_id=${accountId}::uuid
-        AND expires_at < now() - make_interval(days => ${DATA_RETENTION.apiSendConfirmationDays}::int) LIMIT ${batchSize})`, db)));
+        AND expires_at < now() - make_interval(days => ${DATA_RETENTION.apiSendConfirmationDays}::int)
+        AND (used_at IS NULL OR expires_at < now() - make_interval(days => ${DATA_RETENTION.apiSendConfirmationUsedDays}::int)) LIMIT ${batchSize})`, db)));
     apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       await tx.$executeRaw`UPDATE api_contact_jobs SET status='failed', items=NULL, finished_at=now()
         WHERE account_id=${accountId}::uuid AND items IS NOT NULL

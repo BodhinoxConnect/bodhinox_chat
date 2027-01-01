@@ -184,7 +184,11 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
       [campaign, secret, 'broadcasts', promo()], [on(reply, a.conversationId), secret, `conversations/${a.conversationId}/messages`, { text: 'x' }],
     ];
     for (const [handler, by, path, body] of calls) expect(await post(handler, by, path, { ...body, confirmation })).toMatchObject({ status: 409, code: 'confirmation_invalid' });
-    expect(await post(message, secret, 'messages', { ...hello(7), confirmation: 'confirm_invented' })).toMatchObject({ status: 409, code: 'confirmation_invalid' });
+    const invented = await post(message, secret, 'messages', { ...hello(7), confirmation: 'confirm_invented' });
+    expect(invented).toMatchObject({ status: 409, code: 'confirmation_invalid' });
+    // It may be a used one that was deleted since: never a promise that nothing was sent.
+    expect(invented.text).not.toMatch(/nothing was sent/i);
+    expect(invented.text).toContain('may have been sent');
     await q("UPDATE api_send_confirmations SET expires_at=now() WHERE account_id=$1 AND used_at IS NULL", [a.accountId]);
     expect(await post(message, secret, 'messages', { ...hello(7), confirmation })).toMatchObject({ status: 409, code: 'confirmation_invalid' });
     expect(meta).not.toHaveBeenCalled();
@@ -213,11 +217,110 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect(await post(on(reply, a.conversationId), secret, path, { text: 'Yes' })).toMatchObject({ status: 409, code: 'confirmation_required' });
     expect((await post(on(prepareReply, b.conversationId), secret, `conversations/${b.conversationId}/messages/prepare`, { text: 'Yes' })).status).toBe(404);
     const { confirmation, preview } = (await post(on(prepareReply, a.conversationId), secret, `${path}/prepare`, { text: 'Yes' })).data;
-    expect(preview).toMatchObject({ conversation_id: a.conversationId, channel: 'whatsapp', text: 'Yes' });
+    const [person] = await q('SELECT id, name, phone_normalized FROM contacts WHERE id=$1', [a.contactId]);
+    const [number] = await q('SELECT phone_number_id FROM whatsapp_config WHERE id=$1', [a.whatsappConfigId]);
+    expect(preview).toMatchObject({ conversation_id: a.conversationId, channel: 'whatsapp', text: 'Yes',
+      to: { contact_id: person.id, name: person.name, phone: `+${person.phone_normalized}` }, from: { phone_number_id: number.phone_number_id } });
     const first = await post(on(reply, a.conversationId), secret, path, { text: 'Yes', confirmation });
     expect(first.status).toBe(201);
     expect(await post(on(reply, a.conversationId), secret, path, { text: 'Yes', confirmation })).toMatchObject({ status: 201, data: first.data });
     expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  /** While `work` runs, every UPDATE of the table for this workspace that matches fails in the database. */
+  const failing = async (table: string, when: string, work: () => Promise<void>) => {
+    await q(`CREATE OR REPLACE FUNCTION b290_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'b290 test'; END $$`);
+    await q(`CREATE TRIGGER b290_fail BEFORE UPDATE ON ${table} FOR EACH ROW WHEN (NEW.account_id='${a.accountId}' ${when}) EXECUTE FUNCTION b290_fail()`);
+    try { await work(); } finally { await q(`DROP TRIGGER b290_fail ON ${table}`); await q('DROP FUNCTION b290_fail()'); }
+  };
+  const replyPath = () => `conversations/${a.conversationId}/messages`;
+  const prepared = async (secret: string, kind: 'message' | 'reply') => (kind === 'message'
+    ? (await post(prepareMessage, secret, 'messages/prepare', hello(5))).data.confirmation as string
+    : (await post(on(prepareReply, a.conversationId), secret, `${replyPath()}/prepare`, { text: 'Yes' })).data.confirmation as string);
+  const confirm = (secret: string, kind: 'message' | 'reply', confirmation: string) => (kind === 'message'
+    ? post(message, secret, 'messages', { ...hello(5), confirmation }) : post(on(reply, a.conversationId), secret, replyPath(), { text: 'Yes', confirmation }));
+
+  it('a reply is refused when the person or the sending number changed since the preview, and works for those shown', async () => {
+    const secret = await key('send');
+    const confirmation = await prepared(secret, 'reply');
+    for (const [table, column, id] of [['contacts', 'phone', a.contactId], ['whatsapp_config', 'phone_number_id', a.whatsappConfigId]] as const) {
+      const [{ old }] = await q(`SELECT ${column} AS old FROM ${table} WHERE id=$1`, [id]);
+      await q(`UPDATE ${table} SET ${column}=$2 WHERE id=$1`, [id, table === 'contacts' ? `+91982${seed}1` : `77${seed}`]);
+      expect(await confirm(secret, 'reply', confirmation), table).toMatchObject({ status: 409, code: 'preview_changed' });
+      await q(`UPDATE ${table} SET ${column}=$2 WHERE id=$1`, [id, old]);
+    }
+    expect(meta).not.toHaveBeenCalled();
+    expect((await confirm(secret, 'reply', confirmation)).status).toBe(201);
+  });
+
+  it.each(['message', 'reply'] as const)('a %s Meta took whose record fails twice is unclear, never an internal error, and never sent again', async (kind) => {
+    const secret = await key('send');
+    const confirmation = await prepared(secret, kind);
+    await failing('outbound_intents', '', async () => {
+      expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 502, code: 'delivery_uncertain' });
+    });
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'delivery_uncertain' });
+    expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['message', 'reply'] as const)('a %s stopped by an error before Meta is a refusal, also for a repeat', async (kind) => {
+    const secret = await key('send');
+    // The chat of the message exists, so that only the pause of the bot, right before Meta, fails.
+    expect((await confirm(secret, kind, await prepared(secret, kind))).status).toBe(201);
+    meta.mockClear();
+    const confirmation = await prepared(secret, kind);
+    let first: Awaited<ReturnType<typeof post>> | null = null;
+    await failing('conversations', '', async () => { first = await confirm(secret, kind, confirmation); });
+    expect(first).toMatchObject({ status: 503, code: 'internal' });
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 503, code: 'internal' });
+    expect(meta).not.toHaveBeenCalled();
+  });
+
+  it('an answer that was erased, or settled by a person, reads as used', async () => {
+    const secret = await key('send');
+    for (const result of [null, '{}']) {
+      const confirmation = await prepared(secret, 'message');
+      expect((await confirm(secret, 'message', confirmation)).status).toBe(201);
+      await q("UPDATE outbound_intents SET result=$2::jsonb WHERE id=(SELECT id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%:api_confirm:%' ORDER BY created_at DESC LIMIT 1)", [a.accountId, result]);
+      expect(await confirm(secret, 'message', confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
+    }
+  });
+
+  it('the preview shows all that is sent: header picture, footer, full links, codes, and the buttons of an interactive message', async () => {
+    const secret = await key('send');
+    const buttons = [{ type: 'URL', text: 'Track', url: 'https://example.invalid/t/{{1}}' }, { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+15550100' }, { type: 'URL', text: 'Shop', url: 'https://example.invalid/shop' }];
+    await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text,header_type,header_media_url,footer_text,buttons)
+      VALUES($1,$2,'b290full','en_US','Utility','APPROVED','Order {{1}}','image','https://example.invalid/old.jpg','Bye',$3::jsonb)`, [a.accountId, a.users.owner.userId, JSON.stringify(buttons)]);
+    const body = hello(5, { name: 'Asha K', template: { name: 'b290full', language: 'en_US', params: { body: ['A1'], headerMediaUrl: 'https://example.invalid/new.jpg', buttonParams: { 0: 'XYZ' } } } });
+    const full = await post(prepareMessage, secret, 'messages/prepare', body);
+    expect(full.status).toBe(200);
+    expect(full.data.preview).toMatchObject({ text: 'Order A1', name: 'Asha K', template: { name: 'b290full', footer: 'Bye',
+      header: { type: 'image', media_url: 'https://example.invalid/new.jpg' },
+      buttons: [{ type: 'URL', text: 'Track', url: 'https://example.invalid/t/XYZ' }, { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+15550100' }, { type: 'URL', text: 'Shop', url: 'https://example.invalid/shop' }] } });
+    const interactive = { kind: 'buttons', body: 'Pick', footer: 'F', media: { type: 'image', url: 'https://example.invalid/i.jpg' }, buttons: [{ id: 'b1', title: 'Open', action: { type: 'url', url: 'https://example.invalid/x' } }] };
+    const chosen = await post(prepareMessage, secret, 'messages/prepare', { to: phone(5), type: 'interactive', interactive_payload: interactive });
+    expect(chosen.status).toBe(200);
+    expect(chosen.data.preview).toMatchObject({ text: 'Pick', interactive });
+    // A campaign shows the same parts.
+    await q("UPDATE message_templates SET buttons=$2::jsonb WHERE account_id=$1 AND name='b290full'", [a.accountId, JSON.stringify(buttons.slice(1))]);
+    const many = await post(prepareCampaign, secret, 'broadcasts/prepare', promo({ template_name: 'b290full' }));
+    expect(many.data.preview.template).toMatchObject({ header: { media_url: 'https://example.invalid/old.jpg' }, footer: 'Bye', buttons: [{ phone_number: '+15550100' }, { url: 'https://example.invalid/shop' }] });
+  });
+
+  it('a campaign that is refused leaves no contact behind; the one that is queued makes them', async () => {
+    const secret = await key('send');
+    const fresh = [1, 2].map((n) => `+91983${seed}${n}`);
+    const body = promo({ recipients: [...fresh, fresh[0]].map((to) => ({ to, params: ['N'] })) });
+    const { confirmation } = (await post(prepareCampaign, secret, 'broadcasts/prepare', body)).data;
+    const before = await totals();
+    await q("UPDATE message_templates SET body_text='Other {{1}}' WHERE account_id=$1 AND name='b290'", [a.accountId]);
+    const refused = await post(campaign, secret, 'broadcasts', { ...body, confirmation });
+    await q("UPDATE message_templates SET body_text='Hi {{1}}' WHERE account_id=$1 AND name='b290'", [a.accountId]);
+    expect(refused).toMatchObject({ status: 409, code: 'preview_changed' });
+    expect(await totals()).toEqual(before);
+    expect(await post(campaign, secret, 'broadcasts', { ...body, confirmation })).toMatchObject({ status: 202, data: { accepted: 2, rejected: 0 } });
+    expect((await q('SELECT phone, name FROM contacts WHERE account_id=$1 AND phone_normalized = ANY($2) ORDER BY phone', [a.accountId, fresh.map((p) => p.slice(1))])))
+      .toEqual(fresh.map((p) => ({ phone: p.slice(1), name: p.slice(1) })));
   });
 
   it('a campaign: the preview counts, prices and names who is left out without writing; then one campaign, also for two calls at once', async () => {

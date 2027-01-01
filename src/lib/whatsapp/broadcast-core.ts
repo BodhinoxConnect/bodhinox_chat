@@ -134,11 +134,11 @@ export interface CreateBroadcastParams {
   /** The number to send from by its Meta phone_number_id (public API); the default when omitted. */
   phoneNumberId?: string | null;
   /**
-   * Backlog 290: runs first in the transaction that queues the campaign, with the people it goes to; throwing queues nothing.
-   * What it returns runs in the same transaction once the campaign has its id.
+   * Backlog 290: runs first in the transaction that queues the campaign and settles its people there, new contacts included, so that
+   * throwing leaves nothing behind. `done` runs in the same transaction once the campaign has its id.
    */
-  onQueue?: (tx: TenantTransaction, checked: CheckedBroadcast, people: { phone: string; params: string[] }[], rejected: number)
-    => Promise<(broadcastId: string) => Promise<void>>;
+  onQueue?: (tx: TenantTransaction, checked: CheckedBroadcast)
+    => Promise<{ deduped: { contactId: string; phone: string; params: string[] }[]; rejected: number; done: (broadcastId: string) => Promise<void> }>;
 }
 
 /** The number and template of a broadcast that may be sent (checkBroadcast). */
@@ -329,7 +329,7 @@ export async function createBroadcast(
   const { config, templateRow } = checked;
   const accessToken = decrypt(config.access_token);
 
-  const { deduped, rejected } = await resolveApiRecipients(db, accountId, auditUserId, recipients);
+  let people = params.onQueue ? { deduped: [], rejected: 0 } : await resolveApiRecipients(db, accountId, auditUserId, recipients);
 
   // Persist the broadcast + its recipients. The count columns
   // (sent/delivered/read/replied/failed) are owned by the DB aggregate
@@ -346,7 +346,9 @@ export async function createBroadcast(
   let createdRows: { broadcast_id: string; recipient_id: string; contact_id: string }[];
   try {
     createdRows = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const queued = await params.onQueue?.(tx, checked, deduped, rejected);
+      const queued = await params.onQueue?.(tx, checked);
+      if (queued) people = queued;
+      const { deduped } = people;
       // POST /api/v1/broadcasts is an API campaign: it needs api_campaigns as well as broadcasts,
       // and click_tracking for a template with a tracked link button (as the campaign builder does).
       const plan = await getEntitlements(tx, accountId);
@@ -377,7 +379,7 @@ export async function createBroadcast(
       }
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES('broadcast.dispatch',${accountId}::uuid,${JSON.stringify({ broadcastId: id })}::jsonb,${`broadcast:${id}:initial`})`;
-      await queued?.(id);
+      await queued?.done(id);
       return rows;
     }, getWorkerPrisma());
   } catch (error) {
@@ -389,6 +391,7 @@ export async function createBroadcast(
   }
 
   const broadcastId = createdRows[0].broadcast_id;
+  const { deduped, rejected } = people;
 
   // Pair each inserted recipient row back to its phone/params by
   // contact_id — unambiguous now that duplicates are collapsed.

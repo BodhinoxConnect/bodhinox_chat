@@ -98,6 +98,7 @@ export async function whatsappCharges(ctx: ApiKeyContext, params: URLSearchParam
     await assertCreatorAdmin(tx, ctx, ['reports', 'billing']);
     const range = parseRange(rangeInputFromSearchParams(params), await workspaceTimezone(tx, ctx.accountId));
     const report = await spendReport(tx, ctx.accountId, range, 'admin');
+    const { gaps } = report;
     return {
       from: range.startDay,
       to: range.endDay,
@@ -107,7 +108,16 @@ export async function whatsappCharges(ctx: ApiKeyContext, params: URLSearchParam
       countries: report.countries.map((r) => ({ country: r.country, ...money(r) })),
       categories: report.categories.map((r) => ({ category: r.category, ...money(r) })),
       numbers: report.numbers.map((r) => ({ id: r.id, display_name: r.label, ...money(r) })),
+      // The screen's notes under the totals: true when amounts or messages are missing in them.
+      incomplete: report.noAmounts || report.incompleteDays.length > 0 || Boolean(gaps?.waiting || gaps?.never),
+      no_amounts: report.noAmounts,
+      days_not_read_yet: gaps?.waiting ?? 0,
+      days_never_read: gaps?.never ?? 0,
+      newest_days_can_change: gaps?.open ?? false,
       incomplete_days: report.incompleteDays,
+      numbers_incomplete_days: report.numbersIncompleteDays,
+      numbers_days_not_read_yet: report.numbersUnreadDays,
+      own_numbers_only: report.ownNumbersOnly,
       last_read_at: report.lastReadAt,
     };
   });

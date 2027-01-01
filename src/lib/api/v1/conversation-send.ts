@@ -21,9 +21,12 @@ import { randomUUID } from 'node:crypto';
 import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { sendMessageToConversation, SendMessageError } from '@/lib/whatsapp/send-message';
+import { loadSenderConfig, numberErrorText } from '@/lib/whatsapp/sender-config';
+import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { checkInstagramText, loadInstagramTarget, sendInstagramText, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { InstagramError } from '@/lib/instagram/errors';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
@@ -59,6 +62,11 @@ export function instagramRefusal(error: InstagramError): ApiSendOutcome {
   return refuse(error.code, error.status >= 500 ? 503 : error.status, 'Instagram cannot take this message now');
 }
 
+/** The stored answer of an error raised before Meta was asked; the text of an unknown one is never kept. */
+export const refusedUnsent = (error: unknown) => (error instanceof SendMessageError
+  ? { code: error.code, status: error.status, message: error.message }
+  : { code: 'internal', status: 500, message: 'Nothing was sent: an internal error came first. Prepare it again.' });
+
 /** The validated text, or null. */
 export function apiText(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -69,8 +77,50 @@ export function apiText(value: unknown): string | null {
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
+/**
+ * Backlog 290: who a reply in this chat goes to and from which number or account, for its preview, and the state its confirmation is
+ * bound to. Refused when the chat cannot be sent to. Writes nothing.
+ */
+export async function previewConversationText(db: DataClient, accountId: string, conversationId: string) {
+  const [row] = await worker(accountId, (tx) => tx.$queryRaw<{ channel: string | null; config: string | null; contact: string; name: string | null; phone: string | null; wa_user_id: string | null }[]>`
+    SELECT c.channel, c.whatsapp_config_id::text AS config, t.id::text AS contact, t.name, t.phone, t.wa_user_id
+    FROM conversations c JOIN contacts t ON t.account_id=c.account_id AND t.id=c.contact_id
+    WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid`);
+  if (!row) throw new SendMessageError('not_found', 'Conversation not found', 404);
+  const channel = row.channel ?? 'whatsapp';
+  if (channel === 'instagram') {
+    try {
+      const { target, username } = await worker(accountId, async (tx) => {
+        const loaded = await loadInstagramTarget(tx, accountId, conversationId);
+        const [account] = await tx.$queryRaw<{ username: string | null }[]>`SELECT username FROM instagram_accounts
+          WHERE account_id=${accountId}::uuid AND id=${loaded.instagramAccountId}::uuid`;
+        return { target: loaded, username: account?.username ?? null };
+      });
+      return { channel, to: { contact_id: row.contact, name: row.name, phone: null }, from: { instagram_account_id: target.instagramAccountId, username },
+        state: { channel, contact: row.contact, address: target.igsid, sender: target.igUserId } };
+    } catch (error) {
+      if (!(error instanceof InstagramError)) throw error;
+      const refusal = instagramRefusal(error);
+      throw refusal.ok ? error : new SendMessageError(refusal.code, refusal.message, refusal.status);
+    }
+  }
+  if (channel !== 'whatsapp') throw new SendMessageError('channel_not_supported', 'This conversation\'s channel cannot be messaged through the API', 409);
+  const target = resolveContactSendTarget(row);
+  if (!target) throw new SendMessageError('bad_request', 'Contact has no phone number or WhatsApp user ID', 400);
+  const number = await loadSenderConfig(db, accountId, row.config).catch((error: unknown) => {
+    throw error instanceof NoNumberError ? new SendMessageError('whatsapp_number_unavailable', numberErrorText(error), 400) : error;
+  });
+  const [shown] = await worker(accountId, (tx) => tx.$queryRaw<{ display_phone_number: string | null; display_name: string | null }[]>`
+    SELECT display_phone_number, display_name FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${number.id}::uuid`);
+  return { channel, to: { contact_id: row.contact, name: row.name, phone: target.isPhone ? `+${target.target}` : null },
+    from: { phone_number_id: number.phone_number_id, display_phone_number: shown?.display_phone_number ?? null, display_name: shown?.display_name ?? null },
+    state: { channel, contact: row.contact, address: target.target, sender: number.phone_number_id } };
+}
+
 export async function sendApiConversationText(args: {
   db: DataClient; accountId: string; keyId: string; conversationId: string; text: string; idempotencyKey: string | null;
+  /** Backlog 290, a send with a confirmation: runs before a first attempt (not before a repeat's stored answer); throwing sends nothing. */
+  beforeFirst?: () => Promise<void>;
 }): Promise<ApiSendOutcome> {
   const { db, accountId, conversationId, text } = args;
   const conversation = await db.from('conversations').select('id, channel, contact_id').eq('id', conversationId)
@@ -97,6 +147,8 @@ export async function sendApiConversationText(args: {
     }
   }
 
+  await args.beforeFirst?.();
+
   let target: InstagramTarget | null = null;
   const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
   if (channel === 'instagram') {
@@ -117,16 +169,20 @@ export async function sendApiConversationText(args: {
   let stored: Stored;
   let replayed = true;
   try {
-    stored = await dispatchOnce<Stored>(accountId, key, async () => {
+    stored = await (args.beforeFirst ? dispatchOnceOrUncertain : dispatchOnce)<Stored>(accountId, key, async () => {
       replayed = false;
-      if (target) return { fingerprint, sent: await sendInstagram(accountId, target, text, ctx) };
+      let asked = false;
+      const onDispatch = () => { asked = true; };
       try {
-        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text, source: 'api' });
+        if (target) return { fingerprint, sent: await sendInstagram(accountId, target, text, ctx, onDispatch) };
+        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text, source: 'api', onDispatch });
         return { fingerprint, sent: { message_id: result.messageId, provider_message_id: result.whatsappMessageId, conversation_id: conversationId, channel } };
       } catch (error) {
         // Refused before Meta (window, number, contact): stored as the outcome. A Meta failure may have been delivered.
         if (error instanceof SendMessageError && error.code !== 'meta_error' && error.code !== 'internal' && error.status < 500)
           return { fingerprint, refused: { code: error.code, status: error.status, message: error.message } };
+        // With a confirmation every other error before Meta is a refusal too: it must not read as "may have been delivered" for ever.
+        if (args.beforeFirst && !asked) return { fingerprint, refused: refusedUnsent(error) };
         throw error;
       }
     });
@@ -155,7 +211,7 @@ async function priorIntent(accountId: string, key: string): Promise<{ status: st
 }
 
 /** One Instagram text: the 'sending' row, Meta, then sent / failed / unknown. Runs inside the request's intent. */
-async function sendInstagram(accountId: string, target: InstagramTarget, text: string, ctx: InstagramSendContext): Promise<ApiSent> {
+async function sendInstagram(accountId: string, target: InstagramTarget, text: string, ctx: InstagramSendContext, onDispatch: () => void): Promise<ApiSent> {
   const marker = apiSendMarker('api');
   const messageId = await worker(accountId, async (tx) => {
     const [inserted] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,
@@ -166,6 +222,7 @@ async function sendInstagram(accountId: string, target: InstagramTarget, text: s
   const settle = (status: 'failed' | 'unknown') => worker(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status=${status}
     WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='sending'`);
   let mid: string;
+  onDispatch();
   try {
     mid = (await sendInstagramText(target, text, ctx)).messageId;
   } catch (error) {

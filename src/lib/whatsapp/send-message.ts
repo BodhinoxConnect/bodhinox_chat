@@ -179,6 +179,8 @@ export interface SendMessageParams {
   senderName?: string | null;
   /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
   source?: 'api';
+  /** Called right before Meta is asked for the first time: an error without this call was raised before anything could be sent. */
+  onDispatch?: () => void;
 }
 
 export interface SendMessageResult {
@@ -635,6 +637,7 @@ export async function sendMessageToConversation(
   let workingPhone = sendTarget;
   let sentRoute: string | undefined;
   const runVariants = async (): Promise<{ id: string; route?: string }> => {
+    params.onDispatch?.();
     // Variants only make sense for a phone number — a BSUID is opaque
     // and has exactly one correct form, so it gets a single attempt.
     const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];

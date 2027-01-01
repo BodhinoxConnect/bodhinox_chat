@@ -183,19 +183,29 @@ switch is turned off.
 `listed` holds at most 100 people; the counts hold all. `estimated_cost` is
 the campaign page's estimate in minor units (176 = ₹1.76), `null` without a
 price. The preview of a message has `to`, `from_phone_number_id`, `type`,
-`text`, `media_url`, `filename` and `template`.
+`text`, `media_url`, `filename`, `template`, `interactive`,
+`reply_to_message_id` and `name`. `template` holds all that is sent with the
+text: `header` (its text, or the `media_url` of the picture), `footer`,
+`buttons` with their full links and codes, `cards` and `offer`; it is the same
+for a campaign. The preview of a reply in a chat names the person (`to`) and
+the sending number or Instagram account (`from`).
 
 A confirmation works once, for this key and exactly this request. A repeated
 call with it gets the first answer, never a second send. Refusals (`409`):
 
 - `confirmation_required`: this key needs the prepare step. Nothing was sent.
 - `confirmation_invalid`: unknown, expired, of another key, or the request
-  differs from the prepared one.
+  differs from the prepared one. An unknown one may have been used long ago:
+  check whether it was sent before you prepare it again.
 - `preview_changed`: the template, the sending number or the people are not
   those of the preview any more. Prepare it again.
-- `confirmation_used`: already used, and the first answer is no longer kept.
+- `confirmation_used`: already used, and the first answer is no longer given.
 - `delivery_uncertain` (also `502`): the message may have been delivered or is
   being sent now. Check the conversation; do not prepare it again blindly.
+
+After any other error of a message send nothing was sent, and a repeat gets that
+same answer: prepare it again. Used
+confirmations are kept for 30 days, unused ones for a day.
 
 A key without a level may use the two steps too, while the switch is on; then
 the confirmation counts in the same way. Otherwise `/prepare` is `404` for it.
@@ -602,13 +612,19 @@ longer period only the last 366 days are read; `from` in the answer says so. Als
   "countries": [{ "country": "IN", "…": "…" }],
   "categories": [{ "category": "marketing", "…": "…" }],
   "numbers": [{ "id": "…", "display_name": "Example Store", "…": "…" }],
-  "incomplete_days": [], "last_read_at": "…"
+  "incomplete": true, "no_amounts": false, "days_not_read_yet": 2, "days_never_read": 0, "newest_days_can_change": true,
+  "incomplete_days": [], "numbers_incomplete_days": [], "numbers_days_not_read_yet": 0, "own_numbers_only": false,
+  "last_read_at": "…"
 } }
 ```
 
 The amounts are Meta's approximate figures, never an invoice. Each currency is
 its own line. `amount` is `null` when Meta sent none; `messages_without_amount`
-counts messages that are missing in it. A number with `id` `null` holds what
+counts messages that are missing in it. `incomplete` is `true` when the totals
+miss days or amounts: say so wherever you show them. The fields after it say
+why, as the notes on the screen do (`no_amounts`: a partner pays Meta, so there
+are none; `own_numbers_only`: on some days only this workspace's own numbers
+count). The `numbers_…` fields are only about the split by number. A number with `id` `null` holds what
 could not be split by number. Meta reports no account balance, so there is none
 here.
 

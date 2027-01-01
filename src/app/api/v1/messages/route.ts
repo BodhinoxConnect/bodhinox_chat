@@ -45,9 +45,9 @@ import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { sendMessageToConversation, SendMessageError } from '@/lib/whatsapp/send-message';
 
 /** Finds or creates the conversation for this phone, then sends. Both steps share `SendMessageError`. */
-async function send(ctx: ApiKeyContext, request: MessageRequest, whatsappConfigId: string | null) {
+async function send(ctx: ApiKeyContext, request: MessageRequest, whatsappConfigId: string | null, onDispatch?: () => void) {
   const resolved = await resolveConversationByPhone(ctx.db, ctx.accountId, request.to, request.name, { whatsappConfigId });
-  const result = await sendMessageToConversation(ctx.db, ctx.accountId, { conversationId: resolved.conversationId, ...request.params });
+  const result = await sendMessageToConversation(ctx.db, ctx.accountId, { conversationId: resolved.conversationId, ...request.params, onDispatch });
   return {
     message_id: result.messageId,
     whatsapp_message_id: result.whatsappMessageId,
@@ -75,11 +75,11 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
       return ok(await send(ctx, message, message.whatsappConfigId), 201);
     }
     // Backlog 290: every check runs inside the single use, so a repeat gets the first answer whatever changed since.
-    return ok(await sendConfirmed(ctx.accountId, confirmation, async () => {
+    return ok(await sendConfirmed(ctx.accountId, confirmation, async (asking) => {
       const message = await readMessageRequest(ctx, body);
       const { state, whatsappConfigId } = await previewMessage(ctx, message);
       assertSameState(confirmation, state);
-      return send(ctx, message, whatsappConfigId);
+      return send(ctx, message, whatsappConfigId, asking);
     }), 201);
   } catch (err) {
     if (err instanceof SendMessageError) {

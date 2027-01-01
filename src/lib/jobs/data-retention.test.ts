@@ -289,12 +289,13 @@ describe('[SEC-01] data retention sweep', () => {
     }
   });
 
-  it('removes the confirmations of prepared sends a day after they ended, per workspace (backlog 290)', async () => {
+  it('removes the confirmations of prepared sends a day after they ended, used ones after 30 days, per workspace (backlog 290)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
     h.results.set('apiSendConfirmations', [2, 1]);
     expect((await runDataRetentionSweep()).apiSendConfirmations).toBe(3);
     const steps = h.statements.filter((s) => kind(s.sql) === 'apiSendConfirmations');
-    expect(steps.map((s) => s.values)).toEqual([[A, 1, DATA_RETENTION.batchSize], [B, 1, DATA_RETENTION.batchSize]]);
+    expect(steps.map((s) => s.values)).toEqual([[A, 1, 30, DATA_RETENTION.batchSize], [B, 1, 30, DATA_RETENTION.batchSize]]);
+    expect(steps[0].sql).toContain('used_at IS NULL OR');
   });
 
   it('ends bulk contact updates open for 24 hours and deletes them after 7 days, per workspace (v3.2-e)', async () => {

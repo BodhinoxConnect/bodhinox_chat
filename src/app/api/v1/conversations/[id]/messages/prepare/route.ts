@@ -3,9 +3,10 @@
 // Off (API_KEY_ACCESS_LEVELS_ENABLED) and a key without a level: 404.
 import { withApiLog } from '@/lib/api/request-log';
 import { issueConfirmation, requirePrepareOn } from '@/lib/api/v1/confirmations';
-import { apiText } from '@/lib/api/v1/conversation-send';
+import { apiText, previewConversationText } from '@/lib/api/v1/conversation-send';
 import { fail, ok, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { requireApiKey } from '@/lib/auth/api-context';
+import { SendMessageError } from '@/lib/whatsapp/send-message';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -18,15 +19,13 @@ export const POST = withApiLog('/api/v1/conversations/:id/messages/prepare', asy
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const text = apiText(body?.text);
     if (!body || !text) return fail('bad_request', "'text' is required (1-4096 characters)", 400);
-    const { data, error } = await ctx.db.from('conversations').select('channel').eq('id', id).eq('account_id', ctx.accountId).maybeSingle();
-    if (error) throw new Error('Conversation lookup failed');
-    if (!data) return fail('not_found', 'Conversation not found', 404);
-    const channel = (data as { channel: string | null }).channel ?? 'whatsapp';
+    const { channel, to, from, state } = await previewConversationText(ctx.db, ctx.accountId, id);
     return ok({
-      preview: { conversation_id: id, channel, type: 'text', text },
-      ...(await issueConfirmation(ctx, 'conversation_message', id.toLowerCase(), body, null)),
+      preview: { conversation_id: id, channel, to, from, type: 'text', text },
+      ...(await issueConfirmation(ctx, 'conversation_message', id.toLowerCase(), body, state)),
     });
   } catch (err) {
+    if (err instanceof SendMessageError) return fail(err.code, err.message, err.status);
     return toApiErrorResponse(err);
   }
 });
