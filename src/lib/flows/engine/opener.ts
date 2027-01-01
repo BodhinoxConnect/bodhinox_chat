@@ -34,7 +34,7 @@ const eventIdOf = (run: FlowRunRow): string | null =>
  * private reply may have gone. The row is locked first, so the intent check sees what a worker sending the opener now has claimed
  * (private-reply.ts asks for the status again under that lock).
  */
-async function moveEvent(run: FlowRunRow, eventId: string, to: 'open_chat' | 'queued'): Promise<boolean> {
+export async function moveEvent(run: FlowRunRow, eventId: string, to: 'open_chat' | 'queued'): Promise<boolean> {
   const moved = await withTenant({ accountId: run.account_id, role: 'owner' }, async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM instagram_comment_events WHERE account_id=${run.account_id}::uuid AND id=${eventId}::uuid FOR UPDATE`;
     return tx.$executeRaw`

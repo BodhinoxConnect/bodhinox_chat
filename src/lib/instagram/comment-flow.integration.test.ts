@@ -15,6 +15,8 @@ import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { dispatchInboundToFlows, handleFlowTimer, startCommentFlow } from '@/lib/flows/engine';
+import { databaseAdmin } from '@/lib/flows/admin-client';
+import { moveEvent, OPENER_VAR, skipOpener } from '@/lib/flows/engine/opener';
 import { isLimitWait, limitWaitRun } from '@/lib/flows/limit-wait';
 import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
 import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
@@ -863,15 +865,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       expect((await live()).status).toBe('no_rule');
     });
 
+    const wholeRun = async (commentId: string) => (await owner.query('SELECT r.* FROM flow_runs r JOIN instagram_comment_events e ON e.flow_run_id=r.id WHERE e.account_id=$1 AND e.comment_id=$2', [accountA, commentId])).rows[0];
     it('two workers: one skips the opener while the other is about to send it, and the run goes on', async () => {
+      // The other worker saw the window open and marked the run; now it moves the comment (moveEvent) and goes on.
+      let next: string | null | undefined;
       between.run = async (key) => {
-        if (key.startsWith('ig_private_reply:')) await owner.query("UPDATE instagram_comment_events SET private_reply_status='open_chat' WHERE account_id=$1 AND comment_id=$2", [accountA, key.slice('ig_private_reply:'.length)]);
+        if (!key.startsWith('ig_private_reply:')) return;
+        const other = await wholeRun(key.slice('ig_private_reply:'.length));
+        next = await scoped(() => skipOpener(databaseAdmin(), { ...other, vars: { ...other.vars, [OPENER_VAR]: { run: other.id, node: 'pr' } } },
+          { node_key: 'pr', node_type: 'ig_private_reply', config: { ...OPENER, next_node_key: 'link' } } as never));
       };
       const { commentId, run } = await start(false, false);
       expect(calls(fetchMock, '/messages')).toEqual([]);
       expect(run).toMatchObject({ status: 'active', end_reason: null });
+      expect(next).toBe('link');
       expect(await intent(accountA, `ig_private_reply:${commentId}`)).toBe('failed');
       expect((await eventOf(commentId))!.status).toBe('open_chat');
+    });
+
+    it('two workers: the opener went out first, so the other can no longer answer the comment in the open chat', async () => {
+      const { commentId, run } = await start(false, false);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+      const event = (await eventOf(commentId))!;
+      await owner.query("UPDATE instagram_comment_events SET private_reply_status='queued' WHERE id=$1", [event.id]);
+      expect(await scoped(async () => moveEvent(await wholeRun(commentId), event.id, 'open_chat'))).toBe(false);
+      expect((await eventOf(commentId))!.status).toBe('queued');
     });
 
     it('the opener after all with an unclear result: never again, and the tap continues', async () => {
