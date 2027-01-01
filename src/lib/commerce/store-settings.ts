@@ -285,7 +285,7 @@ export function parseStoreSettings(body: unknown): StoreSettingsInput {
   const cart = shopifyCartLinkEnabled() ? b.whatsapp_cart_checkout : undefined;
   if (cart !== undefined && !isCartCheckout(cart)) throw new StoreError('invalid', { field: 'whatsapp_cart_checkout' });
   const alertRaw = formAlertsEnabled() ? b.low_review_alert_max : undefined;
-  const alertMax = alertRaw === undefined || alertRaw === null ? alertRaw : int(alertRaw, 1, 5, 'low_review_alert_max');
+  const alertMax = alertRaw === undefined || alertRaw === null ? alertRaw : int(alertRaw, 1, 4, 'low_review_alert_max');
   const abandonedDelay = b.abandoned_cart_delay_minutes === undefined || b.abandoned_cart_delay_minutes === null
     ? b.abandoned_cart_delay_minutes : int(b.abandoned_cart_delay_minutes, 30, 2880, 'abandoned_cart_delay_minutes');
   return {

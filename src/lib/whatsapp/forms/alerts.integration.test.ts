@@ -65,6 +65,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('form alerts on PostgreSQL',
     vi.stubEnv('FORM_ALERTS_ENABLED', 'true');
     for (const table of ['notification_push_queue', 'notification_email_queue', 'notifications', 'notification_preferences', 'member_channel_scopes']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [A]);
     await q('UPDATE conversations SET spam_at=NULL, spam_reason=NULL, assigned_agent_id=$2 WHERE id=$1', [chat, agent]);
+    await q('UPDATE account_memberships SET custom_role_id=NULL WHERE account_id=$1', [A]);
+    await q('DELETE FROM workspace_inbox_settings WHERE account_id=$1', [A]);
     await q('UPDATE contacts SET blocked_at=NULL WHERE id=$1', [contact]);
     await q('UPDATE whatsapp_forms SET alert_on=false, alert_rating_field=NULL, alert_rating_max=NULL, system_kind=NULL WHERE id=$1', [form]);
     await q('DELETE FROM notifications WHERE account_id=$1', [A]);
@@ -122,6 +124,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('form alerts on PostgreSQL',
     await submit({ score: '1' });
     expect(await told()).toEqual([owner]);
     expect(await q('SELECT user_id::text AS user_id, event FROM notification_push_queue WHERE account_id=$1', [A])).toEqual([{ user_id: admin, event: 'automation_notice' }]);
+  });
+
+  it('tells the person who has the chat only while their custom role has chats', async () => {
+    await save({ on: true, ratingField: null, ratingMax: null });
+    // As custom-role-store keeps them: the member's own row has the standing role, viewer without chats.
+    for (const [chats, standing, expected] of [['agent', 'agent', [owner, admin, agent]], ['none', 'viewer', [owner, admin]]] as const) {
+      const [role] = await q<{ id: string }>("INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,$2,'agent',$3::jsonb) RETURNING id::text AS id",
+        [A, `Chats ${chats}`, JSON.stringify({ chats })]);
+      await q('UPDATE account_memberships SET role=$3, custom_role_id=$4 WHERE account_id=$1 AND user_id=$2', [A, agent, standing, role.id]);
+      await q('DELETE FROM notifications WHERE account_id=$1', [A]);
+      await submit({ score: '1' });
+      expect(await told()).toEqual([...expected].sort());
+    }
+    await q("UPDATE account_memberships SET role='agent', custom_role_id=NULL WHERE account_id=$1 AND user_id=$2", [A, agent]);
+  });
+
+  it('tells no other agent while agents see only their own chats, also not their team or for a chat nobody has', async () => {
+    await save({ on: true, ratingField: null, ratingMax: null });
+    await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned')", [A]);
+    const [team] = await q<{ id: string }>("INSERT INTO teams(account_id,name) VALUES($1,'Alerts team') RETURNING id::text AS id", [A]);
+    await q('INSERT INTO team_members(account_id,team_id,user_id,is_lead) VALUES($1,$2,$3,false),($1,$2,$4,true)', [A, team.id, agent, colleague]);
+    await submit({ score: '1' });
+    expect(await told()).toEqual([owner, admin, agent].sort());
+    await q('DELETE FROM notifications WHERE account_id=$1', [A]);
+    await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [chat, colleague]);
+    await submit({ score: '1' });
+    expect(await told()).toEqual([owner, admin, colleague].sort());
+    await q('DELETE FROM notifications WHERE account_id=$1', [A]);
+    await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [chat]);
+    await submit({ score: '1' });
+    expect(await told()).toEqual([owner, admin].sort());
   });
 
   it('stays quiet for a chat in Spam, a blocked contact and the app\'s own calendar form', async () => {

@@ -11,7 +11,8 @@ export const WEB_FORM_ALERT_HOURLY_CAP = 30;
 
 /**
  * Tell the owners and admins that a web form was filled in, once per response (the automation_notice setting, like a lead
- * from an ad). Runs in the transaction that finishes the draft, so the two commit together. The text names the form only,
+ * from an ad). Runs in the transaction that finishes the draft, so the two commit together; the caller guards it with a
+ * savepoint, so that a failing alert never loses the submission. The text names the form only,
  * never the person or an answer: the email digest sends titles.
  */
 export async function notifyWebFormFilledTx(tx: TenantTransaction, accountId: string,

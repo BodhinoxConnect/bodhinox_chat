@@ -2,7 +2,7 @@
  * Backlog 186: which submissions of a form the team is told about, for WhatsApp forms and web forms alike (FORM_ALERTS_ENABLED).
  * A form has a switch for every submission and, apart from it, a rating question with a limit. One submission gives one alert: the
  * low rating one when it applies. All go through the automation_notice setting, as the web form and ad lead alerts always did, and
- * name the form only, never the person or an answer.
+ * name the form only, never the person or an answer (a member who turned on push previews sees the name of the chat's contact).
  */
 import { Prisma } from '@prisma/client';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
@@ -21,10 +21,10 @@ import type { FormDefinition, FormField } from './types';
 export const FORM_ALERT_HOURLY_CAP = 30;
 export const RATING_MAX = 100;
 
-/** The number an option starts with ("2 stars", "5 - Very good"); null when it has none. */
+/** The number an option starts with ("2 stars", "4,5 stars", "5 - Very good"); null when it has none. */
 const optionNumber = (title: string): number | null => {
-  const match = /^\s*(\d{1,3})(?!\d)/.exec(title);
-  return match ? Number(match[1]) : null;
+  const match = /^\s*(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)/.exec(title);
+  return match ? Number(match[1].replace(',', '.')) : null;
 };
 
 /** The questions a rating can be read from: a number, or one choice whose options all start with a number. */
@@ -42,7 +42,9 @@ export function ratingOf(definition: FormDefinition, fieldId: string, answers: F
     const option = field.options?.find((o) => o.id === answer);
     return option ? optionNumber(option.title) : null;
   }
-  const value = String(answer).trim() === '' ? NaN : Number(answer);
+  // "4,5" is 4.5, as many languages write it; "1,000" could be a thousand, so it is no rating.
+  const text = String(answer).trim().replace(/^(-?\d+),(\d{1,2})$/, '$1.$2');
+  const value = text === '' ? NaN : Number(text);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -92,7 +94,7 @@ async function alertChatTeam(tx: TenantTransaction, input: { accountId: string; 
 }
 
 /** Database work under a savepoint that never throws: an alert must not lose or repeat the customer's answer. */
-async function guarded(tx: TenantTransaction, accountId: string, work: () => Promise<void>): Promise<void> {
+export async function guarded(tx: TenantTransaction, accountId: string, work: () => Promise<void>): Promise<void> {
   await tx.$executeRaw`SAVEPOINT form_alert`;
   try {
     await work();
