@@ -544,7 +544,7 @@ describe.skipIf(!fixtureDatabaseUrls())('ad leads to a Google Sheet (real databa
     const told = await alerts();
     expect(told.length).toBeGreaterThan(0);
     expect(new Set(told.map((a) => a.user_id)).size).toBe(told.length);
-    expect([appends, bodies.filter((b) => b.url.includes('sheets.googleapis.com'))]).toEqual([0, []]);
+    expect([appends, bodies.filter((b) => new URL(b.url).host === 'sheets.googleapis.com')]).toEqual([0, []]);
   });
 
   it('"send again" waits until Google can no longer finish late; "was sent" does not', async () => {
