@@ -2651,6 +2651,8 @@ model meta_ad_connections {
   meta_user_id String?
   /// Country code for lead numbers written without one, for the first Page (20270501300000); null = such a number is not used.
   lead_country_code String?
+  /// A login in another currency than the ones with a daily limit (20270501400000): nothing new is spent until it has its own.
+  budget_cap_needed Boolean @default(false)
   // 20261104100000_meta_ad_connections: the partial unique indexes meta_ad_connections_one_live and meta_ad_connections_page_live, the column grants that hide the tokens from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
 }

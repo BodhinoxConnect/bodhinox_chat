@@ -18,7 +18,7 @@ const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] 
   stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
 };
 const userOf = (token: string) => USERS[token.split('-')[0]];
-const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', answers: [] as { name: string; values: string[] }[] }));
+const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', usd: '', answers: [] as { name: string; values: string[] }[] }));
 vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => {
   const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
@@ -33,7 +33,7 @@ vi.mock('./graph', async (original) => {
     exchangeLoginToken: vi.fn(async (_c: unknown, name: string) => ({ accessToken: `${name}-user`, userId: userOf(name).id })),
     getTokenUserId: vi.fn(async (_c: unknown, token: string) => (token.startsWith('unknown') ? null : userOf(token).id)),
     getGrantedScopes: vi.fn(async () => SCOPES),
-    listAdAccounts: vi.fn(async (token: string) => userOf(token).adAccounts.map((id) => ({ id, name: id, currency: 'INR', businessId: null }))),
+    listAdAccounts: vi.fn(async (token: string) => userOf(token).adAccounts.map((id) => ({ id, name: id, currency: id === calls.usd ? 'USD' : 'INR', businessId: null }))),
     listPages: vi.fn(async (token: string) => userOf(token).pages.map((id) => ({ id, name: id, accessToken: `${token.split('-')[0]}-new-page` }))),
     createCampaign: call('campaign', () => ({ id: `86${seed}${++n}` })), createAdSet: call('adset', () => ({ id: `86${seed}${++n}` })),
     createCreative: call('creative', () => ({ id: `86${seed}${++n}` })), createAd: call('ad', () => ({ id: `86${seed}${++n}` })),
@@ -64,7 +64,7 @@ import {
 import { createPageLeadForm, listAdPages, searchAdTargeting, duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, uploadImageForAd } from './create';
 import { handleInsightsSyncJob } from './insights';
 import { handleLeadgenFetchJob, handleLeadsSyncJob, handlePageWebhookJob, listLeadFormOptions } from './leads';
-import { handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
+import { getAdManageView, handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
 import { addPage, listAvailablePages, listLinkedPages, removePage, setPageCountry } from './pages';
 import { getStoredAdPreview } from './reports';
 
@@ -118,7 +118,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await q('DROP INDEX IF EXISTS meta_ad_connections_one_live');
   });
   beforeEach(async () => {
-    calls.expired = '';
+    calls.expired = ''; calls.usd = '';
     process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
     vi.mocked(releasePageFor).mockClear();
     vi.mocked(subscribePageFor).mockClear();
@@ -247,6 +247,54 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect((await rows()).map((r) => r.cap)).toEqual(['700', '700', '700']);
     expect((await listLinkedAdAccounts(asA)).map((a) => [a.adAccountId, a.connectionId])).toEqual([[X.adAccount, first], [Y.adAccount, second], [Z.adAccount, third.id]]);
     expect(await listConnections(asB)).toEqual([]);
+  });
+
+  it('a login in another currency takes no number over and spends nothing new before it has its own', async () => {
+    await setBudgetCap(asA, 2000);
+    calls.usd = Z.adAccount;
+    const draft = await requestAdCreate(asA, input(Y.adAccount));
+    await startConnection(asA, 'third');
+    await setBudgetCap(asA, 3000); // also while it is being connected: that is the other currency's number
+    const third = await finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page });
+    expect((await rows()).map((r) => r.cap)).toEqual(['3000', '3000', null]);
+    expect((await getAdManageView(asA)).limits).toEqual([{ currency: 'INR', maxDailyBudget: 3000, needed: false }, { currency: 'USD', maxDailyBudget: null, needed: true }]);
+    await q(`INSERT INTO meta_ad_objects(account_id,connection_id,ad_account_id,level,object_id,name,status,daily_budget_minor)
+      VALUES($1,$2,$3,'campaign',$4,'C','PAUSED',1000),($1,$2,$3,'campaign',$5,'D','ACTIVE',1000)`, [accountA, third.id, Z.adAccount, `77${seed}`, `78${seed}`]);
+    const change = (objectId: string, field: 'status' | 'daily_budget', value: string) => failure(requestAdChange(asA, { objectId, field, value }));
+    expect(await failure(requestAdCreate(asA, input(Z.adAccount)))).toBe('limit_needed');
+    expect(await change(`77${seed}`, 'status', 'ACTIVE')).toBe('limit_needed');
+    expect(await change(`78${seed}`, 'daily_budget', '1001')).toBe('limit_needed');
+    expect([await change(`78${seed}`, 'daily_budget', '900'), await change(`78${seed}`, 'status', 'PAUSED')]).toEqual(['resolved', 'resolved']);
+    // An accepted draft whose ad account came to this login is not sent either; the other login works on.
+    await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+    expect(used()).toEqual(['second-user']);
+    const moved = await requestAdCreate(asA, input(Y.adAccount));
+    await q('UPDATE meta_ad_drafts SET ad_account_id=$2 WHERE id=$1', [moved.id, Z.adAccount]);
+    await handleAdCreateJob(accountA, { draftId: moved.id }, attempt);
+    expect(calls.list).toEqual([]);
+    expect(await q('SELECT status, last_error_code FROM meta_ad_drafts WHERE id=$1', [moved.id])).toEqual([{ status: 'failed', last_error_code: 'limit_needed' }]);
+    // The need outlives the login with the limit, and only a number ends it.
+    await disconnect(asA, first);
+    await disconnect(asA, second);
+    expect(await failure(requestAdCreate(asA, input(Z.adAccount)))).toBe('limit_needed');
+    await setBudgetCap(asA, null);
+    expect(await failure(requestAdCreate(asA, input(Z.adAccount)))).toBe('limit_needed');
+    await setBudgetCap(asA, 1500);
+    expect(await failure(requestAdCreate(asA, input(Z.adAccount)))).toBe('resolved');
+    expect(await getAdManageView(asA)).not.toHaveProperty('limits');
+  });
+
+  it('each currency has its own number, and it is never guessed which one is meant', async () => {
+    await q("UPDATE meta_ad_connections SET ad_account_currency='USD' WHERE id=$1", [second]);
+    expect(await failure(setBudgetCap(asA, 500))).toBe('invalid_request');
+    expect(await failure(setBudgetCap(asA, 500, 'EUR'))).toBe('invalid_request');
+    expect(await failure(setBudgetCap(asB, 500, 'USD'))).toBe('not_connected');
+    await setBudgetCap(asA, 500, 'INR');
+    expect((await rows()).map((r) => r.cap)).toEqual(['500', null]);
+    expect(await failure(requestAdCreate(asA, input(Y.adAccount)))).toBe('limit_needed');
+    await setBudgetCap(asA, 5000, 'USD');
+    expect((await rows()).map((r) => r.cap)).toEqual(['500', '5000']);
+    expect([await failure(requestAdCreate(asA, input(X.adAccount))), await failure(requestAdCreate(asA, input(Y.adAccount)))]).toEqual(['over_budget_cap', 'resolved']);
   });
 
   it('two connects at once leave one pending login', async () => {

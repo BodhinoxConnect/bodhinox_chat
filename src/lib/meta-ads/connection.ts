@@ -235,13 +235,13 @@ export interface ConnectionChoices {
 export type MetaAdsErrorCode =
   | 'meta_ads_not_enabled' | 'forbidden' | 'invalid_request' | 'not_connected' | 'already_connected' | 'page_in_use'
   | 'token_invalid' | 'invalid_choice' | 'invalid_number' | 'missing_scope' | 'revoke_failed' | 'meta_error' | 'rate_limited'
-  | 'manage_not_enabled' | 'change_pending' | 'over_budget_cap' | 'currency_not_supported' | 'end_date_passed' | 'no_scheduled_time' | 'pixel_not_available' | 'not_found' | 'name_taken' | 'limit_reached' | 'all_chats_only';
+  | 'manage_not_enabled' | 'change_pending' | 'over_budget_cap' | 'limit_needed' | 'currency_not_supported' | 'end_date_passed' | 'no_scheduled_time' | 'pixel_not_available' | 'not_found' | 'name_taken' | 'limit_reached' | 'all_chats_only';
 
 const STATUS: Record<MetaAdsErrorCode, number> = {
   meta_ads_not_enabled: 503, forbidden: 403, invalid_request: 400, not_connected: 404, already_connected: 409,
   page_in_use: 409, token_invalid: 409, invalid_choice: 400, invalid_number: 400, missing_scope: 409,
   revoke_failed: 502, meta_error: 502, rate_limited: 429,
-  manage_not_enabled: 503, change_pending: 409, over_budget_cap: 422, currency_not_supported: 422, end_date_passed: 422, no_scheduled_time: 422, pixel_not_available: 422, not_found: 404, name_taken: 409, limit_reached: 409, all_chats_only: 403,
+  manage_not_enabled: 503, change_pending: 409, over_budget_cap: 422, limit_needed: 422, currency_not_supported: 422, end_date_passed: 422, no_scheduled_time: 422, pixel_not_available: 422, not_found: 404, name_taken: 409, limit_reached: 409, all_chats_only: 403,
 };
 
 /** An expected failure with a fixed code (never Meta's message). */
@@ -471,17 +471,23 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
         throw new MetaAdsError('already_connected');
       // Again under the lock: another login, of any workspace, may have taken the Page meanwhile.
       if (await lockPageOwnerTx(tx, page.id)) throw new MetaAdsError('page_in_use');
-      // The workspace's daily budget cap is one number for all its logins (setBudgetCap), so a further login takes it over.
-      // It also stays when the same ad account is connected again; with no other login, another ad account starts without one.
+      // The daily budget cap is one number per currency (setBudgetCap). A further login takes over the number of its own
+      // currency; while only other currencies have one it starts with none and budget_cap_needed: nothing new is spent
+      // until it gets its own. The number also stays when the same ad account is connected again; with no other login,
+      // another ad account starts without one.
+      const currency = account.currency;
+      const live = Prisma.sql`FROM meta_ad_connections live WHERE live.account_id=${actor.accountId}::uuid AND live.status IN ('active','token_invalid')`;
+      const cap = Prisma.sql`COALESCE((SELECT min(live.max_daily_budget_minor) ${live} AND live.ad_account_currency=${currency}::text),
+        CASE WHEN NOT EXISTS (SELECT 1 ${live}) THEN max_daily_budget_minor END, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
+          WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
+            AND old.ad_account_currency IS NOT DISTINCT FROM ${currency}::text
+          ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))`;
       const rows = await tx.$queryRaw<(MetaAdConnectionRow & { max_daily_budget_minor: bigint | null })[]>`UPDATE meta_ad_connections SET
           status='active', business_id=${account.businessId}, ad_account_id=${account.id}, ad_account_name=${account.name},
           ad_account_currency=${account.currency}, page_id=${page.id}, page_name=${page.name},
           page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now(),
-          max_daily_budget_minor=COALESCE(max_daily_budget_minor, (SELECT min(live.max_daily_budget_minor) FROM meta_ad_connections live
-            WHERE live.account_id=${actor.accountId}::uuid AND live.status IN ('active','token_invalid')), (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
-            WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
-              AND old.ad_account_currency IS NOT DISTINCT FROM ${account.currency}::text
-            ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))
+          max_daily_budget_minor=${cap}, budget_cap_needed=(${cap} IS NULL
+            AND EXISTS (SELECT 1 ${live} AND (live.max_daily_budget_minor IS NOT NULL OR live.budget_cap_needed)))
         WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending'
         RETURNING ${PUBLIC_SELECT}, max_daily_budget_minor`;
       if (!rows[0]) return null;
