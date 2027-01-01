@@ -162,6 +162,15 @@ describe.skipIf(!fixtureDatabaseUrls())('Instagram campaign while an account is 
     expect(await waiting(id)).toEqual([]);
   });
 
+  it('a pass that is out of time checks nobody else of a limited account: they wait for its wake-up', async () => {
+    const until = await limit(new Date(Date.now() + 10 * MINUTE));
+    const { id, slow: a } = await create({ slow: 3, fine: 0 });
+    await q("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id IN (SELECT conversation_id FROM broadcast_recipients WHERE broadcast_id=$1)", [id]);
+    expect(await deliverInstagramBroadcast(pair.a.accountId, id, 'pending', { assertLease: () => undefined, paceMs: 0, deadline: 1 }))
+      .toMatchObject({ failed: 1, remaining: 2, held: [a[1].row, a[2].row], heldUntil: until });
+    expect(await states(a)).toEqual([`failed: ${IG_FAILURE.windowClosed}`, 'pending', 'pending']);
+  });
+
   it('a wake-up at night does not wait for the morning', async () => {
     const { id } = await create({ slow: 1, fine: 0 });
     // 23:00 in India.

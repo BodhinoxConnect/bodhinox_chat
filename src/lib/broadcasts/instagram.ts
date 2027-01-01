@@ -283,6 +283,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   for (const [index, row] of rows.entries()) {
     // Waits for its account's limit. Still checked first: who opted out or whose window has closed fails now, instead of waiting for nothing.
     const waits = row.instagram_account_id !== null && limited.has(row.instagram_account_id);
+    const outOfTime = () => index > 0 && options.deadline !== undefined && Date.now() >= options.deadline;
+    // Out of time: who waits anyway is not checked any more in this pass, or a large campaign would keep other work waiting.
+    if (waits && outOfTime()) { hold(row); continue; }
     if (pace && !waits) await new Promise((resolve) => setTimeout(resolve, pace));
     // Pause, "Cancel remaining" and the send window are read before every send, after the pacing pause.
     if (options.shouldStop && await options.shouldStop()) {
@@ -291,7 +294,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       return result;
     }
     // Out of time: the untried rows stay pending; the caller queues the next pass for them.
-    if (!waits && index > 0 && options.deadline !== undefined && Date.now() >= options.deadline) {
+    if (!waits && outOfTime()) {
       result.remaining += rows.length - index;
       return result;
     }
