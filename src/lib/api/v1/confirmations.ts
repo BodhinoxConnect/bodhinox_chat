@@ -68,7 +68,8 @@ export async function issueConfirmation(ctx: ApiKeyContext, kind: ConfirmationKi
  * account's or key's value reads as unknown.
  */
 export async function takeConfirmation(ctx: ApiKeyContext, kind: ConfirmationKind, target: string, body: Record<string, unknown>): Promise<Confirmation | null> {
-  const token = body.confirmation;
+  // Switch off and no level: the field is unknown and ignored, as before.
+  const token = ctx.accessLevel || apiKeyLevelsEnabled() ? body.confirmation : null;
   if (token === undefined || token === null) {
     if (!ctx.accessLevel) return null;
     throw new ApiError('confirmation_required',

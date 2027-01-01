@@ -67,8 +67,11 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
   it('a key without a level is as before: one step, no mention of a level, and with the switch off no prepare step', async () => {
     vi.stubEnv('API_KEY_ACCESS_LEVELS_ENABLED', '');
     const secret = await key(null);
-    expect((await post(message, secret, 'messages', hello(3))).status).toBe(201);
-    expect((await post(campaign, secret, 'broadcasts', promo())).status).toBe(202);
+    // An unknown 'confirmation' field is ignored, as every unknown field was.
+    for (const extra of [{}, { confirmation: 'x' }]) {
+      expect((await post(message, secret, 'messages', hello(3, extra))).status).toBe(201);
+      expect((await post(campaign, secret, 'broadcasts', promo(extra))).status).toBe(202);
+    }
     expect((await (await me(apiKeyRequest(secret, 'GET', '/api/v1/me'))).json()).data.key).not.toHaveProperty('access_level');
     for (const [handler, path, body] of [[prepareMessage, 'messages/prepare', hello(3)], [prepareCampaign, 'broadcasts/prepare', promo()]] as const)
       expect((await post(handler, secret, path, body)).status).toBe(404);
@@ -194,13 +197,16 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     const secret = await key('send');
     await q("INSERT INTO contacts(account_id,user_id,phone,name,opted_out_at) VALUES($1,$2,$3,'Secret name',now())", [a.accountId, a.users.owner.userId, phone(9)]);
     const body = promo({ recipients: [{ to: phone(1), params: ['A'] }, { to: phone(8), params: ['B'] }, { to: phone(1) }, { to: phone(9) }, { to: '12345' }] });
+    const made = await q("INSERT INTO rate_cards(category,country_code,currency,price_minor) VALUES('marketing','IN','INR',88) ON CONFLICT DO NOTHING RETURNING id");
+    const price = Number((await q("SELECT price_minor FROM rate_cards WHERE category='marketing' AND country_code='IN' AND currency='INR'"))[0].price_minor);
     const before = await totals();
     expect(await post(campaign, secret, 'broadcasts', body)).toMatchObject({ status: 409, code: 'confirmation_required' });
     const prepared = await post(prepareCampaign, secret, 'broadcasts/prepare', body);
+    for (const { id } of made) await q('DELETE FROM rate_cards WHERE id=$1', [id]);
     expect(prepared.data.preview).toMatchObject({ people: 2, example_text: 'Hi A', template: { name: 'b290', category: 'Marketing' },
       left_out: { total: 3, invalid_number: 1, duplicate: 1, opted_out_or_blocked: 1,
         listed: [{ to: phone(1), reason: 'duplicate' }, { to: phone(9), reason: 'opted_out_or_blocked' }, { to: '12345', reason: 'invalid_number' }] } });
-    expect(prepared.data.preview).toHaveProperty('estimated_cost');
+    expect(prepared.data.preview.estimated_cost).toEqual({ currency: 'INR', amount_minor: 2 * price, people_without_price: 0 });
     expect(prepared.text).not.toContain('Secret name');
     expect(await totals()).toEqual(before);
 
