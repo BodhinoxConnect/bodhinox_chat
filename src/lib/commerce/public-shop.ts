@@ -63,7 +63,8 @@ import { pickSuggestions, SUGGESTION_LIMIT } from './bought-together';
 import { loadAutoDiscountsTx } from './auto-discount-rules';
 import { offerRules, offersFor, type OfferRule, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
-import { resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
+import { pageDesignEnabled, withoutPageDesign } from './page-design-config';
+import { readThemeSettings, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
 import { allSections, contentOf, designFor, drawnContent, isCustomPageSlug, listOff, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { loadSectionForms, loadSectionPosts, type SectionForm, type SectionPost } from './shop-section-data';
@@ -231,7 +232,7 @@ function firstOnes(sections: ShopSection[]): ShopSection[] {
 export async function loadPublicShopWithContent(tx: TenantTransaction, accountId: string): Promise<{ shop: PublicShop; content: ShopContent } | null> {
   const row = await loadStorefrontRow(tx, accountId);
   if (!row) return null;
-  const theme = resolveTheme(row.template, row.theme);
+  const theme = resolveTheme(row.template, pageDesignEnabled() ? row.theme : withoutPageDesign(readThemeSettings(row.theme)));
   // Colors that follow the palette are its colors from here on.
   const content = drawnContent(readShopContent(row.document), theme.colors);
   const aimed = allSections(content).flatMap((s) => (s.hidden ? [] : s.visitors ?? []));

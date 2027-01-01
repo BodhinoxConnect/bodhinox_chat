@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 const sent = vi.hoisted(() => ({ whatsapp: vi.fn(), instagram: vi.fn() }));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({ ...(await original<object>()), sendTemplateMessage: sent.whatsapp }));
-vi.mock('@/lib/channels/sender', async (original) => ({ ...(await original<object>()), sendInstagramText: sent.instagram }));
+vi.mock('@/lib/channels/sender', async (original) => ({ ...(await original<object>()), sendInstagramText: sent.instagram, sendInstagramCards: sent.instagram }));
 
 import { contactInSegment } from '@/lib/audience/membership';
 import { createSegment, deleteSegment, previewAudience, updateSegment } from '@/lib/audience/segments';
@@ -203,10 +203,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a campaign to people who did not comple
     expect(sent.whatsapp).toHaveBeenCalledTimes(1);
   });
 
-  it('checks before each Instagram message too, and "Retry failed" leaves the person out', async () => {
+  it.each([['Hi', null], [null, { $instagram: { kind: 'cards', template_id: randomUUID(), name: 'Saved', payload: { cards: [{ title: 'Red saree', subtitle: 'New' }] } } }]])('checks before each Instagram message too, and "Retry failed" leaves the person out (%s)', async (text, content) => {
     const { formId, contacts: [c] } = await asked(1);
-    const [{ id }] = await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,channel,message_text,audience_filter) VALUES($1,$2,'IG','','sending','instagram','Hi',$3) RETURNING id::text`,
-      [a.accountId, a.users.owner.userId, JSON.stringify({ type: 'segment', skipIfFormCompleted: { ids: [formId], ever: true } })]);
+    const [{ id }] = await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,channel,message_text,audience_filter,template_variables) VALUES($1,$2,'IG','','sending','instagram',$4,$3,$5) RETURNING id::text`,
+      [a.accountId, a.users.owner.userId, JSON.stringify({ type: 'segment', skipIfFormCompleted: { ids: [formId], ever: true } }), text, content && JSON.stringify(content)]);
     await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params) VALUES($1,$2,$3,'pending','[\"P\"]')", [a.accountId, id, c]);
     await complete(c);
     await deliverInstagramBroadcast(a.accountId, id, 'pending', { assertLease: () => undefined, paceMs: 0 });

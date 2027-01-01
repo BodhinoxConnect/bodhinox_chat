@@ -80,6 +80,7 @@
   background-color: var(--shop-main-fill, revert-layer);
   color: var(--shop-main-text, revert-layer);
   border: var(--shop-main-border, 0px) solid var(--shop-main-line, currentColor);
+  box-shadow: var(--shop-main-shadow, revert-layer);
 }
 .ownSecond [class~='rounded-[var(--shop-button-radius)]'][class~='border']:not([class~='[--pad-y:0.25rem]']) {
   background-color: var(--shop-second-fill, revert-layer);
@@ -90,6 +91,7 @@
   font-family: var(--shop-second-font, revert-layer);
   text-transform: var(--shop-second-case, revert-layer);
   letter-spacing: var(--shop-second-spacing, revert-layer);
+  box-shadow: var(--shop-second-shadow, revert-layer);
 }
 /* Without a color behind it, a second button on a banner's picture or on a band of the main color keeps the color of the words there. */
 .bareSecond :is(section, div, a):is([class~='bg-[var(--shop-primary)]'], [class~='text-white']) { --shop-second-text: initial; --shop-second-line: initial; }

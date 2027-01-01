@@ -322,6 +322,7 @@ export async function entryLimitAllows(accountId: string, flow: EffectiveFlow, c
 export interface NewFlowRun {
   flow_id: string; account_id: string; user_id: string; contact_id: string; conversation_id: string;
   status: "active"; current_node_key: string | null; vars: Record<string, unknown>;
+  /** An event run's unique start key; on a chat run what started it (a campaign's person), written with the run itself. */
   flow_version_id?: string; run_kind?: "event"; start_key?: string;
 }
 

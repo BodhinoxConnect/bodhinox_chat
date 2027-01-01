@@ -16,8 +16,18 @@ export function storageKey(bucket: string, path: string, context: MediaContext):
   authorizeObject(bucket, path, context, 'read');
   return `${context.accountId}/${bucket}/${path}`;
 }
-export function validateUpload(bucket: string, contentType: string, size: number): void {
+/** The shop's own font (backlog 297). Only shop-font.ts, which checks the bytes, stores one; media-library.ts keeps the generic routes out of the folder. */
+export const SHOP_FONT_TYPE = 'font/woff2';
+export const SHOP_FONT_FOLDER = 'shop-fonts';
+export const shopFontPath = (accountId: string, sha256: string): string => `account-${accountId}/${SHOP_FONT_FOLDER}/${sha256}.woff2`;
+const shopFont = /^account-[0-9a-f-]{36}\/shop-fonts\/[0-9a-f]{64}\.woff2$/;
+/** `path`: a font is allowed only in its own folder, and nothing else is there. */
+export function validateUpload(bucket: string, contentType: string, size: number, path = ''): void {
   const type = contentType.split(';')[0].trim().toLowerCase();
+  if (bucket === 'chat-media' && type === SHOP_FONT_TYPE && shopFont.test(path)) {
+    if (!Number.isSafeInteger(size) || size <= 0 || size > 1024 * 1024) throw new Error('Media exceeds the permitted size');
+    return;
+  }
   const media = /^(image\/(png|jpeg|webp|gif)|audio\/(mpeg|mp4|ogg|wav|webm|aac|opus)|video\/(mp4|webm|3gpp)|application\/(pdf|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|msword|vnd\.ms-excel|vnd\.ms-powerpoint)|text\/plain)$/;
   const avatar = /^image\/(png|jpeg|webp|gif)$/;
   if (!buckets.has(bucket) || !(bucket === 'avatars' ? avatar : media).test(type)) throw new Error('Unsupported media type');

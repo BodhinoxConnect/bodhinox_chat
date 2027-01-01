@@ -1804,6 +1804,8 @@ export async function startNewRun(
   hold = false,
   /** A05: the entry limit that holds for this start (flowEntryLimit). Absent: a clear choice, or no limit. */
   limit?: FlowEntryLimit,
+  /** Backlog 69: StartFlowInput.startKey. */
+  startKey?: string,
 ): Promise<DispatchInboundResult> {
   // INSERT — partial unique index `idx_one_active_run_per_conversation`
   // catches concurrent inserts with 23505. We catch and return as
@@ -1827,7 +1829,7 @@ export async function startNewRun(
     // Pinned to the version it starts on (Phase 12); a draft test run has none.
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
     // An event run is outside idx_one_active_chat_run_per_conversation; flow_runs_event_start_key_idx makes its start key unique.
-    ...(event ? { run_kind: "event", start_key: event.startKey } : {}),
+    ...(event ? { run_kind: "event", start_key: event.startKey } : startKey ? { start_key: startKey } : {}),
   }, limit);
   if (held) return { consumed: false, outcome: "held_back" };
   if (insErr) {

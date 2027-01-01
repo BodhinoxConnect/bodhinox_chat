@@ -5,18 +5,21 @@
 // preview link also gets what the draft of that link names. The link page's own
 // picture is served while that page is public, also when it stands without a shop,
 // and so are the pictures and videos of its gallery (backlog 302). Only a video answers
-// byte ranges: 206, 416 past the end, the whole file without a range.
+// byte ranges: 206, 416 past the end, the whole file without a range. The theme's own
+// font (backlog 297, PAGE_DESIGN_ENABLED) is answered as font/woff2 and nothing else.
 
 import { isUuid } from '@/lib/commerce/store-settings';
 import { isShopHandleFormat, withShownShop } from '@/lib/commerce/public-shop';
 import { readThemeSettings } from '@/lib/commerce/shop-templates';
 import { catalogueMediaIds } from '@/lib/commerce/catalogue/listing-art';
-import { linkPageFile } from '@/lib/commerce/link-page';
+import { linkPageFile, withStandaloneLinkPage } from '@/lib/commerce/link-page';
+import { pageDesignEnabled } from '@/lib/commerce/page-design-config';
+import type { TenantTransaction } from '@/lib/db/tenant';
 import { postMediaIds } from '@/lib/commerce/public-posts';
 import { previewIn } from '@/lib/commerce/shop-preview-visit';
 import { contentMediaIds, contentOf, readShopContent } from '@/lib/commerce/shop-sections';
 import { readImageWidth } from '@/lib/commerce/shop-images';
-import { streamShopMedia, streamShopVideo } from '../../../_lib/media';
+import { streamShopFont, streamShopMedia, streamShopVideo } from '../../../_lib/media';
 import { burstAllowed, notFound, publicError, tooMany } from '../../../../shop/_lib/public';
 
 export const runtime = 'nodejs';
@@ -44,6 +47,17 @@ export async function GET(request: Request, { params }: Params) {
       const file = await linkPageFile(handle, mediaId);
       if (file?.video) return (await burstAllowed('video', request)) ? await streamShopVideo(file.account, mediaId.toLowerCase(), request.headers.get('range')) : tooMany();
       if (file) found = { account: file.account, preview: false };
+    }
+    if (!found && pageDesignEnabled()) {
+      // Backlog 297: the shop's own font, only while the theme draws with it.
+      const id = `media:${mediaId.toLowerCase()}`;
+      const named = async (tx: TenantTransaction, account: string, preview = false) => {
+        const [row] = previewIn(tx) ? [] : await tx.$queryRaw<{ theme: unknown }[]>`SELECT theme FROM shop_storefronts WHERE account_id=${account}::uuid`;
+        const { ownFont } = previewIn(tx)?.theme ?? readThemeSettings(row?.theme);
+        return ownFont?.file === id && ownFont.use.length ? { account, preview } : null;
+      };
+      const font = await withShownShop(handle, named) ?? await withStandaloneLinkPage(handle, (tx, account) => named(tx, account));
+      if (font) return await streamShopFont(font.account, mediaId.toLowerCase(), !font.preview);
     }
     if (!found) return notFound();
     return streamShopMedia(found.account, null, mediaId.toLowerCase(), readImageWidth(new URL(request.url).searchParams.get('w')), !found.preview);

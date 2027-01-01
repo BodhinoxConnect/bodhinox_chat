@@ -16305,6 +16305,25 @@
           "standaloneClosed": "This page stays closed while your shop is locked with a password or marked coming soon.",
           "standaloneLocked": "Your plan does not include a link page without a shop.",
           "sharing": "Search and sharing",
+          "design": {
+            "title": "Look",
+            "buttons": "Link buttons",
+            "looks": {
+              "outline": "Outline",
+              "filled": "Filled",
+              "soft": "Soft color",
+              "shadow": "Shadow",
+              "hard": "Hard edge"
+            },
+            "video": "Video behind the page",
+            "videoChoose": "Choose video",
+            "videoChange": "Change video",
+            "videoRemove": "Remove video",
+            "videoHint": "An MP4 from your media library. It plays without sound, again and again, under a dark layer so the words stay readable. A small file loads faster. It does not play for people who want less motion or, where the browser says so (not in Safari or Firefox), who save data or have a slow connection.",
+            "phones": "Play the video on phones",
+            "phonesHint": "Each visit on a phone can then use about {size} of the visitor's mobile data. While this is off, phones show a plain dark background.",
+            "videoType": "Choose an MP4 video."
+          },
           "gallery": "Gallery",
           "galleryHint": "Pictures and MP4 videos from your media library, shown on the page in this order. Up to {max} files, including up to {videos} videos.",
           "galleryAdd": "Add picture or video",
@@ -17691,7 +17710,8 @@
           "none": "None",
           "soft": "Soft",
           "medium": "Medium",
-          "strong": "Strong"
+          "strong": "Strong",
+          "hard": "Hard edge"
         },
         "hover": {
           "none": "Nothing",
@@ -19189,6 +19209,17 @@
         "enters": "It goes into {group}.",
         "leaves": "It leaves {group}.",
         "put": "{name} is put down."
+      },
+      "ownFont": {
+        "label": "Own font",
+        "licence": "A WOFF2 file of at most 1 MB. Only upload a font whose licence lets you use it on a website.",
+        "upload": "Upload font",
+        "replace": "Replace font",
+        "remove": "Remove font",
+        "option": "Own font: {name}",
+        "tooLarge": "The font file is larger than 1 MB.",
+        "refused": "This is not a WOFF2 font file that can be used.",
+        "failed": "The font could not be uploaded. Try again."
       },
       "extraFonts": {
         "more": "More fonts",
@@ -30403,6 +30434,7 @@
     },
     "message": {
       "title": "Message",
+      "startsFlow": "Starts the flow “{name}”",
       "textMessage": "Text message",
       "yourBusiness": "Your business",
       "empty": "No message text.",
@@ -30451,10 +30483,26 @@
       "reviewNow": "Now",
       "willGetIt": "{count, plural, one {person will get this} other {people will get this}}",
       "leftOutWindow": "{count, plural, one {# person} other {# people}} left out: last wrote more than 24 hours ago",
+      "contentLabel": "What to send",
+      "contentText": "Text",
+      "contentSaved": "Card or buttons",
+      "contentFlow": "Start a flow",
+      "savedLabel": "Saved message",
+      "savedPick": "Choose a saved message",
+      "savedEmpty": "No saved card or button messages yet. Save one in the inbox, in an Instagram chat.",
+      "flowLabel": "Flow",
+      "flowPick": "Choose a flow",
+      "flowEmpty": "No live Instagram flow yet. Publish one under Flows first.",
+      "flowHint": "The flow starts once for each person. People who are in another flow or talking to your team are left out.",
+      "contentsFailed": "Couldn't load your saved messages and flows.",
+      "reviewNoTime": "Choose a time",
+      "laterRule": "Checked again at send time: anyone whose 24 hours are over by then is left out.",
+      "outByThen": "{count, plural, one {# person} other {# people}} could be left out: their 24 hours end before this time unless they write again.",
       "leftOutRule": "Instagram only allows messages to people who wrote to you in the last 24 hours. Opted-out and blocked contacts are always left out.",
       "countFailed": "Couldn't count the audience.",
       "counting": "Counting who gets it…",
       "instagramNoSchedule": "Instagram campaigns send right away: the 24-hour window would close before a later time.",
+      "instagramAlreadyMade": "This campaign was already created on an earlier try. Changes you made after that are not in it: check its message and time.",
       "sendNow": "Send now",
       "instagramReach": "people wrote in the last 24 hours and will get it",
       "templateNotApproved": "That template is not approved yet, so it cannot be used in a campaign.",

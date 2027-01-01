@@ -25,6 +25,11 @@ export interface PageLink { label: string; url: string }
 /** Backlog 302: a library file in the gallery; `alt` is the caption under it and what screen readers say. */
 export interface GalleryItem { id: string; alt: string | null }
 
+/** Backlog 297: the looks of the link page's buttons beside the usual outline. */
+export const LINK_BUTTON_LOOKS = ['filled', 'soft', 'shadow', 'hard'] as const;
+export type LinkButtonLook = (typeof LINK_BUTTON_LOOKS)[number];
+export const isLinkButtonLook = (value: unknown): value is LinkButtonLook => (LINK_BUTTON_LOOKS as readonly unknown[]).includes(value);
+
 /** What a library file of this type is in the gallery; null when it may not be there. MP4 is the one video type every phone plays. */
 export const galleryKind = (contentType: string | null): 'image' | 'video' | null =>
   /^image\/(png|jpeg|webp|gif)$/.test(contentType ?? '') ? 'image' : contentType === 'video/mp4' ? 'video' : null;

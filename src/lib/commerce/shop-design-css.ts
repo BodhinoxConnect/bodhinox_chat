@@ -21,6 +21,8 @@ const USUAL: Record<Exclude<TextLevel, 'body'>, number> = { banner: 48, title: 3
 const SHAPES = { square: '1', tall: '3 / 4', wide: '16 / 9' };
 
 export const SHADOWS = { none: '0 0 #0000', soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
+/** Those of a button: closer, as it is small, and a hard one in the color of the page's words. */
+const BUTTON_SHADOWS = { none: 'none', soft: '0 1px 4px rgb(0 0 0 / 0.16)', medium: '0 4px 12px rgb(0 0 0 / 0.22)', strong: '0 8px 22px rgb(0 0 0 / 0.34)', hard: '4px 4px 0 var(--shop-text)' };
 
 /** `--shop-<name>-<key>` for each value that is set; a number is pixels. */
 const named = (name: string, values: Record<string, string | number | undefined>): CssVars => Object.fromEntries(Object.entries(values)
@@ -45,6 +47,7 @@ function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined, page: 
     ...(b.font && { [`--shop-${name}-font`]: `var(--shop-font-${b.font})` }),
     ...(b.letterCase && { [`--shop-${name}-case`]: b.letterCase === 'upper' ? 'uppercase' : 'none' }),
     ...(b.spacing && { [`--shop-${name}-spacing`]: SPACING[b.spacing] }),
+    ...(b.shadow && { [`--shop-${name}-shadow`]: BUTTON_SHADOWS[b.shadow] }),
   };
 }
 

@@ -342,7 +342,9 @@
   --background: var(--shop-surface);
   --popover: var(--shop-surface);
   --foreground: var(--shop-text);
+  --card-foreground: var(--shop-text);
   --popover-foreground: var(--shop-text);
+  --muted: color-mix(in srgb, var(--shop-text) 8%, var(--shop-surface));
   --muted-foreground: color-mix(in srgb, var(--shop-text) 75%, transparent);
   --primary: var(--shop-primary);
   --primary-foreground: var(--shop-on-primary);

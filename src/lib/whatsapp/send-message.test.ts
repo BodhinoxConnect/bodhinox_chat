@@ -254,6 +254,23 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
   });
 });
 
+describe('sendMessageToConversation — a message in two parts (backlog 290)', () => {
+  const button = { id: 'a', title: 'A' }, place = { type: 'location', latitude: 1, longitude: 2 };
+  it.each([
+    ['the place went out, the buttons are refused', true, null],
+    ['the place itself is refused', false, 131026],
+  ] as const)('%s', async (_name, placeSent, metaCode) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const meta = await import('./meta-api') as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const refused = new (await import('./meta-api')).MetaApiError('not possible', { httpStatus: 400, code: 131026 });
+    if (placeSent) { meta.sendLocationMessage.mockResolvedValueOnce({ messageId: 'wamid.place' }); meta.sendInteractiveButtons.mockRejectedValueOnce(refused); }
+    else meta.sendLocationMessage.mockRejectedValueOnce(refused);
+    await expect(sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'interactive',
+      interactivePayload: { kind: 'buttons', body: 'Pick', media: place, buttons: [button] } as never })).rejects.toMatchObject({ code: 'meta_error', status: 502, metaCode });
+    error.mockRestore();
+  });
+});
+
 describe('sendMessageToConversation — onDispatch (backlog 290)', () => {
   const url = 'https://cdn.test/a.jpg', button = { id: 'a', title: 'A' };
   const contactCards = [{ name: { formatted_name: 'A', first_name: 'A' }, phones: [{ phone: '+15550100' }] }];

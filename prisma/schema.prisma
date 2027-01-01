@@ -6049,6 +6049,12 @@ model shop_link_page {
   seo_description String?
   /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
   gallery Json @default("[]")
+  /// Backlog 297: filled | soft | shadow | hard; null is the outline.
+  button_look String?
+  /// Backlog 297: media:<media_objects.id> of an MP4.
+  background_video String?
+  /// Backlog 297: the video also plays on phones.
+  background_video_phones Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

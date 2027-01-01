@@ -313,7 +313,9 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query('INSERT INTO shop_link_page(account_id,gallery) VALUES($1,$2::jsonb)', [accountA, gallery]);
     expect(await refs()).toEqual(['product']);
     expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, video, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
-    await owner.query("UPDATE shop_link_page SET gallery='[]' WHERE account_id=$1", [accountA]);
+    await owner.query("UPDATE shop_link_page SET gallery='[]', background_video=$2 WHERE account_id=$1", [accountA, `media:${video}`]);
+    expect(await refs(), 'the video behind the page (backlog 297)').toEqual(['product']);
+    await owner.query('UPDATE shop_link_page SET background_video=NULL WHERE account_id=$1', [accountA]);
     expect(await refs()).toEqual([]);
     await owner.query('DELETE FROM shop_link_page WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
   });

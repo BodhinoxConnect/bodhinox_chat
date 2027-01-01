@@ -11,8 +11,8 @@ import { Pause, Play } from 'lucide-react';
 
 const WIDE = 768;
 
-export function BackVideo({ src, shade, phones, side, labels }: {
-  src: string; /** The dark layer between the video and the words. */ shade: CSSProperties; phones: boolean; /** Where its button is: not where the chat button is. */ side: 'left' | 'right'; labels: { pause: string; play: string };
+export function BackVideo({ src, shade, phones, slow = true, side, labels }: {
+  src: string; /** The dark layer between the video and the words. */ shade: CSSProperties; phones: boolean; /** Also over a connection the browser calls slow. */ slow?: boolean; /** Where its button is: not where the chat button is. */ side: 'left' | 'right'; labels: { pause: string; play: string };
 }) {
   const box = useRef<HTMLDivElement>(null), film = useRef<HTMLVideoElement>(null);
   /** The buyer paused it: it stays so, also after it was out of view or the window was narrow for a while. */
@@ -32,8 +32,8 @@ export function BackVideo({ src, shade, phones, side, labels }: {
     if (!node || node.closest('[inert]')) return;
     const frame = node.closest('[class~="@container"]') ?? document.documentElement;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)'), sparing = window.matchMedia('(prefers-reduced-data: reduce)');
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-    const decide = () => setAllowed(!still.matches && !sparing.matches && !connection?.saveData && (phones || frame.clientWidth >= WIDE));
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } };
+    const decide = () => setAllowed(!still.matches && !sparing.matches && !connection?.saveData && (slow || !/2g|3g/.test(connection?.effectiveType ?? '')) && (phones || frame.clientWidth >= WIDE));
     // Both are told once at the start, and then whenever it changes.
     const width = new ResizeObserver(decide);
     width.observe(frame);
@@ -41,7 +41,7 @@ export function BackVideo({ src, shade, phones, side, labels }: {
     place.observe(node);
     still.addEventListener('change', decide);
     return () => { width.disconnect(); place.disconnect(); still.removeEventListener('change', decide); };
-  }, [phones]);
+  }, [phones, slow]);
 
   useEffect(() => {
     const video = film.current;

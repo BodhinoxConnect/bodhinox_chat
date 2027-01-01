@@ -1,7 +1,8 @@
 // Stage 5 (5G): POST /api/v1/conversations/{id}/messages sends text to an
 // existing conversation on its own channel (WhatsApp or Instagram).
 //
-// Every send runs under one outbound intent (`api_msg:<request>`): with an
+// Every send runs under one outbound intent (`api_msg:<request>`, with a
+// confirmation `api_confirm:<request>`): with an
 // Idempotency-Key the request id is derived from the key id and the header,
 // so a repeated request returns the stored outcome and never sends twice; a
 // request whose first attempt is still running or ended ambiguously is
@@ -135,8 +136,9 @@ export async function sendApiConversationText(args: {
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
   const fingerprint = digest(`${conversationId}:${text}`);
   const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
-  const key = `api_msg:${request}`;
   const confirmed = args.beforeFirst !== undefined;
+  // A confirmed one has the prefix of confirmations.ts: Needs review never frees such a key (review.ts).
+  const key = `${confirmed ? 'api_confirm' : 'api_msg'}:${request}`;
   // Erasing a contact deletes the chat: a confirmation that was used still says so, or its 404 would read as "nothing was sent".
   if (!row && confirmed && (await priorIntent(accountId, key))) return confirmationUsed();
   if (!row) return refuse('not_found', 404, 'Conversation not found');
@@ -191,6 +193,8 @@ export async function sendApiConversationText(args: {
           return { fingerprint, refused: { code: error.code, status: error.status, message: error.message } };
         // Meta's own definite refusal, as for POST /messages: nothing went out.
         if (error instanceof SendMessageError && error.metaCode !== null) return { fingerprint, refused: refusedUnsent(error) };
+        // Instagram: the same 4xx rule that marks the message failed in sendInstagram.
+        if (isInstagramRefusal(error)) return { fingerprint, refused: { code: 'meta_error', status: 502, message: 'The provider refused the message' } };
         // With a confirmation every other error before Meta is a refusal too: it must not read as "may have been delivered" for ever.
         if (confirmed && !asked) return { fingerprint, refused: refusedUnsent(error) };
         throw error;
@@ -200,11 +204,12 @@ export async function sendApiConversationText(args: {
     // This attempt's own provider fault is a 502; an earlier attempt still open or ambiguous is a 409.
     if (error instanceof UncertainDispatchError)
       return uncertain(replayed ? 409 : 502);
-    if (error instanceof MetaApiError) return refuse('meta_error', 502, 'The provider refused the message');
     throw error;
   }
   return settled(stored, fingerprint, replayed, confirmed);
 }
+
+const isInstagramRefusal = (error: unknown) => error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
 
 const uncertain = (status: 409 | 502) =>
   refuse('delivery_uncertain', status, 'An earlier attempt with this request may have been delivered; check the conversation before sending again');
@@ -219,7 +224,8 @@ function settled(stored: Stored | null, fingerprint: string, replayed: boolean, 
   if (!stored?.fingerprint) return uncertain(409);
   if (stored.fingerprint !== fingerprint)
     return refuse('idempotency_mismatch', 409, 'This Idempotency-Key was already used for a different request.');
-  if ('refused' in stored) return refuse(stored.refused.code, stored.refused.status, stored.refused.message);
+  // A client that tries every 5xx again would never stop on a plain key: its repeat is a 409. With a confirmation a repeat is the first answer.
+  if ('refused' in stored) return refuse(stored.refused.code, replayed && !confirmed && stored.refused.status >= 500 ? 409 : stored.refused.status, stored.refused.message);
   return { ok: true, sent: stored.sent, replayed };
 }
 
@@ -246,7 +252,7 @@ async function sendInstagram(accountId: string, target: InstagramTarget, text: s
   try {
     mid = (await sendInstagramText(target, text, ctx)).messageId;
   } catch (error) {
-    await settle(error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500 ? 'failed' : 'unknown');
+    await settle(isInstagramRefusal(error) ? 'failed' : 'unknown');
     throw error;
   }
   await worker(accountId, async (tx) => {

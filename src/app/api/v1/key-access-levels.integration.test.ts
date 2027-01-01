@@ -318,7 +318,7 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
       const confirmation = await prepared(secret, kind);
       expect((await confirm(secret, kind, confirmation)).status).toBe(201);
       await q("UPDATE outbound_intents SET result=$2::jsonb WHERE id=(SELECT id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $3 ORDER BY created_at DESC LIMIT 1)",
-        [a.accountId, result, kind === 'message' ? '%:api_confirm:%' : '%:api_msg:%']);
+        [a.accountId, result, '%:api_confirm:%']);
       expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
     }
     expect(meta).toHaveBeenCalledTimes(2);
@@ -335,6 +335,42 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     await resolveNeedsReview(admin, intent.id, 'was_sent');
     expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
     expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['message', 'reply'] as const)('an unclear %s an admin marked as not sent keeps its key: staff answer from the chat and a repeat of the call sends nothing', async (kind) => {
+    const secret = await key('send');
+    const confirmation = await prepared(secret, kind);
+    meta.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 502, code: 'delivery_uncertain' });
+    const open = "SELECT id::text AS id, idempotency_key, status FROM outbound_intents WHERE account_id=$1";
+    const [intent] = await q(`${open} AND status='unknown' ORDER BY created_at DESC LIMIT 1`, [a.accountId]);
+    const admin = { accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const };
+    expect(await resolveNeedsReview(admin, intent.id, 'send_again')).toMatchObject({ requeued: false });
+    expect(await q(`${open} AND id=$2`, [a.accountId, intent.id])).toEqual([{ ...intent, status: 'failed' }]);
+    for (let i = 0; i < 2; i++) expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'delivery_uncertain' });
+    expect(meta).toHaveBeenCalledTimes(1);
+    // Later it still sends nothing, and reads as used (docs/public-api.md).
+    await q('UPDATE api_send_confirmations SET expires_at=now() WHERE account_id=$1', [a.accountId]);
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
+    expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it('a list whose picture went out before Meta refused the list is unclear, and neither part is sent again', async () => {
+    const secret = await key('send');
+    expect((await confirm(secret, 'message', await prepared(secret, 'message'))).status).toBe(201);
+    await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status)
+      SELECT $1, c.id, 'customer', 'text', 'hi', 'delivered' FROM conversations c JOIN contacts t ON t.id=c.contact_id WHERE c.account_id=$1 AND t.phone_normalized=$2`, [a.accountId, phone(5).slice(1)]);
+    const list: Body = { to: phone(5), type: 'interactive', interactive_payload: { kind: 'list', body: 'Pick', button_label: 'Open',
+      media: { type: 'image', url: 'https://cdn.example.com/a.jpg' }, sections: [{ rows: [{ id: 'r', title: 'R' }] }] } };
+    const made = await post(prepareMessage, secret, 'messages/prepare', list);
+    expect(made.status, made.text).toBe(200);
+    meta.mockClear();
+    meta.mockResolvedValueOnce(Response.json({ messages: [{ id: `wamid.${randomUUID()}` }] }))
+      .mockResolvedValueOnce(Response.json({ error: { message: 'not possible', code: 131026 } }, { status: 400 }));
+    const send = () => post(message, secret, 'messages', { ...list, confirmation: made.data.confirmation });
+    expect(await send()).toMatchObject({ status: 502, code: 'delivery_uncertain' });
+    expect(await send()).toMatchObject({ status: 409, code: 'delivery_uncertain' });
+    expect(meta).toHaveBeenCalledTimes(2);
   });
 
   it('a reply to a person erased since reads as used, not as a chat that never was; an unused one is a 404', async () => {

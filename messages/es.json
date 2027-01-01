@@ -16305,6 +16305,25 @@
           "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
           "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda.",
           "sharing": "Búsqueda y enlaces compartidos",
+          "design": {
+            "title": "Aspecto",
+            "buttons": "Botones de enlace",
+            "looks": {
+              "outline": "Contorno",
+              "filled": "Relleno",
+              "soft": "Color suave",
+              "shadow": "Sombra",
+              "hard": "Borde duro"
+            },
+            "video": "Vídeo detrás de la página",
+            "videoChoose": "Elegir vídeo",
+            "videoChange": "Cambiar vídeo",
+            "videoRemove": "Quitar vídeo",
+            "videoHint": "Un MP4 de tu biblioteca multimedia. Se reproduce sin sonido, una y otra vez, bajo una capa oscura para que el texto se lea bien. Un archivo pequeño carga más rápido. No se reproduce para quienes prefieren menos movimiento ni, cuando el navegador lo indica (no en Safari ni Firefox), para quienes ahorran datos o tienen una conexión lenta.",
+            "phones": "Mostrar el video en teléfonos",
+            "phonesHint": "Cada visita desde un teléfono puede gastar entonces unos {size} de los datos móviles del visitante. Si está desactivado, en los teléfonos se ve un fondo oscuro liso.",
+            "videoType": "Elige un vídeo MP4."
+          },
           "gallery": "Galería",
           "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, con un máximo de {videos} vídeos.",
           "galleryAdd": "Añadir imagen o vídeo",
@@ -17691,7 +17710,8 @@
           "none": "Ninguna",
           "soft": "Suave",
           "medium": "Media",
-          "strong": "Fuerte"
+          "strong": "Fuerte",
+          "hard": "Borde duro"
         },
         "hover": {
           "none": "Nada",
@@ -19189,6 +19209,17 @@
         "enters": "Entra en {group}.",
         "leaves": "Sale de {group}.",
         "put": "Se ha soltado {name}."
+      },
+      "ownFont": {
+        "label": "Fuente propia",
+        "licence": "Un archivo WOFF2 de 1 MB como máximo. Sube solo una fuente cuya licencia te permita usarla en un sitio web.",
+        "upload": "Subir fuente",
+        "replace": "Cambiar fuente",
+        "remove": "Quitar fuente",
+        "option": "Fuente propia: {name}",
+        "tooLarge": "El archivo de la fuente supera 1 MB.",
+        "refused": "No es un archivo de fuente WOFF2 que se pueda usar.",
+        "failed": "No se pudo subir la fuente. Inténtalo de nuevo."
       },
       "extraFonts": {
         "more": "Más fuentes",
@@ -30403,6 +30434,7 @@
     },
     "message": {
       "title": "Mensaje",
+      "startsFlow": "Inicia el flujo «{name}»",
       "textMessage": "Mensaje de texto",
       "yourBusiness": "Tu negocio",
       "empty": "Sin texto de mensaje.",
@@ -30451,10 +30483,26 @@
       "reviewNow": "Ahora",
       "willGetIt": "{count, plural, one {persona lo recibirá} other {personas lo recibirán}}",
       "leftOutWindow": "{count, plural, one {# persona excluida} other {# personas excluidas}}: escribieron hace más de 24 horas",
+      "contentLabel": "Qué enviar",
+      "contentText": "Texto",
+      "contentSaved": "Tarjeta o botones",
+      "contentFlow": "Iniciar un flujo",
+      "savedLabel": "Mensaje guardado",
+      "savedPick": "Elige un mensaje guardado",
+      "savedEmpty": "Aún no hay mensajes de tarjeta o botones guardados. Guarda uno en la bandeja de entrada, en un chat de Instagram.",
+      "flowLabel": "Flujo",
+      "flowPick": "Elige un flujo",
+      "flowEmpty": "Aún no hay ningún flujo de Instagram activo. Publica uno primero en Flujos.",
+      "flowHint": "El flujo se inicia una vez por persona. Se excluye a quienes están en otro flujo o hablando con tu equipo.",
+      "contentsFailed": "No se pudieron cargar tus mensajes guardados y flujos.",
+      "reviewNoTime": "Elige una hora",
+      "laterRule": "Se comprueba otra vez al enviar: se excluye a quien ya haya superado sus 24 horas.",
+      "outByThen": "{count, plural, one {# persona podría quedar excluida: sus 24 horas terminan} other {# personas podrían quedar excluidas: sus 24 horas terminan}} antes de esta hora, salvo que vuelvan a escribir.",
       "leftOutRule": "Instagram solo permite mensajes a quienes te escribieron en las últimas 24 horas. Los contactos dados de baja o bloqueados siempre se excluyen.",
       "countFailed": "No se pudo contar la audiencia.",
       "counting": "Contando quién lo recibe…",
       "instagramNoSchedule": "Las campañas de Instagram se envían al momento: la ventana de 24 horas se cerraría antes de una hora posterior.",
+      "instagramAlreadyMade": "Esta campaña ya se creó en un intento anterior. Los cambios que hiciste después no están en ella: revisa el mensaje y la hora.",
       "sendNow": "Enviar ahora",
       "instagramReach": "personas escribieron en las últimas 24 horas y lo recibirán",
       "templateNotApproved": "Esa plantilla aún no está aprobada, así que no se puede usar en una campaña.",
