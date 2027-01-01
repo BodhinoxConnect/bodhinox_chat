@@ -298,6 +298,24 @@ async function markTokenInvalid(accountId: string, connection: ActiveConnectionS
     metaErrorCode(error)), getWorkerPrisma());
 }
 
+/**
+ * Meta refused this one form for good (gone, or not one it lets us read). Not a passing fault (codes 1 and 2, too many calls, an
+ * outage), an expired token, or a permission somebody can give back (codes 10 and 200 to 299, for all forms of the Page).
+ */
+function refusesForm(error: unknown): boolean {
+  if (!(error instanceof MetaApiError) || error.httpStatus >= 500 || isMetaThrottle(error) || isMetaTokenInvalid(error)) return false;
+  const { code } = error; // none: not an answer of the Graph API itself
+  return code !== null && ![1, 2, 10].includes(code) && !(code >= 200 && code <= 299);
+}
+
+/** Keeps the code of a refusal at the Page or login it came from. */
+async function noteRefusal(accountId: string, connection: ActiveConnectionSecrets, error: unknown): Promise<void> {
+  if (connection.furtherPage) await notePageError(accountId, connection, error);
+  else await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+    UPDATE meta_ad_connections SET last_error_code=${metaErrorCode(error)}, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`, getWorkerPrisma());
+}
+
 const leadsReady = (connection: ActiveConnectionSecrets | null): connection is ActiveConnectionSecrets & { pageToken: string } =>
   !!connection && !!connection.pageToken && missingScopes(connection.scopes, 'leads').length === 0;
 
@@ -360,8 +378,12 @@ export function parseSyncResume(payload: Record<string, unknown>): SyncResume | 
  * Graph cursor to resume at) in the same transaction, and continuations chain
  * until every form is read. leads_synced_at moves only when a Page is read to its
  * end, to when its scheduled run began: a continuation that ends early (the login
- * expired, or code from before that knows no further Pages) loses nothing, the
- * next scheduled run starts from before it again.
+ * expired, or code from before that knows no further Pages) leaves it, and the
+ * next scheduled run of the same login starts from before it again (a login that
+ * was disconnected and connected anew is another one: SYNC_FIRST_LOOKBACK_MS).
+ * A form Meta refuses for good (refusesForm) is stepped over, its code kept, and
+ * does not hold the window; only when a scheduled run could read no form at all
+ * does its window stay.
  */
 export async function handleLeadsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
@@ -400,6 +422,7 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     : startedAt.getTime() - SYNC_FIRST_LOOKBACK_MS) / 1000);
 
   let next: { formId: string; after: string | null } | null = null;
+  let read = 0, refused = 0;
   try {
     const forms = await listLeadForms(connection.pageId, connection.pageToken);
     const open = forms.filter((form) => !CLOSED_FORM.has((form.status ?? '').toUpperCase()));
@@ -419,15 +442,27 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     for (const [index, form] of batch.entries()) {
       let after: string | undefined = index === 0 && resume?.after ? resume.after : undefined;
       let more = false;
-      for (let page = 0; page < SYNC_MAX_PAGES; page++) {
-        const result = await listFormLeads(form.id, connection.pageToken, { since, after });
-        if (result.leads.length)
-          await withTenant({ accountId, role: 'owner' }, async (tx) => {
-            for (const lead of result.leads) await storeFetchedLeadTx(tx, accountId, connection.id, connection.pageId, lead);
-          }, worker);
-        more = !!result.nextCursor && GRAPH_CURSOR.test(result.nextCursor);
-        if (!more) break;
-        after = result.nextCursor!;
+      try {
+        for (let page = 0; page < SYNC_MAX_PAGES; page++) {
+          const result = await listFormLeads(form.id, connection.pageToken, { since, after }).catch((error) => {
+            // It may be the cursor that is no longer good: the form from its start, before it counts as refused.
+            if (!after || !refusesForm(error)) throw error;
+            return listFormLeads(form.id, connection.pageToken, { since });
+          });
+          if (result.leads.length)
+            await withTenant({ accountId, role: 'owner' }, async (tx) => {
+              for (const lead of result.leads) await storeFetchedLeadTx(tx, accountId, connection.id, connection.pageId, lead);
+            }, worker);
+          more = !!result.nextCursor && GRAPH_CURSOR.test(result.nextCursor);
+          if (!more) break;
+          after = result.nextCursor!;
+        }
+        read++;
+      } catch (error) {
+        if (!refusesForm(error)) throw error;
+        refused++;
+        await noteRefusal(accountId, connection, error);
+        continue;
       }
       if (more && after) {
         next = { formId: form.id, after };
@@ -442,16 +477,14 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     }
     if (error instanceof MetaApiError && !isMetaThrottle(error) && (error.httpStatus ?? 0) < 500) {
       // A permanent rejection: record the code, keep the cursor, and wait for the next scheduled run.
-      if (connection.furtherPage) await notePageError(accountId, connection, error);
-      else await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-        UPDATE meta_ad_connections SET last_error_code=${metaErrorCode(error)}, updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`, worker);
+      await noteRefusal(accountId, connection, error);
       return;
     }
     throw error;
   }
   // A continuation from code before has no `until`: that code moved the window already, so neither it nor what it queues does.
-  const continuation = next, until = resume ? resume.until : startedAt.getTime();
+  // Nor does a scheduled run to which Meta refused every form it tried: that is hardly the forms, and nothing was read.
+  const continuation = next, until = resume ? resume.until : refused && !read ? undefined : startedAt.getTime();
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (continuation) {
       const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after, until,
@@ -460,9 +493,12 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
         VALUES(${LEADS_SYNC_JOB},${accountId}::uuid,${body}::jsonb,${key},3) ON CONFLICT(dedupe_key) DO NOTHING`;
     }
+    // A scheduled run without a refusal clears the code of an earlier one; what a continuation steps over stays until the next.
+    if (connection.furtherPage && !resume && !refused) await tx.$executeRaw`UPDATE meta_ad_pages SET last_error_code=NULL
+        WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid AND last_error_code IS NOT NULL`;
     // The window moves once the Page is read to its end.
     if (continuation || until === undefined) return;
-    if (connection.furtherPage) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), last_error_code=NULL
+    if (connection.furtherPage) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz)
         WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid`;
     else await tx.$executeRaw`
         UPDATE meta_ad_connections SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), updated_at=now()

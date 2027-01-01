@@ -902,6 +902,24 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect(await q('SELECT 1 FROM meta_ad_pages WHERE account_id=$1', [accountA])).toEqual([]);
   });
 
+  it('a form of a further Page that Meta refuses for good is stepped over: its code stays and the window moves', async () => {
+    await addPage(asA, P.page, second);
+    const original = vi.mocked(listFormLeads).getMockImplementation()!;
+    const page = async () => (await q('SELECT leads_synced_at, last_error_code FROM meta_ad_pages WHERE page_id=$1', [P.page]))[0];
+    const until = Date.now() + 60_000;
+    try {
+      vi.mocked(listFormLeads).mockRejectedValue(new MetaApiError('Meta API error: 400', { httpStatus: 400, code: 100, subcode: 33 }));
+      await handleLeadsSyncJob(accountA, { connectionId: second, since: 1, formId: `6${P.page}`, after: null, pageId: P.page, until });
+      expect(await page()).toEqual({ leads_synced_at: new Date(until), last_error_code: '100:33' });
+      // The next scheduled run that can read it clears the code.
+      vi.mocked(listFormLeads).mockImplementation(async () => ({ leads: [], nextCursor: null }));
+      await handleLeadsSyncJob(accountA, {});
+      expect((await page()).last_error_code).toBeNull();
+    } finally {
+      vi.mocked(listFormLeads).mockImplementation(original);
+    }
+  });
+
   it('a further Page whose reading went on in a job that code from before ended is read from before again', async () => {
     await addPage(asA, P.page, second);
     const before = '2026-12-01T10:00:00.000Z';

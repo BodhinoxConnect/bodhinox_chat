@@ -434,6 +434,78 @@ describe('review fixes', () => {
       expect(JSON.parse(jobInsert()![1][2] as string)).toEqual({ connectionId: CONNECTION, since: 1762000000, formId: '1000', after: 'more' });
     });
 
+    const moved = () => sqls().filter((q) => q.includes('SET leads_synced_at='));
+    const noted = () => h.executeRaw.mock.calls.filter(([sql]) => (sql as string).includes('SET last_error_code=')).map(([, values]) => (values as unknown[])[0]);
+    const meta = (httpStatus: number, code: number | null) => new MetaApiError(`Meta API error: ${httpStatus}`, { httpStatus, code });
+    /** The forms that fail, each with its own error; every other one is read to its end. */
+    const failing = (errors: Record<string, Error>) => h.listFormLeads.mockImplementation(async (id: string) => {
+      if (errors[id]) throw errors[id];
+      return { leads: [], nextCursor: null };
+    });
+    const resumeAt = (formId: string, after: string | null = null) => ({ connectionId: CONNECTION, since: 1762000000, formId, after, until: 1762003600000 });
+
+    it('steps over a form Meta refuses for good, in a continuation and in a scheduled run: the code is kept, the rest is read, the window moves', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(3));
+      failing({ 1001: meta(400, 100) });
+      for (const payload of [resumeAt('1001'), {}]) {
+        h.executeRaw.mockClear();
+        h.listFormLeads.mockClear();
+        await handleLeadsSyncJob(ACCOUNT, payload);
+        expect(h.listFormLeads.mock.calls.at(-1)![0]).toBe('1002');
+        expect(noted()).toEqual(['100']);
+        expect(moved()).toHaveLength(1);
+      }
+    });
+
+    it('a refused form does not move the window while there is more to read', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(52));
+      failing({ 1000: meta(400, 100) });
+      await handleLeadsSyncJob(ACCOUNT, {});
+      expect(moved()).toEqual([]);
+      expect(JSON.parse(jobInsert()![1][2] as string)).toMatchObject({ formId: '1050', until: expect.any(Number) });
+    });
+
+    it('a refused cursor is not a refused form: it is read from its start', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(1));
+      h.listFormLeads.mockRejectedValueOnce(meta(400, 100)).mockResolvedValue({ leads: [], nextCursor: null });
+      await handleLeadsSyncJob(ACCOUNT, resumeAt('1000', 'abc'));
+      expect(h.listFormLeads.mock.calls.map(([, , o]) => o)).toEqual([{ since: 1762000000, after: 'abc' }, { since: 1762000000 }]);
+      expect(noted()).toEqual([]);
+      expect(moved()).toHaveLength(1);
+    });
+
+    it('a passing fault, too many calls, an outage, an expired token or a missing permission keeps the window', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(3));
+      for (const [error, thrown] of [[meta(400, 2), false], [meta(403, null), false], [meta(403, 200), false], [meta(400, 10), false], [meta(400, 190), false],
+        [meta(400, 4), true], [meta(429, null), true], [meta(503, 2), true], [new TypeError('network'), true]] as [Error, boolean][]) {
+        h.executeRaw.mockClear();
+        h.listFormLeads.mockClear();
+        failing({ 1001: error });
+        const run = handleLeadsSyncJob(ACCOUNT, resumeAt('1001'));
+        await (thrown ? expect(run).rejects.toBe(error) : run);
+        expect(h.listFormLeads).toHaveBeenCalledTimes(1);
+        expect(moved()).toEqual([]);
+      }
+    });
+
+    it('a scheduled run to which every form is refused keeps the window', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(2));
+      failing({ 1000: meta(400, 100), 1001: meta(400, 100) });
+      await handleLeadsSyncJob(ACCOUNT, {});
+      expect(h.listFormLeads).toHaveBeenCalledTimes(2);
+      expect(moved()).toEqual([]);
+    });
+
     it('a continuation for another connection or a closed form does nothing; a bad payload is rejected', async () => {
       enable();
       h.connection.mockResolvedValue(connection());
