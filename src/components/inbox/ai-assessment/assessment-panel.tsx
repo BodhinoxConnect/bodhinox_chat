@@ -17,6 +17,7 @@ import { MAX_LEAD_RULES_EFFECT } from '@/lib/ai/assess/lead-rules-contract';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
+import { MEMBER_LIMIT } from '@/lib/auth/errors';
 import { useCan } from '@/hooks/use-can';
 import { useFeature } from '@/hooks/use-feature';
 import { Button } from '@/components/ui/button';
@@ -123,6 +124,11 @@ export function useAssessment(conversationId: string | null | undefined, refresh
         // The worker writes the new assessment shortly: re-read a few times until it lands.
         stopPolling.current?.();
         stopPolling.current = pollAfterRefresh(() => load(0), assessment?.created_at ?? null);
+      }
+      else if (res.status === 402) {
+        // The member's own AI limit: the server says it in their language.
+        const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        toast.error(body?.code === MEMBER_LIMIT && body.error ? body.error : t('refreshFailed'));
       }
       else if (res.status === 409) toast.error(t('featureOff'));
       else if (res.status === 429) toast.error(t('rateLimited'));

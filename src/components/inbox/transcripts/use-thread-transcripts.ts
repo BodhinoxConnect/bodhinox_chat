@@ -24,11 +24,12 @@ export async function fetchTranscripts(conversationId: string): Promise<Transcri
   }
 }
 
-export async function requestTranscript(messageId: string): Promise<'limit' | 'notAvailable' | 'requestFailed' | null> {
+export async function requestTranscript(messageId: string): Promise<'limit' | 'memberLimit' | 'notAvailable' | 'requestFailed' | null> {
   try {
     const res = await authFetch(`/api/inbox/transcripts/${encodeURIComponent(messageId)}`, { method: 'POST' });
     if (res.ok) return null;
-    const json = (await res.json().catch(() => null)) as { reason?: string } | null;
+    const json = (await res.json().catch(() => null)) as { reason?: string; code?: string } | null;
+    if (json?.code === 'member_limit') return 'memberLimit';
     return json?.reason === 'limit' ? 'limit' : json?.reason === 'not_available' ? 'notAvailable' : 'requestFailed';
   } catch {
     return 'requestFailed';

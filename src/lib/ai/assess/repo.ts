@@ -162,11 +162,11 @@ export async function conversationExists(tx: TenantTransaction, accountId: strin
  * slot, run now; a second click in the slot is 'already_queued'.
  */
 export async function queueAssessmentRefresh(
-  tx: TenantTransaction, accountId: string, conversationId: string, now: number = Date.now(),
+  tx: TenantTransaction, accountId: string, conversationId: string, requestedBy: string, now: number = Date.now(),
 ): Promise<'queued' | 'already_queued'> {
   const slot = Math.floor(now / AI_ASSESS_SLOT_MS);
   const rows = await tx.$queryRaw<{ id: string }[]>`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, run_at, max_attempts)
-    VALUES(${AI_ASSESS_JOB}, ${accountId}::uuid, ${JSON.stringify({ conversationId })}::jsonb,
+    VALUES(${AI_ASSESS_JOB}, ${accountId}::uuid, ${JSON.stringify({ conversationId, requestedBy })}::jsonb,
       ${`ai-assess-manual:${conversationId}:${slot}`}, now(), 3)
     ON CONFLICT (dedupe_key) DO NOTHING RETURNING id::text AS id`;
   return rows.length ? 'queued' : 'already_queued';

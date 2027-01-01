@@ -87,6 +87,7 @@ const SPAM_ON = { WHATSAPP_SPAM_PROTECTION_ENABLED: 'true' }, BLOCK_ON = { WHATS
 // Website pop-ups (v2.2-f) answer 404 while either switch is off, before any lookup.
 const POPUPS_ON = { WEBCHAT_ENABLED: 'true', WEBCHAT_POPUPS_ENABLED: 'true' };
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
+const MEMBER_LIMITS_ON = { MEMBER_AI_LIMITS_ENABLED: 'true' };
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
 // WhatsApp Pay routes answer 404 whatsapp_pay_disabled while the switch is off, before any lookup.
 const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
@@ -902,7 +903,7 @@ const TABLES = ['contacts', 'ai_contact_suggestions', 'ai_crm_proposals', 'ai_le
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'shop_customer_addresses', 'external_booking_connections', 'account_roles', 'campaign_number_limits', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media', 'contact_views'];
+  'shop_customer_addresses', 'external_booking_connections', 'account_roles', 'campaign_number_limits', 'conversation_close_reasons', 'inbox_rules', 'messenger_pages', 'automation_settings', 'instagram_scheduled_posts', 'instagram_scheduled_post_media', 'contact_views', 'ai_member_limits', 'ai_workspace_settings'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -1390,6 +1391,20 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(await own(b)).toEqual([`rule of ${b.accountId}`]);
   }, 30000);
 
+  it("ai/usage/members (backlog 367): each workspace reads its own members, and tenant B's member gets no limit from tenant A", async () => {
+    const theirs = b.users.agent.userId;
+    const read = await invoke({ route: 'ai/usage/members', method: 'GET', params: () => ({}), env: MEMBER_LIMITS_ON }, a, b);
+    expect(read.status).toBe(200);
+    const members = ((await read.json()) as { members: { user_id: string }[] }).members.map((m) => m.user_id);
+    expect(members).toContain(a.users.agent.userId);
+    expect(members).not.toContain(theirs);
+    const put = (userId: string) => invoke({ route: 'ai/usage/members', method: 'PUT', params: () => ({}), body: () => ({ user_id: userId, monthly_tokens: 100_000 }), env: MEMBER_LIMITS_ON }, a, b);
+    expect((await put(theirs)).status).toBe(404);
+    expect((await put(a.users.agent.userId)).status).toBe(200);
+    const { rows } = await fixtureOwnerPool().query('SELECT account_id, user_id FROM ai_member_limits WHERE account_id=ANY($1::uuid[])', [[a.accountId, b.accountId]]);
+    expect(rows).toEqual([{ account_id: a.accountId, user_id: a.users.agent.userId }]);
+  }, 30000);
+
   it("GET contacts/[id]/ai-suggestions (v3.4-b): tenant B's contact gives tenant A nothing, A's own contact gives A's own", async () => {
     const list = async (t: Ids) => {
       const response = await invoke({ route: 'contacts/[id]/ai-suggestions', method: 'GET', params: id('contactId'), env: AI_DETAILS_ON }, a, t);
@@ -1410,6 +1425,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'pipelines/[id]/ai-moves', method: 'PUT', as: 'agent', params: rid('pipelines'), body: () => ({ moves: [] }), env: DEAL_STEPS_ON, target: (t) => ({ id: t.ids.pipelines }) },
     { route: 'ai/lead-rules', method: 'GET', as: 'agent', params: () => ({}), env: HOT_LEADS_ON, target: () => ({}) },
     { route: 'ai/lead-rules', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ rules: [] }), env: HOT_LEADS_ON, target: () => ({}) },
+    { route: 'ai/usage/members', method: 'GET', as: 'agent', params: () => ({}), env: MEMBER_LIMITS_ON, target: () => ({}) },
+    { route: 'ai/usage/members', method: 'PUT', as: 'agent', params: () => ({}), body: (t) => ({ user_id: t.users.agent.userId, monthly_tokens: 999_999 }), env: MEMBER_LIMITS_ON, target: () => ({}) },
     { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },
     { route: 'account/api-keys/[id]', method: 'DELETE', as: 'agent', params: id('apiKeyId'), target: id('apiKeyId') },
     { route: 'account/api-keys/[id]/renew', method: 'POST', as: 'agent', params: id('apiKeyId'), body: () => ({ expiresInDays: null }), env: { API_KEY_EXPIRY_ENABLED: 'true' }, target: id('apiKeyId') },

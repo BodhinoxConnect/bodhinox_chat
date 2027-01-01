@@ -13,7 +13,8 @@ import { Prisma } from '@prisma/client';
 
 import { aiContactDetailsEnabled } from '@/lib/ai/contact-details-flag';
 import { logAiEvent } from '@/lib/ai/log';
-import { transcribeAudio, TranscribeError, type Transcript, type TranscribeErrorCode } from '@/lib/ai/transcribe';
+import { checkMemberLimit } from '@/lib/ai/member-limits';
+import { transcribeAudio, transcribeHoldTokens, TranscribeError, type Transcript, type TranscribeErrorCode } from '@/lib/ai/transcribe';
 import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
 import { readCapped } from '@/lib/media/load-message-media';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -83,6 +84,18 @@ export async function enqueueCallTranscript(input: { accountId: string; recordin
           ${JSON.stringify({ recording_id: recordingId })}::jsonb)`;
     }
     return 'queued';
+  });
+}
+
+/**
+ * Before a member's request is queued (only when readTranscript says they can ask): throws AiMemberLimitError when it would pass their
+ * own limit, so it uses up none of the recording's requests. On the worker client: a member may not read the limits. The job checks again.
+ */
+export async function requireCallTranscriptRoom(accountId: string, memberId: string, recordingId: string): Promise<void> {
+  await worker(accountId, async (tx) => {
+    const [recording] = await tx.$queryRaw<{ seconds: number | null }[]>`SELECT duration_seconds AS seconds FROM whatsapp_call_recordings
+      WHERE account_id = ${accountId}::uuid AND id = ${recordingId}::uuid`;
+    if (recording) await checkMemberLimit(tx, accountId, memberId, transcribeHoldTokens(recording.seconds ?? 0));
   });
 }
 
@@ -171,9 +184,10 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
       WHERE account_id = ${accountId}::uuid AND recording_id = ${recordingId}::uuid AND status = 'pending' AND requests = ${request}::int`;
     if (!waiting) return undefined;
     const [found] = await tx.$queryRaw<{
-      seconds: number | null; byte_size: number; conversation_id: string | null; enabled: boolean;
+      seconds: number | null; byte_size: number; conversation_id: string | null; requested_by: string | null; enabled: boolean;
     }[]>`
     SELECT r.duration_seconds AS seconds, r.byte_size::int AS byte_size, c.conversation_id::text AS conversation_id,
+      tr.requested_by::text AS requested_by,
       COALESCE(s.transcripts_enabled, false) AS enabled
     FROM whatsapp_call_transcripts tr
     JOIN whatsapp_call_recordings r ON r.account_id = tr.account_id AND r.id = tr.recording_id AND r.status = 'ready'
@@ -204,6 +218,7 @@ export async function handleCallTranscribeJob(accountId: string, payload: { reco
   try {
     result = await transcribeAudio({
       accountId, bytes: await loadRecordingAudio(accountId, recordingId), conversationId: row.conversation_id,
+      memberId: row.requested_by,
       // Once per request, whatever its attempts: asking again is checked against the AI budget again.
       sourceKey: `task:call-transcript:${recordingId}:${request}`,
       maxSeconds: CALL_TRANSCRIPT_MAX_SECONDS, durationSeconds: row.seconds ?? undefined,

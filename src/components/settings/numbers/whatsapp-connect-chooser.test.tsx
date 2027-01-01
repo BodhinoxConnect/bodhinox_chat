@@ -19,6 +19,10 @@ describe('whatsappChoices', () => {
   it('offers API details behind Advanced to owners and platform admins when configured', () => {
     expect(whatsappChoices(true, true)).toEqual({ choices: ['signup', 'businessApp'], advanced: true });
   });
+  it('offers the guide for a number with another provider only when switched on and Embedded Signup is configured', () => {
+    expect(whatsappChoices(true, true, true)).toEqual({ choices: ['signup', 'provider', 'businessApp'], advanced: true });
+    expect(whatsappChoices(false, true, true).choices).not.toContain('provider');
+  });
 });
 
 describe('runWhatsAppChoice', () => {

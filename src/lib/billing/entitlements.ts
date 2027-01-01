@@ -42,8 +42,8 @@ const overrideLimit = (value: unknown) => value === null || (typeof value === 'n
 
 /** The plan that would unlock a feature or raise a limit, for upgrade messages. */
 export class PlanLimitError extends AuthError {
-  constructor(message: string) {
-    super(message, 402, 'plan_limit');
+  constructor(message: string, code = 'plan_limit') {
+    super(message, 402, code);
   }
 }
 

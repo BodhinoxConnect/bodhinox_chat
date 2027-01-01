@@ -21,10 +21,10 @@ const POLL_MS = 5_000;
 const POLL_MAX_MS = 60_000;
 
 type Answer = CallTranscriptState & { text: string | null };
-type Problem = 'limit' | 'notAvailable' | 'requestFailed' | 'loadFailed';
+type Problem = 'limit' | 'memberLimit' | 'notAvailable' | 'requestFailed' | 'loadFailed';
 
-const REASONS: Record<string, 'tooLong' | 'tooLarge' | 'unsupported' | 'missing' | 'quota'> = {
-  too_long: 'tooLong', too_large: 'tooLarge', unsupported: 'unsupported', media_missing: 'missing', quota: 'quota',
+const REASONS: Record<string, 'tooLong' | 'tooLarge' | 'unsupported' | 'missing' | 'quota' | 'memberLimit'> = {
+  too_long: 'tooLong', too_large: 'tooLarge', unsupported: 'unsupported', media_missing: 'missing', quota: 'quota', member_limit: 'memberLimit',
 };
 
 /** `withText` false while waiting: only serving the text counts as reading it. Null when the read failed; `onBusy` on a 429. */
@@ -43,7 +43,7 @@ export async function requestTranscript(callId: string): Promise<Problem | null>
     const response = await authFetch(`/api/calls/${callId}/transcript`, { method: 'POST' });
     if (response.ok) return null;
     const code = ((await response.json().catch(() => null)) as { code?: string } | null)?.code;
-    return code === 'limit' ? 'limit' : code === 'not_available' ? 'notAvailable' : 'requestFailed';
+    return code === 'limit' ? 'limit' : code === 'member_limit' ? 'memberLimit' : code === 'not_available' ? 'notAvailable' : 'requestFailed';
   } catch {
     return 'requestFailed';
   }
@@ -151,7 +151,7 @@ export function CallTranscriptView({ callId, initial }: { callId: string; initia
         </span>
       )}
       {state.status === 'empty' && <span>{t('empty')}</span>}
-      {state.status === 'failed' && <span>{t(`reasons.${REASONS[state.error ?? ''] ?? 'other'}`)}</span>}
+      {state.status === 'failed' && problem !== 'memberLimit' && <span>{t(`reasons.${REASONS[state.error ?? ''] ?? 'other'}`)}</span>}
       {state.status === 'failed' && state.can_request && askButton('tryAgain')}
       {state.status === 'ready' && (
         <Button type="button" variant="ghost" size="sm" disabled={busy} aria-expanded={open} aria-controls={textId} onClick={() => void toggle()}>
@@ -164,7 +164,7 @@ export function CallTranscriptView({ callId, initial }: { callId: string; initia
           {open ? text : null}
         </span>
       )}
-      {problem && <span role="alert" className="text-destructive">{t(problem)}</span>}
+      {problem && <span role="alert" className="text-destructive">{t(problem === 'memberLimit' ? 'reasons.memberLimit' : problem)}</span>}
     </span>
   );
 }

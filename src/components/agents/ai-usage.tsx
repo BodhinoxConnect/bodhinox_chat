@@ -15,6 +15,7 @@ import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { RunOut } from '@/components/ai/run-out';
+import { AiMemberLimits } from './ai-member-limits';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,7 @@ export function sharePct(used: number, limit: number | null): number {
 /**
  * This month's AI usage for workspace admins: credits used of the plan (plus
  * packs), tokens used of the cap, by feature, by day and by model, which key
- * the AI runs on, and a CSV download. Credits and tokens only, never money
+ * the AI runs on, a CSV download, and the limits per team member (ai-member-limits.tsx). Credits and tokens only, never money
  * (GET /api/ai/usage). Admin-only, mirroring the `ai_usage_log` SELECT policy;
  * renders nothing for other roles.
  */
@@ -215,6 +216,7 @@ export function AiUsageCard() {
               )}
             </>
           )}
+          <AiMemberLimits />
         </>
       )}
     </div>

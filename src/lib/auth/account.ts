@@ -4,7 +4,7 @@ import type { DataClient } from '@/lib/data/types';
 import type { CustomRole } from './custom-roles';
 import { hasMinRole, type AccountRole } from './roles';
 import { requireSession } from './session';
-import { ACCESS_REFUSALS, AuthError, ForbiddenError } from './errors';
+import { ACCESS_REFUSALS, AuthError, ForbiddenError, MEMBER_LIMIT } from './errors';
 export { UnauthorizedError, ForbiddenError } from './errors';
 export interface AccountContext {
   db: DataClient;
@@ -18,8 +18,8 @@ export interface AccountContext {
 export function toErrorResponse(error: unknown): NextResponse {
   if (error instanceof AuthError)
     return NextResponse.json(
-      // With this code the page shows the refusal in the member's language.
-      { error: error.message, ...(ACCESS_REFUSALS.includes(error.code) && { code: error.code }) },
+      // With these codes the page shows the refusal in the member's language.
+      { error: error.message, ...((ACCESS_REFUSALS.includes(error.code) || error.code === MEMBER_LIMIT) && { code: error.code }) },
       { status: error.status }
     );
   console.error(

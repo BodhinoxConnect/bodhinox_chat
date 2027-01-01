@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   requireRole: vi.fn(), requirePermission: vi.fn(), checkRateLimit: vi.fn(), readAiSettings: vi.fn(),
-  conversationExists: vi.fn(), queueAssessmentRefresh: vi.fn(), tenants: [] as unknown[],
+  conversationExists: vi.fn(), queueAssessmentRefresh: vi.fn(), refreshRoom: vi.fn(), tenants: [] as unknown[],
 }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
@@ -15,6 +15,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { aiAssistUser: { limit: 20 }, aiAssistAccount: { limit: 60 } },
 }))
 vi.mock('@/lib/ai/settings', () => ({ readAiSettings: h.readAiSettings }))
+vi.mock('@/lib/ai/assess/job', () => ({ requireRefreshRoom: h.refreshRoom }))
 vi.mock('@/lib/ai/assess/repo', () => ({ conversationExists: h.conversationExists, queueAssessmentRefresh: h.queueAssessmentRefresh }))
 
 import { POST } from './route'
@@ -36,7 +37,7 @@ beforeEach(() => {
   h.conversationExists.mockResolvedValue(true)
   h.queueAssessmentRefresh.mockResolvedValue('queued')
 })
-afterEach(() => { vi.clearAllMocks(); setAiTransportForTests(null) })
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); setAiTransportForTests(null) })
 
 describe('POST /api/ai/assess/conversation/:id/refresh', () => {
   it('queues a job in the member tenant and acknowledges 202 without calling a provider', async () => {
@@ -44,9 +45,27 @@ describe('POST /api/ai/assess/conversation/:id/refresh', () => {
     expect(response.status).toBe(202)
     expect(await response.json()).toEqual({ status: 'queued' })
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'agent' }, 'ai.assess')
-    expect(h.queueAssessmentRefresh).toHaveBeenCalledWith({}, ctx.accountId, CONV)
+    expect(h.queueAssessmentRefresh).toHaveBeenCalledWith({}, ctx.accountId, CONV, ctx.userId)
     expect(h.tenants).toEqual([{ accountId: ctx.accountId, userId: ctx.userId, role: 'agent' }])
     expect(fakeCalls()).toHaveLength(0)
+  })
+
+  it("tells a member over their own limit before anything is queued; checks nothing while the switch is off (backlog 367)", async () => {
+    await post()
+    expect(h.refreshRoom).not.toHaveBeenCalled()
+    h.queueAssessmentRefresh.mockClear()
+    vi.stubEnv('MEMBER_AI_LIMITS_ENABLED', 'true')
+    h.refreshRoom.mockRejectedValueOnce(Object.assign(new Error('own limit'), { status: 402 }))
+    expect((await post()).status).toBe(402)
+    expect(h.refreshRoom).toHaveBeenCalledExactlyOnceWith(ctx.accountId, ctx.userId, CONV)
+    expect(h.queueAssessmentRefresh).not.toHaveBeenCalled()
+    h.refreshRoom.mockResolvedValueOnce(undefined)
+    expect((await post()).status).toBe(202)
+    // Another workspace's chat is refused before its text is read.
+    h.refreshRoom.mockClear()
+    h.conversationExists.mockResolvedValueOnce(false)
+    expect((await post()).status).toBe(404)
+    expect(h.refreshRoom).not.toHaveBeenCalled()
   })
 
   it('reports a refresh already queued in this slot', async () => {

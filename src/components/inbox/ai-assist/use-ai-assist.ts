@@ -46,7 +46,7 @@ export function useAssistAvailability(enabled: boolean): AssistAvailability | nu
 
 /** The message key for a fallback or error reason (AiFallback.<reason> or AiAssist.errors.<reason>). */
 export function reasonKey(reason: string | null | undefined): { ns: "AiFallback" | "AiAssist"; key: string } {
-  const fallback = ["deployment_off", "not_configured", "feature_off", "no_permission", "quota", "timeout", "provider_error", "invalid_output", "guard_blocked"];
+  const fallback = ["deployment_off", "not_configured", "feature_off", "no_permission", "quota", "member_limit", "timeout", "provider_error", "invalid_output", "guard_blocked"];
   if (reason && fallback.includes(reason)) return { ns: "AiFallback", key: reason };
   if (reason === "not_found") return { ns: "AiAssist", key: "errors.notFound" };
   if (reason === "no_messages") return { ns: "AiAssist", key: "errors.noMessages" };

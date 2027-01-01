@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import en from '../../../messages/en.json';
+
 type Row = {
   id: string; account_id: string; user_id: string; phone_number_id: string; waba_id: string | null; access_token: string;
   display_name: string | null; quality_rating: string | null; status: string; is_default: boolean;
@@ -99,6 +101,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (orig) => {
 import {
   isEmbeddedSignupOrigin,
   parseEmbeddedSignupMessage,
+  signupPopupError,
   parseEmbeddedSignupRequest,
 } from './embedded-signup';
 import { codeExchangeSecret, connectEmbeddedSignup, generateTwoStepPin, isTwoStepPin, retryEmbeddedSignupRegistration } from './embedded-signup-connect';
@@ -131,6 +134,14 @@ describe('origin and message helpers', () => {
     expect(parseEmbeddedSignupMessage(fb, '{not json')).toBeNull();
     expect(parseEmbeddedSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'CANCEL', data: { current_step: 'PHONE' } })).toEqual({ kind: 'cancel', step: 'PHONE' });
     expect(parseEmbeddedSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'x' } })).toEqual({ kind: 'error', message: 'x' });
+    for (const error_code of [3441075, '3441075'])
+      expect(parseEmbeddedSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'x', error_code } })).toEqual({ kind: 'error', message: 'x', code: 3441075 });
+    // Every code of Meta's "Embedded Signup Flow Errors" that we have words for.
+    const codes = { 2494064: 'registered', 3441070: 'inUse', 3441069: 'onWhatsApp', 3441093: 'disconnecting', 3441067: 'otherPortfolio', 3441074: 'managed',
+      3441090: 'ownAccount', 3441091: 'billed', 3441075: 'twoStepOn', 3441045: 'notEligible', 3441077: 'notEligible' };
+    expect(Object.keys(codes).map((code) => signupPopupError(Number(code)))).toEqual(Object.values(codes));
+    expect(Object.keys(en.Settings.embeddedSignup.popup).sort()).toEqual([...new Set(Object.values(codes))].sort());
+    expect([524126, undefined].map(signupPopupError)).toEqual([null, null]);
   });
 
   it('parses the v5 session info (messaging_account_ids) and refuses an ambiguous or biz-app finish', () => {
@@ -235,6 +246,17 @@ describe('connectEmbeddedSignup', () => {
     expect(h.subscribe).not.toHaveBeenCalled();
     expect(h.register).not.toHaveBeenCalled();
   });
+
+  it.each([[133000, 'releaseUnfinished'], [133006, 'notVerified'], [133015, 'recentlyDeleted'], [133016, 'tooManyTries']])(
+    'names why Meta did not register the number (%i), keeps the row and never logs the PIN', async (code, name) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      h.register.mockRejectedValueOnce(new MetaApiError('refused', { code, httpStatus: 400 }));
+      const result = await connectEmbeddedSignup(tenant, input, { pin: '918273' });
+      expect(result).toMatchObject({ ok: false, code: name, step: 'register' });
+      expect(h.rows[0].status).toBe('disconnected');
+      expect(JSON.stringify([result, log.mock.calls])).not.toContain('918273');
+      log.mockRestore();
+    });
 
   it('is idempotent: a retry after a register failure reuses the row and skips finished steps', async () => {
     h.register.mockRejectedValueOnce(new MetaApiError('try later', { code: 1, httpStatus: 500 }));

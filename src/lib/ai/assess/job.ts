@@ -23,11 +23,12 @@
 import { z } from 'zod';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { featureBudget } from '../feature-budgets';
+import { featureBudget, maxTokensFor } from '../feature-budgets';
 import { logAiEvent } from '../log';
+import { checkMemberLimit } from '../member-limits';
 import { readAiSettings } from '../settings';
 import { hotLeadsEnabled } from '../hot-leads-flag';
-import { runAiTask } from '../task';
+import { PLATFORM_RULES, runAiTask } from '../task';
 import {
   ASSESS_INTENTS, classifyDeterministic, computeLeadScore, type AssessIntent, type CrmFacts,
   type DeterministicAssessment, type TranscriptMessage,
@@ -36,7 +37,7 @@ import { storeHotLead } from './hot-lead';
 import { ASSESS_PROMPT_VERSION, ASSESS_RULES_PROMPT_VERSION } from './job-contract';
 import { leadRulePoints, matchedLeadRules, readLeadRules, type LeadRule } from './lead-rules';
 import {
-  isUniqueViolation, readConversationForAssessment, readCrmFacts, replaceAssessment, type NewAssessment,
+  isUniqueViolation, readConversationForAssessment, readCrmFacts, readCurrentAssessment, replaceAssessment, type NewAssessment,
 } from './repo';
 import { LEAD_BOUNDS } from './temperature';
 
@@ -172,8 +173,10 @@ export function modelRow(
   };
 }
 
-async function store(row: NewAssessment): Promise<void> {
+/** `keepCurrent`: writes only when the chat has no assessment yet. */
+async function store(row: NewAssessment, keepCurrent = false): Promise<void> {
   const write = () => withTenant({ accountId: row.accountId, role: 'owner' }, async (tx) => {
+    if (keepCurrent && await readCurrentAssessment(tx, row.accountId, row.conversationId)) return;
     // Only a hot score can cross the line; every other row is stored as ever.
     if (hotLeadsEnabled() && (row.leadScore ?? 0) >= LEAD_BOUNDS.hot[0]) await storeHotLead(tx, row);
     else await replaceAssessment(tx, row);
@@ -187,6 +190,20 @@ async function store(row: NewAssessment): Promise<void> {
   }
 }
 
+/**
+ * Before a member's refresh is queued: throws AiMemberLimitError when it would pass their own limit, so they are told at once (the job
+ * can only keep the old assessment). On the worker client: a member may not read the limits. The job checks again, with a hold.
+ */
+export async function requireRefreshRoom(accountId: string, memberId: string, conversationId: string): Promise<void> {
+  const budget = featureBudget('assess');
+  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const conversation = await readConversationForAssessment(tx, accountId, conversationId, budget.contextMessages);
+    if (!conversation) return;
+    const text = transcriptBlock(conversation.messages).text.slice(-budget.maxInputChars);
+    await checkMemberLimit(tx, accountId, memberId, maxTokensFor('assess', `${PLATFORM_RULES}${ASSESS_RULES_SYSTEM_PROMPT}${text}`));
+  }, getWorkerPrisma());
+}
+
 export async function handleAssessConversationJob(
   accountId: string,
   payload: Record<string, unknown>,
@@ -197,6 +214,8 @@ export async function handleAssessConversationJob(
     logAiEvent({ feature: 'assess', reason: 'invalid_payload', accountId });
     return;
   }
+  // Set only by a refresh a member asked for (their own AI limit); an incoming message has none.
+  const requestedBy = typeof payload.requestedBy === 'string' && UUID.test(payload.requestedBy) ? payload.requestedBy : null;
   const budget = featureBudget('assess');
   type Loaded = { skip: 'feature_off' | 'not_found' } | { skip?: undefined; conversation: Conversation; facts: CrmFacts; rules: LeadRule[] };
   const loaded = await withTenant({ accountId, role: 'owner' }, async (tx): Promise<Loaded> => {
@@ -231,7 +250,7 @@ export async function handleAssessConversationJob(
 
   const transcript = transcriptBlock(conversation.messages);
   const task = await runAiTask<AssessOutput>({
-    accountId, userId: null, role: 'owner', feature: 'assess', promptVersion: rules.length ? ASSESS_RULES_PROMPT_VERSION : ASSESS_PROMPT_VERSION,
+    accountId, userId: null, memberId: requestedBy, role: 'owner', feature: 'assess', promptVersion: rules.length ? ASSESS_RULES_PROMPT_VERSION : ASSESS_PROMPT_VERSION,
     system: rules.length ? ASSESS_RULES_SYSTEM_PROMPT : ASSESS_SYSTEM_PROMPT,
     // The rules first: a long transcript is cut to the room that is left.
     untrusted: [...(rules.length ? [{ source: 'crm' as const, label: 'lead statements', text: leadRulesBlock(rules) }] : []),
@@ -241,7 +260,9 @@ export async function handleAssessConversationJob(
     ...(meta.jobId ? { sourceKey: `task:${meta.jobId}` } : {}),
   });
   if (!task.ok || typeof task.value === 'string') {
-    await store(deterministicRow(base, det, task.ok ? task.guardFlags : [...task.guardFlags, `fallback_${task.reason}`]));
+    await store(deterministicRow(base, det, task.ok ? task.guardFlags : [...task.guardFlags, `fallback_${task.reason}`]),
+      // The member's own limit refused their refresh: what is there stays.
+      !task.ok && task.reason === 'member_limit');
     return;
   }
   await store(modelRow(base, task.value, transcript.refs, facts, det, { model: task.model, guardFlags: task.guardFlags, rules }));

@@ -69,6 +69,11 @@ export type EmbeddedSignupErrorCode =
   | 'registerFailed'
   | 'pinMismatch'
   | 'pinLocked'
+  /** Why Meta did not register the number, where it says so (REGISTER_ERRORS); else registerFailed. */
+  | 'notVerified'
+  | 'recentlyDeleted'
+  | 'tooManyTries'
+  | 'releaseUnfinished'
   | 'notFound'
   | 'saveFailed'
   /** A WhatsApp Business app finish while WHATSAPP_COEXISTENCE_ENABLED is off. */
@@ -346,6 +351,14 @@ function pinErrorCode(err: unknown): 'pinMismatch' | 'pinLocked' | null {
   return null;
 }
 
+/** Meta's registration errors with an own text (page "Error codes", read 1 January 2027). */
+const REGISTER_ERRORS: Readonly<Record<number, EmbeddedSignupErrorCode>> = {
+  133000: 'releaseUnfinished',
+  133006: 'notVerified',
+  133015: 'recentlyDeleted',
+  133016: 'tooManyTries',
+};
+
 /** Steps 5-7 on a checkpointed row. `adminPin` is the number's existing PIN, if the admin gave it. */
 async function finishConnection(
   tenant: TenantContext & { userId: string },
@@ -380,7 +393,7 @@ async function finishConnection(
       ({ alreadyRegistered } = await registerPhoneNumber({ phoneNumberId: ids.phone_number_id, accessToken, pin: candidate }));
     } catch (err) {
       const pinCode = pinErrorCode(err);
-      const result = metaFail(err, pinCode ?? 'registerFailed', 'register', ids);
+      const result = metaFail(err, pinCode ?? REGISTER_ERRORS[(err instanceof MetaApiError ? err.code : null) ?? 0] ?? 'registerFailed', 'register', ids);
       const summary = explainMetaError(err, 'register', { phoneNumberId: ids.phone_number_id, wabaId: ids.waba_id }).summary;
       await update(tenant, configId, { last_registration_error: summary }).catch(() => undefined);
       return pinCode && !result.ok ? { ...result, config_id: configId } : result;

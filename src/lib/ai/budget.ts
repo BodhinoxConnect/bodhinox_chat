@@ -32,6 +32,8 @@
 // and the generators are limited by the plan only. Every metered call's tokens
 // count toward the cap (aiTokensUsed), whichever path spent them.
 // A plan-limit refusal records the 100% usage notice (notifyLimitRefused).
+// A member's own limit (backlog 367, `memberId`, ./member-limits): with MEMBER_AI_LIMITS_ENABLED on, a call a team member asked for
+// is also held against their monthly tokens when they have a limit, on every path; over it AiMemberLimitError, with no usage notice.
 // Automatic translation (v3.4-c, `stopsFirst`) gives way to everything else: translationRoom refuses it from 80% of the limits on,
 // and it never holds or draws AI packs and never causes a usage notice.
 // Everything runs on the worker client inside the workspace's tenant scope.
@@ -56,6 +58,7 @@ import { AI_CREDIT_QUARTERS, callQuarters, creditsToQuarters, type AiCallSite } 
 import { MAX_OUTPUT_TOKENS } from './defaults';
 import { promptTokenBound } from './feature-budgets';
 import { logAiEvent } from './log';
+import { checkMemberLimit, holdForMember, memberAiLimitsEnabled, memberTokenLimit, recordAiMember } from './member-limits';
 import { AiError, type AiAssistFeature, type AiProvider, type AiUsage, type AiUsageMode } from './types';
 import { usageLog } from './usage';
 import { currentPrice, insertUsageRow, type AiKeySource } from './pricing';
@@ -81,6 +84,8 @@ export interface AiReservation {
   planName: string;
   /** Automatic translation: no usage notice comes from this call (the next call of another feature records it). */
   stopsFirst?: boolean;
+  /** The team member who asked for the call; none for automatic work. */
+  memberId?: string;
   db: PrismaClient;
 }
 
@@ -117,9 +122,10 @@ class AiPlanLimitError extends PlanLimitError {
  * Live reservations of other calls count, so concurrent calls cannot overshoot.
  * With `stopsFirst` only the plan's own credits are held, never packs, and a refusal records no notice. What it holds
  * also stays inside TRANSLATION_STOPS_AT of each limit, so a reply asked for during the call still finds its room.
+ * `memberId` is the team member who asked for the call (left out for automatic work): over their own limit, AiMemberLimitError.
  */
 export async function reserveAi(accountId: string, sourceKey: string,
-  input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource; stopsFirst?: boolean },
+  input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource; stopsFirst?: boolean; memberId?: string | null },
   db: PrismaClient = getWorkerPrisma()): Promise<AiReservation> {
   const tokens = Math.max(1, Math.ceil(Number.isFinite(input.tokens) ? input.tokens : 1));
   const keySource = input.keySource;
@@ -154,7 +160,18 @@ export async function reserveAi(accountId: string, sourceKey: string,
         }
         held.tokens = true;
       }
-      return { accountId, sourceKey, quarters, keySource, held, planName: e.planName, db, ...(input.stopsFirst ? { stopsFirst: true } : {}), planLimits: { ai_messages: credits, ai_tokens_monthly: planTokens } };
+      // Only for a member who has a limit: another member's hold would take room of the workspace's cap from automatic work.
+      if (input.memberId && memberAiLimitsEnabled() && await memberTokenLimit(tx, accountId, input.memberId) !== null) {
+        // Held first, also on an unlimited plan: the hold takes the ledger's lock, so two calls of one member are checked one by one.
+        // Throwing rolls every hold back. A replay is already counted.
+        const hold = await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, null);
+        held.tokens = true;
+        if (hold === 'reserved') {
+          await checkMemberLimit(tx, accountId, input.memberId, tokens, sourceKey);
+          await holdForMember(tx, accountId, input.memberId, sourceKey);
+        }
+      }
+      return { accountId, sourceKey, quarters, keySource, held, planName: e.planName, db, ...(input.stopsFirst ? { stopsFirst: true } : {}), ...(input.memberId ? { memberId: input.memberId } : {}), planLimits: { ai_messages: credits, ai_tokens_monthly: planTokens } };
     }, db);
   } catch (error) {
     // Outside the rolled-back reserve transaction; the workspace's own cap sends no notice.
@@ -233,6 +250,7 @@ export async function settleAi(r: AiReservation, input: { tokens: number; credit
   }
   const logs = input.log === undefined ? [] : Array.isArray(input.log) ? input.log : [input.log];
   for (const [seq, log] of logs.entries()) await writeUsageLog(r, log, seq);
+  if (r.memberId) await recordAiMember(r.accountId, r.memberId, r.sourceKey, r.db);
 }
 
 /**
@@ -305,17 +323,17 @@ export const ROUTE_GENERATION_TOKENS = 2 * (8_192 + 4_000);
  * (a corrective retry): the first attempt reserves under one `req:<uuid>` key,
  * every attempt's usage is collected, and `finish` settles them once (a quarter
  * credit, the writer's helper price; the sum of the tokens; one log row per
- * call). Call `finish` after the generator returns, and with the error when it throws.
+ * call). `memberId`: the team member who asked. Call `finish` after the generator returns, and with the error when it throws.
  */
 export function requestMeter(accountId: string, estimateTokens: number,
-  log: { conversationId: string | null; mode: AiUsageMode; provider: AiProvider; model: string; keySource?: AiKeySource }) {
+  { memberId, ...log }: { memberId: string; conversationId: string | null; mode: AiUsageMode; provider: AiProvider; model: string; keySource?: AiKeySource }) {
   const sourceKey = newRequestKey();
   let reservation: AiReservation | null = null;
   const logs: AiUsageLog[] = [];
   return {
     hooks: {
       beforeAttempt: async () => { reservation ??= await reserveAi(accountId, sourceKey,
-        { site: 'writer', tokens: estimateTokens, ...(log.keySource ? { keySource: log.keySource } : {}) }); },
+        { site: 'writer', tokens: estimateTokens, memberId, ...(log.keySource ? { keySource: log.keySource } : {}) }); },
       afterAttempt: (usage: AiUsage | null, estimate: { promptChars: number; outputChars: number }) => {
         logs.push(usageLog({ ...log, usage, estimate }));
       },
@@ -332,13 +350,14 @@ export function requestMeter(accountId: string, estimateTokens: number,
  * A read-only pre-check (no reservation) for assistant work that spends tokens
  * before the metered call, such as knowledge retrieval: throws when `maxTokens`
  * more would exceed the plan's or the workspace's monthly tokens, or when the AI
- * credits cannot cover one helper action. reserveAi repeats it with a hold.
+ * credits cannot cover one helper action, or when `memberId` is over their own limit. reserveAi repeats it with a hold.
  */
 export async function requireAiBudget(
   accountId: string,
   _feature: AiAssistFeature,
   maxTokens: number,
   db: PrismaClient = getWorkerPrisma(),
+  memberId?: string,
 ): Promise<void> {
   const wanted = Math.max(1, Math.ceil(maxTokens));
   try {
@@ -350,6 +369,7 @@ export async function requireAiBudget(
       });
       const cap = await workspaceTokenCap(tx, accountId);
       if (cap !== null && used + wanted > cap) throw new AiWorkspaceCapError();
+      if (memberId && memberAiLimitsEnabled()) await checkMemberLimit(tx, accountId, memberId, wanted);
       return workspaceOwnKey(tx, accountId);
     }, db);
     // The workspace's own key costs no credits (reserveAi with keySource 'workspace').

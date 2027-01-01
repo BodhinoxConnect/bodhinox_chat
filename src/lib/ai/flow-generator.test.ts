@@ -355,7 +355,7 @@ describe('channel (Instagram)', () => {
     const prompt = buildFlowGeneratorPrompt({ ...ig, nodeTypes: ['send_message', 'send_list', 'end'] })
     expect(prompt).toContain('Instagram Direct')
     expect(prompt).not.toContain('WhatsApp')
-    expect(prompt).toContain('at most 11 rows')
+    expect(prompt).toContain('at most 10 rows')
     const wa = buildFlowGeneratorPrompt({ tags: [], nodeTypes: ['send_message', 'end'] })
     expect(wa).toContain('You design WhatsApp chatbot flows')
     expect(wa).toContain('{"type": "keyword", "keywords": [string, ...] (1-10)} | {"type": "first_inbound_message"} | {"type": "manual"}')

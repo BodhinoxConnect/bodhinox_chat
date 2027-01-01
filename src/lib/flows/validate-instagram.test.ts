@@ -412,3 +412,25 @@ describe("v2.4-i: extra wordings of the private reply", () => {
     expect(errors(nodes(["ह".repeat(334)]))).toContainEqual(expect.objectContaining({ node_key: "pr", field: "alt_texts.0" }));
   });
 });
+
+describe("reply buttons on Instagram (quick replies)", () => {
+  const buttons = (n: number, channel_scope: FlowChannelScope = "instagram", over: Record<string, unknown> = {}) => errors([start("ask"), end,
+    { node_key: "ask", node_type: "send_buttons", config: { text: "Pick", buttons: Array.from({ length: n }, (_, i) => ({ reply_id: `b${i}`, title: `B ${i}`, next_node_key: "done" })), ...over } },
+  ], { trigger_type: "keyword", trigger_config: { keywords: ["hi"] }, channel_scope }).map((i) => i.field);
+
+  it("publishes 13 and refuses 14", () => {
+    expect(buttons(13)).toEqual([]);
+    expect(buttons(13, "instagram", { link_buttons: [] })).toEqual([]);
+    expect(buttons(14)).toEqual(["buttons"]);
+  });
+
+  it("keeps 3 beside a link button, and 3 wherever the flow also runs on WhatsApp or Messenger", () => {
+    const link_buttons = [{ title: "Web", url: "https://shop.example" }];
+    expect(buttons(2, "instagram", { link_buttons })).toEqual([]);
+    expect(buttons(3, "instagram", { link_buttons })).toEqual(["link_buttons"]);
+    for (const scope of ["whatsapp", "any", "messenger"] as const) {
+      expect(buttons(3, scope), scope).toEqual([]);
+      expect(buttons(4, scope), scope).toEqual(["buttons"]);
+    }
+  });
+});

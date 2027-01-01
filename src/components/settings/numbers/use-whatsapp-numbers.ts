@@ -18,12 +18,15 @@ let cachedAt = 0;
 const listeners = new Set<(numbers: WhatsAppNumberDto[]) => void>();
 /** From the last answer: the caller may connect a number with an access token (owners, platform admins). */
 let manualConnect = false;
+/** From the last answer: the guide for a number with another provider is on. */
+let moveGuide = false;
 
 async function fetchNumbers(): Promise<WhatsAppNumberDto[]> {
   const res = await authFetch('/api/whatsapp/numbers', { cache: 'no-store' });
   if (!res.ok) return [];
-  const body = (await res.json().catch(() => null)) as { numbers?: WhatsAppNumberDto[]; manualConnect?: unknown } | null;
+  const body = (await res.json().catch(() => null)) as { numbers?: WhatsAppNumberDto[]; manualConnect?: unknown; moveGuide?: unknown } | null;
   manualConnect = body?.manualConnect === true;
+  moveGuide = body?.moveGuide === true;
   return Array.isArray(body?.numbers) ? body.numbers : [];
 }
 
@@ -45,10 +48,13 @@ export function useWhatsAppNumbers(): {
   reload: () => Promise<WhatsAppNumberDto[]>;
   /** The caller may connect a number by pasting an access token (owners and platform admins). */
   manualConnect: boolean;
+  /** Offer "My number is with another provider" (NUMBER_MOVE_GUIDE_ENABLED). */
+  moveGuide: boolean;
 } {
   const [numbers, setNumbers] = useState<WhatsAppNumberDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [canConnectManually, setCanConnectManually] = useState(false);
+  const [guide, setGuide] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -56,6 +62,7 @@ export function useWhatsAppNumbers(): {
       if (!live) return;
       setNumbers(next);
       setCanConnectManually(manualConnect);
+      setGuide(moveGuide);
       setLoading(false);
     };
     listeners.add(update);
@@ -67,7 +74,7 @@ export function useWhatsAppNumbers(): {
   }, []);
 
   const reload = useCallback(() => load(true), []);
-  return { numbers, loading, reload, manualConnect: canConnectManually };
+  return { numbers, loading, reload, manualConnect: canConnectManually, moveGuide: guide };
 }
 
 /** A number's label: its display name, else "Number <phone_number_id>". */

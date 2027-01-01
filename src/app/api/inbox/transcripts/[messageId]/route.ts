@@ -1,13 +1,15 @@
 // POST /api/inbox/transcripts/[messageId] (v1.5-a): agents and above with 'ai.assist', rate limited like the AI assistant;
 //   404 while VOICE_TRANSCRIPTS_ENABLED is off. Queues one voice note to be written out (the row and its job commit before
 //   this answers; no provider call here): 202 { status: 'pending' }; 200 { status: 'exists' } when it is done or on its way;
-//   404 unless the message is in a chat the caller can see; 409 { reason: 'not_available' | 'limit' }; 422 not a voice note.
+//   402 { code: 'member_limit' } over the member's own AI limit (nothing is queued); 404 unless the message is in a chat the
+//   caller can see; 409 { reason: 'not_available' | 'limit' }; 422 not a voice note.
 // Session and CSRF are enforced by the proxy.
 
 import { NextResponse } from 'next/server';
 
 import { assistCaller, NO_STORE, UUID } from '@/lib/ai/assist/http';
-import { enqueueTranscription } from '@/lib/ai/transcribe/enqueue';
+import { memberAiLimitsEnabled } from '@/lib/ai/member-limits';
+import { enqueueTranscription, requireTranscriptionRoom } from '@/lib/ai/transcribe/enqueue';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
 import { messageIsVisible, transcriptsAvailable } from '@/lib/ai/transcribe/repo';
 import { tenantOf } from '@/lib/audience/http';
@@ -30,6 +32,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ me
     }));
     if (!visible) return answer(404, { error: 'not_found' });
     if (!available) return answer(409, { reason: 'not_available' });
+    if (memberAiLimitsEnabled()) await requireTranscriptionRoom(ctx.accountId, ctx.userId, messageId);
     const result = await enqueueTranscription({ accountId: ctx.accountId, messageId, requestedBy: ctx.userId });
     if (result === 'queued') return answer(202, { status: 'pending' });
     if (result === 'exists') return answer(200, { status: 'exists' });

@@ -8379,7 +8379,7 @@
       "noNumberPicked": "Facebook no devolvió ningún número. Completa todos los pasos en la ventana de Facebook e inténtalo de nuevo.",
       "bizAppUnsupported": "Este número se usa en la app WhatsApp Business. Aún no se admite conectar un número de la app WhatsApp Business; usa un número que no esté en la app.",
       "pinTitle": "Guarda tu PIN de dos pasos",
-      "pinDescription": "Hemos configurado este PIN de verificación en dos pasos de 6 dígitos en el número. Solo se muestra una vez; guárdalo en un lugar seguro. Lo necesitarás para trasladar el número más adelante.",
+      "pinDescription": "Enviamos a Meta este PIN de verificación en dos pasos de 6 dígitos para el número. Solo se muestra una vez; guárdalo en un lugar seguro, quizá lo necesites después. Si el número ya tenía un PIN, ese sigue vigente.",
       "pinDone": "Ya lo guardé",
       "existingPinTitle": "PIN de verificación en dos pasos",
       "existingPinDescription": "Si este número ya tiene un PIN de verificación en dos pasos, introdúcelo para que Meta pueda registrar el número. Déjalo vacío si no tiene: estableceremos un PIN nuevo y te lo mostraremos una sola vez.",
@@ -8392,7 +8392,19 @@
       "bizAppConnected": "{name} está conectado. Mantén abierta la app WhatsApp Business en tu teléfono mientras importamos tus contactos y chats.",
       "bizAppTitle": "Conecta tu número de la app WhatsApp Business",
       "bizAppDescription": "Sigues usando la app WhatsApp Business en tu teléfono y también puedes responder desde Bodhinox Connect. En la ventana de Facebook, introduce el número y sigue los pasos que aparecen en tu teléfono.",
-      "bizAppKeepOpen": "Mantén la app abierta hasta que terminemos. Si lo aceptas en la app, importamos tus contactos y hasta 6 meses de chats; los chats importados nunca inician automatizaciones ni respuestas de IA."
+      "bizAppKeepOpen": "Mantén la app abierta hasta que terminemos. Si lo aceptas en la app, importamos tus contactos y hasta 6 meses de chats; los chats importados nunca inician automatizaciones ni respuestas de IA.",
+      "popup": {
+        "registered": "Este número ya está registrado en WhatsApp. Usa otro número, o desconéctalo allí, espera unos minutos y vuelve a intentarlo.",
+        "inUse": "Este número se usa en WhatsApp. Usa otro número. O elimina antes su cuenta de WhatsApp: eso borra la cuenta y sus chats para siempre.",
+        "onWhatsApp": "Este número está en WhatsApp, no en la app WhatsApp Business. Pásalo a la app WhatsApp Business en tu teléfono y vuelve a intentarlo, o usa otro número.",
+        "disconnecting": "Este número aún se está desconectando de una conexión anterior. Tarda desde unos minutos hasta más de un día. Inténtalo más tarde o usa otro número.",
+        "otherPortfolio": "Este número está en un portafolio comercial que no administras. Pide a un administrador acceso de administrador o que quite el número y vuelve a intentarlo.",
+        "managed": "Otro proveedor administra la cuenta de este número. Pídele que quite el número y vuelve a intentarlo.",
+        "ownAccount": "Este número está en otra cuenta de WhatsApp Business de tu portafolio comercial. Quítalo de ella en WhatsApp Manager y vuelve a intentarlo.",
+        "billed": "Este número se factura a través de otro proveedor. Usa otro número. O haz una copia de sus chats, desconéctalo y vuelve a conectarlo en la app WhatsApp Business, y empieza aquí de nuevo.",
+        "twoStepOn": "La verificación en dos pasos está activada en este número. Desactívala en WhatsApp Manager y vuelve a intentarlo.",
+        "notEligible": "Este número aún no se puede conectar. Sigue usándolo en la app WhatsApp Business e inténtalo más tarde, o usa otro número."
+      }
     },
     "businessProfile": {
       "title": "Perfil de empresa",
@@ -12457,7 +12469,11 @@
       "pinLocked": "Meta bloqueó temporalmente los intentos de PIN para este número tras demasiados PIN incorrectos. Espera un rato y vuelve a intentarlo con el PIN correcto.",
       "notFound": "Este número ya no está guardado en este espacio de trabajo. Vuelve a iniciar Conectar con Facebook.",
       "coexistenceDisabled": "Aún no se puede conectar un número que está en la app WhatsApp Business. Usa un número que no esté en la app.",
-      "notOnBusinessApp": "Meta no indicó que este número se conectara desde la app WhatsApp Business. Empieza de nuevo y completa todos los pasos en la app de tu teléfono."
+      "notOnBusinessApp": "Meta no indicó que este número se conectara desde la app WhatsApp Business. Empieza de nuevo y completa todos los pasos en la app de tu teléfono.",
+      "notVerified": "Este número no está verificado. Verifícalo con un código por SMS o llamada en WhatsApp Manager y conéctalo de nuevo con Facebook.",
+      "recentlyDeleted": "Este número se acaba de eliminar de su cuenta anterior. Espera 5 minutos y conéctalo de nuevo con Facebook.",
+      "tooManyTries": "Este número se registró demasiadas veces. Meta bloquea nuevos intentos hasta 72 horas. Espera e inténtalo una sola vez.",
+      "releaseUnfinished": "Una liberación anterior de este número no terminó. Debe liberarlo otra vez quien lo hizo: con «Desconectar y liberar número» aquí, o el proveedor anterior. Luego vuelve a intentarlo."
     },
     "businessProfile": {
       "readFailed": "No se pudo cargar el perfil de empresa desde WhatsApp. Inténtalo de nuevo.",
@@ -13583,6 +13599,19 @@
         "title": "Un número en la app WhatsApp Business",
         "help": "Aún no es compatible. Por ahora, usa otro número.",
         "helpEnabled": "Sigue usando la app en tu teléfono y responde también aquí. Ten a mano el teléfono con la app."
+      },
+      "provider": {
+        "title": "Mi número está con otro proveedor",
+        "help": "Qué hacer primero y qué viene con el número.",
+        "stays": "Tu número, su nombre visible y su calificación de calidad siguen igual.",
+        "access": "Si el número está en un portafolio comercial de Meta que no administras, pide antes acceso de administrador a su administrador.",
+        "twoStep": "Abre la configuración del número en WhatsApp Manager. Si ves Verificación en dos pasos, desactívala; Meta te envía por correo un enlace para confirmar.",
+        "both": "No tienes que dejar antes a tu proveedor anterior. Por defecto, ambos reciben cada mensaje.",
+        "routing": "Conversation Routing en Meta Business Suite puede cambiar quién recibe los mensajes. Revísalo antes de desactivar respuestas automáticas en cualquier lugar.",
+        "release": "No liberes ni anules el registro del número en ningún proveedor: puede quedar sin conexión en ambos.",
+        "leaves": "Las plantillas aprobadas se quedan con tu proveedor anterior: créalas de nuevo aquí. Los chats antiguos no aparecen aquí.",
+        "next": "Siguiente",
+        "back": "Atrás"
       },
       "manual": {
         "title": "Ya tengo los datos de la API",
@@ -21385,6 +21414,7 @@
       "not_configured": "La transcripción no está configurada.",
       "switched_off": "Las transcripciones de notas de voz están desactivadas.",
       "quota": "Se agotó el límite de IA de este mes.",
+      "member_limit": "La persona que pidió esto ya usó su propio límite de IA de este mes. Un administrador puede aumentarlo.",
       "timeout": "La transcripción tardó demasiado.",
       "unavailable": "El servicio de transcripción está ocupado.",
       "provider_error": "No se pudo transcribir la nota de voz."
@@ -24717,6 +24747,7 @@
           "rate_limited": "La IA está ocupada. Inténtalo en un momento.",
           "invalid_key": "El proveedor de IA rechazó la clave.",
           "manage_not_enabled": "La gestión de anuncios no está activada.",
+          "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
           "generic": "No funcionó. Inténtalo de nuevo."
         },
         "shape": "Forma de la imagen",
@@ -26542,6 +26573,7 @@
     "feature_off": "Esta función de IA está desactivada para tu espacio de trabajo.",
     "no_permission": "Tu rol no puede usar esta función de IA.",
     "quota": "Khaga usó el límite de este mes.",
+    "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
     "timeout": "Khaga tardó demasiado en pensar. Inténtalo de nuevo.",
     "provider_error": "Khaga no pudo obtener una respuesta ahora. Inténtalo en un minuto.",
     "invalid_output": "La respuesta de Khaga no se pudo usar. Inténtalo de nuevo.",
@@ -26699,6 +26731,7 @@
       "feature_off": "Los análisis se desactivaron para este espacio de trabajo.",
       "no_permission": "Ya no tienes acceso a este análisis.",
       "quota": "Se alcanzó el límite de uso de IA de este mes, así que este resumen se escribió a partir de los números.",
+      "member_limit": "La persona que pidió este resumen ya usó su propio límite de IA de este mes, así que se escribió a partir de los números.",
       "timeout": "La IA tardó demasiado, así que este resumen se escribió a partir de los números.",
       "provider_error": "El proveedor de IA devolvió un error, así que este resumen se escribió a partir de los números.",
       "invalid_output": "La respuesta de la IA no era utilizable, así que este resumen se escribió a partir de los números.",
@@ -33076,7 +33109,21 @@
     "byDay": "Por día",
     "chartTokens": "Tokens de IA",
     "chartKnowledge": "Indexación del conocimiento",
-    "byModel": "Por modelo"
+    "byModel": "Por modelo",
+    "members": {
+      "title": "Por miembro del equipo",
+      "hint": "Cuenta lo que un miembro le pide a la IA, como borradores, resúmenes y traducciones. El trabajo automático, como las respuestas a clientes, no cuenta para el límite de un miembro. Una respuesta que podría superar el límite no se inicia.",
+      "everyone": "Límite para cada miembro",
+      "everyoneHint": "Se aplica a los miembros sin límite propio",
+      "unlimited": "{used} tokens de IA · sin límite",
+      "used": "{used} de {limit} tokens de IA",
+      "reached": "Límite alcanzado",
+      "none": "Sin límite",
+      "value": "{limit} tokens de IA",
+      "useEveryone": "Usar el límite para cada miembro",
+      "meter": "{name}: límite de IA usado",
+      "loadFailed": "No se pudo cargar el uso por miembro del equipo."
+    }
   },
   "KhagaSupport": {
     "mood": {
@@ -34284,6 +34331,7 @@
         "unsupported": "Este formato de grabación no se puede transcribir.",
         "missing": "La grabación ya no está disponible.",
         "quota": "Se alcanzó el límite de IA de este mes.",
+        "memberLimit": "La persona que pidió esto ya usó su propio límite de IA de este mes. Un administrador puede aumentarlo.",
         "other": "No se pudo hacer la transcripción."
       }
     },

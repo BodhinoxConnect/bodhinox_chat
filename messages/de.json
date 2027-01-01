@@ -4388,6 +4388,7 @@
       "not_configured": "Die Transkription ist nicht eingerichtet.",
       "switched_off": "Transkripte von Sprachnachrichten sind ausgeschaltet.",
       "quota": "Das KI-Limit dieses Monats ist aufgebraucht.",
+      "member_limit": "Die Person, die das angefordert hat, hat ihr eigenes KI-Limit für diesen Monat aufgebraucht. Ein Admin kann es erhöhen.",
       "timeout": "Die Transkription hat zu lange gedauert.",
       "unavailable": "Der Transkriptionsdienst ist ausgelastet.",
       "provider_error": "Die Sprachnachricht konnte nicht transkribiert werden."
