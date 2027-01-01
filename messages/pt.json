@@ -6651,7 +6651,8 @@
       "noComments": "Nenhum comentário para executar.",
       "back": "Voltar",
       "close": "Fechar",
-      "failed": "Algo deu errado. Tente de novo."
+      "failed": "Algo deu errado. Tente de novo.",
+      "openChat": "{count} respondidos na conversa aberta"
     },
     "webchat": {
       "title": "Fluxos",

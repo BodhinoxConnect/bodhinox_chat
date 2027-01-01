@@ -146,8 +146,13 @@ test('backlog 270: a link over the maximum stays typed, and the catch-up dialog 
   await expect(link).toHaveValue('https://www.instagram.com/p/DAbc_123/');
 
   const at = '2027-01-01T00:00:00.000Z', catchups: unknown[] = [];
-  await page.route('**/api/instagram/flows/*/next-post', (route) => route.fulfill({ json: { triggers: [{ nextAfter: at, place: null,
-    post: { boundAt: at, permalink: null, mediaId: ids[30], instagramAccountId: ACCOUNT } }] } }));
+  // The line answers only after a post was tapped.
+  let answer = () => {};
+  const tapped = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/instagram/flows/*/next-post', async (route) => {
+    await tapped;
+    await route.fulfill({ json: { triggers: [{ nextAfter: at, place: null, post: { boundAt: at, permalink: null, mediaId: ids[30], instagramAccountId: ACCOUNT } }] } });
+  });
   await page.route('**/api/instagram/flows/*/comment-catchup', (route) => {
     if (route.request().method() === 'POST') catchups.push(route.request().postDataJSON());
     return route.fulfill({ json: { runs: [], runId: 'r', total: 0, publicReply: false, expiresAt: at, sample: [], skipped: { window: 0, handled: 0, own: 0, notMatching: 0, overCap: 0 } } });
@@ -166,6 +171,10 @@ test('backlog 270: a link over the maximum stays typed, and the catch-up dialog 
     await page.getByRole('menuitem', { name: 'Run on recent comments' }).click();
     const dialog = page.getByRole('dialog'), tiles = dialog.getByRole('group', { name: 'Choose posts' }).getByRole('button');
     if (scope === 'next') {
+      await tiles.first().click();
+      await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
+      expect(await tiles.count()).toBeGreaterThan(1);
+      answer();
       await expect(tiles).toHaveCount(1);
       await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
       await dialog.getByRole('button', { name: 'Check comments' }).click();

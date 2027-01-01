@@ -70,6 +70,12 @@ export function onlyPosts(triggers: readonly CatchupTrigger[], accountId: string
   return known && posts.length ? posts : undefined;
 }
 
+/** The chosen posts once it is known which ones the triggers can run on: one they cannot run on is not shown, so it does not stay chosen. */
+export function postsToKeep(chosen: readonly string[], triggers: readonly CatchupTrigger[], accountId: string | null): string[] {
+  const only = onlyPosts(triggers, accountId), kept = chosen.filter((id) => !only || only.includes(id));
+  return kept.length ? kept : triggerPosts(triggers, accountId);
+}
+
 const NO_VIEWS: NextPostView[] = [];
 
 export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChange }: {
@@ -131,15 +137,21 @@ export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChan
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { triggers?: NextPostView[] } | null) => {
         if (cancelled || !Array.isArray(json?.triggers)) return;
-        const found = withNextPosts(given, json.triggers), on = [...new Set(found.map((tr) => tr.instagram_account_id ?? null))];
         setViews(json.triggers);
-        setPosts((list) => (list.length ? list : triggerPosts(found, on.length === 1 && on[0] ? on[0] : accountId)));
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
     // Asked once each time the dialog opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askLine, flowId]);
+  useEffect(() => {
+    if (views === NO_VIEWS) return;
+    // The line's post may be on another account than the one chosen meanwhile: posts of that one are not shown any more.
+    const moved = fixedAccount !== null && accountId !== null && accountId !== fixedAccount;
+    if (moved) setAccountId(fixedAccount);
+    setPosts((list) => postsToKeep(moved ? [] : list, triggers, account));
+    // Once for each answer of the line.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [views]);
 
   // Step 3: poll while a run is queued or running, for two minutes at most.
   useEffect(() => {
@@ -315,7 +327,7 @@ export function CatchupPreviewPanel({ preview, expired }: { preview: CatchupPrev
 }
 
 /** Step 3: the newest runs and their reply outcomes. */
-function CatchupRunsPanel({ runs }: { runs: CatchupRunView[] }) {
+export function CatchupRunsPanel({ runs }: { runs: CatchupRunView[] }) {
   const t = useTranslations("Flows.catchup");
   if (!runs.length) return <p className="text-sm text-muted-foreground">{t("noRuns")}</p>;
   return (
@@ -332,6 +344,7 @@ function CatchupRunsPanel({ runs }: { runs: CatchupRunView[] }) {
             <span className="text-xs text-muted-foreground">
               {[t("total", { count: r.total }),
                 r.replies.sent ? t("sent", { count: r.replies.sent }) : null,
+                r.replies.open_chat ? t("openChat", { count: r.replies.open_chat }) : null,
                 r.replies.expired ? t("expiredReplies", { count: r.replies.expired }) : null,
                 r.replies.rejected ? t("rejected", { count: r.replies.rejected }) : null,
                 r.replies.unknown ? t("unknown", { count: r.replies.unknown }) : null,

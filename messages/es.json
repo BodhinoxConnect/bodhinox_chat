@@ -6651,7 +6651,8 @@
       "noComments": "No hay comentarios para ejecutar.",
       "back": "Atrás",
       "close": "Cerrar",
-      "failed": "Algo salió mal. Inténtalo de nuevo."
+      "failed": "Algo salió mal. Inténtalo de nuevo.",
+      "openChat": "{count} respondidos en el chat abierto"
     },
     "webchat": {
       "title": "Flujos",

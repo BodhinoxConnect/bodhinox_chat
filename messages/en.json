@@ -6651,7 +6651,8 @@
       "noComments": "No comments to run on.",
       "back": "Back",
       "close": "Close",
-      "failed": "Something went wrong. Try again."
+      "failed": "Something went wrong. Try again.",
+      "openChat": "{count} answered in the open chat"
     },
     "webchat": {
       "title": "Flows",

@@ -8,7 +8,7 @@ import messages from '../../../messages/en.json';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { CatchupPreviewActions, CatchupPreviewPanel, onlyPosts, showCommentCatchup, triggerPosts, withNextPosts, type CatchupPreviewView } from './comment-catchup-dialog';
+import { CatchupPreviewActions, CatchupPreviewPanel, CatchupRunsPanel, onlyPosts, postsToKeep, showCommentCatchup, triggerPosts, withNextPosts, type CatchupPreviewView } from './comment-catchup-dialog';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
 const preview = (over: Partial<CatchupPreviewView> = {}): CatchupPreviewView => ({
@@ -68,6 +68,23 @@ it('a next post trigger that has its post runs on that post only; any other choi
   // Any post, a caption code and a trigger given without its posts leave the choice open.
   for (const other of [{ post_scope: 'any' }, { post_scope: 'caption_code' }, {}]) expect(onlyPosts([...linked, other], 'a')).toBeUndefined();
   expect(onlyPosts([...linked, { post_scope: 'specific', media_ids: ['3'], instagram_account_id: 'b' }], 'a')).toEqual(['9']);
+});
+
+it('a post tapped before the line answered does not stay chosen when only another post is offered', () => {
+  const at = '2027-03-01T00:00:00.000Z';
+  const linked = withNextPosts([{ post_scope: 'next', next_after: at }], [{ nextAfter: at, place: null, post: { boundAt: at, permalink: null, mediaId: '9', instagramAccountId: 'a' } }]);
+  expect(postsToKeep(['1', '2'], linked, 'a')).toEqual(['9']);
+  expect(postsToKeep(['1', '9'], linked, 'a')).toEqual(['9']);
+  expect(postsToKeep([], linked, 'a')).toEqual(['9']);
+  // Still waiting, or a trigger for any post besides: every post is offered, so the choice stays.
+  expect(postsToKeep(['1'], [{ post_scope: 'next', next_after: at }], 'a')).toEqual(['1']);
+  expect(postsToKeep(['1'], [...linked, { post_scope: 'any' }], 'a')).toEqual(['1']);
+});
+
+it('the results name the comments answered in the open chat', () => {
+  const run = { id: 'r', status: 'done' as const, createdAt: '2027-03-10T11:00:00.000Z', finishedAt: null, total: 3, queuedCount: 3, skippedAtRun: 0, errorCode: null };
+  expect(render(<CatchupRunsPanel runs={[{ ...run, replies: { sent: 1, open_chat: 2 } }]} />)).toContain('3 comments · 1 sent · 2 answered in the open chat<');
+  expect(render(<CatchupRunsPanel runs={[{ ...run, replies: { sent: 3 } }]} />)).not.toContain('open chat');
 });
 
 it('is offered only with the workspace flag, on a live Instagram automation with a comment trigger', () => {
