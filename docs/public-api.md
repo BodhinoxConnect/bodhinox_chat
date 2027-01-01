@@ -194,7 +194,10 @@ other key gets the first letter and the last 4 digits:
 `{ "contact_id": "…", "name": "A.", "phone": "…3210" }`.
 
 A confirmation works once, for this key and exactly this request. A repeated
-call with it gets the first answer, never a second send. Refusals (`409`):
+call with it never sends a second time. Until `expires_at` it gets the first
+answer; after that a repeat for a message or reply gets `confirmation_used`,
+and one for a campaign that was started still gets the first answer.
+Refusals (`409`):
 
 - `confirmation_required`: this key needs the prepare step. Nothing was sent.
 - `confirmation_invalid`: unknown, expired, of another key, or the request
@@ -202,14 +205,19 @@ call with it gets the first answer, never a second send. Refusals (`409`):
   check whether it was sent before you prepare it again.
 - `preview_changed`: the template, the sending number or the people are not
   those of the preview any more. Prepare it again.
-- `confirmation_used`: already used, and the first answer is no longer given (the
-  contact was erased, or a person settled an unclear send). The message may have
+- `confirmation_used`: already used, and the first answer is no longer given (it
+  expired since, the contact was erased, or a person marked an unclear send as
+  sent). The message may have
   been sent: check that before you prepare it again.
 - `delivery_uncertain` (also `502`): the message may have been delivered or is
-  being sent now. Check the conversation; do not prepare it again blindly.
+  being sent now. Check the conversation; do not prepare it again blindly. A
+  repeat also gets this after a person marked the send as not sent in the app:
+  it is then answered from the chat. A list or buttons with a picture, file or
+  place before it can go out in part: when Meta refuses the rest, that is unclear
+  too, as the first part arrived.
 
 After any other error of the first call of a message send nothing was sent, and a
-repeat gets that same answer: prepare it again. `401`, `403`, `429` or `500` to a
+repeat before `expires_at` gets that same answer: prepare it again. `401`, `403`, `429` or `500` to a
 repeat says nothing about the first call: repeat it with the same confirmation.
 Used confirmations are kept for 30 days, unused ones for a day.
 
@@ -375,7 +383,8 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 the 24-hour customer service window, which opens only when the customer
 writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
+send; of a list or buttons with a picture, file or place before it, that first
+part may have arrived), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
 a marketing template was lost, so it may or may not have been sent; it is
 listed under Needs review in the app and is never sent again by itself, so
 check with the customer before sending again (no message is stored); only possible when optimised marketing
@@ -929,7 +938,8 @@ next message.
 Send text to a conversation on its own channel, WhatsApp or Instagram.
 Scope: `messages:send`. Body: `{ "text": "…" }`. Optional
 `Idempotency-Key` header: a repeated request sends once and returns the
-same result. `502 meta_error`: Meta refused the text, nothing was sent.
+same result. `502 meta_error`: Meta refused the text, nothing was sent; a
+repeat with the same key gets `409 meta_error`.
 `delivery_uncertain` (`502`, then `409`): it may have been sent; check the
 conversation, do not send it again with a new key. On Instagram, outside the 24-hour messaging window the
 answer is `409 window_closed` and nothing is sent. `404` for a

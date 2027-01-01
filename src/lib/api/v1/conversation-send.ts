@@ -1,7 +1,8 @@
 // Stage 5 (5G): POST /api/v1/conversations/{id}/messages sends text to an
 // existing conversation on its own channel (WhatsApp or Instagram).
 //
-// Every send runs under one outbound intent (`api_msg:<request>`): with an
+// Every send runs under one outbound intent (`api_msg:<request>`, with a
+// confirmation `api_confirm:<request>`): with an
 // Idempotency-Key the request id is derived from the key id and the header,
 // so a repeated request returns the stored outcome and never sends twice; a
 // request whose first attempt is still running or ended ambiguously is
@@ -135,8 +136,9 @@ export async function sendApiConversationText(args: {
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
   const fingerprint = digest(`${conversationId}:${text}`);
   const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
-  const key = `api_msg:${request}`;
   const confirmed = args.beforeFirst !== undefined;
+  // A confirmed one has the prefix of confirmations.ts: Needs review never frees such a key (review.ts).
+  const key = `${confirmed ? 'api_confirm' : 'api_msg'}:${request}`;
   // Erasing a contact deletes the chat: a confirmation that was used still says so, or its 404 would read as "nothing was sent".
   if (!row && confirmed && (await priorIntent(accountId, key))) return confirmationUsed();
   if (!row) return refuse('not_found', 404, 'Conversation not found');
@@ -219,7 +221,8 @@ function settled(stored: Stored | null, fingerprint: string, replayed: boolean, 
   if (!stored?.fingerprint) return uncertain(409);
   if (stored.fingerprint !== fingerprint)
     return refuse('idempotency_mismatch', 409, 'This Idempotency-Key was already used for a different request.');
-  if ('refused' in stored) return refuse(stored.refused.code, stored.refused.status, stored.refused.message);
+  // A client that tries every 5xx again would never stop on a plain key: its repeat is a 409. With a confirmation a repeat is the first answer.
+  if ('refused' in stored) return refuse(stored.refused.code, replayed && !confirmed && stored.refused.status >= 500 ? 409 : stored.refused.status, stored.refused.message);
   return { ok: true, sent: stored.sent, replayed };
 }
 

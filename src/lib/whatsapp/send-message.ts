@@ -678,8 +678,10 @@ export async function sendMessageToConversation(
     if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', tSend('uncertain'), 409);
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
-    console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
+    const partSent = interactiveDelivery?.partSent() ?? false;
+    console.error(`[send-message] Meta send failed ${partSent ? 'after the first part went out' : 'for all variants'}:`, message);
+    // Part of it reached the customer: never a definite "not sent".
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, partSent ? null : definiteMetaCode(err));
   }
 
   if (flowTokens) await linkFormSends(accountId, flowTokens, waMessageId);

@@ -27,6 +27,8 @@ export function createInteractiveDelivery(args: {
   let persistenceFailure: Error | undefined
   let signedMediaUrl: string | undefined
   return {
+    /** The place or file before the buttons or list went out: a refusal of the rest is no longer "nothing was sent". */
+    partSent: () => preludeSent,
     async send(to: string): Promise<string> {
       if (persistenceFailure) throw persistenceFailure
       const { payload, accountId, conversationId, senderType, db } = args

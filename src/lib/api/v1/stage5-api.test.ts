@@ -200,7 +200,8 @@ describe('conversation send', () => {
   it('a definite refusal of Meta is the stored answer; any doubt stays unclear (backlog 290)', async () => {
     const whatsapp = fakeDb({ conversations: { id: CONV, channel: 'whatsapp', contact_id: CONTACT } });
     mocks.sendMessageToConversation.mockRejectedValueOnce(new SendMessageError('meta_error', 'Meta API error: refused', 502, 131026));
-    for (let i = 0; i < 2; i++) expect(await send(whatsapp, 'Hi', 'r1')).toMatchObject({ ok: false, code: 'meta_error', status: 502, message: 'Meta API error: refused' });
+    // The repeat is a 4xx: a client that tries every 5xx again would otherwise never stop.
+    for (const status of [502, 409, 409]) expect(await send(whatsapp, 'Hi', 'r1')).toMatchObject({ ok: false, code: 'meta_error', status, message: 'Meta API error: refused' });
     expect(mocks.sendMessageToConversation).toHaveBeenCalledTimes(1);
     const lost = new SendMessageError('meta_error', 'Meta API error: socket hang up', 502);
     mocks.sendMessageToConversation.mockRejectedValueOnce(lost);
