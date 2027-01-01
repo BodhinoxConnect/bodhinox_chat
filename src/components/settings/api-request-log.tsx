@@ -28,6 +28,13 @@ interface ApiKeyName { id: string; name: string }
 type Status = 'all' | 'errors';
 interface Page { entries: ApiRequestLogEntry[]; next_cursor: string | null }
 
+/**
+ * How a call ended, in words. 502 to a message send is an answer of Meta that is missing or unclear (the log keeps the status, not the
+ * error code): it may have been delivered, so it is never "Failed".
+ */
+const outcome = (row: ApiRequestLogEntry) => (row.status < 400 ? 'done' : row.status < 500 ? 'refused'
+  : row.status === 502 && logAction(row.method, row.route) === 'sendMessage' ? 'unclear' : 'failed');
+
 /** `showActions` (backlog 290): each call also says in words what was asked for and how it ended. */
 export function ApiRequestLog({ keys, showActions = false }: { keys: ApiKeyName[]; showActions?: boolean }) {
   return <RequireRole min="admin"><RequestLog keys={keys} showActions={showActions} /></RequireRole>;
@@ -110,7 +117,7 @@ export function ApiRequestLogList({ entries, hasMore, loading, showActions = fal
           <li key={row.id} className={`${SETTINGS_ROW_HAIRLINE} flex flex-col gap-1 px-4 py-2.5`}>
             {showActions && (
               <p className="text-foreground text-sm">
-                {t(`actions.${logAction(row.method, row.route)}`)} · {t(row.status < 400 ? 'done' : row.status < 500 ? 'refused' : 'failed')}
+                {t(`actions.${logAction(row.method, row.route)}`)} · {t(outcome(row))}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2">

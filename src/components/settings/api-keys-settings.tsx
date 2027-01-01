@@ -58,7 +58,7 @@ interface ApiKey {
   created_at: string;
   /** v3.2-c: the end of a renewed key's old secret; only sent while the server has expiry on. */
   previous_key_expires_at?: string | null;
-  /** Backlog 290: what the key may do at most; only sent while the server has access levels on. */
+  /** Backlog 290: what the key may do at most; a level counts, and is shown, also while the server has access levels off. */
   access_level?: string | null;
 }
 
@@ -226,7 +226,7 @@ export function ApiKeysSettings() {
                             {t('expired')}
                           </Badge>
                         )}
-                        {levelsEnabled && isApiAccessLevel(k.access_level) && (
+                        {isApiAccessLevel(k.access_level) && (
                           <Badge className="border-border bg-muted text-foreground shrink-0 text-xs font-medium">
                             {t(LEVEL_TEXT[k.access_level][0])}
                           </Badge>

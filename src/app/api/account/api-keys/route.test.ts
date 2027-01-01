@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const inserted = vi.hoisted(() => [] as { scopes: string[] }[]);
 const selected = vi.hoisted(() => [] as string[]);
+const listed = vi.hoisted(() => ({ rows: [{ id: 'k' }] as object[] }));
 vi.mock('@/lib/auth/account', async (original) => {
   const ctx = { accountId: 'a', userId: 'u', role: 'admin', db: { from: () => {
     const b: Record<string, unknown> = {};
     Object.assign(b, {
-      select: (columns: string) => { selected.push(columns); return b; }, eq: () => b, order: async () => ({ data: [{ id: 'k' }], error: null }),
+      select: (columns: string) => { selected.push(columns); return b; }, eq: () => b, order: async () => ({ data: listed.rows, error: null }),
       insert: (row: { scopes: string[] }) => { inserted.push(row); return b; },
       single: async () => ({ data: { id: 'k' }, error: null }),
     });
@@ -21,7 +22,7 @@ vi.mock('@/lib/billing/feature-gate', async (original) => ({ ...(await original<
 
 import { GET, POST } from './route';
 
-beforeEach(() => { inserted.length = 0; selected.length = 0; });
+beforeEach(() => { inserted.length = 0; selected.length = 0; listed.rows = [{ id: 'k' }]; });
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([['', { keys: [{ id: 'k' }] }], ['true', { keys: [{ id: 'k' }], api_logs_enabled: true }]])(
@@ -36,8 +37,8 @@ it('says that expiry is on and sends the end of the old secret only with API_KEY
   vi.stubEnv('API_KEY_EXPIRY_ENABLED', 'true');
   expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k' }], api_key_expiry_enabled: true });
   expect(selected).toEqual([
-    'id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at',
-    'id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at, previous_key_expires_at',
+    'id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at, access_level',
+    'id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at, previous_key_expires_at, access_level',
   ]);
 });
 
@@ -50,6 +51,11 @@ describe('the access level of a new key (backlog 290)', () => {
     expect((await create(undefined)).status).toBe(201);
     expect(inserted[0]).not.toHaveProperty('access_level');
     expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k' }] });
+  });
+  it('switch off: a level a key has is still listed, because it still counts', async () => {
+    vi.stubEnv('API_KEY_ACCESS_LEVELS_ENABLED', '');
+    listed.rows = [{ id: 'k', access_level: 'prepare' }, { id: 'old', access_level: null }];
+    expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k', access_level: 'prepare' }, { id: 'old' }] });
   });
   it('switch on: stored, an unknown one refused, and the list sends the level of each key', async () => {
     vi.stubEnv('API_KEY_ACCESS_LEVELS_ENABLED', 'true');

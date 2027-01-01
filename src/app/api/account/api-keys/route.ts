@@ -69,7 +69,7 @@ export async function GET() {
 
     const { data, error } = await ctx.db
       .from('api_keys')
-      .select([SAFE_COLUMNS, ...(expiryOn ? ['previous_key_expires_at'] : []), ...(levelsOn ? ['access_level'] : [])].join(', '))
+      .select([SAFE_COLUMNS, ...(expiryOn ? ['previous_key_expires_at'] : []), 'access_level'].join(', '))
       .eq('account_id', ctx.accountId)
       .order('created_at', { ascending: false });
 
@@ -83,10 +83,11 @@ export async function GET() {
 
     // v1.3-o, v3.2-c: Settings shows the request log, and expiry and renewal, only when the server says they are on.
     return NextResponse.json({
-      keys: data ?? [],
+      // Backlog 290: a level a key has always counts, so it is listed with the switch off too; a key without one looks as before.
+      keys: ((data ?? []) as unknown as { access_level?: string | null }[]).map(({ access_level: level, ...key }) => (levelsOn || level ? { ...key, access_level: level } : key)),
       ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}),
       ...(expiryOn ? { api_key_expiry_enabled: true } : {}),
-      // Backlog 290: the access level of each key, and the choice on a new one.
+      // Backlog 290: the choice of a level on a new key.
       ...(levelsOn ? { api_key_levels_enabled: true } : {}),
       // v3.2-e, backlog 280: with either switch on, the key form offers these instead of its built-in list.
       ...(apiV1ExtrasEnabled() || apiV1ReportsEnabled() ? { offered_scopes: offeredScopes() } : {}),

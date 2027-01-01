@@ -37,9 +37,9 @@ it('shows each call, marks errors and names a deleted key', () => {
 
 it('says in words what was asked for and how it ended, only with access levels on (backlog 290)', () => {
   const rows = [entry({}), entry({ method: 'POST', route: '/api/v1/messages/prepare' }), entry({ method: 'POST', route: '/api/v1/broadcasts', status: 409 }),
-    entry({ method: 'PATCH', status: 500 })];
+    entry({ method: 'PATCH', status: 500 }), entry({ method: 'POST', route: '/api/v1/conversations/:id/messages', status: 502 }), entry({ method: 'POST', route: '/api/v1/messages', status: 500 })];
   const shown = render(<ApiRequestLogList entries={rows} hasMore={false} loading={false} showActions onMore={() => {}} />);
-  for (const words of ['Read data · Done', 'Prepare a message · Done', 'Send a campaign · Refused', 'Change data · Failed']) expect(shown).toContain(words);
+  for (const words of ['Read data · Done', 'Prepare a message · Done', 'Send a campaign · Refused', 'Change data · Failed', 'Send a message · Unclear', 'Send a message · Failed']) expect(shown).toContain(words);
   expect(list(rows)).not.toContain('Read data');
 });
 

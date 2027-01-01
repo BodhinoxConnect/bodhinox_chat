@@ -113,9 +113,9 @@ describe('API keys screen', () => {
     expect(sheet('CreateKeyDialog')!.map((e) => e.name)).toContain('ExpirySelect');
   });
 
-  it('access levels: the choice and the badge only when the server says so, and the chosen level is sent (backlog 290)', async () => {
+  it('access levels: the level of a key is always shown, the choice only when the server says so, and the chosen level is sent (backlog 290)', async () => {
     await load({ keys: [key({ access_level: 'prepare' })] });
-    expect(text(page())).not.toContain('levelPrepare');
+    expect(text(page())).toContain('levelPrepare');
     expect(sheet('CreateKeyDialog')!.map((e) => e.name)).not.toContain('LevelSelect');
     stores.clear(); h.ran.clear();
     await load({ keys: [key({ access_level: 'prepare' }), key({ id: 'k-2' })], api_key_levels_enabled: true });
