@@ -239,6 +239,17 @@ describe('on the own address of tracked links (backlog 87)', () => {
     expect(mocks.links).not.toHaveBeenCalled();
   });
 
+  // What the runbook says about links already sent once the links' switch is off, or after going back (same rules there).
+  it('opens sent links with the switch off only without the shop switch, or as one of the app’s names', async () => {
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', '');
+    expect((await open(LINKS, LINK)).status).toBe(200);
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', 'true');
+    expect((await open(LINKS, LINK)).status).toBe(404);
+    vi.stubEnv('SHOP_APP_HOSTS', LINKS);
+    expect((await open(LINKS, LINK)).status).toBe(200);
+  });
+
   it('leaves the app and the shops as they are', async () => {
     expect((await open(APP, LINK)).status).toBe(200);
     expect((await open(SHOP, LINK)).status).toBe(404);
