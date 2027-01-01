@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { authFetch } from '@/lib/auth/client';
 import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
+import type { LinkedPage } from '@/lib/meta-ads/pages';
 
 const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js';
 const GRAPH_VERSION = 'v27.0';
@@ -24,7 +25,14 @@ const ERRORS = new Set([
 
 export type MetaAdsStatus =
   | { enabled: false; reason: string; connection: null; missingScopes: Record<MetaAdsFeature, string[]> }
-  | { enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: Record<MetaAdsFeature, string[]> };
+  | {
+    enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: Record<MetaAdsFeature, string[]>;
+    /** Only while several logins are on. */
+    multiLogin?: true;
+    /** Every live login, oldest first, one still being connected last; while several are on or there are several. */
+    connections?: MetaAdConnectionDto[];
+    pages?: LinkedPage[];
+  };
 
 export interface MetaAdsChoices {
   adAccounts: { id: string; name: string | null; currency: string | null }[];

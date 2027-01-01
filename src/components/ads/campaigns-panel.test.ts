@@ -6,7 +6,7 @@ import { formatMoney } from '@/lib/format/money';
 import { parseMoneyInput } from '@/lib/format/money-input';
 import { enableRegionFormats, REGION_COOKIE } from '@/lib/format/region';
 import type { AdObjectDto } from '@/lib/meta-ads/manage';
-import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, narrowTree, refreshState, resultShown } from './campaigns-panel';
+import { amountDraft, budgetShown, currencyRefused, editCurrency, editedAmount, limitFor, narrowTree, refreshState, resultShown, stoppedWhy } from './campaigns-panel';
 
 let off = () => {};
 afterEach(() => { off(); vi.unstubAllGlobals(); });
@@ -25,6 +25,20 @@ it('uses dot decimals with no region, and refuses a comma one', () => {
   expect(amountDraft(123450, 'EUR')).toBe('1234.50');
   expect(parseMoneyInput('1234.50', 'EUR')).toBe(123450);
   expect(() => parseMoneyInput('500,00', 'EUR')).toThrow();
+});
+
+it('each currency has its own daily limit, and a change stopped for it says so', () => {
+  const view = { maxDailyBudget: 500000, primaryCurrency: 'INR' };
+  expect(limitFor(view, 'USD')).toMatchObject({ currency: 'INR', maxDailyBudget: 500000 }); // one limit: as before
+  const limits = [{ currency: 'INR', maxDailyBudget: 500000, needed: false }, { currency: 'USD', maxDailyBudget: null, needed: true }];
+  expect(limitFor({ ...view, limits }, 'USD')).toBe(limits[1]);
+  const usd = { kind: 'cap', limit: limits[1] } as const;
+  expect([editCurrency(usd, 'INR'), editedAmount(usd, '12.50', 'INR'), editCurrency({ kind: 'cap' }, 'INR')]).toEqual(['USD', 1250, 'INR']);
+  const change = { status: 'failed', field: 'status', fromValue: 'PAUSED', toValue: 'ACTIVE', lastErrorCode: null } as const;
+  expect(stoppedWhy(change, limits[1])).toBe('limit');
+  expect(stoppedWhy(change, limits[0])).toBe('other');
+  expect(stoppedWhy({ ...change, field: 'daily_budget', fromValue: '1000', toValue: '900' }, limits[1])).toBe('other');
+  expect([stoppedWhy({ ...change, lastErrorCode: '100' }, limits[1]), stoppedWhy({ ...change, status: 'applied' }, limits[1])]).toEqual([null, null]);
 });
 
 it('shows and reads each budget in its own ad account currency, and the cap in the primary one', () => {

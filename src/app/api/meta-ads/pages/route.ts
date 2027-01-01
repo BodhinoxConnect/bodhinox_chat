@@ -1,6 +1,6 @@
 // GET /api/meta-ads/pages — admin, ad management on. The Facebook Pages the
 // connected login manages, to run a new ad from another Page: { pages: [{ id,
-// name, connected }] } (never Page tokens). ?adAccountId=<id>: the login that holds this ad account.
+// name, connected, first? }] } (never Page tokens; first: the one the login was connected with, while several logins are on). ?adAccountId=<id>: the login that holds this ad account.
 // Click-to-Instagram and lead form ads stay on a connected Page.
 // GET ?available=1 (&connectionId=<uuid>, needed with several logins) — admin: { pages: [{ id, name }] }, the ones the login
 // manages that the workspace does not use yet.

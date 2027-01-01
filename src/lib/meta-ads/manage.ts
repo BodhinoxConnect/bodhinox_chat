@@ -19,7 +19,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { forEachActiveConnection, holdsAdAccountSql, loadActiveConnectionTx, lockLoginsTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, currencyLimitsTx, spendLimitTx, syncedAdAccountsTx, type LoginLimit } from './accounts';
 import { exceedsCap } from './run-times';
@@ -249,8 +249,10 @@ export interface AdManageView {
   syncedAt: string | null;
   /** Workspace cap on any daily budget (minor units); null when none is set. */
   maxDailyBudget: number | null;
-  /** One number per currency, only when the logins have several currencies or one still needs its own (`needed`: nothing new is spent until then). */
+  /** One number per currency, only when the connected ad accounts have several currencies or one still needs its own (`needed`: nothing new is spent until then). */
   limits?: { currency: string | null; maxDailyBudget: number | null; needed: boolean }[];
+  /** Only while several logins are on. */
+  multiLogin?: true;
   /** META_ADS_MANAGE_ENABLED is set (changes can be sent). */
   manageEnabled: boolean;
   /** Only while AD_TOTAL_BUDGET_ENABLED is on: a new ad may have a total budget. */
@@ -346,6 +348,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       syncedAt: iso(connection?.objects_synced_at ?? null),
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       ...(limits.length > 1 || limits.some((l) => l.needed) ? { limits: limits.map((l) => ({ currency: l.currency, maxDailyBudget: num(l.cap), needed: l.needed })) } : {}),
+      ...(metaAdsMultiLoginEnabled() ? { multiLogin: true as const } : {}),
       manageEnabled: metaAdsManageEnabled(),
       ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
       ...(adSalesGoalEnabled() ? { salesGoal: true as const } : {}),

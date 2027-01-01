@@ -24597,7 +24597,13 @@
       "linkClicks30": "Clics en el enlace (30 días)",
       "purchases30": "Compras (30 días)",
       "refreshing": "Actualizando…",
-      "refreshNothing": "Aún no hay nada nuevo de Meta. Inténtalo de nuevo en unos minutos."
+      "refreshNothing": "Aún no hay nada nuevo de Meta. Inténtalo de nuevo en unos minutos.",
+      "setCapIn": "Límite de presupuesto en {currency}",
+      "limitNeededIn": "Las cuentas publicitarias en {currency} aún no tienen su propio límite de presupuesto diario. Hasta que lo definas, allí no se inicia nada nuevo ni se sube ningún presupuesto.",
+      "stopped": {
+        "limit": "No enviado: la cuenta publicitaria aún necesita un límite de presupuesto diario en su propia moneda.",
+        "other": "No enviado a Meta: la conexión, un permiso o un ajuste cambió entretanto. Inténtalo de nuevo."
+      }
     },
     "openAdsManager": "Abrir el Administrador de anuncios de Meta",
     "createAd": "Añadir anuncio",
@@ -24777,7 +24783,8 @@
         "meta_error": "Meta no lo aceptó. Inténtalo de nuevo en un momento.",
         "generic": "Algo salió mal. Inténtalo de nuevo.",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
-        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel.",
+        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos."
       },
       "ctas": {
         "SIGN_UP": "Registrarte",
@@ -24971,7 +24978,9 @@
         "notPurchase": "Los informes de Bodhinox cuentan compras, no este evento. Una regla automática sobre el coste por resultado solo te avisa de este anuncio y nunca lo pausa.",
         "none": "Esta cuenta publicitaria no tiene ningún píxel de Meta, así que Meta no puede ver las ventas de tu sitio web. Elige Visitas o añade primero un píxel en el Administrador de eventos de Meta.",
         "quiet": "Este píxel no ha recibido eventos en los últimos 7 días, así que Meta quizá no encuentre compradores. Revísalo en el Administrador de eventos de Meta o elige Visitas."
-      }
+      },
+      "formOtherPage": "El formulario elegido pertenece a otra página. Elige esa página u otro formulario.",
+      "firstPageLost": "La página con la que se conectó este inicio de sesión ya no está disponible en Meta. Vuelve a conectarlo en los ajustes de anuncios o usa otra página conectada."
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -25029,7 +25038,8 @@
         "instagram_not_linked": "No hay una cuenta de Instagram vinculada a la página",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
         "other": "No se pudo crear este anuncio",
-        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel.",
+        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos."
       }
     },
     "accounts": {
@@ -25147,7 +25157,8 @@
       "removeBody": "Bodhinox deja de actualizarlo. El público sigue en tu cuenta publicitaria de Meta.",
       "removeAction": "Quitar",
       "needsAttention": "Requiere tu atención",
-      "others": "Tus otros públicos"
+      "others": "Tus otros públicos",
+      "firstPageOnly": "Esto usa la primera página del inicio de sesión de Facebook de la cuenta publicitaria."
     },
     "variant": {
       "title": "Añadir variante A/B",

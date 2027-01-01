@@ -836,7 +836,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
   it('ads, forms and targeting take the login and Page that was chosen', async () => {
     await addPage(asA, P.page, second);
     expect(await listAdPages(asA, Y.adAccount)).toMatchObject([{ id: Y.page, connected: true, first: true }, { id: P.page, connected: true }, { id: X.page, connected: false }]);
-    expect(await listAdPages(asA, X.adAccount)).toEqual([{ id: X.page, name: X.page, connected: true }]);
+    expect(await listAdPages(asA, X.adAccount)).toEqual([{ id: X.page, name: X.page, connected: true, first: true }]);
     await handleLeadsSyncJob(accountA, {});
     calls.list.length = 0;
     const leadAd = (page: string | null, form: string) => requestAdCreate(asA, { ...input(Y.adAccount), kind: 'lead_form', leadFormId: form, pageId: page });

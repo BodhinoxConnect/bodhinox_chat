@@ -24597,7 +24597,13 @@
       "linkClicks30": "Cliques no link (30 dias)",
       "purchases30": "Compras (30 dias)",
       "refreshing": "Atualizando…",
-      "refreshNothing": "Ainda não há nada novo da Meta. Tente novamente em alguns minutos."
+      "refreshNothing": "Ainda não há nada novo da Meta. Tente novamente em alguns minutos.",
+      "setCapIn": "Limite de orçamento em {currency}",
+      "limitNeededIn": "As contas de anúncios em {currency} ainda não têm um limite de orçamento diário próprio. Até você definir um, nada novo começa e nenhum orçamento aumenta nelas.",
+      "stopped": {
+        "limit": "Não enviado: a conta de anúncios ainda precisa de um limite de orçamento diário na própria moeda.",
+        "other": "Não enviado à Meta: a conexão, uma permissão ou uma configuração mudou nesse meio-tempo. Tente de novo."
+      }
     },
     "openAdsManager": "Abrir o Gerenciador de Anúncios da Meta",
     "createAd": "Adicionar anúncio",
@@ -24777,7 +24783,8 @@
         "meta_error": "A Meta não aceitou. Tente de novo em instantes.",
         "generic": "Algo deu errado. Tente de novo.",
         "currency_not_supported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager.",
-        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel."
+        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel.",
+        "limit_needed": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela. Defina em Campanhas, no menu de três pontos."
       },
       "ctas": {
         "SIGN_UP": "Cadastre-se",
@@ -24971,7 +24978,9 @@
         "notPurchase": "Os relatórios do Bodhinox contam compras, não este evento. Uma regra automática de custo por resultado apenas avisa você sobre este anúncio e nunca o pausa.",
         "none": "Esta conta de anúncios não tem um pixel da Meta, então a Meta não consegue ver as vendas no seu site. Escolha Visitas ou adicione primeiro um pixel no Gerenciador de Eventos da Meta.",
         "quiet": "Este pixel não recebeu eventos nos últimos 7 dias, então a Meta talvez não encontre compradores. Verifique-o no Gerenciador de Eventos da Meta ou escolha Visitas."
-      }
+      },
+      "formOtherPage": "O formulário escolhido pertence a outra Página. Escolha essa Página ou outro formulário.",
+      "firstPageLost": "A Página com que este login foi conectado não está mais disponível na Meta. Reconecte o login nas configurações de anúncios ou use outra Página conectada."
     },
     "drafts": {
       "title": "Anúncios criados no Bodhinox",
@@ -25029,7 +25038,8 @@
         "instagram_not_linked": "Nenhuma conta do Instagram está vinculada à Página",
         "currency_not_supported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager.",
         "other": "Não foi possível criar este anúncio",
-        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel."
+        "pixel_not_available": "Este pixel não pertence mais à conta de anúncios. Escolha outro pixel.",
+        "limit_needed": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela. Defina em Campanhas, no menu de três pontos."
       }
     },
     "accounts": {
@@ -25147,7 +25157,8 @@
       "removeBody": "O Bodhinox deixa de atualizá-lo. O público continua na sua conta de anúncios da Meta.",
       "removeAction": "Remover",
       "needsAttention": "Precisa da sua atenção",
-      "others": "Seus outros públicos"
+      "others": "Seus outros públicos",
+      "firstPageOnly": "Isto usa a primeira Página do login do Facebook da conta de anúncios."
     },
     "variant": {
       "title": "Adicionar variante A/B",

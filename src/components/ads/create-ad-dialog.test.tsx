@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import en from '../../../messages/en.json';
-import { AudiencesGone, keptAudiences, savedSales, statusFits } from './create-ad-dialog';
+import { AudiencesGone, keptAudiences, savedSales, statusFits, pageChoice } from './create-ad-dialog';
 
 describe('a website ad aimed at sales', () => {
   it('is saved as sales also while no pixel is chosen, never as visits', () => {
@@ -34,4 +34,16 @@ describe('the audiences of a setup or an earlier ad', () => {
     expect(html(2)).toContain('role="alert"');
     expect(html(2)).toContain('2 audiences of that setup are gone');
   });
+});
+
+it('takes the chosen Page, and with several logins a lead form ad runs from any connected one', () => {
+  const pages = [{ id: '1', name: 'A', connected: true, first: true as const }, { id: '2', name: 'B', connected: true }, { id: '3', name: 'C', connected: false }];
+  const of = (chosen: string, multi: boolean, connectedOnly: boolean, list: Parameters<typeof pageChoice>[0] = pages) => pageChoice(list, chosen, { multi, connectedOnly });
+  // One login: as before, some kinds always show the connected Page.
+  expect(of('3', false, true)).toMatchObject({ pageId: '3', shownPageId: '1', choices: pages, firstLost: false });
+  expect(of('', false, false).pageId).toBe('1');
+  expect([of('2', true, true), of('3', true, true), of('3', true, false)].map((p) => [p.pageId, p.choices.length])).toEqual([['2', 2], ['1', 2], ['3', 3]]);
+  // The first Page is gone at Meta: said, and only what is connected is used.
+  expect(of('', true, true, pages.slice(1))).toMatchObject({ pageId: '2', firstLost: true });
+  expect(of('', true, true, []).firstLost).toBe(false);
 });

@@ -97,7 +97,7 @@ function writePrefs(next: Prefs) {
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* storage blocked: choices last for this view only */ }
 }
 
-interface CreateState { manageEnabled: boolean; totalBudget?: true; salesGoal?: true; createMissingScopes: string[]; pageName: string | null }
+interface CreateState { manageEnabled: boolean; multiLogin?: true; totalBudget?: true; salesGoal?: true; createMissingScopes: string[]; pageName: string | null }
 
 /** "919876543210" as "+91 98765 43210"; a number Meta already spaced stays as it is. */
 const readablePhone = (phone: string) => (/^\d+$/.test(phone) ? `+${phone}`.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2') : phone);
@@ -207,7 +207,7 @@ function AdsPageContent() {
       .catch(() => { if (live) setCreateFailed(true); });
     authFetch('/api/meta-ads/manage', { cache: 'no-store' })
       .then(async (res) => { if (!res.ok) throw new Error(); return (await res.json()) as CreateState; })
-      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, totalBudget: view.totalBudget, salesGoal: view.salesGoal, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
+      .then((view) => { if (live) setCreate({ manageEnabled: view.manageEnabled, multiLogin: view.multiLogin, totalBudget: view.totalBudget, salesGoal: view.salesGoal, createMissingScopes: view.createMissingScopes ?? [], pageName: view.pageName ?? null }); })
       .catch(() => { if (live) setCreateFailed(true); });
     return () => { live = false; };
   }, [reporting, createTry]);
@@ -425,6 +425,7 @@ function AdsPageContent() {
                 sheetEnabled={leadSheet}
                 canManage={isAdmin}
                 pageName={create?.pageName}
+                multiLogin={!!create?.multiLogin}
                 adding={adding}
                 onAddingChange={setAdding}
                 onViewLeads={(formId) => openLeads('forms', { formId })}

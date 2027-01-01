@@ -111,7 +111,7 @@ export function LeadFormsList({ forms, newForm, followup, sheet, onViewLeads, on
   );
 }
 
-export function LeadFormsPanel({ canCreate, followupEnabled = false, sheetEnabled = false, canManage = false, adding, onAddingChange, onViewLeads, onCreateAd, pageName }: {
+export function LeadFormsPanel({ canCreate, followupEnabled = false, sheetEnabled = false, canManage = false, adding, onAddingChange, onViewLeads, onCreateAd, pageName, multiLogin = false }: {
   /** Admin, Meta connected and ad creation on. */
   canCreate: boolean;
   /** AD_LEAD_FOLLOWUP_ENABLED (status.leadFollowup). */
@@ -127,6 +127,8 @@ export function LeadFormsPanel({ canCreate, followupEnabled = false, sheetEnable
   onCreateAd?: (formId: string) => void;
   /** For the new form's preview. */
   pageName?: string | null;
+  /** Several logins are on: a new form asks for its Page. */
+  multiLogin?: boolean;
 }) {
   const t = useTranslations('Ads.forms');
   const [forms, setForms] = useState<LeadFormOption[] | null>(null);
@@ -207,7 +209,7 @@ export function LeadFormsPanel({ canCreate, followupEnabled = false, sheetEnable
       {editingSheet && sheets && (
         <LeadSheetDialog key={editingSheet.id} form={editingSheet} settings={sheets} onClose={() => setEditingSheet(null)} onChanged={setSheets} />
       )}
-      <LeadFormDialog open={canCreate && adding} onOpenChange={onAddingChange} pageName={pageName} onCreated={(form) => {
+      <LeadFormDialog open={canCreate && adding} onOpenChange={onAddingChange} pageName={pageName} choosePage={multiLogin} onCreated={(form) => {
         setForms((list) => [...(list ?? []).filter((f) => f.id !== form.id), { id: form.id, name: form.name }]);
       }} />
     </div>

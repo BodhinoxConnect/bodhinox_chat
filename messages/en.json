@@ -24597,7 +24597,13 @@
       "linkClicks30": "Link clicks (30 days)",
       "purchases30": "Purchases (30 days)",
       "refreshing": "Refreshing…",
-      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes."
+      "refreshNothing": "Nothing new from Meta yet. Try again in a few minutes.",
+      "setCapIn": "Budget cap in {currency}",
+      "limitNeededIn": "Ad accounts in {currency} have no daily budget cap of their own yet. Until you set one, nothing new is started and no budget is raised there.",
+      "stopped": {
+        "limit": "Not sent: the ad account still needs a daily budget cap in its own currency.",
+        "other": "Not sent to Meta: the connection, a permission or a setting changed in the meantime. Try again."
+      }
     },
     "openAdsManager": "Open Meta Ads Manager",
     "createAd": "Add ad",
@@ -24777,7 +24783,8 @@
         "meta_error": "Meta did not accept this. Try again in a moment.",
         "generic": "Something went wrong. Try again.",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
-        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel.",
+        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots."
       },
       "ctas": {
         "SIGN_UP": "Sign up",
@@ -24971,7 +24978,9 @@
         "notPurchase": "Reports in Bodhinox count purchases, not this event. An automatic rule on cost per result only alerts you about this ad and never pauses it.",
         "none": "This ad account has no Meta pixel, so Meta cannot see sales on your website. Choose Visits, or first add a pixel in Meta Events Manager.",
         "quiet": "This pixel has received no events in the last 7 days, so Meta may not find buyers. Check it in Meta Events Manager, or choose Visits."
-      }
+      },
+      "formOtherPage": "The chosen form belongs to another Page. Choose that Page, or another form.",
+      "firstPageLost": "The Page this login was connected with is no longer available at Meta. Reconnect the login in the ads settings, or use another connected Page."
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -25029,7 +25038,8 @@
         "instagram_not_linked": "No Instagram account is linked to the Page",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "other": "This ad could not be created",
-        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel.",
+        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots."
       }
     },
     "accounts": {
@@ -25147,7 +25157,8 @@
       "removeBody": "Bodhinox stops updating it. The audience stays in your Meta ad account.",
       "removeAction": "Remove",
       "needsAttention": "Needs your attention",
-      "others": "Your other audiences"
+      "others": "Your other audiences",
+      "firstPageOnly": "This uses the first Page of the ad account's Facebook login."
     },
     "variant": {
       "title": "Add A/B variant",

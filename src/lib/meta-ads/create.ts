@@ -1149,7 +1149,7 @@ export async function listAdPages(actor: MetaAdsActor, adAccountId: string | nul
   try {
     const pages = await listPages(conn.userToken);
     return pages.map((p) => ({ id: p.id, name: p.name, connected: p.id === conn.pageId || further.includes(p.id),
-      ...(further.length && p.id === conn.pageId ? { first: true as const } : {}) }));
+      ...((further.length || metaAdsMultiLoginEnabled()) && p.id === conn.pageId ? { first: true as const } : {}) }));
   } catch (error) {
     console.error('[meta-ads] page list failed', metaErrorCode(error) ?? (error instanceof Error ? error.name : 'unknown'));
     if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');

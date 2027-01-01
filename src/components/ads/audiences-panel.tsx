@@ -329,6 +329,7 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
                     label={t(`sources.${k}.title`)} help={t(`sources.${k}.body`)} />
                 ))}
               </ChoiceList>
+              {source === 'page' && accounts.some((a) => a.connectionId) && <p role="status" className="mt-2 text-xs text-muted-foreground">{t('firstPageOnly')}</p>}
             </div>
           )}
           {!lookalike && source !== 'contacts' && (
