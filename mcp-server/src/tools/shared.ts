@@ -9,8 +9,15 @@
 // stack trace.
 // ============================================================
 
+import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { WacrmApiError } from '../client.js';
+
+/** The value a prepare tool returned for the same request. */
+export const confirmationField = z
+  .string()
+  .optional()
+  .describe('The one-time confirmation returned by the prepare tool for exactly these arguments, after the user agreed to the preview.');
 
 export function jsonResult(payload: unknown): CallToolResult {
   return {
