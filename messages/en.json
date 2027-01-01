@@ -7968,6 +7968,7 @@
         },
         "done": "Done",
         "refused": "Refused",
+        "refusedOrUnclear": "Refused or unclear",
         "unclear": "Unclear",
         "failed": "Failed"
       },

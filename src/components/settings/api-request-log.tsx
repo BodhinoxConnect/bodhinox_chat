@@ -29,11 +29,17 @@ type Status = 'all' | 'errors';
 interface Page { entries: ApiRequestLogEntry[]; next_cursor: string | null }
 
 /**
- * How a call ended, in words. 502 to a message send is an answer of Meta that is missing or unclear (the log keeps the status, not the
- * error code): it may have been delivered, so it is never "Failed".
+ * How a call ended, in words. The log keeps the status, not the error code, and a message send answers 502 when Meta's answer is
+ * missing, 500 also when Meta took the message but it was not saved, and 409 for a refusal as well as for a lost answer: none of these
+ * may read as "not sent".
  */
-const outcome = (row: ApiRequestLogEntry) => (row.status < 400 ? 'done' : row.status < 500 ? 'refused'
-  : row.status === 502 && logAction(row.method, row.route) === 'sendMessage' ? 'unclear' : 'failed');
+const outcome = (row: ApiRequestLogEntry) => {
+  if (row.status < 400) return 'done';
+  const message = logAction(row.method, row.route) === 'sendMessage';
+  if (message && row.status === 409) return 'refusedOrUnclear';
+  if (message && (row.status === 500 || row.status === 502)) return 'unclear';
+  return row.status < 500 ? 'refused' : 'failed';
+};
 
 /** `showActions` (backlog 290): each call also says in words what was asked for and how it ended. */
 export function ApiRequestLog({ keys, showActions = false }: { keys: ApiKeyName[]; showActions?: boolean }) {

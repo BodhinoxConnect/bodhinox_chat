@@ -7968,6 +7968,7 @@
         },
         "done": "Hecho",
         "refused": "Rechazado",
+        "refusedOrUnclear": "Rechazado o sin confirmar",
         "unclear": "Sin confirmar",
         "failed": "Error"
       },
