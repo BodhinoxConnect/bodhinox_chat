@@ -23,7 +23,12 @@ import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './s
 
 const accountLabel = (a: AvailableAdAccount) => `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}`;
 
-export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onChanged?: () => void }) {
+export function MetaAdAccounts({ canEdit, onChanged, login }: {
+  canEdit: boolean;
+  onChanged?: () => void;
+  /** One of several logins: only its ad accounts. Its main one goes only with the login. */
+  login?: { id: string; adAccountId: string | null };
+}) {
   const t = useTranslations('Ads.accounts');
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
@@ -48,7 +53,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
   const findMore = async () => {
     setBusy(true);
     try {
-      const res = await authFetch('/api/meta-ads/accounts?available=1', { cache: 'no-store' });
+      const res = await authFetch(`/api/meta-ads/accounts?available=1${login ? `&connectionId=${login.id}` : ''}`, { cache: 'no-store' });
       if (!res.ok) throw new Error();
       const body = (await res.json()) as { accounts: LinkedAdAccount[]; available: AvailableAdAccount[] };
       setAccounts(body.accounts);
@@ -65,7 +70,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
     setBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/accounts', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, adAccountId }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, adAccountId, ...(login && action === 'add' ? { connectionId: login.id } : {}) }),
       });
       if (!res.ok) throw new Error();
       setAccounts(((await res.json()) as { accounts: LinkedAdAccount[] }).accounts);
@@ -105,7 +110,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
   return (
     <SettingsGroup testId="meta-ad-accounts" title={t('title')} footer={t('description')} action={action}>
       {!accounts && <SettingsBlock>{failed ? <InlineError className="py-4" message={t('loadFailed')} onRetry={() => void load()} /> : <PageLoading rows={2} />}</SettingsBlock>}
-      {accounts?.map((a) => (
+      {accounts?.filter((a) => !login || a.connectionId === undefined || a.connectionId === login.id).map((a) => (
         <GroupedListRow
           key={a.adAccountId}
           title={<span className="font-medium">{a.name ?? a.adAccountId}</span>}
@@ -115,7 +120,7 @@ export function MetaAdAccounts({ canEdit, onChanged }: { canEdit: boolean; onCha
           </>}
           trailing={a.isPrimary
             ? <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">{t('primary')}</span>
-            : canEdit && (
+            : canEdit && a.adAccountId !== login?.adAccountId && (
               <SettingsMoreMenu
                 label={t('moreFor', { name: a.name ?? a.adAccountId })}
                 actions={[{

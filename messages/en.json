@@ -9036,7 +9036,36 @@
       "lastError": "Last Meta error code: {code}",
       "reconnect": "Reconnect",
       "reconnectConfirm": "Reconnect to Facebook?",
-      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept. The daily budget cap is kept only if you choose the same ad account again. For another ad account, set a new cap in Campaigns."
+      "reconnectBody": "Log in again and allow everything Facebook asks. Then choose the ad account and Page again, and turn Conversions back on if you use it. Results and leads are kept. The daily budget cap is kept only if you choose the same ad account again. For another ad account, set a new cap in Campaigns.",
+      "logins": {
+        "title": "Facebook logins",
+        "description": "Each Facebook login brings its own ad accounts and Pages, and counts as one integration of your plan.",
+        "connectAnother": "Connect another login",
+        "newLogin": "New Facebook login",
+        "expired": "Access expired",
+        "reconnectBody": "Log in with the same Facebook account and allow everything Facebook asks. The ad accounts, Pages and settings of this login stay as they are.",
+        "otherRenewed": "This Facebook account was already connected here. Its login was renewed.",
+        "otherNew": "This is another Facebook account. Choose its ad account and Page, or disconnect it again. The earlier login is unchanged.",
+        "disconnectConfirm": "Disconnect {name}?",
+        "disconnectBody": "New leads from its Pages, results of its ad accounts and conversions stop here. The daily limits of its ad accounts are removed. Ads on Meta keep running. Stored results and leads are kept, and other logins keep working.",
+        "disconnected": "Facebook login disconnected",
+        "pages": "Pages",
+        "pagesDescription": "Leads from these Pages reach this workspace. The country code is used for phone numbers in leads that have none. Without it, such a lead gets no contact.",
+        "addPage": "Add a Page",
+        "noMorePages": "This Facebook login manages no other Page.",
+        "firstPage": "Goes only with the login",
+        "countryCode": "Country code for numbers without one",
+        "late": "New leads from this Page arrive late, about once an hour. Reconnect to try again.",
+        "removePageBody": "New leads from this Page no longer reach Bodhinox. Stored leads are kept.",
+        "pagesSaved": "Pages saved",
+        "errors": {
+          "taken": "Another login or workspace already uses this. Choose another one.",
+          "lost": "This Facebook account no longer has the ad account or Page of its login. Nothing was changed.",
+          "unknown": "Meta did not accept this login. Try again. If a login in the list has expired, disconnect it first and then connect it again.",
+          "tooManyPages": "This login has the highest number of Pages already.",
+          "plan": "Your plan does not allow another one. Upgrade your plan or disconnect something first."
+        }
+      }
     },
     "zoom": {
       "title": "Zoom meetings",
@@ -25337,7 +25366,9 @@
         "createHint": "Start getting chats and leads from Facebook and Instagram.",
         "expired": "Facebook access expired. Results and leads are no longer updated.",
         "noAccounts": "This Facebook account has no ad account yet. Make one in Meta Business Settings, then refresh the list.",
-        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list."
+        "noPages": "This Facebook account manages no Page yet. Make one on Facebook, then refresh the list.",
+        "loginsHint": "Each login is in the list below. Connect, reconnect or disconnect there.",
+        "perAdHint": "You choose it for each ad. Change what is connected in the list below."
       }
     },
     "loading": "Loading",

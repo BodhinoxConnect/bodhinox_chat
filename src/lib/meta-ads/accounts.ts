@@ -25,7 +25,7 @@ export interface LinkedAdAccount {
   name: string | null;
   currency: string | null;
   isPrimary: boolean;
-  /** The login it came with; only while several logins are on. */
+  /** The login it came with; only while several logins are on or there are several. */
   connectionId?: string;
   insightsSyncedAt: string | null;
   lastErrorCode: string | null;
@@ -144,10 +144,10 @@ export async function handOverPrimaryTx(tx: TenantTransaction, accountId: string
 const dto = (r: {
   connection_id: string; ad_account_id: string; name: string | null; currency: string | null; is_primary: boolean;
   insights_synced_at: Date | null; last_error_code: string | null;
-}): LinkedAdAccount => ({
+}, several: boolean): LinkedAdAccount => ({
   adAccountId: r.ad_account_id, name: r.name, currency: r.currency, isPrimary: r.is_primary,
   insightsSyncedAt: r.insights_synced_at?.toISOString() ?? null, lastErrorCode: r.last_error_code,
-  ...(metaAdsMultiLoginEnabled() ? { connectionId: r.connection_id } : {}),
+  ...(several ? { connectionId: r.connection_id } : {}),
 });
 
 /** The linked ad accounts of every live login, primary first. Any member; app-role read. */
@@ -158,7 +158,8 @@ export async function listLinkedAdAccounts(actor: MetaAdsActor): Promise<LinkedA
       FROM meta_ad_accounts a JOIN meta_ad_connections c ON c.account_id = a.account_id AND c.id = a.connection_id
       WHERE a.account_id=${actor.accountId}::uuid AND c.status IN ('active','token_invalid')
       ORDER BY a.is_primary DESC, a.added_at, a.ad_account_id`;
-    return rows.map(dto);
+    const several = metaAdsMultiLoginEnabled() || new Set(rows.map((r) => r.connection_id)).size > 1;
+    return rows.map((r) => dto(r, several));
   });
 }
 

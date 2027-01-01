@@ -9036,7 +9036,36 @@
       "lastError": "Último código de erro da Meta: {code}",
       "reconnect": "Reconectar",
       "reconnectConfirm": "Reconectar ao Facebook?",
-      "reconnectBody": "Entre de novo e permita tudo o que o Facebook pedir. Depois escolha outra vez a conta de anúncios e a Página, e reative Conversões se você usa. Resultados e leads são mantidos. O limite de orçamento diário só é mantido se você escolher a mesma conta de anúncios. Para outra conta, defina um novo limite em Campanhas."
+      "reconnectBody": "Entre de novo e permita tudo o que o Facebook pedir. Depois escolha outra vez a conta de anúncios e a Página, e reative Conversões se você usa. Resultados e leads são mantidos. O limite de orçamento diário só é mantido se você escolher a mesma conta de anúncios. Para outra conta, defina um novo limite em Campanhas.",
+      "logins": {
+        "title": "Logins do Facebook",
+        "description": "Cada login do Facebook traz suas próprias contas de anúncios e Páginas e conta como uma integração do seu plano.",
+        "connectAnother": "Conectar outro login",
+        "newLogin": "Novo login do Facebook",
+        "expired": "Acesso expirado",
+        "reconnectBody": "Entre com a mesma conta do Facebook e permita tudo o que ele pedir. As contas de anúncios, as Páginas e as configurações deste login continuam iguais.",
+        "otherRenewed": "Esta conta do Facebook já estava conectada aqui. O login dela foi renovado.",
+        "otherNew": "Esta é outra conta do Facebook. Escolha a conta de anúncios e a Página dela, ou desconecte-a. O login anterior não mudou.",
+        "disconnectConfirm": "Desconectar {name}?",
+        "disconnectBody": "Novos leads das Páginas, resultados das contas de anúncios e conversões deste login param aqui. Os limites diários das contas de anúncios dele são removidos. Os anúncios continuam rodando na Meta. Resultados e leads salvos são mantidos, e os outros logins continuam funcionando.",
+        "disconnected": "Login do Facebook desconectado",
+        "pages": "Páginas",
+        "pagesDescription": "Os leads destas Páginas chegam a este espaço de trabalho. O código do país é usado nos telefones de leads que não têm um. Sem ele, esse lead não cria um contato.",
+        "addPage": "Adicionar uma Página",
+        "noMorePages": "Este login do Facebook não gerencia outras Páginas.",
+        "firstPage": "Só sai junto com o login",
+        "countryCode": "Código do país para números sem código",
+        "late": "Novos leads desta Página chegam atrasados, mais ou menos a cada hora. Reconecte para tentar de novo.",
+        "removePageBody": "Novos leads desta Página não chegam mais ao Bodhinox. Os leads salvos são mantidos.",
+        "pagesSaved": "Páginas salvas",
+        "errors": {
+          "taken": "Outro login ou espaço de trabalho já usa isto. Escolha outro.",
+          "lost": "Esta conta do Facebook não tem mais a conta de anúncios ou a Página do login. Nada foi alterado.",
+          "unknown": "A Meta não aceitou este login. Tente de novo. Se um login da lista expirou, desconecte-o primeiro e depois conecte-o novamente.",
+          "tooManyPages": "Este login já tem o número máximo de Páginas.",
+          "plan": "Seu plano não permite mais um. Melhore o plano ou desconecte algo primeiro."
+        }
+      }
     },
     "zoom": {
       "title": "Reuniões do Zoom",
@@ -25337,7 +25366,9 @@
         "createHint": "Comece a receber conversas e leads do Facebook e do Instagram.",
         "expired": "O acesso ao Facebook expirou. Resultados e leads não são mais atualizados.",
         "noAccounts": "Esta conta do Facebook ainda não tem conta de anúncios. Crie uma nas configurações do negócio da Meta e atualize a lista.",
-        "noPages": "Esta conta do Facebook ainda não administra nenhuma Página. Crie uma no Facebook e atualize a lista."
+        "noPages": "Esta conta do Facebook ainda não administra nenhuma Página. Crie uma no Facebook e atualize a lista.",
+        "loginsHint": "Todos os logins estão na lista abaixo. Conecte, reconecte ou desconecte por lá.",
+        "perAdHint": "Você escolhe em cada anúncio. Mude o que está conectado na lista abaixo."
       }
     },
     "loading": "Carregando",

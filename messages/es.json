@@ -9036,7 +9036,36 @@
       "lastError": "Último código de error de Meta: {code}",
       "reconnect": "Volver a conectar",
       "reconnectConfirm": "¿Volver a conectar con Facebook?",
-      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales. El límite de presupuesto diario se conserva solo si vuelves a elegir la misma cuenta publicitaria. Para otra cuenta, define un límite nuevo en Campañas."
+      "reconnectBody": "Inicia sesión otra vez y permite todo lo que pida Facebook. Después vuelve a elegir la cuenta publicitaria y la página, y activa de nuevo Conversiones si lo usas. Se conservan los resultados y clientes potenciales. El límite de presupuesto diario se conserva solo si vuelves a elegir la misma cuenta publicitaria. Para otra cuenta, define un límite nuevo en Campañas.",
+      "logins": {
+        "title": "Inicios de sesión de Facebook",
+        "description": "Cada inicio de sesión de Facebook trae sus propias cuentas publicitarias y páginas, y cuenta como una integración de tu plan.",
+        "connectAnother": "Conectar otro inicio de sesión",
+        "newLogin": "Nuevo inicio de sesión de Facebook",
+        "expired": "Acceso caducado",
+        "reconnectBody": "Inicia sesión con la misma cuenta de Facebook y permite todo lo que pida. Las cuentas publicitarias, las páginas y los ajustes de este inicio de sesión no cambian.",
+        "otherRenewed": "Esta cuenta de Facebook ya estaba conectada aquí. Se renovó su inicio de sesión.",
+        "otherNew": "Esta es otra cuenta de Facebook. Elige su cuenta publicitaria y su página, o desconéctala. El inicio de sesión anterior no ha cambiado.",
+        "disconnectConfirm": "¿Desconectar {name}?",
+        "disconnectBody": "Aquí se detienen los nuevos clientes potenciales de sus páginas, los resultados de sus cuentas publicitarias y las conversiones. Se quitan los límites diarios de sus cuentas publicitarias. Los anuncios siguen activos en Meta. Se conservan los resultados y clientes potenciales guardados, y los demás inicios de sesión siguen funcionando.",
+        "disconnected": "Inicio de sesión de Facebook desconectado",
+        "pages": "Páginas",
+        "pagesDescription": "Los clientes potenciales de estas páginas llegan a este espacio de trabajo. El código de país se usa para los teléfonos que no lo llevan. Sin él, ese cliente potencial no crea un contacto.",
+        "addPage": "Añadir una página",
+        "noMorePages": "Este inicio de sesión de Facebook no gestiona otras páginas.",
+        "firstPage": "Solo se quita con el inicio de sesión",
+        "countryCode": "Código de país para números que no lo llevan",
+        "late": "Los nuevos clientes potenciales de esta página llegan tarde, más o menos cada hora. Vuelve a conectar para intentarlo otra vez.",
+        "removePageBody": "Los nuevos clientes potenciales de esta página ya no llegarán a Bodhinox. Los guardados se conservan.",
+        "pagesSaved": "Páginas guardadas",
+        "errors": {
+          "taken": "Otro inicio de sesión o espacio de trabajo ya lo usa. Elige otro.",
+          "lost": "Esta cuenta de Facebook ya no tiene la cuenta publicitaria o la página de su inicio de sesión. No se cambió nada.",
+          "unknown": "Meta no aceptó este inicio de sesión. Inténtalo otra vez. Si alguno de la lista ha caducado, desconéctalo primero y vuelve a conectarlo.",
+          "tooManyPages": "Este inicio de sesión ya tiene el máximo de páginas.",
+          "plan": "Tu plan no permite otro más. Mejora tu plan o desconecta algo primero."
+        }
+      }
     },
     "zoom": {
       "title": "Reuniones de Zoom",
@@ -25337,7 +25366,9 @@
         "createHint": "Empieza a recibir chats y clientes potenciales de Facebook e Instagram.",
         "expired": "El acceso a Facebook caducó. Los resultados y clientes potenciales ya no se actualizan.",
         "noAccounts": "Esta cuenta de Facebook aún no tiene cuenta publicitaria. Crea una en la configuración del negocio de Meta y actualiza la lista.",
-        "noPages": "Esta cuenta de Facebook aún no administra ninguna página. Crea una en Facebook y actualiza la lista."
+        "noPages": "Esta cuenta de Facebook aún no administra ninguna página. Crea una en Facebook y actualiza la lista.",
+        "loginsHint": "Todos los inicios de sesión están en la lista de abajo. Conéctalos, vuelve a conectarlos o desconéctalos allí.",
+        "perAdHint": "Lo eliges en cada anuncio. Cambia lo que está conectado en la lista de abajo."
       }
     },
     "loading": "Cargando",

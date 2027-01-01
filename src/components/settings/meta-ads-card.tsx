@@ -28,8 +28,9 @@ import type { MetaAdConnectionDto } from '@/lib/meta-ads/connection';
 import { NumberSelect } from './numbers/number-select';
 import { MetaAdAccounts } from './meta-ad-accounts';
 import { MetaAdsSetup } from './meta-ads-setup';
+import { MetaLogins } from './meta-logins';
 import { useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
-import { META_ADS_FEATURES, useMetaConnection, type MetaAdsStatus } from './use-meta-connection';
+import { loginName, META_ADS_FEATURES, useMetaConnection, type MetaAdsStatus } from './use-meta-connection';
 import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 export const nameWithId = (x: { id: string; name?: string | null }) => (x.name ? `${x.name} (${x.id})` : x.id);
@@ -38,7 +39,8 @@ export const nameWithId = (x: { id: string; name?: string | null }) => (x.name ?
 function metaAdsNotes(status: MetaAdsStatus | null) {
   const connection = status?.enabled ? status.connection : null;
   const missing = connection && connection.status !== 'pending' ? META_ADS_FEATURES.filter((f) => (status?.missingScopes[f].length ?? 0) > 0) : [];
-  const leadsNote = !!connection && connection.status === 'active' && status?.missingScopes.leads.length === 0 && !connection.pageSubscribedAt;
+  // With several logins each Page says so itself (meta-logins.tsx).
+  const leadsNote = !!connection && !(status?.enabled && status.connections) && connection.status === 'active' && status?.missingScopes.leads.length === 0 && !connection.pageSubscribedAt;
   const lastError = connection?.lastErrorCode ?? null;
   return { missing, leadsNote, lastError, any: missing.length > 0 || leadsNote || !!lastError };
 }
@@ -69,7 +71,8 @@ export function MetaAdsCard() {
   const { canEditSettings: canEdit } = useAuth();
   const { numbers, loading: numbersLoading } = useWhatsAppNumbers();
   const [accountsChanged, setAccountsChanged] = useState(0);
-  const { status, connection, pending, load, loadFailed, busy, connect, finish, disconnect, saveCapi, choices, adAccountId, setAdAccountId, pageId, setPageId } = useMetaConnection({ canEdit });
+  const meta = useMetaConnection({ canEdit });
+  const { status, connection, logins, pending, load, loadFailed, busy, connect, finish, disconnect, saveCapi, choices, adAccountId, setAdAccountId, pageId, setPageId } = meta;
   const hasNotes = metaAdsNotes(status).any;
 
   const primary = !status?.enabled || !canEdit ? undefined
@@ -82,6 +85,22 @@ export function MetaAdsCard() {
         {busy && <Loader2 className="size-3.5 animate-spin" />} {t('finish')}
       </Button>
     ) : undefined;
+
+  // Several logins may be connected: each with its own ad accounts, Pages and conversions.
+  if (logins?.length) {
+    const shown = logins.find((l) => l.status === 'active') ?? logins[0];
+    return (
+      <div className="space-y-8">
+        {loadFailed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
+        <MetaLogins meta={meta} canEdit={canEdit} onAccountsChanged={() => setAccountsChanged((n) => n + 1)} />
+        <CapiOfLogins logins={logins} canEdit={canEdit} busy={busy} numbers={numbers} onSave={saveCapi} />
+        {shown.status !== 'pending' && (
+          <MetaAdsSetup key={shown.status} refreshKey={accountsChanged + logins.length} connection={shown} canEdit={canEdit}
+            whatsappNumbers={numbersLoading ? null : numbers.filter((n) => !n.removed).length} />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -179,14 +198,33 @@ export function MetaAdsCard() {
   );
 }
 
+/** The Conversions API choices of every connected login, each under its name when there are several. */
+export function CapiOfLogins({ logins, onSave, ...rest }: {
+  logins: MetaAdConnectionDto[];
+  canEdit: boolean;
+  busy: boolean;
+  numbers: ReturnType<typeof useWhatsAppNumbers>['numbers'];
+  onSave: (patch: Record<string, unknown>, loginId: string) => Promise<void>;
+}) {
+  const t = useTranslations('Settings.metaAds');
+  const active = logins.filter((l) => l.status === 'active');
+  return active.map((login) => (
+    <CapiSettings key={`${login.id}:${login.capiWhatsappConfigId ?? ''}`} connection={login} name={active.length > 1 ? loginName(login, t) : undefined}
+      {...rest} onSave={(patch) => onSave(patch, login.id)} />
+  ));
+}
+
 export function CapiSettings({
   connection,
+  name,
   canEdit,
   busy,
   numbers,
   onSave,
 }: {
   connection: MetaAdConnectionDto;
+  /** The login these are for, when there are several. */
+  name?: string;
   canEdit: boolean;
   busy: boolean;
   numbers: ReturnType<typeof useWhatsAppNumbers>['numbers'];
@@ -196,20 +234,21 @@ export function CapiSettings({
   // Keyed on the saved number by the parent, so a save resets this draft.
   const [numberId, setNumberId] = useState<string | null>(connection.capiWhatsappConfigId);
   const disabled = !canEdit || busy;
+  const fieldId = name ? `meta-capi-number-${connection.id}` : 'meta-capi-number';
 
   return (
     <SettingsGroup
-      title={t('title')}
+      title={name ? `${t('title')}: ${name}` : t('title')}
       footer={t('help')}
     >
       <SettingsRow
         label={t('number')}
-        htmlFor="meta-capi-number"
+        htmlFor={fieldId}
         hint={<>{t('numberHelp')}{connection.capiDatasetId && <span className="mt-0.5 block">{t('dataset', { id: connection.capiDatasetId })}</span>}</>}
       >
         {/* Save number sits under the number it saves. */}
         <div className="flex flex-col gap-2">
-          <NumberSelect id="meta-capi-number" numbers={numbers} value={numberId} onChange={setNumberId}
+          <NumberSelect id={fieldId} numbers={numbers} value={numberId} onChange={setNumberId}
             emptyLabel={t('chooseNumber')} disabled={disabled} />
           {canEdit && numberId !== connection.capiWhatsappConfigId && (
             <Button type="button" variant="outline" className="min-h-11 w-fit sm:min-h-9" disabled={disabled}

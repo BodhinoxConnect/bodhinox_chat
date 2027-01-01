@@ -94,6 +94,28 @@ export const stoppedWhy = (c: Pick<AdChangeDto, 'status' | 'field' | 'toValue' |
   return more && limit.needed ? 'limit' : 'other';
 };
 
+type CurrencyLimit = NonNullable<AdManageView['limits']>[number];
+
+/** Each currency that still needs its daily limit, with the way to set it. */
+export function LimitsNeeded({ limits, canManage, busy, onSet }: {
+  limits: CurrencyLimit[] | undefined; canManage: boolean; busy: boolean; onSet: (limit: CurrencyLimit) => void;
+}) {
+  const t = useTranslations('Ads.manage');
+  return limits?.filter((l) => l.needed).map((l) => (
+    <div key={l.currency} className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-limit-needed">
+      <p className="min-w-0 flex-1 basis-60 text-sm text-foreground">{t('limitNeededIn', { currency: l.currency! })}</p>
+      {canManage && <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onSet(l)}>{t('setCapIn', { currency: l.currency! })}</Button>}
+    </div>
+  ));
+}
+
+/** Why a change never reached Meta. */
+export function StoppedNote({ change, limit }: { change: Parameters<typeof stoppedWhy>[0]; limit: { needed: boolean } }) {
+  const t = useTranslations('Ads.manage');
+  const why = stoppedWhy(change, limit);
+  return why && <span className="text-destructive">{t(`stopped.${why}`)}</span>;
+}
+
 /** The typed amount in minor units; null when it does not read as one, or its currency is not known. */
 export function editedAmount(edit: Edit, draft: string, primary: string | null): number | null {
   const currency = editCurrency(edit, primary);
@@ -570,12 +592,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
         </p>
       </div>
 
-      {limits?.filter((l) => l.needed).map((l) => (
-        <div key={l.currency} className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-limit-needed">
-          <p className="min-w-0 flex-1 basis-60 text-sm text-foreground">{t('limitNeededIn', { currency: l.currency! })}</p>
-          {canManage && <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => startEdit({ kind: 'cap', limit: l })}>{t('setCapIn', { currency: l.currency! })}</Button>}
-        </div>
-      ))}
+      <LimitsNeeded limits={limits} canManage={canManage} busy={busy} onSet={(limit) => startEdit({ kind: 'cap', limit })} />
 
       {unknown.length > 0 && (
         <div className="space-y-2 rounded-group border border-amber-500/40 bg-amber-500/5 p-4" data-testid="ad-changes-unknown">
@@ -635,7 +652,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
               note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span>
                 : currencyRefused(c, currencyOf(c)) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span>
-                : view.multiLogin && stoppedWhy(c, limitFor(view, currencyOf(c))) ? <span className="text-destructive">{t(`stopped.${stoppedWhy(c, limitFor(view, currencyOf(c)))!}`)}</span> : undefined}
+                : view.multiLogin && stoppedWhy(c, limitFor(view, currencyOf(c))) ? <StoppedNote change={c} limit={limitFor(view, currencyOf(c))} /> : undefined}
               value={(
                 <>
                   <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'

@@ -57,6 +57,9 @@ it('lists every login only while several are on, or there are several', async ()
   h.logins = 2;
   const body = await (await get()).json();
   expect(body).toMatchObject({ connection: { id: 'c1' }, connections: [{ id: 'c1' }, { id: 'c2' }] });
+  // Every login says what its own grant lacks.
+  for (const login of body.connections) expect(login.missingScopes).toEqual(body.missingScopes);
+  expect(body.connections[1].missingScopes.leads).toContain('leads_retrieval');
   expect(body).not.toHaveProperty('multiLogin');
 });
 

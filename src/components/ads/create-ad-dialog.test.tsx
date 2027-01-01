@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
 import en from '../../../messages/en.json';
-import { AudiencesGone, keptAudiences, savedSales, statusFits, pageChoice } from './create-ad-dialog';
+import { AudiencesGone, keptAudiences, savedSales, statusFits, pageChoice, PageField } from './create-ad-dialog';
 
 describe('a website ad aimed at sales', () => {
   it('is saved as sales also while no pixel is chosen, never as visits', () => {
@@ -46,4 +46,19 @@ it('takes the chosen Page, and with several logins a lead form ad runs from any 
   // The first Page is gone at Meta: said, and only what is connected is used.
   expect(of('', true, true, pages.slice(1))).toMatchObject({ pageId: '2', firstLost: true });
   expect(of('', true, true, []).firstLost).toBe(false);
+});
+
+it('asks for the Page with several logins and says when the first one is lost; with one login as before', () => {
+  const a = { id: '1', name: 'Page A', connected: true, first: true as const }, b = { id: '2', name: 'Page B', connected: true };
+  const html = (pages: Parameters<typeof PageField>[0]['pages'], multi: boolean) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Ads: { create: en.Ads.create } }}>
+      <PageField pages={pages} chosen="" multi={multi} connectedOnly onChoose={() => {}} />
+    </NextIntlClientProvider>);
+  expect(html([a], true)).toBe('');
+  const several = html([a, b], true), one = html([a, { ...b, connected: false }], false);
+  expect(several).toContain('id="create-ad-page"');
+  for (const said of [en.Ads.create.pageLocked, en.Ads.create.firstPageLost]) expect(several).not.toContain(said);
+  expect(one).toContain(en.Ads.create.pageLocked);
+  expect(html([b], true)).toContain(en.Ads.create.firstPageLost);
+  expect(html([b], false)).toBe('');
 });

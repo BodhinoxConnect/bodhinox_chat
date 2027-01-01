@@ -185,7 +185,7 @@ export function AudiencesGone({ count }: { count: number }) {
   );
 }
 
-/** What an ad started from Audiences, Forms or an earlier ad already has. */
+/** A Page the ad account's login manages. */
 export interface AdPage { id: string; name: string | null; connected: boolean; first?: true }
 
 /** The Page an ad runs from, the one shown (they differ only with one login: some kinds always use the connected Page) and the ones to choose from. */
@@ -200,6 +200,31 @@ export function pageChoice(pages: AdPage[], chosen: string, { multi, connectedOn
   };
 }
 
+/** The Page of a new ad, when there is a choice; and that the login lost its first one. */
+export function PageField({ pages, chosen, multi, connectedOnly, onChoose }: {
+  pages: AdPage[]; chosen: string; multi: boolean; connectedOnly: boolean; onChoose: (pageId: string) => void;
+}) {
+  const t = useTranslations('Ads.create');
+  const { shownPageId, choices, firstLost } = pageChoice(pages, chosen, { multi, connectedOnly });
+  return (
+    <>
+      {pages.length > 1 && (
+        <div className="space-y-1">
+          <Label htmlFor="create-ad-page">{t('page')}</Label>
+          <OptionSelect id="create-ad-page" value={shownPageId}
+            disabled={connectedOnly && choices.length < 2 || connectedOnly && !multi} onValueChange={onChoose}
+            options={choices.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
+          {connectedOnly && !multi && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
+        </div>
+      )}
+      {firstLost && (
+        <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t('firstPageLost')}</p>
+      )}
+    </>
+  );
+}
+
+/** What an ad started from Audiences, Forms or an earlier ad already has. */
 export type AdSeed = { audienceId: string; adAccountId: string } | { formId: string } | { earlierId: string; adAccountId: string };
 
 export interface CreateAdDialogProps {
@@ -306,7 +331,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   // With several logins on, a login can have several connected Pages: such a kind runs from any of them.
   const multi = accounts.some((a) => a.connectionId);
   const connectedOnly = CONNECTED_PAGE_KINDS.includes(kind);
-  const { pageId, shownPageId, choices: pageChoices, firstLost } = pageChoice(pages, chosenPage, { multi, connectedOnly });
+  const { pageId, shownPageId } = pageChoice(pages, chosenPage, { multi, connectedOnly });
   const [templates, setTemplates] = useState<{ id: string; name: string; settings: SavedSetup }[]>([]);
   // An earlier ad being read; an answer that comes after another choice or a new opening is dropped.
   const [filling, setFilling] = useState(false);
@@ -922,18 +947,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               options={accounts.map((a) => ({ value: a.adAccountId, label: `${a.name ?? a.adAccountId}${a.currency ? ` · ${a.currency}` : ''}` }))} />
           </div>
         )}
-        {pages.length > 1 && (
-          <div className="space-y-1">
-            <Label htmlFor="create-ad-page">{t('page')}</Label>
-            <OptionSelect id="create-ad-page" value={shownPageId}
-              disabled={connectedOnly && pageChoices.length < 2 || connectedOnly && !multi} onValueChange={setPageId}
-              options={pageChoices.map((p) => ({ value: p.id, label: `${p.name ?? p.id}${p.connected ? ` · ${t('connectedPage')}` : ''}` }))} />
-            {connectedOnly && !multi && <p className="text-xs text-muted-foreground">{t('pageLocked')}</p>}
-          </div>
-        )}
-        {firstLost && (
-          <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t('firstPageLost')}</p>
-        )}
+        <PageField pages={pages} chosen={chosenPage} multi={multi} connectedOnly={connectedOnly} onChoose={setPageId} />
         {templates.length + earlier.length > 0 && (
           <div className="space-y-1" data-testid="create-ad-setups">
             <Label htmlFor="create-ad-setup">{ts('startFrom')}</Label>
