@@ -23,6 +23,8 @@ vi.mock('./create', async (original) => ({
 import sharp from 'sharp';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
+import { buildWorkspaceExport, type ExportSink } from '@/lib/jobs/workspace-export';
 import { storageKey } from '@/lib/storage/policy';
 import { MetaAdsError, type MetaAdsActor } from './connection';
 import { getAdManageView } from './manage';
@@ -158,11 +160,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Written ads on PostgreSQL',
     expect(await finishWritten(A, next, 'Next', TEXTS)).not.toHaveProperty('unlisted');
     expect(await listWritten(A)).toHaveLength(MAX_WRITTEN);
     expect(await claimWritten(B, input())).toBe('claimed');
+    // Nor does the export of the workspace have it, or one still being written.
+    await claimWritten(A, input());
+    const sink = { write: async () => undefined, finish: async () => 0, abort: async () => undefined } as unknown as ExportSink;
+    expect((await buildWorkspaceExport(accountA, randomUUID(), sink)).written_ads).toBe(MAX_WRITTEN);
+    expect(await buildWorkspaceExport(accountB, randomUUID(), sink)).not.toHaveProperty('written_ads');
     // The unlisted one goes after a day, kept ones never.
     await q("UPDATE meta_ad_written SET created_at = now() - interval '2 days' WHERE account_id=$1", [accountA]);
     await claimWritten(A, input());
     expect(await q('SELECT count(*)::int AS n FROM meta_ad_written WHERE account_id=$1 AND variants IS NOT NULL', [accountA])).toEqual([{ n: MAX_WRITTEN }]);
     expect(await q('SELECT 1 FROM meta_ad_written WHERE id=$1', [answer.id])).toEqual([]);
+    // Also where nobody writes again: the hourly clean-up, in every workspace.
+    await q(`INSERT INTO meta_ad_written(account_id,request_id,kind,shape,variants,created_by,listed,created_at)
+      SELECT account_id, gen_random_uuid(), 'website', 'square', texts, $3, listed, now() - age FROM unnest($1::uuid[]) account_id,
+        (VALUES ($2::jsonb, false, interval '25 hours'), (NULL, true, interval '25 hours'), ($2::jsonb, false, interval '1 hour'), ($2::jsonb, true, interval '900 days')) v(texts, listed, age)`,
+      [[accountA, accountB], JSON.stringify(TEXTS), adminA]);
+    const count = async (account: string) => (await q('SELECT count(*)::int AS n FROM meta_ad_written WHERE account_id=$1', [account]))[0].n;
+    const before = [await count(accountA), await count(accountB)];
+    expect((await runDataRetentionSweep()).unlistedAds).toBeGreaterThanOrEqual(4);
+    expect([await count(accountA), await count(accountB)]).toEqual(before.map((n) => n - 2));
   });
 
   it('refuses a link with a NUL before the database', () => {
