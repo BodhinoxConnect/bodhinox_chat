@@ -89,6 +89,14 @@ export function adLeadDealsEnabled(env: Env = process.env): boolean {
   return env.AD_LEAD_DEALS_ENABLED === 'true';
 }
 
+/**
+ * META_ADS_MULTI_LOGIN_ENABLED (backlog 62, exactly "true", web only; default off): an admin may connect a second and
+ * further Facebook login. Off: a second one is refused as before; logins that are already connected keep working.
+ */
+export function metaAdsMultiLoginEnabled(env: Env = process.env): boolean {
+  return env.META_ADS_MULTI_LOGIN_ENABLED === 'true';
+}
+
 /** The full config, or null unless the flag is on and every required value is set. */
 export function metaAdsConfig(env: Env = process.env): MetaAdsConfig | null {
   if (!metaAdsEnabled(env)) return null;

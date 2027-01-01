@@ -26,13 +26,13 @@ vi.mock('@/lib/meta-ads/connection', async (original) => ({
     h.calls.push(['finish', input]);
     return { id: 'c1', status: 'active' };
   },
-  updateCapiSettings: async (_a: unknown, input: unknown) => {
-    h.calls.push(['capi', input]);
+  updateCapiSettings: async (_a: unknown, input: unknown, connectionId: string | null) => {
+    h.calls.push(['capi', input, connectionId]);
     return { id: 'c1', status: 'active', capiEnabled: true };
   },
-  disconnect: async () => {
+  disconnect: async (_a: unknown, connectionId: string | null) => {
     if (h.fail) throw h.fail;
-    h.calls.push(['disconnect']);
+    h.calls.push(['disconnect', connectionId]);
     return h.disconnected;
   },
 }));
@@ -41,8 +41,9 @@ import { MetaAdsError } from '@/lib/meta-ads/connection';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { DELETE, PATCH } from './route';
 
-const patch = (body: unknown) => PATCH(new Request('http://x/api/meta-ads/connection', { method: 'PATCH', body: JSON.stringify(body) }));
-const del = () => DELETE(new Request('http://x/api/meta-ads/connection', { method: 'DELETE' }));
+const LOGIN = '44444444-4444-4444-8444-444444444444';
+const patch = (body: unknown, query = '') => PATCH(new Request(`http://x/api/meta-ads/connection${query}`, { method: 'PATCH', body: JSON.stringify(body) }));
+const del = (query = '') => DELETE(new Request(`http://x/api/meta-ads/connection${query}`, { method: 'DELETE' }));
 
 beforeEach(() => {
   Object.assign(h, { enabled: true, role: 'admin', mutationOk: true, sessions: 0, calls: [], disconnected: { id: 'c1', status: 'disconnected' }, fail: null });
@@ -59,13 +60,13 @@ it('answers PATCH with 503 before anything else while disabled', async () => {
 it('still lets an admin disconnect while disabled, behind the same session, mutation and role checks', async () => {
   h.enabled = false;
   expect((await del()).status).toBe(200);
-  expect(h.calls).toEqual([['disconnect']]);
+  expect(h.calls).toEqual([['disconnect', null]]);
   h.mutationOk = false;
   expect((await del()).status).toBe(401);
   h.mutationOk = true;
   h.role = 'agent';
   expect((await del()).status).toBe(403);
-  expect(h.calls).toEqual([['disconnect']]);
+  expect(h.calls).toEqual([['disconnect', null]]);
 });
 
 it('requires the mutation check and an admin', async () => {
@@ -82,13 +83,24 @@ it('routes a finish and a CAPI update, and rejects anything else', async () => {
   expect((await patch({ capiEnabled: true, capiWhatsappConfigId: '33333333-3333-4333-8333-333333333333' })).status).toBe(200);
   expect(h.calls).toEqual([
     ['finish', { adAccountId: '111', pageId: '222' }],
-    ['capi', { capiEnabled: true, capiWhatsappConfigId: '33333333-3333-4333-8333-333333333333' }],
+    ['capi', { capiEnabled: true, capiWhatsappConfigId: '33333333-3333-4333-8333-333333333333' }, null],
   ]);
   for (const bad of [{}, { adAccountId: 'act_1', pageId: '2' }, { capiEnabled: 'yes' }, { capiWhatsappConfigId: 'x' }, { other: 1 }]) {
     const res = await patch(bad);
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('invalid_request');
   }
+});
+
+it('passes on which login settings and a disconnect are for', async () => {
+  for (const bad of ['?connectionId=', '?connectionId=x']) {
+    expect((await patch({ capiEnabled: false }, bad)).status).toBe(400);
+    expect((await del(bad)).status).toBe(400);
+  }
+  expect(h.calls).toEqual([]);
+  expect((await patch({ capiEnabled: false }, `?connectionId=${LOGIN}`)).status).toBe(200);
+  expect((await del(`?connectionId=${LOGIN}`)).status).toBe(200);
+  expect(h.calls).toEqual([['capi', { capiEnabled: false }, LOGIN], ['disconnect', LOGIN]]);
 });
 
 it('disconnects, answers 404 when nothing is connected and 502 when Meta cannot revoke', async () => {

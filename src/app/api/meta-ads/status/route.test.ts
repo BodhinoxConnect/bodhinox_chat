@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0 }));
+const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0, logins: 1 }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
@@ -14,9 +14,9 @@ vi.mock('@/lib/meta-ads/config', async (original) => ({
 }));
 vi.mock('@/lib/meta-ads/connection', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/connection')>()),
-  getConnection: async () => {
+  listConnections: async () => {
     h.connectionReads++;
-    return { id: 'c1', status: 'active', scopes: ['ads_read', 'whatsapp_business_manage_events'] };
+    return Array.from({ length: h.logins }, (_, i) => ({ id: `c${i + 1}`, status: 'active', scopes: ['ads_read', 'whatsapp_business_manage_events'] }));
   },
 }));
 
@@ -24,7 +24,7 @@ import { GET } from './route';
 
 const get = () => GET(new Request('http://x/api/meta-ads/status'));
 
-beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0 }));
+beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0, logins: 1 }));
 afterEach(() => vi.unstubAllEnvs());
 
 it('says not enabled, with no connection read, while the flag is off', async () => {
@@ -44,6 +44,17 @@ it('gives any member the public config, the connection and the missing permissio
   expect(body.missingScopes.capi).toEqual([]);
   expect(body.missingScopes.leads).toContain('leads_retrieval');
   expect(JSON.stringify(body)).not.toMatch(/secret/i);
+});
+
+it('lists every login only while several are on, or there are several', async () => {
+  expect(Object.keys(await (await get()).json())).not.toContain('connections');
+  vi.stubEnv('META_ADS_MULTI_LOGIN_ENABLED', 'true');
+  expect(await (await get()).json()).toMatchObject({ multiLogin: true, connection: { id: 'c1' }, connections: [{ id: 'c1' }] });
+  vi.stubEnv('META_ADS_MULTI_LOGIN_ENABLED', '');
+  h.logins = 2;
+  const body = await (await get()).json();
+  expect(body).toMatchObject({ connection: { id: 'c1' }, connections: [{ id: 'c1' }, { id: 'c2' }] });
+  expect(body).not.toHaveProperty('multiLogin');
 });
 
 it('needs a session', async () => {

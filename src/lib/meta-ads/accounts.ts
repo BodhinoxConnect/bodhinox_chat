@@ -13,8 +13,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { metaAdsConfig } from './config';
-import { MetaAdsError, type MetaAdsActor } from './connection';
+import { metaAdsConfig, metaAdsMultiLoginEnabled } from './config';
+import { MetaAdsError, pickLogin, type MetaAdsActor } from './connection';
 import { isMetaThrottle, isMetaTokenInvalid, listAdAccounts as graphAdAccounts, metaErrorCode } from './graph';
 
 export const MAX_AD_ACCOUNTS = 10;
@@ -25,6 +25,8 @@ export interface LinkedAdAccount {
   name: string | null;
   currency: string | null;
   isPrimary: boolean;
+  /** The login it came with; only while several logins are on. */
+  connectionId?: string;
   insightsSyncedAt: string | null;
   lastErrorCode: string | null;
 }
@@ -66,7 +68,8 @@ const liveConnections = (accountId: string) => Prisma.sql`SELECT id FROM meta_ad
 
 /**
  * Inside finishConnection's transaction: the chosen ad account becomes the
- * only primary; rows of an earlier, ended connection go (a reconnect starts clean).
+ * only primary, unless another live login already has the workspace's primary one: then that stays.
+ * Rows of an earlier, ended connection go (a reconnect starts clean).
  * An ad account another live login holds is refused: it always belongs to one login.
  */
 export async function setPrimaryAdAccountTx(tx: TenantTransaction, accountId: string, input: {
@@ -74,30 +77,46 @@ export async function setPrimaryAdAccountTx(tx: TenantTransaction, accountId: st
 }): Promise<void> {
   await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE account_id=${accountId}::uuid AND connection_id <> ${input.connectionId}::uuid
     AND connection_id NOT IN (${liveConnections(accountId)})`;
-  await tx.$executeRaw`UPDATE meta_ad_accounts SET is_primary=false
+  const [other] = await tx.$queryRaw<{ ad_account_id: string }[]>`SELECT ad_account_id FROM meta_ad_accounts
+    WHERE account_id=${accountId}::uuid AND is_primary AND connection_id <> ${input.connectionId}::uuid LIMIT 1`;
+  if (!other) await tx.$executeRaw`UPDATE meta_ad_accounts SET is_primary=false
     WHERE account_id=${accountId}::uuid AND is_primary AND ad_account_id <> ${input.adAccountId}`;
   const linked = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, is_primary, added_by)
     VALUES(${accountId}::uuid, ${input.connectionId}::uuid, ${input.adAccountId}, ${input.name}, ${input.currency},
-      ${input.businessId}, true, ${input.userId}::uuid)
+      ${input.businessId}, ${!other}, ${input.userId}::uuid)
     ON CONFLICT (account_id, ad_account_id) DO UPDATE SET connection_id=EXCLUDED.connection_id, name=EXCLUDED.name,
-      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=true
+      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=EXCLUDED.is_primary
       WHERE meta_ad_accounts.connection_id=EXCLUDED.connection_id`;
   if (!linked) throw new MetaAdsError('invalid_choice');
 }
 
+/** Inside disconnect's transaction: a workspace with another login keeps a primary ad account, the main one of the oldest login left. */
+export async function handOverPrimaryTx(tx: TenantTransaction, accountId: string, endedId: string): Promise<void> {
+  const [next] = await tx.$queryRaw<{ ad_account_id: string }[]>`SELECT a.ad_account_id FROM meta_ad_connections c
+    JOIN meta_ad_accounts a ON a.account_id=c.account_id AND a.connection_id=c.id AND a.ad_account_id=c.ad_account_id
+    WHERE c.account_id=${accountId}::uuid AND c.id <> ${endedId}::uuid AND c.status IN ('active','token_invalid')
+    ORDER BY c.created_at, c.id LIMIT 1`;
+  if (!next) return;
+  const was = await tx.$executeRaw`UPDATE meta_ad_accounts SET is_primary=false
+    WHERE account_id=${accountId}::uuid AND connection_id=${endedId}::uuid AND is_primary`;
+  if (was) await tx.$executeRaw`UPDATE meta_ad_accounts SET is_primary=true
+    WHERE account_id=${accountId}::uuid AND ad_account_id=${next.ad_account_id}`;
+}
+
 const dto = (r: {
-  ad_account_id: string; name: string | null; currency: string | null; is_primary: boolean;
+  connection_id: string; ad_account_id: string; name: string | null; currency: string | null; is_primary: boolean;
   insights_synced_at: Date | null; last_error_code: string | null;
 }): LinkedAdAccount => ({
   adAccountId: r.ad_account_id, name: r.name, currency: r.currency, isPrimary: r.is_primary,
   insightsSyncedAt: r.insights_synced_at?.toISOString() ?? null, lastErrorCode: r.last_error_code,
+  ...(metaAdsMultiLoginEnabled() ? { connectionId: r.connection_id } : {}),
 });
 
-/** The live connection's linked ad accounts, primary first. Any member; app-role read. */
+/** The linked ad accounts of every live login, primary first. Any member; app-role read. */
 export async function listLinkedAdAccounts(actor: MetaAdsActor): Promise<LinkedAdAccount[]> {
   return withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
     const rows = await tx.$queryRaw<Parameters<typeof dto>[0][]>`
-      SELECT a.ad_account_id, a.name, a.currency, a.is_primary, a.insights_synced_at, a.last_error_code
+      SELECT a.connection_id::text AS connection_id, a.ad_account_id, a.name, a.currency, a.is_primary, a.insights_synced_at, a.last_error_code
       FROM meta_ad_accounts a JOIN meta_ad_connections c ON c.account_id = a.account_id AND c.id = a.connection_id
       WHERE a.account_id=${actor.accountId}::uuid AND c.status IN ('active','token_invalid')
       ORDER BY a.is_primary DESC, a.added_at, a.ad_account_id`;
@@ -110,10 +129,10 @@ function requireAdmin(actor: MetaAdsActor): void {
   if (!hasMinRole(actor.role, 'admin')) throw new MetaAdsError('forbidden');
 }
 
-async function activeToken(actor: MetaAdsActor): Promise<{ id: string; token: string }> {
-  const row = await worker(actor, async (tx) => (await tx.$queryRaw<{ id: string; status: string; user_token_enc: string }[]>`
+async function activeToken(actor: MetaAdsActor, connectionId: string | null): Promise<{ id: string; token: string }> {
+  const row = pickLogin(await worker(actor, (tx) => tx.$queryRaw<{ id: string; status: string; user_token_enc: string }[]>`
     SELECT id::text AS id, status, user_token_enc FROM meta_ad_connections
-    WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1`)[0] ?? null);
+    WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' ORDER BY created_at, id`), connectionId);
   if (!row) throw new MetaAdsError('not_connected');
   if (row.status === 'token_invalid') throw new MetaAdsError('token_invalid');
   if (row.status !== 'active' || !row.user_token_enc) throw new MetaAdsError('not_connected');
@@ -131,10 +150,10 @@ async function seeAdAccounts(token: string) {
   }
 }
 
-/** Ad accounts this login can see that are not linked yet (admin). */
-export async function listAvailableAdAccounts(actor: MetaAdsActor): Promise<AvailableAdAccount[]> {
+/** Ad accounts this login can see that no login has linked yet (admin). */
+export async function listAvailableAdAccounts(actor: MetaAdsActor, connectionId: string | null = null): Promise<AvailableAdAccount[]> {
   requireAdmin(actor);
-  const { token } = await activeToken(actor);
+  const { token } = await activeToken(actor, connectionId);
   const [seen, linked] = await Promise.all([seeAdAccounts(token), listLinkedAdAccounts(actor)]);
   const have = new Set(linked.map((a) => a.adAccountId));
   return seen.filter((a) => !have.has(a.id)).map((a) => ({ adAccountId: a.id, name: a.name, currency: a.currency }));
@@ -147,10 +166,10 @@ const queueSyncsTx = (tx: TenantTransaction, accountId: string, key: string) => 
   ON CONFLICT(dedupe_key) DO NOTHING`;
 
 /** Links another ad account the login can see, then syncs it (admin). */
-export async function addAdAccount(actor: MetaAdsActor, adAccountId: string): Promise<LinkedAdAccount[]> {
+export async function addAdAccount(actor: MetaAdsActor, adAccountId: string, connectionId: string | null = null): Promise<LinkedAdAccount[]> {
   requireAdmin(actor);
   if (!META_ID.test(adAccountId)) throw new MetaAdsError('invalid_choice');
-  const connection = await activeToken(actor);
+  const connection = await activeToken(actor, connectionId);
   const account = (await seeAdAccounts(connection.token)).find((a) => a.id === adAccountId);
   if (!account) throw new MetaAdsError('invalid_choice');
   await worker(actor, async (tx) => {
@@ -161,6 +180,9 @@ export async function addAdAccount(actor: MetaAdsActor, adAccountId: string): Pr
     const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${connection.id}::uuid AND ad_account_id <> ${adAccountId}`;
     if (Number(n) >= MAX_AD_ACCOUNTS) throw new MetaAdsError('invalid_choice');
+    // A login that ended no longer holds it.
+    await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE account_id=${actor.accountId}::uuid AND ad_account_id=${adAccountId}
+      AND connection_id NOT IN (${liveConnections(actor.accountId)})`;
     const added = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, added_by)
       VALUES(${actor.accountId}::uuid, ${connection.id}::uuid, ${adAccountId}, ${account.name}, ${account.currency},
         ${account.businessId}, ${actor.userId}::uuid)
@@ -178,7 +200,7 @@ export async function addAdAccount(actor: MetaAdsActor, adAccountId: string): Pr
 
 /**
  * Unlinks a secondary ad account and drops what was synced for it (admin).
- * The primary stays: changing it means reconnecting. Changes already sent to
+ * The primary stays, and so does the main one of each login: changing it means reconnecting. Changes already sent to
  * Meta stay in the history.
  */
 export async function removeAdAccount(actor: MetaAdsActor, adAccountId: string): Promise<LinkedAdAccount[]> {
@@ -186,7 +208,9 @@ export async function removeAdAccount(actor: MetaAdsActor, adAccountId: string):
   if (!META_ID.test(adAccountId)) throw new MetaAdsError('invalid_choice');
   await worker(actor, async (tx) => {
     const [row] = await tx.$queryRaw<{ is_primary: boolean; connection_id: string }[]>`
-      SELECT is_primary, connection_id::text AS connection_id FROM meta_ad_accounts
+      SELECT is_primary OR EXISTS (SELECT 1 FROM meta_ad_connections c WHERE c.account_id=meta_ad_accounts.account_id
+          AND c.id=meta_ad_accounts.connection_id AND c.ad_account_id=meta_ad_accounts.ad_account_id AND c.status<>'disconnected') AS is_primary,
+        connection_id::text AS connection_id FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND ad_account_id=${adAccountId} FOR UPDATE`;
     if (!row) throw new MetaAdsError('not_found');
     if (row.is_primary) throw new MetaAdsError('invalid_choice');

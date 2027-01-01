@@ -12,20 +12,23 @@
 // inside an open transaction. Tokens never leave this module except to
 // graph.ts calls; the DTO is built from an explicit column list that holds no
 // token and no click id.
-// shortcut: one live connection per workspace (partial unique index); multiple
-// ad accounts or Pages per workspace are not supported yet.
+// Several logins (META_ADS_MULTI_LOGIN_ENABLED, backlog 62): a workspace may have more than one live connection, each
+// with its own ad accounts and one Page. At most one is 'pending'. An action names its login; it is never guessed
+// (pickLogin). The same Facebook user signing in again renews its login instead of making a second one.
+// The index meta_ad_connections_one_live still allows one per workspace: it is dropped by hand before the switch goes on
+// (docs/deployment/railway.md), because the code from before cannot connect without it.
 import { requireIntegrationRoom } from '@/lib/billing/limits';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { metaAdsConfig, missingScopes, type MetaAdsConfig } from './config';
+import { metaAdsConfig, metaAdsMultiLoginEnabled, missingScopes, type MetaAdsConfig } from './config';
 import {
-  exchangeLoginToken, getGrantedScopes, getOrCreateDataset, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
-  metaErrorCode,
+  exchangeLoginToken, getGrantedScopes, getOrCreateDataset, getTokenUserId, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
+  metaErrorCode, type MetaPage,
 } from './graph';
-import { setPrimaryAdAccountTx } from './accounts';
+import { handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 
 export interface MetaAdsActor {
@@ -281,18 +284,26 @@ const audit = (tx: TenantTransaction, actor: MetaAdsActor, action: string, resou
   tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
     VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,${action},${resourceId},${JSON.stringify(metadata)}::jsonb)`;
 
-async function liveRowTx(tx: TenantTransaction, accountId: string): Promise<MetaAdConnectionRow | null> {
-  const rows = await tx.$queryRaw<MetaAdConnectionRow[]>`SELECT ${PUBLIC_SELECT} FROM meta_ad_connections
-    WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY created_at DESC LIMIT 1`;
-  return rows[0] ?? null;
+/** The workspace's live logins, oldest first; one that is still being connected comes last. */
+const liveRowsTx = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<MetaAdConnectionRow[]>`SELECT ${PUBLIC_SELECT} FROM meta_ad_connections
+    WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY status='pending', created_at, id`;
+
+/** The workspace's live logins (pending, active or token_invalid), read as the member's app role. The first is the workspace's connection. */
+export async function listConnections(actor: MetaAdsActor): Promise<MetaAdConnectionDto[]> {
+  return (await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role },
+    (tx) => liveRowsTx(tx, actor.accountId))).map(toDto);
 }
 
-/** The workspace's live connection (pending, active or token_invalid), read as the member's app role. */
-export async function getConnection(actor: MetaAdsActor): Promise<MetaAdConnectionDto | null> {
-  const row = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role },
-    (tx) => liveRowTx(tx, actor.accountId));
-  return row ? toDto(row) : null;
+/** The login an admin action is for: the named one, or the only one there is. With several and no name it is refused, never guessed. */
+export function pickLogin<T extends { id: string }>(live: T[], connectionId: string | null): T | null {
+  if (connectionId) return live.find((row) => row.id === connectionId) ?? null;
+  if (live.length > 1) throw new MetaAdsError('invalid_request');
+  return live[0] ?? null;
 }
+
+/** One connect at a time per workspace, until the transaction ends: "one login" and "one pending" hold without an index. */
+const lockLoginsTx = (tx: TenantTransaction, accountId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`meta-login:${accountId}`}, 0))`;
 
 async function pendingTx(tx: TenantTransaction, accountId: string): Promise<{ id: string; token: string; scopes: string[] } | null> {
   const rows = await tx.$queryRaw<{ id: string; user_token_enc: string; scopes: string[] }[]>`
@@ -302,33 +313,91 @@ async function pendingTx(tx: TenantTransaction, accountId: string): Promise<{ id
   return row?.user_token_enc ? { id: row.id, token: decrypt(row.user_token_enc), scopes: row.scopes } : null;
 }
 
-/** Exchanges a Login for Business code and stores (or refreshes) the workspace's pending connection. */
+/**
+ * The live login of this Facebook user, or null. A login from before the user was stored is asked at Meta whose it is, once;
+ * when Meta cannot say, it has to be connected again first, so one user never gets two logins.
+ */
+async function loginOfUser(actor: MetaAdsActor, config: MetaAdsConfig, userId: string): Promise<{ id: string; adAccountId: string | null; pageId: string | null } | null> {
+  const rows = await asWorker(actor, (tx) => tx.$queryRaw<{
+    id: string; meta_user_id: string | null; ad_account_id: string | null; page_id: string | null; user_token_enc: string;
+  }[]>`SELECT id::text AS id, meta_user_id, ad_account_id, page_id, user_token_enc FROM meta_ad_connections
+    WHERE account_id=${actor.accountId}::uuid AND status IN ('active','token_invalid') ORDER BY created_at, id`);
+  for (const row of rows) {
+    if (row.meta_user_id) continue;
+    row.meta_user_id = row.user_token_enc ? await meta(() => getTokenUserId(config, decrypt(row.user_token_enc))) : null;
+    const known = row.meta_user_id;
+    if (!known) continue;
+    await asWorker(actor, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET meta_user_id=${known}
+      WHERE account_id=${actor.accountId}::uuid AND id=${row.id}::uuid AND meta_user_id IS NULL`);
+  }
+  const own = rows.find((row) => row.meta_user_id === userId);
+  if (own) return { id: own.id, adAccountId: own.ad_account_id, pageId: own.page_id };
+  if (rows.some((row) => !row.meta_user_id)) throw new MetaAdsError('token_invalid');
+  return null;
+}
+
+/** The same Facebook user signed in again: its login gets the new tokens and works on, with the same Page and ad accounts. */
+async function renewLogin(actor: MetaAdsActor, login: { id: string; adAccountId: string | null; pageId: string | null }, token: string,
+  scopes: string[]): Promise<MetaAdConnectionDto> {
+  const [adAccounts, pages] = await meta(() => Promise.all([listAdAccounts(token), listPages(token)]));
+  const page = pages.find((p) => p.id === login.pageId);
+  // The user lost the Page or the ad account: the stored login stays as it is.
+  if (!page || !adAccounts.some((a) => a.id === login.adAccountId)) throw new MetaAdsError('invalid_choice');
+  const [row] = await asWorker(actor, async (tx) => {
+    const rows = await tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET status='active', user_token_enc=${encrypt(token)},
+        page_token_enc=${encrypt(page.accessToken)}, scopes=${scopes}::text[], last_error_code=NULL, updated_at=now()
+      WHERE account_id=${actor.accountId}::uuid AND id=${login.id}::uuid AND status IN ('active','token_invalid')
+      RETURNING ${PUBLIC_SELECT}`;
+    if (rows[0]) await audit(tx, actor, 'meta_ads.reconnect', login.id, { adAccountId: login.adAccountId, pageId: login.pageId });
+    return rows;
+  });
+  if (!row) throw new MetaAdsError('not_connected');
+  return toDto(await subscribeLeads(actor, row, scopes, page));
+}
+
+/**
+ * Checks the login's token, makes it long-lived and stores (or refreshes) the workspace's pending connection. With several
+ * logins on, a user who already has a live login renews that one: the answer is then 'active', with nothing left to choose.
+ */
 export async function startConnection(actor: MetaAdsActor, loginToken: string): Promise<MetaAdConnectionDto> {
   const config = requireConfig();
   requireAdmin(actor);
   if (typeof loginToken !== 'string' || !loginToken.trim() || loginToken.length > 4096) throw new MetaAdsError('invalid_request');
-  const existing = await asWorker(actor, (tx) => liveRowTx(tx, actor.accountId));
-  if (existing && existing.status !== 'pending') throw new MetaAdsError('already_connected');
-  const { accessToken } = await meta(() => exchangeLoginToken(config, loginToken.trim()));
+  const several = metaAdsMultiLoginEnabled();
+  const connected = (rows: MetaAdConnectionRow[]) => rows.some((row) => row.status !== 'pending');
+  if (!several && connected(await asWorker(actor, (tx) => liveRowsTx(tx, actor.accountId)))) throw new MetaAdsError('already_connected');
+  const { accessToken, userId = null } = await meta(() => exchangeLoginToken(config, loginToken.trim()));
   const scopes = (await meta(() => getGrantedScopes(accessToken))).slice(0, 100);
+  if (several) {
+    if (!userId) throw new MetaAdsError('meta_error');
+    const own = await loginOfUser(actor, config, userId);
+    if (own) return renewLogin(actor, own, accessToken, scopes);
+  }
   const tokenEnc = encrypt(accessToken);
-  // The one-live index includes 'pending': an existing pending row is refreshed,
-  // an active or token_invalid one is left alone (no row comes back).
   const rows = await asWorker(actor, async (tx) => {
+    await lockLoginsTx(tx, actor.accountId);
     // A new connection takes a slot of the plan's integrations; refreshing the pending one does not.
-    // Re-read here: the row read before the Meta calls may have changed meanwhile.
-    const live = await liveRowTx(tx, actor.accountId);
-    if (live && live.status !== 'pending') return [];
-    if (!live) await requireIntegrationRoom(tx, actor.accountId);
-    return tx.$queryRaw<MetaAdConnectionRow[]>`
-    INSERT INTO meta_ad_connections(account_id, connected_by, status, user_token_enc, scopes)
-    VALUES(${actor.accountId}::uuid, ${actor.userId}::uuid, 'pending', ${tokenEnc}, ${scopes}::text[])
-    ON CONFLICT (account_id) WHERE status <> 'disconnected' DO UPDATE SET
-      connected_by=EXCLUDED.connected_by, user_token_enc=EXCLUDED.user_token_enc, scopes=EXCLUDED.scopes,
+    // Re-read here: the rows read before the Meta calls may have changed meanwhile.
+    const live = await liveRowsTx(tx, actor.accountId);
+    if (!several && connected(live)) return [];
+    if (several && (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM meta_ad_connections WHERE account_id=${actor.accountId}::uuid
+      AND status IN ('active','token_invalid') AND meta_user_id=${userId} LIMIT 1`).length) return [];
+    const pending = live.find((row) => row.status === 'pending');
+    if (pending) return tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
+      connected_by=${actor.userId}::uuid, user_token_enc=${tokenEnc}, scopes=${scopes}::text[], meta_user_id=${userId},
       page_token_enc='', business_id=NULL, ad_account_id=NULL, ad_account_name=NULL, ad_account_currency=NULL,
       page_id=NULL, page_name=NULL, last_error_code=NULL, updated_at=now()
-    WHERE meta_ad_connections.status='pending'
-    RETURNING ${PUBLIC_SELECT}`;
+      WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending'
+      RETURNING ${PUBLIC_SELECT}`;
+    await requireIntegrationRoom(tx, actor.accountId);
+    return tx.$queryRaw<MetaAdConnectionRow[]>`
+      INSERT INTO meta_ad_connections(account_id, connected_by, status, user_token_enc, scopes, meta_user_id)
+      VALUES(${actor.accountId}::uuid, ${actor.userId}::uuid, 'pending', ${tokenEnc}, ${scopes}::text[], ${userId})
+      RETURNING ${PUBLIC_SELECT}`;
+  }).catch((error) => {
+    // While meta_ad_connections_one_live exists the database allows one login, whatever the switch says.
+    if (isUniqueViolation(error)) return [];
+    throw error;
   });
   if (!rows[0]) throw new MetaAdsError('already_connected');
   return toDto(rows[0]);
@@ -367,13 +436,18 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
   let row: MetaAdConnectionRow | null;
   try {
     row = await asWorker(actor, async (tx) => {
-      // The workspace's daily budget cap stays when the same ad account is connected again. It is an amount in that
-      // account's currency, so another ad account starts without one.
+      await lockLoginsTx(tx, actor.accountId);
+      // Begun while several logins were on, and switched off since.
+      if (!metaAdsMultiLoginEnabled() && (await liveRowsTx(tx, actor.accountId)).some((live) => live.id !== pending.id))
+        throw new MetaAdsError('already_connected');
+      // The workspace's daily budget cap is one number for all its logins (setBudgetCap), so a further login takes it over.
+      // It also stays when the same ad account is connected again; with no other login, another ad account starts without one.
       const rows = await tx.$queryRaw<(MetaAdConnectionRow & { max_daily_budget_minor: bigint | null })[]>`UPDATE meta_ad_connections SET
           status='active', business_id=${account.businessId}, ad_account_id=${account.id}, ad_account_name=${account.name},
           ad_account_currency=${account.currency}, page_id=${page.id}, page_name=${page.name},
           page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now(),
-          max_daily_budget_minor=COALESCE(max_daily_budget_minor, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
+          max_daily_budget_minor=COALESCE(max_daily_budget_minor, (SELECT min(live.max_daily_budget_minor) FROM meta_ad_connections live
+            WHERE live.account_id=${actor.accountId}::uuid AND live.status IN ('active','token_invalid')), (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
             WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
               AND old.ad_account_currency IS NOT DISTINCT FROM ${account.currency}::text
             ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))
@@ -398,28 +472,30 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
   }
   if (!row) throw new MetaAdsError('not_connected');
 
-  // Subscribing after the commit means a refused Page never gets a subscription.
-  // A failed subscribe keeps the connection (the lead backfill still runs) and
-  // records Meta's code for the admin.
-  if (missingScopes(pending.scopes, 'leads').length === 0) {
-    let subscribed = false;
-    let errorCode: string | null = null;
-    try {
-      await subscribePageFor(actor.accountId, { pageId: page.id, pageToken: page.accessToken }, 'leads');
-      subscribed = true;
-    } catch (error) {
-      errorCode = metaErrorCode(error);
-      console.error('[meta-ads] Page leadgen subscribe failed', errorCode ?? 'unknown');
-    }
-    const id = row.id;
-    const updated = await asWorker(actor, (tx) => tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
-        page_subscribed_at=CASE WHEN ${subscribed} THEN now() ELSE page_subscribed_at END,
-        last_error_code=${errorCode}, updated_at=now()
-      WHERE account_id=${actor.accountId}::uuid AND id=${id}::uuid AND status='active'
-      RETURNING ${PUBLIC_SELECT}`);
-    if (updated[0]) row = updated[0];
+  return toDto(await subscribeLeads(actor, row, pending.scopes, page));
+}
+
+/**
+ * Subscribing after the commit means a refused Page never gets a subscription. A failed subscribe keeps the connection (the
+ * lead backfill still runs) and records Meta's code for the admin.
+ */
+async function subscribeLeads(actor: MetaAdsActor, row: MetaAdConnectionRow, scopes: string[], page: MetaPage): Promise<MetaAdConnectionRow> {
+  if (missingScopes(scopes, 'leads').length) return row;
+  let subscribed = false;
+  let errorCode: string | null = null;
+  try {
+    await subscribePageFor(actor.accountId, { pageId: page.id, pageToken: page.accessToken }, 'leads');
+    subscribed = true;
+  } catch (error) {
+    errorCode = metaErrorCode(error);
+    console.error('[meta-ads] Page leadgen subscribe failed', errorCode ?? 'unknown');
   }
-  return toDto(row);
+  const updated = await asWorker(actor, (tx) => tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
+      page_subscribed_at=CASE WHEN ${subscribed} THEN now() ELSE page_subscribed_at END,
+      last_error_code=${errorCode}, updated_at=now()
+    WHERE account_id=${actor.accountId}::uuid AND id=${row.id}::uuid AND status='active'
+    RETURNING ${PUBLIC_SELECT}`);
+  return updated[0] ?? row;
 }
 
 /**
@@ -430,14 +506,14 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
  * Works while the feature is off or unconfigured, so an admin can always clear
  * the stored tokens: the Page unsubscribe is then skipped (the page webhook
  * ignores deliveries while disabled) and the audit records unsubscribeSkipped.
- * Returns null when there is nothing to disconnect.
+ * Returns null when there is nothing to disconnect. With several logins only the named one ends (pickLogin).
  */
-export async function disconnect(actor: MetaAdsActor): Promise<MetaAdConnectionDto | null> {
+export async function disconnect(actor: MetaAdsActor, connectionId: string | null = null): Promise<MetaAdConnectionDto | null> {
   requireAdmin(actor);
-  const current = await asWorker(actor, async (tx) => (await tx.$queryRaw<{
+  const current = pickLogin(await asWorker(actor, (tx) => tx.$queryRaw<{
     id: string; status: MetaAdConnectionStatus; page_id: string | null; page_token_enc: string; page_subscribed_at: Date | null;
   }[]>`SELECT id::text AS id, status, page_id, page_token_enc, page_subscribed_at FROM meta_ad_connections
-    WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1`)[0] ?? null);
+    WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' ORDER BY created_at, id`), connectionId);
   if (!current) return null;
   let unsubscribeSkipped = false;
   if (current.status === 'active' && current.page_subscribed_at && current.page_id && current.page_token_enc) {
@@ -453,12 +529,14 @@ export async function disconnect(actor: MetaAdsActor): Promise<MetaAdConnectionD
     }
   }
   const row = await asWorker(actor, async (tx) => {
+    await lockLoginsTx(tx, actor.accountId);
     const rows = await tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
-        status='disconnected', user_token_enc='', page_token_enc='', page_subscribed_at=NULL, capi_enabled=false,
+        status='disconnected', user_token_enc='', page_token_enc='', meta_user_id=NULL, page_subscribed_at=NULL, capi_enabled=false,
         disconnected_at=now(), updated_at=now()
       WHERE account_id=${actor.accountId}::uuid AND id=${current.id}::uuid AND status<>'disconnected'
       RETURNING ${PUBLIC_SELECT}`;
     if (rows[0]) {
+      await handOverPrimaryTx(tx, actor.accountId, rows[0].id);
       await audit(tx, actor, 'meta_ads.disconnect', rows[0].id,
         unsubscribeSkipped ? { previousStatus: current.status, unsubscribeSkipped: true } : { previousStatus: current.status });
     }
@@ -476,24 +554,24 @@ export interface CapiSettingsInput {
 }
 
 /**
- * Updates the Conversions API settings of the active connection. Enabling CAPI
+ * Updates the Conversions API settings of one active login (pickLogin). Enabling CAPI
  * needs a WhatsApp number of this workspace (its WABA owns the dataset) and the
  * whatsapp_business_manage_events grant. The dataset is looked up or created on
  * Meta outside any transaction, then stored with the settings in one write.
  */
-export async function updateCapiSettings(actor: MetaAdsActor, input: CapiSettingsInput): Promise<MetaAdConnectionDto> {
+export async function updateCapiSettings(actor: MetaAdsActor, input: CapiSettingsInput, connectionId: string | null = null): Promise<MetaAdConnectionDto> {
   requireConfig();
   requireAdmin(actor);
   const configId = input.capiWhatsappConfigId;
   if (configId !== undefined && configId !== null && !UUID.test(configId)) throw new MetaAdsError('invalid_number');
 
   const current = await asWorker(actor, async (tx) => {
-    const [row] = await tx.$queryRaw<{
+    const row = pickLogin(await tx.$queryRaw<{
       id: string; status: MetaAdConnectionStatus; scopes: string[]; capi_enabled: boolean; capi_whatsapp_config_id: string | null;
       capi_dataset_id: string | null; capi_waba_id: string | null; user_token_enc: string;
     }[]>`SELECT id::text AS id, status, scopes, capi_enabled, capi_whatsapp_config_id::text AS capi_whatsapp_config_id,
         capi_dataset_id, capi_waba_id, user_token_enc
-      FROM meta_ad_connections WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' LIMIT 1`;
+      FROM meta_ad_connections WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' ORDER BY created_at, id`, connectionId);
     if (!row) return null;
     const numberId = configId !== undefined ? configId : row.capi_whatsapp_config_id;
     const [number] = numberId ? await tx.$queryRaw<{ waba_id: string | null }[]>`

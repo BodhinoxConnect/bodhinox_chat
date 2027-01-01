@@ -10294,6 +10294,14 @@
         "default": "false",
         "reference": null,
         "definition": "capi_deal_events boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "meta_user_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "meta_user_id text"
       }
     ],
     "ad_referrals": [

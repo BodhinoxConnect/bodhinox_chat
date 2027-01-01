@@ -24,7 +24,7 @@ vi.mock('./graph', async (original) => ({
 
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { disconnect, finishConnection, getConnection, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
+import { disconnect, finishConnection, listConnections, MetaAdsError, startConnection, type MetaAdsActor } from './connection';
 import { listAdAccounts } from './graph';
 import { handleInsightsSyncJob, insightsWindow, listAdsWithInsights, queueInsightsSync } from './insights';
 
@@ -93,7 +93,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta ad connection on Postg
     const app = { accountId: accountA, userId: adminA, role: 'admin' as const };
     await expect(withTenant(app, (tx) => tx.$queryRawUnsafe('SELECT user_token_enc FROM meta_ad_connections'))).rejects.toThrow();
     await expect(withTenant(app, (tx) => tx.$queryRawUnsafe('SELECT page_token_enc FROM meta_ad_connections'))).rejects.toThrow();
-    expect(await getConnection(viewer)).toMatchObject({ status: 'pending' });
+    await expect(withTenant(app, (tx) => tx.$queryRawUnsafe('SELECT meta_user_id FROM meta_ad_connections'))).rejects.toThrow();
+    expect(await listConnections(viewer)).toMatchObject([{ status: 'pending' }]);
   });
 
   it('activates the Page for one workspace only and frees it on disconnect', async () => {

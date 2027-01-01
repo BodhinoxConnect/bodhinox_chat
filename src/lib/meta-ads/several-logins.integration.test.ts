@@ -9,6 +9,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const seed = String(Date.now()).slice(-8);
 const X = { adAccount: `81${seed}`, page: `82${seed}`, campaign: `83${seed}`, ad: `84${seed}`, lead: `85${seed}` };
 const Y = { adAccount: `91${seed}`, page: `92${seed}`, campaign: `93${seed}`, ad: `94${seed}`, lead: `95${seed}` };
+const Z = { adAccount: `71${seed}`, page: `72${seed}` }, extra = `73${seed}`;
+/** What each Facebook user sees at Meta, by the first part of its token. */
+const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] }> = {
+  first: { id: '5001', adAccounts: [X.adAccount], pages: [X.page] },
+  second: { id: '5002', adAccounts: [Y.adAccount, X.adAccount, extra], pages: [Y.page] },
+  third: { id: '5003', adAccounts: [Z.adAccount, X.adAccount], pages: [Z.page, Y.page] },
+  stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
+};
+const userOf = (token: string) => USERS[token.split('-')[0]];
 const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '' }));
 vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => {
@@ -21,6 +30,11 @@ vi.mock('./graph', async (original) => {
   let n = 0;
   return {
     ...(await original<typeof import('./graph')>()),
+    exchangeLoginToken: vi.fn(async (_c: unknown, name: string) => ({ accessToken: `${name}-user`, userId: userOf(name).id })),
+    getTokenUserId: vi.fn(async (_c: unknown, token: string) => (token.startsWith('unknown') ? null : userOf(token).id)),
+    getGrantedScopes: vi.fn(async () => SCOPES),
+    listAdAccounts: vi.fn(async (token: string) => userOf(token).adAccounts.map((id) => ({ id, name: id, currency: 'INR', businessId: null }))),
+    listPages: vi.fn(async (token: string) => userOf(token).pages.map((id) => ({ id, name: id, accessToken: `${token.split('-')[0]}-new-page` }))),
     createCampaign: call('campaign', () => ({ id: `86${seed}${++n}` })), createAdSet: call('adset', () => ({ id: `86${seed}${++n}` })),
     createCreative: call('creative', () => ({ id: `86${seed}${++n}` })), createAd: call('ad', () => ({ id: `86${seed}${++n}` })),
     updateAdObject: call('update', () => undefined), uploadAdImage: call('image', () => ({ hash: 'h', url: null })),
@@ -39,9 +53,12 @@ vi.mock('./graph', async (original) => {
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { setPrimaryAdAccountTx } from './accounts';
+import { releasePageFor } from '@/lib/meta/page-subscription';
+import { addAdAccount, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
 import { handleCapiEventJob } from './capi';
-import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import {
+  disconnect, finishConnection, listChoices, listConnections, loadActiveConnectionTx, MetaAdsError, startConnection, updateCapiSettings, type MetaAdsActor,
+} from './connection';
 import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, uploadImageForAd } from './create';
 import { handleInsightsSyncJob } from './insights';
 import { handleLeadgenFetchJob, handleLeadsSyncJob } from './leads';
@@ -86,7 +103,7 @@ async function login(ids: typeof X, name: string, primary: boolean): Promise<str
 
 describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on PostgreSQL', { timeout: 120_000 }, () => {
   beforeAll(async () => {
-    const on = { META_ADS_ENABLED: 'true', META_ADS_MANAGE_ENABLED: 'true', META_APP_ID: '1234', META_APP_SECRET: 'test-only-secret', META_ADS_LOGIN_CONFIG_ID: '5678' };
+    const on = { META_ADS_ENABLED: 'true', META_ADS_MANAGE_ENABLED: 'true', META_ADS_MULTI_LOGIN_ENABLED: 'true', META_APP_ID: '1234', META_APP_SECRET: 'test-only-secret', META_ADS_LOGIN_CONFIG_ID: '5678' };
     for (const key of Object.keys(on)) env[key] = process.env[key];
     Object.assign(process.env, on);
     owner = new pg.Client({ connectionString: ownerUrl });
@@ -99,6 +116,8 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
   });
   beforeEach(async () => {
     calls.expired = '';
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
+    vi.mocked(releasePageFor).mockClear();
     for (const table of ['capi_events', 'meta_leads', 'meta_ad_changes', 'meta_ad_drafts', 'meta_ad_objects', 'meta_ad_accounts', 'meta_ad_connections'])
       await q(`DELETE FROM ${table} WHERE account_id=$1`, [accountA]);
     first = await login(X, 'first', true);
@@ -201,5 +220,95 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     for (const of of ['first', { adAccountId: X.adAccount }, { connectionId: first }] as const)
       expect(await withTenant({ accountId: accountB, role: 'owner' }, (tx) => loadActiveConnectionTx(tx, accountB, of), getWorkerPrisma())).toBeNull();
     expect(calls.list).toEqual([]);
+  });
+
+  const rows = () => q(`SELECT id::text AS id, status, meta_user_id, max_daily_budget_minor::text AS cap, capi_auto_lead FROM meta_ad_connections
+    WHERE account_id=$1 ORDER BY created_at, id`, [accountA]);
+  const primary = async () => (await q('SELECT ad_account_id FROM meta_ad_accounts WHERE account_id=$1 AND is_primary', [accountA])).map((r) => r.ad_account_id);
+
+  it('connects a further login with its own ad account and Page; what another login holds is refused', async () => {
+    await setBudgetCap(asA, 700);
+    expect((await startConnection(asA, 'third')).status).toBe('pending');
+    expect((await listConnections(asA)).map((c) => c.status)).toEqual(['active', 'active', 'pending']);
+    expect((await listChoices(asA)).adAccounts.map((a) => a.id)).toEqual([Z.adAccount, X.adAccount]);
+    expect(await failure(finishConnection(asA, { adAccountId: X.adAccount, pageId: Z.page }))).toBe('invalid_choice');
+    expect(await failure(finishConnection(asA, { adAccountId: Z.adAccount, pageId: Y.page }))).toBe('page_in_use');
+    const third = await finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page });
+    expect(third).toMatchObject({ status: 'active', adAccountId: Z.adAccount, pageId: Z.page });
+    expect(JSON.stringify(third)).not.toMatch(/third-|5003/);
+    expect(await primary()).toEqual([X.adAccount]);
+    expect((await rows()).map((r) => r.cap)).toEqual(['700', '700', '700']);
+    expect((await listLinkedAdAccounts(asA)).map((a) => [a.adAccountId, a.connectionId])).toEqual([[X.adAccount, first], [Y.adAccount, second], [Z.adAccount, third.id]]);
+    expect(await listConnections(asB)).toEqual([]);
+  });
+
+  it('two connects at once leave one pending login', async () => {
+    await Promise.all([startConnection(asA, 'third'), startConnection(asA, 'third')]);
+    expect((await rows()).map((r) => r.status)).toEqual(['active', 'active', 'pending']);
+  });
+
+  it('the same Facebook user renews its login instead of getting a second one', async () => {
+    await q("UPDATE meta_ad_connections SET status='token_invalid', last_error_code='190' WHERE id=$1", [first]);
+    expect(await failure(startConnection(asA, 'stripped'))).toBe('invalid_choice');
+    expect((await rows()).map((r) => r.status)).toEqual(['token_invalid', 'active']);
+    expect(await startConnection(asA, 'first')).toMatchObject({ id: first, status: 'active', lastErrorCode: null, adAccountId: X.adAccount, pageId: X.page });
+    expect((await rows()).map((r) => [r.id, r.status, r.meta_user_id])).toEqual([[first, 'active', '5001'], [second, 'active', '5002']]);
+    expect((await worker((tx) => loadActiveConnectionTx(tx, accountA, { connectionId: first })))?.pageToken).toBe('first-new-page');
+    expect((await worker((tx) => loadActiveConnectionTx(tx, accountA, { connectionId: second })))?.pageToken).toBe('second-page');
+  });
+
+  it('a stored login whose user Meta cannot tell stops a further one', async () => {
+    await q('UPDATE meta_ad_connections SET user_token_enc=$2 WHERE id=$1', [second, encrypt('unknown-user')]);
+    expect(await failure(startConnection(asA, 'third'))).toBe('token_invalid');
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('switch off, or the index of before still there: one login as before, and the connected ones stay', async () => {
+    await startConnection(asA, 'third');
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
+    expect(await failure(finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page }))).toBe('already_connected');
+    expect(await failure(startConnection(asA, 'third'))).toBe('already_connected');
+    expect((await listConnections(asA)).map((c) => c.id).slice(0, 2)).toEqual([first, second]);
+    expect((await listLinkedAdAccounts(asA))[0]).not.toHaveProperty('connectionId');
+    await q('DELETE FROM meta_ad_connections WHERE account_id=$1 AND status=\'pending\'', [accountA]);
+    await disconnect(asA, second);
+    await q(ONE_LIVE);
+    try {
+      process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
+      expect(await failure(startConnection(asA, 'third'))).toBe('already_connected');
+      expect((await rows()).map((r) => r.status)).toEqual(['active', 'disconnected']);
+    } finally {
+      await q('DROP INDEX meta_ad_connections_one_live');
+    }
+  });
+
+  it('disconnecting names the login and ends only that one', async () => {
+    expect(await failure(disconnect(asA))).toBe('invalid_request');
+    expect(await disconnect(asB, first)).toBeNull();
+    expect(await disconnect(asA, randomUUID())).toBeNull();
+    await q('UPDATE meta_ad_connections SET page_subscribed_at=now() WHERE account_id=$1', [accountA]);
+    expect(await disconnect(asA, first)).toMatchObject({ id: first, status: 'disconnected' });
+    expect(vi.mocked(releasePageFor).mock.calls.map(([, page]) => page)).toEqual([{ pageId: X.page, pageToken: 'first-page' }]);
+    expect(await primary()).toEqual([Y.adAccount]);
+    expect((await worker((tx) => loadActiveConnectionTx(tx, accountA, 'first')))?.id).toBe(second);
+    expect(await q('SELECT user_token_enc, page_token_enc, meta_user_id FROM meta_ad_connections WHERE id=$1', [first])).toEqual([{ user_token_enc: '', page_token_enc: '', meta_user_id: null }]);
+  });
+
+  it('settings and ad accounts are for the named login', async () => {
+    expect(await failure(updateCapiSettings(asA, { capiAutoLead: true }))).toBe('invalid_request');
+    expect(await failure(updateCapiSettings(asB, { capiAutoLead: true }, second))).toBe('not_connected');
+    await updateCapiSettings(asA, { capiAutoLead: true }, second);
+    expect((await rows()).map((r) => r.capi_auto_lead)).toEqual([false, true]);
+    expect(await failure(listAvailableAdAccounts(asA))).toBe('invalid_request');
+    expect((await listAvailableAdAccounts(asA, second)).map((a) => a.adAccountId)).toEqual([extra]);
+    expect(await failure(addAdAccount(asA, extra, first))).toBe('invalid_choice');
+    expect(await failure(addAdAccount(asA, X.adAccount, second))).toBe('invalid_choice');
+    expect(await failure(addAdAccount({ ...asA, role: 'agent' }, extra, second))).toBe('forbidden');
+    expect((await addAdAccount(asA, extra, second)).find((a) => a.adAccountId === extra)).toMatchObject({ connectionId: second, isPrimary: false });
+    // The main ad account of a login stays with it, also when another one is the workspace's primary.
+    expect(await failure(removeAdAccount(asA, Y.adAccount))).toBe('invalid_choice');
+    await removeAdAccount(asA, extra);
+    await disconnect(asA, first);
+    expect((await addAdAccount(asA, X.adAccount, second)).map((a) => [a.adAccountId, a.isPrimary])).toEqual([[Y.adAccount, true], [X.adAccount, false]]);
   });
 });

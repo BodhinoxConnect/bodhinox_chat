@@ -2647,6 +2647,8 @@ model meta_ad_connections {
   /// Ad management (20261120000000): the workspace's cap on any daily budget, in the ad account currency's minor unit.
   max_daily_budget_minor BigInt?
   objects_synced_at DateTime? @db.Timestamptz(6)
+  /// Several logins (20270501100000, backlog 62): whose login it is (Meta's app-scoped user id). Worker only.
+  meta_user_id String?
   // 20261104100000_meta_ad_connections: the partial unique indexes meta_ad_connections_one_live and meta_ad_connections_page_live, the column grants that hide the tokens from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
 }
