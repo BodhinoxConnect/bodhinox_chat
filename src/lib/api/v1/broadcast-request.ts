@@ -73,8 +73,9 @@ async function sortRecipients(tx: TenantTransaction, accountId: string, recipien
 /** The same people inside the transaction that queues the campaign, with a contact made for each new number: a refusal leaves none behind. */
 export async function settleRecipients(tx: TenantTransaction, accountId: string, auditUserId: string, recipients: BroadcastRecipientInput[]) {
   const first = await sortRecipients(tx, accountId, recipients);
-  const fresh = first.people.filter(({ contactId }) => contactId.startsWith('new:')).map(({ phone }) => phone);
+  const fresh = first.people.filter(({ contactId }) => contactId.startsWith('new:')).map(({ phone }) => phone).sort();
   if (!fresh.length) return first;
+  // In one order for every campaign, so that two with the same new people wait for each other and never deadlock.
   // One made by someone else meanwhile is waited for and read below, with what it says about consent.
   await tx.$executeRaw`INSERT INTO contacts(account_id, user_id, phone, name)
     SELECT ${accountId}::uuid, ${auditUserId}::uuid, p, p FROM unnest(${fresh}::text[]) p ON CONFLICT DO NOTHING`;

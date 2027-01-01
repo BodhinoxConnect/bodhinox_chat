@@ -6,7 +6,7 @@ import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { loadSenderConfig, loadSenderConfigByPhoneNumberId, numberErrorText } from '@/lib/whatsapp/sender-config';
-import { SendMessageError, VALID_MESSAGE_TYPES, validateSendMessageParams } from '@/lib/whatsapp/send-message';
+import { assertTemplateValues, SendMessageError, VALID_MESSAGE_TYPES, validateSendMessageParams } from '@/lib/whatsapp/send-message';
 import { renderTemplateBody, resolveTemplateRow, templateBodyParams, templateContentText } from '@/lib/whatsapp/template-body';
 import type { CarouselCardSendParams, SendTimeParams } from '@/lib/whatsapp/template-send-builder';
 import { parseSendTimeParams } from '@/lib/whatsapp/template-send-params';
@@ -187,6 +187,7 @@ export async function previewMessage(ctx: { db: DataClient; accountId: string },
   const template = params.messageType === 'template' && params.templateName
     ? (await resolveTemplateRow(ctx.db, ctx.accountId, params.templateName, params.templateLanguage)).row : null;
   const values = parseSendTimeParams(params.templateMessageParams);
+  if (template) assertTemplateValues(template, values.ok ? values.value : undefined, params.templateParams);
   return {
     whatsappConfigId: number.id,
     state: { number: number.id, template: templateState(template) },

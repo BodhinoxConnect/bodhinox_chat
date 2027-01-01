@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { API_SCOPES } from '@/lib/api-keys/scopes';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
+import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
@@ -308,14 +310,69 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect(meta).not.toHaveBeenCalled();
   });
 
-  it('an answer that was erased, or settled by a person, reads as used', async () => {
+  it.each(['message', 'reply'] as const)('the answer of a %s that was erased, or settled by a person, reads as used', async (kind) => {
     const secret = await key('send');
     for (const result of [null, '{}']) {
-      const confirmation = await prepared(secret, 'message');
-      expect((await confirm(secret, 'message', confirmation)).status).toBe(201);
-      await q("UPDATE outbound_intents SET result=$2::jsonb WHERE id=(SELECT id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%:api_confirm:%' ORDER BY created_at DESC LIMIT 1)", [a.accountId, result]);
-      expect(await confirm(secret, 'message', confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
+      const confirmation = await prepared(secret, kind);
+      expect((await confirm(secret, kind, confirmation)).status).toBe(201);
+      await q("UPDATE outbound_intents SET result=$2::jsonb WHERE id=(SELECT id FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $3 ORDER BY created_at DESC LIMIT 1)",
+        [a.accountId, result, kind === 'message' ? '%:api_confirm:%' : '%:api_msg:%']);
+      expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
     }
+    expect(meta).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['message', 'reply'] as const)('an unclear %s an admin marked as sent under Needs review reads as used, and is not sent again', async (kind) => {
+    const secret = await key('send');
+    const confirmation = await prepared(secret, kind);
+    meta.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 502, code: 'delivery_uncertain' });
+    const [intent] = await q("SELECT id::text AS id FROM outbound_intents WHERE account_id=$1 AND status='unknown' ORDER BY created_at DESC LIMIT 1", [a.accountId]);
+    const admin = { accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const };
+    expect((await listNeedsReview(admin, {})).items.find(({ id }) => id === intent.id)).toMatchObject({ kind: 'other', can_send_again: false });
+    await resolveNeedsReview(admin, intent.id, 'was_sent');
+    expect(await confirm(secret, kind, confirmation)).toMatchObject({ status: 409, code: 'confirmation_used' });
+    expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reply to a person erased since reads as used, not as a chat that never was; an unused one is a 404', async () => {
+    const secret = await key('send');
+    const [contact] = await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Gone') RETURNING id::text AS id", [a.accountId, a.users.owner.userId, `+91984${seed}1`]);
+    const [chat] = await q('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id::text AS id', [a.accountId, a.users.owner.userId, contact.id, a.whatsappConfigId]);
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'customer','text','hi','delivered')", [a.accountId, chat.id]);
+    const path = `conversations/${chat.id}/messages`;
+    const ask = async () => (await post(on(prepareReply, chat.id), secret, `${path}/prepare`, { text: 'Yes' })).data.confirmation as string;
+    const [used, unused] = [await ask(), await ask()];
+    expect((await post(on(reply, chat.id), secret, path, { text: 'Yes', confirmation: used })).status).toBe(201);
+    await runContactErasure(a.accountId, { contactId: contact.id, requestedBy: a.users.owner.userId });
+    expect(await q('SELECT 1 FROM conversations WHERE id=$1', [chat.id])).toEqual([]);
+    expect(await post(on(reply, chat.id), secret, path, { text: 'Yes', confirmation: used })).toMatchObject({ status: 409, code: 'confirmation_used' });
+    expect(await post(on(reply, chat.id), secret, path, { text: 'Yes', confirmation: unused })).toMatchObject({ status: 404, code: 'not_found' });
+    expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['message', 'reply'] as const)('a %s Meta refused for certain is a refusal, also for a repeat; an answer without a code stays unclear', async (kind) => {
+    const secret = await key('send');
+    const refused = await prepared(secret, kind);
+    meta.mockResolvedValueOnce(Response.json({ error: { message: 'not possible', code: 131026 } }, { status: 400 }));
+    for (let i = 0; i < 2; i++) expect(await confirm(secret, kind, refused)).toMatchObject({ status: 502, code: 'meta_error' });
+    const broken = await prepared(secret, kind);
+    meta.mockResolvedValueOnce(new Response('gateway', { status: 500 }));
+    expect(await confirm(secret, kind, broken)).toMatchObject({ status: 502, code: 'delivery_uncertain' });
+    expect(await confirm(secret, kind, broken)).toMatchObject({ status: 409, code: 'delivery_uncertain' });
+    expect(meta).toHaveBeenCalledTimes(2);
+  });
+
+  it('a template with a value missing is refused at the preview, as the send would', async () => {
+    const before = await totals();
+    const rows = await count('api_send_confirmations');
+    const body = hello(5, { template: { name: 'b290', language: 'en_US', params: [] } });
+    const shown = await post(prepareMessage, await key('send'), 'messages/prepare', body);
+    expect(shown).toMatchObject({ status: 400, code: 'bad_request' });
+    expect(await totals()).toEqual(before);
+    expect(await count('api_send_confirmations')).toBe(rows);
+    expect((await post(message, await key(null), 'messages', body)).text).toBe(shown.text);
+    expect(meta).not.toHaveBeenCalled();
   });
 
   it('the preview shows all that is sent: header picture, footer, full links, codes, and the buttons of an interactive message', async () => {
@@ -353,6 +410,26 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect(await post(campaign, secret, 'broadcasts', { ...body, confirmation })).toMatchObject({ status: 202, data: { accepted: 2, rejected: 0 } });
     expect((await q('SELECT phone, name FROM contacts WHERE account_id=$1 AND phone_normalized = ANY($2) ORDER BY phone', [a.accountId, fresh.map((p) => p.slice(1))])))
       .toEqual(fresh.map((p) => ({ phone: p.slice(1), name: p.slice(1) })));
+  });
+
+  it('two campaigns at once with the same new people in another order do not deadlock', async () => {
+    const secret = await key('send');
+    const [x, m, y] = [1, 2, 3].map((n) => `+91985${seed}${n}`);
+    const bodies = [[x, m, y], [y, m, x]].map((list) => promo({ recipients: list.map((to) => ({ to, params: ['N'] })) }));
+    const confirmations: string[] = [];
+    for (const body of bodies) confirmations.push((await post(prepareCampaign, secret, 'broadcasts/prepare', body)).data.confirmation);
+    // Someone else is adding the one in the middle: both campaigns stop there, each holding the numbers it already made.
+    const other = await fixtureOwnerPool().connect();
+    try {
+      await other.query('BEGIN');
+      await other.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Held')", [a.accountId, a.users.owner.userId, m]);
+      const both = Promise.all(bodies.map((body, i) => post(campaign, secret, 'broadcasts', { ...body, confirmation: confirmations[i] })));
+      await vi.waitFor(async () => expect(Number((await q("SELECT count(*) AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%INSERT INTO contacts%'"))[0].n)).toBe(2), { timeout: 10_000, interval: 100 });
+      await other.query('ROLLBACK');
+      expect((await both).map(({ status, data }) => [status, data?.accepted])).toEqual([[202, 3], [202, 3]]);
+    } finally {
+      other.release();
+    }
   });
 
   it('a campaign: the preview counts, prices and names who is left out without writing; then one campaign, also for two calls at once', async () => {
