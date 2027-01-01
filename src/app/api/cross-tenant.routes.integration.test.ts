@@ -186,6 +186,9 @@ export const CASES: Case[] = [
   { route: 'web-forms/[id]', method: 'PATCH', params: extra('webForm'), body: () => ({ name: 'p15 taken over' }), env: WEB_FORMS_ON },
   { route: 'web-forms/[id]', method: 'DELETE', params: extra('webForm'), env: WEB_FORMS_ON },
   { route: 'web-forms/[id]/responses', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  // Backlog 186: the alerts of a form.
+  { route: 'web-forms/[id]/alerts', method: 'GET', params: extra('webForm'), env: { ...WEB_FORMS_ON, FORM_ALERTS_ENABLED: 'true' } },
+  { route: 'web-forms/[id]/alerts', method: 'PUT', params: extra('webForm'), body: () => ({ on: false, ratingField: null, ratingMax: null }), env: { ...WEB_FORMS_ON, FORM_ALERTS_ENABLED: 'true' } },
   // Hide a message from the team (v2.4-j): another workspace's message is not found and keeps hidden_at NULL.
   { route: 'inbox/messages/[messageId]/hide', method: 'POST', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
   { route: 'inbox/messages/[messageId]/hide', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
@@ -572,6 +575,10 @@ export const CASES: Case[] = [
   { route: 'whatsapp/forms/[id]', method: 'GET', params: extra('form') },
   { route: 'whatsapp/forms/[id]', method: 'DELETE', params: extra('form') },
   { route: 'whatsapp/forms/[id]/responses', method: 'GET', params: extra('form') },
+  { route: 'whatsapp/forms/[id]/alerts', method: 'GET', params: extra('form'), env: { FORM_ALERTS_ENABLED: 'true' } },
+  { route: 'whatsapp/forms/[id]/alerts', method: 'PUT', params: extra('form'), body: () => ({ on: false, ratingField: null, ratingMax: null }), env: { FORM_ALERTS_ENABLED: 'true' } },
+  // Backlog 180: the report of a form.
+  { route: 'whatsapp/forms/[id]/report', method: 'GET', params: extra('form'), env: { FORM_REPORTS_ENABLED: 'true' } },
   { route: 'whatsapp/numbers/[id]', method: 'PATCH', params: id('whatsappConfigId'), body: () => ({ display_name: 'p15 tamper' }) },
   { route: 'whatsapp/numbers/[id]', method: 'DELETE', params: id('whatsappConfigId') },
   { route: 'whatsapp/numbers/[id]/marketing-route', method: 'GET', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },

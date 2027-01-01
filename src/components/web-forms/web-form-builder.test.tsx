@@ -14,7 +14,7 @@ import { WebFormBuilder } from './web-form-builder';
 
 it('draws the alerts card, out of sight, while Build or Responses is open', () => {
   const form = {
-    id: 'f', name: 'Contact us', status: 'live', updated_at: '2027-01-01T00:00:00Z', reminder_enabled: false, reminder_after_minutes: 60, reminder_text: null,
+    id: 'f', name: 'Contact us', status: 'live', updated_at: '2027-01-01T00:00:00Z', reminder_enabled: false, reminder_after_minutes: 60, reminder_text: null, after_submit: { type: 'message' },
     definition: { screens: [{ id: 'S', title: 'One', button_label: 'Send', fields: [] }] },
   } as unknown as WebForm;
   for (const initialTab of ['build', 'responses'] as const) {

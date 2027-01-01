@@ -5,7 +5,7 @@ import { memberAreaRole } from '@/lib/auth/custom-roles';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import { ALL_CHANNELS, allowsNumber, loadChannelAccess, type ChannelAccess } from '@/lib/inbox/channel-access';
 import { getT } from '@/lib/i18n/translate';
-import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { pickDefaultNumber } from '@/lib/whatsapp/sender-config';
 import { numbersInUse } from './several-numbers';
 
@@ -68,7 +68,7 @@ export async function assertStoredCampaignNumbers(tx: TenantTransaction, scope: 
     const [other] = !accounts ? [] : await tx.$queryRaw<unknown[]>`
       SELECT 1 FROM broadcast_recipients r JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${[...statuses]}::text[])
-        AND r.outcome_uncertain_at IS NULL AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
+        AND r.outcome_uncertain_at IS NULL AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])
         AND (c.instagram_account_id = ANY(${accounts}::uuid[])) IS NOT TRUE LIMIT 1`;
     if (other) throw new AuthError(t(INSTAGRAM_NOT_ALLOWED), 403, INSTAGRAM_NOT_ALLOWED);
     return;
