@@ -302,6 +302,8 @@ export function Step2SelectAudience({
           segmentId: audience.segmentId,
           listId: audience.listId,
           skipRecentDays: audience.skipRecentDays,
+          onlyOptedIn: audience.onlyOptedIn,
+          countries: audience.countries,
         })).eligible);
         return;
       }
@@ -806,8 +808,9 @@ export function Step2SelectAudience({
         )}
       </div>
 
-      {channel === 'whatsapp' && (limits || hasAudienceLimits(audience)) && (
-        <AudienceLimitsFields value={audience} available={limits} onChange={(next) => onUpdate({ ...audience, ...next })} />
+      {/* WhatsApp only: a campaign changed to Instagram shows what it has until it is removed, instead of dropping it unseen. */}
+      {((channel === 'whatsapp' && limits) || hasAudienceLimits(audience)) && (
+        <AudienceLimitsFields value={audience} available={channel === 'whatsapp' && limits} onChange={(next) => onUpdate({ ...audience, ...next })} />
       )}
 
       {/* Frequency cap: applies to every audience type, in the count below and when sending. */}

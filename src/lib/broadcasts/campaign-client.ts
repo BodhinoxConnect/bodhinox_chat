@@ -4,6 +4,7 @@
 import { authFetch } from '@/lib/auth/client';
 import type { PaymentGroup } from '@/lib/audience/outcomes';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { SavedFallback } from '@/lib/fallback/flag';
@@ -32,6 +33,8 @@ function audienceBody(audience: AudienceConfig) {
     segmentId: audience.segmentId,
     listId: audience.listId,
     ...(audience.skipRecentDays ? { skipRecentDays: audience.skipRecentDays } : {}),
+    // WhatsApp campaigns only: the server refuses them here, so a choice is never dropped unseen.
+    ...audienceLimitsOf(audience),
   };
 }
 
