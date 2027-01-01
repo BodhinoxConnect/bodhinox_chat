@@ -123,7 +123,7 @@ export function AdCard({ ad, kind, about, shape, pageName, adAccountId, currency
           <div className="flex size-full flex-col items-center justify-center gap-2 p-4">
             <ImageIcon aria-hidden className="mb-1 size-7 text-muted-foreground" />
             {photoOf && (
-              <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void get('photo', () => productAdImage(adAccountId, photoOf))}>
+              <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full py-1 whitespace-normal" disabled={busy !== null} onClick={() => void get('photo', () => productAdImage(adAccountId, photoOf))}>
                 {busy === 'photo' ? <Loader2 className="size-3.5 animate-spin" /> : <ShoppingBag className="size-3.5" aria-hidden />} {t('productPhoto')}
               </Button>
             )}
