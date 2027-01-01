@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { brotliCompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { isWoff2, SHOP_FONT_BYTES } from './shop-font-file';
+import { isWoff2, SHOP_FONT_BYTES, withoutMetadata } from './shop-font-file';
 
 const ROOT = 'src/app/fonts/shop';
 const fonts = readdirSync(ROOT, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.woff2')).map((name) => `${ROOT}/${name}`);
@@ -54,7 +54,14 @@ describe('isWoff2', () => {
     expect(await more([60, 115, 62, 0]), 'unnamed bytes').toBe(false);
     expect(await more([60, 115, 62, 0], (at, from) => { at.setUint32(40, from); at.setUint32(44, 3); }), 'private data').toBe(false);
     expect(await more([1, 2, 3, 4, 5, 6, 7, 8], (at, from) => { at.setUint32(28, from + 4); at.setUint32(32, 4); }), 'a gap').toBe(false);
-    expect(await more([1, 2, 3], (at, from) => { at.setUint32(28, from); at.setUint32(32, 3); }), 'metadata').toBe(true);
+    let described: Uint8Array = bytes;
+    expect(await more([1, 2, 3], (at, from) => { at.setUint32(28, from); at.setUint32(32, 3); at.setUint32(36, 9); described = new Uint8Array(at.buffer); }), 'metadata').toBe(true);
+    // It passes, but is not kept: what is left is the same font as before.
+    const plain = withoutMetadata(described);
+    expect(plain.length).toBe(described.length - 3);
+    expect(plain.subarray(0, bytes.length)).toEqual(bytes);
+    expect(await isWoff2(plain)).toBe(true);
+    expect(withoutMetadata(bytes)).toBe(bytes);
     const large = new Uint8Array(SHOP_FONT_BYTES + 1);
     large.set(bytes); view(large).setUint32(8, large.length);
     expect(await isWoff2(large)).toBe(false);

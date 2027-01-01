@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('POST /api/commerce/store-site/font', () => {
-  it('stores a font once, in the workspace\'s own folder and with our own type', async () => {
+  it('stores a font in the workspace\'s own folder and with our own type', async () => {
     const res = await post(font, 'text/html');
     expect(res.status).toBe(200);
     const path = h.put.mock.calls[0][2] as string;
@@ -41,8 +41,16 @@ describe('POST /api/commerce/store-site/font', () => {
     expect(h.put.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ accountId: ACCOUNT, userId: USER }), 'chat-media']);
     expect(h.put.mock.calls[0][4]).toBe('font/woff2');
     expect(await res.json()).toEqual({ font: { id: ID, url: expect.stringContaining('/api/media/object?') } });
-    expect((await post(font)).status).toBe(200);
-    expect(h.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores the same font again under the same name, so an upload repairs one whose file is missing', async () => {
+    h.stored = true;
+    const res = await post(font);
+    expect([res.status, (await res.json()).font.id]).toEqual([200, ID]);
+    await post(font);
+    expect(h.put).toHaveBeenCalledTimes(2);
+    expect(h.put.mock.calls[1]).toEqual(h.put.mock.calls[0]);
+    expect(h.put.mock.calls[0][5], 'upsert').toBe(true);
   });
 
   it('refuses anything that is not a font, and one over 1 MB, and stores nothing', async () => {

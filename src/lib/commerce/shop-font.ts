@@ -10,7 +10,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { SHOP_FONT_TYPE, shopFontPath } from '@/lib/storage/policy';
 import { putMedia } from '@/lib/storage/server';
-import { isWoff2 } from './shop-font-file';
+import { isWoff2, withoutMetadata } from './shop-font-file';
 import { StoreError } from './store-settings';
 
 const BUCKET = 'chat-media';
@@ -23,11 +23,10 @@ const findFont = async (tx: TenantTransaction, accountId: string, path: string):
 export async function saveShopFont(ctx: TenantContext & { userId: string }, bytes: Uint8Array): Promise<{ id: string; url: string }> {
   await withTenant(ctx, (tx) => requireFeature(tx, ctx.accountId, 'storefront'));
   if (!(await isWoff2(bytes))) throw new StoreError('invalid', { field: 'font' });
-  const path = shopFontPath(ctx.accountId, createHash('sha256').update(bytes).digest('hex'));
-  const known = await withTenant(ctx, (tx) => findFont(tx, ctx.accountId, path));
-  // upsert: a second upload of the same bytes at the same moment writes the same object.
-  if (!known) await putMedia(ctx, BUCKET, path, bytes, SHOP_FONT_TYPE, true);
-  const id = known ?? await withTenant(ctx, (tx) => findFont(tx, ctx.accountId, path));
+  const font = withoutMetadata(bytes), path = shopFontPath(ctx.accountId, createHash('sha256').update(font).digest('hex'));
+  // Always stored, also when its row is there: the file itself may be missing, and the same bytes only write the same object again.
+  await putMedia(ctx, BUCKET, path, font, SHOP_FONT_TYPE, true);
+  const id = await withTenant(ctx, (tx) => findFont(tx, ctx.accountId, path));
   if (!id) throw new StoreError('not_found');
   return { id, url: mediaObjectUrl(BUCKET, path) };
 }

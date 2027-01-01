@@ -1,7 +1,7 @@
 /**
  * Whether bytes are a WOFF2 font and nothing else (backlog 297), by the W3C WOFF2 format: the signature, a header whose length is that of
  * the file, a table directory, one Brotli stream that unpacks to exactly the tables named there, and in them the mark of the "head" table.
- * Nothing may follow that stream but the format's own block of packed metadata (not read here; browsers ignore it): private data, and bytes that
+ * Nothing may follow that stream but the format's own block of packed metadata (not read here; withoutMetadata cuts it off): private data, and bytes that
  * no part of the file names, are refused. So are collections, and fonts with SVG pictures in them. The browser checks the font again before it draws with it.
  */
 import { promisify } from 'node:util';
@@ -66,4 +66,14 @@ export async function isWoff2(bytes: Uint8Array): Promise<boolean> {
     const { buffer: data, engine } = await unpack(bytes.subarray(at, streamEnd), { maxOutputLength: total, info: true });
     return engine.bytesWritten === packed && data.byteLength === total && data.readUInt32BE(head + 12) === HEAD_MARK;
   } catch { return false; }
+}
+
+/** A font that passed isWoff2 without its block of metadata, which nothing here has looked into. It is the last part of the file, so the rest stays as it is. */
+export function withoutMetadata(bytes: Uint8Array): Uint8Array {
+  const from = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(28);
+  if (!from) return bytes;
+  const font = new Uint8Array(bytes.subarray(0, from)), header = new DataView(font.buffer);
+  header.setUint32(8, from);
+  for (const field of [28, 32, 36]) header.setUint32(field, 0);
+  return font;
 }
