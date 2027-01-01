@@ -47,6 +47,7 @@ import { AttentionError, resolveCommerceEventTx } from '@/lib/commerce/event-att
 import { queueConfirmedFollowupTx } from '@/lib/commerce/event-followups';
 import { COMMERCE_EVENT_JOB } from '@/lib/commerce/event-rules';
 import { queueConfirmedWinbackTx } from '@/lib/commerce/winback';
+import { queueConfirmedPickTx } from '@/lib/commerce/product-pick-message';
 import { queueConfirmedSolvedNoticeTx } from '@/lib/customer-tickets/outbox';
 import { queueFirstCommentTx, queueReviewedPostTx } from '@/lib/instagram/jobs';
 import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
@@ -255,7 +256,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN sms_messages sm ON sm.account_id = ${accountId}::uuid AND ((r.head = 'sms' AND sm.id = r.ref1) OR (r.head = 'fallback' AND sm.intent_key = r.k))
     LEFT JOIN message_fallbacks fbk ON r.kind = 'email' AND fbk.account_id = ${accountId}::uuid AND fbk.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, fbk.contact_id, xv.contact_id, acp.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, fbk.contact_id, xv.contact_id, acp.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 WHEN r.head = 'product_pick' THEN r.ref1 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
       AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
@@ -434,6 +435,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       if (!(await queueConfirmedFollowupTx(tx, accountId, row.k, row.id, COMMERCE_EVENT_JOB))) await resolveModuleRecord(tx, ctx, key, row.id, row.k);
       await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
       await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
+      await queueConfirmedPickTx(tx, accountId, row.k, row.id);
       await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
       await queueConfirmedLeadSheetTx(tx, accountId, row.k, row.id);
       await queueConfirmedIndiamartFollowupTx(tx, accountId, row.k, row.id);

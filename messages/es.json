@@ -1076,6 +1076,8 @@
       "emptyNotes": "Aún no hay notas",
       "emptyAdd": "Añadir",
       "emptyOrders": "Aún no hay pedidos",
+      "picks": "Productos recomendados",
+      "emptyPicks": "Ahora mismo no encaja ningún producto.",
       "emptyPayments": "Aún no hay pagos",
       "emptyDeals": "Aún no hay leads",
       "leadStageMoved": "Movido a {stage}",
@@ -3681,6 +3683,9 @@
       },
       "personalize": {
         "oneTimeCode": "Código único por persona",
+        "productPick": "Producto recomendado",
+        "productPickLink": "Enlace al producto recomendado",
+        "productPickHint": "Cada persona recibe el producto que mejor le encaja. Se omite a quienes no tienen ninguno.",
         "couponSame": "El mismo código para todos",
         "oneTimeHint": "Cada persona recibe su propio código, creado al enviarle el mensaje. Las horas cuentan desde entonces. El código funciona una sola vez, para quien lo introduzca primero.",
         "oneTimeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
@@ -6350,7 +6355,9 @@
       "fallbackHelp": "Se muestra cuando falta el valor.",
       "empty": "Aún no hay variables.",
       "linkKey": "Clave del enlace ref",
-      "linkData": "Datos adicionales del enlace ref"
+      "linkData": "Datos adicionales del enlace ref",
+      "productpick": "Producto recomendado",
+      "productlink": "Enlace al producto recomendado"
     },
     "saveTo": {
       "label": "Guardar respuesta en",
@@ -16386,6 +16393,30 @@
             "needsShop": "Un enlace a la tienda o un código de descuento necesita que tu tienda Bodhinox esté publicada y con el pago activado."
           }
         },
+        "productPicks": {
+          "title": "Mensajes con un producto recomendado",
+          "help": "Envía un mensaje de marketing con un producto adecuado para el cliente.",
+          "enabled": "Enviar mensajes con un producto recomendado",
+          "gapDays": "Días entre dos mensajes al mismo cliente ({min} a {max})",
+          "template": "Plantilla de marketing",
+          "noTemplate": "Sin plantilla",
+          "templateNotUsable": "WhatsApp no ha aprobado la plantilla guardada, así que no se envía nada.",
+          "choice": "Cada cliente recibe el producto más adecuado: uno que suele comprarse junto con lo que pidió; si no, uno que miró en tu tienda; si no, uno de los más vendidos. Nunca uno que ya pidió, ni uno oculto o agotado. Si ninguno encaja, no se envía nada.",
+          "rules": "Se envía durante el día, nunca en tus horas de silencio, y cuenta para tu límite semanal de marketing. Solo lo reciben los clientes que aceptaron marketing, nunca en los {days} días posteriores a un pedido ni mientras un agente lleva el chat.",
+          "variablesHelp": "Variables de la plantilla: {name} nombre del cliente, {product} producto, {link} enlace al producto.",
+          "statsSent": "Últimos 30 días: {count} enviados",
+          "statsNotSent": "{count} no enviados",
+          "statsReview": "{count} por revisar",
+          "save": "Guardar",
+          "saved": "Ajustes guardados",
+          "errors": {
+            "invalid": "Escribe un número entero de días entre {min} y {max}.",
+            "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
+            "templateVariables": "Elige una plantilla que muestre el producto con '{{'2'}}' y no tenga variables por encima de '{{'3'}}'.",
+            "needsShop": "Publica primero tu tienda: el mensaje enlaza al producto allí.",
+            "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+          }
+        },
         "linkPageGrid": {
           "title": "Página de enlaces: publicaciones de Instagram y formulario",
           "description": "Muestra tus 12 publicaciones más recientes de Instagram bajo los enlaces y uno de tus formularios web al final. Las publicaciones se actualizan cada 6 horas; si no se pueden actualizar durante 3 días, se ocultan.",
@@ -19890,6 +19921,7 @@
           "cart_reminder": "Recordatorio de carrito {step}",
           "browse_reminder": "Recordatorio de navegación",
           "winback": "Mensaje para recuperar clientes",
+          "product_pick": "Mensaje con un producto recomendado",
           "repeat_purchase": "Recordatorio de recompra",
           "review_request": "Solicitud de reseña",
           "cod_confirm": "Confirmación de pago contra entrega",

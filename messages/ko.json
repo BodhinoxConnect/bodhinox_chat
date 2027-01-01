@@ -1076,6 +1076,8 @@
       "emptyNotes": "아직 메모가 없습니다",
       "emptyAdd": "추가",
       "emptyOrders": "아직 주문이 없습니다",
+      "picks": "추천 상품",
+      "emptyPicks": "지금 맞는 상품이 없습니다.",
       "emptyPayments": "아직 결제가 없습니다",
       "emptyDeals": "아직 리드가 없습니다",
       "leadStageMoved": "{stage}(으)로 이동했습니다",
@@ -3681,6 +3683,9 @@
       },
       "personalize": {
         "oneTimeCode": "1인당 일회용 코드",
+        "productPick": "추천 상품",
+        "productPickLink": "추천 상품 링크",
+        "productPickHint": "각 사람에게 가장 잘 맞는 상품이 들어갑니다. 맞는 상품이 없는 사람은 건너뜁니다.",
         "couponSame": "모두에게 같은 코드",
         "oneTimeHint": "메시지를 보낼 때 각 사람에게 고유한 코드가 만들어지며, 유효 시간은 그때부터 계산됩니다. 코드는 먼저 입력한 사람이 한 번만 쓸 수 있습니다.",
         "oneTimeLimits": "할인율은 {percentMin}~{percentMax}%, 유효 시간은 {hoursMin}~{hoursMax}시간으로 설정하세요",
@@ -6350,7 +6355,9 @@
       "fallbackHelp": "값이 없을 때 표시됩니다.",
       "empty": "아직 변수가 없습니다.",
       "linkKey": "추적 링크 키",
-      "linkData": "추적 링크 추가 데이터"
+      "linkData": "추적 링크 추가 데이터",
+      "productpick": "추천 상품",
+      "productlink": "추천 상품 링크"
     },
     "saveTo": {
       "label": "답변 저장 위치",
@@ -16386,6 +16393,30 @@
             "needsShop": "상점 링크나 할인 코드를 쓰려면 Bodhinox 상점이 공개되어 있고 결제가 켜져 있어야 합니다."
           }
         },
+        "productPicks": {
+          "title": "추천 상품 메시지",
+          "help": "고객에게 맞는 상품을 담은 마케팅 메시지를 한 번 보냅니다.",
+          "enabled": "추천 상품 메시지 보내기",
+          "gapDays": "같은 고객에게 보내는 메시지 사이의 일수({min}~{max})",
+          "template": "마케팅 템플릿",
+          "noTemplate": "템플릿 없음",
+          "templateNotUsable": "저장된 템플릿이 WhatsApp에서 승인되지 않아 아무것도 보내지 않습니다.",
+          "choice": "고객마다 가장 잘 맞는 상품을 보냅니다. 주문한 상품과 자주 함께 구매된 상품, 없으면 쇼핑몰에서 본 상품, 그것도 없으면 베스트셀러입니다. 이미 주문한 상품이나 숨김 또는 품절 상품은 보내지 않습니다. 맞는 상품이 없으면 아무것도 보내지 않습니다.",
+          "rules": "낮 시간에만 보내고 방해 금지 시간에는 보내지 않으며, 주간 마케팅 한도에 포함됩니다. 마케팅에 동의한 고객만 받으며, 주문 후 {days}일 이내이거나 상담원이 채팅을 맡고 있으면 보내지 않습니다.",
+          "variablesHelp": "템플릿 변수: {name} 고객 이름, {product} 상품, {link} 상품 링크.",
+          "statsSent": "최근 30일: {count}건 전송",
+          "statsNotSent": "{count}건 미전송",
+          "statsReview": "{count}건 검토 필요",
+          "save": "저장",
+          "saved": "설정을 저장했습니다",
+          "errors": {
+            "invalid": "{min}에서 {max} 사이의 정수로 일수를 입력하세요.",
+            "template": "이 워크스페이스에 있는 마케팅 템플릿을 선택하세요.",
+            "templateVariables": "'{{'2'}}'로 상품을 표시하고 '{{'3'}}'보다 큰 변수가 없는 템플릿을 선택하세요.",
+            "needsShop": "먼저 쇼핑몰을 게시하세요. 메시지가 쇼핑몰의 상품으로 연결됩니다.",
+            "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+          }
+        },
         "linkPageGrid": {
           "title": "링크 페이지: Instagram 게시물과 양식",
           "description": "링크 아래에 최근 Instagram 게시물 12개를, 맨 아래에 웹 양식 하나를 표시합니다. 게시물은 6시간마다 새로 고쳐지며, 3일 동안 새로 고칠 수 없으면 숨겨집니다.",
@@ -19890,6 +19921,7 @@
           "cart_reminder": "장바구니 알림 {step}",
           "browse_reminder": "둘러보기 알림",
           "winback": "재방문 유도 메시지",
+          "product_pick": "추천 상품 메시지",
           "repeat_purchase": "재주문 알림",
           "review_request": "리뷰 요청",
           "cod_confirm": "착불 결제 확인",

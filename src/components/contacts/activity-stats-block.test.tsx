@@ -32,3 +32,11 @@ it('names the state in the side panel, and shows nothing while the switch is off
   expect(panel(null)).toContain('The counts could not be loaded.');
   expect(panel()).not.toContain('Activity');
 });
+
+it('names the recommended products in the side panel, and nothing for a viewer or while the switch is off (backlog 357)', () => {
+  const withPicks = (picks?: { id: string; name: string }[] | null) => html(
+    <SidebarCommerce contactId="c" summary={{ orders: null, payments: null, deals: { count: 0, items: [] }, ...(picks !== undefined && { picks }) }} />);
+  expect(withPicks([{ id: '1', name: 'Blue mug' }, { id: '2', name: 'Lamp' }])).toMatch(/Recommended products.*Blue mug.*Lamp/s);
+  expect(withPicks([])).toContain('No product fits right now.');
+  for (const none of [withPicks(null), withPicks()]) expect(none).not.toContain('Recommended products');
+});

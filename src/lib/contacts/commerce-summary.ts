@@ -16,6 +16,8 @@ import { Prisma } from '@prisma/client';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { loadPicksTx } from '@/lib/commerce/product-picks';
+import { PICK_LIMITS, productPicksEnabled, type ProductPick } from '@/lib/commerce/product-picks-config';
 import type { ContactActivityStats } from './activity-stats';
 import { contactShopStatsEnabled, SHOP_STATS_MAX_ORDERS, SHOP_STATS_TOP_CATEGORIES } from './shop-stats-config';
 
@@ -88,6 +90,8 @@ export interface ContactCommerceSummary {
   deals: Block<SummaryDeal> | null;
   /** Null for a viewer; absent while CONTACT_SHOP_STATS_ENABLED is off. */
   shop_stats?: ShopStats | null;
+  /** Products that fit this contact (backlog 357), never told apart by why; null for a viewer; absent while PRODUCT_PICKS_ENABLED is off. */
+  picks?: ProductPick[] | null;
   /** Added by the summary route (A07); null when the counts failed; absent while CONTACT_TOOLS_ENABLED is off. */
   activity?: ContactActivityStats | null;
 }
@@ -214,6 +218,8 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
       payments: commerce ? { count: Number(row.payment_count), items: (row.payments ?? []).map(toPayment) } : null,
       deals: seesDeals ? { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) } : null,
       ...(contactShopStatsEnabled() && { shop_stats: commerce ? await shopStatsTx(tx, a, contactId) : null }),
+      // Without what they looked at: staff never see anyone's browsing.
+      ...(productPicksEnabled() && { picks: commerce ? await loadPicksTx(tx, a, contactId, { limit: PICK_LIMITS.panel }) : null }),
     };
   });
 }

@@ -1076,6 +1076,8 @@
       "emptyNotes": "No notes yet",
       "emptyAdd": "Add",
       "emptyOrders": "No orders yet",
+      "picks": "Recommended products",
+      "emptyPicks": "No product fits right now.",
       "emptyPayments": "No payments yet",
       "emptyDeals": "No leads yet",
       "leadStageMoved": "Moved to {stage}",
@@ -3681,6 +3683,9 @@
       },
       "personalize": {
         "oneTimeCode": "One-time code per person",
+        "productPick": "Recommended product",
+        "productPickLink": "Link to the recommended product",
+        "productPickHint": "Each person gets the product that fits them best. People without one are skipped.",
         "couponSame": "Same code for everyone",
         "oneTimeHint": "Each person gets their own code, made when their message is sent. The hours count from then. The code works once, for whoever enters it first.",
         "oneTimeLimits": "Set a discount from {percentMin} to {percentMax}% and a time from {hoursMin} to {hoursMax} hours",
@@ -6350,7 +6355,9 @@
       "fallbackHelp": "Shown when the value is missing.",
       "empty": "No variables yet.",
       "linkKey": "Ref link key",
-      "linkData": "Ref link extra data"
+      "linkData": "Ref link extra data",
+      "productpick": "Recommended product",
+      "productlink": "Link to the recommended product"
     },
     "saveTo": {
       "label": "Save answer to",
@@ -16386,6 +16393,30 @@
             "needsShop": "A shop link or a discount code needs your Bodhinox shop to be published with checkout on."
           }
         },
+        "productPicks": {
+          "title": "Messages with a recommended product",
+          "help": "Send one marketing message with a product that fits the customer.",
+          "enabled": "Send messages with a recommended product",
+          "gapDays": "Days between two messages to one customer ({min} to {max})",
+          "template": "Marketing template",
+          "noTemplate": "No template",
+          "templateNotUsable": "WhatsApp has not approved the saved template, so nothing is sent.",
+          "choice": "Each customer gets the product that fits best: one often bought together with what they ordered, else one they looked at in your shop, else a best seller. Never one they already ordered, and never one that is hidden or sold out. If nothing fits, nothing is sent.",
+          "rules": "Sent during the day, never in your quiet hours, and counted in your weekly marketing limit. Only customers who agreed to marketing get one, never within {days} days of an order or while an agent has taken over the chat.",
+          "variablesHelp": "Template variables: {name} customer name, {product} product, {link} link to the product.",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "save": "Save",
+          "saved": "Settings saved",
+          "errors": {
+            "invalid": "Enter a whole number of days from {min} to {max}.",
+            "template": "Choose a marketing template that exists in this workspace.",
+            "templateVariables": "Choose a template that shows the product with '{{'2'}}' and has no variable above '{{'3'}}'.",
+            "needsShop": "Publish your shop first: the message links to the product there.",
+            "saveFailed": "Could not save. Try again."
+          }
+        },
         "linkPageGrid": {
           "title": "Link page: Instagram posts and form",
           "description": "Show your latest 12 Instagram posts under the links, and one of your web forms at the bottom. Posts refresh every 6 hours; if they cannot be refreshed for 3 days they are hidden.",
@@ -19890,6 +19921,7 @@
           "cart_reminder": "Cart reminder {step}",
           "browse_reminder": "Browse reminder",
           "winback": "Win-back message",
+          "product_pick": "Message with a recommended product",
           "repeat_purchase": "Reorder reminder",
           "review_request": "Review request",
           "cod_confirm": "Cash on delivery confirmation",

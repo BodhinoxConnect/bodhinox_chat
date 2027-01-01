@@ -24,6 +24,7 @@ import { handleJob } from '@/lib/jobs/handlers';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { AUTOMATION_ORDER, automationResults, type AutomationResults } from './automation-results';
 import { BROWSE_NUDGE_KIND } from './browse-reminder';
+import { PRODUCT_PICK_KIND } from './product-pick-message';
 import { WINBACK_NUDGE_KIND } from './winback';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -135,8 +136,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop automation results on 
     await session(b, at(1), { skip: 'provider_rejected' });
     await session(b, at(1), { skip: 'outcome_unknown' });
     await session(b, at(1), { skip: 'contact_opted_out' });
-    expect([BROWSE_NUDGE_KIND, WINBACK_NUDGE_KIND]).toEqual(['browse_reminder', 'winback']);
-    for (const kind of [BROWSE_NUDGE_KIND, WINBACK_NUDGE_KIND]) for (const status of ['sent', 'failed', 'outcome_unknown', 'skipped', 'pending']) await nudge(b, kind, at(4), status);
+    expect([BROWSE_NUDGE_KIND, WINBACK_NUDGE_KIND, PRODUCT_PICK_KIND]).toEqual(['browse_reminder', 'winback', 'product_pick']);
+    for (const kind of [BROWSE_NUDGE_KIND, WINBACK_NUDGE_KIND, PRODUCT_PICK_KIND]) for (const status of ['sent', 'failed', 'outcome_unknown', 'skipped', 'pending']) await nudge(b, kind, at(4), status);
     for (const kind of ['repeat_purchase', 'review_request', 'cod_confirm']) for (const status of ['sent', 'failed', 'outcome_unknown', 'skipped', 'blocked'])
       await notice(b, await order(b, at(0), { status: 'confirmed' }), kind, at(4), status);
     // Not an automation of this report.
@@ -159,7 +160,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop automation results on 
     const r = await read(a);
     const counts = Object.fromEntries(r.rows.map((x) => [x.key, [x.sent, x.failed, x.unclear]]));
     expect(counts).toMatchObject({
-      'cart_reminder:1': [2, 2, 1], 'cart_reminder:2': [1, 0, 0], 'cart_reminder:3': [0, 0, 1], browse_reminder: [1, 1, 1], winback: [1, 1, 1],
+      'cart_reminder:1': [2, 2, 1], 'cart_reminder:2': [1, 0, 0], 'cart_reminder:3': [0, 0, 1], browse_reminder: [1, 1, 1], winback: [1, 1, 1], product_pick: [1, 1, 1],
       repeat_purchase: [1, 1, 1], review_request: [1, 1, 1], cod_confirm: [1, 1, 1],
       'store:shopify:checkout_abandoned:1': [1, 0, 0], 'store:shopify:checkout_abandoned:2': [1, 0, 0], 'store:shopify:checkout_abandoned:3': [0, 1, 0],
       'store:woocommerce:checkout_abandoned:3': [0, 1, 1], 'store:shopify:order_paid': [1, 1, 1], 'store:woocommerce:order_cancelled': [1, 0, 0],

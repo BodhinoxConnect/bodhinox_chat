@@ -25510,6 +25510,52 @@
         "definition": "coupon_code text"
       }
     ],
+    "shop_product_pairs": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "product_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "product_id uuid NOT NULL"
+      },
+      {
+        "name": "suggested_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "suggested_id uuid NOT NULL"
+      },
+      {
+        "name": "orders",
+        "type": "integer",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "orders integer NOT NULL CHECK (orders > 0)"
+      },
+      {
+        "name": "counted_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "counted_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
     "shop_product_views": [
       {
         "name": "id",

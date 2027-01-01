@@ -94,7 +94,7 @@ describe("automations panel", () => {
   });
 
   it.each(["en", "es", "ko", "pt", "hi"])("has every text (%s)", (locale) => {
-    const keys = ["cart_reminder:1", "browse_reminder", "winback", "repeat_purchase", "review_request", "cod_confirm", "store:shopify:checkout_abandoned:1",
+    const keys = ["cart_reminder:1", "browse_reminder", "winback", "product_pick", "repeat_purchase", "review_request", "cod_confirm", "store:shopify:checkout_abandoned:1",
       ...["order_created", "order_paid", "order_fulfilled", "order_cancelled"].map((event) => `store:shopify:${event}`)];
     h.report = results(keys.map((key) => row({ key, spend: null })), { unclear: 1, unpriced: 1 });
     const html = render(locale);

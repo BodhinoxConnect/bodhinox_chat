@@ -14,7 +14,7 @@ describe('shop automation results', () => {
 
   it('keeps a fixed row order, with an unknown key last', () => {
     expect([...AUTOMATION_ORDER, 'zzz'].reverse().sort(compareAutomationKeys)).toEqual([...AUTOMATION_ORDER, 'zzz']);
-    expect(new Set(AUTOMATION_ORDER).size).toBe(8 + 2 * (3 + 4));
+    expect(new Set(AUTOMATION_ORDER).size).toBe(9 + 2 * (3 + 4));
   });
 
   it('builds the rates, keeps currencies apart and adds the rows up to the totals', () => {

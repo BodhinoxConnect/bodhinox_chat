@@ -5989,6 +5989,10 @@ model shop_marketing_settings {
   winback_coupon_bps Int?
   winback_coupon_hours Int?
   external_reorder_after_days Int?
+  product_pick_enabled Boolean @default(false)
+  product_pick_gap_days Int @default(30)
+  product_pick_template_name String?
+  product_pick_language String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -6951,6 +6955,15 @@ model contact_nudges {
 }
 
 /// v1.4-b: products a signed-in shop buyer viewed, kept 30 days. Worker only.
+model shop_product_pairs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  product_id String @db.Uuid
+  suggested_id String @db.Uuid
+  orders Int
+  counted_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, product_id, suggested_id])
+  /// 20270502200000: shop_product_pairs_best_idx (account_id, orders DESC) WHERE suggested_id = product_id.
+}
 model shop_product_views {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

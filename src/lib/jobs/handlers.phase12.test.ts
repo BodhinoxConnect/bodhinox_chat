@@ -70,6 +70,9 @@ vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'wha
 
 vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer, handleStoreCodCancelJob: h.codCancel }));
 vi.mock('@/lib/commerce/cod-followup', () => ({ handleCodFollowupJob: h.codFollowup }));
+const picks = vi.hoisted(() => ({ pairs: vi.fn(), scan: vi.fn(), message: vi.fn() }));
+vi.mock('@/lib/commerce/product-picks', () => ({ runProductPairs: picks.pairs }));
+vi.mock('@/lib/commerce/product-pick-message', () => ({ runPickScan: picks.scan, handlePickJob: picks.message }));
 
 vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
@@ -131,6 +134,19 @@ describe('commerce.browse_reminder', () => {
     expect(h.codAnswer).toHaveBeenCalledWith(expect.any(String), { orderId: RUN }, { attempts: expect.any(Number), maxAttempts: expect.any(Number) });
     await expect(handleJob(job('commerce.store_cod_answer', { orderId: 'nope' }))).rejects.toThrow('Invalid job identifier');
     expect(h.codAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts product pairs, scans for recommended products and sends one only with a whole key of that contact (backlog 357)', async () => {
+    await handleJob(job('commerce.product_pairs'));
+    expect(picks.pairs).toHaveBeenCalledWith(ACCOUNT);
+    await handleJob(job('commerce.product_pick_scan', { day: '20270101' }));
+    expect(picks.scan).toHaveBeenCalledWith(ACCOUNT, '20270101');
+    await expect(handleJob(job('commerce.product_pick_scan', {}))).rejects.toThrow('Invalid product pick scan');
+    await handleJob(job('commerce.product_pick', { contactId: RUN, key: `${RUN}:20270101` }));
+    expect(picks.message).toHaveBeenCalledWith(ACCOUNT, { contactId: RUN, key: `${RUN}:20270101`, confirmed: false }, 'job-1');
+    for (const payload of [{ contactId: 'nope', key: 'x' }, { contactId: RUN }, { contactId: RUN, key: `${ACCOUNT}:20270101` }])
+      await expect(handleJob(job('commerce.product_pick', payload))).rejects.toThrow('Invalid');
+    expect(picks.message).toHaveBeenCalledTimes(1);
   });
 
   it('an unanswered cash on delivery question runs its step, and a store cancel its order (v3.1-f)', async () => {

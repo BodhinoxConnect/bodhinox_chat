@@ -150,6 +150,12 @@ export async function scheduleWork() {
   // v1.4-j: win-back messages, one scan a day per workspace that turned them on (returns 0 without a query while its switch is off).
   await import('@/lib/commerce/winback').then((m) => m.scheduleWinbackScans())
     .catch(() => console.error('[worker] win-back scheduling failed'));
+  // Backlog 357: products bought together, counted once a night, and the daily scan for the message with a recommended product
+  // (both return 0 without a query while their switch is off).
+  await import('@/lib/commerce/product-picks').then((m) => m.scheduleProductPairs())
+    .catch(() => console.error('[worker] product pair scheduling failed'));
+  await import('@/lib/commerce/product-pick-message').then((m) => m.schedulePickScans())
+    .catch(() => console.error('[worker] product pick scheduling failed'));
   // Planned shop designs whose job ran out of attempts, once an hour.
   await import('@/lib/commerce/shop-publish-plans').then((m) => m.reviveThemePlanJobs())
     .catch(() => console.error('[worker] planned shop design retry failed'));
@@ -1074,6 +1080,22 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // One win-back message, if every check still allows it; once per last order, an uncertain send is recorded, never repeated.
       await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId,
         { orderId: uuid(job.payload.orderId), confirmed: job.payload.confirmed === true });
+    else if (job.type === 'commerce.product_pairs')
+      // Backlog 357: which products paid orders hold together, counted again from the last 180 days.
+      await (await import('@/lib/commerce/product-picks')).runProductPairs(accountId);
+    else if (job.type === 'commerce.product_pick_scan') {
+      // Customers who may get a message with a recommended product: queues one job each (backlog 357).
+      const { day } = job.payload;
+      if (typeof day !== 'string' || !/^\d{8}$/.test(day)) throw new Error('Invalid product pick scan');
+      await (await import('@/lib/commerce/product-pick-message')).runPickScan(accountId, day);
+    }
+    else if (job.type === 'commerce.product_pick') {
+      // One such message, if every check still allows it; an uncertain send is recorded, never repeated.
+      const contactId = uuid(job.payload.contactId), { key } = job.payload;
+      if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid product pick');
+      await (await import('@/lib/commerce/product-pick-message')).handlePickJob(accountId,
+        { contactId, key, confirmed: job.payload.confirmed === true }, job.id);
+    }
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });

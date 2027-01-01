@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, the abandoned cart series, browse reminders, win-back messages, email campaigns, referrals and
+ * Commerce → Settings → Marketing (store plan Phase 8, batch 6): email and order-confirmation settings, the abandoned cart series, browse reminders, win-back messages, messages with a recommended product, email campaigns, referrals and
  * affiliates, and the link-in-bio page. Admins edit; agents read (every API and its table enforce the same rule).
  */
 import { useCallback, useState } from "react";
@@ -16,6 +16,7 @@ import { MarketingSettingsCard } from "./marketing-settings-card";
 import { ReferralsCard } from "./referrals-card";
 import { CodFollowupCard } from "./cod-followup-card";
 import { PaymentNudgesCard } from "./payment-nudges-card";
+import { ProductPickCard } from "./product-pick-card";
 import { WinbackCard } from "./winback-card";
 
 export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; currency: string }) {
@@ -29,6 +30,7 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
       <CartSeriesCard canEdit={canEdit} />
       <BrowseReminderCard canEdit={canEdit} />
       <WinbackCard canEdit={canEdit} />
+      <ProductPickCard canEdit={canEdit} />
       <PaymentNudgesCard canEdit={canEdit} />
       <CodFollowupCard canEdit={canEdit} />
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />

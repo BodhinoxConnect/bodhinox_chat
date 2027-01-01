@@ -129,7 +129,8 @@ async function templatePlaces(tx: TenantTransaction, accountId: string, rows: re
       SELECT 'store', template_name, template_language FROM order_settings WHERE account_id=${accountId}::uuid
       UNION ALL
       SELECT 'store', v.template, v.language FROM shop_marketing_settings m,
-        LATERAL (VALUES (m.browse_reminder_template_name, m.browse_reminder_language), (m.winback_template_name, m.winback_language)) AS v(template, language)
+        LATERAL (VALUES (m.browse_reminder_template_name, m.browse_reminder_language), (m.winback_template_name, m.winback_language),
+          (m.product_pick_template_name, m.product_pick_language)) AS v(template, language)
       WHERE m.account_id=${accountId}::uuid
       UNION ALL
       SELECT 'store', step->>'template_name', step->>'language' FROM shop_marketing_settings m,

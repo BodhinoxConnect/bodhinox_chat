@@ -141,6 +141,7 @@ export const SCHEDULE_JOB_TYPES = [
   'tasks.reminders_due',
   'deals.closing_reminders',
   'commerce.winback_scan',
+  'commerce.product_pairs', 'commerce.product_pick_scan',
   'commerce.link_page_grid',
   'tickets.due_sweep',
   'analytics.reply_open_times',

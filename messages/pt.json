@@ -1076,6 +1076,8 @@
       "emptyNotes": "Nenhuma nota ainda",
       "emptyAdd": "Adicionar",
       "emptyOrders": "Nenhum pedido ainda",
+      "picks": "Produtos recomendados",
+      "emptyPicks": "Nenhum produto se encaixa agora.",
       "emptyPayments": "Nenhum pagamento ainda",
       "emptyDeals": "Nenhum lead ainda",
       "leadStageMoved": "Movido para {stage}",
@@ -3681,6 +3683,9 @@
       },
       "personalize": {
         "oneTimeCode": "Código único por pessoa",
+        "productPick": "Produto recomendado",
+        "productPickLink": "Link do produto recomendado",
+        "productPickHint": "Cada pessoa recebe o produto mais adequado para ela. Quem não tem nenhum é ignorado.",
         "couponSame": "O mesmo código para todos",
         "oneTimeHint": "Cada pessoa recebe o próprio código, criado quando a mensagem dela é enviada. As horas contam a partir daí. O código funciona uma única vez, para quem o digitar primeiro.",
         "oneTimeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
@@ -6350,7 +6355,9 @@
       "fallbackHelp": "Exibido quando o valor está faltando.",
       "empty": "Ainda não há variáveis.",
       "linkKey": "Chave do link ref",
-      "linkData": "Dados extras do link ref"
+      "linkData": "Dados extras do link ref",
+      "productpick": "Produto recomendado",
+      "productlink": "Link do produto recomendado"
     },
     "saveTo": {
       "label": "Salvar resposta em",
@@ -16386,6 +16393,30 @@
             "needsShop": "Um link da loja ou um código de desconto exige que sua loja Bodhinox esteja publicada e com o checkout ativado."
           }
         },
+        "productPicks": {
+          "title": "Mensagens com um produto recomendado",
+          "help": "Envie uma mensagem de marketing com um produto adequado ao cliente.",
+          "enabled": "Enviar mensagens com um produto recomendado",
+          "gapDays": "Dias entre duas mensagens para o mesmo cliente ({min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "templateNotUsable": "O WhatsApp não aprovou o modelo salvo, então nada é enviado.",
+          "choice": "Cada cliente recebe o produto mais adequado: um que costuma ser comprado junto com o que pediu; senão, um que viu na sua loja; senão, um dos mais vendidos. Nunca um que já pediu, nem um oculto ou esgotado. Se nenhum servir, nada é enviado.",
+          "rules": "Enviada durante o dia, nunca no seu horário de silêncio, e conta para o seu limite semanal de marketing. Só clientes que aceitaram marketing recebem, nunca nos {days} dias após um pedido nem enquanto um agente estiver no chat.",
+          "variablesHelp": "Variáveis do modelo: {name} nome do cliente, {product} produto, {link} link do produto.",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "save": "Salvar",
+          "saved": "Configurações salvas",
+          "errors": {
+            "invalid": "Digite um número inteiro de dias de {min} a {max}.",
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "templateVariables": "Escolha um modelo que mostre o produto com '{{'2'}}' e não tenha variável acima de '{{'3'}}'.",
+            "needsShop": "Publique sua loja primeiro: a mensagem leva ao produto nela.",
+            "saveFailed": "Não foi possível salvar. Tente novamente."
+          }
+        },
         "linkPageGrid": {
           "title": "Página de links: posts do Instagram e formulário",
           "description": "Mostre seus 12 posts mais recentes do Instagram abaixo dos links e um dos seus formulários web no final. Os posts são atualizados a cada 6 horas; se não puderem ser atualizados por 3 dias, ficam ocultos.",
@@ -19890,6 +19921,7 @@
           "cart_reminder": "Lembrete de carrinho {step}",
           "browse_reminder": "Lembrete de navegação",
           "winback": "Mensagem para reconquistar clientes",
+          "product_pick": "Mensagem com um produto recomendado",
           "repeat_purchase": "Lembrete de recompra",
           "review_request": "Pedido de avaliação",
           "cod_confirm": "Confirmação de pagamento na entrega",

@@ -8,7 +8,7 @@
 import { orderRef } from '@/lib/commerce/order-state';
 import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Activity, CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { Activity, CreditCard, Gift, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { ActivityPill, ActivityStatsBlock } from '@/components/contacts/activity-stats';
 import { ShopStatsBlock } from '@/components/contacts/shop-stats';
 import { PanelIcon } from '@/components/inbox/panel-icon';
@@ -111,6 +111,21 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
             />
           ))}
         </Section>
+      )}
+      {summary.picks && (
+        <details data-support-area="inbox.contact-sidebar.product-picks">
+          <summary className={SUMMARY}>
+            <PanelIcon icon={Gift} tone="pink" />
+            <h3>{t('picks')}</h3>
+          </summary>
+          {summary.picks.length > 0 ? (
+            <PanelCard>
+              {summary.picks.map((p) => <li key={p.id} className="text-foreground px-3 py-2.5 text-[13px] font-medium break-words">{p.name}</li>)}
+            </PanelCard>
+          ) : (
+            <p className="text-muted-foreground text-xs">{t('emptyPicks')}</p>
+          )}
+        </details>
       )}
       {summary.payments && (
         <Section icon={CreditCard} tone="green" title={t('payments')} count={summary.payments.count} empty={t('emptyPayments')} seeAll={`${profile}#ct-payments`}>

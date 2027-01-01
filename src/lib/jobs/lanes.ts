@@ -61,6 +61,8 @@ export const BULK_JOB_TYPES = [
   'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
   // v1.4-j: the daily win-back scan and its messages, up to 500 per workspace and day.
   'commerce.winback_scan', 'commerce.winback',
+  // Backlog 357: the nightly count of products bought together, the daily scan and its messages, up to 500 per workspace and day.
+  'commerce.product_pairs', 'commerce.product_pick_scan', 'commerce.product_pick',
   // v1.4-f: one DNS question about a shop's own address; a slow DNS server can take seconds to answer.
   'shop.domain_verify',
   // v1.5-a: one voice note written out: a download (up to 30 s) and a provider call (up to 60 s).

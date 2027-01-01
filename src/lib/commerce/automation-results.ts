@@ -49,7 +49,7 @@ export function shopAutomationResultsEnabled(env: Record<string, string | undefi
 }
 
 /**
- * cart_reminder:<1-3>, browse_reminder, winback, repeat_purchase, review_request, cod_confirm, store:<source>:checkout_abandoned:<1-3>
+ * cart_reminder:<1-3>, browse_reminder, winback, product_pick, repeat_purchase, review_request, cod_confirm, store:<source>:checkout_abandoned:<1-3>
  * or store:<source>:<order event>.
  */
 export type AutomationKey = string;
@@ -82,7 +82,7 @@ export interface AutomationResults {
 const ORDER_UPDATES = ['order_created', 'order_paid', 'order_fulfilled', 'order_cancelled'] as const;
 
 export const AUTOMATION_ORDER: readonly AutomationKey[] = [
-  'cart_reminder:1', 'cart_reminder:2', 'cart_reminder:3', 'browse_reminder', 'winback', 'repeat_purchase', 'review_request', 'cod_confirm',
+  'cart_reminder:1', 'cart_reminder:2', 'cart_reminder:3', 'browse_reminder', 'winback', 'product_pick', 'repeat_purchase', 'review_request', 'cod_confirm',
   ...STORE_ORDER_SOURCES.flatMap((source) => [1, 2, 3].map((step) => `store:${source}:checkout_abandoned:${step}`)),
   ...STORE_ORDER_SOURCES.flatMap((source) => ORDER_UPDATES.map((event) => `store:${source}:${event}`)),
 ];
@@ -177,11 +177,11 @@ async function loadFigures(tx: TenantTransaction, accountId: string, range: Anal
         AND COALESCE(s.reminded_at, s.created_at) >= ${lower} AND COALESCE(s.reminded_at, s.created_at) < ${upper}
         AND NOT EXISTS (SELECT 1 FROM storefront_session_reminders r WHERE r.account_id=s.account_id AND r.session_id=s.id AND r.step=1)
       UNION ALL
-      -- BROWSE_NUDGE_KIND and WINBACK_NUDGE_KIND (written out: their modules bring in the senders).
+      -- BROWSE_NUDGE_KIND, WINBACK_NUDGE_KIND and PRODUCT_PICK_KIND (written out: their modules bring in the senders).
       SELECT n.kind, 'n:' || n.id, n.contact_id, NULL::uuid, ${outcome(Prisma.sql`n.status`)}, ${settled(nudgeAt, Prisma.sql`n.created_at`)}, false, true,
         CASE n.kind WHEN 'browse_reminder' THEN 'own' ELSE 'any' END, ${unnamed}
       FROM contact_nudges n
-      WHERE n.account_id=${account} AND n.kind IN ('browse_reminder','winback') AND n.status IN ('sent','failed','outcome_unknown')
+      WHERE n.account_id=${account} AND n.kind IN ('browse_reminder','winback','product_pick') AND n.status IN ('sent','failed','outcome_unknown')
         AND ${near(nudgeAt, Prisma.sql`n.created_at`)}
       UNION ALL
       SELECT m.kind, 'om:' || m.id, o.contact_id, m.order_id,
