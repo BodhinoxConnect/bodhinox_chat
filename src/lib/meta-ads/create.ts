@@ -25,7 +25,7 @@ import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { adAccountCurrencyTx } from './accounts';
-import { holdsAdAccountSql, loadActiveConnectionTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
+import { holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor, type MetaAdsErrorCode } from './connection';
 import { exceedsCap, windowRange } from './run-times';
 import { moneyMatchesMeta } from './currency';
 import {
@@ -818,9 +818,7 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
         // Rejected: nothing was made; the intent is 'failed' and a later attempt may claim it again.
         if (isMetaThrottle(error) && attempt && attempt.attempts < attempt.maxAttempts - 1) throw error;
         if (isMetaTokenInvalid(error)) {
-          await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET status='token_invalid',
-              last_error_code=${code}, updated_at=now()
-            WHERE account_id=${accountId}::uuid AND id=${conn.id}::uuid AND status='active'`);
+          await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, conn.id, conn, code));
         }
         return settle(accountId, draftId, 'failed', code);
       }
@@ -1233,7 +1231,13 @@ export function parseLeadFormInput(body: unknown): LeadFormInput | null {
 export async function createPageLeadForm(actor: MetaAdsActor, input: LeadFormInput,
   at: { adAccountId?: string; pageId?: string } = {}): Promise<{ id: string; name: string }> {
   requireCreator(actor);
-  const conn = await worker(actor.accountId, (tx) => loadActiveConnectionTx(tx, actor.accountId, at.adAccountId ? { adAccountId: at.adAccountId } : 'first', at.pageId), actor.userId);
+  const conn = await worker(actor.accountId, async (tx) => {
+    if (at.adAccountId) return loadActiveConnectionTx(tx, actor.accountId, { adAccountId: at.adAccountId }, at.pageId);
+    // The first login also when it has expired: the form is then refused, never made on another login's Page.
+    const [first] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM meta_ad_connections
+      WHERE account_id=${actor.accountId}::uuid AND status IN ('active','token_invalid') ORDER BY created_at, id LIMIT 1`;
+    return first ? loadActiveConnectionTx(tx, actor.accountId, { connectionId: first.id }, at.pageId) : null;
+  }, actor.userId);
   if (!conn?.pageToken || !conn.pageId) throw new MetaAdsError('not_connected');
   if (missingCreateScopes(conn.scopes).length) throw new MetaAdsError('missing_scope');
   const byName = async () => (await listLeadForms(conn.pageId!, conn.pageToken!)).filter((form) => form.name === input.name);

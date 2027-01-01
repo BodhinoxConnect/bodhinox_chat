@@ -34,7 +34,7 @@ vi.mock('@/lib/jobs/dispatch', async (orig) => ({
   ...(await orig<typeof import('@/lib/jobs/dispatch')>()),
   dispatchOnce: h.dispatch,
 }));
-vi.mock('./connection', () => ({ loadActiveConnectionTx: async () => h.connection }));
+vi.mock('./connection', async (orig) => ({ markLoginInvalidTx: (await orig<typeof import('./connection')>()).markLoginInvalidTx, loadActiveConnectionTx: async () => h.connection }));
 vi.mock('@/lib/billing/entitlements', async (orig) => ({
   ...(await orig<typeof import('@/lib/billing/entitlements')>()),
   getEntitlements: async () => ({ features: { meta_ads: h.metaAds } }),
@@ -399,6 +399,19 @@ describe('Instagram conversion events (Stage 4C)', () => {
     expect(await queueConversionEventTx(fakeTx as never, flow)).toBe(false);
     expect(h.queried.some((s) => s.includes('FROM messages m'))).toBe(false);
     expect(h.queried.some((s) => s.includes('FROM whatsapp_config'))).toBe(false);
+  });
+
+  it('an expired login of the Page reports nothing, and no other login does it for it', async () => {
+    const reported = async (status: string) => {
+      h.respond = (sql) => {
+        if (sql.includes('FROM meta_ad_connections')) return [{ ...connectionRow, id: 'c1', page_id: '501', status }, { ...connectionRow, id: 'c2', page_id: '502', status: 'active' }];
+        if (sql.includes('facebook_page_id')) return [{ id: '501' }];
+        if (sql.includes('FROM messages m')) return [{ id: AD_MESSAGE }];
+        return sql.includes('INSERT INTO capi_events') ? [{ id: EVENT }] : [];
+      };
+      return queueConversionEventTx(fakeTx as never, flow);
+    };
+    expect([await reported('active'), await reported('token_invalid')]).toEqual([true, false]);
   });
 
   it('inserts an Instagram row keyed by the run and node, with its job, once', async () => {

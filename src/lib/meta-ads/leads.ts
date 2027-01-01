@@ -27,7 +27,7 @@ import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsMultiLoginEnabled, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
-import { forEachActiveConnection, loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
+import { forEachActiveConnection, loadActiveConnectionTx, markLoginInvalidTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
 import { adLeadFollowupEnabled } from './lead-followup-flag';
 import { queueLeadFollowupTx } from './lead-followup-queue';
@@ -282,19 +282,18 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
   if (isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
 }
 
-/** Records Meta's error on a further Page alone: its login and the other Pages work on. */
-const notePageError = (accountId: string, furtherPage: string, error: unknown) => withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-  UPDATE meta_ad_pages SET last_error_code=${metaErrorCode(error)} WHERE account_id=${accountId}::uuid AND id=${furtherPage}::uuid`, getWorkerPrisma());
+/** Records Meta's error on a further Page alone: its login and the other Pages work on. Not when its token was renewed meanwhile. */
+const notePageError = (accountId: string, { furtherPage, pageTokenEnc }: ActiveConnectionSecrets, error: unknown) => withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+  UPDATE meta_ad_pages SET last_error_code=${metaErrorCode(error)} WHERE account_id=${accountId}::uuid AND id=${furtherPage}::uuid AND page_token_enc=${pageTokenEnc}`, getWorkerPrisma());
 
 /** Records a revoked or expired token so the settings card asks for a reconnect. */
-async function markTokenInvalid(accountId: string, { id: connectionId, furtherPage }: ActiveConnectionSecrets, error: unknown): Promise<void> {
-  if (furtherPage) {
-    await notePageError(accountId, furtherPage, error);
+async function markTokenInvalid(accountId: string, connection: ActiveConnectionSecrets, error: unknown): Promise<void> {
+  if (connection.furtherPage) {
+    await notePageError(accountId, connection, error);
     return;
   }
-  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE meta_ad_connections SET status='token_invalid', last_error_code=${metaErrorCode(error)}, updated_at=now()
-    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'`, getWorkerPrisma());
+  await withTenant({ accountId, role: 'owner' }, (tx) => markLoginInvalidTx(tx, accountId, connection.id, { pageTokenEnc: connection.pageTokenEnc },
+    metaErrorCode(error)), getWorkerPrisma());
 }
 
 const leadsReady = (connection: ActiveConnectionSecrets | null): connection is ActiveConnectionSecrets & { pageToken: string } =>
@@ -437,7 +436,7 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     }
     if (error instanceof MetaApiError && !isMetaThrottle(error) && (error.httpStatus ?? 0) < 500) {
       // A permanent rejection: record the code, keep the cursor, and wait for the next scheduled run.
-      if (connection.furtherPage) await notePageError(accountId, connection.furtherPage, error);
+      if (connection.furtherPage) await notePageError(accountId, connection, error);
       else await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
         UPDATE meta_ad_connections SET last_error_code=${metaErrorCode(error)}, updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid`, worker);

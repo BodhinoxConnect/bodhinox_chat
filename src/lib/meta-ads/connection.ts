@@ -15,8 +15,8 @@
 // Several logins (META_ADS_MULTI_LOGIN_ENABLED, backlog 62): a workspace may have more than one live connection, each
 // with its own ad accounts and its own Pages (the first here, further ones in meta_ad_pages: pages.ts). At most one is 'pending'. An action names its login; it is never guessed
 // (pickLogin). The same Facebook user signing in again renews its login instead of making a second one.
-// The index meta_ad_connections_one_live still allows one per workspace: it is dropped by hand before the switch goes on
-// (docs/deployment/railway.md), because the code from before cannot connect without it.
+// The index meta_ad_connections_one_live still allows one per workspace: a later release drops it by a migration, before the
+// switch goes on (docs/deployment/railway.md), because the code from before cannot connect without it.
 import { requireIntegrationRoom } from '@/lib/billing/limits';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -143,6 +143,9 @@ export interface ActiveConnectionSecrets {
   /** Decrypted; null when cleared. Server-side Graph calls only. */
   userToken: string | null;
   pageToken: string | null;
+  /** The two as stored: only to see whether they are still the login's (markLoginInvalidTx). */
+  userTokenEnc: string;
+  pageTokenEnc: string;
 }
 
 /**
@@ -202,8 +205,20 @@ export async function loadActiveConnectionTx(tx: TenantTransaction, accountId: s
     leadsSyncedAt: page.leads_synced_at,
     userToken: row.user_token_enc ? decrypt(row.user_token_enc) : null,
     pageToken: page.page_token_enc ? decrypt(page.page_token_enc) : null,
+    userTokenEnc: row.user_token_enc,
+    pageTokenEnc: page.page_token_enc,
   };
 }
+
+/**
+ * Meta refused a login's token: the admin must connect again. Only while that token is still the login's: a call begun with
+ * the old one never ends a login that was renewed meanwhile. `pageTokenEnc` instead when it was the token of its first Page.
+ */
+export const markLoginInvalidTx = (tx: TenantTransaction, accountId: string, connectionId: string,
+  used: { userTokenEnc: string } | { pageTokenEnc: string }, code: string | null) =>
+  tx.$executeRaw`UPDATE meta_ad_connections SET status='token_invalid', last_error_code=${code}, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'
+      AND ${'userTokenEnc' in used ? Prisma.sql`user_token_enc=${used.userTokenEnc}` : Prisma.sql`page_token_enc=${used.pageTokenEnc}`}`;
 
 /**
  * Runs a sync for every active login of the workspace, each with its own token (worker; `work` may call Meta). One that
@@ -233,12 +248,12 @@ export interface ConnectionChoices {
 }
 
 export type MetaAdsErrorCode =
-  | 'meta_ads_not_enabled' | 'forbidden' | 'invalid_request' | 'not_connected' | 'already_connected' | 'page_in_use'
+  | 'meta_ads_not_enabled' | 'forbidden' | 'invalid_request' | 'not_connected' | 'already_connected' | 'start_again' | 'page_in_use'
   | 'token_invalid' | 'invalid_choice' | 'invalid_number' | 'missing_scope' | 'revoke_failed' | 'meta_error' | 'rate_limited'
   | 'manage_not_enabled' | 'change_pending' | 'over_budget_cap' | 'limit_needed' | 'currency_not_supported' | 'end_date_passed' | 'no_scheduled_time' | 'pixel_not_available' | 'not_found' | 'name_taken' | 'limit_reached' | 'all_chats_only';
 
 const STATUS: Record<MetaAdsErrorCode, number> = {
-  meta_ads_not_enabled: 503, forbidden: 403, invalid_request: 400, not_connected: 404, already_connected: 409,
+  meta_ads_not_enabled: 503, forbidden: 403, invalid_request: 400, not_connected: 404, already_connected: 409, start_again: 409,
   page_in_use: 409, token_invalid: 409, invalid_choice: 400, invalid_number: 400, missing_scope: 409,
   revoke_failed: 502, meta_error: 502, rate_limited: 429,
   manage_not_enabled: 503, change_pending: 409, over_budget_cap: 422, limit_needed: 422, currency_not_supported: 422, end_date_passed: 422, no_scheduled_time: 422, pixel_not_available: 422, not_found: 404, name_taken: 409, limit_reached: 409, all_chats_only: 403,
@@ -306,11 +321,15 @@ export async function listConnections(actor: MetaAdsActor): Promise<MetaAdConnec
     (tx) => liveRowsTx(tx, actor.accountId))).map(toDto);
 }
 
-/** The login an admin action is for: the named one, or the only one there is. With several and no name it is refused, never guessed. */
-export function pickLogin<T extends { id: string }>(live: T[], connectionId: string | null): T | null {
+/**
+ * The login an admin action is for: the named one, or the only one there is. With several and no name it is refused, never
+ * guessed. One that was never finished connecting does not count beside a connected one.
+ */
+export function pickLogin<T extends { id: string; status: string }>(live: T[], connectionId: string | null): T | null {
   if (connectionId) return live.find((row) => row.id === connectionId) ?? null;
-  if (live.length > 1) throw new MetaAdsError('invalid_request');
-  return live[0] ?? null;
+  const connected = live.filter((row) => row.status !== 'pending');
+  if (connected.length > 1) throw new MetaAdsError('invalid_request');
+  return connected[0] ?? live[0] ?? null;
 }
 
 /** One connect at a time per workspace, until the transaction ends: "one login" and "one pending" hold without an index. */
@@ -324,12 +343,12 @@ export async function lockPageOwnerTx(tx: TenantTransaction, pageId: string): Pr
   return held?.owner ?? null;
 }
 
-async function pendingTx(tx: TenantTransaction, accountId: string): Promise<{ id: string; token: string; scopes: string[] } | null> {
+async function pendingTx(tx: TenantTransaction, accountId: string): Promise<{ id: string; token: string; tokenEnc: string; scopes: string[] } | null> {
   const rows = await tx.$queryRaw<{ id: string; user_token_enc: string; scopes: string[] }[]>`
     SELECT id::text AS id, user_token_enc, scopes FROM meta_ad_connections
     WHERE account_id=${accountId}::uuid AND status='pending' LIMIT 1`;
   const row = rows[0];
-  return row?.user_token_enc ? { id: row.id, token: decrypt(row.user_token_enc), scopes: row.scopes } : null;
+  return row?.user_token_enc ? { id: row.id, token: decrypt(row.user_token_enc), tokenEnc: row.user_token_enc, scopes: row.scopes } : null;
 }
 
 /**
@@ -424,7 +443,7 @@ export async function startConnection(actor: MetaAdsActor, loginToken: string): 
       VALUES(${actor.accountId}::uuid, ${actor.userId}::uuid, 'pending', ${tokenEnc}, ${scopes}::text[], ${userId})
       RETURNING ${PUBLIC_SELECT}`;
   }).catch((error) => {
-    // While meta_ad_connections_one_live exists the database allows one login, whatever the switch says.
+    // The indexes: one pending login, one login per Facebook user, and while meta_ad_connections_one_live exists one login at all.
     if (isUniqueViolation(error)) return [];
     throw error;
   });
@@ -469,6 +488,10 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
       // Begun while several logins were on, and switched off since.
       if (!metaAdsMultiLoginEnabled() && (await liveRowsTx(tx, actor.accountId)).some((live) => live.id !== pending.id))
         throw new MetaAdsError('already_connected');
+      // Another admin signed in, finished or disconnected during the Meta calls: one person's token never gets another one's Page token.
+      const [same] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM meta_ad_connections
+        WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending' AND user_token_enc=${pending.tokenEnc} FOR UPDATE`;
+      if (!same) throw new MetaAdsError('start_again');
       // Again under the lock: another login, of any workspace, may have taken the Page meanwhile.
       if (await lockPageOwnerTx(tx, page.id)) throw new MetaAdsError('page_in_use');
       // The daily budget cap is one number per currency (setBudgetCap). A further login takes over the number of its own
@@ -507,7 +530,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
     if (isUniqueViolation(error)) throw new MetaAdsError('page_in_use');
     throw error;
   }
-  if (!row) throw new MetaAdsError('not_connected');
+  if (!row) throw new MetaAdsError('start_again');
 
   return toDto(await subscribeLeads(actor, row, pending.scopes, page));
 }

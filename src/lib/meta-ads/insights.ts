@@ -16,7 +16,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { metaAdsConfig, missingScopes } from './config';
-import { forEachActiveConnection, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
+import { forEachActiveConnection, markLoginInvalidTx, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import {
   getInsights, getPlatformInsights, getReach, isMetaTokenInvalid, listCampaigns, metaErrorCode, REACH_PRESETS,
   type InsightLevel, type MetaInsightRow, type MetaPlatformRow, type MetaReachRow, type ReachLevel, type ReachPreset,
@@ -172,9 +172,7 @@ async function syncConnectionInsights(accountId: string, connection: ActiveConne
       const code = metaErrorCode(error);
       console.error('[meta-ads] insights sync failed', code ?? (error instanceof Error ? error.name : 'unknown'));
       if (isMetaTokenInvalid(error)) {
-        await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET last_error_code=${code},
-            status='token_invalid', updated_at=now()
-          WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid AND status='active'`);
+        await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, connection.id, connection, code));
         // An invalid token cannot recover by retrying; the admin reconnects.
         return;
       }

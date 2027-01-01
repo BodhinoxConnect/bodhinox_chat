@@ -15,16 +15,20 @@ const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] 
   first: { id: '5001', adAccounts: [X.adAccount], pages: [X.page] },
   second: { id: '5002', adAccounts: [Y.adAccount, X.adAccount, extra], pages: [Y.page, P.page, X.page] },
   third: { id: '5003', adAccounts: [Z.adAccount, X.adAccount], pages: [Z.page, Y.page] },
+  other: { id: '5004', adAccounts: [Z.adAccount], pages: [Z.page] },
   stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
 };
 const userOf = (token: string) => USERS[token.split('-')[0]];
-const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', usd: '', answers: [] as { name: string; values: string[] }[] }));
+const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', usd: '', answers: [] as { name: string; values: string[] }[], during: null as null | (() => Promise<unknown>) }));
 vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => {
   const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
   const call = <T>(what: string, answer: (target: string) => T) => vi.fn(async (target: string, token: string) => {
     calls.list.push([what, target, token]);
-    if (token === calls.expired) throw new MetaApiError('expired', { httpStatus: 400, code: 190 });
+    // Something that happens while Meta is being asked; the token used is then refused.
+    const during = calls.during;
+    if (during) { calls.during = null; await during(); }
+    if (during || token === calls.expired) throw new MetaApiError('expired', { httpStatus: 400, code: 190 });
     return answer(target);
   });
   let n = 0;
@@ -54,10 +58,11 @@ vi.mock('./graph', async (original) => {
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { encrypt } from '@/lib/whatsapp/encryption';
+import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+import { listPages } from './graph';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { addAdAccount, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
-import { handleCapiEventJob } from './capi';
+import { handleCapiEventJob, queueConversionEventTx } from './capi';
 import {
   disconnect, finishConnection, listChoices, listConnections, loadActiveConnectionTx, MetaAdsError, startConnection, updateCapiSettings, type MetaAdsActor,
 } from './connection';
@@ -118,7 +123,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await q('DROP INDEX IF EXISTS meta_ad_connections_one_live');
   });
   beforeEach(async () => {
-    calls.expired = ''; calls.usd = '';
+    calls.expired = ''; calls.usd = ''; calls.during = null;
     process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
     vi.mocked(releasePageFor).mockClear();
     vi.mocked(subscribePageFor).mockClear();
@@ -137,6 +142,7 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
       // The index first, whatever else fails: other files need it.
       await q('DELETE FROM meta_ad_connections WHERE account_id=$1', [accountA]).catch(() => q("UPDATE meta_ad_connections SET status='disconnected' WHERE account_id=$1", [accountA]));
       await q(ONE_LIVE);
+      await q('DELETE FROM capi_events WHERE account_id=$1', [accountA]);
       await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await q('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
       await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
@@ -337,6 +343,138 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     }
   });
 
+  it('connecting never mixes two sign-ins: whoever signs in during the Meta calls stops the other, with the switch on or off', async () => {
+    const choice = { adAccountId: Z.adAccount, pageId: Z.page };
+    const stored = async (account: string) => (await q("SELECT status, meta_user_id, user_token_enc, page_token_enc FROM meta_ad_connections WHERE account_id=$1 AND ad_account_id IS DISTINCT FROM $2 AND ad_account_id IS DISTINCT FROM $3 ORDER BY created_at", [account, X.adAccount, Y.adAccount]))
+      .map((r) => [r.status, r.meta_user_id, decrypt(r.user_token_enc), r.page_token_enc && decrypt(r.page_token_enc)]);
+    const meanwhile = (work: () => Promise<unknown>) => vi.mocked(listPages).mockImplementationOnce(async () => { await work(); return [{ id: Z.page, name: 'Z', accessToken: 'third-new-page' }]; });
+    for (const [actor, on] of [[asA, 'true'], [asB, '']] as const) {
+      process.env.META_ADS_MULTI_LOGIN_ENABLED = on;
+      await startConnection(actor, 'third');
+      meanwhile(() => startConnection(actor, 'other'));
+      expect(await failure(finishConnection(actor, choice))).toBe('start_again');
+      expect(await stored(actor.accountId)).toEqual([['pending', '5004', 'other-user', '']]);
+      // Both finish at once: one wins, the other is told.
+      meanwhile(() => finishConnection(actor, choice));
+      expect(await failure(finishConnection(actor, choice))).toBe('start_again');
+      expect(await stored(actor.accountId)).toEqual([['active', '5004', 'other-user', 'other-new-page']]);
+      // The other order: the finished login stays as it is when someone else signs in after it.
+      expect(await failure(startConnection(actor, 'third'))).toBe(on ? 'resolved' : 'already_connected');
+      expect((await stored(actor.accountId))[0]).toEqual(['active', '5004', 'other-user', 'other-new-page']);
+      await q('DELETE FROM meta_ad_accounts WHERE account_id=$1 AND ad_account_id=$2', [actor.accountId, Z.adAccount]);
+      await q("DELETE FROM meta_ad_connections WHERE account_id=$1 AND (status='pending' OR ad_account_id=$2)", [actor.accountId, Z.adAccount]);
+    }
+  });
+
+  it('a login that was never finished hides nothing and blocks nothing', async () => {
+    await setBudgetCap(asA, 700);
+    await disconnect(asA, second);
+    await startConnection(asA, 'third');
+    await q("UPDATE meta_ad_connections SET scopes='{}' WHERE account_id=$1 AND status='pending'", [accountA]);
+    expect(await getAdManageView(asA)).toMatchObject({ maxDailyBudget: 700, currency: 'INR', missingScopes: [] });
+    expect(await updateCapiSettings(asA, { capiAutoLead: true })).toMatchObject({ id: first, capiAutoLead: true });
+    expect(await failure(listAvailableAdAccounts(asA))).toBe('resolved');
+    expect(await disconnect(asA)).toMatchObject({ id: first });
+    // Alone it is still the one that is cancelled.
+    expect((await rows()).map((r) => r.status)).toEqual(['disconnected', 'disconnected', 'pending']);
+    await disconnect(asA);
+    expect((await rows()).map((r) => r.status)).toEqual(['disconnected', 'disconnected', 'disconnected']);
+  });
+
+  it('a token refused after its login was renewed ends nothing', async () => {
+    await addPage(asA, P.page, second);
+    const draft = await requestAdCreate(asA, input(X.adAccount));
+    const change = await requestAdChange(asA, { objectId: X.campaign, field: 'name', value: 'New' });
+    const renew = (name: string) => async () => { await startConnection(asA, name); };
+    const jobs: [string, () => Promise<unknown>, string?][] = [
+      ['objects', () => handleAdObjectsSyncJob(accountA)], ['insights', () => handleInsightsSyncJob(accountA, {})],
+      ['leads', () => handleLeadsSyncJob(accountA, {})], ['lead', () => handleLeadgenFetchJob(accountA, { leadgenId: X.lead })],
+      ['create', () => handleAdCreateJob(accountA, { draftId: draft.id }, attempt)], ['change', () => handleAdChangeJob(accountA, { changeId: change.id }, attempt)],
+      ['further Page', () => handleLeadsSyncJob(accountA, { connectionId: second, since: 1, formId: `6${P.page}`, after: null, pageId: P.page }), 'second'],
+    ];
+    for (const [what, run, name = 'first'] of jobs) {
+      calls.during = renew(name);
+      await run().catch(() => {});
+      expect([what, calls.during, (await rows()).map((r) => r.status)]).toEqual([what, null, ['active', 'active']]);
+    }
+    expect((await listLinkedPages(asA)).map((p) => p.lastErrorCode)).toEqual([null, null, null]);
+    // Without a renewal the same refusal still asks for a new sign-in.
+    calls.during = async () => {};
+    await handleLeadsSyncJob(accountA, {});
+    expect((await rows()).map((r) => r.status)).toEqual(['token_invalid', 'active']);
+  });
+
+  it('with one number for two logins a conversion goes only through the login of the clicked ad', async () => {
+    const waba = `61${seed}`;
+    const [number] = await q("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status) VALUES($1,$2,$3,$4,$5,'connected') RETURNING id::text AS id", [accountA, adminA, `62${seed}`, waba, encrypt('number')]);
+    await q('UPDATE meta_ad_connections SET capi_enabled=true, capi_dataset_id=$2, capi_waba_id=$3, capi_whatsapp_config_id=$4 WHERE account_id=$1', [accountA, `63${seed}`, waba, number.id]);
+    const draft = await requestAdCreate(asA, input(Y.adAccount));
+    await q('UPDATE meta_ad_drafts SET ad_id=$2 WHERE id=$1', [draft.id, `65${seed}`]);
+    let n = 0;
+    /** The login a purchase after a click on this ad is queued for; as a member and as the worker. */
+    const sentBy = async (adId: string, type = 'ad') => {
+      const contact = randomUUID(), key = ++n;
+      await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Click',$4)", [contact, accountA, adminA, `+9170${seed.slice(2)}${String(key).padStart(2, '0')}`]);
+      await q("INSERT INTO ad_referrals(account_id,contact_id,wa_message_id,whatsapp_config_id,source_id,source_type,ctwa_clid) VALUES($1,$2,$3,$4,$5,$6,'clid')", [accountA, contact, `wamid.l.${seed}.${key}`, number.id, adId, type]);
+      const queue = (sourceId: string) => (tx: Parameters<typeof queueConversionEventTx>[0]) => queueConversionEventTx(tx, { accountId: accountA, eventName: 'Purchase', source: 'order', sourceId, contactId: contact });
+      await withTenant(asA, queue(`m${key}`));
+      await worker(queue(`w${key}`));
+      const queued = await q('SELECT connection_id::text AS id FROM capi_events WHERE contact_id=$1', [contact]);
+      expect([0, 2]).toContain(queued.length);
+      return queued.length ? [...new Set(queued.map((r) => r.id))].join() : null;
+    };
+    expect([await sentBy(X.ad), await sentBy(Y.ad), await sentBy(`65${seed}`)]).toEqual([first, second, second]);
+    expect([await sentBy(`66${seed}`), await sentBy(Y.ad, 'post')]).toEqual([null, null]);
+    await q('UPDATE meta_ad_connections SET capi_enabled=false WHERE id=$1', [first]);
+    expect(await sentBy(X.ad)).toBeNull();
+    await q("UPDATE meta_ad_connections SET capi_enabled=true, status='token_invalid' WHERE id=$1", [first]);
+    expect([await sentBy(X.ad), await sentBy(`66${seed}`), await sentBy(Y.ad)]).toEqual([null, null, second]);
+    // One login alone: every click on its number, as before.
+    await disconnect(asA, first);
+    expect([await sentBy(`66${seed}`), await sentBy(Y.ad, 'post')]).toEqual([second, second]);
+  });
+
+  it('the new indexes hold, and code from before connects, refreshes and is refused as always with them there', async () => {
+    const insert = (status: string, user: string | null) => q('INSERT INTO meta_ad_connections(account_id,connected_by,status,meta_user_id) VALUES($1,$2,$3,$4)', [accountA, adminA, status, user]).then(() => 'ok', (e) => e.code);
+    await q("UPDATE meta_ad_connections SET meta_user_id='5001' WHERE id=$1", [first]);
+    expect([await insert('token_invalid', '5001'), await insert('pending', '5001'), await insert('pending', null), await insert('disconnected', '5001')]).toEqual(['23505', 'ok', '23505', 'ok']);
+    /** The connect statement of the version before, word for word. */
+    const old = (token: string) => withTenant({ accountId: accountB, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO meta_ad_connections(account_id, connected_by, status, user_token_enc, scopes)
+      VALUES(${accountB}::uuid, ${adminB}::uuid, 'pending', ${token}, ${SCOPES}::text[])
+      ON CONFLICT (account_id) WHERE status <> 'disconnected' DO UPDATE SET
+        connected_by=EXCLUDED.connected_by, user_token_enc=EXCLUDED.user_token_enc, scopes=EXCLUDED.scopes,
+        page_token_enc='', business_id=NULL, ad_account_id=NULL, ad_account_name=NULL, ad_account_currency=NULL,
+        page_id=NULL, page_name=NULL, last_error_code=NULL, updated_at=now()
+      WHERE meta_ad_connections.status='pending'
+      RETURNING id::text AS id`, getWorkerPrisma());
+    const stored = () => q('SELECT id::text AS id, status, user_token_enc AS token FROM meta_ad_connections WHERE account_id=$1 ORDER BY created_at, id', [accountB]);
+    await q("UPDATE meta_ad_connections SET status='disconnected' WHERE account_id=$1", [accountA]);
+    await q(ONE_LIVE);
+    try {
+      const [{ id }] = await old('a');
+      expect(await old('b')).toEqual([{ id }]);
+      expect(await stored()).toEqual([{ id, status: 'pending', token: 'b' }]);
+      await q("UPDATE meta_ad_connections SET status='active' WHERE id=$1", [id]);
+      expect(await old('c')).toEqual([]);
+      await q("UPDATE meta_ad_connections SET status='disconnected' WHERE id=$1", [id]);
+      const [again] = await old('d');
+      expect(again.id).not.toBe(id);
+      // Several at the very same moment: always one row. That code has no lock, so one of them may be refused by the new index
+      // instead of refreshing the row; nothing is stored wrongly and the next try works.
+      for (let round = 0; round < 20; round++) {
+        await q('DELETE FROM meta_ad_connections WHERE account_id=$1', [accountB]);
+        const ended = await Promise.allSettled(['1', '2', '3', '4'].map(old));
+        expect(ended.some((e) => e.status === 'fulfilled')).toBe(true);
+        for (const e of ended) if (e.status === 'rejected') expect(String(e.reason)).toMatch(/23505[^]*meta_ad_connections_one_pending/);
+        expect((await stored()).map((r) => r.status)).toEqual(['pending']);
+        expect(await old('5')).toHaveLength(1);
+      }
+    } finally {
+      await q('DROP INDEX meta_ad_connections_one_live');
+    }
+  });
+
   it('disconnecting names the login and ends only that one', async () => {
     expect(await failure(disconnect(asA))).toBe('invalid_request');
     expect(await disconnect(asB, first)).toBeNull();
@@ -460,7 +598,13 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await createPageLeadForm(asA, form, { adAccountId: Y.adAccount, pageId: P.page });
     expect(calls.list.filter(([what]) => what === 'new form')).toEqual([['new form', P.page, 'second-new-page']]);
     expect(await failure(createPageLeadForm(asA, form, { adAccountId: X.adAccount, pageId: P.page }))).toBe('not_connected');
+    // Without a choice it is the first login's Page; when that login has expired, nobody else's.
+    await createPageLeadForm(asA, form);
+    expect(calls.list.at(-1)).toEqual(['new form', X.page, 'first-page']);
     calls.list.length = 0;
+    await q("UPDATE meta_ad_connections SET status='token_invalid' WHERE id=$1", [first]);
+    expect(await failure(createPageLeadForm(asA, form))).toBe('not_connected');
+    expect(calls.list).toEqual([]);
     await searchAdTargeting(asA, 'interest', 'shoes', Y.adAccount);
     expect(used()).toEqual(['second-user']);
   });

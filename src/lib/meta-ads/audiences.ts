@@ -33,7 +33,7 @@ import { AudienceFilterError, compileAudienceFilter, FormStatusLimitedError, pla
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
-import { holdsAdAccountSql, loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
   createCustomerListAudience, createLookalikeAudience, createRuleAudience, findAudiencesByName, getAudienceSize, getPageInstagramAccount, hasCustomAudienceTerms,
   isMetaThrottle, isMetaTokenInvalid, metaErrorCode, replaceAudienceUsers,
@@ -530,9 +530,7 @@ async function syncOne(accountId: string, audienceId: string, lastAttempt: boole
       console.error('[meta-ads] audience sync rejected', { code });
       if (isMetaThrottle(error) && !lastAttempt) throw error;
       if (isMetaTokenInvalid(error)) {
-        await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET status='token_invalid',
-            last_error_code=${code}, updated_at=now()
-          WHERE account_id=${accountId}::uuid AND id=${conn.id}::uuid AND status='active'`);
+        await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, conn.id, conn, code));
       }
       return settle(accountId, audienceId, 'failed', code);
     }

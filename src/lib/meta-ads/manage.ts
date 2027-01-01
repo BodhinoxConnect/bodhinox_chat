@@ -20,7 +20,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
-import { forEachActiveConnection, holdsAdAccountSql, loadActiveConnectionTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
+import { forEachActiveConnection, holdsAdAccountSql, loadActiveConnectionTx, markLoginInvalidTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
 import { exceedsCap } from './run-times';
 import { endStrandedDrafts, missingCreateScopes } from './create';
@@ -92,9 +92,7 @@ async function syncConnectionObjects(accountId: string, connection: ActiveConnec
       const code = metaErrorCode(error);
       console.error('[meta-ads] ad objects sync failed', code ?? (error instanceof Error ? error.name : 'unknown'));
       if (isMetaTokenInvalid(error)) {
-        await worker(accountId, (tx) => tx.$executeRaw`UPDATE meta_ad_connections SET last_error_code=${code},
-            status='token_invalid', updated_at=now()
-          WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid AND status='active'`);
+        await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, connection.id, connection, code));
         return;
       }
       failure = failure ?? error;
@@ -292,11 +290,12 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
   const { accountId } = actor;
   const filter = adAccountId ? Prisma.sql`AND o.ad_account_id = ${adAccountId}` : Prisma.empty;
   return withTenant({ accountId, userId: actor.userId, role: actor.role }, async (tx) => {
+    // One still being connected only while there is no other: it has no currency, limit or Page yet.
     const [connection] = await tx.$queryRaw<{
       ad_account_currency: string | null; objects_synced_at: Date | null; max_daily_budget_minor: bigint | null; scopes: string[];
       page_name: string | null;
     }[]>`SELECT ad_account_currency, objects_synced_at, max_daily_budget_minor, scopes, page_name FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1`;
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY status='pending', ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1`;
     const limits = await tx.$queryRaw<{ currency: string | null; cap: bigint | null; needed: boolean }[]>`
       SELECT ad_account_currency AS currency, min(max_daily_budget_minor) AS cap, bool_or(budget_cap_needed) AS needed FROM meta_ad_connections
       WHERE account_id=${accountId}::uuid AND status IN ('active','token_invalid') GROUP BY ad_account_currency ORDER BY min(created_at)`;
@@ -579,7 +578,7 @@ const settle = (accountId: string, change: QueuedChange, status: AdChangeStatus,
 type ChangePlan =
   | { kind: 'noop' }
   | { kind: 'settle'; change: QueuedChange; status: AdChangeStatus }
-  | { kind: 'read_back' | 'send'; change: QueuedChange; token: string; connectionId: string };
+  | { kind: 'read_back' | 'send'; change: QueuedChange; token: string; conn: ActiveConnectionSecrets };
 
 /**
  * meta.ad_change: sends one queued change through an outbound intent. Once a
@@ -604,13 +603,13 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
     const conn = await changeConnectionTx(tx, accountId, change);
     const claimed = !!intent && intent.status !== 'failed';
     if (!conn?.userToken) return { kind: 'settle', change, status: claimed ? 'unknown' : 'failed' };
-    if (claimed) return { kind: 'read_back', change, token: conn.userToken, connectionId: conn.id };
+    if (claimed) return { kind: 'read_back', change, token: conn.userToken, conn };
     // Every earlier attempt failed before claiming a send: nothing reached Meta.
     if (lastAttempt) return { kind: 'settle', change, status: 'failed' };
     if (!metaAdsManageEnabled() || missingScopes(conn.scopes, 'manage').length) return { kind: 'settle', change, status: 'failed' };
     // Queued before this was refused. The error column takes Meta's numeric codes only, so the screen works out the reason.
     if (!(await changeMoneyMatchesTx(tx, accountId, change.object_id, change.field))) return { kind: 'settle', change, status: 'failed' };
-    return { kind: 'send', change, token: conn.userToken, connectionId: conn.id };
+    return { kind: 'send', change, token: conn.userToken, conn };
   });
   if (plan.kind === 'noop') return;
   const queued = plan.change;
@@ -633,9 +632,7 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
           // Rejected: nothing applied, the intent is 'failed' and a later attempt may claim it again.
           if (isMetaThrottle(error) && attempt && attempt.attempts < attempt.maxAttempts - 1) throw error;
           if (isMetaTokenInvalid(error)) {
-            await worker(accountId, (tx) => tx.$executeRaw`
-              UPDATE meta_ad_connections SET status='token_invalid', last_error_code=${code}, updated_at=now()
-              WHERE account_id=${accountId}::uuid AND id=${plan.connectionId}::uuid AND status='active'`);
+            await worker(accountId, (tx) => markLoginInvalidTx(tx, accountId, plan.conn.id, plan.conn, code));
           }
           await settle(accountId, queued, 'failed', { errorCode: code });
           return;

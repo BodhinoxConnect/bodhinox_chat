@@ -18,7 +18,7 @@ const GRAPH_VERSION = 'v27.0';
 export const META_ADS_FEATURES = ['insights', 'leads', 'capi'] as const;
 export type MetaAdsFeature = (typeof META_ADS_FEATURES)[number];
 const ERRORS = new Set([
-  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'page_in_use', 'token_invalid', 'invalid_choice',
+  'meta_ads_not_enabled', 'not_connected', 'already_connected', 'start_again', 'page_in_use', 'token_invalid', 'invalid_choice',
   'revoke_failed', 'meta_error', 'rate_limited', 'missing_scope', 'invalid_number', 'invalid_request', 'forbidden',
 ]);
 
@@ -118,6 +118,11 @@ export function useMetaConnection({ canEdit, onChanged }: { canEdit: boolean; on
       const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
         toast.error(res.status === 429 && !json.error ? t('errors.rate_limited') : errorText(json.error));
+        // The login being connected is another one now: show its choices, or that it is gone.
+        if (json.error === 'start_again') {
+          setChoices(null);
+          await load();
+        }
         return null;
       }
       return json;

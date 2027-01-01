@@ -17,6 +17,7 @@ const MESSAGE: Record<MetaAdsErrorCode, string> = {
   invalid_request: 'invalidRequest',
   not_connected: 'notConnected',
   already_connected: 'alreadyConnected',
+  start_again: 'startAgain',
   page_in_use: 'pageInUse',
   token_invalid: 'tokenInvalid',
   invalid_choice: 'invalidChoice',

@@ -2,6 +2,7 @@
 //   PATCH { adAccountId, pageId }  finish connecting: the ids must be among the
 //         choices of the pending connection (re-checked against Meta), and the
 //         Page must not be held by another workspace (409 page_in_use).
+//         409 start_again: another admin signed in, finished or disconnected meanwhile.
 //   PATCH { capiEnabled?, capiAutoPurchase?, capiAutoLead?, capiDealEvents?, capiWhatsappConfigId? }
 //         Conversions API settings; enabling looks up or creates the dataset of
 //         the chosen number's WABA. Audit meta_ads.capi_update.
