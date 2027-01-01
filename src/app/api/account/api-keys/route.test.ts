@@ -41,6 +41,27 @@ it('says that expiry is on and sends the end of the old secret only with API_KEY
   ]);
 });
 
+describe('the access level of a new key (backlog 290)', () => {
+  const create = (accessLevel: unknown) => POST(new Request('http://localhost/api/account/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Key', scopes: [], accessLevel }) }));
+  it('switch off: a level is refused, never dropped, and the list says nothing new', async () => {
+    vi.stubEnv('API_KEY_ACCESS_LEVELS_ENABLED', '');
+    expect((await create('read')).status).toBe(400);
+    expect(inserted).toEqual([]);
+    expect((await create(undefined)).status).toBe(201);
+    expect(inserted[0]).not.toHaveProperty('access_level');
+    expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k' }] });
+  });
+  it('switch on: stored, an unknown one refused, and the list sends the level of each key', async () => {
+    vi.stubEnv('API_KEY_ACCESS_LEVELS_ENABLED', 'true');
+    for (const level of ['admin', 1, '']) expect((await create(level)).status).toBe(400);
+    for (const level of ['read', 'prepare', 'send', null]) expect((await create(level)).status).toBe(201);
+    expect(inserted.map((row) => (row as { access_level?: string }).access_level)).toEqual(['read', 'prepare', 'send', undefined]);
+    selected.length = 0;
+    expect(await (await GET()).json()).toEqual({ keys: [{ id: 'k' }], api_key_levels_enabled: true });
+    expect(selected).toEqual(['id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at, access_level']);
+  });
+});
+
 describe('call scopes on a new key (fix-j)', () => {
   const create = (scopes: string[]) => POST(new Request('http://localhost/api/account/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Key', scopes }) }));
 

@@ -120,6 +120,10 @@ export const POST = withApiLog('/api/v1/contacts', async function POST(request: 
     if (!phone) {
       return fail('bad_request', "'phone' is required", 400);
     }
+    // Backlog 290: a tag starts the workspace's rules, which can send.
+    if (ctx.accessLevel && ctx.accessLevel !== 'send' && Array.isArray(body.tags)) {
+      return fail('forbidden', "This API key's access level cannot set tags, because a tag can start an automation that sends", 403);
+    }
 
     const auditUserId = await resolveAuditUserId(ctx.db, ctx.accountId);
 

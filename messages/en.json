@@ -7954,7 +7954,21 @@
         "copyFailed": "Could not copy",
         "empty": "No API calls yet.",
         "loadMore": "Load more",
-        "loadFailed": "Could not load the request log."
+        "loadFailed": "Could not load the request log.",
+        "actions": {
+          "read": "Read data",
+          "change": "Change data",
+          "prepareMessage": "Prepare a message",
+          "sendMessage": "Send a message",
+          "prepareCampaign": "Prepare a campaign",
+          "sendCampaign": "Send a campaign",
+          "startFlow": "Start a flow",
+          "askCall": "Ask for permission to call",
+          "token": "Get a short-lived token"
+        },
+        "done": "Done",
+        "refused": "Refused",
+        "failed": "Failed"
       },
       "expiryLabel": "Expires",
       "expiryNone": "No expiry",
@@ -7971,7 +7985,16 @@
       "renewLeakHint": "If the key leaked, revoke it instead.",
       "renewing": "Renewing…",
       "renewSuccess": "Renewed \"{name}\"",
-      "renewFailed": "Failed to renew key"
+      "renewFailed": "Failed to renew key",
+      "levelLabel": "Access level",
+      "levelNone": "No level",
+      "levelNoneHint": "The scopes alone decide. Messages are sent at once.",
+      "levelRead": "Read only",
+      "levelReadHint": "The key can read and nothing else.",
+      "levelPrepare": "Prepare",
+      "levelPrepareHint": "The key can read, change contact data in ways that start no automation, and preview messages and campaigns. It cannot send.",
+      "levelSend": "Send after confirmation",
+      "levelSendHint": "The key can also send, but only after a preview and its one-time confirmation. Good for AI assistants."
     },
     "deals": {
       "title": "Currency",
@@ -12137,7 +12160,8 @@
         "createFailed": "Failed to create API key",
         "expiryInvalid": "'expiresInDays' must be null or a number of days, 1 or more",
         "notFoundOrInactive": "API key not found, revoked or expired",
-        "renewFailed": "Failed to renew API key"
+        "renewFailed": "Failed to renew API key",
+        "accessLevelInvalid": "This access level cannot be used"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",

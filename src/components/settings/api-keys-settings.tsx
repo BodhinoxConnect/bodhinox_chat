@@ -39,6 +39,7 @@ import {
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
+import { API_ACCESS_LEVELS, isApiAccessLevel, type ApiAccessLevel } from '@/lib/api-keys/access-level';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -57,11 +58,14 @@ interface ApiKey {
   created_at: string;
   /** v3.2-c: the end of a renewed key's old secret; only sent while the server has expiry on. */
   previous_key_expires_at?: string | null;
+  /** Backlog 290: what the key may do at most; only sent while the server has access levels on. */
+  access_level?: string | null;
 }
 
 const DAY_MS = 86_400_000;
 /** Days a key can be given (v3.2-c); null is no expiry. */
 const EXPIRY_OPTIONS = [null, 30, 60, 90, 180, 365] as const;
+const LEVEL_TEXT = { none: ['levelNone', 'levelNoneHint'], read: ['levelRead', 'levelReadHint'], prepare: ['levelPrepare', 'levelPrepareHint'], send: ['levelSend', 'levelSendHint'] } as const;
 const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
 const expiresSoon = (k: ApiKey) => k.expires_at !== null && new Date(k.expires_at).getTime() - Date.now() <= 7 * DAY_MS;
 /** The end of the old secret while it still works, else null. */
@@ -85,6 +89,7 @@ export function ApiKeysSettings() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [logsEnabled, setLogsEnabled] = useState(false);
   const [expiryEnabled, setExpiryEnabled] = useState(false);
+  const [levelsEnabled, setLevelsEnabled] = useState(false);
   /** v3.2-e: the scopes the server offers for a new key; null while it sends none, then the built-in list is used. */
   const [offeredScopes, setOfferedScopes] = useState<ApiScope[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -102,10 +107,11 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean; api_key_expiry_enabled?: boolean; offered_scopes?: string[] };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean; api_key_expiry_enabled?: boolean; api_key_levels_enabled?: boolean; offered_scopes?: string[] };
       setKeys(data.keys);
       setLogsEnabled(data.api_logs_enabled === true);
       setExpiryEnabled(data.api_key_expiry_enabled === true);
+      setLevelsEnabled(data.api_key_levels_enabled === true);
       // A scope this page has no text for (a newer server) is left out.
       setOfferedScopes(data.offered_scopes?.filter(isApiScope) ?? null);
     } catch (err) {
@@ -220,6 +226,11 @@ export function ApiKeysSettings() {
                             {t('expired')}
                           </Badge>
                         )}
+                        {levelsEnabled && isApiAccessLevel(k.access_level) && (
+                          <Badge className="border-border bg-muted text-foreground shrink-0 text-xs font-medium">
+                            {t(LEVEL_TEXT[k.access_level][0])}
+                          </Badge>
+                        )}
                         {expiryEnabled && !inactive && expiresSoon(k) && (
                           <Badge className="border-transparent bg-amber-500/10 text-amber-800 dark:text-amber-200 text-[11px] font-medium">
                             {t('expiresSoon')}
@@ -283,13 +294,14 @@ export function ApiKeysSettings() {
         </SettingsGroup>
       )}
 
-      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />}
+      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} showActions={levelsEnabled} />}
 
       <CreateKeyDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={load}
         expiryEnabled={expiryEnabled}
+        levelsEnabled={levelsEnabled}
         scopeOptions={offeredScopes ?? apiScopeOptions()}
       />
       {renewKey && (
@@ -334,6 +346,27 @@ function ExpirySelect({ id, value, onChange }: { id: string; value: number | nul
           {t('expiryOn', { date: formatWith(daysFromNow(value), { year: 'numeric', month: 'short', day: 'numeric' }) })}
         </p>
       )}
+    </div>
+  );
+}
+
+/** What the key may do at most, on top of its scopes (backlog 290). */
+function LevelSelect({ value, onChange }: { value: ApiAccessLevel | null; onChange: (level: ApiAccessLevel | null) => void }) {
+  const t = useTranslations('Settings.apiKeys');
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="api-key-level" className="text-muted-foreground">{t('levelLabel')}</Label>
+      <Select value={value ?? 'none'} onValueChange={(next) => onChange(isApiAccessLevel(next) ? next : null)}>
+        <SelectTrigger id="api-key-level" aria-describedby="api-key-level-hint" className="w-full">
+          <SelectValue>{t(LEVEL_TEXT[value ?? 'none'][0])}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {(['none', ...API_ACCESS_LEVELS] as const).map((level) => (
+            <SelectItem key={level} value={level}>{t(LEVEL_TEXT[level][0])}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p id="api-key-level-hint" className="text-muted-foreground text-xs">{t(LEVEL_TEXT[value ?? 'none'][1])}</p>
     </div>
   );
 }
@@ -496,18 +529,21 @@ function CreateKeyDialog({
   onOpenChange,
   onCreated,
   expiryEnabled,
+  levelsEnabled,
   scopeOptions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
   expiryEnabled: boolean;
+  levelsEnabled: boolean;
   scopeOptions: ApiScope[];
 }) {
   const t = useTranslations('Settings.apiKeys');
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<ApiScope[]>([]);
   const [expiresInDays, setExpiresInDays] = useState<number | null>(null);
+  const [level, setLevel] = useState<ApiAccessLevel | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Once set, we switch from the form to the reveal view.
   const [createdKey, setCreatedKey] = useState<string | null>(null);
@@ -516,6 +552,7 @@ function CreateKeyDialog({
     setName('');
     setScopes([]);
     setExpiresInDays(null);
+    setLevel(null);
     setSubmitting(false);
     setCreatedKey(null);
   }
@@ -537,7 +574,7 @@ function CreateKeyDialog({
       const res = await authFetch('/api/account/api-keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed, scopes, ...(expiresInDays === null ? {} : { expiresInDays }) }),
+        body: JSON.stringify({ name: trimmed, scopes, ...(expiresInDays === null ? {} : { expiresInDays }), ...(level ? { accessLevel: level } : {}) }),
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -631,6 +668,7 @@ function CreateKeyDialog({
                 </p>
               </div>
 
+              {levelsEnabled && <LevelSelect value={level} onChange={setLevel} />}
               {expiryEnabled && <ExpirySelect id="api-key-expiry" value={expiresInDays} onChange={setExpiresInDays} />}
             </div>
 

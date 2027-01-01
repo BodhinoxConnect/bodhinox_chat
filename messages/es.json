@@ -7954,7 +7954,21 @@
         "copyFailed": "No se pudo copiar",
         "empty": "Aún no hay llamadas a la API.",
         "loadMore": "Cargar más",
-        "loadFailed": "No se pudo cargar el registro de solicitudes."
+        "loadFailed": "No se pudo cargar el registro de solicitudes.",
+        "actions": {
+          "read": "Leer datos",
+          "change": "Cambiar datos",
+          "prepareMessage": "Preparar un mensaje",
+          "sendMessage": "Enviar un mensaje",
+          "prepareCampaign": "Preparar una campaña",
+          "sendCampaign": "Enviar una campaña",
+          "startFlow": "Iniciar un flujo",
+          "askCall": "Pedir permiso para llamar",
+          "token": "Obtener un token de corta duración"
+        },
+        "done": "Hecho",
+        "refused": "Rechazado",
+        "failed": "Error"
       },
       "expiryLabel": "Caduca",
       "expiryNone": "Sin caducidad",
@@ -7971,7 +7985,16 @@
       "renewLeakHint": "Si la clave se ha filtrado, revócala en su lugar.",
       "renewing": "Renovando…",
       "renewSuccess": "\"{name}\" renovada",
-      "renewFailed": "Error al renovar la clave"
+      "renewFailed": "Error al renovar la clave",
+      "levelLabel": "Nivel de acceso",
+      "levelNone": "Sin nivel",
+      "levelNoneHint": "Solo deciden los alcances. Los mensajes se envían al instante.",
+      "levelRead": "Solo lectura",
+      "levelReadHint": "La clave puede leer y nada más.",
+      "levelPrepare": "Preparar",
+      "levelPrepareHint": "La clave puede leer, cambiar datos de contactos sin iniciar automatizaciones y ver una vista previa de mensajes y campañas. No puede enviar.",
+      "levelSend": "Enviar tras confirmar",
+      "levelSendHint": "La clave también puede enviar, pero solo después de una vista previa y su confirmación de un solo uso. Adecuado para asistentes de IA."
     },
     "deals": {
       "title": "Moneda",
@@ -12137,7 +12160,8 @@
         "createFailed": "Error al crear la clave de API",
         "expiryInvalid": "La caducidad debe ser nula o un número de días, 1 o más",
         "notFoundOrInactive": "Clave de API no encontrada, revocada o caducada",
-        "renewFailed": "Error al renovar la clave de API"
+        "renewFailed": "Error al renovar la clave de API",
+        "accessLevelInvalid": "Este nivel de acceso no se puede usar"
       },
       "invitations": {
         "revokeFailed": "Error al revocar la invitación",

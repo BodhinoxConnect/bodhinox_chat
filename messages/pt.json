@@ -7954,7 +7954,21 @@
         "copyFailed": "Não foi possível copiar",
         "empty": "Nenhuma chamada à API ainda.",
         "loadMore": "Carregar mais",
-        "loadFailed": "Não foi possível carregar o registro de solicitações."
+        "loadFailed": "Não foi possível carregar o registro de solicitações.",
+        "actions": {
+          "read": "Ler dados",
+          "change": "Alterar dados",
+          "prepareMessage": "Preparar uma mensagem",
+          "sendMessage": "Enviar uma mensagem",
+          "prepareCampaign": "Preparar uma campanha",
+          "sendCampaign": "Enviar uma campanha",
+          "startFlow": "Iniciar um fluxo",
+          "askCall": "Pedir permissão para ligar",
+          "token": "Obter um token de curta duração"
+        },
+        "done": "Concluído",
+        "refused": "Recusado",
+        "failed": "Falhou"
       },
       "expiryLabel": "Expira",
       "expiryNone": "Sem expiração",
@@ -7971,7 +7985,16 @@
       "renewLeakHint": "Se a chave vazou, revogue-a em vez de renovar.",
       "renewing": "Renovando…",
       "renewSuccess": "\"{name}\" renovada",
-      "renewFailed": "Falha ao renovar a chave"
+      "renewFailed": "Falha ao renovar a chave",
+      "levelLabel": "Nível de acesso",
+      "levelNone": "Sem nível",
+      "levelNoneHint": "Só os escopos decidem. As mensagens são enviadas na hora.",
+      "levelRead": "Somente leitura",
+      "levelReadHint": "A chave pode ler e nada mais.",
+      "levelPrepare": "Preparar",
+      "levelPrepareHint": "A chave pode ler, alterar dados de contatos sem iniciar automações e ver a prévia de mensagens e campanhas. Não pode enviar.",
+      "levelSend": "Enviar após confirmação",
+      "levelSendHint": "A chave também pode enviar, mas só depois de uma prévia e da confirmação de uso único. Bom para assistentes de IA."
     },
     "deals": {
       "title": "Moeda",
@@ -12137,7 +12160,8 @@
         "createFailed": "Falha ao criar a chave de API",
         "expiryInvalid": "A expiração deve ser nula ou um número de dias, 1 ou mais",
         "notFoundOrInactive": "Chave de API não encontrada, revogada ou expirada",
-        "renewFailed": "Falha ao renovar a chave de API"
+        "renewFailed": "Falha ao renovar a chave de API",
+        "accessLevelInvalid": "Este nível de acesso não pode ser usado"
       },
       "invitations": {
         "revokeFailed": "Falha ao revogar o convite",

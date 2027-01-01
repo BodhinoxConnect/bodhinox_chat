@@ -132,6 +132,75 @@ create a new key to get one.
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
 
+## Access levels
+
+Settings offers these only with `API_KEY_ACCESS_LEVELS_ENABLED=true`. An
+access level is a ceiling on top of the scopes, chosen when the key is
+created and meant for AI assistants: a key never gets more than its scopes.
+A key without a level, also every older key, is bound by its scopes alone.
+Above its level a key gets `403 forbidden`. `GET /api/v1/me` shows the level
+as `key.access_level`. Once a key has a level it always counts, also when the
+switch is turned off.
+
+| Route (with its scope) | Read only | Prepare | Send after confirmation |
+|---|---|---|---|
+| every `GET`, `POST /contacts/lookup`, `POST /token` | yes | yes | yes |
+| `POST /messages/prepare`, `/conversations/{id}/messages/prepare`, `/broadcasts/prepare` | no | yes | yes |
+| `POST /contacts` without `tags`, `POST /contacts/bulk`, `POST /lists/{id}/contacts`, `POST /media`, `DELETE /media/{id}` | no | yes | yes |
+| `POST /contacts` with `tags`, `PATCH /contacts/{id}`, `POST` and `DELETE /contacts/{id}/tags` (these can start an automation that sends) | no | no | yes |
+| `POST`, `PATCH` and `DELETE /webhooks` (they decide where customer events go) | no | no | yes |
+| `POST /messages`, `/conversations/{id}/messages`, `/broadcasts` | no | no | with a confirmation |
+| `POST /broadcasts/{id}/recipients`, `/contacts/{id}/flows`, `/calls/permissions/request` (they send and have no preview) | no | no | no |
+
+### Sending in two steps
+
+1. `POST` the body of the send to the same path with `/prepare` at the end.
+   Nothing is sent, no contact is created. The answer has a `preview`, a
+   `confirmation` and `expires_at` (10 minutes).
+2. Show the preview to a person. Then `POST` the same body, plus
+   `"confirmation": "confirm_…"`, to the path without `/prepare`.
+
+```json
+{
+  "data": {
+    "preview": {
+      "name": "July promo",
+      "from_phone_number_id": "1234567890",
+      "template": { "name": "promo_july", "language": "en_US", "category": "Marketing" },
+      "example_text": "Hi Jane, …",
+      "people": 2,
+      "left_out": {
+        "total": 1, "invalid_number": 1, "duplicate": 0, "opted_out_or_blocked": 0,
+        "listed": [{ "to": "12345", "reason": "invalid_number" }]
+      },
+      "estimated_cost": { "currency": "INR", "amount_minor": 176, "people_without_price": 0 }
+    },
+    "confirmation": "confirm_…",
+    "expires_at": "2027-01-01T10:10:00.000Z"
+  }
+}
+```
+
+`listed` holds at most 100 people; the counts hold all. `estimated_cost` is
+the campaign page's estimate in minor units (176 = ₹1.76), `null` without a
+price. The preview of a message has `to`, `from_phone_number_id`, `type`,
+`text`, `media_url`, `filename` and `template`.
+
+A confirmation works once, for this key and exactly this request. A repeated
+call with it gets the first answer, never a second send. Refusals (`409`):
+
+- `confirmation_required`: this key needs the prepare step. Nothing was sent.
+- `confirmation_invalid`: unknown, expired, of another key, or the request
+  differs from the prepared one.
+- `preview_changed`: the template, the sending number or the people are not
+  those of the preview any more. Prepare it again.
+- `confirmation_used`: already used, and the first answer is no longer kept.
+- `delivery_uncertain` (also `502`): the message may have been delivered or is
+  being sent now. Check the conversation; do not prepare it again blindly.
+
+A key without a level may use the two steps too, while the switch is on; then
+the confirmation counts in the same way. Otherwise `/prepare` is `404` for it.
+
 ## Response envelope
 
 Every response uses one of two shapes:
@@ -161,6 +230,9 @@ may be reworded.
 While the installation has `API_LOGS_ENABLED=true`, every response
 carries an `X-Request-Id` header. It is always made by the server (one
 you send is ignored); quote it when you ask for support.
+
+With access levels on, each line also says in words what was asked for and how
+it ended ("Send a message · Refused").
 
 Admins then see the past 30 days of calls in **Settings → API keys**, at
 most the newest 100,000 per workspace: time, key, method, route template

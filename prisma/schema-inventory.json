@@ -4466,6 +4466,14 @@
         "default": null,
         "reference": null,
         "definition": "previous_key_expires_at timestamptz"
+      },
+      {
+        "name": "access_level",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "access_level text"
       }
     ],
     "notifications": [

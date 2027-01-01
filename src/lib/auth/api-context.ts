@@ -35,6 +35,7 @@ import { findActiveKeyByHash, findActiveKeyById, keyAccountState, touchLastUsed,
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { looksLikeApiToken, readApiToken } from '@/lib/api-keys/token';
 import { noteApiCaller } from '@/lib/api/request-log';
+import { levelRefusal } from '@/lib/api-keys/access-level';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
@@ -52,6 +53,8 @@ export interface ApiKeyContext {
   keyId: string;
   /** Scopes granted to this key; for a short-lived token, those of its scopes the key still has. */
   scopes: string[];
+  /** Backlog 290: what the key may do at most, whatever its scopes; null = no level. */
+  accessLevel: string | null;
   /** Who minted the key (null if that user was later removed). */
   createdBy: string | null;
   /** The caller presented a short-lived token (v3.2-c), not the key itself. */
@@ -103,7 +106,7 @@ function extractKey(request: Request): string | null {
  *
  *   401 unauthorized — no key, malformed, unknown, revoked, expired;
  *                      a forged or expired token, or one whose key is gone
- *   403 forbidden    — valid key without the required scope
+ *   403 forbidden    — valid key without the required scope, or above its access level
  *   429 rate_limited — per-key budget exhausted
  *   402 plan_limit   — the workspace's plan does not include API access
  *
@@ -138,7 +141,7 @@ export async function requireApiKey(
   const { row, scopes } = found;
   noteApiCaller(request, { keyId: row.id, accountId: row.account_id });
   // One transaction for the workspace checks (creator limits and the plan), read once per request.
-  const state = await keyAccountState(row.account_id, row.created_by);
+  const state = await keyAccountState(row.account_id, row.created_by, row.id);
   // A key whose creator is now limited to some channels would act past that
   // limit (keys are workspace-wide): refused like an unknown key.
   if (state.creatorLimited) {
@@ -161,6 +164,10 @@ export async function requireApiKey(
     throw forbidden(`This API key is missing the '${scope}' scope`);
   }
 
+  // Backlog 290: on top of the scope, never instead of it.
+  const refusal = state.accessLevel && levelRefusal(state.accessLevel, request.method, new URL(request.url).pathname);
+  if (refusal) throw forbidden(refusal);
+
   // A plan without API access refuses every request (the key is kept for when the plan allows it again).
   if (!state.apiAccess) {
     throw new ApiError('plan_limit', "The API is not included in this workspace's plan. Upgrade to use it.", 402);
@@ -174,6 +181,7 @@ export async function requireApiKey(
     accountId: row.account_id,
     keyId: row.id,
     scopes,
+    accessLevel: state.accessLevel ?? null,
     createdBy: row.created_by,
     viaToken,
     secretExpiresAt: secretExpiry(row),

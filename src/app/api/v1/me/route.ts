@@ -24,7 +24,7 @@ export const GET = withApiLog('/api/v1/me', async function GET(request: Request)
     const name = await getAccountName(ctx.accountId);
     return ok({
       account: { id: ctx.accountId, name },
-      key: { id: ctx.keyId, scopes: ctx.scopes },
+      key: { id: ctx.keyId, scopes: ctx.scopes, ...(ctx.accessLevel ? { access_level: ctx.accessLevel } : {}) },
     });
   } catch (err) {
     return toApiErrorResponse(err);

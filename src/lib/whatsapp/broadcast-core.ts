@@ -24,7 +24,7 @@ import { providerMediaUrl } from '@/lib/storage/server';
 
 import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { sendSuppression } from '@/lib/contacts/consent';
 
@@ -133,7 +133,16 @@ export interface CreateBroadcastParams {
   whatsappConfigId?: string | null;
   /** The number to send from by its Meta phone_number_id (public API); the default when omitted. */
   phoneNumberId?: string | null;
+  /**
+   * Backlog 290: runs first in the transaction that queues the campaign, with the people it goes to; throwing queues nothing.
+   * What it returns runs in the same transaction once the campaign has its id.
+   */
+  onQueue?: (tx: TenantTransaction, checked: CheckedBroadcast, people: { phone: string; params: string[] }[], rejected: number)
+    => Promise<(broadcastId: string) => Promise<void>>;
 }
+
+/** The number and template of a broadcast that may be sent (checkBroadcast). */
+export interface CheckedBroadcast { config: SenderConfigRow; templateRow: MessageTemplate | null; language: string }
 
 /** A number messages go out from. */
 export interface BroadcastSender { whatsappConfigId: string; phoneNumberId: string; accessToken: string }
@@ -225,19 +234,9 @@ export const STOP_CHECK_EVERY = 1;
 /** ie-e: people whose estimated cost is claimed at a time (deliverBroadcast's claimCost). */
 export const COST_CLAIM_BATCH = 20;
 
-/**
- * Validate + persist a broadcast, resolving each recipient to a
- * contact. Returns a plan for {@link deliverBroadcast}. Throws
- * {@link BroadcastError} on bad input / missing config / a malformed
- * template / a DB failure — nothing is sent in this phase.
- */
-export async function createBroadcast(
-  db: DataClient,
-  accountId: string,
-  auditUserId: string,
-  params: CreateBroadcastParams
-): Promise<BroadcastPlan> {
-  const { name, templateName, recipients } = params;
+/** The checks of a public API broadcast before any recipient is looked at. Throws BroadcastError; writes nothing. */
+export async function checkBroadcast(db: DataClient, accountId: string, params: CreateBroadcastParams): Promise<CheckedBroadcast> {
+  const { templateName, recipients } = params;
 
   if (!templateName) {
     throw new BroadcastError('bad_request', "'template_name' is required", 400);
@@ -267,7 +266,6 @@ export async function createBroadcast(
   } catch (error) {
     throw broadcastNumberError(error);
   }
-  const accessToken = decrypt(config.access_token);
 
   // Template row (once) for header/button components; guard a
   // malformed local row rather than N identical opaque failures.
@@ -310,6 +308,26 @@ export async function createBroadcast(
       throw new BroadcastError('bad_request', error instanceof Error ? error.message : 'Template needs values this endpoint cannot supply', 400);
     }
   }
+  return { config, templateRow, language: resolvedTemplate.language };
+}
+
+/**
+ * Validate + persist a broadcast, resolving each recipient to a
+ * contact. Returns a plan for {@link deliverBroadcast}. Throws
+ * {@link BroadcastError} on bad input / missing config / a malformed
+ * template / a DB failure — nothing is sent in this phase.
+ */
+export async function createBroadcast(
+  db: DataClient,
+  accountId: string,
+  auditUserId: string,
+  params: CreateBroadcastParams
+): Promise<BroadcastPlan> {
+  const { name, templateName, recipients } = params;
+
+  const checked = await checkBroadcast(db, accountId, params);
+  const { config, templateRow } = checked;
+  const accessToken = decrypt(config.access_token);
 
   const { deduped, rejected } = await resolveApiRecipients(db, accountId, auditUserId, recipients);
 
@@ -328,6 +346,7 @@ export async function createBroadcast(
   let createdRows: { broadcast_id: string; recipient_id: string; contact_id: string }[];
   try {
     createdRows = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const queued = await params.onQueue?.(tx, checked, deduped, rejected);
       // POST /api/v1/broadcasts is an API campaign: it needs api_campaigns as well as broadcasts,
       // and click_tracking for a template with a tracked link button (as the campaign builder does).
       const plan = await getEntitlements(tx, accountId);
@@ -346,7 +365,7 @@ export async function createBroadcast(
       const rows = await tx.$queryRaw<{ broadcast_id: string; recipient_id: string; contact_id: string }[]>`
         SELECT broadcast_id::text, recipient_id::text, contact_id::text FROM create_broadcast_with_recipients(
           ${accountId}::uuid, ${auditUserId}::uuid, ${name || `API broadcast (${templateName})`},
-          ${templateName}, ${resolvedTemplate.language}, ${deduped.length}::integer,
+          ${templateName}, ${checked.language}, ${deduped.length}::integer,
           ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(deduped.map((r) => r.contactId))}::jsonb)),
           ARRAY(SELECT value FROM jsonb_array_elements(${JSON.stringify(deduped.map((r) => r.params))}::jsonb)))`;
       const id = rows[0]?.broadcast_id;
@@ -358,11 +377,13 @@ export async function createBroadcast(
       }
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES('broadcast.dispatch',${accountId}::uuid,${JSON.stringify({ broadcastId: id })}::jsonb,${`broadcast:${id}:initial`})`;
+      await queued?.(id);
       return rows;
     }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) throw new BroadcastError('plan_limit', error.message, 402);
-    if (error instanceof BroadcastError) throw error;
+    // An ApiError is a refusal of onQueue (by name: respond.ts would pull the web server into the worker).
+    if (error instanceof BroadcastError || (error instanceof Error && error.name === 'ApiError')) throw error;
     console.error('[broadcast-core] create broadcast failed', error instanceof Error ? error.name : 'unknown');
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);
   }
@@ -382,7 +403,7 @@ export async function createBroadcast(
   return {
     broadcastId,
     templateName,
-    templateLanguage: resolvedTemplate.language,
+    templateLanguage: checked.language,
     phoneNumberId: config.phone_number_id,
     accessToken,
     templateRow,

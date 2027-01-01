@@ -20,6 +20,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { ApiRequestLogEntry } from '@/lib/api/request-log';
+import { logAction } from '@/lib/api/log-action';
 import { authFetch } from '@/lib/auth/client';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
 
@@ -27,11 +28,12 @@ interface ApiKeyName { id: string; name: string }
 type Status = 'all' | 'errors';
 interface Page { entries: ApiRequestLogEntry[]; next_cursor: string | null }
 
-export function ApiRequestLog({ keys }: { keys: ApiKeyName[] }) {
-  return <RequireRole min="admin"><RequestLog keys={keys} /></RequireRole>;
+/** `showActions` (backlog 290): each call also says in words what was asked for and how it ended. */
+export function ApiRequestLog({ keys, showActions = false }: { keys: ApiKeyName[]; showActions?: boolean }) {
+  return <RequireRole min="admin"><RequestLog keys={keys} showActions={showActions} /></RequireRole>;
 }
 
-function RequestLog({ keys }: { keys: ApiKeyName[] }) {
+function RequestLog({ keys, showActions }: { keys: ApiKeyName[]; showActions: boolean }) {
   const t = useTranslations('Settings.apiKeys.requestLog');
   // Null until the server says the log is on.
   const [page, setPage] = useState<Page | null>(null);
@@ -75,16 +77,17 @@ function RequestLog({ keys }: { keys: ApiKeyName[] }) {
         <SegmentedControl size="sm" aria-label={t('status')} value={status} onValueChange={setStatus}
           options={[{ value: 'all', label: t('filterAll') }, { value: 'errors', label: t('filterErrors') }]} />
       </div>
-      <ApiRequestLogList entries={page.entries} hasMore={page.next_cursor !== null} loading={loading}
+      <ApiRequestLogList entries={page.entries} hasMore={page.next_cursor !== null} loading={loading} showActions={showActions}
         onMore={() => void load(page.next_cursor)} />
     </SettingsGroup>
   );
 }
 
-export function ApiRequestLogList({ entries, hasMore, loading, onMore }: {
+export function ApiRequestLogList({ entries, hasMore, loading, showActions = false, onMore }: {
   entries: ApiRequestLogEntry[];
   hasMore: boolean;
   loading: boolean;
+  showActions?: boolean;
   onMore: () => void;
 }) {
   const t = useTranslations('Settings.apiKeys.requestLog');
@@ -105,6 +108,11 @@ export function ApiRequestLogList({ entries, hasMore, loading, onMore }: {
       <ul aria-busy={loading} className="text-xs">
         {entries.map((row) => (
           <li key={row.id} className={`${SETTINGS_ROW_HAIRLINE} flex flex-col gap-1 px-4 py-2.5`}>
+            {showActions && (
+              <p className="text-foreground text-sm">
+                {t(`actions.${logAction(row.method, row.route)}`)} · {t(row.status < 400 ? 'done' : row.status < 500 ? 'refused' : 'failed')}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Badge className={row.status < 400
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'

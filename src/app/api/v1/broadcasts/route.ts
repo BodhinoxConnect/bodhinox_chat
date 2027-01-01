@@ -8,6 +8,7 @@
 //     "template_name": "promo_july",        // required, approved template
 //     "template_language": "en_US",         // optional (default en_US)
 //     "phone_number_id": "1234567890",      // optional Meta phone number id to send from (default: the workspace's default number)
+//     "confirmation": "confirm_...",         // from POST /api/v1/broadcasts/prepare; required for a key with an access level (backlog 290)
 //     "recipients": [                        // required, 1..1000
 //       { "to": "+14155550123", "params": ["Jane"] },
 //       { "to": "+14155550124" }
@@ -25,7 +26,9 @@
 
 import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
-import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { broadcastState, readBroadcastRequest } from '@/lib/api/v1/broadcast-request';
+import { assertSameState, claimConfirmation, keepConfirmationResult, takeConfirmation } from '@/lib/api/v1/confirmations';
+import { ApiError, ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 import {
   createBroadcast,
@@ -44,42 +47,38 @@ export const POST = withApiLog('/api/v1/broadcasts', async function POST(request
       return fail('bad_request', 'Request body must be a JSON object', 400);
     }
 
-    const templateName =
-      typeof body.template_name === 'string' ? body.template_name : '';
-    if (body.phone_number_id !== undefined && body.phone_number_id !== null && typeof body.phone_number_id !== 'string') {
-      return fail('bad_request', "'phone_number_id' must be a string", 400);
+    const confirmation = await takeConfirmation(ctx, 'campaign', '', body);
+    // Backlog 290: a repeat of a used confirmation gets the campaign it started.
+    if (confirmation?.result) return ok(confirmation.result, 202);
+
+    const params = readBroadcastRequest(body);
+    const answer = (broadcastId: string, accepted: number, rejected: number) => ({
+      broadcast_id: broadcastId,
+      status: 'sending',
+      total_recipients: accepted,
+      accepted,
+      rejected,
+    });
+    if (confirmation) {
+      // Used up, compared with the preview and answered in the transaction that queues the campaign.
+      params.onQueue = async (tx, checked, people, rejected) => {
+        await claimConfirmation(tx, ctx.accountId, confirmation.id);
+        assertSameState(confirmation, broadcastState(checked, people));
+        return (id) => keepConfirmationResult(tx, ctx.accountId, confirmation.id, answer(id, people.length, rejected));
+      };
     }
-    const phoneNumberId = typeof body.phone_number_id === 'string' && body.phone_number_id.trim()
-      ? body.phone_number_id.trim()
-      : null;
-    const recipients = Array.isArray(body.recipients) ? body.recipients : [];
 
     const auditUserId = await resolveAuditUserId(ctx.db, ctx.accountId);
-
-    const plan = await createBroadcast(ctx.db, ctx.accountId, auditUserId, {
-      name: typeof body.name === 'string' ? body.name : null,
-      templateName,
-      templateLanguage:
-        typeof body.template_language === 'string'
-          ? body.template_language
-          : null,
-      phoneNumberId,
-      recipients: recipients.map((r) => ({
-        to: typeof r?.to === 'string' ? r.to : '',
-        params: Array.isArray(r?.params) ? r.params : undefined,
-      })),
-    });
-
-    return ok(
-      {
-        broadcast_id: plan.broadcastId,
-        status: 'sending',
-        total_recipients: plan.planned.length,
-        accepted: plan.planned.length,
-        rejected: plan.rejected,
-      },
-      202
-    );
+    try {
+      const plan = await createBroadcast(ctx.db, ctx.accountId, auditUserId, params);
+      return ok(answer(plan.broadcastId, plan.planned.length, plan.rejected), 202);
+    } catch (err) {
+      // Of two at once the other one won: its campaign is the answer to both.
+      if (!(err instanceof ApiError && err.code === 'confirmation_used')) throw err;
+      const first = await takeConfirmation(ctx, 'campaign', '', body);
+      if (first?.result) return ok(first.result, 202);
+      throw err;
+    }
   } catch (err) {
     if (err instanceof BroadcastError) {
       return fail(err.code, err.message, err.status);

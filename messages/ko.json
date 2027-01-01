@@ -7954,7 +7954,21 @@
         "copyFailed": "복사하지 못했습니다",
         "empty": "아직 API 호출이 없습니다.",
         "loadMore": "더 보기",
-        "loadFailed": "요청 기록을 불러오지 못했습니다."
+        "loadFailed": "요청 기록을 불러오지 못했습니다.",
+        "actions": {
+          "read": "데이터 읽기",
+          "change": "데이터 변경",
+          "prepareMessage": "메시지 준비",
+          "sendMessage": "메시지 전송",
+          "prepareCampaign": "캠페인 준비",
+          "sendCampaign": "캠페인 전송",
+          "startFlow": "플로 시작",
+          "askCall": "통화 권한 요청",
+          "token": "단기 토큰 받기"
+        },
+        "done": "완료",
+        "refused": "거부됨",
+        "failed": "실패"
       },
       "expiryLabel": "만료",
       "expiryNone": "만료 없음",
@@ -7971,7 +7985,16 @@
       "renewLeakHint": "키가 유출되었다면 갱신하지 말고 취소하세요.",
       "renewing": "갱신 중…",
       "renewSuccess": "\"{name}\"을(를) 갱신했습니다",
-      "renewFailed": "키를 갱신하지 못했습니다"
+      "renewFailed": "키를 갱신하지 못했습니다",
+      "levelLabel": "액세스 수준",
+      "levelNone": "수준 없음",
+      "levelNoneHint": "권한 범위만 적용됩니다. 메시지는 바로 전송됩니다.",
+      "levelRead": "읽기 전용",
+      "levelReadHint": "이 키는 읽기만 할 수 있습니다.",
+      "levelPrepare": "준비",
+      "levelPrepareHint": "이 키는 읽기, 자동화를 시작하지 않는 연락처 데이터 변경, 메시지와 캠페인 미리보기를 할 수 있습니다. 전송은 할 수 없습니다.",
+      "levelSend": "확인 후 전송",
+      "levelSendHint": "이 키는 전송도 할 수 있지만, 미리보기와 일회용 확인을 거친 뒤에만 가능합니다. AI 어시스턴트에 적합합니다."
     },
     "deals": {
       "title": "통화",
@@ -12137,7 +12160,8 @@
         "createFailed": "API 키를 생성하지 못했습니다",
         "expiryInvalid": "만료 기간은 null이거나 1 이상의 일수여야 합니다",
         "notFoundOrInactive": "API 키를 찾을 수 없거나 폐기 또는 만료되었습니다",
-        "renewFailed": "API 키를 갱신하지 못했습니다"
+        "renewFailed": "API 키를 갱신하지 못했습니다",
+        "accessLevelInvalid": "이 액세스 수준은 사용할 수 없습니다"
       },
       "invitations": {
         "revokeFailed": "초대를 취소하지 못했습니다",
