@@ -99,6 +99,9 @@ describe('/s/<handle>/links', () => {
     const hard = await render();
     expect(hard).toContain('border-2 border-[var(--shop-text)]');
     expect(hard).not.toContain('isolate');
+    expect(hard).not.toContain('--link-edge');
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'shadow', video: null, phones: false } });
+    expect(await render()).toMatch(/<ul [^>]*style="--link-edge:#[0-9a-f]{6}"/);
     h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x', phones: false } });
     const film = await render();
     expect(film).toContain('border border-[var(--shop-primary)]');

@@ -1,10 +1,11 @@
+import type { CSSProperties } from 'react';
 import type { Metadata, ResolvedMetadata, ResolvingMetadata } from 'next';
 import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
 import { LinkPageGallery } from '@/components/shop-public/link-page-gallery';
-import { LINK_BUTTON_CLASSES, LinkPageVideo, videoTheme } from '@/components/shop-public/link-page-look';
+import { LINK_BUTTON_CLASSES, linkEdge, LinkPageVideo, videoTheme } from '@/components/shop-public/link-page-look';
 import { getStandaloneLinkPage } from '@/components/shop-public/load';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
@@ -77,7 +78,7 @@ export default async function ShopLinksPage({ params }: Props) {
         : null}
       <h1 className={`text-2xl font-semibold ${css.heading}`}>{shop.name}</h1>
       {page.bio && <p className="whitespace-pre-line opacity-80">{page.bio}</p>}
-      <ul className="flex w-full flex-col gap-3">
+      <ul className="flex w-full flex-col gap-3" style={look === 'shadow' ? { '--link-edge': linkEdge(shop.theme, !!video) } as CSSProperties : undefined}>
         {page.links.map((link) => (
           <li key={link.url + link.label}>
             {v2

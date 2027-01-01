@@ -169,7 +169,8 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
     return (
       <div className="w-full max-w-lg space-y-3 py-24 text-center">
         <p className="text-sm opacity-75">{notice ?? tErr("generic")}</p>
-        <Button variant="outline" className="text-card-foreground" onClick={() => void start()}>{t("tryAgain")}</Button>
+        {/* Solid in dark mode too: the page behind it has its own colors, and may be light. */}
+        <Button variant="outline" className="text-card-foreground dark:bg-card dark:hover:bg-muted" onClick={() => void start()}>{t("tryAgain")}</Button>
       </div>
     );
   }

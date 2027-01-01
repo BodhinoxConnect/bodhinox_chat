@@ -15,9 +15,10 @@ import { StoreError } from './store-settings';
 
 const BUCKET = 'chat-media';
 
-const findFont = async (tx: TenantTransaction, accountId: string, path: string): Promise<string | null> =>
-  (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM media_objects
-    WHERE account_id=${accountId}::uuid AND bucket=${BUCKET} AND object_key=${path} AND content_type=${SHOP_FONT_TYPE} AND deleted_at IS NULL`)[0]?.id ?? null;
+/** The stored font's id. One that was marked as deleted is in use again: its file has just been written anew. */
+const keepFont = async (tx: TenantTransaction, accountId: string, path: string): Promise<string | null> =>
+  (await tx.$queryRaw<{ id: string }[]>`UPDATE media_objects SET deleted_at=NULL
+    WHERE account_id=${accountId}::uuid AND bucket=${BUCKET} AND object_key=${path} AND content_type=${SHOP_FONT_TYPE} RETURNING id::text AS id`)[0]?.id ?? null;
 
 /** Checks and stores a font file; `url` is the signed-in address for the builder's preview. */
 export async function saveShopFont(ctx: TenantContext & { userId: string }, bytes: Uint8Array): Promise<{ id: string; url: string }> {
@@ -26,7 +27,7 @@ export async function saveShopFont(ctx: TenantContext & { userId: string }, byte
   const font = withoutMetadata(bytes), path = shopFontPath(ctx.accountId, createHash('sha256').update(font).digest('hex'));
   // Always stored, also when its row is there: the file itself may be missing, and the same bytes only write the same object again.
   await putMedia(ctx, BUCKET, path, font, SHOP_FONT_TYPE, true);
-  const id = await withTenant(ctx, (tx) => findFont(tx, ctx.accountId, path));
+  const id = await withTenant(ctx, (tx) => keepFont(tx, ctx.accountId, path));
   if (!id) throw new StoreError('not_found');
   return { id, url: mediaObjectUrl(BUCKET, path) };
 }

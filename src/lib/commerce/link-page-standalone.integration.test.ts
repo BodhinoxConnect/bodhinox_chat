@@ -635,6 +635,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
       await expect(q(`UPDATE shop_link_page SET ${column}=$2 WHERE account_id=$1`, [account, value])).rejects.toThrow(/shop_link_page_(button_look|background_video)_check/);
   });
 
+  it('takes a font into use again that was marked as deleted, and no one else\'s (backlog 297)', async () => {
+    const { S3Client } = await import('@aws-sdk/client-s3');
+    const { saveShopFont } = await import('./shop-font');
+    const { readFileSync } = await import('node:fs');
+    for (const [name, value] of Object.entries({ S3_ENDPOINT: 'https://storage.invalid', S3_BUCKET: 'test', S3_ACCESS_KEY_ID: 'test', S3_SECRET_ACCESS_KEY: 'test', S3_REGION: 'auto' })) vi.stubEnv(name, value);
+    const send = vi.spyOn(S3Client.prototype, 'send').mockImplementation((async () => ({})) as never);
+    const bytes = new Uint8Array(readFileSync('src/app/fonts/shop/inter/inter-latin-400-normal.woff2'));
+    try {
+      await plan({ storefront: true, link_page: true });
+      await plan({ storefront: true, link_page: true }, other);
+      const { id } = await saveShopFont(asAdmin, bytes), { id: foreign } = await saveShopFont(asOther, bytes);
+      await q('UPDATE media_objects SET deleted_at=now() WHERE id=ANY($1::uuid[])', [[id, foreign]]);
+      expect((await saveShopFont(asAdmin, bytes)).id).toBe(id);
+      expect(await q('SELECT id, deleted_at IS NULL AS used FROM media_objects WHERE id=ANY($1::uuid[])', [[id, foreign]]))
+        .toEqual(expect.arrayContaining([{ id, used: true }, { id: foreign, used: false }]));
+      expect(send).toHaveBeenCalledTimes(3);
+      await q('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [id]);
+      send.mockRejectedValue(new Error('storage is down'));
+      await expect(saveShopFont(asAdmin, bytes)).rejects.toThrow();
+      expect((await q<{ deleted: boolean }>('SELECT deleted_at IS NOT NULL AS deleted FROM media_objects WHERE id=$1', [id]))[0].deleted, 'not without its file').toBe(true);
+    } finally { send.mockRestore(); }
+  });
+
   it('opens the shop\'s own font only on the pages of its own workspace that draw with it (backlog 297)', async () => {
     vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
     const font = randomUUID(), foreign = randomUUID();

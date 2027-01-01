@@ -1,13 +1,13 @@
 // Backlog 297: what a theme may hold of an own font and button shadows, how it is drawn, and that the switch off draws it as before.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LINK_BUTTON_CLASSES, videoTheme } from '@/components/shop-public/link-page-look';
+import { LINK_BUTTON_CLASSES, linkEdge, videoTheme } from '@/components/shop-public/link-page-look';
 import { OwnFontFace } from '@/components/shop-public/own-font-face';
 import { withUploaded } from '@/components/commerce/store-site/builder-own-font';
 import { LINK_BUTTON_LOOKS } from './link-page-limits';
 import { pageDesignEnabled, withoutPageDesign } from './page-design-config';
 import { readDesign } from './shop-design';
-import { contrastRatio, mixHex, paintedColors, parseThemeSettings, readThemeSettings, resolveTheme, SHOP_FONTS, SHOP_TEMPLATES, ShopThemeError, themeCssVars } from './shop-templates';
+import { contrastRatio, paintedColors, parseThemeSettings, readThemeSettings, resolveTheme, SHOP_FONTS, SHOP_TEMPLATES, ShopThemeError, themeCssVars } from './shop-templates';
 import { contentMediaIds, emptyContent } from './shop-sections';
 
 const ID = '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f', FILE = `media:${ID}`;
@@ -85,13 +85,26 @@ describe('the link page over a video', () => {
     }
   });
   it('gives the Shadow look an edge that can be seen on the page and around the button, in every template and over the video', () => {
-    const part = Number(/border-\[color-mix\(in_srgb,var\(--shop-text\)_(\d+)%,var\(--shop-bg\)\)\]/.exec(LINK_BUTTON_CLASSES.shadow)![1]) / 100;
+    expect(LINK_BUTTON_CLASSES.shadow).toContain('border-[var(--link-edge)]');
+    const base = resolveTheme('wellness', {});
     const dark = { ...SHOP_TEMPLATES.wellness.colors, background: '#1c1c1c', surface: '#2a2a2a', text: '#f5f5f5' };
     for (const colors of [dark, ...Object.values(SHOP_TEMPLATES).map((t) => t.colors)]) {
       const over = paintedColors(colors, ['#1c1c1c', '#595959'], '#ffffff');
-      for (const [on, backs] of [[colors, [colors.background, colors.surface]], [over, ['#1c1c1c', '#595959', over.surface]]] as const)
-        for (const back of backs) expect(contrastRatio(mixHex(on.background, on.text, part), back), `${on.background} ${back}`).toBeGreaterThanOrEqual(3);
+      for (const [video, on, backs] of [[false, colors, [colors.background, colors.surface]], [true, over, ['#1c1c1c', '#595959', over.surface]]] as const) {
+        const edge = linkEdge({ ...base, colors }, video);
+        for (const back of backs) expect(contrastRatio(edge, back), `${on.background} ${back}`).toBeGreaterThanOrEqual(3);
+      }
     }
+  });
+  it('keeps that edge at 3:1 on the page for any colors of the owner', () => {
+    const base = resolveTheme('wellness', {}), some = ['#ffffff', '#cccccc', '#949494', '#777777', '#666666', '#333333', '#000000', '#ffcc00', '#0044ff'];
+    for (const background of some) for (const text of some) for (const surface of some) {
+      const theme = { ...base, colors: { ...base.colors, background, text, surface } };
+      expect(contrastRatio(linkEdge(theme, false), background), `${text} on ${background}`).toBeGreaterThanOrEqual(3);
+      for (const back of ['#1c1c1c', '#595959']) expect(contrastRatio(linkEdge(theme, true), back)).toBeGreaterThanOrEqual(3);
+    }
+    const grey = linkEdge({ ...base, colors: { ...base.colors, background: '#ffffff', surface: '#ffffff', text: '#666666' } }, false);
+    expect(grey).toBe('#666666');
   });
   it('chooses the words on a see-through product card again over the video', () => {
     const words = (theme: ReturnType<typeof resolveTheme>) => theme.layout.look?.paint?.['--shop-text'];

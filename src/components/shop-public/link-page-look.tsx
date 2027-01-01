@@ -2,15 +2,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { LinkButtonLook } from '@/lib/commerce/link-page-limits';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
-import { colorCssVars, paintedColors, themeOn, type ResolvedShopTheme } from '@/lib/commerce/shop-templates';
+import { colorCssVars, contrastRatio, mixHex, paintedColors, readableOn, themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
 import { BackVideo } from './back-video';
 
 const BUTTON = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] px-4 py-3 text-sm font-semibold';
-/** The words have the page's own text color wherever the button does not have the main color, so they can always be read. A shadow alone cannot be seen on a dark page, so that look has an edge too. */
+/** The words have the page's own text color wherever the button does not have the main color, so they can always be read. A shadow alone cannot be seen on a dark page, so that look has an edge too (linkEdge). */
 export const LINK_BUTTON_CLASSES: Record<LinkButtonLook, string> = {
   filled: `${BUTTON} bg-[var(--shop-primary)] text-[var(--shop-on-primary)] hover:opacity-90`,
   soft: `${BUTTON} bg-[color-mix(in_srgb,var(--shop-primary)_12%,var(--shop-bg))] text-[var(--shop-text)] hover:bg-[color-mix(in_srgb,var(--shop-primary)_20%,var(--shop-bg))]`,
-  shadow: `${BUTTON} border border-[color-mix(in_srgb,var(--shop-text)_65%,var(--shop-bg))] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-[0_4px_14px_rgb(0_0_0/0.18)] hover:shadow-[0_6px_20px_rgb(0_0_0/0.26)]`,
+  shadow: `${BUTTON} border border-[var(--link-edge)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-[0_4px_14px_rgb(0_0_0/0.18)] hover:shadow-[0_6px_20px_rgb(0_0_0/0.26)]`,
   hard: `${BUTTON} border-2 border-[var(--shop-text)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-[4px_4px_0_var(--shop-text)] hover:shadow-[2px_2px_0_var(--shop-text)]`,
 };
 
@@ -18,6 +18,12 @@ export const LINK_BUTTON_CLASSES: Record<LinkButtonLook, string> = {
 const DARK = '#1c1c1c', SHADE = 0.65, LIGHTEST = '#595959';
 
 const overVideo = (theme: ResolvedShopTheme) => paintedColors(theme.colors, [DARK, LIGHTEST], '#ffffff');
+/** The edge of the Shadow look, at least 3:1 on the page whatever colors the owner chose, and on the button too where one color can do both. */
+export function linkEdge(theme: ResolvedShopTheme, video: boolean): string {
+  const on: ShopColors = video ? overVideo(theme) : theme.colors, pages = video ? [DARK, LIGHTEST] : [on.background];
+  const seen = (backs: string[]) => [mixHex(on.background, on.text, 0.65), on.text, '#000000', '#ffffff'].find((edge) => backs.every((back) => contrastRatio(edge, back) >= 3));
+  return seen([...pages, on.surface]) ?? seen(pages) ?? readableOn(on.background);
+}
 /** The theme for product cards over the video: the words on a see-through card are chosen for what is behind it there. */
 export const videoTheme = (theme: ResolvedShopTheme): ResolvedShopTheme => themeOn(theme, overVideo(theme).background);
 
