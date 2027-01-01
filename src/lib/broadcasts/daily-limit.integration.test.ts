@@ -415,7 +415,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
         $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => { await explain(strings, values); return tx.$executeRaw(strings, ...values); },
       } as unknown as TenantTransaction;
       await readGate(explaining, pair.a.accountId, person.id, number);
-      await startDay(explaining, pair.a.accountId, number, '2027-01-01', ZONE);
+      // A day no run can be on: today's line is there already, and then nothing is counted.
+      await startDay(explaining, pair.a.accountId, number, '2099-01-01', ZONE);
     });
     await q('DELETE FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id IS NULL', [id]);
     expect(plans).toHaveLength(3);
