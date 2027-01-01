@@ -202,13 +202,16 @@ call with it gets the first answer, never a second send. Refusals (`409`):
   check whether it was sent before you prepare it again.
 - `preview_changed`: the template, the sending number or the people are not
   those of the preview any more. Prepare it again.
-- `confirmation_used`: already used, and the first answer is no longer given.
+- `confirmation_used`: already used, and the first answer is no longer given (the
+  contact was erased, or a person settled an unclear send). The message may have
+  been sent: check that before you prepare it again.
 - `delivery_uncertain` (also `502`): the message may have been delivered or is
   being sent now. Check the conversation; do not prepare it again blindly.
 
-After any other error of a message send nothing was sent, and a repeat gets that
-same answer: prepare it again. Used
-confirmations are kept for 30 days, unused ones for a day.
+After any other error of the first call of a message send nothing was sent, and a
+repeat gets that same answer: prepare it again. `401`, `403`, `429` or `500` to a
+repeat says nothing about the first call: repeat it with the same confirmation.
+Used confirmations are kept for 30 days, unused ones for a day.
 
 A key without a level may use the two steps too, while the switch is on; then
 the confirmation counts in the same way. Otherwise `/prepare` is `404` for it.
@@ -244,7 +247,9 @@ carries an `X-Request-Id` header. It is always made by the server (one
 you send is ignored); quote it when you ask for support.
 
 With access levels on, each line also says in words what was asked for and how
-it ended ("Send a message · Refused").
+it ended ("Send a message · Refused"). The log keeps only the status, so a
+message send with `409` reads "Refused or unclear" and one with `500` or `502`
+"Unclear": it may have been sent, check the conversation.
 
 Admins then see the past 30 days of calls in **Settings → API keys**, at
 most the newest 100,000 per workspace: time, key, method, route template
@@ -924,7 +929,9 @@ next message.
 Send text to a conversation on its own channel, WhatsApp or Instagram.
 Scope: `messages:send`. Body: `{ "text": "…" }`. Optional
 `Idempotency-Key` header: a repeated request sends once and returns the
-same result. On Instagram, outside the 24-hour messaging window the
+same result. `502 meta_error`: Meta refused the text, nothing was sent.
+`delivery_uncertain` (`502`, then `409`): it may have been sent; check the
+conversation, do not send it again with a new key. On Instagram, outside the 24-hour messaging window the
 answer is `409 window_closed` and nothing is sent. `404` for a
 conversation in another account. `POST /api/v1/messages` (by phone
 number) is unchanged.

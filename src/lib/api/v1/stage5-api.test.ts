@@ -197,6 +197,28 @@ describe('conversation send', () => {
     expect(mocks.sendMessageToConversation).toHaveBeenCalledWith(whatsapp, A, { conversationId: CONV, messageType: 'text', contentText: 'Hi', source: 'api', onDispatch: expect.any(Function) });
   });
 
+  it('a definite refusal of Meta is the stored answer; any doubt stays unclear (backlog 290)', async () => {
+    const whatsapp = fakeDb({ conversations: { id: CONV, channel: 'whatsapp', contact_id: CONTACT } });
+    mocks.sendMessageToConversation.mockRejectedValueOnce(new SendMessageError('meta_error', 'Meta API error: refused', 502, 131026));
+    for (let i = 0; i < 2; i++) expect(await send(whatsapp, 'Hi', 'r1')).toMatchObject({ ok: false, code: 'meta_error', status: 502, message: 'Meta API error: refused' });
+    expect(mocks.sendMessageToConversation).toHaveBeenCalledTimes(1);
+    const lost = new SendMessageError('meta_error', 'Meta API error: socket hang up', 502);
+    mocks.sendMessageToConversation.mockRejectedValueOnce(lost);
+    await expect(send(whatsapp, 'Hi', 'r2')).rejects.toBe(lost);
+    expect(mocks.intents.size).toBe(1);
+  });
+
+  it('a key whose answer was erased or settled by a person is unclear, never "used for a different request" (backlog 290)', async () => {
+    const whatsapp = fakeDb({ conversations: { id: CONV, channel: 'whatsapp', contact_id: CONTACT } });
+    mocks.sendMessageToConversation.mockResolvedValueOnce({ messageId: 'row', whatsappMessageId: 'wamid.1' });
+    await send(whatsapp, 'Hi', 'e1');
+    for (const empty of [{}, null]) {
+      mocks.intents.set([...mocks.intents.keys()][0], empty);
+      expect(await send(whatsapp, 'Hi', 'e1')).toMatchObject({ ok: false, code: 'delivery_uncertain', status: 409 });
+    }
+    expect(mocks.sendMessageToConversation).toHaveBeenCalledTimes(1);
+  });
+
   it('an unknown conversation is 404', async () => {
     expect(await send(fakeDb({ conversations: null }), 'Hi')).toMatchObject({ ok: false, code: 'not_found', status: 404 });
   });

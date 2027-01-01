@@ -62,8 +62,8 @@ export function instagramRefusal(error: InstagramError): ApiSendOutcome {
   return refuse(error.code, error.status >= 500 ? 503 : error.status, 'Instagram cannot take this message now');
 }
 
-/** The stored answer of an error raised before Meta was asked; the text of an unknown one is never kept. */
-export const refusedUnsent = (error: unknown) => (error instanceof SendMessageError
+/** The stored answer of an error raised before Meta was asked, or of Meta's definite refusal; the text of an unknown one is never kept. */
+export const refusedUnsent = (error: unknown) => (error instanceof SendMessageError && (error.code !== 'meta_error' || error.metaCode !== null)
   ? { code: error.code, status: error.status, message: error.message }
   : { code: 'internal', status: 500, message: 'Nothing was sent: an internal error came first. Prepare it again.' });
 
@@ -133,23 +133,25 @@ export async function sendApiConversationText(args: {
     .eq('account_id', accountId).maybeSingle();
   if (conversation.error) throw new Error('Conversation lookup failed');
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
+  const fingerprint = digest(`${conversationId}:${text}`);
+  const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
+  const key = `api_msg:${request}`;
+  const confirmed = args.beforeFirst !== undefined;
+  // Erasing a contact deletes the chat: a confirmation that was used still says so, or its 404 would read as "nothing was sent".
+  if (!row && confirmed && (await priorIntent(accountId, key))) return confirmationUsed();
   if (!row) return refuse('not_found', 404, 'Conversation not found');
   // Website chat (v1.2-w3) and Messenger (v2.3-f): not sendable through the public API in this version. Refused here,
   // before any outbound intent exists (the same code and status the WhatsApp core answered).
   if (row.channel === 'webchat' || row.channel === 'messenger') return refuse('channel_not_supported', 409, 'This conversation\'s channel cannot be messaged through the API');
   const channel: ApiSent['channel'] = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
-  const fingerprint = digest(`${conversationId}:${text}`);
-  const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');
-  const key = `api_msg:${request}`;
 
   // A repeated Idempotency-Key answers from its intent first: the stored result stays the
   // answer even after the Instagram window closed or the contact opted out since.
   if (args.idempotencyKey) {
     const prior = await priorIntent(accountId, key);
     if (prior) {
-      if (prior.status !== 'accepted' || !prior.result)
-        return refuse('delivery_uncertain', 409, 'An earlier attempt with this request may have been delivered; check the conversation before sending again');
-      return settled(prior.result, fingerprint, true);
+      if (prior.status !== 'accepted') return uncertain(409);
+      return settled(prior.result, fingerprint, true, confirmed);
     }
   }
 
@@ -172,10 +174,10 @@ export async function sendApiConversationText(args: {
     }
   }
 
-  let stored: Stored;
+  let stored: Stored | null;
   let replayed = true;
   try {
-    stored = await (args.beforeFirst ? dispatchOnceOrUncertain : dispatchOnce)<Stored>(accountId, key, async () => {
+    stored = await (confirmed ? dispatchOnceOrUncertain : dispatchOnce)<Stored>(accountId, key, async () => {
       replayed = false;
       let asked = false;
       const onDispatch = () => { asked = true; };
@@ -187,22 +189,34 @@ export async function sendApiConversationText(args: {
         // Refused before Meta (window, number, contact): stored as the outcome. A Meta failure may have been delivered.
         if (error instanceof SendMessageError && error.code !== 'meta_error' && error.code !== 'internal' && error.status < 500)
           return { fingerprint, refused: { code: error.code, status: error.status, message: error.message } };
+        // Meta's own definite refusal, as for POST /messages: nothing went out.
+        if (error instanceof SendMessageError && error.metaCode !== null) return { fingerprint, refused: refusedUnsent(error) };
         // With a confirmation every other error before Meta is a refusal too: it must not read as "may have been delivered" for ever.
-        if (args.beforeFirst && !asked) return { fingerprint, refused: refusedUnsent(error) };
+        if (confirmed && !asked) return { fingerprint, refused: refusedUnsent(error) };
         throw error;
       }
     });
   } catch (error) {
     // This attempt's own provider fault is a 502; an earlier attempt still open or ambiguous is a 409.
     if (error instanceof UncertainDispatchError)
-      return refuse('delivery_uncertain', replayed ? 409 : 502,'An earlier attempt with this request may have been delivered; check the conversation before sending again');
+      return uncertain(replayed ? 409 : 502);
     if (error instanceof MetaApiError) return refuse('meta_error', 502, 'The provider refused the message');
     throw error;
   }
-  return settled(stored, fingerprint, replayed);
+  return settled(stored, fingerprint, replayed, confirmed);
 }
 
-function settled(stored: Stored, fingerprint: string, replayed: boolean): ApiSendOutcome {
+const uncertain = (status: 409 | 502) =>
+  refuse('delivery_uncertain', status, 'An earlier attempt with this request may have been delivered; check the conversation before sending again');
+/** As confirmations.ts answers it for POST /messages. */
+const confirmationUsed = () =>
+  refuse('confirmation_used', 409, 'This confirmation was already used. Check whether the message arrived before preparing it again.');
+
+function settled(stored: Stored | null, fingerprint: string, replayed: boolean, confirmed: boolean): ApiSendOutcome {
+  // Its answer was erased with the contact, or a person settled it under Needs review ('{}'): it may well have been sent. A
+  // confirmation is bound to its request, so it is never "used for a different one".
+  if (confirmed && stored?.fingerprint !== fingerprint) return confirmationUsed();
+  if (!stored?.fingerprint) return uncertain(409);
   if (stored.fingerprint !== fingerprint)
     return refuse('idempotency_mismatch', 409, 'This Idempotency-Key was already used for a different request.');
   if ('refused' in stored) return refuse(stored.refused.code, stored.refused.status, stored.refused.message);
