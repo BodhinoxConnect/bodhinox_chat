@@ -31,6 +31,7 @@ const MESSAGE: Record<MetaAdsErrorCode, string> = {
   currency_not_supported: 'currencyNotSupported',
   end_date_passed: 'endDatePassed',
   no_scheduled_time: 'noScheduledTime',
+  pixel_not_available: 'pixelNotAvailable',
   not_found: 'notFound',
   name_taken: 'nameTaken',
   limit_reached: 'limitReached',

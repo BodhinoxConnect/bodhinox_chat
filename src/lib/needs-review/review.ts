@@ -111,8 +111,10 @@ const UUID_SQL = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const isAiSend = (key: string) => /^ai-(?:handoff|reply|hold):/.test(key);
 /** The message after a missed call (left-a), `missed-call:<call id>`: sent only within 30 minutes of the call, so a later run would send nothing. */
 const isMissedCallSend = (key: string) => key.startsWith('missed-call:');
+/** A message or reply the API sent with a confirmation (backlog 290): its client may repeat the call, so a free key would send it a second time. */
+const isConfirmedApiSend = (key: string) => key.startsWith('api_confirm:');
 /** Its key stays taken and nothing is queued: staff write from the chat. */
-const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key);
+const answeredFromChat = (key: string) => isAiSend(key) || isMissedCallSend(key) || isConfirmedApiSend(key);
 /** "Not sent" never frees the key of these kinds. */
 const keepsKey = (kind: NeedsReviewKind) => kind === 'instagram_comment' || kind === 'instagram_post' || kind === 'shopify_cancel';
 const STUCK_INTERVAL = Prisma.raw(`interval '${STUCK_DISPATCHING_MINUTES} minutes'`);
@@ -458,6 +460,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
       // An Instagram post (v3.3-d) keeps its key too: only "try again" on the Posts page starts a new attempt, after asking Instagram.
       // An AI message or a missed-call message also keeps its key, so a replayed job never sends it: a person answers in the chat.
+      // So does an API send with a confirmation: a repeat of the call then reads as unclear and sends nothing.
       await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
         updated_at = now() WHERE id = ${row.id}::uuid`;
     } else {

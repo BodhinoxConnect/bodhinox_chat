@@ -78,15 +78,17 @@ when their guard is set.
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
 | `list_calls`         | read      | `calls:read`         | List WhatsApp calls (paginated)                 |
 | `get_broadcast`      | read      | `broadcasts:send`    | Poll a broadcast's delivery status              |
+| `prepare_message`    | write     | `messages:send`      | Preview a message and get its confirmation      |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media)   |
 | `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |
 | `update_contact`     | write     | `contacts:write`     | Update a contact / replace its tags             |
+| `prepare_broadcast`  | broadcast | `broadcasts:send`    | People, left out, estimated cost, confirmation  |
 | `send_broadcast`     | broadcast | `broadcasts:send`    | Launch a template broadcast (requires `confirm`)|
 
 ## Safety model
 
 Sending WhatsApp messages through an LLM is a real-world side effect, so
-the server layers three guards:
+the server layers four guards:
 
 1. **Read-only by default.** Write and broadcast tools are not even
    registered — the model can't see them — unless you opt in via
@@ -98,6 +100,19 @@ the server layers three guards:
 3. **Explicit broadcast confirmation.** `send_broadcast` refuses to run
    unless called with `confirm: true`, and is marked `destructive` so
    compliant clients prompt the user first.
+4. **Access level of the key, enforced by your instance.** If your
+   instance offers access levels, choose one when you create the key:
+   - **Read only**: nothing can be changed or sent.
+   - **Prepare**: the assistant can also preview messages and campaigns,
+     but never send them, and it cannot create or change anything.
+   - **Send after confirmation**: a send is refused unless it carries the
+     one-time confirmation of `prepare_message` or `prepare_broadcast` for
+     exactly the same request. It lasts 10 minutes, and a repeated call
+     never sends twice. An older version of this package has no prepare
+     tools, so with such a key its sends are refused, not sent.
+
+   Creating and updating contacts need the level "Send after
+   confirmation", because they can start an automation that sends.
 
 ## Development
 

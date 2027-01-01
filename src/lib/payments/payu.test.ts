@@ -72,7 +72,7 @@ describe('createPayuLink', () => {
 
   it('maps every outcome: created, duplicate, rejected, auth, rate limited and unknown', async () => {
     const run = async (handler: Handler) => { clearPayuTokenCache(); stub(handler); return createPayuLink(SECRETS, { amountMinor: 49900, currency: 'INR', referenceId: REF }); };
-    expect(await run(() => json({ status: 0, result: { invoiceNumber: REF, paymentLink: 'https://u.payu.in/x1', totalAmount: 499, active: true, expiryDate: '2027-01-01 10:00:00' } })))
+    expect(await run(() => json({ status: 0, result: { invoiceNumber: REF, paymentLink: 'https://u.payu.in/x1', totalAmount: 499, active: true, expiryDate: '2099-01-01 10:00:00' } })))
       .toEqual({ outcome: 'created', link: expect.objectContaining({ id: REF, shortUrl: 'https://u.payu.in/x1', status: 'created', amountMinor: 49900, referenceId: REF }) });
     const sent = apiCalls()[0];
     expect(sent.url).toBe('https://uatoneapi.payu.in/payment-links');

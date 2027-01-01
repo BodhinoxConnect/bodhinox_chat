@@ -19,7 +19,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
+import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
 import { exceedsCap } from './run-times';
@@ -251,6 +251,8 @@ export interface AdManageView {
   manageEnabled: boolean;
   /** Only while AD_TOTAL_BUDGET_ENABLED is on: a new ad may have a total budget. */
   totalBudget?: true;
+  /** Only while AD_SALES_GOAL_ENABLED is on: a new website ad may aim at sales. */
+  salesGoal?: true;
   /** Permissions the grant lacks for changes. */
   missingScopes: string[];
   /** Permissions the grant lacks to create ads (ads_management, pages_manage_ads). */
@@ -339,6 +341,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       maxDailyBudget: num(connection?.max_daily_budget_minor ?? null),
       manageEnabled: metaAdsManageEnabled(),
       ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
+      ...(adSalesGoalEnabled() ? { salesGoal: true as const } : {}),
       missingScopes: missingScopes(connection?.scopes ?? [], 'manage'),
       createMissingScopes: missingCreateScopes(connection?.scopes ?? []),
       pageName: connection?.page_name ?? null,

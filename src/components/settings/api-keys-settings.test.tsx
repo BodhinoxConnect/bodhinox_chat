@@ -113,11 +113,25 @@ describe('API keys screen', () => {
     expect(sheet('CreateKeyDialog')!.map((e) => e.name)).toContain('ExpirySelect');
   });
 
+  it('access levels: the level of a key is always shown, the choice only when the server says so, and the chosen level is sent (backlog 290)', async () => {
+    await load({ keys: [key({ access_level: 'prepare' })] });
+    expect(text(page())).toContain('levelPrepare');
+    expect(sheet('CreateKeyDialog')!.map((e) => e.name)).not.toContain('LevelSelect');
+    stores.clear(); h.ran.clear();
+    await load({ keys: [key({ access_level: 'prepare' }), key({ id: 'k-2' })], api_key_levels_enabled: true });
+    expect(text(page()).match(/levelPrepare/g)).toHaveLength(1);
+    const form = sheet('CreateKeyDialog')!;
+    (form.find((e) => e.name === 'LevelSelect')!.props.onChange as (level: string) => void)('send');
+    (form.find((e) => e.props.id === 'api-key-name')!.props.onChange as (event: unknown) => void)({ target: { value: 'Claude' } });
+    await press(sheet('CreateKeyDialog')!, 'createKey');
+    expect(h.sent).toEqual([{ url: '/api/account/api-keys', method: 'POST', body: { name: 'Claude', scopes: [], accessLevel: 'send' } }]);
+  });
+
   it('offers the scopes the server names, and today\'s list when it names none (v3.2-e)', async () => {
     const offered = () => sheet('CreateKeyDialog')!.filter((e) => e.name === 'label').map((e) => text(elements(e.props.children))).join(' ');
     await load({ keys: [] });
     expect(offered()).toContain('contacts:read');
-    expect(offered()).not.toMatch(/lists:|media:/);
+    expect(offered()).not.toMatch(/lists:|media:|health:|charges:|usage:|deals:/);
     stores.clear(); h.ran.clear();
     await load({ keys: [], offered_scopes: ['contacts:read', 'lists:write', 'media:read', 'newer:scope'] });
     expect(offered()).toContain('lists:write|Add and remove list members');

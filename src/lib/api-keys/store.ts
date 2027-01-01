@@ -98,13 +98,16 @@ async function creatorLimitedTx(tx: TenantTransaction, accountId: string, create
 
 /**
  * The workspace checks every /api/v1 request needs after the key lookup, in one
- * transaction: whether the key's creator is now channel-limited (above) and
- * whether the plan includes API access.
+ * transaction: whether the key's creator is now channel-limited (above),
+ * whether the plan includes API access, and the key's access level (backlog 290).
  */
-export async function keyAccountState(accountId: string, createdBy: string | null): Promise<{ creatorLimited: boolean; apiAccess: boolean }> {
+export async function keyAccountState(accountId: string, createdBy: string | null, keyId: string)
+  : Promise<{ creatorLimited: boolean; apiAccess: boolean; accessLevel: string | null }> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => ({
     creatorLimited: await creatorLimitedTx(tx, accountId, createdBy),
     apiAccess: (await getEntitlements(tx, accountId)).features.api_access === true,
+    accessLevel: (await tx.$queryRaw<{ access_level: string | null }[]>`
+      SELECT access_level FROM api_keys WHERE account_id=${accountId}::uuid AND id=${keyId}::uuid`)[0]?.access_level ?? null,
   }), getWorkerPrisma());
 }
 

@@ -179,6 +179,8 @@ export interface SendMessageParams {
   senderName?: string | null;
   /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
   source?: 'api';
+  /** Called right before each time Meta is asked, after the file lookups: an error without this call was raised before anything could be sent. */
+  onDispatch?: () => void;
 }
 
 export interface SendMessageResult {
@@ -290,6 +292,15 @@ export function validateSendMessageParams(params: {
       'Caption exceeds the 1024-character limit',
       400
     );
+  }
+}
+
+/** Refuses a template whose values are missing or wrong, before anything is sent; also for the API's preview. */
+export function assertTemplateValues(row: MessageTemplate, messageParams?: SendTimeParams, templateParams?: string[]): void {
+  try {
+    buildSendComponents(row, { ...messageParams, body: messageParams?.body ?? templateParams });
+  } catch (err) {
+    throw new SendMessageError('bad_request', err instanceof Error ? err.message : 'Invalid template values', 400);
   }
 }
 
@@ -486,20 +497,7 @@ export async function sendMessageToConversation(
     // authentication included. Building the components once here turns a
     // missing value (location, offer expiry, one-time code, card
     // variable…) into a 400 before the bot is paused or Meta is called.
-    if (templateRow) {
-      try {
-        buildSendComponents(templateRow, {
-          ...messageParams,
-          body: messageParams?.body ?? templateParams,
-        });
-      } catch (err) {
-        throw new SendMessageError(
-          'bad_request',
-          err instanceof Error ? err.message : 'Invalid template values',
-          400
-        );
-      }
-    }
+    if (templateRow) assertTemplateValues(templateRow, messageParams, templateParams);
   }
 
   // Anything but a template needs the 24-hour customer service window (the
@@ -537,6 +535,7 @@ export async function sendMessageToConversation(
   const interactiveDelivery = messageType === 'interactive' ? createInteractiveDelivery({
     db, accountId, conversationId, senderType: 'agent', senderId, phoneNumberId: config.phone_number_id,
     accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined, source: params.source,
+    beforeSend: async () => params.onDispatch?.(),
   }) : null;
 
   // A template's FLOW buttons each get a fresh form session for this send
@@ -568,19 +567,22 @@ export async function sendMessageToConversation(
         params: templateParams || [],
         contextMessageId,
       };
+      params.onDispatch?.();
       const result = route?.marketing
         ? await sendTemplateRouted(args, { accountId, category: templateRow?.category, cache: route.cache })
         : await sendTemplateMessage(args);
       return { id: result.messageId, route: result.route };
     }
     if (isMediaKind) {
+      // WhatsApp takes a voice message only with the codec in its type; a recording is stored as plain audio/ogg.
+      const link = voice ? await providerMediaUrl(accountId, mediaUrl!, 'audio/ogg; codecs=opus') : await providerMediaUrl(accountId, mediaUrl!);
+      params.onDispatch?.();
       const result = await sendMediaMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         kind: messageType as MediaKind | 'sticker',
-        // WhatsApp takes a voice message only with the codec in its type; a recording is stored as plain audio/ogg.
-        link: voice ? await providerMediaUrl(accountId, mediaUrl!, 'audio/ogg; codecs=opus') : await providerMediaUrl(accountId, mediaUrl!),
+        link,
         caption: contentText || undefined,
         filename: filename || undefined,
         ...(voice ? { voice } : {}),
@@ -591,6 +593,8 @@ export async function sendMessageToConversation(
     if (messageType === 'interactive') {
       return { id: await interactiveDelivery!.send(phone) };
     }
+    // Every type below goes straight to Meta.
+    params.onDispatch?.();
     if (contactCards) {
       const result = await sendContactsMessage({
         phoneNumberId: config.phone_number_id,
@@ -674,8 +678,10 @@ export async function sendMessageToConversation(
     if (err instanceof UncertainDispatchError) throw new SendMessageError('send_uncertain', tSend('uncertain'), 409);
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
-    console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
+    const partSent = interactiveDelivery?.partSent() ?? false;
+    console.error(`[send-message] Meta send failed ${partSent ? 'after the first part went out' : 'for all variants'}:`, message);
+    // Part of it reached the customer: never a definite "not sent".
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, partSent ? null : definiteMetaCode(err));
   }
 
   if (flowTokens) await linkFormSends(accountId, flowTokens, waMessageId);

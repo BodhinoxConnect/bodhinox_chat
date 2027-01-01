@@ -7992,7 +7992,23 @@
         "copyFailed": "Could not copy",
         "empty": "No API calls yet.",
         "loadMore": "Load more",
-        "loadFailed": "Could not load the request log."
+        "loadFailed": "Could not load the request log.",
+        "actions": {
+          "read": "Read data",
+          "change": "Change data",
+          "prepareMessage": "Prepare a message",
+          "sendMessage": "Send a message",
+          "prepareCampaign": "Prepare a campaign",
+          "sendCampaign": "Send a campaign",
+          "startFlow": "Start a flow",
+          "askCall": "Ask for permission to call",
+          "token": "Get a short-lived token"
+        },
+        "done": "Done",
+        "refused": "Refused",
+        "refusedOrUnclear": "Refused or unclear",
+        "unclear": "Unclear",
+        "failed": "Failed"
       },
       "expiryLabel": "Expires",
       "expiryNone": "No expiry",
@@ -8009,7 +8025,16 @@
       "renewLeakHint": "If the key leaked, revoke it instead.",
       "renewing": "Renewing…",
       "renewSuccess": "Renewed \"{name}\"",
-      "renewFailed": "Failed to renew key"
+      "renewFailed": "Failed to renew key",
+      "levelLabel": "Access level",
+      "levelNone": "No level",
+      "levelNoneHint": "The scopes alone decide. Messages are sent at once.",
+      "levelRead": "Read only",
+      "levelReadHint": "The key can read and nothing else.",
+      "levelPrepare": "Prepare",
+      "levelPrepareHint": "The key can read, and preview messages and campaigns. It cannot change or send anything.",
+      "levelSend": "Send after confirmation",
+      "levelSendHint": "The key can also change data, and it can send, but only after a preview and its one-time confirmation. No key with a level can start flows, add people to an existing campaign or ask for permission to call. Good for AI assistants."
     },
     "deals": {
       "title": "Currency",
@@ -12176,7 +12201,8 @@
         "createFailed": "Failed to create API key",
         "expiryInvalid": "'expiresInDays' must be null or a number of days, 1 or more",
         "notFoundOrInactive": "API key not found, revoked or expired",
-        "renewFailed": "Failed to renew API key"
+        "renewFailed": "Failed to renew API key",
+        "accessLevelInvalid": "This access level cannot be used"
       },
       "invitations": {
         "revokeFailed": "Failed to revoke invitation",
@@ -12618,7 +12644,8 @@
       "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
       "followupFormNotFound": "This lead form was not found",
       "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours",
-      "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead."
+      "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
+      "pixelNotAvailable": "This pixel does not belong to the ad account any more. Choose another pixel."
     },
     "instagram": {
       "instagram_not_enabled": "Instagram is not enabled",
@@ -24777,7 +24804,8 @@
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "meta_error": "Meta did not accept this. Try again in a moment.",
         "generic": "Something went wrong. Try again.",
-        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead."
+        "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
       },
       "ctas": {
         "SIGN_UP": "Sign up",
@@ -24933,7 +24961,8 @@
         "image": "Add an image to continue.",
         "video": "Add a video and its thumbnail to continue.",
         "cards": "Add an image to every card to continue.",
-        "cardLink": "Card links must start with https://."
+        "cardLink": "Card links must start with https://.",
+        "pixel": "Choose a pixel or aim at visits to continue."
       },
       "stepsLabel": "Steps",
       "back": "Back",
@@ -24951,7 +24980,26 @@
       "moreAdHintShort": "Description",
       "nameHelp": "Only your team sees this name.",
       "fromLibrary": "Media library",
-      "peopleAsked": "You asked for: {people}. Choose the age, gender and places below."
+      "peopleAsked": "You asked for: {people}. Choose the age, gender and places below.",
+      "aim": {
+        "title": "Aim",
+        "visits": "Visits",
+        "sales": "Sales",
+        "websiteSales": "Website sales",
+        "pixel": "Meta pixel",
+        "loading": "Loading pixels…",
+        "choosePixel": "Choose a pixel",
+        "event": "Event to aim for",
+        "events": {
+          "PURCHASE": "Purchase",
+          "ADD_TO_CART": "Add to cart",
+          "INITIATED_CHECKOUT": "Start checkout"
+        },
+        "help": "Meta shows the ad to people likely to do this on your website. Your website must already send this event to the pixel.",
+        "notPurchase": "Reports in Bodhinox count purchases, not this event. An automatic rule on cost per result only alerts you about this ad and never pauses it.",
+        "none": "This ad account has no Meta pixel, so Meta cannot see sales on your website. Choose Visits, or first add a pixel in Meta Events Manager.",
+        "quiet": "This pixel has received no events in the last 7 days, so Meta may not find buyers. Check it in Meta Events Manager, or choose Visits."
+      }
     },
     "drafts": {
       "title": "Ads created in Bodhinox",
@@ -24963,7 +25011,8 @@
         "instagram_direct": "Instagram messages",
         "lead_form": "Leads",
         "website": "Website visits",
-        "messenger": "Messenger chats"
+        "messenger": "Messenger chats",
+        "website_sales": "Website sales"
       },
       "perDay": "{amount} a day",
       "making": "Creating: {step}",
@@ -25007,7 +25056,8 @@
         "video_not_ready": "The video was not ready in time",
         "instagram_not_linked": "No Instagram account is linked to the Page",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
-        "other": "This ad could not be created"
+        "other": "This ad could not be created",
+        "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel."
       }
     },
     "accounts": {
@@ -25385,7 +25435,8 @@
       "earlierFailed": "Could not open that ad. Try again.",
       "language": "Language {id}",
       "sameVideo": "Video from the earlier ad",
-      "otherCurrency": "Filled in without the budget, because it was in another currency. Type the daily budget again."
+      "otherCurrency": "Filled in without the budget, because it was in another currency. Type the daily budget again.",
+      "salesOff": "That ad aimed at sales, which is not available now. The form is filled in for visits."
     },
     "leadForm": {
       "title": "Add lead form",
