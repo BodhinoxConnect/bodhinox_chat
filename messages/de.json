@@ -4777,6 +4777,7 @@
     "doneCleared": "Als nicht gesendet markiert",
     "actionFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
     "gone": "Bereits erledigt",
+    "tooSoon": "Google fügt diese Zeile möglicherweise noch hinzu. Warten Sie 10 Minuten, prüfen Sie die Tabelle und versuchen Sie es erneut.",
     "kinds": {
       "order": "Bestellnachricht",
       "appointment": "Buchungsnachricht",

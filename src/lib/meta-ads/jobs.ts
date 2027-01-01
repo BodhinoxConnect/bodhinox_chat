@@ -4,6 +4,7 @@
 // leaseFetch and must never run inside an open database transaction.
 import { planIncludes } from '@/lib/billing/feature-gate';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { adLeadSheetEnabled } from './lead-sheet-queue';
 import { PAGE_WEBHOOK_PROVIDER } from './leads';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +55,10 @@ export async function handleMetaAdsJob(accountId: string, type: string, payload:
     case 'meta.lead_sheet':
       return (await import('./lead-sheet')).handleLeadSheetJob(accountId, payload, attempt);
     case 'meta.leads_sync':
+      // Backlog 55: sheet rows left waiting by a worker that died. Never in the way of the leads themselves.
+      if (adLeadSheetEnabled())
+        await import('./lead-sheet').then((m) => m.settleLostLeadSheets(accountId))
+          .catch(() => console.error('[meta ads] settling lead sheet rows failed'));
       return (await import('./leads')).handleLeadsSyncJob(accountId, payload);
     case 'meta.insights_sync':
       return (await import('./insights')).handleInsightsSyncJob(accountId, payload);

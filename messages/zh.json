@@ -4777,6 +4777,7 @@
     "doneCleared": "已标为未发送",
     "actionFailed": "无法保存。请重试。",
     "gone": "已处理",
+    "tooSoon": "Google 可能仍在添加此行。请等待 10 分钟，查看表格后再试。",
     "kinds": {
       "order": "订单消息",
       "appointment": "预订消息",

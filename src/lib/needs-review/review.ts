@@ -22,7 +22,8 @@
 //     becomes 'failed'), which frees the key, and the job that claimed it is queued once more
 //     (a copy, unless that job is still pending or running); the job's next dispatchOnce claims
 //     the key afresh and sends once. A send that ran outside a job has nothing to queue: the
-//     intent is retired and staff send again from the chat. A campaign recipient goes back to
+//     intent is retired and staff send again from the chat. The row of an ad lead waits for it (too_soon): for
+//     STUCK_DISPATCHING_MINUTES after the call Google may still finish it. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
 //     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
 //     Instagram post (v3.3-d) or its first comment (v3.3-e); "was sent" queues the job that settles it, and so does "not sent" for a first comment.
@@ -95,7 +96,7 @@ export interface NeedsReviewPage {
 }
 
 export class NeedsReviewError extends Error {
-  constructor(readonly code: 'not_found' | 'not_open', readonly status: 404 | 409) {
+  constructor(readonly code: 'not_found' | 'not_open' | 'too_soon', readonly status: 404 | 409) {
     super(code);
     this.name = 'NeedsReviewError';
   }
@@ -390,7 +391,7 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
 
 /**
  * Records an admin's decision on one uncertain send. Throws NeedsReviewError not_found (not in this
- * workspace) or not_open (already resolved, or its job is sending right now).
+ * workspace), not_open (already resolved, or its job is sending right now) or too_soon (a sheet row Google may still add).
  */
 export async function resolveNeedsReview(ctx: TenantContext & { userId: string }, id: string, action: NeedsReviewAction):
   Promise<{ id: string; action: NeedsReviewAction; requeued: boolean }> {
@@ -398,14 +399,15 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
   const { accountId, userId } = ctx;
   return withTenant(ctx, async (tx) => {
     // The lock serialises a double click or two admins: the second sees the row no longer open.
-    const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null }[]>(Prisma.sql`
-      SELECT i.id::text AS id, i.status, substr(i.idempotency_key, 38) AS k, i.job_id::text AS job_id
+    const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null; fresh: boolean }[]>(Prisma.sql`
+      SELECT i.id::text AS id, i.status, substr(i.idempotency_key, 38) AS k, i.job_id::text AS job_id, i.updated_at > now() - ${STUCK_INTERVAL} AS fresh
       FROM outbound_intents i WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} FOR UPDATE OF i`);
     if (!row) {
       const seen = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM outbound_intents WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid`;
       throw seen.length ? new NeedsReviewError('not_open', 409) : new NeedsReviewError('not_found', 404);
     }
     const key = parseReviewKey(row.k);
+    if (action === 'send_again' && key.kind === 'lead_sheet' && row.fresh) throw new NeedsReviewError('too_soon', 409);
     let requeued = false;
     // v3.3-e: the admin role may not write the result on the post; either answer is stored by this job, which never sends.
     if (row.k.startsWith('ig-first-comment:') && key.ref1) await queueFirstCommentTx(tx, accountId, key.ref1, row.id);

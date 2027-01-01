@@ -25317,7 +25317,7 @@
         "columnsHint": "Ao salvar, os nomes das colunas são escritos na linha 1. Mantenha as colunas Lead ID e Other answers: sem elas nenhum lead é adicionado.",
         "enable": "Adicionar novos leads a esta planilha",
         "enableHint": "Só os leads que chegarem depois de você ligar.",
-        "erasureHint": "Nomes e telefones vão para esta planilha. Se você excluir um lead aqui, exclua também a linha dele lá.",
+        "erasureHint": "Nomes e telefones vão para esta planilha. Se você excluir um lead ou um contato aqui, exclua também a linha lá.",
         "problem": "O lead mais recente não foi adicionado: {reason}",
         "saved": "Planilha Google salva",
         "saveFailed": "Não foi possível salvar as configurações da planilha Google.",
@@ -32815,6 +32815,7 @@
     "doneCleared": "Marcada não enviada",
     "actionFailed": "Não foi possível salvar. Tente de novo.",
     "gone": "Já resolvida",
+    "tooSoon": "O Google ainda pode estar adicionando esta linha. Aguarde 10 minutos, confira a planilha e tente de novo.",
     "kinds": {
       "order": "Mensagem de pedido",
       "appointment": "Mensagem de reserva",

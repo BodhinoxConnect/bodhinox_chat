@@ -23,10 +23,11 @@ import {
 import { googleSheetsConfig } from '@/lib/integrations/google-sheets/config';
 import { forgetAccessToken, sheetsAccessToken } from '@/lib/integrations/google-sheets/connection';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { JobHeldError } from '@/lib/jobs/queue';
 import { notifyAdsAlert } from '@/lib/notifications/emit';
 import { toZonedIso } from '@/lib/time/workspace-time';
 import type { MetaLeadField } from './graph';
-import { adLeadSheetEnabled, leadSheetIntentKey } from './lead-sheet-queue';
+import { adLeadSheetEnabled, LEAD_SHEET_JOB, leadSheetIntentKey } from './lead-sheet-queue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,7 +40,8 @@ export type LeadSheetReason = LeadSheetProblem
 
 /** Nothing was written. `google_unavailable` passes by itself, so the job tries again; the others need a person. */
 class SheetProblemError extends Error {
-  constructor(readonly code: LeadSheetProblem) {
+  /** busy: Google's limit of calls a minute (429), so waiting is all it takes. */
+  constructor(readonly code: LeadSheetProblem, readonly busy = false) {
     super(`Google Sheet: ${code}`);
     this.name = 'SheetProblemError';
   }
@@ -109,7 +111,7 @@ function problemOf(accountId: string, error: unknown, refused: LeadSheetProblem)
   const status = error instanceof SheetsHttpError ? error.status : 0;
   // A token Google no longer takes: the next attempt asks for a new one, which tells whether access was withdrawn.
   if (status === 401) forgetAccessToken(accountId);
-  return new SheetProblemError(status === 403 ? 'no_access' : status === 404 ? 'sheet_not_found' : status === 400 ? refused : 'google_unavailable');
+  return new SheetProblemError(status === 403 ? 'no_access' : status === 404 ? 'sheet_not_found' : status === 400 ? refused : 'google_unavailable', status === 429);
 }
 
 async function accessToken(accountId: string): Promise<string> {
@@ -135,7 +137,10 @@ async function readHeader(accountId: string, token: string, { spreadsheet_id, sh
 async function hasLead(accountId: string, token: string, { spreadsheet_id, sheet }: Target, index: number, leadgenId: string): Promise<boolean> {
   try {
     const { values } = await sheetsCall<{ values?: unknown[][] }>(token, buildColumnReadRequest(spreadsheet_id, sheet, index));
-    return (values?.[0] ?? []).some((cell) => String(cell ?? '').trim() === leadgenId);
+    const column = (values?.[0] ?? []).map((cell) => String(cell ?? ''));
+    // Without even its own name this is not the ID column, so it does not say that the lead is missing.
+    if (same(column[0] ?? '') !== same(ID_COLUMN)) throw new SheetsHttpError(502, 'no_id_column');
+    return column.some((cell) => cell.trim() === leadgenId);
   } catch (error) {
     throw problemOf(accountId, error, 'tab_not_found');
   }
@@ -163,6 +168,12 @@ type Plan = Settled | { kind: 'noop' } | { kind: 'write'; target: Target; lead: 
 
 const asWorker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
+/** What an admin can do about it; a suspended workspace or a smaller plan is not put right in the sheet's settings. */
+const ALERT_HELP: Partial<Record<LeadSheetReason, string>> = {
+  workspace_suspended: 'No leads are added while the workspace is suspended or closing.',
+  plan_locked: 'Your plan does not include Meta ads or exports.',
+};
+
 /** Records the result. 'added', 'skipped' and 'failed' are final: a slower second worker never overwrites them. */
 async function settleTx(tx: TenantTransaction, accountId: string, leadId: string, status: Settled['status'], reason: LeadSheetReason | null): Promise<void> {
   const [row] = await tx.$queryRaw<{ form_id: string; day: string }[]>`UPDATE meta_lead_sheet_rows SET status=${status}, reason=${reason}, settled_at=now()
@@ -170,7 +181,8 @@ async function settleTx(tx: TenantTransaction, accountId: string, leadId: string
     RETURNING form_id, (now() AT TIME ZONE 'UTC')::date::text AS day`;
   if (row && status === 'failed') await notifyAdsAlert(tx, accountId, {
     title: 'New ad leads are not reaching your Google Sheet',
-    body: 'A new lead could not be added to the sheet of its form. The lead is safe in Ads > Leads, where it shows the reason. Open Ads > Forms > Google Sheet to put it right.',
+    body: 'A new lead could not be added to the sheet of its form. The lead is safe in Ads > Leads, where it shows the reason. '
+      + ((reason && ALERT_HELP[reason]) ?? 'Open Ads > Forms > Google Sheet to put it right.'),
     // Once a day per form and reason, however many leads come in.
     dedupeKey: `ad-lead-sheet:${row.form_id}:${reason}:${row.day}`,
   });
@@ -221,6 +233,11 @@ async function planTx(tx: TenantTransaction, accountId: string, leadId: string, 
   };
 }
 
+/** Google counts calls per minute, so leads over its limit come back spread over the next minutes. */
+const busyUntil = () => new Date(Date.now() + 60_000 + Math.random() * 240_000);
+/** Waiting for Google's limit costs no attempt for this long after the lead came in; then attempts count, so it ends. */
+const BUSY_MAX_HOURS = 24;
+
 /** Handler for meta.lead_sheet, payload { leadId }. Runs inside the job's tenant scope; a repeat never adds a second row. */
 export async function handleLeadSheetJob(accountId: string, payload: Record<string, unknown>,
   attempt?: { attempts: number; maxAttempts: number }): Promise<void> {
@@ -231,14 +248,23 @@ export async function handleLeadSheetJob(accountId: string, payload: Record<stri
     await addLead(accountId, leadId);
   } catch (error) {
     // The intent decides, not the error: one that came after the append must never read as "not added".
-    const unclear = await asWorker(accountId, async (tx) => {
+    const outcome = await asWorker(accountId, async (tx) => {
       const intent = await intentStatusTx(tx, accountId, leadId);
+      if (intent === 'accepted') {
+        await settleTx(tx, accountId, leadId, 'added', null);
+        return 'added';
+      }
+      const held = error instanceof SheetProblemError && error.busy && (await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM meta_lead_sheet_rows WHERE account_id=${accountId}::uuid AND lead_id=${leadId}::uuid
+          AND created_at > now() - make_interval(hours => ${BUSY_MAX_HOURS}::int)`).length > 0;
       const open = intent === 'unknown' || intent === 'dispatching';
       if (open) await settleTx(tx, accountId, leadId, 'unclear', 'outcome_unknown');
-      else if (last && intent !== 'accepted') await settleTx(tx, accountId, leadId, 'failed', error instanceof SheetProblemError ? error.code : 'error');
-      return open;
-    }).catch(() => error instanceof UncertainDispatchError); // the first error is the one to report
-    if (!unclear) throw error;
+      else if (last && !held) await settleTx(tx, accountId, leadId, 'failed', error instanceof SheetProblemError ? error.code : 'error');
+      return held ? 'held' : open ? 'unclear' : 'failed';
+    }).catch(() => (error instanceof UncertainDispatchError ? 'unclear' : 'failed')); // the first error is the one to report
+    if (outcome === 'added') return;
+    if (outcome === 'held') throw new JobHeldError(busyUntil());
+    if (outcome !== 'unclear') throw error;
     // The queue never repeats an uncertain send. Repeating this job only looks for the row again, so all but the last attempt may.
     throw last ? new UncertainDispatchError() : new Error('Sheet row not confirmed yet');
   }
@@ -288,6 +314,28 @@ async function addLead(accountId: string, leadId: string): Promise<void> {
     return settle('failed', error.code);
   }
   await settle('added', null);
+}
+
+/**
+ * Leads whose job is over without a result: its last worker died, or could not reach the database. The 15-minute lead sync
+ * runs this. What the intent knows decides; nothing is written to the sheet.
+ */
+export async function settleLostLeadSheets(accountId: string): Promise<void> {
+  await asWorker(accountId, async (tx) => {
+    const lost = await tx.$queryRaw<{ lead_id: string; intent: string | null }[]>`
+      SELECT r.lead_id::text AS lead_id, i.status AS intent FROM meta_lead_sheet_rows r
+      LEFT JOIN outbound_intents i ON i.account_id=r.account_id AND i.idempotency_key=${`${accountId}:${leadSheetIntentKey('')}`} || r.lead_id
+      WHERE r.account_id=${accountId}::uuid AND r.status IN ('queued','unclear')
+        AND NOT (r.status='unclear' AND COALESCE(i.status IN ('unknown','dispatching'), false))
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=r.account_id AND j.type=${LEAD_SHEET_JOB}
+          AND j.status IN ('pending','running') AND j.payload->>'leadId'=r.lead_id::text)
+      ORDER BY r.created_at LIMIT 200`;
+    for (const { lead_id, intent } of lost) {
+      if (intent === 'accepted') await settleTx(tx, accountId, lead_id, 'added', null);
+      else if (intent === 'unknown' || intent === 'dispatching') await settleTx(tx, accountId, lead_id, 'unclear', 'outcome_unknown');
+      else await settleTx(tx, accountId, lead_id, 'failed', 'error');
+    }
+  });
 }
 
 // ---------------------------------------------------------------- rules (settings)

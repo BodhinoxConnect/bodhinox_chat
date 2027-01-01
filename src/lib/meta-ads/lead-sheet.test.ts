@@ -43,6 +43,10 @@ it('takes only a real spreadsheet id and tab name', () => {
     expect(LeadSheetRuleBody.safeParse({ ...rule, ...bad }).success, JSON.stringify(bad)).toBe(false);
 });
 
+it('the window says that rows in the sheet stay when a lead or a contact is deleted here', () => {
+  expect(en.Ads.forms.sheet.erasureHint).toMatch(/a lead or a contact here, delete the row there too/);
+});
+
 it('has a text for every reason', () => {
   expect(Object.keys(en.Ads.leads.sheet.reason).sort()).toEqual(['columns_changed', 'disabled', 'error', 'google_refused', 'google_unavailable', 'lead_erased', 'no_access', 'no_room',
     'no_rule', 'not_connected', 'outcome_unknown', 'plan_locked', 'rule_disabled', 'sheet_not_found', 'tab_not_found', 'workspace_suspended']);

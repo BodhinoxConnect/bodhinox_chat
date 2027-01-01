@@ -25317,7 +25317,7 @@
         "columnsHint": "Al guardar se escriben los nombres de las columnas en la fila 1. Conserva las columnas Lead ID y Other answers: sin ellas no se añade ningún cliente potencial.",
         "enable": "Añadir los nuevos clientes potenciales a esta hoja",
         "enableHint": "Solo los que lleguen después de activarlo.",
-        "erasureHint": "Los nombres y teléfonos van a esta hoja. Si eliminas un cliente potencial aquí, elimina también su fila allí.",
+        "erasureHint": "Los nombres y teléfonos van a esta hoja. Si eliminas un cliente potencial o un contacto aquí, elimina también la fila allí.",
         "problem": "El último cliente potencial no se añadió: {reason}",
         "saved": "Hoja de Google guardada",
         "saveFailed": "No se pudo guardar la configuración de la hoja de Google.",
@@ -32815,6 +32815,7 @@
     "doneCleared": "Marcado no enviado",
     "actionFailed": "No se pudo guardar. Inténtalo de nuevo.",
     "gone": "Ya resuelto",
+    "tooSoon": "Es posible que Google aún esté añadiendo esta fila. Espera 10 minutos, revisa la hoja e inténtalo de nuevo.",
     "kinds": {
       "order": "Mensaje de pedido",
       "appointment": "Mensaje de reserva",

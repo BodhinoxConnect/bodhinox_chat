@@ -4777,6 +4777,7 @@
     "doneCleared": "Marqué comme non envoyé",
     "actionFailed": "Échec de l’enregistrement. Réessayez.",
     "gone": "Déjà traité",
+    "tooSoon": "Google est peut-être encore en train d’ajouter cette ligne. Attendez 10 minutes, vérifiez la feuille, puis réessayez.",
     "kinds": {
       "order": "Message de commande",
       "appointment": "Message de réservation",

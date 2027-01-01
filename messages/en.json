@@ -25317,7 +25317,7 @@
         "columnsHint": "Saving writes the column names in row 1. Keep the columns Lead ID and Other answers: without them no lead is added.",
         "enable": "Add new leads to this sheet",
         "enableHint": "Only leads that come in after you switch it on.",
-        "erasureHint": "Names and phone numbers go to this sheet. If you delete a lead here, delete its row there too.",
+        "erasureHint": "Names and phone numbers go to this sheet. If you delete a lead or a contact here, delete the row there too.",
         "problem": "The newest lead was not added: {reason}",
         "saved": "Google Sheet saved",
         "saveFailed": "Could not save the Google Sheet settings.",
@@ -32815,6 +32815,7 @@
     "doneCleared": "Marked not sent",
     "actionFailed": "Could not save. Try again.",
     "gone": "Already handled",
+    "tooSoon": "Google may still be adding this row. Wait 10 minutes, check the sheet, then try again.",
     "kinds": {
       "order": "Order message",
       "appointment": "Booking message",

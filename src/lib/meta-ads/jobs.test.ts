@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn() }));
 const handlers = vi.hoisted(() => ({
   page: vi.fn(), fetch: vi.fn(), sync: vi.fn(), insights: vi.fn(), capi: vi.fn(), objects: vi.fn(), change: vi.fn(),
-  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(), followup: vi.fn(), sheet: vi.fn(),
+  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(), followup: vi.fn(), sheet: vi.fn(), lost: vi.fn(),
 }));
 const plan = vi.hoisted(() => ({ metaAds: true, checked: [] as string[] }));
 vi.mock('@/lib/billing/feature-gate', () => ({
@@ -22,7 +22,7 @@ vi.mock('./leads', () => ({
   handleLeadsSyncJob: handlers.sync,
 }));
 vi.mock('./lead-followup', () => ({ handleLeadFollowupJob: handlers.followup }));
-vi.mock('./lead-sheet', () => ({ handleLeadSheetJob: handlers.sheet }));
+vi.mock('./lead-sheet', () => ({ handleLeadSheetJob: handlers.sheet, settleLostLeadSheets: handlers.lost }));
 vi.mock('./insights', () => ({ handleInsightsSyncJob: handlers.insights }));
 vi.mock('./capi', () => ({ handleCapiEventJob: handlers.capi }));
 vi.mock('./manage', () => ({ handleAdObjectsSyncJob: handlers.objects, handleAdChangeJob: handlers.change }));
@@ -70,6 +70,17 @@ describe('meta ads job router', () => {
     await handleMetaAdsJob(ACCOUNT, 'meta.lead_sheet', { accountId: ACCOUNT, leadId: 'x' }, { attempts: 1, maxAttempts: 8 });
     expect(handlers.sheet).toHaveBeenCalledWith(ACCOUNT, { accountId: ACCOUNT, leadId: 'x' }, { attempts: 1, maxAttempts: 8 });
     await expect(handleMetaAdsJob(ACCOUNT, 'meta.lead_sheet', { accountId: RECEIPT, leadId: 'x' })).rejects.toThrow('tenant mismatch');
+  });
+
+  it('the lead sync first settles sheet rows a dead worker left, only while the switch is on, and runs whatever comes of it', async () => {
+    await handleMetaAdsJob(ACCOUNT, 'meta.leads_sync', {});
+    expect(handlers.lost).not.toHaveBeenCalled();
+    vi.stubEnv('AD_LEAD_SHEET_ENABLED', 'true');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    handlers.lost.mockRejectedValueOnce(new Error('database gone'));
+    try { await handleMetaAdsJob(ACCOUNT, 'meta.leads_sync', {}); } finally { vi.unstubAllEnvs(); }
+    expect(handlers.lost).toHaveBeenCalledWith(ACCOUNT);
+    expect(handlers.sync).toHaveBeenCalledTimes(2);
   });
 
   it('rejects unknown types, the account-less webhook type and a tenant mismatch', async () => {
