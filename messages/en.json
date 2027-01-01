@@ -12635,6 +12635,7 @@
       "manageNotEnabled": "Changing ads from Bodhinox is not turned on yet.",
       "changePending": "A change to this is already on its way to Meta. Wait for it to finish.",
       "overBudgetCap": "That would spend more per day than your workspace's daily budget cap allows.",
+      "limitNeeded": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first.",
       "endDatePassed": "The end date has passed or is less than a day away. Start a new ad from this one and choose a new end date.",
       "noScheduledTime": "None of the chosen days falls between start and end.",
       "nameTaken": "An audience with this name already exists in this ad account.",

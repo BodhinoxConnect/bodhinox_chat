@@ -12635,6 +12635,7 @@
       "manageNotEnabled": "Alterar anúncios pelo Bodhinox ainda não está ativado.",
       "changePending": "Já há uma alteração a caminho da Meta. Aguarde até terminar.",
       "overBudgetCap": "Isso gastaria por dia mais do que o limite de orçamento diário do seu espaço de trabalho permite.",
+      "limitNeeded": "Esta conta de anúncios usa outra moeda que o seu limite de orçamento diário. Primeiro defina um limite diário na moeda dela.",
       "endDatePassed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
       "noScheduledTime": "Nenhum dos dias escolhidos fica entre o início e o término.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",

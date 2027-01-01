@@ -28,6 +28,7 @@ const MESSAGE: Record<MetaAdsErrorCode, string> = {
   manage_not_enabled: 'manageNotEnabled',
   change_pending: 'changePending',
   over_budget_cap: 'overBudgetCap',
+  limit_needed: 'limitNeeded',
   currency_not_supported: 'currencyNotSupported',
   end_date_passed: 'endDatePassed',
   no_scheduled_time: 'noScheduledTime',
