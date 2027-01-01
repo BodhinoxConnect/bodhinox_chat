@@ -178,6 +178,31 @@ describe.skipIf(!fixtureDatabaseUrls())('a campaign to people who did not comple
     expect(await people(any)).toEqual({ [c]: SENT, [d]: DONE });
   });
 
+  it('holds together with "Only people who opted in" and countries: counted = fixed = sent, also on Retry failed (backlog 72)', async () => {
+    vi.stubEnv('CAMPAIGN_AUDIENCE_LIMITS_ENABLED', 'true');
+    const { formId, contacts: [finishes, leaves, stays, never], segment } = await asked(4);
+    await q('UPDATE contacts SET opted_in_at=now() WHERE id=ANY($1::uuid[])', [[finishes, leaves, stays]]);
+    const abroad = await contact('opted_in_at');
+    await q("UPDATE contacts SET phone=$2 WHERE id=$1", [abroad, `+97150${seed}1`]);
+    await got(formId, abroad);
+    const limits = { type: 'segment', segmentId: segment, onlyOptedIn: true, countries: ['IN'] };
+    expect((await campaignReach(owner(), { audience: limits })).count).toBe(3);
+    const id = await reminder(segment, { audience: limits });
+    expect(await audience(id)).toEqual({ ...limits, skipIfFormCompleted: { ids: [formId], ever: true } });
+    expect(Object.keys(await people(id)).sort()).toEqual([finishes, leaves, stays].sort());
+    expect(await people(id)).not.toHaveProperty(never);
+    await complete(finishes);
+    await q('UPDATE contacts SET opted_in_at=NULL WHERE id=$1', [leaves]);
+    await pass(id);
+    expect(await people(id)).toEqual({ [finishes]: DONE, [leaves]: ['failed', 'Contact is no longer opted in', null], [stays]: SENT });
+    // Opted in again, but the form is done by now: the second check holds on the retry too.
+    await q('UPDATE contacts SET opted_in_at=now() WHERE id=$1', [leaves]);
+    await complete(leaves);
+    await pass(id, { scope: 'failed', retryId: randomUUID() });
+    expect(await people(id)).toEqual({ [finishes]: DONE, [leaves]: DONE, [stays]: SENT });
+    expect(sent.whatsapp).toHaveBeenCalledTimes(1);
+  });
+
   it('checks before each Instagram message too, and "Retry failed" leaves the person out', async () => {
     const { formId, contacts: [c] } = await asked(1);
     const [{ id }] = await q(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,channel,message_text,audience_filter) VALUES($1,$2,'IG','','sending','instagram','Hi',$3) RETURNING id::text`,

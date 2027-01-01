@@ -162,6 +162,25 @@ describe.skipIf(!fixtureDatabaseUrls())('Instagram campaign while an account is 
     expect(await waiting(id)).toEqual([]);
   });
 
+  it('who completed the form while the account is limited fails at once and holds nobody up (backlog 180)', async () => {
+    const until = await limit(new Date(Date.now() + 10 * MINUTE));
+    const { id, slow: a } = await create({ slow: 2, fine: 0 });
+    const [{ id: form }] = await q(`INSERT INTO whatsapp_forms(account_id,user_id,name,category,definition,status) VALUES($1,$2,$3,'OTHER','{"version":1,"screens":[]}','published') RETURNING id::text`,
+      [pair.a.accountId, pair.a.users.owner.userId, randomUUID()]);
+    await q('UPDATE broadcasts SET audience_filter=$2 WHERE id=$1', [id, JSON.stringify({ type: 'segment', skipIfFormCompleted: { ids: [form], ever: true } })]);
+    await q(`INSERT INTO whatsapp_form_sessions(account_id,flow_token,form_id,contact_id,created_at,sent_at,expires_at,whatsapp_message_id,completed_at)
+      SELECT account_id,$2,$3,contact_id,now(),now(),now()+interval '1 day',$4,now() FROM broadcast_recipients WHERE id=$1`,
+    [a[0].row, randomUUID().replaceAll('-', '').repeat(2), form, `wamid.${randomUUID()}`]);
+    await work(id);
+    expect(await states(a)).toEqual(['failed: Already completed the form', 'pending']);
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_until: until });
+    await work(id, new Date(until!.getTime() + 1000));
+    expect(accepted).toEqual([a[1].igsid]);
+    expect((await campaign(id)).status).toBe('sent');
+    // "Retry failed" has nobody left.
+    expect(await deliverInstagramBroadcast(pair.a.accountId, id, 'failed', { assertLease: () => undefined, paceMs: 0 })).toMatchObject({ sent: 0, failed: 0, remaining: 0, held: [] });
+  });
+
   it('a pass that is out of time checks nobody else of a limited account: they wait for its wake-up', async () => {
     const until = await limit(new Date(Date.now() + 10 * MINUTE));
     const { id, slow: a } = await create({ slow: 3, fine: 0 });
