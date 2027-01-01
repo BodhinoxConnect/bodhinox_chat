@@ -22356,6 +22356,22 @@
         "default": null,
         "reference": null,
         "definition": "run_times jsonb"
+      },
+      {
+        "name": "sales_pixel_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sales_pixel_id text"
+      },
+      {
+        "name": "sales_event",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sales_event text"
       }
     ],
     "meta_audiences": [

@@ -3,7 +3,7 @@
 // the Authorization header.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  adSetForm, createCampaign, creativeSpec, findCreatedByName, GRAPH_BASE, getPlatformInsights, getReach, uploadAdImage,
+  adSetForm, createCampaign, creativeSpec, findCreatedByName, GRAPH_BASE, getPlatformInsights, getReach, listAdPixels, uploadAdImage,
   type AdSetInput, type CreativeInput,
 } from './graph';
 
@@ -65,6 +65,35 @@ const creative: CreativeInput = {
   name: 'Diwali · creative', kind: 'whatsapp', pageId: '42', instagramUserId: null, primaryText: 'Chat with us', headline: 'Offer',
   description: null, imageHash: 'abcdef0123456789abcdef0123456789', linkUrl: null, leadFormId: null, ctaType: 'WHATSAPP_MESSAGE', welcomeMessage: 'Hi!',
 };
+
+describe('a website ad aimed at sales', () => {
+  const sales = { pixelId: '77', event: 'INITIATED_CHECKOUT' as const };
+  it('is a Sales campaign with an ad set for the event of the pixel; without it both are as for visits', async () => {
+    fetchMock.mockImplementation(async () => json({ id: '100' }));
+    await createCampaign('555', TOKEN, { name: 'Shop', kind: 'website', status: 'PAUSED', sales });
+    await createCampaign('555', TOKEN, { name: 'Shop', kind: 'website', status: 'PAUSED', sales: null });
+    expect(call(0).form.get('objective')).toBe('OUTCOME_SALES');
+    expect(call(0).form.get('status')).toBe('PAUSED');
+    expect(call(1).form.get('objective')).toBe('OUTCOME_TRAFFIC');
+    const form = adSetForm({ ...adSet, kind: 'website', whatsappNumber: null, sales });
+    expect(form).toMatchObject({ destination_type: 'WEBSITE', optimization_goal: 'OFFSITE_CONVERSIONS', billing_event: 'IMPRESSIONS', daily_budget: '50000' });
+    expect(JSON.parse(form.promoted_object)).toEqual({ pixel_id: '77', custom_event_type: 'INITIATED_CHECKOUT' });
+    const visits = adSetForm({ ...adSet, kind: 'website', whatsappNumber: null, sales: null });
+    expect(visits).toMatchObject({ destination_type: 'WEBSITE', optimization_goal: 'LINK_CLICKS' });
+    expect(visits).not.toHaveProperty('promoted_object');
+  });
+
+  it('reads the pixels of one ad account and leaves out the ones Meta calls unavailable', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: [
+      { id: '77', name: 'Shop', last_fired_time: '2026-12-30T10:00:00+0000' }, { id: '78', is_unavailable: false },
+      { id: '79', name: 'Gone', is_unavailable: true }, { id: 'x' },
+    ] }));
+    await expect(listAdPixels('555', TOKEN)).resolves.toEqual([
+      { id: '77', name: 'Shop', lastFiredAt: '2026-12-30T10:00:00.000Z' }, { id: '78', name: null, lastFiredAt: null }]);
+    expect(call().url.pathname).toMatch(/\/act_555\/adspixels$/);
+    expect(call().url.href).not.toContain(TOKEN);
+  });
+});
 
 describe('ad creation request shapes', () => {
   it('makes a campaign with explicit no special category and ad set budgets', async () => {

@@ -696,11 +696,36 @@ export async function uploadAdImage(adAccountId: string, token: string, bytesBas
   return { hash, url: httpsUrl(image?.url) };
 }
 
+/**
+ * What a website ad aimed at sales is optimised for. Meta allows these for Sales on a website; Lead belongs to the
+ * Leads objective, so it is not offered. Sales takes OFFSITE_CONVERSIONS with a pixel_id and custom_event_type, and
+ * that pixel is tracked without tracking_specs (Meta's pages, read for v27):
+ * https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign#odax
+ * https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group#odax-mapping
+ * https://developers.facebook.com/documentation/ads-commerce/marketing-api/tracking-specs
+ */
+export const SALES_EVENTS = ['PURCHASE', 'ADD_TO_CART', 'INITIATED_CHECKOUT'] as const;
+export type SalesEvent = (typeof SALES_EVENTS)[number];
+export interface SalesGoal { pixelId: string; event: SalesEvent }
+
+/** A Meta pixel (dataset) of an ad account; lastFiredAt is its last event of any kind, null when Meta names none. */
+export interface AdPixel { id: string; name: string | null; lastFiredAt: string | null }
+
+/** The pixels the ad account can use (a read). */
+export async function listAdPixels(adAccountId: string, token: string): Promise<AdPixel[]> {
+  const rows = await getAll<{ id?: unknown; name?: unknown; last_fired_time?: unknown; is_unavailable?: unknown }>(
+    `act_${assertId(adAccountId)}/adspixels`, token, { fields: 'id,name,last_fired_time,is_unavailable', limit: 100 });
+  return rows.flatMap((row) => {
+    const pixelId = id(row.id);
+    return pixelId && row.is_unavailable !== true ? [{ id: pixelId, name: str(row.name, 500), lastFiredAt: time(row.last_fired_time) }] : [];
+  });
+}
+
 export async function createCampaign(adAccountId: string, token: string,
-  input: { name: string; kind: AdKind; status: 'ACTIVE' | 'PAUSED' }): Promise<{ id: string }> {
+  input: { name: string; kind: AdKind; status: 'ACTIVE' | 'PAUSED'; sales?: SalesGoal | null }): Promise<{ id: string }> {
   return created(await request('POST', `act_${assertId(adAccountId)}/campaigns`, token, { form: {
     name: input.name,
-    objective: KIND_OBJECTIVE[input.kind],
+    objective: input.sales ? 'OUTCOME_SALES' : KIND_OBJECTIVE[input.kind],
     status: input.status,
     buying_type: 'AUCTION',
     special_ad_categories: '[]',
@@ -740,6 +765,8 @@ export interface AdSetInput {
   locales?: readonly number[];
   /** A cost cap per result (minor units); none = Meta's lowest cost. */
   bidCapMinor?: number | null;
+  /** A website ad aimed at sales instead of visits. */
+  sales?: SalesGoal | null;
 }
 
 export const PLACEMENTS = ['facebook', 'instagram', 'messenger', 'audience_network', 'whatsapp_status'] as const;
@@ -826,12 +853,14 @@ const budgetFields = ({ dailyBudgetMinor, lifetimeBudgetMinor, runTimes }: AdSet
 
 /** The ad set's form fields (exported for tests). */
 export function adSetForm(input: AdSetInput): Record<string, string> {
-  const promoted: Record<string, string> | null = input.kind === 'website' ? null
+  const promoted: Record<string, string> | null = input.sales ? { pixel_id: assertId(input.sales.pixelId), custom_event_type: input.sales.event }
+    : input.kind === 'website' ? null
     : { page_id: assertId(input.pageId), ...(input.kind === 'whatsapp' && input.whatsappNumber ? { whatsapp_phone_number: input.whatsappNumber } : {}) };
   return {
     name: input.name,
     campaign_id: assertId(input.campaignId),
     ...ADSET_DELIVERY[input.kind],
+    ...(input.sales ? { optimization_goal: 'OFFSITE_CONVERSIONS' } : {}),
     billing_event: 'IMPRESSIONS',
     ...(input.bidCapMinor ? { bid_strategy: 'COST_CAP', bid_amount: String(input.bidCapMinor) } : { bid_strategy: 'LOWEST_COST_WITHOUT_CAP' }),
     ...budgetFields(input),

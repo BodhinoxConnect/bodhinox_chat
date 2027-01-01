@@ -67,6 +67,14 @@ export function adTotalBudgetEnabled(env: Env = process.env): boolean {
   return env.AD_TOTAL_BUDGET_ENABLED === 'true';
 }
 
+/**
+ * AD_SALES_GOAL_ENABLED (backlog 56, exactly "true", web only; default off): a new website ad may aim at sales, with a
+ * pixel and an event, instead of visits. Only new ads are refused while it is off: the worker finishes accepted ones.
+ */
+export function adSalesGoalEnabled(env: Env = process.env): boolean {
+  return env.AD_SALES_GOAL_ENABLED === 'true';
+}
+
 /** Cost per qualified lead in "From ad to customer" (backlog 314, ADS_QUALIFIED_LEADS_ENABLED, exactly "true", web only). */
 export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
   return env.ADS_QUALIFIED_LEADS_ENABLED === 'true';

@@ -12602,7 +12602,8 @@
       "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
       "followupFormNotFound": "No se encontró este formulario",
       "followupInvalid": "Revisa la respuesta automática: cada variable de la plantilla necesita un valor y el número debe ser tuyo",
-      "currencyNotSupported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager."
+      "currencyNotSupported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
+      "pixelNotAvailable": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
     },
     "instagram": {
       "instagram_not_enabled": "Instagram no está activado",
@@ -24666,7 +24667,8 @@
         "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
         "meta_error": "Meta no lo aceptó. Inténtalo de nuevo en un momento.",
         "generic": "Algo salió mal. Inténtalo de nuevo.",
-        "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager."
+        "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
       },
       "ctas": {
         "SIGN_UP": "Registrarte",
@@ -24822,7 +24824,8 @@
         "image": "Agrega una imagen para continuar.",
         "video": "Agrega un video y su miniatura para continuar.",
         "cards": "Agrega una imagen a cada tarjeta para continuar.",
-        "cardLink": "Los enlaces de las tarjetas deben empezar con https://."
+        "cardLink": "Los enlaces de las tarjetas deben empezar con https://.",
+        "pixel": "Elige un píxel o el objetivo Visitas para continuar."
       },
       "stepsLabel": "Pasos",
       "back": "Atrás",
@@ -24840,7 +24843,26 @@
       "moreAdHintShort": "Descripción",
       "nameHelp": "Solo tu equipo ve este nombre.",
       "fromLibrary": "Biblioteca multimedia",
-      "peopleAsked": "Pediste: {people}. Elige abajo la edad, el género y los lugares."
+      "peopleAsked": "Pediste: {people}. Elige abajo la edad, el género y los lugares.",
+      "aim": {
+        "title": "Objetivo",
+        "visits": "Visitas",
+        "sales": "Ventas",
+        "websiteSales": "Ventas en el sitio web",
+        "pixel": "Píxel de Meta",
+        "loading": "Cargando píxeles…",
+        "choosePixel": "Elige un píxel",
+        "event": "Evento que se busca",
+        "events": {
+          "PURCHASE": "Compra",
+          "ADD_TO_CART": "Añadir al carrito",
+          "INITIATED_CHECKOUT": "Iniciar el pago"
+        },
+        "help": "Meta muestra el anuncio a personas con probabilidad de hacer esto en tu sitio web. Tu sitio web ya debe enviar este evento al píxel.",
+        "notPurchase": "Los informes y las reglas automáticas de Bodhinox cuentan compras, no este evento.",
+        "none": "Esta cuenta publicitaria no tiene ningún píxel de Meta, así que Meta no puede ver las ventas de tu sitio web. Elige Visitas o añade primero un píxel en el Administrador de eventos de Meta.",
+        "quiet": "Este píxel no ha recibido eventos en los últimos 7 días, así que Meta quizá no encuentre compradores. Revísalo en el Administrador de eventos de Meta o elige Visitas."
+      }
     },
     "drafts": {
       "title": "Anuncios creados en Bodhinox",
@@ -24852,7 +24874,8 @@
         "instagram_direct": "Mensajes de Instagram",
         "lead_form": "Clientes potenciales",
         "website": "Visitas al sitio web",
-        "messenger": "Chats de Messenger"
+        "messenger": "Chats de Messenger",
+        "website_sales": "Ventas en el sitio web"
       },
       "perDay": "{amount} al día",
       "making": "Creando: {step}",
@@ -24896,7 +24919,8 @@
         "video_not_ready": "El video no estuvo listo a tiempo",
         "instagram_not_linked": "No hay una cuenta de Instagram vinculada a la página",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
-        "other": "No se pudo crear este anuncio"
+        "other": "No se pudo crear este anuncio",
+        "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel."
       }
     },
     "accounts": {
@@ -25273,7 +25297,8 @@
       "earlierFailed": "No se pudo abrir ese anuncio. Inténtalo de nuevo.",
       "language": "Idioma {id}",
       "sameVideo": "Video del anuncio anterior",
-      "otherCurrency": "Rellenado sin el presupuesto, porque estaba en otra moneda. Vuelve a escribir el presupuesto diario."
+      "otherCurrency": "Rellenado sin el presupuesto, porque estaba en otra moneda. Vuelve a escribir el presupuesto diario.",
+      "salesOff": "Ese anuncio buscaba ventas, algo que ahora no está disponible. El formulario se ha rellenado para visitas."
     },
     "leadForm": {
       "title": "Añadir formulario de leads",
