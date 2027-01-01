@@ -17,12 +17,13 @@ import { type AdminClient, loadRunGraph, logEvent } from './run';
 
 /** The run variable that remembers a skipped opener: `node`, and `resume` once the run went back to it. Keys only. A Connect flow step copies variables, so the run is named. */
 export const OPENER_VAR = 'ig_opener_skipped';
-interface SkippedOpener { run: string; node: string; resume?: string }
+/** `seq`: the transition at which the run went back. The same step at a later one (after a tap or the opener's timeout) does not go back again. */
+interface SkippedOpener { run: string; node: string; resume?: string; seq?: number }
 
 function skippedOpener(run: FlowRunRow): SkippedOpener | null {
   const value = run.vars?.[OPENER_VAR] as Partial<SkippedOpener> | null | undefined;
   return value && typeof value === 'object' && value.run === run.id && typeof value.node === 'string'
-    ? { run: run.id, node: value.node, ...(typeof value.resume === 'string' ? { resume: value.resume } : {}) } : null;
+    ? { run: run.id, node: value.node, ...(typeof value.resume === 'string' ? { resume: value.resume, seq: value.seq } : {}) } : null;
 }
 
 const eventIdOf = (run: FlowRunRow): string | null =>
@@ -80,17 +81,15 @@ export async function skipOpener(db: AdminClient, run: FlowRunRow, node: FlowNod
 
 /** The window closed at `node`, which sent nothing: the opener to go back to, or null when none was skipped or something may have gone out. */
 export async function openerAfterSkip(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<string | null> {
-  const skipped = skippedOpener(run), eventId = eventIdOf(run);
+  const skipped = skippedOpener(run), seq = run.transition_seq ?? 0;
   // A message-started run has no comment to reply to, and a closed window lets nothing else through.
-  if (!skipped || !eventId || (skipped.resume && skipped.resume !== node.node_key)) return null;
+  if (!skipped || !eventIdOf(run) || (skipped.resume && (skipped.resume !== node.node_key || skipped.seq !== seq))) return null;
   const sent = await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
     SELECT 1 FROM outbound_intents WHERE account_id=${run.account_id}::uuid AND status<>'failed' AND idempotency_key NOT LIKE '%:generation'
-      AND idempotency_key LIKE ANY(${RUN_INTENT_PREFIXES.map((prefix) => likePrefix(`${run.account_id}:${prefix}:${run.id}:`))}::text[])
-    -- Answered already: the opener had its turn.
-    UNION ALL SELECT 1 FROM instagram_comment_events WHERE account_id=${run.account_id}::uuid AND id=${eventId}::uuid AND opted_in_at IS NOT NULL LIMIT 1`, getWorkerPrisma());
+      AND idempotency_key LIKE ANY(${RUN_INTENT_PREFIXES.map((prefix) => likePrefix(`${run.account_id}:${prefix}:${run.id}:`))}::text[]) LIMIT 1`, getWorkerPrisma());
   if (sent.length || (await loadRunGraph(db, run)).nodes.get(skipped.node)?.node_type !== 'ig_private_reply') return null;
   if (!skipped.resume) {
-    await setRunVars(db, run, { [OPENER_VAR]: { run: run.id, node: skipped.node, resume: node.node_key } satisfies SkippedOpener });
+    await setRunVars(db, run, { [OPENER_VAR]: { run: run.id, node: skipped.node, resume: node.node_key, seq } satisfies SkippedOpener });
     await logEvent(db, run.id, 'node_entered', node.node_key, { opener_instead: true });
   }
   return skipped.node;

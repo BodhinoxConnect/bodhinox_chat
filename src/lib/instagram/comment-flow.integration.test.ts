@@ -888,6 +888,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
     });
 
+    it('the opener after all gets no answer: its timeout does not bring it back', async () => {
+      const list = nodes(true).map((n) => (n.node_key === 'pr' ? { ...n, config: { ...n.config, timeout_minutes: 60, after_timeout: 'link' } } : n));
+      const { commentId, run } = await start(true, true, list);
+      await closeWindow(run.conversation_id);
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+      const { transition_seq: seq } = await runOf(run.id);
+      expect(await scoped(() => handleFlowTimer({ accountId: accountA, runId: run.id, nodeKey: 'pr', seq, kind: 'timeout' }))).toBe('fired');
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+      expect(await runOf(run.id)).toMatchObject({ status: 'cancelled', end_reason: 'window_closed' });
+    });
+
     it('Meta says the window is closed: the opener goes after all, before the Failed path; refused again after the tap, the Failed path is taken', async () => {
       vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
       answer('person', 400, WINDOW_REFUSAL);
