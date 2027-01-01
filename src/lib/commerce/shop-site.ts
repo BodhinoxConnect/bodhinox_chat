@@ -209,7 +209,7 @@ export async function saveShopSite(ctx: TenantContext & { userId: string }, inpu
       await requireFeature(tx, ctx.accountId, 'storefront');
       const current = await loadRow(tx, ctx.accountId, true);
       if (shopCustomDomainEnabled()) {
-        const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${ctx.accountId}::uuid AND status='active'`;
+        const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${ctx.accountId}::uuid AND purpose='shop' AND status='active'`;
         address = { hostname: row?.hostname ?? null, handle: current?.handle ?? null };
       }
       if ((current?.version ?? 0) !== input.expectedVersion) throw new StoreError('conflict');

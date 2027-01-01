@@ -42,10 +42,10 @@ export function hostOf(value: string | null | undefined): string {
   return bare.replace(/\.$/, '');
 }
 
-/** The host names this app itself answers on, from its configuration. */
+/** The host names this app itself answers on, from its configuration. CHAT_LINK_BASE_URL is the short one of the tracked links: printed QR codes carry it. */
 export function appHosts(env: Env = process.env): string[] {
   const hosts = new Set<string>();
-  for (const url of [env.APP_URL, env.NEXT_PUBLIC_APP_URL]) {
+  for (const url of [env.APP_URL, env.NEXT_PUBLIC_APP_URL, env.CHAT_LINK_BASE_URL]) {
     try { if (url) hosts.add(new URL(url).hostname.toLowerCase()); } catch { /* not an address */ }
   }
   for (const host of [env.RAILWAY_PUBLIC_DOMAIN, ...(env.SHOP_APP_HOSTS ?? '').split(',')]) if (hostOf(host)) hosts.add(hostOf(host));

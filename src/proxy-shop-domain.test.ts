@@ -221,6 +221,18 @@ describe('on the own address of tracked links (backlog 87)', () => {
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
 
+  it.each([['links', 'LINK_CUSTOM_DOMAIN_ENABLED'], ['shop', 'SHOP_CUSTOM_DOMAIN_ENABLED']])('keeps printed QR codes with the short address open while the %s switch is on', async (_name, on) => {
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', '');
+    vi.stubEnv(on, 'true');
+    expect((await open('go.short-links.com', '/c/ABC2345')).status).toBe(404);
+    vi.stubEnv('CHAT_LINK_BASE_URL', 'https://go.short-links.com');
+    for (const path of ['/c/ABC2345', LINK]) {
+      const response = await open('Go.Short-Links.com:443', path);
+      expect([response.status, passes(response)], path).toEqual([200, true]);
+    }
+  });
+
   it('is an unknown name while only the shop switch is on', async () => {
     vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
     for (const path of [LINK, '/c/ABC2345']) expect((await open(LINKS, path)).status, path).toBe(404);

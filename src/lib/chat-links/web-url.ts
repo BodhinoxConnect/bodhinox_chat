@@ -12,18 +12,9 @@ const JOINERS = /(?<=^https:\/\/[^/?#]+[/?#].*)[\u200c\u200d]/gi;
 /** Names that only mean something inside a network. */
 const LOCAL = /\.(?:localhost|local|internal|localdomain|home\.arpa)$/;
 
-/** Whether our own links answer on this host: the app's names and the optional short one. */
-function isLinkHost(host: string): boolean {
-  try {
-    return isAppHost(host) || host === new URL(process.env.CHAT_LINK_BASE_URL ?? '').hostname;
-  } catch {
-    return false;
-  }
-}
-
 /** One of our own addresses that only send on (/c/, /r/ and a link page's /links/go/), however its path is written: it could send a visitor round in a circle. */
 function isOwnLink(url: URL): boolean {
-  if (!isLinkHost(url.hostname)) return false;
+  if (!isAppHost(url.hostname)) return false;
   try {
     return /^\/+(?:[cr]|s\/+[^/]+\/+links\/+go)\//i.test(decodeURIComponent(url.pathname));
   } catch {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customShopHost, hostOf, isAppHost, parseShopHostname, shopCustomDomainEnabled, shopDomainOrigin, shortShopPath } from './shop-domain-config';
+import { appHosts, customShopHost, hostOf, isAppHost, parseShopHostname, shopCustomDomainEnabled, shopDomainOrigin, shortShopPath } from './shop-domain-config';
 
 const env = { APP_URL: 'https://app.bodhinox.test', NEXT_PUBLIC_APP_URL: 'https://chat.vendor.com', SHOP_APP_HOSTS: 'old.vendor.net, www.vendor.net:443 ' };
 const hosts = ['chat.vendor.com', 'app.vendor.co.in'];
@@ -34,6 +34,13 @@ describe('shop address rules (v1.4-f)', () => {
     for (const host of ['shop.brand.com', 'x.app.bodhinox.test', 'evil-up.railway.app', 'app.bodhinox.test.evil.com', 'healthcheck.railway.app.evil.com'])
       expect(isAppHost(host, env), host).toBe(false);
     expect(hostOf('Shop.Brand.com.:443')).toBe('shop.brand.com');
+  });
+
+  it('knows the short host of the tracked links, which is then nobody’s own address', () => {
+    const short = { ...env, CHAT_LINK_BASE_URL: 'https://go.short.test/' };
+    expect([isAppHost('GO.short.test:443', short), isAppHost('go.short.test', env), isAppHost('x.go.short.test', short)]).toEqual([true, false, false]);
+    for (const base of ['', 'go.short.test', 'https://']) expect(isAppHost('go.short.test', { ...env, CHAT_LINK_BASE_URL: base }), base).toBe(false);
+    expect(parseShopHostname('links.short.in', appHosts({ CHAT_LINK_BASE_URL: 'https://go.short.in' }))).toEqual({ error: 'invalid_domain' });
   });
 
   it('shortens only this shop’s paths, with their query and hash', () => {
