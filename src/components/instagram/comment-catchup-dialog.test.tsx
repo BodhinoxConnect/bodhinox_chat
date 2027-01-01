@@ -8,7 +8,7 @@ import messages from '../../../messages/en.json';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
-import { CatchupPreviewActions, CatchupPreviewPanel, showCommentCatchup, triggerPosts, type CatchupPreviewView } from './comment-catchup-dialog';
+import { CatchupPreviewActions, CatchupPreviewPanel, onlyPosts, showCommentCatchup, triggerPosts, withNextPosts, type CatchupPreviewView } from './comment-catchup-dialog';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
 const preview = (over: Partial<CatchupPreviewView> = {}): CatchupPreviewView => ({
@@ -52,6 +52,22 @@ it('starts from the posts the triggers name, for the chosen account', () => {
   ];
   expect(triggerPosts(triggers, 'a')).toEqual(['1', '2', '4']);
   expect(triggerPosts(triggers, null)).toEqual(['4']);
+});
+
+it('a next post trigger that has its post runs on that post only; any other choice would be refused', () => {
+  const at = '2027-03-01T00:00:00.000Z', next = { post_scope: 'next', next_after: '2027-03-01T00:00:00Z' };
+  const views = [{ nextAfter: at, place: null, post: { boundAt: at, permalink: null, mediaId: '9', instagramAccountId: 'a' } }];
+  const linked = withNextPosts([next], views);
+  expect(linked).toEqual([{ ...next, post_scope: 'specific', media_ids: ['9'], instagram_account_id: 'a' }]);
+  expect(triggerPosts(linked, 'a')).toEqual(['9']);
+  expect(onlyPosts(linked, 'a')).toEqual(['9']);
+  // Still waiting, another wait, or a post on another account than the trigger's: nothing is known.
+  expect(withNextPosts([next], [{ ...views[0], place: 1, post: null }])).toEqual([next]);
+  expect(withNextPosts([{ ...next, next_after: '2027-03-02T00:00:00Z' }], views)[0].post_scope).toBe('next');
+  expect(withNextPosts([{ ...next, instagram_account_id: 'b' }], views)[0].post_scope).toBe('next');
+  // Any post, a caption code and a trigger given without its posts leave the choice open.
+  for (const other of [{ post_scope: 'any' }, { post_scope: 'caption_code' }, {}]) expect(onlyPosts([...linked, other], 'a')).toBeUndefined();
+  expect(onlyPosts([...linked, { post_scope: 'specific', media_ids: ['3'], instagram_account_id: 'b' }], 'a')).toEqual(['9']);
 });
 
 it('is offered only with the workspace flag, on a live Instagram automation with a comment trigger', () => {

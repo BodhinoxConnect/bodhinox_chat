@@ -464,7 +464,7 @@ function WizardFields({
                 </div>
               )}
               {pickerAccount ? (
-                <IgPostPicker key={pickerAccount} accountId={pickerAccount} selected={choices.mediaIds} onLoaded={onPosts}
+                <IgPostPicker key={pickerAccount} accountId={pickerAccount} selected={choices.mediaIds} onLoaded={onPosts} paged
                   onToggle={(id) => onChoices({
                     mediaIds: choices.mediaIds.includes(id) ? choices.mediaIds.filter((m) => m !== id) : [...choices.mediaIds, id],
                   })} />

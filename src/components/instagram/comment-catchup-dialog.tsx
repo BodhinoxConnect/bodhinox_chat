@@ -16,14 +16,15 @@ import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { IgPostPicker, useInstagramAccounts } from "@/components/flows/triggers/ig-post-picker";
+import { IgPostPicker, useCommentSellingEnabled, useInstagramAccounts } from "@/components/flows/triggers/ig-post-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
+import type { NextPostView } from "@/lib/instagram/next-posts";
 
-export interface CatchupTrigger { instagram_account_id?: string; post_scope?: string; media_ids?: string[]; resolved_media_id?: string }
+export interface CatchupTrigger { instagram_account_id?: string; post_scope?: string; media_ids?: string[]; resolved_media_id?: string; next_after?: string }
 
 interface Skipped { window: number; handled: number; own: number; notMatching: number; overCap: number }
 export interface CatchupPreviewView {
@@ -52,7 +53,26 @@ export function triggerPosts(triggers: readonly CatchupTrigger[], accountId: str
   return [...new Set(posts)].slice(0, MAX_POSTS);
 }
 
-export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
+/** Backlog 270: a "next post" trigger that has its post runs on that post, on its account (as comment-catchup.ts does). */
+export function withNextPosts(triggers: readonly CatchupTrigger[], views: readonly NextPostView[]): CatchupTrigger[] {
+  return triggers.map((t) => {
+    const post = t.post_scope === "next" && !t.resolved_media_id ? views.find((v) => Date.parse(v.nextAfter) === Date.parse(t.next_after ?? ""))?.post : null;
+    return post?.instagramAccountId && (t.instagram_account_id ?? post.instagramAccountId) === post.instagramAccountId
+      ? { ...t, post_scope: "specific", media_ids: [post.mediaId], instagram_account_id: post.instagramAccountId } : t;
+  });
+}
+
+/** The only posts these triggers can run on, for one account; undefined when they take any post or their posts are not known here. */
+export function onlyPosts(triggers: readonly CatchupTrigger[], accountId: string | null): string[] | undefined {
+  const listening = triggers.filter((t) => !t.instagram_account_id || t.instagram_account_id === accountId);
+  const known = listening.every((t) => t.post_scope === "specific" || t.post_scope === "next" || t.post_scope === "ad");
+  const posts = [...new Set(listening.flatMap((t) => (t.post_scope === "specific" ? t.media_ids ?? [] : t.post_scope === "next" && t.resolved_media_id ? [t.resolved_media_id] : [])))];
+  return known && posts.length ? posts : undefined;
+}
+
+const NO_VIEWS: NextPostView[] = [];
+
+export function CommentCatchupDialog({ flowId, triggers: given, open, onOpenChange }: {
   flowId: string;
   triggers: readonly CatchupTrigger[];
   open: boolean;
@@ -62,6 +82,9 @@ export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
   const tApi = useTranslations("Api.instagram");
   const tPosts = useTranslations("Flows.triggers.igComment");
   const accounts = useInstagramAccounts();
+  const line = useCommentSellingEnabled();
+  const [views, setViews] = useState(NO_VIEWS);
+  const triggers = useMemo(() => withNextPosts(given, views), [given, views]);
   const named = useMemo(() => [...new Set(triggers.map((tr) => tr.instagram_account_id ?? null))], [triggers]);
   const fixedAccount = named.length === 1 && named[0] ? named[0] : null;
   const choices = useMemo(() => accounts.filter((a) => named.includes(null) || named.includes(a.id)), [accounts, named]);
@@ -98,6 +121,25 @@ export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
     // Reset only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // The post a "next post" trigger got in the line: chosen by itself, unless something was chosen meanwhile.
+  const askLine = open && line && given.some((tr) => tr.post_scope === "next" && !tr.resolved_media_id);
+  useEffect(() => {
+    if (!askLine) return;
+    let cancelled = false;
+    authFetch(`/api/instagram/flows/${encodeURIComponent(flowId)}/next-post`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { triggers?: NextPostView[] } | null) => {
+        if (cancelled || !Array.isArray(json?.triggers)) return;
+        const found = withNextPosts(given, json.triggers), on = [...new Set(found.map((tr) => tr.instagram_account_id ?? null))];
+        setViews(json.triggers);
+        setPosts((list) => (list.length ? list : triggerPosts(found, on.length === 1 && on[0] ? on[0] : accountId)));
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+    // Asked once each time the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askLine, flowId]);
 
   // Step 3: poll while a run is queued or running, for two minutes at most.
   useEffect(() => {
@@ -174,7 +216,7 @@ export function CommentCatchupDialog({ flowId, triggers, open, onOpenChange }: {
             <div className="flex flex-col gap-1 text-sm">
               <span className="font-medium">{t("pickPosts")}</span>
               <span className="text-xs text-muted-foreground">{account ? t("pickPostsHint") : tPosts("chooseAccountFirst")}</span>
-              {account && <IgPostPicker key={account} accountId={account} selected={posts} onToggle={toggle} />}
+              {account && <IgPostPicker key={account} accountId={account} selected={posts} onToggle={toggle} max={MAX_POSTS} paged only={onlyPosts(triggers, account)} />}
             </div>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={publicReply} onCheckedChange={(value) => setPublicReply(value === true)} aria-label={t("publicReply")} />

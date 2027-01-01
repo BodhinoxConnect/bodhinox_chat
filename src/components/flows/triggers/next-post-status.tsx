@@ -8,15 +8,20 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
 import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import type { NextPostView } from "@/lib/instagram/next-posts";
 
 /** `trigger` undefined: this choice is not published. */
-export function NextPostLine({ trigger, formatDate }: { trigger: NextPostView | undefined; formatDate: (at: string) => string }) {
+export function NextPostLine({ trigger, formatDate, onRestart }: {
+  trigger: NextPostView | undefined; formatDate: (at: string) => string;
+  /** Chooses "your next post" again. */
+  onRestart: () => void;
+}) {
   const t = useTranslations("Flows.triggers.igComment");
   const post = trigger?.post;
-  return (
+  const line = (
     <p className="text-muted-foreground mt-1 text-xs" role="status">
       {post ? (post.boundAt ? t("captionCodeLinked", { date: formatDate(post.boundAt) }) : t("nextLinked"))
         : !trigger?.place ? t("nextNotLive") : trigger.place === 1 ? t("nextFirst") : t("nextPlace", { place: trigger.place })}
@@ -28,12 +33,19 @@ export function NextPostLine({ trigger, formatDate }: { trigger: NextPostView | 
       )}
     </p>
   );
+  return !post ? line : (
+    <div className="flex flex-wrap items-center gap-x-2">
+      {line}
+      <Button type="button" variant="outline" size="sm" className="mt-1" onClick={onRestart}>{t("nextAgain")}</Button>
+    </div>
+  );
 }
 
-export function NextPostStatus({ flowId, nextAfter, version }: {
+export function NextPostStatus({ flowId, nextAfter, version, onRestart }: {
   flowId: string; nextAfter: string;
   /** Changes when the flow is published, paused or resumed. */
   version: string;
+  onRestart: () => void;
 }) {
   const { formatDate } = useWorkspaceTime();
   const [triggers, setTriggers] = useState<NextPostView[] | null>(null);
@@ -46,5 +58,5 @@ export function NextPostStatus({ flowId, nextAfter, version }: {
     return () => { cancelled = true; };
   }, [flowId, nextAfter, version]);
   if (!triggers) return null;
-  return <NextPostLine formatDate={formatDate} trigger={triggers.find((x) => Date.parse(x.nextAfter) === Date.parse(nextAfter))} />;
+  return <NextPostLine onRestart={onRestart} formatDate={formatDate} trigger={triggers.find((x) => Date.parse(x.nextAfter) === Date.parse(nextAfter))} />;
 }

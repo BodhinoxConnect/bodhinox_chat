@@ -5824,7 +5824,9 @@
         "nextFirst": "First in line: your next new post starts this automation.",
         "nextPlace": "Number {place} in line for your new posts. Each new post goes to the automation that has waited longest.",
         "nextNotLive": "This automation joins the line for your new posts when it is live.",
-        "nextLinked": "Linked to its post. New posts go to the next automation in line."
+        "nextLinked": "Linked to its post. New posts go to the next automation in line.",
+        "postsFull": "No more than {max} posts can be chosen here. Take one out, then add this link.",
+        "nextAgain": "Wait for a new post"
       },
       "igStoryReply": {
         "help": "Starts when someone replies to one of your stories.",

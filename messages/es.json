@@ -5824,7 +5824,9 @@
         "nextFirst": "Primera en la fila: tu próxima publicación nueva inicia esta automatización.",
         "nextPlace": "Número {place} en la fila para tus publicaciones nuevas. Cada una va a la automatización que lleva más tiempo esperando.",
         "nextNotLive": "Esta automatización entra en la fila para tus publicaciones nuevas cuando está activa.",
-        "nextLinked": "Vinculada a su publicación. Las nuevas van a la siguiente automatización de la fila."
+        "nextLinked": "Vinculada a su publicación. Las nuevas van a la siguiente automatización de la fila.",
+        "postsFull": "Aquí no se pueden elegir más de {max} publicaciones. Quita una y luego añade este enlace.",
+        "nextAgain": "Esperar una publicación nueva"
       },
       "igStoryReply": {
         "help": "Se inicia cuando alguien responde a una de tus historias.",

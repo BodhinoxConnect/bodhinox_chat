@@ -14,7 +14,7 @@ import { setTriggerAccount } from "./ig-trigger-config";
 
 const line = (trigger?: Partial<NextPostView>) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-    <NextPostLine formatDate={(at) => at.slice(0, 10)} trigger={trigger && { nextAfter: "2027-01-01T00:00:00.000Z", place: null, post: null, ...trigger }} />
+    <NextPostLine onRestart={() => {}} formatDate={(at) => at.slice(0, 10)} trigger={trigger && { nextAfter: "2027-01-01T00:00:00.000Z", place: null, post: null, ...trigger }} />
   </NextIntlClientProvider>);
 
 it("says the place in line, the post, or that the automation is not live", () => {
@@ -22,10 +22,16 @@ it("says the place in line, the post, or that the automation is not live", () =>
   expect(line({ place: 3 })).toContain("Number 3 in line");
   expect(line()).toContain("when it is live");
   expect(line({})).toContain("when it is live");
-  const linked = line({ post: { boundAt: "2027-01-02T10:00:00.000Z", permalink: "https://www.instagram.com/p/abc/" } });
+  // Only one that has its post offers to wait for another.
+  expect(line({ place: 1 }) + line()).not.toContain("<button");
+  const linked = line({ post: { mediaId: "1", instagramAccountId: "a", boundAt: "2027-01-02T10:00:00.000Z", permalink: "https://www.instagram.com/p/abc/" } });
   expect(linked).toContain("Linked to a post on 2027-01-02");
   expect(linked).toContain('href="https://www.instagram.com/p/abc/"');
-  expect(line({ post: { boundAt: null, permalink: null } })).toContain("Linked to its post");
+  expect(linked).toMatch(/<button[^>]*>Wait for a new post<\/button>/);
+  const old = line({ post: { mediaId: "1", instagramAccountId: "a", boundAt: null, permalink: "https://www.instagram.com/p/abc/" } });
+  expect(old).toContain("Linked to its post");
+  expect(old).toContain('href="https://www.instagram.com/p/abc/"');
+  expect(old).toContain("Wait for a new post");
 });
 
 it("another account is a new wait for its next post, only with the line", () => {

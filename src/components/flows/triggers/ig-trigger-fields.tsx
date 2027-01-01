@@ -398,7 +398,8 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
           </Select>
           {scope === "next" && <p className={help}>{t("postNextHelp")}</p>}
           {scope === "next" && line && flow && typeof config.next_after === "string" && (
-            <NextPostStatus flowId={flow.id} nextAfter={config.next_after} version={`${flow.status}:${flow.published_version_id ?? ""}`} />
+            <NextPostStatus flowId={flow.id} nextAfter={config.next_after} version={`${flow.status}:${flow.published_version_id ?? ""}`}
+              onRestart={() => onChange(setPostScope(config, "next"))} />
           )}
           {(adsOn === true || anyAd) && (
             <div className="mt-2">

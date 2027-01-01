@@ -128,6 +128,64 @@ test('with the switches off nothing saved is changed or lost, and the form says 
   await expect.poll(() => stored(id)).toEqual({ ...SAVED, public_replies: ['One more', ...SAVED.public_replies.slice(1)] });
 });
 
+test('backlog 270: a link over the maximum stays typed, and the catch-up dialog takes only the post from the line without scrolling', async ({ page }) => {
+  await stubInstagram(page, true);
+  await page.route('**/api/instagram/status', (route) => route.fulfill({ json: { enabled: true, appId: '1', humanAgentEnabled: false, commentSellingEnabled: true,
+    accounts: [{ id: ACCOUNT, igUserId: '17841400000000001', username: 'one_shop', name: null, status: 'active', scopes: [], missingScopes: { dm: [], comments: [] } }] } }));
+  const ids = Array.from({ length: 50 }, (_, i) => String(17900000000000100 + i * 2));
+  const posts = ids.map((id, i) => ({ id, caption: `Post ${i + 1}`, isReel: false, previewUrl: null }));
+  await page.route('**/api/instagram/accounts/*/media*', (route) => route.fulfill({ json: route.request().url().includes('link=')
+    ? { post: { ...posts[0], id: '17900000000009999', caption: 'By link' } } : { posts, next: null } }));
+  await login(page, shop.owner);
+  const full = await commentFlow({ post_scope: 'specific', instagram_account_id: ACCOUNT, media_ids: ids, include_keywords: ['price'] });
+  const panel = await openTrigger(page, full);
+  const link = panel.getByLabel('Paste the link of a post or reel');
+  await link.fill('https://www.instagram.com/p/DAbc_123/');
+  await link.press('Enter');
+  await expect(panel.getByRole('alert').filter({ hasText: 'No more than 50 posts' })).toBeVisible();
+  await expect(link).toHaveValue('https://www.instagram.com/p/DAbc_123/');
+
+  const at = '2027-01-01T00:00:00.000Z', catchups: unknown[] = [];
+  await page.route('**/api/instagram/flows/*/next-post', (route) => route.fulfill({ json: { triggers: [{ nextAfter: at, place: null,
+    post: { boundAt: at, permalink: null, mediaId: ids[30], instagramAccountId: ACCOUNT } }] } }));
+  await page.route('**/api/instagram/flows/*/comment-catchup', (route) => {
+    if (route.request().method() === 'POST') catchups.push(route.request().postDataJSON());
+    return route.fulfill({ json: { runs: [], runId: 'r', total: 0, publicReply: false, expiresAt: at, sample: [], skipped: { window: 0, handled: 0, own: 0, notMatching: 0, overCap: 0 } } });
+  });
+  await page.route('**/api/account/channels', async (route) => {
+    const response = await route.fetch(), body = await response.json();
+    body.channels.instagram = { ...body.channels.instagram, available: true, unavailableReason: null, enabled: true, state: 'live', connection: 'live' };
+    await route.fulfill({ response, json: { ...body, commentCatchup: true, enabled: Array.from(new Set([...(body.enabled ?? []), 'instagram'])) } });
+  });
+  for (const [scope, width] of [['next', 1280], ['any', 1280], ['any', 320]] as const) {
+    const id = await commentFlow({ post_scope: scope, ...(scope === 'next' ? { next_after: at } : {}), include_keywords: ['price'] });
+    await withDb((db) => db.query("UPDATE flows SET status='active' WHERE id=$1", [id]));
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(`/instagram/flows/${id}`);
+    await page.getByRole('button', { name: 'More actions' }).first().click();
+    await page.getByRole('menuitem', { name: 'Run on recent comments' }).click();
+    const dialog = page.getByRole('dialog'), tiles = dialog.getByRole('group', { name: 'Choose posts' }).getByRole('button');
+    if (scope === 'next') {
+      await expect(tiles).toHaveCount(1);
+      await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
+      await dialog.getByRole('button', { name: 'Check comments' }).click();
+      await expect.poll(() => catchups).toEqual([{ media_ids: [ids[30]], public_reply: false }]);
+      continue;
+    }
+    // One page of posts at a time; "Load more" shows the next ones in their place.
+    await expect(tiles.first()).toHaveAccessibleName('Post 1');
+    const count = await tiles.count();
+    expect(count).toBeLessThan(9);
+    await dialog.getByRole('button', { name: 'Load more' }).click();
+    await expect(tiles.first()).toHaveAccessibleName(`Post ${count + 1}`);
+    await expect(tiles).toHaveCount(count);
+    expect(await dialog.evaluate((d) => d.scrollHeight - d.clientHeight), `the dialog scrolls at ${width}`).toBeLessThanOrEqual(0);
+    await noSideScroll(page);
+    await dialog.getByRole('button', { name: 'Previous page' }).click();
+    await expect(tiles.first()).toHaveAccessibleName('Post 1');
+  }
+});
+
 test('the form fits a phone, dark, and from right to left', async ({ page }) => {
   await stubInstagram(page, true);
   await page.setViewportSize({ width: 390, height: 844 });
