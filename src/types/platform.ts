@@ -310,6 +310,8 @@ export interface PlatformShopDomainRow {
   accountName: string;
   handle: string | null;
   hostname: string;
+  /** What the address opens: the shop, or the workspace's tracked links (backlog 87). */
+  purpose: 'shop' | 'links';
   status: 'verified' | 'active' | 'stopped' | 'removing';
   /** The records the hosting console gave for this address, typed in by staff. */
   cnameTarget: string | null;

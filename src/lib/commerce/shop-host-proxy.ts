@@ -1,5 +1,6 @@
 /**
- * The proxy's part of a shop's own address (v1.4-f). Runs first in src/proxy.ts, and only while SHOP_CUSTOM_DOMAIN_ENABLED is on.
+ * The proxy's part of a shop's own address (v1.4-f). Runs first in src/proxy.ts, and only while SHOP_CUSTOM_DOMAIN_ENABLED or
+ * LINK_CUSTOM_DOMAIN_ENABLED (backlog 87: an address that opens tracked links and nothing else) is on.
  *
  * On a shop's own address only that shop exists: its pages (rewritten to /s/<handle>/...), its own public APIs, crash reports and robots.txt.
  * The dashboard, sign-in, every other API and every other shop answer a plain 404 here, before any session code could run, and no
@@ -12,8 +13,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { isStaging } from '@/lib/runtime/app-env';
-import { hostOf, isAppHost, isShopHostname, SHOP_DOMAIN_HEADER, shopDomainOrigin, shortShopPath } from './shop-domain-config';
-import { domainShop, handleDomain, type DomainShop } from './shop-domain-lookup';
+import { hostOf, isAppHost, isShopHostname, linkCustomDomainEnabled, SHOP_DOMAIN_HEADER, shopCustomDomainEnabled, shopDomainOrigin, shortShopPath } from './shop-domain-config';
+import { domainShop, handleDomain, linkDomainAccount, type DomainShop } from './shop-domain-lookup';
 import { SHOP_HANDLE } from './shop-templates';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { webFormsEnabled } from '@/lib/web-forms/config';
@@ -138,16 +139,23 @@ function onShopHost(request: NextRequest, host: string, { handle }: DomainShop):
   return finish(NextResponse.rewrite(target, { request: { headers: forwarded(request, host, handle) } }));
 }
 
-/** The answer for this request, or null when the proxy goes on as it always did. */
+/** A tracked link (backlog 87). Its route checks that the link is this workspace's (link-domain.ts). */
+const LINK_PAGE = /^\/[cr]\/[A-Za-z0-9]+$/;
+
+/** The answer for this request, or null when the proxy goes on as it always did. Runs while either kind of own address is on. */
 export async function customShopResponse(request: NextRequest): Promise<NextResponse | null> {
-  if (isAppHost(request.headers.get('host'))) return onAppHost(request);
+  if (isAppHost(request.headers.get('host'))) return shopCustomDomainEnabled() ? onAppHost(request) : null;
   const host = hostOf(request.headers.get('host'));
   if (!isShopHostname(host)) return missing();
   let shop: DomainShop | null;
+  let links: string | null = null;
   try {
-    shop = await domainShop(host);
+    shop = shopCustomDomainEnabled() ? await domainShop(host) : null;
+    if (!shop && linkCustomDomainEnabled()) links = await linkDomainAccount(host);
   } catch {
     return text('Service unavailable', 503, { 'Retry-After': '30' });
   }
-  return shop ? onShopHost(request, host, shop) : missing();
+  if (shop) return onShopHost(request, host, shop);
+  // Only tracked links exist on a links' address: the proxy goes on with its own rules for them (bursts of clicks).
+  return links && ['GET', 'HEAD'].includes(request.method) && LINK_PAGE.test(request.nextUrl.pathname) ? null : missing();
 }

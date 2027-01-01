@@ -5,12 +5,12 @@
 //   { action: 'release', reason (10..500) }                  verified, active or stopped -> removing: another shop can prove the address
 //   { action: 'purge' }                                      it was taken off or released, and staff deleted it at the hosting side
 // 200 { status }; 400 invalid / reason_required / invalid_shop_domain_records; 404 unknown_shop_domain; 409 shop_domain_state.
-// Every step is audited. 404 while SHOP_CUSTOM_DOMAIN_ENABLED is off.
+// Every step is audited. 404 while SHOP_CUSTOM_DOMAIN_ENABLED and LINK_CUSTOM_DOMAIN_ENABLED (tracked links, backlog 87) are off.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { revalidateShop } from '@/lib/commerce/shop-cache';
-import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
+import { anyCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { forgetShopDomain } from '@/lib/commerce/shop-domain-lookup';
 import { platformErrorResponse, PlatformNotFoundError, requirePlatformAdmin } from '@/lib/platform/auth';
 import { platformShopDomainSet } from '@/lib/platform/db';
@@ -29,7 +29,7 @@ const schema = z.discriminatedUnion('action', [
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    if (!shopCustomDomainEnabled()) throw new PlatformNotFoundError();
+    if (!anyCustomDomainEnabled()) throw new PlatformNotFoundError();
     const admin = await requirePlatformAdmin(request, { permission: 'health', mutation: true });
     const { id } = await params;
     if (!isUuid(id)) return refuse('unknown_shop_domain', 404);

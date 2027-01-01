@@ -6,6 +6,7 @@ import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { linkError, linkNotFound, noStore } from '@/lib/chat-links/http';
 import { trackedUrl } from '@/lib/chat-links/ref';
 import { printRows } from '@/lib/chat-links/store';
+import { linkOriginTx } from '@/lib/commerce/link-domain';
 import { withTenant } from '@/lib/db/tenant';
 import { encodeQr, qrSvgMarkup } from '@/lib/qr/encode';
 
@@ -21,9 +22,9 @@ export async function GET() {
   if (!chatSourceTrackingEnabled()) return linkNotFound();
   try {
     const ctx = await requireRole('admin');
-    const links = await withTenant(tenantOf(ctx), (tx) => printRows(tx, ctx.accountId));
+    const { links, own } = await withTenant(tenantOf(ctx), async (tx) => ({ links: await printRows(tx, ctx.accountId), own: await linkOriginTx(tx, ctx.accountId) }));
     const cells = links.map(({ name, code }) => {
-      const url = trackedUrl(code);
+      const url = trackedUrl(code, own);
       return `<section>${qrSvgMarkup(encodeQr(url))}<h2 dir="auto">${escapeHtml(name)}</h2><p dir="ltr">${escapeHtml(url)}</p></section>`;
     });
     return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>QR</title><style>${STYLE}</style></head><body><main>${cells.join('')}</main></body></html>`, {

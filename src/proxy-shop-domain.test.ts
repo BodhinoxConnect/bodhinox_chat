@@ -3,9 +3,9 @@ import { readdirSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ resolve: vi.fn(), enrollment: vi.fn(), mutation: vi.fn(), host: vi.fn(), handle: vi.fn() }));
+const mocks = vi.hoisted(() => ({ resolve: vi.fn(), enrollment: vi.fn(), mutation: vi.fn(), host: vi.fn(), handle: vi.fn(), links: vi.fn() }));
 vi.mock('@/lib/auth/session', () => ({ resolveSession: mocks.resolve, resolveEnrollmentSession: mocks.enrollment, assertMutation: mocks.mutation }));
-vi.mock('@/lib/commerce/shop-domain-lookup', () => ({ domainShop: mocks.host, handleDomain: mocks.handle }));
+vi.mock('@/lib/commerce/shop-domain-lookup', () => ({ domainShop: mocks.host, handleDomain: mocks.handle, linkDomainAccount: mocks.links }));
 import { APP_FOLDERS, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
 import { proxy } from './proxy';
 
@@ -199,4 +199,44 @@ it('knows every top-level address of the app', () => {
   expect(present.filter((name) => !APP_FOLDERS.has(name))).toEqual([]);
   // manifest.webmanifest comes from a file (src/app/manifest.ts), not a folder.
   expect([...APP_FOLDERS].filter((name) => !present.includes(name) && name !== 'manifest.webmanifest')).toEqual([]);
+});
+
+describe('on the own address of tracked links (backlog 87)', () => {
+  const LINKS = 'links.brand.com', LINK = '/r/0123456789abcdef0123456789abcdef';
+  beforeEach(() => {
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', 'true');
+    mocks.links.mockImplementation(async (host: string) => (host === LINKS ? 'a1' : null));
+  });
+
+  it.each([['on', 'true'], ['off', '']])('has tracked links and nothing else, with the shop switch %s', async (_name, shop) => {
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', shop);
+    for (const path of [LINK, '/c/ABC2345', '/c/abc2345?p=/menu']) {
+      const response = await open('Links.Brand.com:443', path);
+      expect([response.status, passes(response)], path).toEqual([200, true]);
+      expect((await open(LINKS, path, { method: 'POST' })).status).toBe(404);
+      expect((await open('unknown.test', path)).status).toBe(404);
+    }
+    for (const path of ['/', '/login', '/dashboard', '/robots.txt', '/s/ayur', '/f/abcdefghijkl', '/r', '/c/', '/c/a/b', '/r/..%2Flogin', '/api/health', '/api/auth/session', '/api/link-domain', '//evil.example'])
+      expect((await open(LINKS, path, { cookie: '__Host-bnx_refresh=opaque' })).status, path).toBe(404);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
+
+  it('leaves the app and the shops as they are', async () => {
+    expect((await open(APP, LINK)).status).toBe(200);
+    expect((await open(SHOP, LINK)).status).toBe(404);
+    expect(rewrite(await open(SHOP, '/c/oils'))).toBe('/s/ayur/c/oils');
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', '');
+    const page = await open(APP, '/s/ayur/p/x');
+    expect([page.status, passes(page), target(page)]).toEqual([200, true, null]);
+  });
+
+  it('answers 503 when the address cannot be looked up, and looks nothing up with both switches off', async () => {
+    mocks.links.mockRejectedValue(new Error('down'));
+    expect((await open(LINKS, LINK)).status).toBe(503);
+    mocks.links.mockClear();
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', '');
+    expect((await open(LINKS, LINK)).status).toBe(200);
+    expect(mocks.links).not.toHaveBeenCalled();
+  });
 });

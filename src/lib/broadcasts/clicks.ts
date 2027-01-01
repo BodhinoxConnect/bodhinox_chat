@@ -6,6 +6,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { countClickPlace, type ClickPlace } from './click-places';
 import { errorCode } from './failed-tags';
 import { campaignListToolsEnabled } from './list-tools-flag';
+import { linkOpensHere } from '@/lib/commerce/link-domain';
 import { CLICK_TOKEN, applyUtm, type UtmTags } from './tracking';
 
 /** The campaign's link tags (ie-b), read in its own workspace. */
@@ -15,19 +16,19 @@ async function utmTagsOf(tx: TenantTransaction, accountId: string, broadcastId: 
   return tags;
 }
 
-/** The destination for a token without recording anything (rate-limited repeat hits). */
-export async function clickDestination(token: string): Promise<string | null> {
+/** The destination for a token without recording anything (rate-limited repeat hits). `only`: see linkAccountOf() (backlog 87). */
+export async function clickDestination(token: string, only: string | null = null): Promise<string | null> {
   if (!CLICK_TOKEN.test(token)) return null;
   if (campaignListToolsEnabled()) {
     const db = getWorkerPrisma();
     const [tagged] = await db.$queryRaw<{ account_id: string; broadcast_id: string; tracked_url: string }[]>`
       SELECT account_id::text, broadcast_id::text, tracked_url FROM resolve_click_token(${token})`;
-    if (!tagged) return null;
+    if (!tagged || !linkOpensHere(only, tagged.account_id)) return null;
     return applyUtm(tagged.tracked_url, await withTenant({ accountId: tagged.account_id, role: 'owner' },
       (tx) => utmTagsOf(tx, tagged.account_id, tagged.broadcast_id), db));
   }
-  const [hit] = await getWorkerPrisma().$queryRaw<{ tracked_url: string }[]>`SELECT tracked_url FROM resolve_click_token(${token})`;
-  return hit?.tracked_url ?? null;
+  const [hit] = await getWorkerPrisma().$queryRaw<{ account_id: string; tracked_url: string }[]>`SELECT account_id::text, tracked_url FROM resolve_click_token(${token})`;
+  return hit && linkOpensHere(only, hit.account_id) ? hit.tracked_url : null;
 }
 
 interface Hit { account_id: string; broadcast_id: string; recipient_id: string; tracked_url: string }
@@ -92,12 +93,12 @@ async function writeAgain(): Promise<void> {
  * gets its destination; behind a held row it is recorded after the answer. After any other error it is not tried again: it may have
  * been stored. `place` (CLICK_DETAILS_ENABLED) is counted once per recipient, only after its click is stored, and nothing waits for it.
  */
-export async function recordClick(token: string, place: ClickPlace | null = null): Promise<string | null> {
+export async function recordClick(token: string, place: ClickPlace | null = null, only: string | null = null): Promise<string | null> {
   if (!CLICK_TOKEN.test(token)) return null;
   const at = new Date();
   const [hit] = await getWorkerPrisma().$queryRaw<Hit[]>`
     SELECT account_id::text, broadcast_id::text, recipient_id::text, tracked_url FROM resolve_click_token(${token})`;
-  if (!hit) return null;
+  if (!hit || !linkOpensHere(only, hit.account_id)) return null;
   try {
     return applyUtm(hit.tracked_url, await record(hit, place));
   } catch (error) {

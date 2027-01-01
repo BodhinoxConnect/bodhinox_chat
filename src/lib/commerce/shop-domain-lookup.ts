@@ -53,10 +53,18 @@ export function handleDomain(handle: string): Promise<string | null> {
   });
 }
 
+/** The workspace whose tracked links an active address opens (backlog 87), or null. Throws when the database cannot be asked. */
+export function linkDomainAccount(hostname: string): Promise<string | null> {
+  return cached(`links:${hostname}`, async () => {
+    const [row] = await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM resolve_link_domain(${hostname})`;
+    return row?.account_id ?? null;
+  });
+}
+
 /** Drop what this process remembers about an address and its shop, after a committed change. */
 export function forgetShopDomain(hostname: string | null | undefined, handle: string | null | undefined): void {
   const { hits, loading } = cache();
-  for (const key of [hostname && `host:${hostname}`, handle && `handle:${handle}`]) if (key) { hits.delete(key); loading.delete(key); }
+  for (const key of [hostname && `host:${hostname}`, hostname && `links:${hostname}`, handle && `handle:${handle}`]) if (key) { hits.delete(key); loading.delete(key); }
 }
 
 export function clearShopDomainCacheForTests(): void {

@@ -16,7 +16,7 @@ import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
-import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
+import { anyCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
 import { statusPageMode } from '@/lib/status/config';
 import { AUTOMATION_RULES_PATH, AUTOMATION_SEQUENCES_PATH } from '@/components/layout/sections';
@@ -80,8 +80,9 @@ export async function proxy(request: NextRequest) {
   // The address, for code without the request (v3.2-a custom roles). Set before anything else, so every answer below
   // forwards ours and never one the caller sent.
   setRouteHeader(request.headers, request.nextUrl.pathname);
-  // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
-  if (shopCustomDomainEnabled()) {
+  // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there; on a links' address
+  // (backlog 87) only tracked links. Null = the app's own address, as always.
+  if (anyCustomDomainEnabled()) {
     const shop = await customShopResponse(request);
     if (shop) return shop;
   }

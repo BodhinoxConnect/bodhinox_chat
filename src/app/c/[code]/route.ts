@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { recordClickAndTarget, resolveChatLink, uncountedTarget } from '@/lib/chat-links/click';
 import { chatSourceTrackingEnabled, CLICK_RECORD_PER_LINK, CODE_RE, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { classifyDevice, isRealClick, pagePath, referrerPage } from '@/lib/chat-links/ref';
+import { linkAccountOf, linkOpensHere } from '@/lib/commerce/link-domain';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -23,11 +24,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const code = (await params).code.toUpperCase();
   if (!CODE_RE.test(code)) return notFound();
   try {
+    // On a workspace's own links address (backlog 87) another workspace's link does not exist.
+    const only = await linkAccountOf(request);
     // Over a limit (the address's, marked by the proxy, or the link's) a visitor still gets through, uncounted.
-    if (request.headers.get(UNCOUNTED_HEADER) === '1' || (full.get(code) ?? 0) > Date.now()) return open(await uncountedTarget(code));
+    if (request.headers.get(UNCOUNTED_HEADER) === '1' || (full.get(code) ?? 0) > Date.now()) return open(await uncountedTarget(code, only));
     full.delete(code);
     const link = await resolveChatLink(code);
-    if (!link) return notFound();
+    if (!link || !linkOpensHere(only, link.accountId)) return notFound();
     const device = classifyDevice(request.headers.get('user-agent'));
     let record = isRealClick(request, device);
     if (record) {

@@ -8,6 +8,7 @@ import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { jsonBody, linkError, linkNotFound, noStore } from '@/lib/chat-links/http';
 import { trackedUrl } from '@/lib/chat-links/ref';
 import { isUuid, linkDetails, updateLink } from '@/lib/chat-links/store';
+import { linkOriginTx } from '@/lib/commerce/link-domain';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -35,8 +36,10 @@ export async function PATCH(request: Request, { params }: Context) {
     const limit = await checkRateLimit(`admin:chatLink:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const body = await jsonBody(request);
-    const link = await withTenant(tenantOf(ctx), (tx) => updateLink(tx, { ...tenantOf(ctx), userId: ctx.userId }, id, body));
-    return link ? NextResponse.json({ link: { ...link, url: trackedUrl(link.code) } }, { headers: noStore }) : linkNotFound();
+    const { link, own } = await withTenant(tenantOf(ctx), async (tx) => ({
+      link: await updateLink(tx, { ...tenantOf(ctx), userId: ctx.userId }, id, body), own: await linkOriginTx(tx, ctx.accountId),
+    }));
+    return link ? NextResponse.json({ link: { ...link, url: trackedUrl(link.code, own) } }, { headers: noStore }) : linkNotFound();
   } catch (err) {
     return linkError(err);
   }

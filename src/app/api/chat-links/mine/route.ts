@@ -8,14 +8,15 @@ import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { linkError, linkNotFound, noStore } from '@/lib/chat-links/http';
 import { trackedUrl } from '@/lib/chat-links/ref';
 import { myLinks } from '@/lib/chat-links/store';
+import { linkOriginTx } from '@/lib/commerce/link-domain';
 import { withTenant } from '@/lib/db/tenant';
 
 export async function GET() {
   if (!chatSourceTrackingEnabled()) return linkNotFound();
   try {
     const ctx = await requireRole('agent');
-    const links = await withTenant(tenantOf(ctx), (tx) => myLinks(tx, ctx.accountId, ctx.userId));
-    return NextResponse.json({ links: links.map(({ id, name, code }) => ({ id, name, url: trackedUrl(code) })) }, { headers: noStore });
+    const { links, own } = await withTenant(tenantOf(ctx), async (tx) => ({ links: await myLinks(tx, ctx.accountId, ctx.userId), own: await linkOriginTx(tx, ctx.accountId) }));
+    return NextResponse.json({ links: links.map(({ id, name, code }) => ({ id, name, url: trackedUrl(code, own) })) }, { headers: noStore });
   } catch (err) {
     return linkError(err);
   }

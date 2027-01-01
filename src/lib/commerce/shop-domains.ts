@@ -1,5 +1,5 @@
 /**
- * A shop's own web address (v1.4-f): claim, proof and removal. Browser routes call these with the caller's live session (withTenant,
+ * A shop's own web address (v1.4-f), and since backlog 87 the one of a workspace's tracked links (`purpose`): claim, proof and removal. Browser routes call these with the caller's live session (withTenant,
  * app role): agents read, admins write, and the row policies enforce the same rule.
  *
  * pending -> verified: only the worker, after it found our TXT record (DNS only, the seller's site is never fetched).
@@ -16,7 +16,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { isUniqueViolation } from './returns';
-import { parseShopHostname, shopCustomDomainEnabled, shopDomainOrigin } from './shop-domain-config';
+import { anyCustomDomainEnabled, domainPurposeEnabled, parseShopHostname, shopDomainOrigin, type DomainPurpose } from './shop-domain-config';
 import { forgetShopDomain } from './shop-domain-lookup';
 import { ownershipRecordName, ownershipRecordValue, shopDomainProvider, type DnsRecord } from './shop-domain-provider';
 import { auditStoreChange, StoreError } from './store-settings';
@@ -31,20 +31,24 @@ export interface ShopDomainView {
   checkError: ShopDomainCheckError | null;
   lastCheckedAt: string | null;
   records: DnsRecord[];
-  /** The address to open once it is active. */
+  /** The address to open once it is active. Null for a links' address: it has no page of its own. */
   url: string | null;
 }
+/** shopSaved: whether an address can be claimed yet; a links' address needs no shop. */
 export interface ShopDomainReply { domain: ShopDomainView | null; shopSaved: boolean }
 
+/** The plan feature each kind of address needs. */
+const FEATURE = { shop: 'storefront', links: 'click_tracking' } as const;
+
 interface Row {
-  id: string; hostname: string; token: string; status: ShopDomainStatus; check_error: ShopDomainCheckError | null; last_checked_at: Date | null;
+  id: string; purpose: DomainPurpose; hostname: string; token: string; status: ShopDomainStatus; check_error: ShopDomainCheckError | null; last_checked_at: Date | null;
   cname_target: string | null; provider_txt_name: string | null; provider_txt_value: string | null;
 }
 
-async function loadLive(tx: TenantTransaction, accountId: string): Promise<Row | null> {
-  const [row] = await tx.$queryRaw<Row[]>`SELECT id::text AS id, hostname, token, status, check_error, last_checked_at, cname_target,
+async function loadLive(tx: TenantTransaction, accountId: string, purpose: DomainPurpose): Promise<Row | null> {
+  const [row] = await tx.$queryRaw<Row[]>`SELECT id::text AS id, purpose, hostname, token, status, check_error, last_checked_at, cname_target,
       provider_txt_name, provider_txt_value
-    FROM shop_domains WHERE account_id=${accountId}::uuid AND status<>'removing'`;
+    FROM shop_domains WHERE account_id=${accountId}::uuid AND purpose=${purpose} AND status<>'removing'`;
   return row ?? null;
 }
 
@@ -55,19 +59,19 @@ async function shopHandle(tx: TenantTransaction, accountId: string): Promise<str
 
 const view = (row: Row): ShopDomainView => ({
   id: row.id, hostname: row.hostname, status: row.status, checkError: row.check_error, lastCheckedAt: row.last_checked_at?.toISOString() ?? null,
-  records: shopDomainProvider.records(row), url: row.status === 'active' ? shopDomainOrigin(row.hostname) : null,
+  records: shopDomainProvider.records(row), url: row.status === 'active' && row.purpose === 'shop' ? shopDomainOrigin(row.hostname) : null,
 });
 
-async function replyTx(tx: TenantTransaction, accountId: string): Promise<ShopDomainReply> {
-  const row = await loadLive(tx, accountId);
-  return { domain: row && view(row), shopSaved: (await shopHandle(tx, accountId)) !== null };
+async function replyTx(tx: TenantTransaction, accountId: string, purpose: DomainPurpose): Promise<ShopDomainReply> {
+  const row = await loadLive(tx, accountId, purpose);
+  return { domain: row && view(row), shopSaved: purpose === 'links' || (await shopHandle(tx, accountId)) !== null };
 }
 
 /** Without the plan feature only a workspace that still has an address gets an answer, so that it can take it off. */
-export function getShopDomain(ctx: TenantContext): Promise<ShopDomainReply> {
+export function getShopDomain(ctx: TenantContext, purpose: DomainPurpose = 'shop'): Promise<ShopDomainReply> {
   return withTenant(ctx, async (tx) => {
-    const reply = await replyTx(tx, ctx.accountId);
-    if (!reply.domain) await requireFeature(tx, ctx.accountId, 'storefront');
+    const reply = await replyTx(tx, ctx.accountId, purpose);
+    if (!reply.domain) await requireFeature(tx, ctx.accountId, FEATURE[purpose]);
     return reply;
   });
 }
@@ -75,25 +79,27 @@ export function getShopDomain(ctx: TenantContext): Promise<ShopDomainReply> {
 const VERIFY_JOB = 'shop.domain_verify';
 
 /** Claim an address (admins). The row is committed first; if its check cannot be queued the caller sees an error and "Check now" recovers it. */
-export async function claimShopDomain(ctx: TenantContext & { userId: string }, raw: unknown): Promise<ShopDomainReply> {
+export async function claimShopDomain(ctx: TenantContext & { userId: string }, raw: unknown, purpose: DomainPurpose = 'shop'): Promise<ShopDomainReply> {
   const parsed = parseShopHostname(raw);
   if (parsed.error) throw new StoreError(parsed.error === 'needs_subdomain' ? 'domain_needs_subdomain' : 'invalid_domain', { field: 'hostname' });
   const { hostname } = parsed;
   let reply: ShopDomainReply;
   try {
     reply = await withTenant(ctx, async (tx) => {
-      await requireFeature(tx, ctx.accountId, 'storefront');
-      if (!(await shopHandle(tx, ctx.accountId))) throw new StoreError('shop_not_set_up');
-      if (await loadLive(tx, ctx.accountId)) throw new StoreError('domain_exists');
+      await requireFeature(tx, ctx.accountId, FEATURE[purpose]);
+      if (purpose === 'shop' && !(await shopHandle(tx, ctx.accountId))) throw new StoreError('shop_not_set_up');
+      if (await loadLive(tx, ctx.accountId, purpose)) throw new StoreError('domain_exists');
       const [{ taken }] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT shop_domain_taken(${hostname}) AS taken`;
-      if (taken) throw new StoreError('domain_taken');
-      const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO shop_domains(account_id,hostname,created_by)
-        VALUES(${ctx.accountId}::uuid,${hostname},${ctx.userId}::uuid) RETURNING id::text AS id`;
-      await auditStoreChange(tx, ctx, 'commerce.shop_domain_claimed', row.id, { hostname });
-      return replyTx(tx, ctx.accountId);
+      // One address opens one thing: not the shop and the links of the same workspace either.
+      const other = await loadLive(tx, ctx.accountId, purpose === 'shop' ? 'links' : 'shop');
+      if (taken || other?.hostname === hostname) throw new StoreError('domain_taken');
+      const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO shop_domains(account_id,hostname,created_by,purpose)
+        VALUES(${ctx.accountId}::uuid,${hostname},${ctx.userId}::uuid,${purpose}) RETURNING id::text AS id`;
+      await auditStoreChange(tx, ctx, 'commerce.shop_domain_claimed', row.id, { hostname, purpose });
+      return replyTx(tx, ctx.accountId, purpose);
     });
   } catch (error) {
-    // Two claims at once: one live address per workspace.
+    // Two claims at once: one live address per workspace and kind.
     if (isUniqueViolation(error)) throw new StoreError('domain_exists');
     throw error;
   }
@@ -103,10 +109,10 @@ export async function claimShopDomain(ctx: TenantContext & { userId: string }, r
 }
 
 /** "Check now" (admins): one extra check, at most one a minute, of an address that waits for its record (new, or stopped). */
-export async function checkShopDomain(ctx: TenantContext, now = new Date()): Promise<void> {
+export async function checkShopDomain(ctx: TenantContext, purpose: DomainPurpose = 'shop', now = new Date()): Promise<void> {
   const row = await withTenant(ctx, async (tx) => {
-    await requireFeature(tx, ctx.accountId, 'storefront');
-    return loadLive(tx, ctx.accountId);
+    await requireFeature(tx, ctx.accountId, FEATURE[purpose]);
+    return loadLive(tx, ctx.accountId, purpose);
   });
   if (!row) throw new StoreError('not_found');
   if (row.status !== 'pending' && row.status !== 'stopped') throw new StoreError('conflict');
@@ -115,16 +121,16 @@ export async function checkShopDomain(ctx: TenantContext, now = new Date()): Pro
 }
 
 /** Take the address off (admins). It needs no plan feature: a workspace that lost the shop can still let go of its address. */
-export async function removeShopDomain(ctx: TenantContext & { userId: string }): Promise<void> {
+export async function removeShopDomain(ctx: TenantContext & { userId: string }, purpose: DomainPurpose = 'shop'): Promise<void> {
   const gone = await withTenant(ctx, async (tx) => {
     const handle = await shopHandle(tx, ctx.accountId);
     // An unproven claim leaves nothing behind; a proven one waits for staff to delete it at the hosting side.
     let [row] = await tx.$queryRaw<{ id: string; hostname: string }[]>`DELETE FROM shop_domains
-      WHERE account_id=${ctx.accountId}::uuid AND status='pending' RETURNING id::text AS id, hostname`;
+      WHERE account_id=${ctx.accountId}::uuid AND purpose=${purpose} AND status='pending' RETURNING id::text AS id, hostname`;
     if (!row) [row] = await tx.$queryRaw<{ id: string; hostname: string }[]>`UPDATE shop_domains SET status='removing'
-      WHERE account_id=${ctx.accountId}::uuid AND status IN ('verified','active','stopped') RETURNING id::text AS id, hostname`;
+      WHERE account_id=${ctx.accountId}::uuid AND purpose=${purpose} AND status IN ('verified','active','stopped') RETURNING id::text AS id, hostname`;
     if (!row) throw new StoreError('not_found');
-    await auditStoreChange(tx, ctx, 'commerce.shop_domain_removed', row.id, { hostname: row.hostname });
+    await auditStoreChange(tx, ctx, 'commerce.shop_domain_removed', row.id, { hostname: row.hostname, purpose });
     return { hostname: row.hostname, handle };
   });
   forgetShopDomain(gone.hostname, gone.handle);
@@ -149,6 +155,19 @@ async function lookFor(hostname: string, token: string, resolve: ResolveTxt): Pr
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     return code === 'ENOTFOUND' || code === 'ENODATA' ? 'not_found' : 'dns_error';
+  }
+}
+
+export type ResolveHost = (name: string) => Promise<string[]>;
+const resolveHost: ResolveHost = (name) => new Resolver({ timeout: 5_000, tries: 2 }).resolve4(name);
+
+/** The address itself is definitely gone from the DNS (backlog 87). No answer proves nothing, as in lookFor. */
+async function leadsNowhere(hostname: string, resolve: ResolveHost): Promise<boolean> {
+  try {
+    return (await resolve(hostname)).length === 0;
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    return code === 'ENOTFOUND' || code === 'ENODATA';
   }
 }
 
@@ -182,7 +201,7 @@ let lastSchedule = Number.NEGATIVE_INFINITY;
 
 /** Queues one check per proven address and UTC day; looks at most once an hour per process. 0 without a query while the switch is off. */
 export async function scheduleShopDomainChecks(now: number = Date.now(), force = false): Promise<number> {
-  if (!shopCustomDomainEnabled() || (!force && now - lastSchedule < 3_600_000)) return 0;
+  if (!anyCustomDomainEnabled() || (!force && now - lastSchedule < 3_600_000)) return 0;
   const rows = await getWorkerPrisma().$queryRaw<{ account_id: string; id: string }[]>`
     SELECT account_id::text AS account_id, id::text AS id FROM crm_shop_domains_to_recheck()`;
   for (const { account_id, id } of rows)
@@ -197,17 +216,20 @@ export async function scheduleShopDomainChecks(now: number = Date.now(), force =
  * stopped one goes through recheck.
  */
 export async function handleShopDomainVerifyJob(accountId: string, { domainId, attempt, manual }: ShopDomainVerifyPayload,
-  resolve: ResolveTxt = resolveTxt, now = () => new Date()): Promise<ShopDomainCheckOutcome> {
-  if (!shopCustomDomainEnabled()) return 'off';
+  resolve: ResolveTxt = resolveTxt, now = () => new Date(), resolveAddress: ResolveHost = resolveHost): Promise<ShopDomainCheckOutcome> {
+  if (!anyCustomDomainEnabled()) return 'off';
   const tenant: Tenant = (work) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
-  const [row] = await tenant((tx) => tx.$queryRaw<{ hostname: string; token: string; created_at: Date; status: ShopDomainStatus }[]>`
-    SELECT hostname, token, created_at, status FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status<>'removing'`);
+  const [row] = await tenant((tx) => tx.$queryRaw<{ purpose: DomainPurpose; hostname: string; token: string; created_at: Date; status: ShopDomainStatus }[]>`
+    SELECT purpose, hostname, token, created_at, status FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status<>'removing'`);
   if (!row) return 'gone';
+  if (!domainPurposeEnabled(row.purpose)) return 'off';
 
   const save = (error: ShopDomainCheckError) => tenant((tx) => tx.$executeRaw`UPDATE shop_domains SET check_error=${error}, last_checked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND token=${row.token} AND status='pending'`);
 
-  const problem = await lookFor(row.hostname, row.token, resolve);
+  let problem = await lookFor(row.hostname, row.token, resolve);
+  // New links must not start with an address that no longer leads here, so a links' address needs its routing record too.
+  if (!problem && row.purpose === 'links' && row.status === 'active' && await leadsNowhere(row.hostname, resolveAddress)) problem = 'not_found';
   if (row.status !== 'pending') return recheck(tenant, accountId, domainId, row, problem, now());
   if (problem === null) {
     try {

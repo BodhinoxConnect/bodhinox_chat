@@ -46,7 +46,7 @@ describe('device and country of a click (CLICK_DETAILS_ENABLED)', () => {
     for (const off of ['', 'TRUE', '1', ' true']) {
       vi.stubEnv('CLICK_DETAILS_ENABLED', off);
       expect((await get(headers, method)).status).toBe(302);
-      expect(recordClick).toHaveBeenLastCalledWith('tok', null);
+      expect(recordClick).toHaveBeenLastCalledWith('tok', null, null);
     }
     expect(recordClick).toHaveBeenCalledTimes(4);
   });
@@ -62,13 +62,13 @@ describe('device and country of a click (CLICK_DETAILS_ENABLED)', () => {
   it('takes the country only from the header the setting names, and passes on neither address nor browser text', async () => {
     const sent = { 'cf-ipcountry': 'IN', 'x-vercel-ip-country': 'IN', 'x-country': 'IN' };
     await get(sent);
-    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null });
+    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null }, null);
     vi.stubEnv('GEO_COUNTRY_HEADER', 'x-edge-country');
     await get(sent);
-    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null });
+    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null }, null);
     await get({ ...sent, 'x-edge-country': 'de' });
-    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: 'DE' });
+    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: 'DE' }, null);
     await get({ 'x-edge-country': "DE'; --" });
-    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null });
+    expect(recordClick).toHaveBeenLastCalledWith('tok', { device: 'mobile', country: null }, null);
   });
 });

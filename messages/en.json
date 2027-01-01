@@ -17040,7 +17040,29 @@
         "removed": "Web address removed.",
         "removeTitle": "Remove {address}?",
         "removeBody": "Links that use this address stop working. Your shop stays open at its /s/ address.",
-        "failed": "Something went wrong. Try again."
+        "failed": "Something went wrong. Try again.",
+        "links": {
+          "title": "Your own address for tracked links",
+          "hint": "Tracked links in flows and your chat links with QR codes then start with an address you own, such as links.yourbrand.com. Links with the standard address keep working. Campaign buttons keep the standard address.",
+          "addressHint": "Use a name in front of your domain, such as links.yourbrand.com. You need access to its DNS settings.",
+          "status": {
+            "active": "Connected. New tracked links start with this address.",
+            "stopped": "Stopped. Links with this address no longer open, and new links use the standard address. To use it again, add the records below and press Check now; our team then connects it."
+          },
+          "checkError": {
+            "taken": "This address is already in use. Choose a different one."
+          },
+          "stoppedNotFound": "A DNS record was missing when we checked twice.",
+          "recordMissing": "A DNS record was missing at the last check, so new links use the standard address for now. Add it back today, or this address stops working.",
+          "recordsHint": "Add these records in the DNS settings of your domain and keep them there. We check them every day; without them the address stops working.",
+          "removeBody": "Links and printed QR codes with this address stop working. New links use the standard address.",
+          "errors": {
+            "invalid_domain": "Enter a web address such as links.yourbrand.com, without a path.",
+            "domain_needs_subdomain": "Use an address with a name in front, such as links.yourbrand.com. The bare domain cannot be connected.",
+            "domain_taken": "This address is already in use. Choose a different one.",
+            "domain_exists": "Your links already have their own address. Remove it first."
+          }
+        }
       },
       "retry": "Try again",
       "cancel": "Cancel",
@@ -28801,7 +28823,8 @@
         "shop_domain_state": "The status of this address changed, or its records are missing. Reload the page.",
         "rate_limited": "Too many requests. Wait a moment.",
         "failed": "Something went wrong. Try again."
-      }
+      },
+      "forLinks": "Tracked links"
     },
     "status": {
       "title": "Status page",

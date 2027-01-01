@@ -43,6 +43,7 @@ import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 import { SignupPinDialog, type EmbeddedSignupConnected } from './numbers/embedded-signup-button';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
+import { ShopDomainCard } from '@/components/commerce/store-site/shop-domain-card';
 import { TrackedLinksCard } from './numbers/tracked-links-card';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
@@ -677,6 +678,8 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
             <TabsContent value="links" keepMounted data-wa-tab="links" className="space-y-6">
               {/* v1.3-j: links and QR codes that say which one brought the customer. Admins only. */}
               {showLinksTab && <TrackedLinksCard numbers={numbers} />}
+              {/* Backlog 87: the links' own address. Draws nothing while LINK_CUSTOM_DOMAIN_ENABLED is off. */}
+              {showLinksTab && <ShopDomainCard canEdit purpose="links" />}
             </TabsContent>
             <TabsContent value="conversations" keepMounted data-wa-tab="conversations" className="space-y-6">
               {/* STOP / START words: who stops getting marketing and who comes back. */}

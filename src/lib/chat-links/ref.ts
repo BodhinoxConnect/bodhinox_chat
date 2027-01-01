@@ -68,8 +68,12 @@ export function pagePath(raw: string | null | undefined): string | null {
   return path.length <= 300 && /^\/(?!\/)[^\\\u0000-\u001f\u007f-\u009f]*$/.test(path) ? path : null;
 }
 
-/** The public address of a code: the optional short domain (https only), else the app's own. Server only (reads env). */
-export function trackedUrl(code: string): string {
+/**
+ * The public address of a code: the workspace's own links address (`own`, from linkOriginTx), the optional short domain (https only),
+ * else the app's own. Server only (reads env).
+ */
+export function trackedUrl(code: string, own: string | null = null): string {
+  if (own) return `${own}/c/${code}`;
   let base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   try {
     const short = new URL(process.env.CHAT_LINK_BASE_URL ?? '');

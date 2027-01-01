@@ -1,6 +1,7 @@
 // The public side of a tracked chat link. Worker role: the visitor is nobody's member. Nothing about the visitor
 // (address, user agent, query string) is stored or logged, only the page they came from and a device class.
 import { suspensionReason } from '@/lib/billing/suspension';
+import { isLinkAddressTx, linkOpensHere } from '@/lib/commerce/link-domain';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { waMeDigits, waMeLink } from '@/lib/whatsapp/chat-link';
@@ -45,6 +46,7 @@ async function openLink(input: Click): Promise<{ target: string; web: boolean } 
     const digits = waMeDigits(link.phone);
     const target = web ? (qrWebLinksEnabled() ? webLinkUrl(link.web_url) : null) : digits && waMeLink(digits, withRef(link.prefill, link.code));
     if (!target) return null;
+    if (web && await isLinkAddressTx(tx, target)) return null;
     if (web && ['admin', 'closing'].includes(await suspensionReason(tx, accountId) ?? '')) return null;
     if (input.record)
       await tx.$executeRaw`INSERT INTO chat_link_clicks(account_id,link_id,host,path,device)
@@ -60,7 +62,7 @@ async function openLink(input: Click): Promise<{ target: string; web: boolean } 
 const CACHE_MS = 30_000;
 const WEB_CACHE_MS = 5_000;
 const CACHE_MAX = 10_000;
-const cache = new Map<string, { until: number; target: Promise<string | null> }>();
+const cache = new Map<string, { until: number; target: Promise<{ url: string; accountId: string } | null> }>();
 let batch: { codes: string[]; links: Promise<Map<string, ResolvedChatLink>> } | null = null;
 let running: Promise<unknown> = Promise.resolve();
 
@@ -75,7 +77,13 @@ function resolveInBatch(code: string): Promise<ResolvedChatLink | null> {
   return batch.links.then((links) => links.get(code) ?? null);
 }
 
-export function uncountedTarget(code: string): Promise<string | null> {
+/** `only`: see linkAccountOf() (backlog 87). */
+export async function uncountedTarget(code: string, only: string | null = null): Promise<string | null> {
+  const found = await cachedTarget(code);
+  return found && linkOpensHere(only, found.accountId) ? found.url : null;
+}
+
+function cachedTarget(code: string): Promise<{ url: string; accountId: string } | null> {
   const hit = cache.get(code);
   if (hit && hit.until > Date.now()) return hit.target;
   cache.delete(code);
@@ -83,7 +91,7 @@ export function uncountedTarget(code: string): Promise<string | null> {
   const target = resolveInBatch(code).then(async (link) => {
     const found = link && await openLink({ ...link, record: false, host: null, path: null, device: 'other' });
     if (found?.web) entry.until = Math.min(entry.until, Date.now() + WEB_CACHE_MS);
-    return found?.target ?? null;
+    return link && found ? { url: found.target, accountId: link.accountId } : null;
   });
   const entry = { until: Date.now() + CACHE_MS, target };
   cache.set(code, entry);

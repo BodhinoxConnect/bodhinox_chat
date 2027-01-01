@@ -17040,7 +17040,29 @@
         "removed": "Dirección web quitada.",
         "removeTitle": "¿Quitar {address}?",
         "removeBody": "Los enlaces que usan esta dirección dejarán de funcionar. Tu tienda sigue abierta en su dirección /s/.",
-        "failed": "Algo salió mal. Inténtalo de nuevo."
+        "failed": "Algo salió mal. Inténtalo de nuevo.",
+        "links": {
+          "title": "Tu propia dirección para los enlaces con seguimiento",
+          "hint": "Los enlaces con seguimiento de los flujos y tus enlaces de chat con códigos QR empiezan entonces con una dirección tuya, como enlaces.tumarca.com. Los enlaces con la dirección estándar siguen funcionando. Los botones de las campañas mantienen la dirección estándar.",
+          "addressHint": "Usa un nombre delante de tu dominio, como enlaces.tumarca.com. Necesitas acceso a su configuración de DNS.",
+          "status": {
+            "active": "Conectada. Los nuevos enlaces con seguimiento empiezan con esta dirección.",
+            "stopped": "Detenida. Los enlaces con esta dirección ya no se abren y los nuevos usan la dirección estándar. Para usarla de nuevo, añade los registros de abajo y pulsa Comprobar ahora; después nuestro equipo la conecta."
+          },
+          "checkError": {
+            "taken": "Esta dirección ya está en uso. Elige otra."
+          },
+          "stoppedNotFound": "Faltaba un registro DNS en dos comprobaciones seguidas.",
+          "recordMissing": "Faltaba un registro DNS en la última comprobación, así que los nuevos enlaces usan por ahora la dirección estándar. Vuelve a añadirlo hoy o esta dirección dejará de funcionar.",
+          "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio y no los quites. Los comprobamos todos los días; sin ellos, la dirección deja de funcionar.",
+          "removeBody": "Los enlaces y los códigos QR impresos con esta dirección dejarán de funcionar. Los nuevos enlaces usan la dirección estándar.",
+          "errors": {
+            "invalid_domain": "Escribe una dirección web como enlaces.tumarca.com, sin ruta.",
+            "domain_needs_subdomain": "Usa una dirección con un nombre delante, como enlaces.tumarca.com. El dominio solo no se puede conectar.",
+            "domain_taken": "Esta dirección ya está en uso. Elige otra.",
+            "domain_exists": "Tus enlaces ya tienen una dirección propia. Quítala primero."
+          }
+        }
       },
       "retry": "Reintentar",
       "cancel": "Cancelar",
@@ -28801,7 +28823,8 @@
         "shop_domain_state": "El estado de esta dirección cambió o faltan sus registros. Recarga la página.",
         "rate_limited": "Demasiadas solicitudes. Espera un momento.",
         "failed": "Algo salió mal. Inténtalo de nuevo."
-      }
+      },
+      "forLinks": "Enlaces con seguimiento"
     },
     "status": {
       "title": "Página de estado",

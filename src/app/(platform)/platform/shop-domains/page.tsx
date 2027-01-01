@@ -1,6 +1,6 @@
 'use client';
 
-// Console: shops' own web addresses (v1.4-f). A seller proved the address (TXT record); staff add it in the hosting console, type the
+// Console: shops' own web addresses (v1.4-f) and those of tracked links (backlog 87). A seller proved the address (TXT record); staff add it in the hosting console, type the
 // records it gave here, wait for the certificate and activate it. Release frees an address whose owner changed. One whose TXT record is gone
 // is stopped by the daily check; its seller can prove it again. A removed or released one is listed until it is deleted at the hosting side.
 
@@ -60,7 +60,7 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
       <div className="flex flex-col gap-4">
         <p className="text-callout text-muted-foreground">
           <Link href={`/platform/tenants/${row.accountId}`} className="text-foreground font-medium hover:underline">{row.accountName}</Link>
-          {row.handle && <> · /s/{row.handle}</>} · {t(row.status === 'active' ? 'since' : 'proven')} <ConsoleDate value={row.status === 'active' ? row.activatedAt : row.verifiedAt} time />
+          {row.purpose === 'links' ? <> · {t('forLinks')}</> : row.handle && <> · /s/{row.handle}</>} · {t(row.status === 'active' ? 'since' : 'proven')} <ConsoleDate value={row.status === 'active' ? row.activatedAt : row.verifiedAt} time />
         </p>
         {row.status !== 'removing' && row.checkError && (
           <p className="text-callout">

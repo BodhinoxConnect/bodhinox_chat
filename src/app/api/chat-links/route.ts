@@ -10,6 +10,7 @@ import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { jsonBody, linkError, linkNotFound, noStore } from '@/lib/chat-links/http';
 import { trackedUrl } from '@/lib/chat-links/ref';
 import { createLink, listLinkNames, listLinks } from '@/lib/chat-links/store';
+import { linkOriginTx } from '@/lib/commerce/link-domain';
 import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -21,8 +22,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ links: await withTenant(tenantOf(ctx), (tx) => listLinkNames(tx, ctx.accountId)) }, { headers: noStore });
     }
     const ctx = await requireRole('admin');
-    const links = await withTenant(tenantOf(ctx), (tx) => listLinks(tx, ctx.accountId));
-    return NextResponse.json({ links: links.map((link) => ({ ...link, url: trackedUrl(link.code) })) }, { headers: noStore });
+    const { links, own } = await withTenant(tenantOf(ctx), async (tx) => ({ links: await listLinks(tx, ctx.accountId), own: await linkOriginTx(tx, ctx.accountId) }));
+    return NextResponse.json({ links: links.map((link) => ({ ...link, url: trackedUrl(link.code, own) })) }, { headers: noStore });
   } catch (err) {
     return linkError(err);
   }
@@ -35,8 +36,10 @@ export async function POST(request: Request) {
     const limit = await checkRateLimit(`admin:chatLink:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const body = await jsonBody(request);
-    const link = await withTenant(tenantOf(ctx), (tx) => createLink(tx, { ...tenantOf(ctx), userId: ctx.userId }, body));
-    return NextResponse.json({ link: { ...link, url: trackedUrl(link.code) } }, { status: 201, headers: noStore });
+    const { link, own } = await withTenant(tenantOf(ctx), async (tx) => ({
+      link: await createLink(tx, { ...tenantOf(ctx), userId: ctx.userId }, body), own: await linkOriginTx(tx, ctx.accountId),
+    }));
+    return NextResponse.json({ link: { ...link, url: trackedUrl(link.code, own) } }, { status: 201, headers: noStore });
   } catch (err) {
     return linkError(err);
   }

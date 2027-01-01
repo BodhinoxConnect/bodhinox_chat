@@ -2,8 +2,9 @@
 // linkClicked from the engine).
 //
 //   trackedUrl     creates (or reuses, by run, node key and slot) a 32-hex token
-//                  in flow_tracked_links and returns `<app origin>/r/<token>`.
-//                  A retried send therefore sends the same link.
+//                  in flow_tracked_links and returns `<origin>/r/<token>`: the workspace's own
+//                  links address (backlog 87) while it works, else the app's. A retried
+//                  send therefore sends the same token.
 //   /r/<token>     looks up campaign tokens first (unchanged), then flow tokens
 //                  (recordFlowClick / flowClickDestination below): the first
 //                  click sets first_clicked_at, every recorded click raises the
@@ -21,6 +22,7 @@ import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { appOrigin } from '@/lib/broadcasts/tracking';
 import { getEntitlements } from '@/lib/billing/entitlements';
+import { linkOpensHere, linkOriginTx } from '@/lib/commerce/link-domain';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markCommentFunnelStepTx } from '@/lib/instagram/comment-funnel';
@@ -68,9 +70,12 @@ export async function trackedUrl(run: TrackedLinkRun, nodeKey: string, slot: str
   if (isDryRun() || !validFlowLinkUrl(url) || !validKey(nodeKey) || !validKey(slot)) return url;
   if (!UUID.test(run.account_id) || !UUID.test(run.id) || !UUID.test(run.flow_id)) return url;
   const token = randomBytes(16).toString('hex');
-  const rows = await withTenant({ accountId: run.account_id, role: 'owner' }, async (tx) => {
-    const existing = () => tx.$queryRaw<{ token: string }[]>`SELECT token FROM flow_tracked_links
-      WHERE account_id=${run.account_id}::uuid AND flow_run_id=${run.id}::uuid AND node_key=${nodeKey} AND slot=${slot}`;
+  const { rows, origin } = await withTenant({ accountId: run.account_id, role: 'owner' }, async (tx) => {
+    const existing = async () => ({
+      rows: await tx.$queryRaw<{ token: string }[]>`SELECT token FROM flow_tracked_links
+        WHERE account_id=${run.account_id}::uuid AND flow_run_id=${run.id}::uuid AND node_key=${nodeKey} AND slot=${slot}`,
+      origin: await linkOriginTx(tx, run.account_id),
+    });
     if (!(await getEntitlements(tx, run.account_id)).features.click_tracking) return existing();
     await tx.$executeRaw`INSERT INTO flow_tracked_links(account_id,token,flow_id,flow_run_id,node_key,slot,contact_id,conversation_id,url)
       VALUES(${run.account_id}::uuid,${token},${run.flow_id}::uuid,${run.id}::uuid,${nodeKey},${slot},
@@ -79,7 +84,7 @@ export async function trackedUrl(run: TrackedLinkRun, nodeKey: string, slot: str
     return existing();
   }, getWorkerPrisma());
   const stored = rows[0]?.token?.trim();
-  return stored && FLOW_LINK_TOKEN.test(stored) ? flowLinkUrl(stored) : url;
+  return stored && FLOW_LINK_TOKEN.test(stored) ? flowLinkUrl(stored, origin ?? undefined) : url;
 }
 
 /** Whether the contact opened a tracked link sent by this run's step `nodeKey`. */
@@ -98,16 +103,16 @@ interface ResolvedFlowLink {
   url: string;
 }
 
-async function resolveFlowToken(token: string): Promise<ResolvedFlowLink | null> {
+async function resolveFlowToken(token: string, only: string | null): Promise<ResolvedFlowLink | null> {
   if (!FLOW_LINK_TOKEN.test(token)) return null;
   const [hit] = await getWorkerPrisma().$queryRaw<ResolvedFlowLink[]>`
     SELECT account_id::text, link_id::text, flow_run_id::text, url FROM resolve_flow_link_token(${token})`;
-  return hit && validFlowLinkUrl(hit.url) ? hit : null;
+  return hit && linkOpensHere(only, hit.account_id) && validFlowLinkUrl(hit.url) ? hit : null;
 }
 
-/** The destination of a flow token without recording anything (rate-limited repeat hits). */
-export async function flowClickDestination(token: string): Promise<string | null> {
-  const hit = await resolveFlowToken(token);
+/** The destination of a flow token without recording anything (rate-limited repeat hits). `only`: see linkAccountOf(). */
+export async function flowClickDestination(token: string, only: string | null = null): Promise<string | null> {
+  const hit = await resolveFlowToken(token, only);
   // v2.4-f: an own /f/<key> web form link gets the contact's signed ref (unchanged while WEB_FORMS_ENABLED is off).
   return hit ? withWebFormRef(hit) : null;
 }
@@ -117,8 +122,8 @@ export async function flowClickDestination(token: string): Promise<string | null
  * unknown token. The first click stamps first_clicked_at; the comment funnel's
  * link_clicked step is marked once when the run came from a comment.
  */
-export async function recordFlowClick(token: string): Promise<string | null> {
-  const hit = await resolveFlowToken(token);
+export async function recordFlowClick(token: string, only: string | null = null): Promise<string | null> {
+  const hit = await resolveFlowToken(token, only);
   if (!hit) return null;
   await withTenant({ accountId: hit.account_id, role: 'owner' }, async (tx) => {
     await tx.$executeRaw`UPDATE flow_tracked_links

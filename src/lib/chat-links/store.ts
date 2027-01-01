@@ -13,6 +13,7 @@ import {
   type AssignMode, type Device,
 } from './config';
 import { parseChatLinkRef } from './ref';
+import { isOwnLinkAddressTx } from '@/lib/commerce/link-domain';
 import { webLinkUrl } from './web-url';
 
 export type ChatLinkErrorCode = 'link_limit' | 'total_limit' | 'number_not_found' | 'tag_not_found'
@@ -94,9 +95,9 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return parsed.data;
 }
 
-function webAddress(value: string): string {
+async function webAddress(tx: TenantTransaction, accountId: string, value: string): Promise<string> {
   const url = webLinkUrl(value);
-  if (!url) throw new ChatLinkInputError('web_address');
+  if (!url || await isOwnLinkAddressTx(tx, accountId, url)) throw new ChatLinkInputError('web_address');
   return url;
 }
 
@@ -235,7 +236,7 @@ export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, bo
   const { accountId } = actor;
   if (qrWebLinksEnabled() && body !== null && typeof body === 'object' && 'webUrl' in body) {
     const { name, webUrl } = parse(createWebBody, body);
-    const address = webAddress(webUrl);
+    const address = await webAddress(tx, accountId, webUrl);
     await assertRoom(tx, accountId, 1, 1);
     const [id] = await insertLinks(tx, actor, [{ name, assignTo: null }], { whatsappConfigId: null, webUrl: address, prefill: '', tagId: null, assignMode: 'if_unassigned' });
     return (await getLink(tx, accountId, id))!;
@@ -345,7 +346,7 @@ async function updateWebLink(tx: TenantTransaction, actor: ChatLinkActor, id: st
   current: { name: string; web_url: string; archived_at: Date | null }): Promise<ChatLink | null> {
   const { accountId } = actor;
   const b = parse(updateWebBody, body);
-  const webUrl = b.webUrl === undefined ? current.web_url : webAddress(b.webUrl);
+  const webUrl = b.webUrl === undefined ? current.web_url : await webAddress(tx, accountId, b.webUrl);
   if (b.archived === false && current.archived_at) await assertRoom(tx, accountId, 1, 0);
   const archived = b.archived ?? current.archived_at !== null;
   await tx.$executeRaw`UPDATE chat_links SET name=${b.name ?? current.name}, web_url=${webUrl},

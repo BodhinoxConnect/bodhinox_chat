@@ -4,6 +4,8 @@
  * Commerce → Online store → Your own web address (v1.4-f): claim an address, add the DNS records, remove it. Admins edit; agents read
  * (the API and RLS enforce the same rule). Nothing is shown while the feature is off (the API answers 404). `locked`: the plan has no
  * online store any more; only a workspace that still has an address sees the card, to take it off.
+ *
+ * `purpose="links"` (backlog 87): the same for the address of the tracked links, as a settings group with its own API and words.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -15,12 +17,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SettingsBlock, SettingsGroup } from "@/components/settings/settings-row";
+import type { DomainPurpose } from "@/lib/commerce/shop-domain-config";
 import type { ShopDomainReply } from "@/lib/commerce/shop-domains";
 
-const API = "/api/commerce/shop-domain";
+const APIS = { shop: "/api/commerce/shop-domain", links: "/api/link-domain" } as const;
+/** The texts that differ for a links' address; every other one says the same for both. */
+const LINK_TEXTS = new Set(["title", "hint", "addressHint", "status.active", "status.stopped", "checkError.taken",
+  "stoppedNotFound", "recordMissing", "recordsHint", "removeBody"]);
 
-export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; locked?: boolean }) {
-  const t = useTranslations("Commerce.storeSite.domain");
+export function ShopDomainCard({ canEdit, locked = false, purpose = "shop" }: { canEdit: boolean; locked?: boolean; purpose?: DomainPurpose }) {
+  const links = purpose === "links";
+  const API = APIS[purpose];
+  const words = useTranslations("Commerce.storeSite.domain");
+  const t = ((key: string, values?: Record<string, string>) =>
+    words((links && LINK_TEXTS.has(key) ? `links.${key}` : key) as never, values as never)) as (key: string, values?: Record<string, string>) => string;
   const te = useTranslations("Commerce.settings.errors");
   const format = useFormatter();
   const [data, setData] = useState<ShopDomainReply | null>(null);
@@ -33,7 +44,7 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
     if (res?.ok) setData((await res.json()) as ShopDomainReply);
     // 402: no online store in the plan and no address left.
     else if (res?.status === 402) setData(null);
-  }, []);
+  }, [API]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the request answers
     void load();
@@ -49,7 +60,8 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
     setBusy(false);
     if (res?.ok) return true;
     const body = (await res?.json().catch(() => ({}))) as { code?: string } | undefined;
-    toast.error(body?.code && te.has(body.code as never) ? te(body.code as never) : t("failed"));
+    const own = `links.errors.${body?.code}`;
+    toast.error(links && words.has(own as never) ? words(own as never) : body?.code && te.has(body.code as never) ? te(body.code as never) : t("failed"));
     return false;
   };
 
@@ -78,19 +90,14 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
     }
   };
 
-  return (
-    <Card id="domain">
-      <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-        <CardDescription>{t("hint")}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+  const content = (
+    <>
         {!data.shopSaved && <p className="text-sm text-muted-foreground">{t("needsShop")}</p>}
         {!domain && data.shopSaved && (canEdit ? (
           <form className="space-y-1.5 sm:max-w-md" onSubmit={(e) => { e.preventDefault(); void claim(); }}>
-            <Label htmlFor="shop-domain">{t("address")}</Label>
+            <Label htmlFor={`${purpose}-domain`}>{t("address")}</Label>
             <div className="flex gap-2">
-              <Input id="shop-domain" value={hostname} maxLength={253} placeholder="shop.yourbrand.com" autoComplete="off" autoCapitalize="none" spellCheck={false}
+              <Input id={`${purpose}-domain`} value={hostname} maxLength={253} placeholder={`${purpose}.yourbrand.com`} autoComplete="off" autoCapitalize="none" spellCheck={false}
                 onChange={(e) => setHostname(e.target.value)} />
               <Button type="submit" disabled={busy || !hostname.trim()}>{busy && <Loader2 className="size-4 animate-spin" />}{t("add")}</Button>
             </div>
@@ -141,7 +148,21 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
               body={t("removeBody")} confirmLabel={t("remove")} onConfirm={remove} />
           </>
         )}
-      </CardContent>
+    </>
+  );
+  if (links)
+    return (
+      <SettingsGroup id="link-domain" title={t("title")} footer={t("hint")} testId="link-domain-card">
+        <SettingsBlock><div className="space-y-4">{content}</div></SettingsBlock>
+      </SettingsGroup>
+    );
+  return (
+    <Card id="domain">
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+        <CardDescription>{t("hint")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">{content}</CardContent>
     </Card>
   );
 }

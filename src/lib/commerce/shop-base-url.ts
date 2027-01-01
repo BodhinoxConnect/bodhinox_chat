@@ -14,7 +14,7 @@ export async function shopBaseUrlTx(tx: TenantTransaction, accountId: string, ha
   if (shopCustomDomainEnabled()) {
     const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT d.hostname FROM shop_domains d
       JOIN shop_storefronts s ON s.account_id=d.account_id AND s.published
-      WHERE d.account_id=${accountId}::uuid AND d.status='active'`;
+      WHERE d.account_id=${accountId}::uuid AND d.status='active' AND d.purpose='shop'`;
     if (row) return shopDomainOrigin(row.hostname);
   }
   return `${appOrigin()}/s/${handle}`;

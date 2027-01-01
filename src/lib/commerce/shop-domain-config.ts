@@ -8,6 +8,14 @@ type Env = Record<string, string | undefined>;
 
 export const shopCustomDomainEnabled = (env: Env = process.env): boolean => env.SHOP_CUSTOM_DOMAIN_ENABLED === 'true';
 
+/** Backlog 87: a workspace's own address for its tracked links (/r/ and /c/). Its own switch, with the shop's on or off. */
+export const linkCustomDomainEnabled = (env: Env = process.env): boolean => env.LINK_CUSTOM_DOMAIN_ENABLED === 'true';
+
+/** What an own address opens (shop_domains.purpose). */
+export type DomainPurpose = 'shop' | 'links';
+export const domainPurposeEnabled = (purpose: DomainPurpose): boolean => (purpose === 'links' ? linkCustomDomainEnabled() : shopCustomDomainEnabled());
+export const anyCustomDomainEnabled = (): boolean => shopCustomDomainEnabled() || linkCustomDomainEnabled();
+
 /** Request header the proxy sets (and nobody else may) on a request that came in on a shop's own address: its host name. */
 export const SHOP_DOMAIN_HEADER = 'x-shop-domain';
 
