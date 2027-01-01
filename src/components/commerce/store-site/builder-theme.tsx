@@ -10,13 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import {
-  contrastRatio, OWN_COLOR_NAME, OWN_COLORS, SHOP_COLOR_KEYS, SHOP_FONT_IDS, SHOP_FONTS, SHOP_LAYOUT_OPTIONS, SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, SHOP_TEXT_LIMITS,
+  contrastRatio, OWN_COLOR_NAME, OWN_COLORS, OWN_FONT_FAMILY, SHOP_COLOR_KEYS, SHOP_FONT_IDS, SHOP_FONTS, SHOP_LAYOUT_OPTIONS, SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, SHOP_TEXT_LIMITS,
   type ShopLayout, type ShopStyle, type ShopThemeSettings,
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
 import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, StarDesign, TextDesign, ViewAllDesign, WindowDesigns } from "./builder-design";
 import { ChoiceField, ColorInput, Field, ImageInput, MoreOptions } from "./builder-fields";
+import { OwnFontField } from "./builder-own-font";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
 
@@ -82,17 +83,24 @@ function Group({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+const OWN = "own";
 /** One of the shop's fonts. `auto`: the words for none chosen. */
 function FontChoice({ name, auto, hint }: { name: keyof ShopThemeSettings["font"]; auto: string; hint?: string }) {
+  const t = useTranslations("Commerce.storeEditor");
   const ts = useTranslations("Commerce.storeSite");
-  const { doc, setTheme, canEdit } = useBuilder();
+  const { doc, view, setTheme, canEdit } = useBuilder();
   const saved = doc.theme.font[name];
+  const own = view.pageDesign ? doc.theme.ownFont : undefined, isOwn = !!own?.use.includes(name);
+  const choose = (v: string) => {
+    if (v === OWN) return setTheme({ ownFont: own && { ...own, use: [...own.use, name] } });
+    setTheme({ font: { ...doc.theme.font, [name]: (v || undefined) as never }, ...(isOwn && { ownFont: { ...own!, use: own!.use.filter((place) => place !== name) } }) });
+  };
   // A font saved before the self-hosted fonts stays selectable until it is changed.
   const fonts = [...SHOP_FONT_IDS, ...(saved && !SHOP_FONT_IDS.includes(saved) ? [saved] : [])];
   return (
     <Field id={`font-${name}`} label={ts(`font.${name}`)} hint={hint}>
-      <OptionSelect id={`font-${name}`} disabled={!canEdit} value={saved ?? ""} onValueChange={(v) => setTheme({ font: { ...doc.theme.font, [name]: (v || undefined) as never } })}
-        options={[{ value: "", label: auto }, ...fonts.map((f) => ({ value: f, label: <span style={{ fontFamily: SHOP_FONTS[f] }}>{ts(`fonts.${f}`)}</span> }))]} />
+      <OptionSelect id={`font-${name}`} disabled={!canEdit} value={isOwn ? OWN : saved ?? ""} onValueChange={choose}
+        options={[{ value: "", label: auto }, ...(own ? [{ value: OWN, label: <span style={{ fontFamily: OWN_FONT_FAMILY }}>{t("ownFont.option", { name: own.name })}</span> }] : []), ...fonts.map((f) => ({ value: f, label: <span style={{ fontFamily: SHOP_FONTS[f] }}>{ts(`fonts.${f}`)}</span> }))]} />
     </Field>
   );
 }
@@ -158,7 +166,7 @@ export function ThemePanel({ themeName, onBrowse, group }: { themeName: string; 
   useEffect(() => { if (group) requestAnimationFrame(() => groups.current?.querySelector("[data-open]")?.scrollIntoView({ block: "start" })); }, [group]);
   const t = useTranslations("Commerce.storeEditor");
   const ts = useTranslations("Commerce.storeSite");
-  const { doc, theme, setTheme, canEdit } = useBuilder();
+  const { doc, view, theme, setTheme, canEdit } = useBuilder();
   const setLayout = useLayoutSetter();
   const base = SHOP_TEMPLATES[doc.template];
   const { colors, layout } = theme;
@@ -188,6 +196,7 @@ export function ThemePanel({ themeName, onBrowse, group }: { themeName: string; 
             <OwnColorList />
           </Group>
           <Group id="type">
+            {view.pageDesign && <OwnFontField />}
             {(["heading", "body"] as const).map((key) => <FontChoice key={key} name={key} auto={ts("templateFont", { font: ts(`fonts.${base.font[key]}`) })} />)}
             <MoreOptions label={t("extraFonts.more")} inUse={!!doc.theme.font.sub || !!doc.theme.font.accent}>
               {(["sub", "accent"] as const).map((key) => <FontChoice key={key} name={key} auto={t("automatic")} hint={t(`extraFonts.${key}`)} />)}

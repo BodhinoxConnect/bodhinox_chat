@@ -16246,6 +16246,23 @@
           "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
           "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda.",
           "sharing": "Búsqueda y enlaces compartidos",
+          "design": {
+            "title": "Aspecto",
+            "buttons": "Botones de enlace",
+            "looks": {
+              "outline": "Contorno",
+              "filled": "Relleno",
+              "soft": "Color suave",
+              "shadow": "Sombra",
+              "hard": "Borde duro"
+            },
+            "video": "Vídeo detrás de la página",
+            "videoChoose": "Elegir vídeo",
+            "videoChange": "Cambiar vídeo",
+            "videoRemove": "Quitar vídeo",
+            "videoHint": "Un MP4 de tu biblioteca multimedia. Se reproduce sin sonido, una y otra vez, bajo una capa oscura para que el texto se lea bien. Un archivo pequeño carga más rápido. No se reproduce para quienes prefieren menos movimiento, ahorran datos o tienen una conexión lenta.",
+            "videoType": "Elige un vídeo MP4."
+          },
           "gallery": "Galería",
           "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, con un máximo de {videos} vídeos.",
           "galleryAdd": "Añadir imagen o vídeo",
@@ -17632,7 +17649,8 @@
           "none": "Ninguna",
           "soft": "Suave",
           "medium": "Media",
-          "strong": "Fuerte"
+          "strong": "Fuerte",
+          "hard": "Borde duro"
         },
         "hover": {
           "none": "Nada",
@@ -19130,6 +19148,17 @@
         "enters": "Entra en {group}.",
         "leaves": "Sale de {group}.",
         "put": "Se ha soltado {name}."
+      },
+      "ownFont": {
+        "label": "Fuente propia",
+        "licence": "Un archivo WOFF2 de 1 MB como máximo. Sube solo una fuente cuya licencia te permita usarla en un sitio web.",
+        "upload": "Subir fuente",
+        "replace": "Cambiar fuente",
+        "remove": "Quitar fuente",
+        "option": "Fuente propia: {name}",
+        "tooLarge": "El archivo de la fuente supera 1 MB.",
+        "refused": "No es un archivo de fuente WOFF2 que se pueda usar.",
+        "failed": "No se pudo subir la fuente. Inténtalo de nuevo."
       },
       "extraFonts": {
         "more": "Más fuentes",

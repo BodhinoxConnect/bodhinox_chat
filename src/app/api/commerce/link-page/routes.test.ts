@@ -85,6 +85,16 @@ describe('PUT /api/commerce/link-page (fix-h)', () => {
     expect(h.savePage).toHaveBeenLastCalledWith(expect.anything(), { ...saved, listing: { seo_title: 'Tea', image: null } });
   });
 
+  it('reads the design only while its switch is on (backlog 297)', async () => {
+    h.role = 'admin';
+    const design = { buttons: 'soft', video: null };
+    expect((await save({ design })).status).toBe(200);
+    expect(h.savePage.mock.lastCall![1]).not.toHaveProperty('design');
+    vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+    expect((await save({ design })).status).toBe(200);
+    expect(h.savePage.mock.lastCall![1]).toMatchObject({ design });
+  });
+
   it('reads the gallery only while its switch is on (backlog 302)', async () => {
     h.role = 'admin';
     const gallery = [{ id: '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f', alt: 'Tea' }];

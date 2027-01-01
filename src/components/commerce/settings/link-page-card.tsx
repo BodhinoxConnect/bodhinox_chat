@@ -9,6 +9,7 @@
  * Backlog 307: the page's own title, description and picture for search and shared links, in the fields of a category or collection.
  * v2.4-e1, only when the GET carries it (LINK_PAGE_V2_ENABLED on): the workspace's own link cap (max_links: 100 with link_page_plus).
  * Backlog 302, only when the GET carries it (LINK_PAGE_GALLERY_ENABLED on): the page's own gallery.
+ * Backlog 297, only when the GET carries it (PAGE_DESIGN_ENABLED on): the look of the buttons and a video behind the page.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -25,21 +26,24 @@ import { cleanLinkUrl, LINK_PAGE_LIMITS, type PageLink } from "@/lib/commerce/li
 import type { LinkPageView } from "@/lib/commerce/link-page";
 import { ListingArtFields, listingArtBody, listingArtValues } from "@/components/commerce/catalogue-admin/listing-art-fields";
 import { LoadFailedCard, useCardLoad } from "./card-load";
+import { LinkPageDesignFields } from "./link-page-design-fields";
 import { LinkPageGalleryFields, type GalleryRefusal } from "./link-page-gallery-fields";
 
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
 const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
 
+const designBody = (page: LinkPageView | null) => page?.design && { buttons: page.design.buttons, video: page.design.video?.id ?? null };
 const galleryBody = (page: LinkPageView | null) => page?.gallery?.map(({ id, alt }) => ({ id, alt }));
 
 /**
- * What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. The gallery goes only when it
- * differs from the one the server gave (`saved`), so an older tab never undoes another admin's change to it.
+ * What Save sends. The address goes only with a save that turns the page on, so a draft never claims one. The gallery and the look go only when they
+ * differ from the ones the server gave (`saved`), so an older tab never undoes another admin's change to them.
  */
 export function linkPageBody(page: LinkPageView, handle: string, saved: LinkPageView | null) {
-  const gallery = galleryBody(page);
+  const gallery = galleryBody(page), design = designBody(page);
   return { enabled: page.enabled, bio: page.bio, links: page.links, featured_product_ids: page.featured_product_ids, ...listingArtBody(listingArtValues(page)),
-    ...(gallery && JSON.stringify(gallery) !== JSON.stringify(galleryBody(saved)) ? { gallery } : {}), ...(choosesHandle(page) ? { handle } : {}) };
+    ...(gallery && JSON.stringify(gallery) !== JSON.stringify(galleryBody(saved)) ? { gallery } : {}),
+    ...(design && JSON.stringify(design) !== JSON.stringify(designBody(saved)) ? { design } : {}), ...(choosesHandle(page) ? { handle } : {}) };
 }
 
 /** The gallery item a refused save names (`gallery.<n>.id` or `.alt`), by the list that was sent. */
@@ -159,6 +163,7 @@ export function LinkPageForm({ page, products, handle, canEdit, busy, refused, o
           )}
           {!linksOk && <p className="text-xs text-red-700">{t("linkInvalid")}</p>}
         </div>
+        {page.design && <LinkPageDesignFields design={page.design} canEdit={canEdit} onChange={(design) => set({ design })} />}
         {page.gallery && <LinkPageGalleryFields items={page.gallery} refused={refused} canEdit={canEdit} onChange={(gallery) => set({ gallery })} />}
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("featured", { max: LINK_PAGE_LIMITS.featured })}</h3>

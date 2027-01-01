@@ -72,6 +72,20 @@ describe("link page card", () => {
     expect(read).not.toContain(texts.catalogue.art.choose);
   });
 
+  it("shows and sends the look only when the server gives one, and only when it changed (backlog 297)", () => {
+    const texts = messages("en").Commerce.settings.marketing.linkPage.design;
+    expect(form(fresh)).not.toContain(texts.videoHint);
+    expect(linkPageBody(fresh, "my-shop", fresh)).not.toHaveProperty("design");
+    const page: LinkPageView = { ...fresh, design: { buttons: "soft", video: { id: "v1", filename: "brew.mp4" } } };
+    expect(linkPageBody(page, "my-shop", page)).not.toHaveProperty("design");
+    expect(linkPageBody(page, "my-shop", { ...page, design: { buttons: null, video: null } })).toMatchObject({ design: { buttons: "soft", video: "v1" } });
+    const html = form(page);
+    for (const text of [texts.looks.soft, "brew.mp4", texts.videoChange, texts.videoRemove]) expect(html).toContain(text);
+    const read = form(page, "en", false);
+    expect(read).toContain("brew.mp4");
+    expect(read).not.toContain(texts.videoRemove);
+  });
+
   it("shows and sends the gallery only when the server gives one; agents only read it (backlog 302)", () => {
     const texts = messages("en").Commerce.settings.marketing.linkPage as Record<string, string>;
     expect(linkPageBody(fresh, "x", null)).not.toHaveProperty("gallery");

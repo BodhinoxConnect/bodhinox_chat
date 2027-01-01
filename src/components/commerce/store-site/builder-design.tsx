@@ -240,17 +240,19 @@ function Part({ title, hint, children }: { title: string; hint?: string; childre
 
 export function ButtonDesigns() {
   const t = useTranslations("Commerce.storeEditor");
-  const { theme } = useBuilder();
+  const { theme, view } = useBuilder();
   const { main, second } = theme.design ?? {};
+  // Backlog 297.
+  const shadow = view.pageDesign ? ["shadow"] as const : [];
   return (
     <>
       <div className="text-xs text-muted-foreground">{t("ownDesign.checkoutHint")}</div>
       <Part title={t("ownDesign.groups.main")} hint={t("ownDesign.mainHint")}>
         {/* It has no edge until it is given one; the second one always has. */}
-        <DesignFields group="main" first={["fill", "text", "corners"]} more={["border", ...(main?.border ? ["borderColor"] as const : []), "font", "letterCase", "spacing"]} />
+        <DesignFields group="main" first={["fill", "text", "corners", ...shadow]} more={["border", ...(main?.border ? ["borderColor"] as const : []), "font", "letterCase", "spacing"]} />
       </Part>
       <Part title={t("ownDesign.groups.second")} hint={t("ownDesign.secondHint")}>
-        <DesignFields group="second" first={["text", "corners"]} more={["fill", "border", ...(second?.border === 0 ? [] : ["borderColor"] as const), "font", "letterCase", "spacing"]} />
+        <DesignFields group="second" first={["text", "corners", ...shadow]} more={["fill", "border", ...(second?.border === 0 ? [] : ["borderColor"] as const), "font", "letterCase", "spacing"]} />
       </Part>
     </>
   );

@@ -287,7 +287,9 @@ export function applyTheme(doc: ShopDocument, preset: ShopThemePreset, { starter
   const { colors, font, layout, style } = preset.theme;
   return {
     ...doc, template: preset.template,
-    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style }, design: keptDesign(doc.theme.design) },
+    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style }, design: keptDesign(doc.theme.design),
+      // The uploaded font stays at hand, but the theme's own fonts are drawn.
+      ...(doc.theme.ownFont && { ownFont: { ...doc.theme.ownFont, use: [] } }) },
     ...(starter && { sections: preset.starter(t) }),
   };
 }

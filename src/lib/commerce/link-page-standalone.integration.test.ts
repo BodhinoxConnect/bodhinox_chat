@@ -22,7 +22,7 @@ import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/ro
 import { getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { prepareLibraryDelete } from '@/lib/inbox/media-library';
+import { assertDirectObjectChange, prepareLibraryDelete } from '@/lib/inbox/media-library';
 import { getLinkPage, loadPublicLinkPage, loadStandaloneLinkPage, saveLinkPage } from './link-page';
 import { getLinkPageStats, resolveLinkPageClick } from './link-page-analytics';
 import { linkKey, productKey } from './link-page-keys';
@@ -583,6 +583,87 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     expect(await open()).toEqual([200, 404]);
     await saveLinkPage(asAdmin, input({ enabled: false }));
     expect(await open()).toEqual([404, 404]);
+  });
+
+  it('shows the button look and the video behind the page only while the switch is on (backlog 297)', async () => {
+    const on = () => vi.stubEnv('PAGE_DESIGN_ENABLED', 'true'), off = () => vi.stubEnv('PAGE_DESIGN_ENABLED', '');
+    off();
+    expect(await saveLinkPage(asAdmin, input({ handle }))).not.toHaveProperty('design');
+    on();
+    expect((await getLinkPage(asAgent)).design).toEqual({ buttons: null, video: null });
+    expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
+    expect((await saveLinkPage(asAdmin, input({ design: { buttons: 'soft', video } }))).design).toEqual({ buttons: 'soft', video: { id: video, filename: 'brew.mp4' } });
+    expect((await loadStandaloneLinkPage(handle))?.design).toEqual({ buttons: 'soft', video: `/api/public/store/${handle}/media/${video}` });
+    expect(await videoStatus()).toBe(206);
+    // A save that does not name it keeps it.
+    expect((await saveLinkPage(asAdmin, input({ bio: 'Later' }))).design?.buttons).toBe('soft');
+
+    off();
+    expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
+    expect(await videoStatus()).toBe(404);
+    on();
+    await saveLinkPage(asAdmin, input({ enabled: false }));
+    expect(await videoStatus(), 'page off').toBe(404);
+    await saveLinkPage(asAdmin, input());
+    // Out of the library it still plays and does not block another change; gone, it is left out.
+    try {
+      await q('UPDATE media_objects SET in_library=false WHERE id=$1', [video]);
+      expect((await saveLinkPage(asAdmin, input({ design: { buttons: null, video } }))).design).toMatchObject({ buttons: null, video: { id: video } });
+      await q('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [video]);
+      expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
+      expect(await videoStatus()).toBe(404);
+    } finally { await q('UPDATE media_objects SET in_library=true, deleted_at=NULL WHERE id=$1', [video]); }
+  });
+
+  it('takes only an MP4 of this workspace\'s library, from an admin (backlog 297)', async () => {
+    vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+    await saveLinkPage(asAdmin, input({ handle }));
+    for (const id of [picture, pdf, webm, svg, unlisted, foreignVideo, removed, randomUUID()])
+      expect(await storeRefusal(saveLinkPage(asAdmin, input({ bio: 'No', design: { buttons: 'hard', video: id } }))), id).toEqual({ code: 'invalid', field: 'design.video' });
+    expect(await getLinkPage(asAdmin)).toMatchObject({ bio: 'Hi', design: { buttons: null, video: null } });
+    await refusal(saveLinkPage(asAgent, input({ design: { buttons: 'hard', video: null } })));
+    expect(await withTenant(asOther, (tx) => tx.$executeRaw`UPDATE shop_link_page SET button_look='hard' WHERE account_id=${account}::uuid`)).toBe(0);
+    // Not even a row of another workspace that names the file opens it.
+    await saveLinkPage(asOther, input({ handle: otherHandle }));
+    await q('UPDATE shop_link_page SET background_video=$2 WHERE account_id=$1', [other, `media:${video}`]);
+    expect(await loadStandaloneLinkPage(otherHandle)).not.toHaveProperty('design');
+    expect(await videoStatus(video, otherHandle)).toBe(404);
+    for (const [column, value] of [['button_look', 'red'], ['background_video', 'https://a.example/a.mp4'], ['background_video', `media:${video}"`]])
+      await expect(q(`UPDATE shop_link_page SET ${column}=$2 WHERE account_id=$1`, [account, value])).rejects.toThrow(/shop_link_page_(button_look|background_video)_check/);
+  });
+
+  it('opens the shop\'s own font only on the pages of its own workspace that draw with it (backlog 297)', async () => {
+    vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+    const font = randomUUID(), foreign = randomUUID();
+    for (const [id, workspace] of [[font, account], [foreign, other]])
+      await q(`INSERT INTO media_objects(id,account_id,uploaded_by,bucket,object_key,content_type,byte_size) VALUES($1,$2::uuid,$3,'chat-media','account-' || $2::text || '/shop-fonts/' || repeat('a',64) || '.woff2','font/woff2',3)`, [id, workspace, owner]);
+    const theme = (id: string, use = ['body']) => JSON.stringify({ ownFont: { file: `media:${id}`, name: 'Brand', use } });
+    const uses = (id: string, use?: string[]) => q('UPDATE shop_storefronts SET theme=$2::jsonb WHERE account_id=$1', [account, theme(id, use)]);
+    try {
+      await saveLinkPage(asAdmin, input({ handle }));
+      expect(await pictureStatus(font)).toBe(404);
+      await uses(font);
+      expect(await pictureStatus(font)).toBe(200);
+      expect((await loadStandaloneLinkPage(handle))?.shop.theme.ownFont?.use).toEqual(['body']);
+      await uses(foreign);
+      expect(await pictureStatus(foreign), 'another workspace').toBe(404);
+      await uses(font, []);
+      expect(await pictureStatus(font), 'not drawn').toBe(404);
+      await uses(font);
+      vi.stubEnv('PAGE_DESIGN_ENABLED', '');
+      expect(await pictureStatus(font), 'switch off').toBe(404);
+      expect((await loadStandaloneLinkPage(handle))?.shop.theme).not.toHaveProperty('ownFont');
+      vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
+      // An open shop, then a locked one.
+      await plan({ storefront: true, link_page: true });
+      await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+      expect(await pictureStatus(font), 'open shop').toBe(200);
+      // The generic routes can neither change nor remove it.
+      for (const mode of ['write', 'delete'] as const)
+        await expect(withTenant(asAdmin, (tx) => assertDirectObjectChange(tx, account, 'chat-media', `account-${account}/shop-fonts/${'a'.repeat(64)}.woff2`, asAdmin, mode))).rejects.toMatchObject({ code: 'forbidden' });
+      await q("UPDATE shop_storefronts SET access_mode='password' WHERE account_id=$1", [account]);
+      expect(await pictureStatus(font), 'locked shop').toBe(404);
+    } finally { await q('DELETE FROM media_objects WHERE id=ANY($1::uuid[])', [[font, foreign]]); }
   });
 
   it('does not open the picture of a closed page through a preview link of the shop (backlog 307)', async () => {

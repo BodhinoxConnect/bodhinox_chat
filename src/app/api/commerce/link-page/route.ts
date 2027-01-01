@@ -13,11 +13,15 @@
 // Backlog 302, only while LINK_PAGE_GALLERY_ENABLED is on: GET adds gallery: [{ id, alt, kind, filename, url (for the dashboard) }]. PUT takes
 //   gallery: [{ id, alt }], the whole list in its order: up to 24 PNG, JPEG, WebP, GIF or MP4 files of this workspace's media library, 6 of
 //   them videos, alt up to 120 characters; a missing field keeps the gallery. 400 invalid with the field (gallery, gallery.<n>.id, .alt).
+// Backlog 297, only while PAGE_DESIGN_ENABLED is on: GET adds design: { buttons, video: { id, filename } | null }. PUT takes design:
+//   { buttons: 'filled'|'soft'|'shadow'|'hard'|null, video: id of an MP4 of this workspace's library | null }; a missing field keeps both.
+//   400 invalid with the field (design.buttons, design.video).
 
 import { NextResponse } from 'next/server';
 import { getLinkPage, saveLinkPage } from '@/lib/commerce/link-page';
 import { linkPageGalleryEnabled, linkPageV2Enabled } from '@/lib/commerce/link-page-config';
 import { LINK_PAGE_LIMITS, parseLinkPage } from '@/lib/commerce/link-page-rules';
+import { pageDesignEnabled } from '@/lib/commerce/page-design-config';
 import { readBody, readerOf, writerOf } from '@/lib/commerce/marketing-http';
 import { storeErrorResponse } from '@/lib/commerce/store-settings';
 
@@ -34,7 +38,7 @@ export async function PUT(request: Request) {
     const caller = await writerOf('link-page');
     if ('response' in caller) return caller.response;
     const v2 = linkPageV2Enabled();
-    const input = parseLinkPage(await readBody(request), { maxLinks: v2 ? LINK_PAGE_LIMITS.linksPlus : LINK_PAGE_LIMITS.links, handle: v2, gallery: linkPageGalleryEnabled() });
+    const input = parseLinkPage(await readBody(request), { maxLinks: v2 ? LINK_PAGE_LIMITS.linksPlus : LINK_PAGE_LIMITS.links, handle: v2, gallery: linkPageGalleryEnabled(), design: pageDesignEnabled() });
     return NextResponse.json({ page: await saveLinkPage(caller.staff, input) });
   } catch (error) {
     return storeErrorResponse(error);

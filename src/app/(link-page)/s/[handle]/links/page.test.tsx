@@ -88,6 +88,25 @@ describe('/s/<handle>/links', () => {
     expect(html).toContain('href="https://app.example.test/f/abcdefabcdef"');
   });
 
+  it('draws the chosen look and the video behind the page only when the loader gives them (backlog 297)', async () => {
+    const { resolveTheme } = await import('@/lib/commerce/shop-templates');
+    const shop = { ...base.shop, handle: 'veda', theme: resolveTheme('wellness', {}) };
+    h.load.mockResolvedValue({ ...base, shop, products: [] });
+    const usual = await render();
+    expect(usual).toContain('border-[var(--shop-primary)]');
+    expect(usual).not.toContain('isolate');
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'hard', video: null } });
+    const hard = await render();
+    expect(hard).toContain('border-2 border-[var(--shop-text)]');
+    expect(hard).not.toContain('isolate');
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x' } });
+    const film = await render();
+    expect(film).toContain('border border-[var(--shop-primary)]');
+    expect(film).toMatch(/style="[^"]*--shop-text:#ffffff[^"]*background:#1c1c1c/);
+    // The video is asked for by the browser, and only once it may play.
+    expect(film).not.toContain('<video');
+  });
+
   it('switch off: no shop is the plain 404 and the page without a shop is never asked for (fix-h)', async () => {
     h.load.mockResolvedValue(null);
     h.alone.mockResolvedValue({ ...base, standalone: true });

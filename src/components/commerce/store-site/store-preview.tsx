@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
+import { OwnFontFace } from "@/components/shop-public/own-font-face";
 import { SHOP_FONT_CLASSES } from "@/components/shop-public/shop-fonts";
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
@@ -111,6 +112,7 @@ export function useShopPreview(view: ThemeEditorView) {
         const items = preset ? shown.items.map((item) => (item.kind === "product" ? { product, ...item } : item)) : shown.items;
         return (
           <div style={{ ...themeCssVars(ctx.theme), fontFamily: "var(--shop-font-body)" } as CSSProperties} className={`@container bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}`}>
+            <OwnFontFace url={image(ctx.theme.ownFont?.file ?? null)} />
             {/* A section with its own band fills the picture; the others keep a margin. */}
             <div className="mx-auto max-w-[var(--shop-width)] px-4 py-6 [--shop-lead:-1.5rem] [--shop-tail:-1.5rem]"><ShopSectionsView sections={[drawnSection({ ...shown, items, hidden: false }, ctx.theme.colors)]} ctx={ctx} /></div>
           </div>

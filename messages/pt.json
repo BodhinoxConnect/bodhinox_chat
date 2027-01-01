@@ -16246,6 +16246,23 @@
           "standaloneClosed": "Esta página fica fechada enquanto a loja estiver bloqueada com senha ou marcada como em breve.",
           "standaloneLocked": "Seu plano não inclui uma página de links sem loja.",
           "sharing": "Pesquisa e compartilhamento",
+          "design": {
+            "title": "Aparência",
+            "buttons": "Botões de link",
+            "looks": {
+              "outline": "Contorno",
+              "filled": "Preenchido",
+              "soft": "Cor suave",
+              "shadow": "Sombra",
+              "hard": "Borda dura"
+            },
+            "video": "Vídeo atrás da página",
+            "videoChoose": "Escolher vídeo",
+            "videoChange": "Trocar vídeo",
+            "videoRemove": "Remover vídeo",
+            "videoHint": "Um MP4 da sua biblioteca de mídia. Ele toca sem som, repetidamente, sob uma camada escura para que o texto continue legível. Um arquivo pequeno carrega mais rápido. Ele não toca para quem prefere menos movimento, economiza dados ou tem conexão lenta.",
+            "videoType": "Escolha um vídeo MP4."
+          },
           "gallery": "Galeria",
           "galleryHint": "Imagens e vídeos MP4 da sua biblioteca de mídia, mostrados na página nesta ordem. Até {max} arquivos, sendo no máximo {videos} vídeos.",
           "galleryAdd": "Adicionar imagem ou vídeo",
@@ -17632,7 +17649,8 @@
           "none": "Nenhuma",
           "soft": "Suave",
           "medium": "Média",
-          "strong": "Forte"
+          "strong": "Forte",
+          "hard": "Borda dura"
         },
         "hover": {
           "none": "Nada",
@@ -19130,6 +19148,17 @@
         "enters": "Entra em {group}.",
         "leaves": "Sai de {group}.",
         "put": "Você soltou {name}."
+      },
+      "ownFont": {
+        "label": "Fonte própria",
+        "licence": "Um arquivo WOFF2 de no máximo 1 MB. Envie apenas uma fonte cuja licença permita o uso em um site.",
+        "upload": "Enviar fonte",
+        "replace": "Trocar fonte",
+        "remove": "Remover fonte",
+        "option": "Fonte própria: {name}",
+        "tooLarge": "O arquivo da fonte tem mais de 1 MB.",
+        "refused": "Este não é um arquivo de fonte WOFF2 que possa ser usado.",
+        "failed": "Não foi possível enviar a fonte. Tente novamente."
       },
       "extraFonts": {
         "more": "Mais fontes",

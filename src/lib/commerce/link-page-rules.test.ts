@@ -104,6 +104,21 @@ describe('the gallery (backlog 302)', () => {
   });
 });
 
+describe('the design of the link page (backlog 297)', () => {
+  const ID = '0B6F8A3E-1D2C-4B5A-9E8F-7A6B5C4D3E2F';
+  const parse = (design: unknown, on = true) => parseLinkPage({ enabled: true, links: [], featured_product_ids: [], design }, { maxLinks: 12, design: on }).design;
+  it('takes one of the looks and the id of a file, and is ignored while the switch is off', () => {
+    expect(parse({ buttons: 'hard', video: ID })).toEqual({ buttons: 'hard', video: ID.toLowerCase() });
+    expect(parse({})).toEqual({ buttons: null, video: null });
+    expect(parse(undefined)).toBeUndefined();
+    expect(parse({ buttons: 'x' }, false)).toBeUndefined();
+  });
+  it('refuses anything else with its field', () => {
+    for (const buttons of ['outline', 'red;}', 7, {}, '']) expect(() => parse({ buttons }), String(buttons)).toThrow(expect.objectContaining({ code: 'invalid', detail: { field: 'design.buttons' } }));
+    for (const video of [`media:${ID}`, 'https://a.example/a.mp4', 7, '']) expect(() => parse({ video }), String(video)).toThrow(expect.objectContaining({ detail: { field: 'design.video' } }));
+  });
+});
+
 describe('readStoredLinks', () => {
   it('reads at most `max` entries, 12 by default', () => {
     expect(readStoredLinks(links(30))).toHaveLength(12);

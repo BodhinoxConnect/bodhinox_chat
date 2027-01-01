@@ -97,6 +97,10 @@ describe.skipIf(!ownerUrl || !appUrl)('store staff screens on PostgreSQL', { tim
     await db.query('INSERT INTO shop_link_page(account_id,image) VALUES($1,$2)', [account, `media:${unused}`]);
     expect(await fileUses(admin, unused)).toEqual([{ kind: 'link_page', name: '' }]);
     expect(await fileUses(outsider, unused)).toEqual([]);
+    // So does the video behind it (backlog 297).
+    await db.query('UPDATE shop_link_page SET image=NULL, background_video=$2 WHERE account_id=$1', [account, `media:${used}`]);
+    expect((await fileUses(admin, used)).some((use) => use.kind === 'link_page')).toBe(true);
+    await db.query('UPDATE shop_link_page SET background_video=NULL WHERE account_id=$1', [account]);
     // So does its gallery (backlog 302); a caption that only mentions the id does not.
     await db.query('UPDATE shop_link_page SET image=NULL, gallery=$2::jsonb WHERE account_id=$1', [account, JSON.stringify([{ id: used, alt: `media:${unused}` }])]);
     expect(await fileUses(admin, unused)).toEqual([]);

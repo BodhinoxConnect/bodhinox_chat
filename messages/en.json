@@ -16246,6 +16246,23 @@
           "standaloneClosed": "This page stays closed while your shop is locked with a password or marked coming soon.",
           "standaloneLocked": "Your plan does not include a link page without a shop.",
           "sharing": "Search and sharing",
+          "design": {
+            "title": "Look",
+            "buttons": "Link buttons",
+            "looks": {
+              "outline": "Outline",
+              "filled": "Filled",
+              "soft": "Soft color",
+              "shadow": "Shadow",
+              "hard": "Hard edge"
+            },
+            "video": "Video behind the page",
+            "videoChoose": "Choose video",
+            "videoChange": "Change video",
+            "videoRemove": "Remove video",
+            "videoHint": "An MP4 from your media library. It plays without sound, again and again, under a dark layer so the words stay readable. A small file loads faster. It does not play for people who want less motion, save data or have a slow connection.",
+            "videoType": "Choose an MP4 video."
+          },
           "gallery": "Gallery",
           "galleryHint": "Pictures and MP4 videos from your media library, shown on the page in this order. Up to {max} files, including up to {videos} videos.",
           "galleryAdd": "Add picture or video",
@@ -17632,7 +17649,8 @@
           "none": "None",
           "soft": "Soft",
           "medium": "Medium",
-          "strong": "Strong"
+          "strong": "Strong",
+          "hard": "Hard edge"
         },
         "hover": {
           "none": "Nothing",
@@ -19130,6 +19148,17 @@
         "enters": "It goes into {group}.",
         "leaves": "It leaves {group}.",
         "put": "{name} is put down."
+      },
+      "ownFont": {
+        "label": "Own font",
+        "licence": "A WOFF2 file of at most 1 MB. Only upload a font whose licence lets you use it on a website.",
+        "upload": "Upload font",
+        "replace": "Replace font",
+        "remove": "Remove font",
+        "option": "Own font: {name}",
+        "tooLarge": "The font file is larger than 1 MB.",
+        "refused": "This is not a WOFF2 font file that can be used.",
+        "failed": "The font could not be uploaded. Try again."
       },
       "extraFonts": {
         "more": "More fonts",
