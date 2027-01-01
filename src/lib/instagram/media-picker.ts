@@ -14,6 +14,7 @@ import { igCommentSellingEnabled, instagramConfig } from './config';
 import { asWorker, loadAccountSecretTx, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import { InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaPage, type InstagramMedia, type InstagramMediaPage, onConnection } from './graph';
+import { POST_PAGES } from './next-posts';
 import { postLinkCode } from './post-link';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,9 +31,6 @@ export async function listPickerMedia(actor: InstagramActor, instagramAccountId:
   return readMedia(actor, instagramAccountId, (kind, igUserId, token) => onConnection(kind, () => listMediaPage(igUserId, token, after)));
 }
 
-/** 8 pages of 50: the newest 400 posts. */
-const LINK_PAGES = 8;
-
 /**
  * A06 (130): the account's post a link belongs to, or null when it is not among the newest 400, and the flows that listen on
  * its comments. Only the code in the link is used, compared with the posts' own addresses, page by page until it is found; the
@@ -46,7 +44,7 @@ export async function findPostByLink(actor: InstagramActor, instagramAccountId: 
   let reason: 'not_this_account' | 'too_old' = 'too_old';
   const post = await readMedia(actor, instagramAccountId, async (kind, igUserId, token) => {
     let after: string | undefined;
-    for (let page = 0; page < LINK_PAGES; page++) {
+    for (let page = 0; page < POST_PAGES; page++) {
       const { media, next } = await onConnection(kind, () => listMediaPage(igUserId, token, after));
       if (page === 0) newest = media;
       const post = media.find((m) => postLinkCode(m.permalink) === code);

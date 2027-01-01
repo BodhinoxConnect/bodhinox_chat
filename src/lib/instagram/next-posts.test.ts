@@ -1,6 +1,6 @@
 // Backlog 270: who gets which new post, and the place in line. The database side is in next-posts.integration.test.ts.
 import { describe, expect, it } from 'vitest';
-import { handOut, placeInLine, type NewPost, type WaitingFlow } from './next-posts';
+import { handOut, placeInLine, readBackTo, type NewPost, type WaitingFlow } from './next-posts';
 
 const wait = (flowId: string, from: number, instagramAccountId: string | null = null): WaitingFlow => ({ flowId, nextAfter: from, from, instagramAccountId });
 const post = (id: string, at: number, instagramAccountId = 'x'): NewPost => ({ id, at, instagramAccountId, permalink: null });
@@ -21,6 +21,11 @@ describe('handOut', () => {
     expect(given([wait('a', 1, 'x'), wait('b', 2, 'y'), wait('c', 3)], [post('1', 10, 'y'), post('2', 11, 'y'), post('3', 12, 'x')], [])).toEqual(['b:1', 'c:2', 'a:3']);
     expect(given([wait('a', 1, 'y')], [post('1', 10, 'y')], [{ instagramAccountId: 'x', mediaId: '1' }])).toEqual(['a:1']);
   });
+});
+
+it('readBackTo: all posts since the wait began were read, on every account it may take one from', () => {
+  const since = new Map([['x', 10], ['y', -Infinity]]);
+  expect([wait('a', 10, 'x'), wait('b', 9, 'x'), wait('c', 1, 'y'), wait('d', 9), wait('e', 11)].map((w) => readBackTo(w, since))).toEqual([true, false, true, false, true]);
 });
 
 it('placeInLine counts only those that could get the same post', () => {

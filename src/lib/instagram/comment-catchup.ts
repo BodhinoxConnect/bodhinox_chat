@@ -30,6 +30,7 @@ import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './c
 import { InstagramError, type InstagramErrorCode } from './errors';
 import { getMediaOwner, InstagramGraphInputError, isMetaThrottle, isMetaTokenInvalid, listMediaComments, onConnection } from './graph';
 import { INSTAGRAM_COMMENT_CATCHUP_JOB } from './jobs';
+import { settledPost } from './next-posts';
 import { isOwnComment } from './own-comment';
 import { PRIVATE_REPLY_WINDOW_MS } from './private-reply';
 import { recordCatchupComment } from './process-webhook';
@@ -193,6 +194,11 @@ async function loadFlowTriggers(actor: InstagramActor, flowId: string): Promise<
     const nextPosts = igCommentSellingEnabled() ? await tx.$queryRaw<NextPostBound[]>`
       SELECT next_after, instagram_account_id::text AS instagram_account_id, media_id FROM instagram_next_post_bindings
       WHERE account_id=${actor.accountId}::uuid AND flow_id=${flowId}::uuid` : [];
+    // One settled before the line existed: its post is known from the runs (next-posts.ts).
+    if (igCommentSellingEnabled()) for (const t of effectiveTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers })) {
+      const old = t.trigger_type === 'ig_comment' ? await settledPost(tx, actor.accountId, flowId, t.config as unknown as IgCommentTriggerConfig) : null;
+      if (old) nextPosts.push(old);
+    }
     let triggers = catchupTriggers({ trigger_type: flow.trigger_type, trigger_config: flow.trigger_config, extra_triggers: flow.extra_triggers }, nextPosts);
     if (triggers.some((t) => t.post_scope === 'caption_code')) {
       const enabled = igPostBindingsEnabled(actor.accountId);

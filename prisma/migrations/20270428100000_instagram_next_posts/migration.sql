@@ -10,9 +10,11 @@
 --     workspace (cascades), so no retention sweep is needed.
 --
 -- crm_instagram_next_post_accounts() lists the workspaces with an active flow whose published version has a "next post"
--- trigger without a post, chosen in the last 30 days, and a live Instagram account. Like
--- crm_instagram_caption_code_accounts() it is SECURITY DEFINER and executable by the worker only, because the scheduler runs
--- before any workspace is chosen; it returns ids only and never casts user JSON.
+-- trigger without a post, and a live Instagram account, for 30 days from the choice or from the flow's last change, such as
+-- going live (flows.updated_at; a run moves it too, so a flow in use keeps waiting). Like
+-- crm_instagram_caption_code_accounts() it is SECURITY DEFINER and executable by the worker only, because the
+-- scheduler runs before any workspace is chosen; it returns ids only, and reads a time from user JSON only after checking
+-- that it is one.
 -- Additive: a new, empty table and a new function. The keys to flows and instagram_accounts follow in their own files.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -52,19 +54,21 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
     AND EXISTS (SELECT 1 FROM instagram_accounts a WHERE a.account_id = f.account_id AND a.status = 'active')
     AND EXISTS (
       SELECT 1 FROM (
-        SELECT v.trigger_type AS trigger_type, v.trigger_config AS config
-        UNION ALL
-        SELECT e->>'trigger_type', e->'config'
-        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v.extra_triggers) = 'array' THEN v.extra_triggers ELSE '[]'::jsonb END) e
-        WHERE jsonb_typeof(e) = 'object'
+        SELECT CASE WHEN c.config->>'next_after' ~ '^\d{4}-\d{2}-\d{2}T' AND pg_input_is_valid(c.config->>'next_after', 'timestamptz')
+          THEN date_trunc('milliseconds', (c.config->>'next_after')::timestamptz) END AS next_after
+        FROM (
+          SELECT v.trigger_type AS trigger_type, v.trigger_config AS config
+          UNION ALL
+          SELECT e->>'trigger_type', e->'config'
+          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(v.extra_triggers) = 'array' THEN v.extra_triggers ELSE '[]'::jsonb END) e
+          WHERE jsonb_typeof(e) = 'object'
+        ) c
+        WHERE c.trigger_type = 'ig_comment' AND jsonb_typeof(c.config) = 'object' AND c.config->>'post_scope' = 'next'
       ) t
-      WHERE t.trigger_type = 'ig_comment' AND jsonb_typeof(t.config) = 'object'
-        AND t.config->>'post_scope' = 'next'
-        AND t.config->>'next_after' ~ '^\d{4}-\d{2}-\d{2}T'
-        AND t.config->>'next_after' >= to_char((now() - interval '30 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS')
+      WHERE t.next_after IS NOT NULL
+        AND GREATEST(t.next_after, f.created_at, f.updated_at) >= now() - interval '30 days'
         AND NOT EXISTS (SELECT 1 FROM instagram_next_post_bindings b
-          WHERE b.account_id = f.account_id AND b.flow_id = f.id
-            AND to_char(b.next_after AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = t.config->>'next_after'))
+          WHERE b.account_id = f.account_id AND b.flow_id = f.id AND b.next_after = t.next_after))
   ORDER BY f.account_id
   LIMIT 5000
 $$;

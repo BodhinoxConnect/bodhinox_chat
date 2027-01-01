@@ -45,13 +45,17 @@ const NODES = [
 ];
 const waits = (minutesAgo: number, more: object = {}) => ({ post_scope: 'next', next_after: ago(minutesAgo), ...more });
 
-async function addFlow(trigger: object, o: { extra?: object[]; status?: string; account?: string; created?: string; published?: string } = {}): Promise<string> {
-  const account = o.account ?? A, by = account === A ? userA : userB, extra = JSON.stringify((o.extra ?? []).map((c) => ({ trigger_type: 'ig_comment', config: c })));
+async function addFlow(trigger: object, o: { extra?: object[]; live?: boolean; status?: string; account?: string; created?: string; published?: string; changed?: string } = {}): Promise<string> {
+  const account = o.account ?? A, by = account === A ? userA : userB, extra = JSON.stringify([...(o.extra ?? []).map((c) => ({ trigger_type: 'ig_comment', config: c })),
+    ...(o.live ? [{ trigger_type: 'ig_live_comment', config: { keywords: [], match_mode: 'contains' } }] : [])]);
   const id = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,extra_triggers,entry_node_id,channel_scope,created_at)
     VALUES($1,$2,'Next post flow','ig_comment',$3,$4,'start','instagram',$5) RETURNING id::text AS id`, [account, by, trigger, extra, o.created ?? ago(600)])).rows[0].id as string;
   const version = (await owner.query(`INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,entry_node_id,fallback_policy,channel_scope,nodes,published_by,published_at)
     VALUES($1,$2,1,'ig_comment',$3,$4,'start','{}'::jsonb,'instagram',$5,$6,$7) RETURNING id::text AS id`, [account, id, trigger, extra, JSON.stringify(NODES), by, o.published ?? o.created ?? ago(600)])).rows[0].id as string;
-  await owner.query('UPDATE flows SET status=$1, published_version_id=$2 WHERE id=$3', [o.status ?? 'active', version, id]);
+  // Without the trigger that sets updated_at to now.
+  await owner.query('BEGIN; SET LOCAL session_replication_role = replica');
+  await owner.query('UPDATE flows SET status=$1, published_version_id=$2, updated_at=$4 WHERE id=$3', [o.status ?? 'active', version, id, o.changed ?? o.created ?? ago(600)]);
+  await owner.query('COMMIT');
   return id;
 }
 const setStatus = (id: string, status: string) => owner.query('UPDATE flows SET status=$2 WHERE id=$1', [id, status]);
@@ -64,7 +68,7 @@ const publish = (igUser: string, minutesAgo: number): string => {
   return id;
 };
 let mediaCalls: string[] = [];
-let refuse = '', down = '';
+let refuse = '', down = '', limited = '';
 let hold: Promise<void> | null = null;
 const fetchMock = vi.fn(async (input: string | URL) => {
   const url = new URL(String(input)), from = url.pathname.split('/').at(-2) ?? '';
@@ -72,21 +76,25 @@ const fetchMock = vi.fn(async (input: string | URL) => {
   if (url.pathname.endsWith('/messages')) return Response.json({ message_id: `mid.${randomUUID()}` });
   if (url.pathname.endsWith('/media')) {
     mediaCalls.push(from);
-    const list = (media.get(from) ?? []).map((m) => ({ ...m, permalink: `https://www.instagram.com/p/c${m.id}/` }));
+    // Pages of 50, as Instagram does it.
+    const all = [...(media.get(from) ?? [])].sort((a, b) => b.timestamp.localeCompare(a.timestamp)), at = Number(url.searchParams.get('after') ?? 0), more = at + 50 < all.length;
+    const list = all.slice(at, at + 50).map((m) => ({ ...m, permalink: `https://www.instagram.com/p/c${m.id}/` }));
     await hold;
     if (from === down) return Response.json({ error: { message: 'down', code: 2 } }, { status: 500 });
-    return from === refuse ? Response.json({ error: { message: 'no', code: 10 } }, { status: 403 }) : Response.json({ data: list });
+    if (from === limited) return Response.json({ error: { message: 'limit', code: 4 } }, { status: 403 });
+    return from === refuse ? Response.json({ error: { message: 'no', code: 10 } }, { status: 403 })
+      : Response.json({ data: list, ...(more ? { paging: { cursors: { after: String(at + 50) }, next: 'https://graph.example.test/next' } } : {}) });
   }
   const id = url.pathname.split('/').at(-1) ?? '', of = [...media].find(([, list]) => list.some((m) => m.id === id))?.[0];
-  return of ? Response.json({ id, owner: { id: of } }) : Response.json({ error: { message: 'unexpected', code: 100 } }, { status: 404 });
+  return of ? Response.json({ id, owner: { id: of }, permalink: `https://www.instagram.com/p/c${id}/` }) : Response.json({ error: { message: 'unexpected', code: 100 } }, { status: 404 });
 });
 const postOf = async (flowId: string) => (await owner.query('SELECT media_id FROM instagram_next_post_bindings WHERE flow_id=$1', [flowId])).rows.map((r) => r.media_id as string);
 const places = async (...ids: string[]) => Promise.all(ids.map(async (id) => (await nextPostStatus(asViewer, id))[0]?.place));
 
 /** A comment by a new person, through the webhook and its job. The flow whose run took it, or null. */
-async function comment(igUser: string, mediaId: string, o: { twice?: boolean; text?: string } = {}): Promise<string | null> {
+async function comment(igUser: string, mediaId: string, o: { twice?: boolean; text?: string; live?: boolean } = {}): Promise<string | null> {
   const commentId = next('18'), person = next('7');
-  const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now(), changes: [{ field: 'comments', value: { id: commentId, text: o.text ?? 'hi', media: { id: mediaId }, from: { id: person } } }] }] };
+  const body = { object: 'instagram', entry: [{ id: igUser, time: Date.now(), changes: [{ field: o.live ? 'live_comments' : 'comments', value: { id: commentId, text: o.text ?? 'hi', media: { id: mediaId }, from: { id: person } } }] }] };
   for (let i = 0; i < (o.twice ? 2 : 1); i++) {
     const receiptId = await persistInstagramWebhook(JSON.stringify(i ? { ...body, again: i } : body), body);
     receipts.push(receiptId);
@@ -139,7 +147,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     await owner.query('DELETE FROM instagram_next_post_bindings WHERE account_id=ANY($1::uuid[])', [[A, B]]);
     media.clear();
     mediaCalls = [];
-    refuse = down = '';
+    refuse = down = limited = '';
+    resetNextPostScheduleForTests();
     hold = null;
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -226,19 +235,58 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     refuse = '';
     const p3 = publish(user2, 20), p1 = publish(user1, 10);
     expect(await comment(user1, p1)).toBe(on1);
-    expect([await postOf(on1), await postOf(any)]).toEqual([[p1], [p3]]);
+    // A comment reads only the posts of its own account.
+    expect([await postOf(on1), await postOf(any)]).toEqual([[p1], []]);
     expect(await comment(user2, p3)).toBe(any);
+    expect(await postOf(any)).toEqual([p3]);
   });
 
   it('an outage of one account never holds up a comment on another; on its own account the job tries again', async () => {
     const on1 = await addFlow(waits(60, { instagram_account_id: ig1 })), on2 = await addFlow(waits(50, { instagram_account_id: ig2 }));
     const p1 = publish(user1, 30), p2 = publish(user2, 30);
     down = user1;
+    mediaCalls = [];
     expect(await comment(user2, p2)).toBe(on2);
+    expect(mediaCalls).toEqual([user2]);
     expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
     await expect(comment(user1, p1)).rejects.toThrow();
     down = '';
+    // Meta's own limit too: the comment waits for the next try and is not settled as nobody's.
+    limited = user1;
+    await expect(comment(user1, p1)).rejects.toThrow();
+    expect((await owner.query("SELECT DISTINCT private_reply_status AS s FROM instagram_comment_events WHERE account_id=$1 AND media_id=$2", [A, p1])).rows).toEqual([{ s: 'queued' }]);
+    expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
+    limited = '';
     expect(await comment(user1, p1)).toBe(on1);
+  });
+
+  it('a copy with an older choice waits from its own start, behind those already in line', async () => {
+    const copy = await addFlow(waits(60), { created: ago(15) }), other = await addFlow(waits(20));
+    expect(await places(other, copy)).toEqual([1, 2]);
+    const p1 = publish(user1, 10), p2 = publish(user1, 5);
+    await assignNextPosts(A);
+    expect([await postOf(other), await postOf(copy)]).toEqual([[p1], [p2]]);
+  });
+
+  it('reads back to the choice page by page; a wait older than the last page read gets no wrong post', async () => {
+    const list = Array.from({ length: 120 }, (_, i) => ({ id: next('17'), timestamp: ago(i + 10) }));
+    media.set(user1, list);
+    const old = await addFlow(waits(200));
+    await assignNextPosts(A);
+    expect(await postOf(old)).toEqual([list[119].id]);
+    mediaCalls = mediaCalls.filter((from) => from === user1);
+    expect(mediaCalls).toHaveLength(3);
+
+    media.set(user1, Array.from({ length: 401 }, (_, i) => ({ id: next('17'), timestamp: ago(i + 10) })));
+    const far = await addFlow(waits(590)), near = await addFlow(waits(30.5));
+    mediaCalls = [];
+    expect(await assignNextPosts(A)).toEqual({ waiting: 2, bound: 1 });
+    expect(mediaCalls.filter((from) => from === user1)).toHaveLength(8);
+    expect([await postOf(far), await postOf(near)]).toEqual([[], [media.get(user1)![20].id]]);
+    // Known from now on: no more reading for it.
+    mediaCalls = [];
+    expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
+    expect(mediaCalls).toEqual([]);
   });
 
   it('a copy with an older choice, or a trigger that can start nothing now, takes no post; two in one flow each get one', async () => {
@@ -252,7 +300,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     expect(await comment(user1, p2, { text: 'red' })).toBeNull();
   });
 
-  it('automations settled before the switch keep their post; other triggers’ runs and tests of a draft settle nothing', async () => {
+  it('automations settled before the switch keep their post, also one another trigger settled; tests of a draft settle nothing', async () => {
     vi.stubEnv('IG_COMMENT_SELLING_ENABLED', '');
     const p1 = publish(user1, 30), p2 = publish(user1, 20);
     const first = await addFlow(waits(60)), alsoAny = await addFlow({ post_scope: 'any', include_keywords: ['zzz'] }, { extra: [waits(55)] }), second = await addFlow(waits(50));
@@ -267,12 +315,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
       [A, test, userA, JSON.stringify({ ig_media_id: p1 }), version, ago(5)]);
 
     vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true');
-    expect(await nextPostStatus(asViewer, first)).toMatchObject([{ place: null, post: { boundAt: null, permalink: null } }]);
-    expect(await places(alsoAny, second, test)).toEqual([1, 2, 3]);
+    expect(await nextPostStatus(asViewer, first)).toMatchObject([{ place: null, post: { boundAt: null, permalink: `https://www.instagram.com/p/c${p1}/`, mediaId: p1, instagramAccountId: ig1 } }]);
+    expect(await places(alsoAny, second, test)).toEqual([null, 1, 2]);
     expect(await comment(user1, p1)).toBe(first);
     expect([await postOf(first), await postOf(alsoAny), await postOf(second), await postOf(test)]).toEqual([[], [], [], []]);
     expect(await comment(user1, p2)).toBe(alsoAny);
-    expect([await postOf(alsoAny), await postOf(second)]).toEqual([[p2], []]);
+    // Its post is not given to the next one either.
+    expect([await postOf(alsoAny), await postOf(second)]).toEqual([[], []]);
+    const { runId } = await previewCatchup({ accountId: A, userId: userA, role: 'owner' }, first, {});
+    expect((await owner.query('SELECT media_ids FROM instagram_comment_catchup_runs WHERE id=$1', [runId])).rows[0].media_ids).toEqual([p1]);
+  });
+
+  it('next post and Live in one automation: settled long ago it keeps its post after 60 newer ones; with the switch on a Live settles nothing', async () => {
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', '');
+    const old = await addFlow(waits(60 * 24 * 90), { live: true, created: ago(60 * 24 * 91) });
+    const p1 = publish(user1, 60 * 24 * 89);
+    expect(await comment(user1, p1)).toBe(old);
+    const live = publish(user1, 60 * 24 * 80);
+    media.set(user1, media.get(user1)!.filter((m) => m.id !== live)); // Instagram does not list a broadcast among the posts.
+    expect(await comment(user1, live, { live: true })).toBe(old);
+    for (let i = 0; i < 60; i++) publish(user1, 60 * 24 * (70 - i));
+
+    vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true');
+    expect(await assignNextPosts(A)).toEqual({ waiting: 0, bound: 0 });
+    expect(await nextPostStatus(asViewer, old)).toMatchObject([{ place: null, post: { boundAt: null, mediaId: p1, permalink: `https://www.instagram.com/p/c${p1}/` } }]);
+    expect(await comment(user1, p1)).toBe(old);
+    expect(await postOf(old)).toEqual([]);
+
+    await setStatus(old, 'paused');
+    const both = await addFlow(waits(50), { live: true });
+    expect(await comment(user1, next('17'), { live: true })).toBe(both);
+    resetNextPostScheduleForTests();
+    expect(await places(both)).toEqual([1]);
+    const p2 = publish(user1, 10);
+    expect(await comment(user1, p2)).toBe(both);
+    expect(await postOf(both)).toEqual([p2]);
   });
 
   it('with the switch off it is as before: the first comment settles it, two take the same post, and nothing is written', async () => {
@@ -309,6 +386,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     // The post is taken for good, also without the lock.
     await expect(insert(worker, A, a, ig1, pA)).rejects.toThrow(/media_key/);
     await expect(asRole(worker, A, () => worker.query('DELETE FROM instagram_next_post_bindings'))).rejects.toThrow(/permission denied/);
+  });
+
+  it('polls for 30 days from the choice or from going live, and reads the choice as a time', async () => {
+    const day = 60 * 24, old = { account: B, created: ago(day * 60) };
+    await addFlow(waits(day * 50), old);
+    await addFlow({ post_scope: 'next', next_after: '2099-13-45T99:00:00Z' }, old);
+    expect(await listed()).toEqual([]);
+    // Chosen long ago, live since today.
+    const resumed = await addFlow(waits(day * 50), { ...old, changed: ago(1) });
+    expect(await listed()).toEqual([B]);
+    await setStatus(resumed, 'paused');
+    // The same moment, written without the milliseconds and in another time zone.
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 - 3_600_000);
+    const mine = await addFlow({ post_scope: 'next', next_after: new Date(at.getTime() + 19_800_000).toISOString().replace('.000Z', '+05:30') });
+    expect(await listed()).toEqual([A]);
+    publish(user1, 30);
+    await assignNextPosts(A);
+    expect(await postOf(mine)).toHaveLength(1);
+    expect(await listed()).toEqual([]);
   });
 
   it('polls only a workspace with somebody in line in the last 30 days, once per two minutes', async () => {
