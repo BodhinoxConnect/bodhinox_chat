@@ -10,6 +10,7 @@ import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { parseDryRunRequest, runDryRun } from './dry-run';
 import { dispatchInboundToFlows } from './engine';
 import { sendProductCard } from './engine/product-card';
 import type { FlowNodeRow, FlowRunRow } from './types';
@@ -114,6 +115,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('a product card in an Instag
       await owner.end();
     }
     await disconnectDatabases();
+  });
+
+  it('the dry run shows the card that is sent, of a product of this workspace only', async () => {
+    const mine = `DRY-${seed}`, theirs = `DRYB-${seed}`;
+    await product(A, 'Rose soap', [mine]);
+    await product(B, 'Secret soap', [theirs]);
+    const shown = async (sku: string) => {
+      await run({ product_retailer_id: sku, body_text: 'Old text' });
+      const [{ id: flow }] = await q('SELECT id FROM flows WHERE account_id=$1 ORDER BY created_at DESC LIMIT 1', [A]);
+      return (await runDryRun(staffA, flow, parseDryRunRequest({ source: 'published' })!)).trace.find((m) => m.nodeKey === 'card');
+    };
+    expect(await shown(mine)).toMatchObject({ cards: [{ title: 'Rose soap', subtitle: expect.stringContaining('500'), hasImage: true, buttons: [{ label: 'View product' }] }] });
+    expect((await shown(theirs))?.cards).toEqual([{ title: theirs, hasImage: false, buttons: [{ label: 'View product' }] }]);
   });
 
   it('sends picture, name, price and the link as they are now, once, also when the same message is handled again', async () => {

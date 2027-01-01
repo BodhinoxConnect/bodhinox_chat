@@ -97,6 +97,7 @@ import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { useProductCards } from './use-product-cards';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { useTagNames } from './forms/use-pickers';
 
@@ -389,7 +390,8 @@ function StepPhone({ node, nodes, scope }: { node: BuilderNode | null; nodes: Bu
   const t = useTranslations('Flows.builder.preview');
   const tb = useTranslations('Flows.builder.basic');
   const { account } = useAuth();
-  const messages = useMemo(() => (node ? startPreview(nodes, node.node_key).messages : []), [node, nodes]);
+  const productCard = useProductCards(nodes, scope);
+  const messages = useMemo(() => (node ? startPreview(nodes, node.node_key, productCard && { productCard }).messages : []), [node, nodes, productCard]);
   const channel = phoneChannelOf(scope);
   const hint = 'm-auto px-4 text-center text-xs ' + PHONE_SKIN[channel].muted;
   const asideRef = useRef<HTMLElement>(null);
