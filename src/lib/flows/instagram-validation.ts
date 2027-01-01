@@ -362,10 +362,13 @@ export function igNodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>, co
       const label = cfg.opt_in_label;
       if (label !== undefined && label !== "" && (typeof label !== "string" || charLength(label.trim()) > INSTAGRAM_LIMITS.quickReplyTitleChars))
         at("opt_in_label", tNodes("igPrivateReply.optInTooLong", { max: INSTAGRAM_LIMITS.quickReplyTitleChars }));
-      // Backlog 254. A card's button is the opening button, so its own buttons are not read.
+      // Backlog 254. A card's button is the opening button, so its own buttons are not read. Its picture is a file uploaded here, as on
+      // Messenger and website chat (the send checks that it is this workspace's own).
       if (cfg.opener !== undefined && cfg.opener !== "text" && cfg.opener !== "card") at("opener", tNodes("igPrivateReply.sellingOff"));
       if (cfg.opener === "card") {
-        issues.push(...cardIssues({ ...node, node_type: "send_card", config: { card: { ...(cfg.card as object | undefined), buttons: undefined } } }, knownKeys));
+        const picture = (cfg.card as { image_url?: unknown } | null | undefined)?.image_url;
+        issues.push(...cardIssues({ ...node, node_type: "send_card", config: { card: { ...(cfg.card as object | undefined), image_url: undefined, buttons: undefined } } }, knownKeys));
+        if (picture !== undefined && picture !== "" && (typeof picture !== "string" || !picture.startsWith("/api/media/object?"))) at("card.image_url", tNodes("igPrivateReply.cardPicture"));
         if (!privateReplyWaits(cfg)) at("opt_in_label", tNodes("igPrivateReply.cardNeedsButton"));
       }
       if (cfg.skip_when_open !== undefined && typeof cfg.skip_when_open !== "boolean") at("skip_when_open", tNodes("igPrivateReply.sellingOff"));

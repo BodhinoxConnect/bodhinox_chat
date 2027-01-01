@@ -52,10 +52,10 @@ describe("comment flows: the private reply comes first", () => {
     expect(errors([start("pr"), privateReply({ opt_in_label: "", next_node_key: "tag" }), tag, end])).toEqual([]);
   });
 
-  it("an opener card needs a title, an https picture and the opening button; skipping is a yes or no (backlog 254)", () => {
+  it("an opener card needs a title, a picture uploaded here and the opening button; skipping is a yes or no (backlog 254)", () => {
     const fields = (over: Record<string, unknown>) => errors([start("pr"), privateReply(over), link, end]).map((i) => i.field);
-    expect(fields({ opener: "card", card: { title: "Sale", subtitle: "Today", image_url: "https://x.test/a.png" }, skip_when_open: true })).toEqual([]);
-    expect(fields({ opener: "card", card: { title: "", subtitle: "x".repeat(81), image_url: "http://x.test/a.png" } })).toEqual(["card.title", "card.subtitle", "card.image_url"]);
+    expect(fields({ opener: "card", card: { title: "Sale", subtitle: "Today", image_url: "/api/media/object?bucket=flow-media&key=account-1%2F1-a.png" }, skip_when_open: true })).toEqual([]);
+    expect(fields({ opener: "card", card: { title: "", subtitle: "x".repeat(81), image_url: "https://x.test/a.png" } })).toEqual(["card.title", "card.subtitle", "card.image_url"]);
     expect(fields({ opener: "card" })).toContain("card.title");
     expect(errors([start("pr"), privateReply({ opener: "card", card: { title: "Sale" }, opt_in_label: "", next_node_key: "end" }), end]).map((i) => i.field)).toContain("opt_in_label");
     expect(fields({ opener: "video" })).toEqual(["opener"]);

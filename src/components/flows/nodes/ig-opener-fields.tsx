@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { IgPrivateReplyNodeConfig } from "@/lib/flows/types";
 import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
-import { MEDIA_MAX_BYTES, uploadAccountMedia } from "@/lib/storage/upload-media";
+import { uploadAccountMedia } from "@/lib/storage/upload-media";
 import type { BuilderNode } from "../shared";
 import { useCommentSellingEnabled } from "../triggers/ig-post-picker";
 import { clipChars } from "./ig-node-config";
@@ -28,12 +28,17 @@ const label = "text-muted-foreground mb-1 block text-xs";
 const help = "text-muted-foreground mt-1 text-xs";
 const warning = "text-xs text-amber-700 dark:text-amber-400";
 
+const PICTURE_TYPES = ["image/png", "image/jpeg"];
+/** A picture Instagram takes on a card. */
+export const openerPictureFits = (file: Pick<File, "type" | "size">) => PICTURE_TYPES.includes(file.type) && file.size <= INSTAGRAM_LIMITS.imageBytes;
+
 function CardFields({ id, card, onChange, t }: { id: string; card: OpenerCard; onChange: (card: OpenerCard) => void; t: T }) {
   const tc = useTranslations("Flows.nodes.card");
+  const tn = useTranslations("Flows.nodes.igPrivateReply");
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const pick = async (file: File) => {
-    if (file.size > MEDIA_MAX_BYTES) { toast.error(t("fileTooLarge", { size: (file.size / 1024 / 1024).toFixed(1) })); return; }
+    if (!openerPictureFits(file)) { toast.error(tn("cardPicture")); return; }
     setUploading(true);
     try {
       const { publicUrl } = await uploadAccountMedia("flow-media", file);
@@ -72,7 +77,7 @@ function CardFields({ id, card, onChange, t }: { id: string; card: OpenerCard; o
             {uploading ? <><Loader2 className="size-3.5 animate-spin" />{t("uploading")}</> : <><Upload className="size-3.5" />{t("clickToUpload")}</>}
           </Button>
         )}
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" aria-label={tc("image")}
+        <input ref={fileRef} type="file" accept={PICTURE_TYPES.join(",")} className="hidden" aria-label={tc("image")}
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void pick(file); }} />
       </div>
     </div>

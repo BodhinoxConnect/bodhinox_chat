@@ -30,6 +30,7 @@ vi.mock("../triggers/ig-post-picker", async (original) => ({
 import { IgCardForm } from "./ig-card-form";
 import { IgCommentReplyForm } from "./ig-comment-reply-form";
 import { IgLinkButtons, pickableForms, WebFormPicker, withWebForm } from "./ig-link-buttons";
+import { openerPictureFits } from "./ig-opener-fields";
 import { IgPrivateReplyForm } from "./ig-private-reply-form";
 import { IgCommentTriggerFields } from "../triggers/ig-trigger-fields";
 import type { BuilderNode } from "../shared";
@@ -52,6 +53,12 @@ describe("the opening message (backlog 254)", () => {
     const saved = html({ opt_in_label: "Go", skip_when_open: true });
     expect(saved).toContain(`${ns}sellingOff`);
     expect(saved).toContain(`${ns}skipOpen`);
+  });
+
+  it("takes only a picture Instagram takes: PNG or JPEG up to 8 MB", () => {
+    const fits = (type: string, size: number) => openerPictureFits({ type, size });
+    expect([fits("image/png", 8 * 1024 * 1024), fits("image/jpeg", 10)]).toEqual([true, true]);
+    expect([fits("image/png", 8 * 1024 * 1024 + 1), fits("image/webp", 10), fits("application/pdf", 10)]).toEqual([false, false, false]);
   });
 
   it("offers the card with its note, and skipping only with an opening button", () => {
