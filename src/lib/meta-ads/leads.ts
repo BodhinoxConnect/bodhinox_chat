@@ -22,7 +22,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell, MAX_EXPORT_ROWS } from '@/lib/audience/export';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
-import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
+import { normalizePhone, parseImportPhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, metaAdsMultiLoginEnabled, missingScopes } from './config';
@@ -185,17 +185,29 @@ const answer = (fields: MetaLeadField[], ...names: string[]): string | null => {
   return null;
 };
 
-/** Phone, name and email answers from Meta's standard lead form keys. */
-export function leadIdentity(fields: MetaLeadField[]): { phone: string | null; name: string | null; email: string | null } {
+/**
+ * Phone, name and email answers from Meta's standard lead form keys. A number without a country code counts only with the
+ * `countryCode` an admin chose for the lead's Page; its country is never guessed.
+ */
+export function leadIdentity(fields: MetaLeadField[], countryCode: string | null = null): { phone: string | null; name: string | null; email: string | null } {
   const phoneRaw = answer(fields, 'phone_number', 'phone', 'mobile_number', 'whatsapp_number')
     ?? fields.find((f) => /phone|mobile|whatsapp/i.test(f.name))?.values[0] ?? null;
-  const phone = parseInternationalPhone(phoneRaw);
+  const phone = countryCode ? parseImportPhone(phoneRaw, countryCode) : parseInternationalPhone(phoneRaw);
   const full = answer(fields, 'full_name', 'name');
   const parts = [answer(fields, 'first_name'), answer(fields, 'last_name')].filter(Boolean).join(' ').trim();
   const name = (full ?? (parts || null))?.slice(0, 200) ?? null;
   const emailRaw = answer(fields, 'email', 'work_email');
   const email = emailRaw && /^[^\s@]{1,64}@[^\s@]{1,255}$/.test(emailRaw) ? emailRaw : null;
   return { phone, name, email };
+}
+
+/** The country chosen for numbers without one in the leads of this Page of this login, or null. */
+async function leadCountryTx(tx: TenantTransaction, accountId: string, connectionId: string, pageId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ code: string | null }[]>`
+    SELECT lead_country_code AS code FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND page_id=${pageId}
+    UNION ALL
+    SELECT lead_country_code FROM meta_ad_pages WHERE account_id=${accountId}::uuid AND connection_id=${connectionId}::uuid AND page_id=${pageId}`;
+  return row?.code ?? null;
 }
 
 type ContactMatch = { id: string; phone: string };
@@ -246,7 +258,9 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
     SELECT status FROM meta_leads WHERE account_id=${accountId}::uuid AND leadgen_id=${lead.id} FOR UPDATE`;
   if (current[0] && FINAL_STATUSES.includes(current[0].status)) return;
   const fields = boundFieldData(lead.fieldData);
-  const contactId = await matchLeadContactTx(tx, accountId, leadIdentity(fields));
+  let identity = leadIdentity(fields);
+  if (!identity.phone && pageId) identity = leadIdentity(fields, await leadCountryTx(tx, accountId, connectionId, pageId));
+  const contactId = await matchLeadContactTx(tx, accountId, identity);
   const createdAt = leadTime(lead.createdTime);
   // A row comes back only for the one call that makes the lead 'fetched', so a repeat queues and announces nothing.
   const [stored] = await tx.$queryRaw<{ id: string; form_id: string | null; lead_created_at: Date | null }[]>`

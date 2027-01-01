@@ -10302,6 +10302,14 @@
         "default": null,
         "reference": null,
         "definition": "meta_user_id text"
+      },
+      {
+        "name": "lead_country_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lead_country_code text"
       }
     ],
     "ad_referrals": [

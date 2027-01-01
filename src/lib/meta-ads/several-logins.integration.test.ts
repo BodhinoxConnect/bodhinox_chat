@@ -18,7 +18,7 @@ const USERS: Record<string, { id: string; adAccounts: string[]; pages: string[] 
   stripped: { id: '5001', adAccounts: [X.adAccount], pages: [] },
 };
 const userOf = (token: string) => USERS[token.split('-')[0]];
-const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '' }));
+const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '', answers: [] as { name: string; values: string[] }[] }));
 vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => {
   const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
@@ -47,7 +47,7 @@ vi.mock('./graph', async (original) => {
     listLeadForms: call('forms', (page) => [{ id: `6${page}`, name: 'Form', status: 'ACTIVE', questions: [] }]),
     listFormLeads: call('form leads', () => ({ leads: [], nextCursor: null })), createLeadForm: call('new form', () => ({ id: `76${seed}` })),
     searchTargeting: vi.fn(async (_type: string, _q: string, token: string) => { calls.list.push(['targeting', '', token]); return []; }),
-    getLead: call('lead', (id) => ({ id, createdTime: null, formId: null, adId: null, adName: null, adsetId: null, campaignId: null, campaignName: null, fieldData: [] })),
+    getLead: call('lead', (id) => ({ id, createdTime: null, formId: null, adId: null, adName: null, adsetId: null, campaignId: null, campaignName: null, fieldData: calls.answers })),
     postCapiEvents: call('capi', () => undefined),
   };
 });
@@ -65,7 +65,7 @@ import { createPageLeadForm, listAdPages, searchAdTargeting, duplicateAdDraft, h
 import { handleInsightsSyncJob } from './insights';
 import { handleLeadgenFetchJob, handleLeadsSyncJob, handlePageWebhookJob, listLeadFormOptions } from './leads';
 import { handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
-import { addPage, listAvailablePages, listLinkedPages, removePage } from './pages';
+import { addPage, listAvailablePages, listLinkedPages, removePage, setPageCountry } from './pages';
 import { getStoredAdPreview } from './reports';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -425,6 +425,38 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect(await failure(addPage(asA, P.page, second))).toBe('invalid_request');
     expect(await failure(removePage({ ...asA, role: 'agent' }, P.page))).toBe('forbidden');
     expect((await removePage(asA, P.page)).map((p) => p.pageId)).toEqual([X.page, Y.page]);
+  });
+
+  it('a number without a country code uses the country chosen for its Page, and none without a choice', async () => {
+    await addPage(asA, P.page, second);
+    const national = `98${seed}`;
+    calls.answers = [{ name: 'full_name', values: ['Asha'] }, { name: 'phone_number', values: [national] }];
+    const contactOf = async (page: string, lead: string) => {
+      await q('DELETE FROM meta_leads WHERE leadgen_id=$1', [lead]);
+      await q('DELETE FROM jobs WHERE tenant_id=$1', [accountA]);
+      await handlePageWebhookJob(hook(page, lead));
+      await handleLeadgenFetchJob(accountA, { leadgenId: lead });
+      return (await q('SELECT l.status, c.phone FROM meta_leads l LEFT JOIN contacts c ON c.id=l.contact_id WHERE l.leadgen_id=$1', [lead]))[0];
+    };
+    try {
+      expect(await contactOf(P.page, P.lead)).toEqual({ status: 'fetched', phone: null });
+      expect((await setPageCountry(asA, P.page, '91')).map((p) => p.countryCode)).toEqual([null, null, '91']);
+      expect(await contactOf(P.page, P.lead)).toEqual({ status: 'fetched', phone: `91${national}` });
+      expect(await contactOf(Y.page, Y.lead)).toEqual({ status: 'fetched', phone: null });
+      await setPageCountry(asA, Y.page, '44');
+      expect(await contactOf(Y.page, Y.lead)).toEqual({ status: 'fetched', phone: `44${national}` });
+      expect(await contactOf(X.page, X.lead)).toEqual({ status: 'fetched', phone: null });
+      calls.answers = [{ name: 'phone_number', values: [`+1 415${seed.slice(1)}`] }];
+      expect(await contactOf(P.page, P.lead)).toEqual({ status: 'fetched', phone: `1415${seed.slice(1)}` });
+      expect(await failure(setPageCountry(asB, P.page, '91'))).toBe('not_found');
+      expect(await failure(setPageCountry({ ...asA, role: 'agent' }, P.page, '91'))).toBe('forbidden');
+      expect(await failure(setPageCountry(asA, P.page, '0'))).toBe('invalid_request');
+      process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
+      expect(await failure(setPageCountry(asA, P.page, '91'))).toBe('invalid_request');
+      expect((await setPageCountry(asA, P.page, null)).map((p) => p.countryCode)).toEqual([null, '44', null]);
+    } finally {
+      calls.answers = [];
+    }
   });
 
   it('settings and ad accounts are for the named login', async () => {

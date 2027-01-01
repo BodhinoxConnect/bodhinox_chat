@@ -25,23 +25,27 @@ export interface LinkedPage {
   /** Meta reports new leads of this Page at once; without it they come with the hourly sync. */
   subscribed: boolean;
   lastErrorCode: string | null;
+  /** The country of its leads' phone numbers written without a country code; null = such a number makes no contact. */
+  countryCode: string | null;
 }
 
 /** The Pages of every live login, a login's first one first. Any member; app-role read. */
 export async function listLinkedPages(actor: MetaAdsActor): Promise<LinkedPage[]> {
   const rows = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, (tx) => tx.$queryRaw<{
     page_id: string; page_name: string | null; connection_id: string; is_first: boolean; subscribed: boolean; last_error_code: string | null;
+    country: string | null;
   }[]>`
-    SELECT x.page_id, x.page_name, c.id::text AS connection_id, x.is_first, x.subscribed, x.last_error_code FROM meta_ad_connections c
+    SELECT x.page_id, x.page_name, c.id::text AS connection_id, x.is_first, x.subscribed, x.last_error_code, x.country FROM meta_ad_connections c
     CROSS JOIN LATERAL (
-      SELECT c.page_id, c.page_name, true AS is_first, c.page_subscribed_at IS NOT NULL AS subscribed, NULL::text AS last_error_code, NULL::timestamptz AS added_at
+      SELECT c.page_id, c.page_name, true AS is_first, c.page_subscribed_at IS NOT NULL AS subscribed, NULL::text AS last_error_code, NULL::timestamptz AS added_at, c.lead_country_code AS country
         WHERE c.page_id IS NOT NULL
-      UNION ALL SELECT p.page_id, p.page_name, false, p.subscribed_at IS NOT NULL, p.last_error_code, p.added_at FROM meta_ad_pages p
+      UNION ALL SELECT p.page_id, p.page_name, false, p.subscribed_at IS NOT NULL, p.last_error_code, p.added_at, p.lead_country_code FROM meta_ad_pages p
         WHERE p.account_id=c.account_id AND p.connection_id=c.id) x
     WHERE c.account_id=${actor.accountId}::uuid AND c.status IN ('active','token_invalid')
     ORDER BY c.created_at, c.id, x.is_first DESC, x.added_at, x.page_id`);
   return rows.map((r) => ({
     pageId: r.page_id, name: r.page_name, connectionId: r.connection_id, isFirst: r.is_first, subscribed: r.subscribed, lastErrorCode: r.last_error_code,
+    countryCode: r.country,
   }));
 }
 
@@ -116,5 +120,23 @@ export async function removePage(actor: MetaAdsActor, pageId: string): Promise<L
       if (gone[0]) await audit(tx, actor, 'meta_ads.page_remove', gone[0].connection_id, { pageId });
     });
   } else if ((await listLinkedPages(actor)).some((p) => p.pageId === pageId)) throw new MetaAdsError('invalid_choice');
+  return listLinkedPages(actor);
+}
+
+/**
+ * Chooses the country for numbers without a country code in the leads of one Page, or none (admin). For leads that come from
+ * now on; the worker reads it, whatever the switch says. Choosing one needs the switch, taking it away does not.
+ */
+export async function setPageCountry(actor: MetaAdsActor, pageId: string, countryCode: string | null): Promise<LinkedPage[]> {
+  requireAdmin(actor);
+  if (countryCode !== null && (!metaAdsMultiLoginEnabled() || !/^[1-9]\d{0,2}$/.test(countryCode))) throw new MetaAdsError('invalid_request');
+  await asWorker(actor, async (tx) => {
+    const first = await tx.$queryRaw<{ id: string }[]>`UPDATE meta_ad_connections SET lead_country_code=${countryCode}, updated_at=now()
+      WHERE account_id=${actor.accountId}::uuid AND page_id=${pageId} AND status IN ('active','token_invalid') RETURNING id::text AS id`;
+    const [row] = first.length ? first : await tx.$queryRaw<{ id: string }[]>`UPDATE meta_ad_pages SET lead_country_code=${countryCode}
+      WHERE account_id=${actor.accountId}::uuid AND page_id=${pageId} RETURNING connection_id::text AS id`;
+    if (!row) throw new MetaAdsError('not_found');
+    await audit(tx, actor, 'meta_ads.page_country', row.id, { pageId, countryCode });
+  });
   return listLinkedPages(actor);
 }
