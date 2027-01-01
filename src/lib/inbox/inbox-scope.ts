@@ -151,6 +151,13 @@ export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.accoun
     WHERE srm.account_id = app_account_id() AND srm.user_id = app_user_id() AND srm.custom_role_id IS NOT NULL),
     current_setting('app.account_role', true)) END)`;
 
+/** SQL boolean: the member of this transaction sees every chat. False when in doubt; each chat is then checked by itself. */
+export const SEES_EVERY_CHAT_SQL = `(NOT EXISTS (SELECT 1 FROM account_memberships am JOIN account_roles ar ON ar.account_id=am.account_id AND ar.id=am.custom_role_id
+    WHERE am.account_id=app_account_id() AND am.user_id=app_user_id() AND ar.access->>'chats'='none')
+  AND (${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
+    OR (NOT EXISTS (SELECT 1 FROM member_channel_scopes ms WHERE ms.account_id=app_account_id() AND ms.user_id=app_user_id())
+      AND NOT EXISTS (SELECT 1 FROM workspace_inbox_settings ws WHERE ws.account_id=app_account_id() AND ws.agent_visibility<>'all'))))`;
+
 /** SQL boolean: the member of the current tenant transaction has a custom role (v3.2-a). Names no outer row. */
 export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
   WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;

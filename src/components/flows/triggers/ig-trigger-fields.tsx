@@ -25,8 +25,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DEFAULT_REPLY_DAYS_MAX, defaultReplyDays, IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useDefaultReplyV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useAdCommentsEnabled, useBackupPublicReplyEnabled, useCaptionCodeEnabled, useCommentMatchV2Enabled, useCommentSellingEnabled, useDefaultReplyV2Enabled, useInstagramAccounts, usePublicReplyV2Enabled, useSharedPostTriggerEnabled, type PickerAccount } from "./ig-post-picker";
 import { CaptionCodeStatus } from "./caption-code-status";
+import { NextPostStatus } from "./next-post-status";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { Button } from "@/components/ui/button";
 import { IgReplyVariants } from "./ig-reply-variants";
@@ -57,12 +58,13 @@ const withoutKey = (config: Config, key: string): Config => {
 /** "All connected accounts" or one account; hidden when the workspace has at most one and none is set. */
 function AccountSelect({ id, config, onChange, accounts }: Props & { id: string; accounts: PickerAccount[] }) {
   const t = useTranslations("Flows.triggers.igComment");
+  const line = useCommentSellingEnabled();
   const value = typeof config.instagram_account_id === "string" ? config.instagram_account_id : ANY;
   if (accounts.length <= 1 && value === ANY) return null;
   return (
     <div>
       <label htmlFor={id} className={label}>{t("account")}</label>
-      <Select value={value} onValueChange={(v) => onChange(setTriggerAccount(config, v === ANY ? null : v))}>
+      <Select value={value} onValueChange={(v) => onChange(setTriggerAccount(config, v === ANY ? null : v, new Date(), line))}>
         <SelectTrigger id={id} className="bg-muted"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY}>{t("anyAccount")}</SelectItem>
@@ -346,7 +348,9 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
     ? config.post_scope : "any";
   // v2.4-d: the caption-code choice shows while the switch is on, or when this trigger already uses it.
   const captionCodeEnabled = useCaptionCodeEnabled();
-  const flowId = useOptionalFlowEditor()?.flow.id ?? null;
+  const flow = useOptionalFlowEditor()?.flow;
+  const flowId = flow?.id ?? null;
+  const line = useCommentSellingEnabled();
   const tRef = useTranslations("Flows.triggers.igRef");
   const captionCode = typeof config.caption_code === "string" ? config.caption_code : "";
   const copyCode = () => {
@@ -393,6 +397,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
             </SelectContent>
           </Select>
           {scope === "next" && <p className={help}>{t("postNextHelp")}</p>}
+          {scope === "next" && line && flow && typeof config.next_after === "string" && (
+            <NextPostStatus flowId={flow.id} nextAfter={config.next_after} version={`${flow.status}:${flow.published_version_id ?? ""}`}
+              onRestart={() => onChange(setPostScope(config, "next"))} />
+          )}
           {(adsOn === true || anyAd) && (
             <div className="mt-2">
               <label className="flex items-center gap-2 text-xs">

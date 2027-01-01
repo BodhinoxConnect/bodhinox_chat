@@ -79,6 +79,13 @@ export function followupText(lead: LeadDto, t: (key: string) => string): string 
   return [t(`leads.followup.${status}`), reason && t(`leads.followup.reason.${reason}`)].filter(Boolean).join(': ');
 }
 
+/** Whether the lead is in its form's Google Sheet; null when it was never meant to be (or AD_LEAD_SHEET_ENABLED is off). */
+export function sheetText(lead: LeadDto, t: (key: string) => string): string | null {
+  if (!lead.sheet) return null;
+  const { status, reason } = lead.sheet;
+  return [t(`leads.sheet.${status}`), reason && t(`leads.sheet.reason.${reason}`)].filter(Boolean).join(': ');
+}
+
 /** Saves the matching leads as a CSV file; returns the error to show, or null. */
 export async function downloadLeadsCsv(search: string, fallback: string, path = '/api/meta-ads/leads/export'): Promise<string | null> {
   try {
@@ -99,12 +106,12 @@ export async function downloadLeadsCsv(search: string, fallback: string, path = 
   }
 }
 
-/** A lead in one line: when, which form and ad, then the answers (or why there are none) and its auto-reply. */
+/** A lead in one line: when, which form and ad, then the answers (or why there are none), its auto-reply and its Google Sheet row. */
 export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (iso: string) => string): string {
   const answers = lead.status !== 'fetched'
     ? [t(`leads.status.${lead.status}`)]
     : lead.answers.map((a) => a.values.join(', ')).filter(Boolean);
-  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers, followupText(lead, t)]
+  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers, followupText(lead, t), sheetText(lead, t)]
     .filter(Boolean)
     .join(' · ');
 }
@@ -401,7 +408,12 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                     name={name}
                     badge={lead.deal && <StageChip deal={lead.deal} />}
                     detail={lead.status !== 'fetched' ? t(`leads.statusHelp.${lead.status}`) : <span className="max-sm:line-clamp-1 max-sm:break-all">{rest}</span>}
-                    note={lead.followup && <span className="text-muted-foreground">{followupText(lead, (key) => t(key))}</span>}
+                    note={(lead.followup || lead.sheet) && (
+                      <span className="text-muted-foreground">
+                        {lead.followup && <span className="block">{followupText(lead, (key) => t(key))}</span>}
+                        {lead.sheet && <span className={cn('block', (lead.sheet.status === 'failed' || lead.sheet.status === 'unclear') && 'text-destructive')}>{sheetText(lead, (key) => t(key))}</span>}
+                      </span>
+                    )}
                     value={
                       <>
                         <span className="block wrap-anywhere sm:max-w-56">{lead.formName || lead.formId || '-'}</span>
@@ -452,6 +464,7 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
                   ['received', t('leads.receivedAt'), receivedWhen(open.receivedAt)],
                   ...(open.contactId && open.deal !== undefined ? [['stage', tForm('stage'), deals.stageText(open.deal)] as [string, string, string]] : []),
                   ...(open.followup ? [['followup', t('forms.followup.button'), followupText(open, (key) => t(key)) ?? '-'] as [string, string, string]] : []),
+                  ...(open.sheet ? [['sheet', t('forms.sheet.button'), sheetText(open, (key) => t(key)) ?? '-'] as [string, string, string]] : []),
                 ]} />
                 {/* Notes, chats and a template message all start from the contact. */}
                 {open.contactId && (

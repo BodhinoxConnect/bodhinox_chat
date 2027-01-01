@@ -14,7 +14,7 @@ export const FLOW_FILE_LIMITS = { bytes: 1024 * 1024, values: 100_000, links: 5_
 
 /** Things of a workspace that a file names by kind and name. */
 export const REF_KINDS = ['tag', 'field', 'segment', 'workspace_field', 'sequence', 'template', 'sms_template', 'form', 'service', 'location',
-  'pipeline', 'stage', 'product', 'conversion', 'flow'] as const;
+  'pipeline', 'stage', 'product', 'conversion', 'flow', 'team'] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
 /** What is left out of a file, besides a ref whose thing is gone. */
@@ -123,6 +123,7 @@ const ACTIONS: ByType<FlowAction> = {
   move_deal_stage: { pipeline_id: ref('pipeline'), stage_id: ref('stage', { within: 'pipeline_id' }), status: one('won', 'lost') },
   add_to_email_list: { consent_reply_id: token },
   create_discount_code: { percent: num, hours: num, var_key: text },
+  create_ticket: { subject: text, priority: one('low', 'normal', 'high', 'urgent'), team_id: ref('team', { opt: true }) },
 };
 const actions = list(byType<FlowAction>(ACTIONS));
 export const FILE_ACTION_TYPES = Object.keys(ACTIONS) as FlowActionType[];
@@ -163,7 +164,7 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
   ask_location: { prompt_text: text, var_key: text, next_node_key: step, ...ask, ...failed },
   ask_address: { prompt_text: text, var_key: text, next_node_key: step, ...ask, ...failed },
   send_form: { form_id: ref('form'), cta: text, body: text, header: text, footer: text, var_key: text, next_node_key: step, ...failed },
-  send_product: { product_retailer_id: ref('product'), body_text: text, footer_text: text, next_node_key: step, ...failed },
+  send_product: { product_retailer_id: ref('product'), body_text: text, footer_text: text, button_text: text, next_node_key: step, ...failed },
   send_product_list: {
     header_text: text, body_text: text, footer_text: text, next_node_key: step, ...failed,
     sections: list(obj<{ title: string; product_retailer_ids: string[] }>({ title: text, product_retailer_ids: list(ref('product', { opt: true })) })),
@@ -199,7 +200,7 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
   connect_flow: { flow_id: ref('flow') },
   assign_agent: { mode: one('specific', 'round_robin'), agent_id: omit('member'), next_node_key: step },
   ig_comment_reply: { replies: list(text), next_node_key: step },
-  ig_private_reply: { text, alt_texts: list(text), opt_in_label: text, next_node_key: step },
+  ig_private_reply: { text, alt_texts: list(text), opt_in_label: text, next_node_key: step, opener: one('text', 'card'), card, skip_when_open: bool },
   send_card: { card, next_node_key: step, track_clicks: bool, ...failed },
   send_gallery: { cards: list(card), next_node_key: step, track_clicks: bool, ...failed },
   actions: { actions, next_node_key: step },

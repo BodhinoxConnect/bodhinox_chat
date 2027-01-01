@@ -20,6 +20,7 @@ import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
 import { sentMappings, type AbHoldoutChoice, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
+import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
@@ -381,7 +382,7 @@ function NewBroadcastWizard() {
   // A change to what the count depends on (the same fields step 2 counts by) clears it until step 2 recounts.
   useEffect(() => setAudienceCount(null), [
     channel, audience.type, audience.tagIds, audience.customField, audience.csvContacts, audience.excludeTagIds,
-    audience.segmentId, audience.listId, audience.allowDuplicates, audience.skipRecentDays,
+    audience.segmentId, audience.listId, audience.allowDuplicates, audience.skipRecentDays, audience.onlyOptedIn, audience.countries,
   ]);
   // Instagram campaigns cannot use a CSV (?audience=csv in an Instagram-only workspace).
   useEffect(() => {
@@ -433,6 +434,7 @@ function NewBroadcastWizard() {
           listId: audience.listId,
           ...(audience.type === 'csv' && audience.allowDuplicates ? { allowDuplicates: true } : {}),
           ...(audience.skipRecentDays ? { skipRecentDays: audience.skipRecentDays } : {}),
+          ...audienceLimitsOf(audience),
           // The CSV consent tick (Step 2 requires it; the server refuses a CSV audience without it).
           ...(audience.type === 'csv' ? { consentConfirmed: audience.consentConfirmed === true } : {}),
         },
@@ -628,7 +630,7 @@ function NewBroadcastWizard() {
                 if (draft.template.id !== template?.id) setSendExtras({});
                 setTemplate(draft.template);
                 setVariables(draft.variables);
-                if (draft.audience) setAudience(draft.audience);
+                if (draft.audience) setAudience({ ...audienceLimitsOf(audience), ...draft.audience });
               }}
             />
           )}
@@ -664,6 +666,7 @@ function NewBroadcastWizard() {
               onUpdate={setAudience}
               onCountChange={setAudienceCount}
               listTools={listTools}
+              limits={personalise?.audienceLimits === true}
               templateWaba={(template as { waba_id?: string | null } | null)?.waba_id ?? null}
               fromNumberId={fromNumberId}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}

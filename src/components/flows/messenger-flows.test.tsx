@@ -28,7 +28,7 @@ import { PhoneBubble } from './flow-preview';
 import { actionPickerGroups } from './forms/actions-form';
 import { NodeConfigForm } from './forms/node-config-form';
 import { PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
-import type { BuilderNode } from './shared';
+import { blurbKey, type BuilderNode } from './shared';
 import { KeywordTriggerFields } from './trigger-fields';
 import { triggerPickerGroups } from './triggers/trigger-stack';
 
@@ -54,10 +54,35 @@ describe('what a Messenger flow can use', () => {
     expect(triggerTypesForScope('messenger', false).toSorted()).toEqual(['contact_created', 'default_reply', 'first_inbound_message', 'keyword', 'manual', 'outside_hours']);
   });
 
+  it('offers the product card (backlog 304) to an Instagram flow only, and only with its switch', () => {
+    expect(nodeTypesForScope('instagram', true)).not.toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).not.toContain('send_product_list');
+    for (const scope of ['messenger', 'any'] as const) expect(nodeTypesForScope(scope, true, true)).not.toContain('send_product');
+    expect(nodeTypesForScope('whatsapp', true)).toEqual(nodeTypesForScope('whatsapp', true, true));
+  });
+
+  it('draws the Instagram product step with its button text, and the WhatsApp one as before', () => {
+    editor('instagram');
+    const ig = form('send_product', { product_retailer_id: 'SKU-1', button_text: 'Buy it' });
+    expect(ig).toContain('value="Buy it"');
+    expect(ig).toContain('open to everyone');
+    expect(ig).not.toContain('Footer');
+    expect([blurbKey('send_product', 'instagram'), blurbKey('send_product', 'whatsapp')]).toEqual(['nodes.send_product.blurbInstagram', 'nodes.send_product.blurb']);
+    editor('whatsapp');
+    expect(form('send_product', { product_retailer_id: 'SKU-1' })).not.toContain('open to everyone');
+  });
+
   it('lists its message triggers under Messenger, then contacts', () => {
     const groups = triggerPickerGroups(triggerTypesForScope('messenger', true), 'messenger');
     expect(groups.map((g) => g.group)).toEqual(['messenger', 'contact']);
     expect(groups[0].options.map((o) => o.type)).toEqual(expect.arrayContaining(['keyword', 'first_inbound_message', 'message_received', 'button_reply', 'default_reply']));
+  });
+
+  it('offers "Create ticket" only while its switch is on (backlog 179)', () => {
+    const types = (tickets?: boolean) => actionPickerGroups(false, true, true, true, false, tickets).flatMap((g) => g.types);
+    expect(types()).not.toContain('create_ticket');
+    expect(types(true)).toContain('create_ticket');
   });
 
   it('leaves out the actions publishing refuses, and nothing on the other channels', () => {

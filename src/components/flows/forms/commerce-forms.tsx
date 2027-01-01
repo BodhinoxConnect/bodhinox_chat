@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ProductPicker } from "@/components/commerce/catalog/product-picker";
+import { fetchShopProducts } from "@/components/commerce/catalogue-admin/catalogue-api";
 import { COMMERCE_NODE_LIMITS } from "@/lib/flows/commerce-nodes";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow } from "./fields";
@@ -41,7 +42,19 @@ function TextField({ id, labelText, value, max, onChange, multiline }: {
   );
 }
 
-export function CommerceStepForm({ node, allNodes, onUpdateConfig, t }: { node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch; t: T }) {
+/** The live products of our own shop, each by the SKU of its first variant. */
+async function loadCardProducts({ q, limit }: { q: string; limit: number }) {
+  const res = await fetchShopProducts({ q, status: "published", limit });
+  if (!res.ok) throw new Error("products");
+  return { products: res.data.products.flatMap((p) => (p.sku ? [{ id: p.id, retailer_id: p.sku, name: p.name, price_minor: p.min_price_minor,
+    currency: res.data.currency, image_url: p.image_url }] : [])) };
+}
+
+export function CommerceStepForm({ node, allNodes, onUpdateConfig, t, instagram = false }: {
+  node: BuilderNode; allNodes: BuilderNode[]; onUpdateConfig: Patch; t: T;
+  /** An Instagram flow (backlog 304): a card made from a product of our own shop. */
+  instagram?: boolean;
+}) {
   const tc = useTranslations("Commerce.catalog.flowStep");
   const cfg = node.config;
   const id = (field: string) => `commerce-${node.node_key}-${field}`;
@@ -54,6 +67,27 @@ export function CommerceStepForm({ node, allNodes, onUpdateConfig, t }: { node: 
     <NextNodeRow label={t("advancesTo")} value={str(cfg.next_node_key)} allNodes={allNodes} currentKey={node.node_key}
       onChange={(v) => onUpdateConfig({ next_node_key: v })} />
   );
+
+  if (node.node_type === "send_product" && instagram) {
+    const chosen = str(cfg.product_retailer_id);
+    return (
+      <>
+        <div>
+          <span className={label}>{tc("product")}</span>
+          {chosen && <p className="mb-1 truncate font-mono text-xs text-foreground">{chosen}</p>}
+          <ProductPicker selected={chosen ? [chosen] : []} keyOf={(p) => p.retailer_id} load={loadCardProducts}
+            onToggle={(p) => onUpdateConfig({ product_retailer_id: p.retailer_id === chosen ? "" : p.retailer_id })} />
+        </div>
+        <div>
+          <label htmlFor={id("button")} className={label}>{tc("buttonText", { max: L.buttonText })}</label>
+          <Input id={id("button")} value={str(cfg.button_text)} maxLength={L.buttonText} placeholder={tc("viewProduct")} className="bg-muted"
+            onChange={(e) => onUpdateConfig({ button_text: e.target.value || undefined })} />
+        </div>
+        <p className={help}>{tc("cardHelp")}</p>
+        {next}
+      </>
+    );
+  }
 
   if (node.node_type === "send_product") {
     const chosen = str(cfg.product_retailer_id);

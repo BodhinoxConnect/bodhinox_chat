@@ -17,6 +17,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { anyCrmAvailable } from '@/lib/integrations/crm/registry';
 import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
+import { productCardsEnabled } from '@/lib/flows/product-cards-flag';
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { salesReportsEnabled } from '@/lib/analytics/sales-config';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
@@ -89,6 +90,8 @@ export interface WorkspaceChannels {
   paymentEvents?: true;
   /** Backlog 339: present only while INSTAGRAM_ORDER_FLOWS_ENABLED (and INSTAGRAM_ENABLED) is on; Instagram flows then offer the order and payment triggers. */
   instagramOrders?: true;
+  /** Backlog 304: present only while PRODUCT_CARDS_ENABLED is on; Instagram flows then offer "Send a product" and the product form asks for highlights and a button text. */
+  productCards?: true;
   /** v1.5-k: present only while AI_AUTOMATION_DOCTOR_ENABLED is on; the Health button and "Why is this failing?" read it. */
   automationHealth?: true;
   /** v2.1-h: present only while a CRM is switched on here; the chat panel and the contact page then ask for CRM details. */
@@ -219,7 +222,7 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
     ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}),
     ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),
-    ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}),
+    ...(instagramOrderFlowsEnabled(env) ? { instagramOrders: true } : {}), ...(productCardsEnabled(env) ? { productCards: true } : {}),
     ...(findToolsEnabled(env) ? { findTools: true } : {}), ...(teamToolsEnabled(env) ? { teamTools: true } : {}) };
   if (messengerConfig(env)) {
     const [pages] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(

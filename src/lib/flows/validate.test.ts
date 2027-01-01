@@ -25,6 +25,19 @@ const validNodes = [
   { node_key: "ho", node_type: "handoff", config: {} },
 ];
 
+describe("the product card on Instagram (backlog 304)", () => {
+  const nodes = [{ node_key: "p", node_type: "send_product", config: { product_retailer_id: "SKU" } }];
+  const issues = (scope: "instagram" | "messenger" | "whatsapp" | "any", productCards?: boolean) => channelScopeIssues(scope, "keyword", nodes as never, { productCards });
+  it("may go live in an Instagram flow only with its switch; other flows are as before", () => {
+    expect(issues("instagram", true)).toEqual([]);
+    expect(issues("instagram")).toHaveLength(1);
+    expect(issues("any", true)).toEqual(issues("any"));
+    expect(issues("any")).toHaveLength(1);
+    expect(issues("messenger", true)).toHaveLength(1);
+    expect(issues("whatsapp")).toEqual([]);
+  });
+});
+
 describe("set_tag", () => {
   const tagged = (tag_id: unknown) => validateFlowForActivation({ ...validFlow, entry_node_id: "tag" }, [{ node_key: "tag", node_type: "set_tag", config: { mode: "add", tag_id, next_node_key: "ho" } }, validNodes[2]]).map((i) => [i.severity, i.node_key, i.field]);
   it("takes only the id of a tag, not a text somebody typed", () => {

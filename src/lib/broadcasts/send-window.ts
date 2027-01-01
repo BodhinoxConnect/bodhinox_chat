@@ -156,7 +156,8 @@ export async function broadcastWindowWait(accountId: string, broadcastId: string
   // Loaded here: daily-limit uses this file.
   if (waits && !(retry && rows[0].number_mode && await (await import('./daily-limit')).retryHasRoom(accountId, broadcastId, retry.allowed))) return waiting;
   let window = rows[0] ? windowFromRow(rows[0]) : null;
-  if (waiting && !waits && !window && !rows[0].send_time_mode)
+  // Not for 'retry' (an Instagram campaign whose account was limited, backlog 262): until the morning its people's 24 hours could end.
+  if (waiting && !waits && !window && !rows[0].send_time_mode && rows[0].waiting_reason !== 'retry')
     window = { ...NEXT_DAY_HOURS, timeZone: await withTenant({ accountId, role: 'owner' }, (tx) => workspaceTimezone(tx, accountId), getWorkerPrisma()) };
   return window ? nextWindowOpening(now, window) : null;
 }

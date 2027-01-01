@@ -37,6 +37,10 @@ import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { checkoutOpenTx, issueAutoCouponTx } from '@/lib/commerce/coupons';
 import { discountCodeMark } from '../discount-code-vars';
 import { oneTimeCodesEnabled, readOneTimeCode } from '@/lib/flows/one-time-code-config';
+import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag';
+import { openFlowTicketTx } from '@/lib/customer-tickets/from-flow';
+import { flowTicketProblem } from '@/lib/customer-tickets/types';
+import { logEvent } from '../engine/run';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -204,6 +208,10 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
       });
     } else if (action.type === 'create_discount_code' && ctx.channel !== 'messenger') {
       outcome = await createDiscountCode(run, action, discountCodeMark(run.flow_id, `${ctx.nodeKey}${ctx.cursorSuffix ?? ''}`, index), (tx) => writeCursor(tx, run, key, index + 1));
+    } else if (action.type === 'create_ticket') {
+      outcome = await createTicketFor(run, action, `${ctx.nodeKey}${ctx.cursorSuffix ?? ''}:${index}`, (tx) => writeCursor(tx, run, key, index + 1))
+        // The run stops or is retried as after any failure; its log names the ticket that is missing.
+        .catch(async (err) => { await logEvent(ctx.db, run.id, 'error', ctx.nodeKey, { reason: 'action_ticket_failed', action: action.type, index }); throw err; });
     } else {
       outcome = await runOne(ctx, action, index);
       await worker(run.account_id, (tx) => writeCursor(tx, run, key, index + 1));
@@ -264,6 +272,24 @@ async function createDiscountCode(run: FlowRunRow, action: Extract<FlowAction, {
   if (stored) run.vars = { ...run.vars, ...stored };
   else if (dead && run.vars[action.var_key] === dead) run.vars = Object.fromEntries(Object.entries(run.vars).filter(([key]) => key !== action.var_key));
   return outcome;
+}
+
+/**
+ * Backlog 179, "Create ticket": the ticket and the cursor commit together, under the run's row lock. What makes a ticket the same
+ * one (a sent form and contact, or this run and `place`) is in customer-tickets/from-flow.ts.
+ */
+async function createTicketFor(run: FlowRunRow, action: Extract<FlowAction, { type: 'create_ticket' }>, place: string,
+  finish: (tx: TenantTransaction) => Promise<void>): Promise<Outcome> {
+  const accountId = run.account_id;
+  return worker(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ id: string; contact_id: string | null; conversation_id: string | null; response_id: string | null }[]>(Prisma.sql`
+      SELECT id::text, contact_id::text, conversation_id::text, vars->>'event_response_id' AS response_id FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND status='active' FOR UPDATE`);
+    if (!row) return skip('run_ended');
+    const opened = !flowTicketStepEnabled() ? 'off' : flowTicketProblem(action) ? 'invalid' : await openFlowTicketTx(tx, accountId, action, row, place);
+    await finish(tx);
+    return opened === 'opened' ? ok : skip(`ticket_${opened}`);
+  });
 }
 
 /** How long after the customer's button tap the step may still record their opt-in. */

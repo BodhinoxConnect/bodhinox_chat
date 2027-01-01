@@ -4780,6 +4780,7 @@
     "doneCleared": "Marqué comme non envoyé",
     "actionFailed": "Échec de l’enregistrement. Réessayez.",
     "gone": "Déjà traité",
+    "tooSoon": "Google est peut-être encore en train d’ajouter cette ligne. Attendez 10 minutes, vérifiez la feuille, puis réessayez.",
     "kinds": {
       "order": "Message de commande",
       "appointment": "Message de réservation",
@@ -4792,7 +4793,8 @@
       "sms": "SMS",
       "other": "Message",
       "crm": "Contact envoyé à votre CRM",
-      "shopify_cancel": "Annulation de commande dans Shopify"
+      "shopify_cancel": "Annulation de commande dans Shopify",
+      "lead_sheet": "Prospect publicitaire ajouté à votre feuille Google"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",

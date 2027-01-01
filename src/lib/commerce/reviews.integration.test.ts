@@ -143,6 +143,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 3 product revie
     await disconnectDatabases();
   });
 
+  it('alerts once for a low rating (backlog 186), not for a tap on a moderated review', async () => {
+    vi.stubEnv('FORM_ALERTS_ENABLED', 'true');
+    const told = async (reviewId: string) => (await db.query('SELECT user_id FROM notifications WHERE account_id=$1 AND dedupe_key=$2', [account, `review-low:${reviewId}`])).rows.length;
+    try {
+      await db.query('UPDATE commerce_settings SET low_review_alert_max=2 WHERE account_id=$1', [account]);
+      const order = await deliveredOrder('buyer'), message = randomUUID();
+      await tap('buyer', order, productMain, 4);
+      const [{ id }] = await reviewsOf(order);
+      expect(await told(id)).toBe(0);
+      for (const again of [message, message, randomUUID()]) await tap('buyer', order, productMain, 1, again);
+      expect(await told(id)).toBe(2);
+      const closed = await deliveredOrder('buyer');
+      await tap('buyer', closed, productMain, 5);
+      const [review] = await reviewsOf(closed);
+      await db.query("UPDATE shop_reviews SET status='published' WHERE id=$1", [review.id]);
+      await tap('buyer', closed, productMain, 1);
+      expect(await told(review.id)).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+      await db.query('UPDATE commerce_settings SET low_review_alert_max=NULL WHERE account_id=$1', [account]);
+    }
+  });
+
   it('queues one request three days after delivery, only when an admin switched it on', async () => {
     const order = await deliveredOrder('buyer');
     const queue = () => worker((tx) => scheduleDeliveryFollowups(tx, account, order));

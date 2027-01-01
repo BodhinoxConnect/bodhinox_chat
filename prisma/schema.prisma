@@ -1695,6 +1695,10 @@ model whatsapp_forms {
   whatsapp_config_id String? @db.Uuid
   waba_id String?
   system_kind String?
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(false)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, name])
   @@unique([account_id, id])
   @@index([account_id, whatsapp_config_id], map: "whatsapp_forms_account_number_idx")
@@ -1713,8 +1717,13 @@ model whatsapp_form_sessions {
   expires_at DateTime @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
   answers Json  @default("{}") @db.JsonB
+  /// Backlog 180: the WhatsApp message that carried the form and when WhatsApp accepted it; both null when that is not known.
+  whatsapp_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "whatsapp_form_sessions_form_idx")
+  // 20270427110100 and 20270427110200: the partial indexes whatsapp_form_sessions_sent_idx (WHERE sent_at IS NOT NULL) and
+  // whatsapp_form_sessions_contact_idx (WHERE contact_id IS NOT NULL) are owned by the SQL.
 }
 
 model whatsapp_form_responses {
@@ -2812,6 +2821,36 @@ model meta_lead_followup_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// 20270427130000 (backlog 55): the Google Sheet that gets each new lead of one form. A CHECK refuses enabled without enabled_at.
+model meta_lead_sheet_rules {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  form_id String
+  enabled Boolean @default(false)
+  spreadsheet_id String
+  sheet String
+  enabled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, form_id])
+  @@unique([account_id, id])
+}
+
+/// 20270427130000 (backlog 55): what became of one lead's row in the sheet; ids and codes only, worker writes.
+model meta_lead_sheet_rows {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  lead_id String @db.Uuid
+  form_id String
+  status String @default("queued")
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, lead_id])
+  @@unique([account_id, id])
+  @@index([account_id, form_id, settled_at(sort: Desc)], map: "meta_lead_sheet_rows_form_idx")
+}
+
 model meta_ad_insights {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   connection_id String @db.Uuid
@@ -3140,6 +3179,8 @@ model commerce_settings {
   review_store_orders_since DateTime? @db.Timestamptz(6)
   /// Backlog 340 (20270410220000): where a WhatsApp cart is finished, 'bodhinox' | 'shopify' | 'none'. Read only with SHOPIFY_CART_LINK_ENABLED.
   whatsapp_cart_checkout String @default("bodhinox")
+  /// Backlog 186: a buyer's rating of this many stars or fewer alerts the team; null = off. Read only with FORM_ALERTS_ENABLED.
+  low_review_alert_max Int? @db.SmallInt
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -3211,6 +3252,9 @@ model shop_products {
   video_url String?
   /// Products chosen by hand to go with this one, in order (at most 12).
   related_ids String[] @default([]) @db.Uuid
+  /// Backlog 304: short plain lines under the name on the product page, and the words on its buy button.
+  highlights String?
+  buy_button_text String?
   @@unique([account_id, id])
 }
 
@@ -7171,6 +7215,10 @@ model web_forms {
   after_submit_url String?
   /// A file of the media library (composite key to media_objects, SET NULL).
   after_submit_media_id String? @db.Uuid
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(true)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }
@@ -7383,6 +7431,24 @@ model instagram_caption_code_bindings {
   @@unique([account_id, flow_id, code], map: "instagram_caption_code_bindings_code_key")
 }
 
+/// Backlog 270 (20270428100000_instagram_next_posts): which post an ig_comment trigger waiting for "your next post" got
+/// (IG_COMMENT_SELLING_ENABLED). One post per automation and one automation per post. Members read, only the worker inserts;
+/// deleting the flow empties flow_id, so the post stays given away. SQL only: the composite FKs to flows and
+/// instagram_accounts, the checks, and crm_instagram_next_post_accounts() (worker only).
+model instagram_next_post_bindings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  flow_id String? @db.Uuid
+  next_after DateTime @db.Timestamptz(6)
+  instagram_account_id String @db.Uuid
+  media_id String
+  media_published_at DateTime @db.Timestamptz(6)
+  permalink String?
+  bound_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, instagram_account_id, media_id], map: "instagram_next_post_bindings_media_key")
+  @@unique([account_id, flow_id, next_after], map: "instagram_next_post_bindings_wait_key")
+}
+
 /// v3.3-a (20270417100000_instagram_public_reply_rotation): whose turn it is among the public reply wordings, one row per
 /// Instagram account (IG_PUBLIC_REPLY_V2_ENABLED). Holds a hash of the last wording, never the text. Members read, only the
 /// worker writes. SQL only: the composite FK to instagram_accounts and the checks.
@@ -7492,8 +7558,11 @@ model tickets {
   overdue_marked_at DateTime? @db.Timestamptz(6)
   /// v2.2-e: when the due-soon alert is made for a whole-day due date; null: an hour before due_at.
   due_alert_at DateTime? @db.Timestamptz(6)
+  /// Backlog 179: what a flow opened it for (ids only, see src/lib/customer-tickets/from-flow.ts); null when a member opened it.
+  source_key String?
   @@unique([account_id, id])
   @@unique([account_id, number])
+  // 20270427100300: the partial unique index tickets_source_key_idx (account_id, source_key) WHERE source_key IS NOT NULL is owned by the SQL.
   @@index([due_at], map: "tickets_due_open_idx")
   @@index([account_id, status, due_at], map: "tickets_status_idx")
   // Partial indexes (WHERE in SQL).

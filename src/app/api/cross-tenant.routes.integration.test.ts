@@ -165,6 +165,7 @@ const FIND_TOOLS_ON = { INBOX_FIND_TOOLS_ENABLED: 'true' };
 const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
 const CATCHUP_ON = { ...INSTAGRAM_ON, IG_COMMENT_CATCHUP_ENABLED: 'true' };
+const COMMENT_SELLING_ON = { ...INSTAGRAM_ON, IG_COMMENT_SELLING_ENABLED: 'true' };
 const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
@@ -186,6 +187,9 @@ export const CASES: Case[] = [
   { route: 'web-forms/[id]', method: 'PATCH', params: extra('webForm'), body: () => ({ name: 'p15 taken over' }), env: WEB_FORMS_ON },
   { route: 'web-forms/[id]', method: 'DELETE', params: extra('webForm'), env: WEB_FORMS_ON },
   { route: 'web-forms/[id]/responses', method: 'GET', params: extra('webForm'), env: WEB_FORMS_ON },
+  // Backlog 186: the alerts of a form.
+  { route: 'web-forms/[id]/alerts', method: 'GET', params: extra('webForm'), env: { ...WEB_FORMS_ON, FORM_ALERTS_ENABLED: 'true' } },
+  { route: 'web-forms/[id]/alerts', method: 'PUT', params: extra('webForm'), body: () => ({ on: false, ratingField: null, ratingMax: null }), env: { ...WEB_FORMS_ON, FORM_ALERTS_ENABLED: 'true' } },
   // Hide a message from the team (v2.4-j): another workspace's message is not found and keeps hidden_at NULL.
   { route: 'inbox/messages/[messageId]/hide', method: 'POST', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
   { route: 'inbox/messages/[messageId]/hide', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), env: HIDE_MESSAGE_ON },
@@ -197,6 +201,8 @@ export const CASES: Case[] = [
   { route: 'instagram/flows/[id]/comment-catchup', method: 'POST', params: rid('flows'), body: () => ({}), env: CATCHUP_ON },
   // v2.4-d: another workspace's flow is not_found.
   { route: 'instagram/flows/[id]/caption-code', method: 'GET', params: rid('flows'), env: CAPTION_CODE_ON },
+  // Backlog 270: another workspace's flow is not_found.
+  { route: 'instagram/flows/[id]/next-post', method: 'GET', params: rid('flows'), env: COMMENT_SELLING_ON },
   // Contacts and conversations
   { route: 'contacts/[id]/tags', method: 'POST', params: id('contactId'), body: (a) => ({ tag_id: a.ids.tags }) },
   { route: 'contacts/[id]/tags', method: 'DELETE', params: id('contactId'), body: (_a, b) => ({ tag_id: b.ids.tags }) },
@@ -572,6 +578,10 @@ export const CASES: Case[] = [
   { route: 'whatsapp/forms/[id]', method: 'GET', params: extra('form') },
   { route: 'whatsapp/forms/[id]', method: 'DELETE', params: extra('form') },
   { route: 'whatsapp/forms/[id]/responses', method: 'GET', params: extra('form') },
+  { route: 'whatsapp/forms/[id]/alerts', method: 'GET', params: extra('form'), env: { FORM_ALERTS_ENABLED: 'true' } },
+  { route: 'whatsapp/forms/[id]/alerts', method: 'PUT', params: extra('form'), body: () => ({ on: false, ratingField: null, ratingMax: null }), env: { FORM_ALERTS_ENABLED: 'true' } },
+  // Backlog 180: the report of a form.
+  { route: 'whatsapp/forms/[id]/report', method: 'GET', params: extra('form'), env: { FORM_REPORTS_ENABLED: 'true' } },
   { route: 'whatsapp/numbers/[id]', method: 'PATCH', params: id('whatsappConfigId'), body: () => ({ display_name: 'p15 tamper' }) },
   { route: 'whatsapp/numbers/[id]', method: 'DELETE', params: id('whatsappConfigId') },
   { route: 'whatsapp/numbers/[id]/marketing-route', method: 'GET', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },

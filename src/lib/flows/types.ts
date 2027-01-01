@@ -18,6 +18,7 @@
  * references in JSONB.
  */
 
+import type { FlowTicketAction } from "@/lib/customer-tickets/types";
 import type { SmsStepTemplate, SmsStepValue } from "./sms-step";
 
 // ============================================================
@@ -571,9 +572,12 @@ export type EndNodeConfig = Record<string, never>;
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
 export interface SendProductNodeConfig extends SendFailurePort {
+  /** On Instagram (backlog 304) the SKU of a product of our own shop; the two are the same id. */
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
+  /** Instagram only: the words on the card's button; "View product" when empty. */
+  button_text?: string;
   next_node_key: string;
 }
 
@@ -763,6 +767,11 @@ export interface IgPrivateReplyNodeConfig {
   /** Quick-reply title (≤ 20 characters). */
   opt_in_label?: string;
   next_node_key: string;
+  /** Backlog 254: 'card' sends `card` with the opening button instead of the text, except as the private reply to a comment (always text). */
+  opener?: "text" | "card";
+  card?: Pick<IgCard, "title" | "subtitle" | "image_url">;
+  /** Backlog 254: with an opening button, skip this message while the person's 24-hour window is open. Absent = always sent. */
+  skip_when_open?: boolean;
 }
 
 /** One card (generic template), then auto-advance. Postback buttons route like send_buttons. */
@@ -805,6 +814,7 @@ export const FLOW_ACTION_TYPES = [
   "move_deal_stage",
   "add_to_email_list",
   "create_discount_code",
+  "create_ticket",
 ] as const;
 export type FlowActionType = (typeof FLOW_ACTION_TYPES)[number];
 
@@ -829,6 +839,7 @@ export const FLOW_ACTION_GROUPS = {
   move_deal_stage: "contact",
   add_to_email_list: "contact",
   create_discount_code: "contact",
+  create_ticket: "inbox",
 } as const satisfies Record<FlowActionType, "contact" | "automation" | "inbox" | "ads">;
 export type FlowActionGroup = (typeof FLOW_ACTION_GROUPS)[FlowActionType];
 
@@ -871,7 +882,12 @@ export type FlowAction =
    * Backlog 341 (ONE_TIME_CODES_ENABLED): makes a discount code that works once, for whoever enters it first, and stores it in
    * vars[var_key]. One code per contact and action: a retry, a second visit or a new run gets the same one until it ends.
    */
-  | { type: "create_discount_code"; percent: number; hours: number; var_key: string };
+  | { type: "create_discount_code"; percent: number; hours: number; var_key: string }
+  /**
+   * Backlog 179 (FLOW_TICKET_STEP_ENABLED): opens a customer ticket. One for each sent WhatsApp form and contact, or without a form
+   * one for each run and action. The subject is fixed text: the ticket shows the form's answers from the chat.
+   */
+  | ({ type: "create_ticket" } & FlowTicketAction);
 
 /** The variables a step's "Create discount code" actions store their codes in. */
 export function discountCodeVars(config: unknown): string[] {

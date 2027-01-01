@@ -80,6 +80,10 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
+      if (res.status === 409 && ((await res.json().catch(() => null)) as { code?: string } | null)?.code === 'too_soon') {
+        toast.info(t('tooSoon')); // stays on the list
+        return;
+      }
       if (res.status === 404 || res.status === 409) toast.info(t('gone'));
       else if (!res.ok) throw new Error(String(res.status));
       else {

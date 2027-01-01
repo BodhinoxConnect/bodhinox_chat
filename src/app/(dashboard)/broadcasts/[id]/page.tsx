@@ -616,7 +616,7 @@ export default function BroadcastDetailPage() {
         <div role="status" data-testid="campaign-waits" className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="min-w-0 flex-1 basis-56 text-sm">
             <p className="font-medium text-foreground">{waitText(broadcast, waitsUntil, tl, tst, timeZone, formatDate)}</p>
-            <p className="mt-0.5 text-muted-foreground">{broadcast.waiting_reason === 'retry' ? tst('retryHint') : canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
+            <p className="mt-0.5 text-muted-foreground">{channel === 'instagram' ? tst('instagramHint') : broadcast.waiting_reason === 'retry' ? tst('retryHint') : canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
           </div>
           {canSend && canGoOnNow(broadcast) && (
             <Button size="sm" onClick={() => actions.run('goOnNow', broadcast)} disabled={actions.busy !== null}>

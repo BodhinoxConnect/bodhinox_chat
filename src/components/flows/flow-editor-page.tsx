@@ -32,6 +32,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: FlowChannel; flow
   const [draftHash, setDraftHash] = useState<string | null>(null);
   const [sendFailurePath, setSendFailurePath] = useState(false);
   const [oneTimeCodes, setOneTimeCodes] = useState(false);
+  const [ticketStep, setTicketStep] = useState(false);
   const [extraSteps, setExtraSteps] = useState(false);
   const [entryLimit, setEntryLimit] = useState(false);
   const [stepOptions, setStepOptions] = useState(false);
@@ -52,7 +53,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: FlowChannel; flow
           return;
         }
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean; extra_steps?: boolean; entry_limit?: boolean; step_options?: boolean; ref_extras?: boolean; phone_canvas?: boolean; one_time_codes?: boolean; backup_sms?: boolean };
+        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean; extra_steps?: boolean; entry_limit?: boolean; step_options?: boolean; ref_extras?: boolean; phone_canvas?: boolean; one_time_codes?: boolean; ticket_step?: boolean; backup_sms?: boolean };
         if (cancelled) return;
         if (!scopeIncludes(json.flow.channel_scope, channel)) {
           // Another channel's flow: open it in its own section.
@@ -65,6 +66,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: FlowChannel; flow
         setDraftHash(json.draft_hash ?? null);
         setSendFailurePath(json.send_failure_path === true);
         setOneTimeCodes(json.one_time_codes === true);
+        setTicketStep(json.ticket_step === true);
         setExtraSteps(json.extra_steps === true);
         setEntryLimit(json.entry_limit === true);
         setStepOptions(json.step_options === true);
@@ -108,7 +110,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: FlowChannel; flow
       {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
         <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} sendFailurePath={sendFailurePath}
-          extraSteps={extraSteps} entryLimit={entryLimit} oneTimeCodes={oneTimeCodes} stepOptions={stepOptions} refExtras={refExtras} phoneCanvas={phoneCanvas} backupSms={backupSms} />
+          extraSteps={extraSteps} entryLimit={entryLimit} oneTimeCodes={oneTimeCodes} ticketStep={ticketStep} stepOptions={stepOptions} refExtras={refExtras} phoneCanvas={phoneCanvas} backupSms={backupSms} />
       </div>
     </div>
   );

@@ -471,6 +471,9 @@ describe('fixed CRM resource authorization', () => {
     expect(() => getResource('instagram_insights_daily')).toThrow();
     expect(() => getResource('instagram_caption_code_bindings', true)).toThrow();
     expect(() => getResource('instagram_caption_code_bindings')).toThrow();
+    // Backlog 270: the posts given to the line are read through GET /api/instagram/flows/{id}/next-post only.
+    expect(() => getResource('instagram_next_post_bindings', true)).toThrow();
+    expect(() => getResource('instagram_next_post_bindings')).toThrow();
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();

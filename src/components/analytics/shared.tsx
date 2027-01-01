@@ -23,10 +23,11 @@ type Refusal = { code?: string } & Record<string, unknown>;
 /**
  * Loads one report. The result is keyed by its URL so a stale response for an
  * earlier range is never shown, and nothing is set synchronously in the effect.
+ * A path that starts with / is another address than /api/analytics.
  * With `keep`, the last good figures stay (`refreshing`) while a new range loads.
  */
 export function useReport<T>(path: string, query: string, enabled = true, keep = false) {
-  const url = `/api/analytics/${path}?${query}`;
+  const url = `${path.startsWith('/') ? path : `/api/analytics/${path}`}?${query}`;
   const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number; refusal?: Refusal | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

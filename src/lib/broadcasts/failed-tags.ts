@@ -16,7 +16,7 @@ import { queueContactEvent } from '@/lib/contacts/tag-write';
 import { startCampaignFallbacks } from '@/lib/fallback/trigger';
 import { heldDrop } from '@/lib/broadcasts/held-messages';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
-import { ALREADY_PAID_SKIP_CODE, CANNOT_RECEIVE_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { CANNOT_RECEIVE_CODE, DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 /**
@@ -56,7 +56,7 @@ export async function applyFailedTag(tx: TenantTransaction, accountId: string, r
       JOIN tags t ON t.account_id=b.account_id AND t.id=b.failed_tag_id AND t.archived_at IS NULL
       WHERE r.account_id=${accountId}::uuid AND r.id = ANY(${recipientIds}::uuid[])
         AND r.status='failed' AND r.outcome_uncertain_at IS NULL AND r.contact_id IS NOT NULL
-        AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
+        AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])
         AND (NOT b.failed_tag_invalid_only OR r.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))),
     ins AS (
       INSERT INTO contact_tags(account_id,contact_id,tag_id)
@@ -79,7 +79,7 @@ export async function applyFailedTag(tx: TenantTransaction, accountId: string, r
 const standingFailure = Prisma.sql`SELECT r2.broadcast_id FROM broadcast_recipients r2
   JOIN broadcasts b2 ON b2.account_id=r2.account_id AND b2.id=r2.broadcast_id
   WHERE r2.account_id=ct.account_id AND r2.contact_id=ct.contact_id AND b2.failed_tag_id=ct.tag_id
-    AND r2.status='failed' AND r2.outcome_uncertain_at IS NULL AND r2.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int
+    AND r2.status='failed' AND r2.outcome_uncertain_at IS NULL AND COALESCE(r2.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])
     AND (NOT b2.failed_tag_invalid_only OR r2.error_code = ANY(${NOT_ON_WHATSAPP_CODES}::int[]))`;
 
 /**

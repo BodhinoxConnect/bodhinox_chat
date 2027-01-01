@@ -1,5 +1,6 @@
 // GET /api/broadcasts/personalise — which parts of safer personalised campaigns (v3.1-a), one-time codes (backlog 341),
-// product templates (backlog 75), who gets the replies (backlog 71), a time per person (backlog 92) and several numbers (backlog 74) the
+// product templates (backlog 75), who gets the replies (backlog 71), a time per person (backlog 92), several numbers (backlog 74) and who
+// may get it by opt-in and country (backlog 72) the
 // wizard may show. 404 while every switch is off, which is how the wizard knows to show nothing new. Reads no workspace data.
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
@@ -8,6 +9,7 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from '@/lib/broadcasts/personalise-flag';
+import { campaignAudienceLimitsEnabled } from '@/lib/broadcasts/audience-limits-flag';
 import { campaignLocalTimeEnabled } from '@/lib/broadcasts/local-time-flag';
 import { campaignMultiNumberEnabled } from '@/lib/broadcasts/several-numbers-flag';
 import { campaignReplyRoutingEnabled } from '@/lib/broadcasts/reply-routing-flag';
@@ -26,7 +28,8 @@ export async function GET(request: Request) {
   const replyRouting = campaignReplyRoutingEnabled();
   const localTime = campaignLocalTimeEnabled();
   const multiNumber = campaignMultiNumberEnabled();
-  if (!multiNumber && !localTime && !replyRouting && !fallbackValues && !mediaPerPerson && !oneTimeCodes && !productTemplates) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
+  const audienceLimits = campaignAudienceLimitsEnabled();
+  if (!audienceLimits && !multiNumber && !localTime && !replyRouting && !fallbackValues && !mediaPerPerson && !oneTimeCodes && !productTemplates) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('Campaigns require an agent role');
@@ -37,7 +40,8 @@ export async function GET(request: Request) {
       ...(productTemplates ? { product_templates: true } : {}),
       ...(replyRouting ? { reply_routing: true } : {}),
       ...(localTime ? { local_time: true } : {}),
-      ...(multiNumber ? { multi_number: true } : {}) }, { headers });
+      ...(multiNumber ? { multi_number: true } : {}),
+      ...(audienceLimits ? { audience_limits: true } : {}) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }

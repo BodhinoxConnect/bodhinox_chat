@@ -55,4 +55,11 @@ it('names the lead auto-reply only while its switch is on', async () => {
   expect(await (await get()).json()).not.toHaveProperty('leadFollowup');
   vi.stubEnv('AD_LEAD_FOLLOWUP_ENABLED', 'true');
   expect(await (await get()).json()).toMatchObject({ leadFollowup: true });
+  // Backlog 55: the Google Sheet of a form is offered only when Google Sheets works on this server too.
+  vi.stubEnv('AD_LEAD_SHEET_ENABLED', 'true');
+  expect(await (await get()).json()).not.toHaveProperty('leadSheet');
+  for (const [k, v] of Object.entries({ GOOGLE_SHEETS_ENABLED: 'true', GOOGLE_SHEETS_CLIENT_ID: 'c', GOOGLE_SHEETS_CLIENT_SECRET: 's', APP_URL: 'https://app.example' })) vi.stubEnv(k, v);
+  expect(await (await get()).json()).toMatchObject({ leadSheet: true });
+  vi.stubEnv('AD_LEAD_SHEET_ENABLED', '');
+  expect(await (await get()).json()).not.toHaveProperty('leadSheet');
 });

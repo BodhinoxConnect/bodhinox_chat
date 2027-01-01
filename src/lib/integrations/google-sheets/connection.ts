@@ -221,7 +221,8 @@ export async function disconnectSheets(actor: SheetsActor, fetcher: typeof fetch
 // ---------------------------------------------------------------------------
 // Access tokens (worker)
 
-const accessTokens = new Map<string, { token: string; expiresAt: number }>();
+/** Kept per workspace with the connection it was minted for: another process may have replaced the Google account since. */
+const accessTokens = new Map<string, { connectionId: string; token: string; expiresAt: number }>();
 
 export function forgetAccessToken(accountId: string): void {
   accessTokens.delete(accountId);
@@ -237,12 +238,12 @@ export type AccessTokenResult = { ok: true; token: string } | { ok: false; reaso
 export async function sheetsAccessToken(accountId: string, fetcher: typeof fetch = fetch): Promise<AccessTokenResult> {
   const config = googleSheetsConfig();
   if (!config) return { ok: false, reason: 'not_enabled' };
-  const cached = accessTokens.get(accountId);
-  if (cached && cached.expiresAt > Date.now() + 60_000) return { ok: true, token: cached.token };
   const [row] = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string; refresh_token_encrypted: string }[]>`
     SELECT id::text AS id, refresh_token_encrypted FROM google_sheets_connections
     WHERE account_id=${accountId}::uuid AND status='active' LIMIT 1`);
   if (!row) return { ok: false, reason: 'not_connected' };
+  const cached = accessTokens.get(accountId);
+  if (cached?.connectionId === row.id && cached.expiresAt > Date.now() + 60_000) return { ok: true, token: cached.token };
   let refreshToken: string;
   try {
     refreshToken = decrypt(row.refresh_token_encrypted);
@@ -252,7 +253,7 @@ export async function sheetsAccessToken(accountId: string, fetcher: typeof fetch
   try {
     const grant = await tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: config.clientId,
       client_secret: config.clientSecret }, fetcher);
-    accessTokens.set(accountId, { token: grant.accessToken, expiresAt: Date.now() + grant.expiresInSeconds * 1000 });
+    accessTokens.set(accountId, { connectionId: row.id, token: grant.accessToken, expiresAt: Date.now() + grant.expiresInSeconds * 1000 });
     return { ok: true, token: grant.accessToken };
   } catch (error) {
     if (error instanceof SheetsHttpError && (error.reason === 'invalid_grant' || error.status === 401)) {

@@ -12,12 +12,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageLoading } from "@/components/ui/page-loading";
 import { FormBuilder } from "@/components/forms/form-builder";
-import { getForm, loadEncryptionStatus } from "@/components/forms/form-api";
+import { getFormPage, loadEncryptionStatus } from "@/components/forms/form-api";
 import type { WhatsAppForm } from "@/lib/whatsapp/forms/types";
 
 interface Loaded {
   id: string;
   form: WhatsAppForm | null;
+  reports: boolean;
   encryptionConfigured: boolean;
 }
 
@@ -40,14 +41,14 @@ export default function FormEditorPage() {
     if (!params.id) return;
     const id = params.id;
     let cancelled = false;
-    Promise.all([getForm(id), loadEncryptionStatus()])
-      .then(([form, encryption]) => {
-        if (!cancelled) setLoaded({ id, form, encryptionConfigured: encryption.configured });
+    Promise.all([getFormPage(id), loadEncryptionStatus()])
+      .then(([page, encryption]) => {
+        if (!cancelled) setLoaded({ id, form: page?.form ?? null, reports: page?.reports ?? false, encryptionConfigured: encryption.configured });
       })
       .catch(() => {
         if (cancelled) return;
         toast.error(t("loadError"));
-        setLoaded({ id, form: null, encryptionConfigured: false });
+        setLoaded({ id, form: null, reports: false, encryptionConfigured: false });
       });
     return () => {
       cancelled = true;
@@ -77,6 +78,7 @@ export default function FormEditorPage() {
       key={loaded.form.id}
       initialForm={loaded.form}
       canManage={canManage}
+      reportsOn={loaded.reports}
       initialTab={onResponses ? "responses" : "build"}
       encryptionConfigured={loaded.encryptionConfigured}
     />

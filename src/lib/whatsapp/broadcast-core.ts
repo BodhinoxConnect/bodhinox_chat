@@ -1,5 +1,5 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { ALREADY_PAID_SKIP_CODE, ALREADY_PAID_SKIP_MESSAGE, MEDIA_LINK_SKIP_CODE, TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+import { MEDIA_LINK_SKIP_CODE, TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
 import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
@@ -66,14 +66,15 @@ import { repeatOnDeadlock } from '@/lib/db/deadlock';
 import { SendsUnderWay } from '@/lib/broadcasts/parallel-sends';
 import { campaignSendResult } from '@/lib/broadcasts/held-messages';
 import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refusedLast, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
-import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
+import { NOT_OPTED_IN_SKIP_MESSAGE, optInGone } from '@/lib/broadcasts/audience-limits';
+import { recheckRefusal, type SendRecheck } from '@/lib/broadcasts/send-recheck';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { checkPersonMediaLink, PERSON_MEDIA_MESSAGES, type PersonMediaCheck } from '@/lib/broadcasts/person-media';
 import type { MediaHeaderKind } from '@/lib/whatsapp/media-header-types';
-import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { linkFormSends, templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
 import {
@@ -215,8 +216,10 @@ export interface BroadcastPlan {
   personMediaKind?: MediaHeaderKind | null;
   /** The header file the campaign was made with (broadcasts.header_media_url); null for an older one, then only its job may have it. */
   headerMediaUrl?: string | null;
-  /** Backlog 347: made for people who had not paid after these campaigns, so each is checked again before the send; null = no check. */
-  unpaidSources?: string[] | null;
+  /** Backlogs 347 and 180: made for people who had not paid, or not completed a form, so each is checked again before the send; null = no check. */
+  recheck?: SendRecheck | null;
+  /** Backlog 72: made for people who opted in, so each is checked again before the send; also after its switch was turned off. */
+  onlyOptedIn?: boolean;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -791,10 +794,26 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
       }
     }
     const intentKeys = variants.map((variant) => broadcastIntentKey(plan.broadcastId, recipient.recipientRowId, variant, recipient.retryGeneration));
-    // Backlog 347: a campaign to people who had not paid leaves out who has since, read last, right before their send.
-    if (options && plan.unpaidSources) {
-      const input = { recipientId: recipient.recipientRowId, sources: plan.unpaidSources, intentKeys };
-      if (await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => alreadyPaid(tx, options.accountId, input), getWorkerPrisma())) {
+    // Backlog 72: a campaign for people who opted in leaves out who is not any more.
+    if (options && plan.onlyOptedIn
+      && await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => optInGone(tx, options.accountId, { recipientId: recipient.recipientRowId, intentKeys }), getWorkerPrisma())) {
+      // Paused or cancelled meanwhile: this person and the rest stay as they are.
+      if (await options.shouldStop?.()) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        return finish({ throttled: false, stopped: true });
+      }
+      options.assertLease();
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      guardSkipped = true;
+      // Like an opt-out. "Retry failed" asks again, so who opts in later can still get it.
+      await skipSuppressed(db, options.accountId, recipient.recipientRowId, NOT_OPTED_IN_SKIP_MESSAGE);
+      continue;
+    }
+    // Backlogs 347 and 180: a campaign to people who had not paid, or not completed a form, leaves out who has since, read last, right before their send.
+    if (options && plan.recheck) {
+      const input = { recipientId: recipient.recipientRowId, recheck: plan.recheck, intentKeys };
+      const refusal = await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => recheckRefusal(tx, options.accountId, input), getWorkerPrisma());
+      if (refusal) {
         // Paused or cancelled meanwhile: this person and the rest stay as they are.
         if (await options.shouldStop?.()) {
           if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
@@ -804,11 +823,11 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
         if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
         guardSkipped = true;
         // Not a delivery failure, so no failure tag.
-        const paid = await db.from('broadcast_recipients')
-          .update({ status: 'failed', error_message: ALREADY_PAID_SKIP_MESSAGE, error_code: ALREADY_PAID_SKIP_CODE, outcome_uncertain_at: null })
+        const skipped = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: refusal.message, error_code: refusal.code, outcome_uncertain_at: null })
           .eq('id', recipient.recipientRowId)
           .in('status', ['pending', 'failed']);
-        if (paid.error) throw new Error('Broadcast recipient persistence failed');
+        if (skipped.error) throw new Error('Broadcast recipient persistence failed');
         continue;
       }
     }
@@ -1023,6 +1042,8 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
         routeMarked = true;
         await markBroadcastRoute(options.accountId, plan.broadcastId);
       }
+      // Before the recipient row for the same reason as the thread message below.
+      if (options && flowTokens) await linkFormSends(options.accountId, flowTokens, sentMessageId);
       // The send is known to have gone out: show it in the contact's Inbox thread. Before the
       // recipient row, so a crash in between replays the intent and records it on the next pass.
       // Best-effort: a failure here never fails the recipient or causes a re-send.

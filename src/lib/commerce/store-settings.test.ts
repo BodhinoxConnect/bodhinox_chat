@@ -35,6 +35,17 @@ const input = (currency: string) => parseStoreSettings({ ...settingsRow, currenc
 
 beforeEach(() => { calls.length = 0; inUse = false; current = { currency: 'INR' }; });
 
+it('takes 1 to 4 stars or none as the limit for low order ratings, as the screen offers (backlog 186)', () => {
+  const limit = (low_review_alert_max: unknown) => parseStoreSettings({ ...settingsRow, low_review_alert_max }).low_review_alert_max;
+  vi.stubEnv('FORM_ALERTS_ENABLED', 'true');
+  try {
+    expect([1, 4, null].map(limit)).toEqual([1, 4, null]);
+    for (const wrong of [0, 5, 1.5, '3']) expect(() => limit(wrong)).toThrow();
+    vi.stubEnv('FORM_ALERTS_ENABLED', '');
+    expect(limit(5)).toBeUndefined();
+  } finally { vi.unstubAllEnvs(); }
+});
+
 describe('store currency lock', () => {
   it('counts shipping rates, coupon amounts and priced orders, not only variant prices', async () => {
     inUse = true;

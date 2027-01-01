@@ -25,6 +25,7 @@ import { getNumberConfig, NoNumberError } from '@/lib/whatsapp/numbers';
 import { getT } from '@/lib/i18n/translate';
 import { resolveFallbackPolicy } from '@/lib/flows/fallback';
 import { metaScreenId, normaliseFormDefinition } from './definition';
+import { formReportsEnabled } from './reports-flag';
 import { createFormSession, FORM_SESSION_TTL_HOURS } from './sessions';
 import type { FormStatus } from './types';
 
@@ -260,12 +261,14 @@ export async function sendForm(args: SendFormArgs): Promise<SendFormResult> {
   const context: TenantContext = { accountId: args.accountId, userId: args.userId, role: args.role };
   const prepared = await withTenant(context, (tx) => prepare(tx, args), prisma);
 
+  let sentToken: string | undefined;
   const { whatsapp_message_id } = await dispatchOnce(args.accountId, args.intentKey, async () => {
     if (args.sender === 'bot') await assertBotRepliesEnabled(args.accountId, args.conversationId);
     const { flowToken } = await withTenant(context, (tx) => createFormSession(tx, {
       accountId: args.accountId, formId: args.formId, contactId: prepared.contactId, conversationId: args.conversationId,
       flowRunId: args.flowRunId ?? null, nodeKey: args.nodeKey ?? null, ttlHours: prepared.ttlHours,
     }), prisma);
+    sentToken = flowToken;
     const accessToken = decrypt(prepared.accessTokenEnc);
     const variants = prepared.target.isPhone ? phoneVariants(prepared.target.target) : [prepared.target.target];
     let lastError: unknown = null;
@@ -298,7 +301,25 @@ export async function sendForm(args: SendFormArgs): Promise<SendFormResult> {
       WHERE account_id=${args.accountId}::uuid AND id=${args.conversationId}::uuid`;
     return rows[0]?.id ?? null;
   }, prisma);
+  if (sentToken) await linkFormSends(args.accountId, [sentToken], whatsapp_message_id);
   return { whatsappMessageId: whatsapp_message_id, messageId };
+}
+
+/**
+ * Backlog 180: notes on the form sessions of a message which WhatsApp message carried them, for the form report. Called after
+ * WhatsApp accepted the message and never inside the send, so a failure here cannot make a sent message look unclear: it is
+ * logged and the report leaves that send out. A later send of the same session (Retry failed) takes its place.
+ */
+export async function linkFormSends(accountId: string, flowTokens: string[] | Record<number, string> | undefined, messageId: string | null): Promise<void> {
+  const tokens = Object.values(flowTokens ?? {});
+  if (!formReportsEnabled() || !tokens.length || !messageId) return;
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE whatsapp_form_sessions
+      SET whatsapp_message_id=${messageId},sent_at=now()
+      WHERE account_id=${accountId}::uuid AND flow_token = ANY(${tokens}::text[]) AND whatsapp_message_id IS DISTINCT FROM ${messageId}`, getWorkerPrisma());
+  } catch (error) {
+    console.error('[forms] a form send was not linked to its message:', error instanceof Error ? error.name : 'unknown');
+  }
 }
 
 /** A template's FLOW button may be tapped days later, so its session lives longer. */

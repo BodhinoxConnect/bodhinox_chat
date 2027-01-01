@@ -42,7 +42,7 @@ import { conditionRules } from "./conditions";
 import { maxWaitMs } from "./nodes/smart-delay";
 import { readOneTimeCode } from "@/lib/flows/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
-import { isOwnScope, nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
+import { isOwnScope, nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowChannelOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { messengerIssues, messengerStepIssue } from "./messenger-validation";
 import { isEventTriggerType } from "@/lib/events/types";
@@ -151,12 +151,16 @@ export interface FlowValidationContext {
   consentV2?: boolean;
   /** Backlog 341: ONE_TIME_CODES_ENABLED, given by the server and the builder. Without it a "Create discount code" action is an error. */
   oneTimeCodes?: boolean;
+  /** Backlog 179: FLOW_TICKET_STEP_ENABLED with customer tickets on, given likewise. Without it a "Create ticket" action is an error. */
+  ticketStep?: boolean;
   /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
   /** Backlog 339: INSTAGRAM_ORDER_FLOWS_ENABLED, given by the server and the builder. Without it an order or payment trigger on Instagram is an error. */
   instagramOrders?: boolean;
+  /** Backlog 304: PRODUCT_CARDS_ENABLED, given by the server and the builder. Without it a product step in an Instagram flow is an error. */
+  productCards?: boolean;
   /** Backlog 73: FLOW_DATE_DAYS_BEFORE_ENABLED, given by the server and the builder. Without it a date trigger with days before is an error: it would never start. */
   dateDaysBefore?: boolean;
   /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
@@ -285,7 +289,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys, context.comments, flow));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes, stepOptions: context.stepOptions }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes, ticketStep: context.ticketStep, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_location" && context.extraSteps === false)
@@ -310,7 +314,7 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...discountCodeWaitIssues(nodes, runTimeoutHours));
   if (context.oneTimeCodes) issues.push(...discountCodeBlankIssues(nodes));
-  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders }));
+  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders, productCards: context.productCards }));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
@@ -634,7 +638,7 @@ export function channelScopeIssues(
   scope: FlowChannelScope | null | undefined,
   triggerType: FlowInput["trigger_type"],
   nodes: NodeInput[],
-  opts: FlowTriggerOptions = {},
+  opts: FlowChannelOptions = {},
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const channel of scopeChannels(scope)) {
@@ -644,7 +648,9 @@ export function channelScopeIssues(
         message: instagram ? tChannel("triggerUnavailable") : tSection("triggerUnavailable", { channel: tNames(channel) }) });
     }
     for (const node of nodes) {
-      const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {});
+      const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {},
+        // A flow for both channels picks its product from the linked catalogue, which Instagram does not read: as before.
+        { productCards: opts.productCards && scope === "instagram" });
       const ownIssue = channel === "webchat" ? webchatStepIssue(node, availability)
         : channel === "messenger" ? messengerStepIssue(node, availability) : null;
       if (ownIssue) {

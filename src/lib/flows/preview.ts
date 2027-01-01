@@ -105,6 +105,9 @@ export interface PreviewCard {
   buttons: Array<{ label: string; replyId?: string }>;
 }
 
+/** The shop's product behind an Instagram product card. */
+export interface PreviewProduct { title: string; subtitle?: string; hasImage: boolean }
+
 export interface PreviewOption {
   id: string;
   label: string;
@@ -130,6 +133,8 @@ export interface PreviewWaiting {
 export interface PreviewOptions {
   /** The variables the start already sets (A06: a ref link's key and data). */
   vars?: Record<string, string>;
+  /** An Instagram flow (backlog 304): the card of the product with this SKU, and the button's text when the step names none. */
+  productCard?: (sku: string) => PreviewProduct & { button: string };
   /** Fills placeholders in text the customer would see; `vars` are the answers collected so far. */
   interpolate?: (text: string, vars: Readonly<Record<string, string>>) => string;
   /** The port an api_request node takes ("route:<i>" or "fallback"), or undefined to wait for the author. */
@@ -482,11 +487,19 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
         key = str(cfg.next_node_key);
         continue;
 
-      case "send_product":
+      case "send_product": {
+        const product = start.options?.productCard?.(str(cfg.product_retailer_id).trim());
+        if (product) {
+          const { button, ...card } = product;
+          push({ from: "bot", nodeKey, cards: [{ ...card, buttons: [{ label: str(cfg.button_text).trim() || button }] }] });
+          key = str(cfg.next_node_key);
+          continue;
+        }
         // The customer sees Meta's product card; the content id stands in for it here.
         push({ from: "bot", nodeKey, text: str(cfg.body_text), footer, media: { type: "image", filename: str(cfg.product_retailer_id) || undefined } });
         key = str(cfg.next_node_key);
         continue;
+      }
 
       case "send_product_list":
         push({ from: "bot", nodeKey, text: str(cfg.body_text), header, footer, list: { button: "", rows: rows(cfg.sections)

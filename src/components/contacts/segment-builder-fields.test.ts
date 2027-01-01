@@ -36,6 +36,10 @@ describe('segment builder fields', () => {
     const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
     expect([offersRfm(false, null), offersRfm(false, other), offersRfm(false, using), offersRfm(true, null)]).toEqual([false, false, true, true]);
   });
+  it('offer "WhatsApp form" (backlog 180) only where a condition uses it', () => {
+    expect(segmentFields(true, true, true, true)).not.toContain('form_status');
+    expect(segmentFields(false, false, false, false, true)).toContain('form_status');
+  });
   it('offer the campaign button and form answer (v3.1-b) only when the audience tools are on, or for a segment that has one', () => {
     const added = ['campaign_button', 'form_answer'];
     expect(segmentFields(false, false, false).filter((f) => added.includes(f))).toEqual([]);

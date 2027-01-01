@@ -4,6 +4,7 @@
 import { authFetch } from '@/lib/auth/client';
 import type { PaymentGroup } from '@/lib/audience/outcomes';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { SavedFallback } from '@/lib/fallback/flag';
@@ -32,6 +33,8 @@ function audienceBody(audience: AudienceConfig) {
     segmentId: audience.segmentId,
     listId: audience.listId,
     ...(audience.skipRecentDays ? { skipRecentDays: audience.skipRecentDays } : {}),
+    // WhatsApp campaigns only: the server refuses them here, so a choice is never dropped unseen.
+    ...audienceLimitsOf(audience),
   };
 }
 
@@ -175,6 +178,8 @@ export interface CampaignPersonalise {
   localTime: boolean;
   /** One campaign from several numbers (backlog 74). */
   multiNumber: boolean;
+  /** Only people who opted in, and only some countries (backlog 72). */
+  audienceLimits: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -185,9 +190,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean; multi_number?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean; multi_number?: boolean; audience_limits?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true, multiNumber: body.multi_number === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true, multiNumber: body.multi_number === true, audienceLimits: body.audience_limits === true };
   } catch {
     return null;
   }

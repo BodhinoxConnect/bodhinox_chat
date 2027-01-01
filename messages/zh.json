@@ -4780,6 +4780,7 @@
     "doneCleared": "已标为未发送",
     "actionFailed": "无法保存。请重试。",
     "gone": "已处理",
+    "tooSoon": "Google 可能仍在添加此行。请等待 10 分钟，查看表格后再试。",
     "kinds": {
       "order": "订单消息",
       "appointment": "预订消息",
@@ -4792,7 +4793,8 @@
       "sms": "SMS",
       "other": "消息",
       "crm": "联系人已发送到您的 CRM",
-      "shopify_cancel": "在 Shopify 中取消订单"
+      "shopify_cancel": "在 Shopify 中取消订单",
+      "lead_sheet": "广告潜在客户已添加到您的 Google 表格"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",

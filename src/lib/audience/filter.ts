@@ -8,17 +8,19 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
-import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, FORM_STATUS_OPS, FORM_WAIT_MAX_HOURS, isPaymentGroup, OUTCOME_STATUSES, PAYMENT_GROUPS, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
 import { inPaymentGroup, paymentGroupsJitOff } from '@/lib/broadcasts/payment-groups';
 import { campaignPaymentResultsEnabled } from '@/lib/broadcasts/payment-results-flag';
-import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
+import { DONE_SINCE_SKIP_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { normaliseFormDefinition } from '@/lib/whatsapp/forms/definition';
 import { formInputFields } from '@/lib/whatsapp/forms/flow-json';
+import { formReportsEnabled } from '@/lib/whatsapp/forms/reports-flag';
 import { FORM_CHOICE_FIELD_TYPES } from '@/lib/whatsapp/forms/types';
 
 /** Boolean profile facts a segment can test; each maps to a fixed contact_channel_identities column. */
@@ -94,7 +96,11 @@ const condition = z.discriminatedUnion('field', [
   // v3.1-b: chose this option of a choice question in a WhatsApp form (never free text).
   z.object({ field: z.literal('form_answer'), formId: uuid, questionId: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
     optionId: z.string().regex(/^[A-Za-z0-9_]{1,40}$/), op: z.enum(FORM_ANSWER_OPS) }).strict(),
+  // Backlog 180: completed a WhatsApp form, or did not within waitHours of getting it.
+  z.object({ field: z.literal('form_status'), formId: uuid, op: z.enum(FORM_STATUS_OPS), waitHours: z.number().int().min(24).max(FORM_WAIT_MAX_HOURS).multipleOf(24).optional() }).strict(),
 ]).superRefine((c, ctx) => {
+  if (c.field === 'form_status' && (c.op === 'not_completed') !== (c.waitHours !== undefined))
+    ctx.addIssue({ code: 'custom', message: 'Only "did not complete" has a waiting time, and it needs one' });
   if (c.field === 'shop_bought' && (c.productId === undefined) === (c.categoryId === undefined))
     ctx.addIssue({ code: 'custom', message: 'Pick a product or a category' });
   const needsValue = ['is', 'is_not', 'contains'].includes(c.op) && c.field !== 'opted_out' && c.field !== 'blocked';
@@ -133,7 +139,7 @@ const COLUMNS = { name: Prisma.sql`c.name`, email: Prisma.sql`c.email`, company:
 const countedOrders = (accountId: string) =>
   Prisma.sql`o.account_id=${accountId}::uuid AND o.contact_id=c.id AND o.paid_at IS NOT NULL AND o.status NOT IN ('cancelled','expired')`;
 
-function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
+function compileCondition(accountId: string, c: AudienceCondition, contactId?: string): Prisma.Sql {
   switch (c.field) {
     case 'tags': {
       const tagged = Prisma.sql`EXISTS(SELECT 1 FROM contact_tags t WHERE t.account_id=${accountId}::uuid AND t.contact_id=c.id AND t.tag_id ${c.op === 'has_any' ? isOneOf(c.tagIds) : Prisma.sql`IN (${ids(c.tagIds)})`})`;
@@ -149,12 +155,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
     case 'campaign': {
       // Switched off: match nobody, so an audience never widens.
       if (isPaymentGroup(c.op)) return campaignPaymentResultsEnabled() ? inPaymentGroup(accountId, c.broadcastId, c.op) : Prisma.sql`FALSE`;
-      // Somebody skipped because they paid (backlog 347) is stored as failed, but is no failure to follow up: not in
+      // Somebody skipped because they paid (backlog 347) or completed the form (180) is stored as failed, but is no failure to follow up: not in
       // "failed", nor in "not received" (the negation, so there they count as reached).
-      const skippedPayer = c.op === 'failed' ? Prisma.sql` AND r.error_code IS DISTINCT FROM ${ALREADY_PAID_SKIP_CODE}::int`
-        : c.op === 'not_received' ? Prisma.sql` OR (r.status='failed' AND r.error_code=${ALREADY_PAID_SKIP_CODE}::int)` : Prisma.empty;
+      const doneSince = c.op === 'failed' ? Prisma.sql` AND COALESCE(r.error_code, 0) <> ALL(${[...DONE_SINCE_SKIP_CODES]}::int[])`
+        : c.op === 'not_received' ? Prisma.sql` OR (r.status='failed' AND r.error_code = ANY(${[...DONE_SINCE_SKIP_CODES]}::int[]))` : Prisma.empty;
       const outcome = Prisma.sql`EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.contact_id=c.id
-        AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${skippedPayer})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
+        AND r.broadcast_id=${c.broadcastId}::uuid AND (r.status IN (${Prisma.join([...OUTCOME_STATUSES[c.op]])})${doneSince})${c.op === 'clicked' ? Prisma.sql` AND r.clicked_at IS NOT NULL` : Prisma.empty})`;
       // A deleted campaign must match nobody, or "did not receive X" would match every contact.
       const exists = Prisma.sql`EXISTS(SELECT 1 FROM broadcasts b WHERE b.account_id=${accountId}::uuid AND b.id=${c.broadcastId}::uuid)`;
       return c.op === 'not_received' ? Prisma.sql`(${exists} AND NOT ${outcome})` : outcome;
@@ -280,6 +286,24 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
         WHERE fr.account_id=${accountId}::uuid AND fr.contact_id=c.id AND fr.form_id=${c.formId}::uuid
         AND (fr.response -> ${c.questionId}::text) @> to_jsonb(${c.optionId}::text))`;
     }
+    case 'form_status': {
+      // Switched off: match nobody, so an audience never widens.
+      if (!formReportsEnabled()) return Prisma.sql`FALSE`;
+      // EXISTS with IS TRUE around it: never a join, which without table statistics compared every contact with every send (minutes). The
+      // planner reads the sends as one set, or looks each contact up by index when that set is too big for memory (over about 200,000
+      // people, where IN read the whole set again for each contact). For one contact (contactInSegment) only their own rows are read.
+      const session = (what: Prisma.Sql) => Prisma.sql`EXISTS(SELECT 1 FROM whatsapp_form_sessions s WHERE s.account_id=${accountId}::uuid AND s.form_id=${c.formId}::uuid
+        AND s.contact_id=c.id${contactId ? Prisma.sql` AND s.contact_id=${contactId}::uuid` : Prisma.empty} AND ${what})`;
+      if (c.op === 'completed') return Prisma.sql`(${session(Prisma.sql`s.completed_at IS NOT NULL`)}) IS TRUE`;
+      const waited = Prisma.sql`now() - make_interval(hours => ${c.waitHours}::int)`;
+      // Got it long enough ago (accepted by WhatsApp, not held by Meta and not reported as failed, in the chat or on the campaign's person, who stays when
+      // the chat is deleted), never completed one, and got none since: a person who was just sent it again is left alone, also when it is
+      // not known whether that one went out.
+      return Prisma.sql`(NOT ${session(Prisma.sql`(s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})`)}
+        AND ${session(Prisma.sql`s.sent_at <= ${waited} AND (
+          EXISTS(SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.message_id=s.whatsapp_message_id AND m.status='failed')
+          OR EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.whatsapp_message_id=s.whatsapp_message_id AND (r.status='failed' OR r.held_at IS NOT NULL))) IS NOT TRUE`)}) IS TRUE`;
+    }
   }
 }
 
@@ -288,12 +312,12 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
  * `match: 'any'` the conditions are one parenthesised OR group, still inside
  * the account scope; a filter without conditions matches every contact.
  * `archived` (A07, 152): contacts somebody archived are left out unless the caller asks for them, so an audience that forgets
- * to say is on the safe side. It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
+ * to say is on the safe side. `contactId`: the query is about this one contact only (a shortcut; the caller still names the contact). It does not ask CONTACT_ARCHIVE_ENABLED; the table does (shownArchived).
  */
-export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide'): Prisma.Sql {
+export function compileAudienceFilter(accountId: string, filter: AudienceFilter, archived: 'hide' | 'only' | 'any' = 'hide', contactId?: string): Prisma.Sql {
   const account = Prisma.sql`c.account_id=${accountId}::uuid`;
   const scope = archived === 'any' ? account : Prisma.sql`${account} AND c.archived_at IS ${archived === 'only' ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}`;
-  const conditions = filter.conditions.map((c) => compileCondition(accountId, c));
+  const conditions = filter.conditions.map((c) => compileCondition(accountId, c, contactId));
   if (filter.match === 'any' && conditions.length > 1)
     return Prisma.sql`${scope} AND (${Prisma.join(conditions.map((c) => Prisma.sql`(${c})`), ' OR ')})`;
   return Prisma.join([scope, ...conditions], ' AND ');
@@ -311,6 +335,30 @@ export async function assertRfmGroupsReady(tx: TenantTransaction, accountId: str
 export function assertAudienceToolsReady(filter: AudienceFilter): void {
   if (!audienceToolsEnabled() && filter.conditions.some((c) => c.field === 'campaign_button' || c.field === 'form_answer'))
     throw new AudienceFilterError('Audience tools are switched off');
+}
+
+/** Throws when the filter uses "WhatsApp form" (backlog 180) while the form reports are switched off. */
+export function assertFormReportsReady(filter: AudienceFilter): void {
+  if (!formReportsEnabled() && filter.conditions.some((c) => c.field === 'form_status'))
+    throw new AudienceFilterError('Form reports are switched off');
+}
+
+/** Shown to a member who may see only some chats, for "WhatsApp form" (backlog 180). */
+export const FORM_STATUS_LIMITED_MESSAGE = 'Only members who can see every chat can use the condition "WhatsApp form"';
+
+/**
+ * Backlog 180: the member of this transaction may see only some chats and the filter says who got or completed a form. That covers the whole
+ * workspace, so its numbers and people would tell them about chats they may not see. The worker, without a member, sees everything.
+ */
+export async function formStatusHidden(tx: TenantTransaction, filter: AudienceFilter): Promise<boolean> {
+  if (!filter.conditions.some((c) => c.field === 'form_status')) return false;
+  const [row] = await tx.$queryRaw<{ everything: boolean }[]>(Prisma.sql`SELECT ${Prisma.raw(SEES_EVERY_CHAT_SQL)} AS everything`);
+  return row?.everything !== true;
+}
+
+/** Throws when formStatusHidden. */
+export async function assertFormStatusVisible(tx: TenantTransaction, filter: AudienceFilter): Promise<void> {
+  if (await formStatusHidden(tx, filter)) throw new FormStatusLimitedError(FORM_STATUS_LIMITED_MESSAGE);
 }
 
 /** Throws when the filter uses a payment group of a campaign (backlog 347) while they are switched off. */
@@ -368,13 +416,14 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   await assertRfmGroupsReady(tx, accountId, filter);
   assertAudienceToolsReady(filter);
   assertPaymentGroupsReady(filter);
+  assertFormReportsReady(filter);
   await planPaymentGroups(tx, filter);
   const tagIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'tags' ? c.tagIds : [])))];
   const listIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'list' ? c.listIds : [])))];
   const fieldIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'custom_field' ? [c.fieldId] : [])))];
   const broadcastIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'campaign' || c.field === 'campaign_button' ? [c.broadcastId] : [])))];
   // Ad and lead-form conditions are retargeting too; their ids are Meta ids, not rows, so nothing is looked up.
-  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
+  if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer' || c.field === 'form_status'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
     const found = await tx.$queryRaw<{ id: string; channel: string }[]>(Prisma.sql`SELECT id::text AS id, channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
@@ -391,6 +440,11 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
     if (instagram.length) throw new AudienceFilterError('Payment results are available for WhatsApp campaigns only');
   }
   await assertFormAnswers(tx, accountId, filter);
+  const formIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'form_status' ? [c.formId.toLowerCase()] : [])))];
+  if (formIds.length) {
+    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM whatsapp_forms WHERE account_id=${accountId}::uuid AND id IN (${ids(formIds)}) AND system_kind IS NULL`);
+    if (found.length !== formIds.length) throw new AudienceFilterError('Some forms in this filter are unavailable in this workspace');
+  }
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];
   const categoryIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.categoryId ? [c.categoryId] : [])))];
   if (productIds.length) {
@@ -429,6 +483,9 @@ export class AudienceFilterError extends Error {}
 
 /** The named segment is not in this workspace (or does not exist); routes answer 404. */
 export class AudienceNotFoundError extends AudienceFilterError {}
+
+/** formStatusHidden: screens with fixed codes or translated texts name it apart from other filter errors. */
+export class FormStatusLimitedError extends AudienceFilterError {}
 
 export function parseAudienceFilter(input: unknown): AudienceFilter {
   const parsed = audienceFilterSchema.safeParse(input);

@@ -1,4 +1,4 @@
-// GET    /api/whatsapp/forms/[id] — one form (any member). 200 { form }.
+// GET    /api/whatsapp/forms/[id] — one form (any member). 200 { form }, with `reports: true` while FORM_REPORTS_ENABLED is on.
 // PUT    /api/whatsapp/forms/[id] { name?, category?, definition?, uses_endpoint? } — edit (admin).
 //   200 { form }; 422 { error, errors } bad definition; 409 when a published form's
 //   definition or mode would change (duplicate it instead) or the name is taken.
@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
+import { formReportsEnabled } from '@/lib/whatsapp/forms/reports-flag';
 import { deleteForm, formErrorResponse, getForm, parseFormInput, updateForm } from '@/lib/whatsapp/forms/service';
 
 type Context = { params: Promise<{ id: string }> };
@@ -19,7 +20,7 @@ export async function GET(_request: Request, context: Context) {
   try {
     const { id } = await context.params;
     const ctx = await requireRole('viewer');
-    return NextResponse.json({ form: await getForm(tenantOf(ctx), id) });
+    return NextResponse.json({ form: await getForm(tenantOf(ctx), id), ...(formReportsEnabled() && { reports: true }) });
   } catch (error) {
     return formErrorResponse(error);
   }

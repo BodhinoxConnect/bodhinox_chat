@@ -58,6 +58,8 @@ describe('when a waiting campaign goes on', () => {
     expect(waitText({ waiting_reason: 'retry' }, soon, text, text, 'UTC', (value, style) => `${style}:${value}`)).toBe(`nextTry datetime:${soon}`);
     expect(waitText({ waiting_reason: 'local_time' }, soon, text, text, 'UTC', (value, style) => `${style}:${value}`)).toMatch(/^waits/);
     expect(canGoOnNow({ status: 'sending', waiting_until: soon, waiting_reason: 'retry' })).toBe(true);
+    // Backlog 262: not one that waits because Instagram limits its account.
+    expect(canGoOnNow({ status: 'sending', waiting_until: soon, waiting_reason: 'retry', channel: 'instagram' })).toBe(false);
   });
 
   it('the list offers "Go on now" only then, beside Pause and Cancel remaining, and only to who may send', () => {

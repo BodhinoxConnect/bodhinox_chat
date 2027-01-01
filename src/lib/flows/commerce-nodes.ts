@@ -24,6 +24,8 @@ export const COMMERCE_NODE_LIMITS = {
   maxSections: 10,
   sectionTitle: 24,
   retailerId: 200,
+  /** The button of the Instagram product card (backlog 304). */
+  buttonText: 20,
 } as const;
 
 interface Issue {
@@ -50,6 +52,7 @@ export function commerceNodeIssues(node: { node_key: string; node_type: string; 
 
   if (node.node_type === "send_product") {
     if (!retailerOk(cfg.product_retailer_id)) at("product_retailer_id", t("commerceNeedsProduct"));
+    if (str(cfg.button_text).length > L.buttonText) at("button_text", t("commerceButtonTooLong", { max: L.buttonText }));
   } else if (node.node_type === "send_catalog") {
     if (!str(cfg.body_text).trim()) at("body_text", t("commerceNeedsBody"));
     if (cfg.thumbnail_product_retailer_id !== undefined && cfg.thumbnail_product_retailer_id !== ""

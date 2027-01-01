@@ -15,6 +15,9 @@ import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { appOrigin } from '@/lib/auth/csrf';
+import { AudienceFilterError, FormStatusLimitedError } from '@/lib/audience/filter';
+import { loadSegmentFilter } from '@/lib/audience/segments';
+import { getT } from '@/lib/i18n/translate';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { gateWithinLimit } from '@/lib/billing/limits';
@@ -25,8 +28,10 @@ import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
 import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
+import { productCardsEnabled } from './product-cards-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
 import type { SmsStepTemplate, SmsTemplateLookup } from './sms-step';
@@ -313,6 +318,21 @@ export async function smsTemplatesFor(tx: TenantTransaction, accountId: string, 
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+/** A scheduled segment audience must name a segment of this workspace that the publisher may use (as for automations: segmentAudienceIssues). */
+async function scheduleSegmentIssues(tx: TenantTransaction, accountId: string, flow: FlowLockRow): Promise<ValidationIssue[]> {
+  const audience = flow.trigger_config?.audience as { type?: unknown; segmentId?: unknown } | null | undefined;
+  // Anything but a segment id is refused by the shape check already.
+  if (flow.trigger_type !== 'schedule' || audience?.type !== 'segment' || !isUuid(audience.segmentId)) return [];
+  try {
+    await loadSegmentFilter(tx, accountId, audience.segmentId);
+    return [];
+  } catch (error) {
+    if (!(error instanceof AudienceFilterError)) throw error;
+    return [{ severity: 'error', scope: 'trigger', field: 'trigger_config.audience', message: error instanceof FormStatusLimitedError
+      ? getT('Contacts.redesign.segmentsTab')('allChatsOnly') : getT('Validation.automations')('segmentUnavailable') }];
+  }
+}
+
 /**
  * Publishes (or resumes) a flow inside the caller's tenant transaction, which
  * must carry the publisher's live session (app connection, role >= agent):
@@ -343,8 +363,9 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     entry_node_id: flow.entry_node_id,
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
-  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments: await commentPublishContext(tx, accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), comments: await commentPublishContext(tx, accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
   issues.push(...await flowFallbackIssues(tx, accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
+  issues.push(...await scheduleSegmentIssues(tx, accountId, flow));
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -484,7 +505,7 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
     const issues = validateFlowForActivation({
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
-    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments: await commentPublishContext(tx, args.accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
+    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), comments: await commentPublishContext(tx, args.accountId), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(args.role ?? 'agent', 'admin') });
     issues.push(...await flowFallbackIssues(tx, args.accountId, nodes, hasMinRole(args.role ?? 'agent', 'admin')));
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows

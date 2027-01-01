@@ -1,6 +1,6 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { igCommentSellingEnabled, igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
 import { backupReplies } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
 import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply, staffReplied } from "@/lib/instagram/private-reply";
@@ -12,7 +12,8 @@ import { countsAsMarketing } from "@/lib/fallback/rule";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
-import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
+import { linkFormSends, templateFlowTokens } from "@/lib/whatsapp/forms/send";
+import { formReportsEnabled } from "@/lib/whatsapp/forms/reports-flag";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { trackedUrl } from "../link-tracking";
@@ -27,6 +28,7 @@ import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { LIMIT_WAIT_VAR, limitWaitMark } from "../limit-wait";
 import { BlankMessageError } from "@/lib/instagram/errors";
+import { skipOpener } from "./opener";
 import { divertSendFailure } from "./send-failure";
 import { flowSendFailurePathEnabled } from "../send-failure-flag";
 import { BACKUP_SMS_REASON, sendFailureNext } from "../send-failure-port";
@@ -234,8 +236,11 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await endRun(db, run.id, "failed", reason);
     return { next: null, outcome: "completed" as const };
   };
-  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off).
-  const wordings = nodeWordings(cfg);
+  // Backlog 254: the chat is open already, so the content goes straight away.
+  const skipTo = await skipOpener(db, run, node);
+  if (skipTo) return { next: skipTo };
+  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off). A card uses none, so it takes no turn.
+  const wordings = openerCard(run, cfg) ? [cfg.text] : nodeWordings(cfg);
   const flowKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
   let pick: { text: string; index: number | null };
   let intentKey: string | null = null;
@@ -271,6 +276,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await endRun(db, run.id, "failed", "private_reply_failed");
     return { next: null, outcome: "completed" };
   }
+  // Another worker has this run and skipped the opener (backlog 254): the run is its own to finish.
+  if (outcome === "noop") return { next: null, outcome: "advanced" };
   if (outcome === "rate_limited" || outcome === "throttled") {
     // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
     // Nor is waiting for a limit of Instagram with the limit protection on (backlog 262).
@@ -341,6 +348,10 @@ async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void>
   run.conversation_id = row.conversation_id;
 }
 
+/** Backlog 254: the picture card that goes instead of the opener's text. A private reply to a comment is always text: Meta documents nothing else for it. */
+const openerCard = (run: FlowRunRow, cfg: IgPrivateReplyNodeConfig) =>
+  (!commentEventOf(run) && cfg.opt_in_label?.trim() && cfg.opener === "card" && cfg.card?.title?.trim() && igCommentSellingEnabled() ? cfg.card : null);
+
 /** An ig_private_reply step in a run that did not start from a comment (Stage 5): an ordinary message. */
 export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string, wording: number | null = null):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
@@ -357,7 +368,12 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
   }
   try {
     const payload = label ? encodePostback({ kind: "opt_in", runId: run.id, nodeKey: node.node_key }) : "";
-    const sent = label
+    const card = label ? openerCard(run, cfg) : null;
+    const sent = card
+      ? await flowSend(run, key, { kind: "cards", args: { accountId: run.account_id, conversationId: run.conversation_id!,
+        cards: graphCards([{ title: card.title, subtitle: card.subtitle, image_url: card.image_url, buttons: [{ type: "postback", title: label, reply_id: payload, next_node_key: "" }] }],
+          run.vars, await textValues(run, JSON.stringify(card))) } })
+      : label
       ? await flowSend(run, key, { kind: "buttons", args: { ...base, bodyText: text, buttons: [{ id: payload, title: label }] } })
       : await flowSend(run, key, { kind: "text", args: { ...base, text } });
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_private_reply", as_message: true, whatsapp_message_id: sent.whatsapp_message_id, ...(wording !== null ? { wording } : {}) });
@@ -459,7 +475,9 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
   const ws = await textValues(run, JSON.stringify([raw, cfg.card_params ?? [], cfg.coupon_code ?? ""]));
   const params = raw.map((p) => interpolateVars(p, run.vars, ws).trim() || "-");
   const buttonParams = Object.fromEntries((cfg.buttons ?? []).map((b) => [b.index, b.reply_id]));
-  const sent = await sendTemplateOnce(flowTemplateIntentKey(run, node), {
+  const intentKey = flowTemplateIntentKey(run, node);
+  const flowTokens = await templateFormTokens(db, run, cfg, formReportsEnabled() ? `${intentKey}:form-sessions` : undefined);
+  const sent = await sendTemplateOnce(intentKey, {
     accountId: run.account_id,
     userId: run.user_id,
     conversationId: run.conversation_id!,
@@ -471,13 +489,14 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
       body: params,
       buttonParams,
       ...flowTemplateSendExtras(cfg, (s) => interpolateVars(s, run.vars, ws)),
-      flowTokens: await templateFormTokens(db, run, cfg),
+      flowTokens,
     },
   }).catch(async (error: unknown) => {
     if (await backUpTemplate(db, run, node, { error })) return null;
     throw error;
   });
   if (sent) {
+    await linkFormSends(run.account_id, flowTokens, sent.whatsapp_message_id);
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_template", whatsapp_message_id: sent.whatsapp_message_id });
     await backUpTemplate(db, run, node, { messageId: sent.whatsapp_message_id });
   } else await logEvent(db, run.id, "error", node.node_key, { reason: BACKUP_SMS_REASON, node_type: "send_template" });
@@ -499,11 +518,15 @@ export function templateSuppression(db: AdminClient, run: FlowRunRow): Promise<s
   return templateConsentRefusal(db, run.account_id, run.contact_id);
 }
 
-/** Form sessions for the template's FLOW buttons, if it has any (see templateFlowTokens). */
-export async function templateFormTokens(db: AdminClient, run: FlowRunRow, cfg: SendTemplateNodeConfig): Promise<Record<number, string> | undefined> {
+/**
+ * Form sessions for the template's FLOW buttons, if it has any (see templateFlowTokens). With `intentKey` a repeated step gets the
+ * sessions of its first try, so the message that went out is linked to the session it carried (backlog 180).
+ */
+export async function templateFormTokens(db: AdminClient, run: FlowRunRow, cfg: SendTemplateNodeConfig, intentKey?: string): Promise<Record<number, string> | undefined> {
   let query = db.from("message_templates").select("buttons").eq("account_id", run.account_id).eq("name", cfg.template_name);
   if (cfg.language) query = query.eq("language", cfg.language);
   const { data } = await query.limit(1);
   const buttons = (data as Array<{ buttons: Array<{ type: string; flow_id?: string }> | null }> | null)?.[0]?.buttons;
-  return templateFlowTokens({ accountId: run.account_id, buttons, contactId: run.contact_id, conversationId: run.conversation_id, flowRunId: run.id });
+  return templateFlowTokens({ accountId: run.account_id, buttons, contactId: run.contact_id, conversationId: run.conversation_id, flowRunId: run.id,
+    ...(intentKey ? { intentKey } : {}) });
 }

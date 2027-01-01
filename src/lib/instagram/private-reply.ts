@@ -38,13 +38,13 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { timerKey } from '@/lib/flows/timer-key';
-import { igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, missingScopes } from './config';
+import { igCommentSellingEnabled, igPublicReplyV2Enabled, instagramBackupPublicReplyEnabled, instagramConfig, instagramLimitProtectionEnabled, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
   isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
@@ -52,6 +52,7 @@ import {
   onConnection,
 } from './graph';
 import { isNextPost, pickPublicReply, usablePublicReplies, type MediaTime } from './comment-matching';
+import { assignNextPosts, nextPostOf } from './next-posts';
 import { takeNextWording, withCommenterUsername } from './public-reply-rotation';
 import { INSTAGRAM_PRIVATE_REPLY_JOB } from './jobs';
 import { effectiveDmHourlyLimit, PRIVATE_REPLY_HOURLY_GUARD, sampledIn } from './owner-limits';
@@ -303,20 +304,37 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   };
 }
 
+/** The comment's status now; waits for a worker that is changing it (flows/engine/opener.ts). */
+const queuedStatus = (accountId: string, eventId: string): Promise<string | null> => worker(accountId, async (tx) => {
+  const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT private_reply_status AS status FROM instagram_comment_events
+    WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid FOR UPDATE`;
+  return row?.status ?? null;
+});
+
 /** Sends a planned reply under the per-comment intent and records the outcome on the event. */
 async function deliver(accountId: string, eventId: string, plan: SendPlan, now: Date): Promise<PrivateReplyOutcome> {
   // Decrypt before the intent exists: a failure here is not a provider outcome.
   const token = decrypt(plan.tokenEnc);
   let sent: Awaited<ReturnType<typeof sendPrivateReply>> | null = null;
+  let skipped = false;
   try {
     // A queued event with a 'failed' intent was rejected by Meta (only a throttle
     // leaves the event queued) or the worker crashed before recording the
     // rejection: nothing was delivered, so claiming it again is safe. An
     // 'unknown' or 'accepted' intent is never re-sent.
     sent = await dispatchOnce(accountId, `ig_private_reply:${plan.commentId}`,
-      () => onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies)),
+      async () => {
+        // Backlog 254: another worker may have skipped this opener since the plan. Asked once the intent is claimed: from then on nobody can skip it.
+        if (plan.runId && igCommentSellingEnabled()) {
+          const status = await queuedStatus(accountId, eventId).catch(() => null);
+          skipped = status === 'open_chat';
+          if (status !== 'queued') throw new NotDispatchedError('Comment no longer waits for its private reply');
+        }
+        return onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies));
+      },
       { retryRejected: true });
   } catch (error) {
+    if (skipped) return 'noop';
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] private reply outcome unknown');
       await settle(accountId, eventId, 'unknown', now);
@@ -421,6 +439,8 @@ export async function sendCommentPrivateReply(args: {
     // Another run's comment (or none): never answered from this run.
     if (!row || row.flow_run_id?.toLowerCase() !== runId.toLowerCase()) return { kind: 'done', outcome: 'rejected' };
     if (row.status === 'sent' || row.status === 'unknown') return { kind: 'done', outcome: row.status };
+    // Backlog 254: another worker skipped the opener and carries the run on.
+    if (row.status === 'open_chat') return { kind: 'done', outcome: 'noop' };
     if (row.status !== 'queued') return { kind: 'done', outcome: row.status === 'expired' ? 'expired' : 'rejected' };
     return planReply(tx, accountId, eventId, row, now, { text: args.text, quickReplies: args.quickReplies });
   });
@@ -458,6 +478,7 @@ interface CommentEventRow {
   media_id: string | null;
   /** COALESCE(commented_at, received_at): the start of the 7-day window (v2.4-a). */
   window_from: Date;
+  instagram_account_id: string;
   ig_user_id: string;
   account_status: string;
   access_token_enc: string | null;
@@ -470,7 +491,7 @@ export type CommentFlowOutcome = PrivateReplyOutcome | 'flow';
  * The comment-flow job: the first offered flow that takes the comment starts
  * a run on the commenter's conversation (engine.startCommentFlow). A "next
  * post" flow takes it only when Graph shows the post is the first one
- * published after the flow's start time. When no flow takes it, the legacy
+ * published after the flow's start time (backlog 270: when it got the post in the line, next-posts.ts). When no flow takes it, the legacy
  * rule the webhook matched (if any) sends its reply instead.
  */
 export async function runCommentFlowJob(accountId: string, payload: Record<string, unknown>,
@@ -486,7 +507,7 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
   const event = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<CommentEventRow[]>(Prisma.sql`
       SELECT e.private_reply_status AS status, e.flow_run_id::text AS flow_run_id, e.media_id, COALESCE(e.commented_at, e.received_at) AS window_from,
-        a.ig_user_id, a.status AS account_status, a.access_token_enc, a.connection_kind
+        a.id::text AS instagram_account_id, a.ig_user_id, a.status AS account_status, a.access_token_enc, a.connection_kind
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
     return row ?? null;
@@ -515,10 +536,22 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
 
   const engine = await import('@/lib/flows/engine');
   let held = false;
+  let assigned = false;
   for (const choice of choices) {
     if (choice.check) {
       const trigger = await liveCommentTrigger(accountId, choice.flowId, choice.trigger ?? 0);
-      if (!trigger || !isNextPost(event.media_id, await recentMedia(), trigger.next_after)) continue;
+      if (!trigger) continue;
+      if (igCommentSellingEnabled() && !trigger.draft) {
+        // Backlog 270: the new posts go to the automations in line first; this one takes the comment only if the post is its own.
+        const mine = async () => event.media_id !== null && await worker(accountId, (tx) => nextPostOf(tx, accountId, choice.flowId, trigger.config)) === event.media_id;
+        let own = await mine();
+        if (!own && !assigned) {
+          assigned = true;
+          await assignNextPosts(accountId, event.instagram_account_id);
+          own = await mine();
+        }
+        if (!own) continue;
+      } else if (!isNextPost(event.media_id, await recentMedia(), trigger.config.next_after)) continue;
     }
     const started = await engine.startCommentFlow({ accountId, eventId, flowId: choice.flowId, trigger: choice.trigger ?? 0 });
     if (started === 'started' || started === 'taken') return 'flow';
@@ -553,17 +586,17 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
  * primary, Stage 5 extra triggers follow) of an active flow's published
  * version, or of a draft being tested, in this workspace; null otherwise.
  */
-async function liveCommentTrigger(accountId: string, flowId: string, index: number): Promise<IgCommentTriggerConfig | null> {
+async function liveCommentTrigger(accountId: string, flowId: string, index: number): Promise<{ config: IgCommentTriggerConfig; draft: boolean } | null> {
   return worker(accountId, async (tx) => {
-    const [row] = await tx.$queryRaw<{ trigger_type: string; trigger_config: unknown; extra_triggers: unknown }[]>(Prisma.sql`
-      SELECT v.trigger_type, v.trigger_config, v.extra_triggers FROM flows f
+    const [row] = await tx.$queryRaw<{ trigger_type: string; trigger_config: unknown; extra_triggers: unknown; draft: boolean }[]>(Prisma.sql`
+      SELECT v.trigger_type, v.trigger_config, v.extra_triggers, false AS draft FROM flows f
       JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
       WHERE f.account_id=${accountId}::uuid AND f.id=${flowId}::uuid AND f.status='active'
       UNION ALL
-      SELECT f.trigger_type, f.trigger_config, f.extra_triggers FROM flows f
+      SELECT f.trigger_type, f.trigger_config, f.extra_triggers, true FROM flows f
       WHERE f.account_id=${accountId}::uuid AND f.id=${flowId}::uuid AND f.status='draft' AND cardinality(f.test_usernames)>0`);
     const trigger = row ? effectiveTriggers(row)[index] : undefined;
-    return trigger?.trigger_type === 'ig_comment' ? (trigger.config as unknown as IgCommentTriggerConfig) : null;
+    return trigger?.trigger_type === 'ig_comment' ? { config: trigger.config as unknown as IgCommentTriggerConfig, draft: row.draft } : null;
   });
 }
 

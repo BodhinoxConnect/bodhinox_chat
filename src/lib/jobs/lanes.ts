@@ -23,7 +23,7 @@ export const BULK_JOB_TYPES = [
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
   'meta.ad_objects_sync', 'meta.audience_sync', 'instagram.profile_fetch', 'instagram.token_sweep', 'instagram.insights_sync',
-  'instagram.resubscribe', 'instagram.caption_code_poll',
+  'instagram.resubscribe', 'instagram.caption_code_poll', 'instagram.next_post_poll',
   // v3.3-d: one step of one Instagram post (up to 11 calls of up to 30 s each, or one publish call of up to 60 s).
   'instagram.post_step',
   // v3.3-e: the first comment under a published post (one call).
@@ -84,6 +84,8 @@ export const BULK_JOB_TYPES = [
   'sms.send', 'sms.report',
   // v2.3-d: one backup SMS (a wait for the provider's pace, then a call of up to 15 s); a campaign can bring a thousand.
   'fallback.run',
+  // Backlog 55: one Facebook lead to a Google Sheet: three calls of up to 10 s each to Google.
+  'meta.lead_sheet',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.

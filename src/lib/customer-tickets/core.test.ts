@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { conversationIdVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 import { createTicket, getTicket, listTickets, ticketVisibleSql, updateTicket } from './core';
-import { customerTicketsEnabled } from './flag';
-import { MAX_TICKET_DESCRIPTION, MAX_TICKET_SUBJECT } from './types';
+import { customerTicketsEnabled, flowTicketStepEnabled } from './flag';
+import { flowTicketProblem, MAX_TICKET_DESCRIPTION, MAX_TICKET_SUBJECT } from './types';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const U = '22222222-2222-4222-8222-222222222222';
@@ -25,6 +25,16 @@ const fake = (rows: unknown[] = [row()]) => {
   return { tx, run, history, events: () => history.mock.calls.flatMap((call) => JSON.parse(call[3] as string)),
     jobs: () => queue.mock.calls.map((call) => [call[1], JSON.parse(call[3] as string)]) };
 };
+
+it('the flow action (backlog 179) needs both switches at exactly "true", and a fixed subject', () => {
+  expect(flowTicketStepEnabled({ FLOW_TICKET_STEP_ENABLED: 'true', CUSTOMER_TICKETS_ENABLED: 'true' })).toBe(true);
+  for (const env of [{}, { FLOW_TICKET_STEP_ENABLED: 'true' }, { CUSTOMER_TICKETS_ENABLED: 'true' }, { FLOW_TICKET_STEP_ENABLED: '1', CUSTOMER_TICKETS_ENABLED: 'true' }])
+    expect(flowTicketStepEnabled(env)).toBe(false);
+  const good = { subject: 'Repair', priority: 'normal' };
+  for (const action of [good, { ...good, team_id: T }]) expect(flowTicketProblem(action)).toBeNull();
+  for (const subject of [undefined, '', '  ', 'x'.repeat(MAX_TICKET_SUBJECT + 1), 'About {{vars.what}}']) expect(flowTicketProblem({ ...good, subject })).toBe('subject');
+  for (const over of [{ priority: undefined }, { priority: 'now' }, { team_id: 'x' }, { team_id: null }]) expect(flowTicketProblem({ ...good, ...over })).toBe('invalid');
+});
 
 it('is on only for exactly "true"', () => {
   for (const value of [undefined, '', '1', 'TRUE', 'true ']) expect(customerTicketsEnabled({ CUSTOMER_TICKETS_ENABLED: value })).toBe(false);
@@ -66,7 +76,7 @@ describe('createTicket', () => {
   it('trims, defaults the priority and writes one created event', async () => {
     const { tx, run, events, jobs } = fake([{ id: C, contact_id: null }]);
     await createTicket(tx, A, U, { subject: ' Lamp ', description: '  ', conversation_id: C, status: 'closed', number: 99 });
-    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null, null]);
+    expect(run.mock.calls[1].slice(1)).toEqual([7, 'Lamp', null, 'normal', null, null, null, U, null, C, null, null, null]);
     expect(events()).toEqual([{ kind: 'created', from_value: null, to_value: null }]);
     expect(jobs()).toEqual([['tickets.event', { ticketId: expect.any(String), eventId: 'event-created', kind: 'created' }]]);
   });

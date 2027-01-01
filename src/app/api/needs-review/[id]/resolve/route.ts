@@ -2,7 +2,7 @@
 //   Origin + CSRF proof). 'was_sent' marks the uncertain send delivered (nothing sends it again);
 //   'send_again' retires it and queues its job once more (src/lib/needs-review/review.ts).
 //   200 { id, action, requeued }; 400 invalid_request; 404 not_found (also another workspace's id);
-//   409 not_open (already resolved, or its job is sending right now).
+//   409 not_open (already resolved, or its job is sending right now) or too_soon (Google may still add a sheet row).
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';

@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   FLOW_ACTION_GROUPS,
@@ -28,6 +29,7 @@ import {
   type FlowActionGroup,
   type FlowActionType,
 } from "@/lib/flows/types";
+import { MAX_TICKET_SUBJECT, TICKET_PRIORITIES } from "@/lib/customer-tickets/types";
 import { useCan } from "@/hooks/use-can";
 import { MESSENGER_REFUSED_ACTIONS } from "@/lib/flows/stage5-validation";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
@@ -36,7 +38,7 @@ import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow, TextRow } from "./fields";
-import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useUserTags, startableFlows } from "./use-pickers";
+import { useConversionEventTypes, useCustomFields, useFlowList, usePipelines, usePipelineStages, useSequences, useTeamList, useUserTags, startableFlows } from "./use-pickers";
 import { useWorkspaceFields } from "./variable-picker";
 
 type Patch = (patch: Record<string, unknown>) => void;
@@ -81,6 +83,8 @@ export function defaultAction(type: FlowActionType, whatsapp = false): FlowActio
       return { type, consent_reply_id: "" };
     case "create_discount_code":
       return { type, percent: 10, hours: 48, var_key: "discount_code" };
+    case "create_ticket":
+      return { type, subject: "", priority: "normal" };
   }
 }
 
@@ -120,13 +124,14 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
  * The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on.
  * `emailTools`: v2.4-g's "Add to Mailchimp list" (NEXT_PUBLIC_EMAIL_TOOLS_ENABLED), since left-c in Instagram flows too (the tap is proved
  * there by the button's id and title); one already in the flow is shown either way. `discountCodes`: backlog 341, for admins only. `messenger`: without the actions publishing refuses there.
+ * `tickets`: backlog 179 (FLOW_TICKET_STEP_ENABLED).
  */
-export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled(), discountCodes = false, messenger = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
+export function actionPickerGroups(instagram: boolean, recordConsent = false, emailTools = emailToolsUiEnabled(), discountCodes = false, messenger = false, tickets = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
     types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
       && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)
-      && (type !== "add_to_email_list" || emailTools) && (type !== "create_discount_code" || discountCodes) && !(messenger && MESSENGER_REFUSED_ACTIONS.has(type))),
+      && (type !== "add_to_email_list" || emailTools) && (type !== "create_discount_code" || discountCodes) && (type !== "create_ticket" || tickets) && !(messenger && MESSENGER_REFUSED_ACTIONS.has(type))),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -144,7 +149,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
   currentKey: string;
 }) {
   const t = useTranslations("Flows.nodes.actions");
-  const { channelScope, oneTimeCodes } = useFlowEditor();
+  const { channelScope, oneTimeCodes, ticketStep } = useFlowEditor();
   // Only admins (with a custom role: of the shop) create coupons; the server refuses anyone else.
   const canCreateCoupons = useCan("edit-settings", "shop");
   const whatsapp = channelScope === "whatsapp";
@@ -184,7 +189,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("pickerTitle")}</DialogTitle></DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons, channelScope === "messenger").map(({ group, types }) => (
+            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons, channelScope === "messenger", ticketStep).map(({ group, types }) => (
               <section key={group}>
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -200,6 +205,41 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+type TicketAction = Extract<FlowAction, { type: "create_ticket" }>;
+
+/** Backlog 179, "Create ticket": on its own so the teams load only where the action is used. */
+export function TicketFields({ id, action, onChange }: { id: string; action: TicketAction; onChange: (action: TicketAction) => void }) {
+  const t = useTranslations("Flows.nodes.actions");
+  const tt = useTranslations("CustomerTickets");
+  const teams = useTeamList();
+  const { team_id: team, ...rest } = action;
+  // A team that is gone, or not loaded yet, still shows that one is chosen.
+  const options = team && !teams.some((x) => x.id === team) ? [...teams, { id: team, name: team }] : teams;
+  return (
+    <div className="space-y-2">
+      <div>
+        <label htmlFor={`${id}-subject`} className={label}>{tt("form.subject")}</label>
+        <Input id={`${id}-subject`} value={action.subject} maxLength={MAX_TICKET_SUBJECT} onChange={(e) => onChange({ ...action, subject: e.target.value })} className="bg-muted" />
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${id}-priority`} className={label}>{tt("form.priority")}</label>
+          <OptionSelect id={`${id}-priority`} aria-label={tt("form.priority")} value={action.priority}
+            onValueChange={(priority) => onChange({ ...action, priority: priority as TicketAction["priority"] })}
+            options={TICKET_PRIORITIES.map((value) => ({ value, label: tt(`priorities.${value}`) }))} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-team`} className={label}>{tt("form.team")}</label>
+          <OptionSelect id={`${id}-team`} aria-label={tt("form.team")} value={team ?? ""}
+            onValueChange={(next) => onChange(next ? { ...rest, team_id: next } : rest)}
+            options={[{ value: "", label: tt("form.noTeam") }, ...options.map((x) => ({ value: x.id, label: x.name }))]} />
+        </div>
+      </div>
+      <p className={help}>{t("ticketHelp")}</p>
     </div>
   );
 }
@@ -350,6 +390,8 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
         </div>
       );
     }
+    case "create_ticket":
+      return <TicketFields id={id} action={action} onChange={onChange} />;
     case "log_conversion":
       return picker(action.event_type_id, eventTypes, (event_type_id) => onChange({ ...action, event_type_id }), t("types.log_conversion"));
     case "set_conversation_status":

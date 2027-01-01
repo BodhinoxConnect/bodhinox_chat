@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   MAX_TICKET_DESCRIPTION, MAX_TICKET_SUBJECT, TICKET_PRIORITIES, TICKET_STATUSES,
-  type TicketDto, type TicketEventDto, type TicketFieldValueDto, type TicketNoticeDto, type TicketPriority, type TicketSettingsDto, type TicketStatus,
+  type TicketDto, type TicketEventDto, type TicketFieldValueDto, type TicketFormAnswers, type TicketNoticeDto, type TicketPriority, type TicketSettingsDto, type TicketStatus,
 } from '@/lib/customer-tickets/types';
 import { announceTicketsChanged, ticketFailureKey } from './use-tickets';
 
@@ -68,6 +68,21 @@ export function TicketNoticeLine({ notice }: { notice: TicketNoticeDto }) {
       : notice.status === 'skipped' || notice.status === 'failed' ? t('notSent', { reason: t(`reasons.${notice.reason ?? 'provider_rejected'}`) })
         : t('pending');
   return <p data-testid="ticket-notice" className="text-xs text-muted-foreground">{text}</p>;
+}
+
+/** The answers of the form this ticket was opened for (backlog 179), as its chat message shows them. */
+export function TicketFormAnswersBox({ answers }: { answers: TicketFormAnswers }) {
+  const t = useTranslations('CustomerTickets.formAnswers');
+  return (
+    <div data-testid="ticket-form-answers" className="space-y-1.5">
+      <h3 id="ticket-form-answers" className="text-sm font-medium">{t('title')}</h3>
+      {answers.text === null
+        ? <p className="text-xs text-muted-foreground">{t('gone')}</p>
+        : <div role="region" aria-labelledby="ticket-form-answers" tabIndex={0} className="max-h-30 overflow-y-auto rounded-lg border border-border p-2 outline-none sm:max-h-40 focus-visible:ring-2 focus-visible:ring-ring">
+            <p dir="auto" className="text-sm wrap-anywhere whitespace-pre-wrap">{answers.text}</p>
+          </div>}
+    </div>
+  );
 }
 
 /** One line of the history. `name` gives a member's or team's current name, or null once it is gone. */
@@ -120,13 +135,15 @@ export function TicketDialog({ ticket, link, canWrite = true, onClose, onSaved }
   const [fields, setFields] = useState<TicketFieldValueDto[]>([]);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<TicketNoticeDto | null>(null);
+  const [answers, setAnswers] = useState<TicketFormAnswers | null>(null);
   const loadHistory = useCallback(async () => {
     if (!ticketId) return;
-    const r = await apiRequest<{ events?: TicketEventDto[]; fields?: TicketFieldValueDto[]; customer_notice?: TicketNoticeDto | null }>(`/api/tickets/${ticketId}`);
+    const r = await apiRequest<{ events?: TicketEventDto[]; fields?: TicketFieldValueDto[]; customer_notice?: TicketNoticeDto | null; form_answers?: TicketFormAnswers }>(`/api/tickets/${ticketId}`);
     setHistoryFailed(!r.ok);
     setEvents(r.ok ? r.data.events ?? [] : null);
     setFields(r.ok ? r.data.fields ?? [] : []);
     setNotice(r.ok ? r.data.customer_notice ?? null : null);
+    setAnswers(r.ok ? r.data.form_answers ?? null : null);
   }, [ticketId]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -195,6 +212,7 @@ export function TicketDialog({ ticket, link, canWrite = true, onClose, onSaved }
             <Textarea id="ticket-description" maxLength={MAX_TICKET_DESCRIPTION} readOnly={readOnly} value={form.description}
               onChange={(e) => set({ description: e.target.value })} />
           </div>
+          {answers && <TicketFormAnswersBox answers={answers} />}
           <div className="grid grid-cols-2 gap-3">
             {ticket && (
               <div className="space-y-1.5">

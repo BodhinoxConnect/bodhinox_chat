@@ -32,8 +32,9 @@ import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
-import { CAMPAIGN_OUTCOMES, campaignOpKey, isPaymentGroup, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome, type PaymentGroup } from '@/lib/audience/outcomes';
+import { CAMPAIGN_OUTCOMES, campaignOpKey, FORM_STATUS_OPS, FORM_WAIT_HOURS, isPaymentGroup, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome, type PaymentGroup } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
+import { listForms } from '@/components/forms/form-api';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { useStoreCurrency } from './use-store-currency';
 import type { CustomField, Tag } from '@/types';
@@ -44,18 +45,18 @@ type Field = AudienceCondition['field'];
 export const spendToMinor = (typed: string, currency: string) =>
   Math.max(0, Math.round((Number(typed) || 0) * 10 ** currencyExponent(currency)));
 
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'campaign_button', 'form_answer', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'campaign_button', 'form_answer', 'form_status', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
 /** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is, "Best customers" only while v1.4-i's is. */
-export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false, tools = false): Field[] =>
+export const segmentFields = (consentV2: boolean, chatLinks = chatSourceTrackingUiEnabled(), rfm = false, tools = false, formStatus = false): Field[] =>
   FIELDS.filter((f) => (consentV2 || f !== 'consent') && (chatLinks || f !== 'chat_link') && (rfm || f !== 'shop_rfm')
-    && (tools || (f !== 'campaign_button' && f !== 'form_answer')));
+    && (tools || (f !== 'campaign_button' && f !== 'form_answer')) && (formStatus || f !== 'form_status'));
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** The heading each field sits under in the field menu. */
 const groupOf = (f: Field): 'tags' | 'source' | 'details' | 'permission' | 'channels' | 'shop' =>
   f === 'tags' || f === 'list' ? 'tags'
-    : f === 'campaign' || f === 'campaign_button' || f === 'form_answer' || f === 'ad' || f === 'chat_link' || f === 'lead_form' ? 'source'
+    : f === 'campaign' || f === 'campaign_button' || f === 'form_answer' || f === 'form_status' || f === 'ad' || f === 'chat_link' || f === 'lead_form' ? 'source'
       : f === 'opted_out' || f === 'blocked' || f === 'consent' ? 'permission'
         : f === 'whatsapp' || f.startsWith('instagram') ? 'channels'
           : f.startsWith('shop_') ? 'shop' : 'details';
@@ -70,6 +71,7 @@ function blank(field: Field): AudienceCondition {
     case 'campaign': return { field, broadcastId: '', op: 'received' };
     case 'campaign_button': return { field, broadcastId: '', button: '', op: 'tapped' };
     case 'form_answer': return { field, formId: '', questionId: '', optionId: '', op: 'answered' };
+    case 'form_status': return { field, formId: '', op: 'completed' };
     case 'custom_field': return { field, fieldId: '', op: 'is', value: '' };
     case 'created_at': return { field, op: 'after', value: new Date().toISOString().slice(0, 10) };
     case 'opted_out':
@@ -217,6 +219,7 @@ function complete(c: AudienceCondition): boolean {
   if (c.field === 'campaign') return c.broadcastId !== '';
   if (c.field === 'campaign_button') return Boolean(c.broadcastId && c.button);
   if (c.field === 'form_answer') return Boolean(c.formId && c.questionId && c.optionId);
+  if (c.field === 'form_status') return c.formId !== '';
   if (c.field === 'shop_rfm') return c.groups.length > 0;
   if (c.field === 'custom_field' && !c.fieldId) return false;
   if (c.field === 'shop_bought') return Boolean(c.productId || c.categoryId);
@@ -286,11 +289,13 @@ export function SegmentBuilderDialog({
   const chatLinksOn = chatSourceTrackingUiEnabled() || Boolean(segment?.filter.conditions.some((c) => c.field === 'chat_link'));
   const rfmOffered = offersRfm(rfmOn, segment);
   const toolsOffered = offersAudienceTools(toolsOn, segment);
+  // Backlog 180: made on a form's report, so offered only where a condition already uses it.
+  const formStatusOffered = [...(segment?.filter.conditions ?? []), ...(initialConditions ?? [])].some((c) => c.field === 'form_status');
   const missing = [!tags && 'tags', !lists && 'list', !campaigns && 'campaign,campaign_button', !customFields && 'custom_field'].join();
-  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered, toolsOffered).filter((f) => !missing.split(',').includes(f)).map((f) => {
+  const fieldOptions = useMemo(() => segmentFields(consentV2, chatLinksOn, rfmOffered, toolsOffered, formStatusOffered).filter((f) => !missing.split(',').includes(f)).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`), group: t(`fieldGroups.${groupOf(f)}`) };
-  }), [t, tf, consentV2, chatLinksOn, rfmOffered, toolsOffered, missing]);
+  }), [t, tf, consentV2, chatLinksOn, rfmOffered, toolsOffered, formStatusOffered, missing]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -321,6 +326,14 @@ export function SegmentBuilderDialog({
     if (!needsForms || forms) return;
     fetchRetargetOptions().then((body) => setForms(body?.forms ?? [])).catch(() => setForms([]));
   }, [needsForms, forms]);
+
+  // Backlog 180: every form by name; a member without Forms sees the saved one as "no longer listed".
+  const [allForms, setAllForms] = useState<{ id: string; name: string }[] | null>(null);
+  const needsAllForms = uses('form_status');
+  useEffect(() => {
+    if (!needsAllForms || allForms) return;
+    listForms().then(setAllForms).catch(() => setAllForms([]));
+  }, [needsAllForms, allForms]);
 
   // v3.1-b: the reply buttons of each campaign a condition names, read once per campaign.
   const [buttons, setButtons] = useState<Record<string, string[]>>({});
@@ -516,6 +529,26 @@ export function SegmentBuilderDialog({
                     </>
                   );
                 })()}
+
+                {c.field === 'form_status' && (
+                  <>
+                    <OptionSelect aria-label={t('chooseForm')} className={OPTION_SELECT} value={c.formId}
+                      onValueChange={(v) => update(index, { ...c, formId: v })}
+                      options={withSaved([{ value: '', label: t('chooseForm') }, ...(allForms ?? []).map((f) => ({ value: f.id, label: f.name }))],
+                        c.formId, allForms ? t('notListed') : '…')} />
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, v === 'completed' ? { field: c.field, formId: c.formId, op: v }
+                        : { field: c.field, formId: c.formId, op: 'not_completed', waitHours: c.waitHours ?? FORM_WAIT_HOURS[0] })}
+                      options={FORM_STATUS_OPS.map((op) => ({ value: op, label: t(`formStatusOps.${op}`) }))} />
+                    {c.op === 'not_completed' && (
+                      <OptionSelect aria-label={t('formWaitLabel')} className={OPTION_SELECT} value={String(c.waitHours)}
+                        onValueChange={(v) => update(index, { ...c, waitHours: Number(v) })}
+                        options={withSaved(FORM_WAIT_HOURS.map((hours) => ({ value: String(hours), label: t('formWait', { days: hours / 24 }) })),
+                          String(c.waitHours), t('formWait', { days: (c.waitHours ?? 24) / 24 }))} />
+                    )}
+                    <span className="basis-full text-xs text-muted-foreground">{t(c.op === 'completed' ? 'formCompletedHint' : 'formNotCompletedHint')}</span>
+                  </>
+                )}
 
                 {c.field === 'ad' && (
                   <>

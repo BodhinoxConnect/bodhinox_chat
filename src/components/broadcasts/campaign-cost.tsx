@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceCostEstimate, CampaignCostComparison } from '@/lib/analytics/campaign-cost';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { audienceLimitsOf } from '@/lib/broadcasts/audience-limits-flag';
 
 /** A price in minor units (fractions allowed) shown in the currency's major unit. */
 export function formatMinor(minor: number, currency: string, locale: string): string {
@@ -58,6 +59,7 @@ function audienceBody(audience: AudienceConfig) {
     segmentId: audience.segmentId,
     listId: audience.listId,
     ...(audience.type === 'csv' && audience.allowDuplicates ? { allowDuplicates: true } : {}),
+    ...audienceLimitsOf(audience),
   };
 }
 

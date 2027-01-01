@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { InstagramMedia } from '@/lib/instagram/graph';
-import { loadPosts, mergePostPages } from './ig-post-picker';
+import { findPostByLink, loadPosts, mergePostPages } from './ig-post-picker';
 
 const post = (id: string, isReel = false): InstagramMedia =>
   ({ id, caption: null, mediaType: isReel ? 'VIDEO' : 'IMAGE', previewUrl: null, permalink: null, timestamp: null, isReel });
@@ -23,6 +23,26 @@ describe('loadPosts', () => {
     expect(await loadPosts('acc', undefined, (async () => new Response('{}', { status: 502 })) as never)).toBeNull();
     expect(await loadPosts('acc', undefined, (async () => new Response('{"posts":"x"}')) as never)).toBeNull();
     expect(await loadPosts('acc', undefined, (async () => { throw new Error('offline'); }) as never)).toBeNull();
+  });
+});
+
+describe('findPostByLink (backlog 270)', () => {
+  const link = ' https://m.instagram.com/shop/reel/DAbc123/?igsh=1 ';
+  const answer = (body: object, status = 200) => vi.fn(async () => Response.json(body, { status }));
+  it('asks the server for the account\'s post, and never for a text that is no post link', async () => {
+    const fetcher = answer({ post: post('7'), flows: [] });
+    expect(await findPostByLink('acc', link, fetcher as never)).toEqual(post('7'));
+    expect(fetcher.mock.calls).toEqual([[`/api/instagram/accounts/acc/media?link=${encodeURIComponent(link.trim())}`, { cache: 'no-store' }]]);
+    for (const text of ['price', 'https://evil.example/p/DAbc123/', 'https://www.instagram.com/share/p/DAbc123/'])
+      expect(await findPostByLink('acc', text, fetcher as never)).toBe('postLinkBad');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('says why there is no post', async () => {
+    expect(await findPostByLink('acc', link, answer({ post: null, flows: [], reason: 'not_this_account' }) as never)).toBe('postLinkMissing');
+    expect(await findPostByLink('acc', link, answer({ post: null, flows: [], reason: 'too_old' }) as never)).toBe('postLinkOld');
+    expect(await findPostByLink('acc', link, answer({}, 429) as never)).toBe('suggestWait');
+    expect(await findPostByLink('acc', link, answer({}, 502) as never)).toBe('postsLoadFailed');
+    expect(await findPostByLink('acc', link, (async () => { throw new Error('offline'); }) as never)).toBe('postsLoadFailed');
   });
 });
 

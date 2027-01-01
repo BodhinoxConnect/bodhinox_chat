@@ -16,7 +16,7 @@ const flow = (extra: Record<string, unknown> = {}) => ({ name: 'Hello', trigger_
   entry_node_id: 'start', channel_scope: 'messenger' as const, ...extra });
 type Args = Parameters<typeof validateFlowForActivation>;
 const validate = (step: { node_type: string; config: Record<string, unknown> }, extra: Record<string, unknown> = {}) =>
-  validateFlowForActivation(flow(extra) as Args[0], [START, { node_key: 'hi', ...step }] as Args[1]);
+  validateFlowForActivation(flow(extra) as Args[0], [START, { node_key: 'hi', ...step }] as Args[1], { ticketStep: true });
 const errors = (node_type: string, config: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   validate({ node_type, config }, extra).filter((i) => i.severity === 'error').map((i) => i.message);
 const HI = { node_type: 'send_message', config: { text: 'Welcome', next_node_key: '' } };
@@ -83,6 +83,7 @@ describe('steps on Messenger', () => {
     { type: 'set_workspace_field', key: 'count', mode: 'increment', value: '1' }, { type: 'start_flow', flow_id: ID }, { type: 'stop_flow', flow_id: ID },
     { type: 'pause_automations', minutes: null }, { type: 'resume_automations' }, { type: 'set_conversation_status', status: 'closed' },
     { type: 'notify_team', target: 'admins' }, { type: 'create_deal', pipeline_id: ID, stage_id: ID, title: 'Lead' }, { type: 'move_deal_stage', pipeline_id: ID, stage_id: ID },
+    { type: 'create_ticket', subject: 'Repair', priority: 'normal' },
   ];
   it.each([
     ['the Actions step', 'actions.0', (action: unknown) => ({ node_type: 'actions', config: { actions: [action], next_node_key: 'start' } })],

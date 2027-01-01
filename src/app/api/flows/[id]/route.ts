@@ -6,8 +6,10 @@ import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
+import { productCardsEnabled } from '@/lib/flows/product-cards-flag';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled, instagramRefExtrasEnabled } from '@/lib/flows/extra-steps-flag';
 import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
@@ -96,6 +98,7 @@ const builderSwitches = () => ({
   ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
   ...(oneTimeCodesEnabled() ? { one_time_codes: true } : {}),
+  ...(flowTicketStepEnabled() ? { ticket_step: true } : {}),
   ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
   ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
   ...(flowStepOptionsEnabled() ? { step_options: true } : {}),
@@ -397,7 +400,7 @@ export async function PUT(
       fallback_policy: next.patch.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, liveNodes, { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments, extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    }, liveNodes, { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), comments, extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
     issues.push(...backupIssues);
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });

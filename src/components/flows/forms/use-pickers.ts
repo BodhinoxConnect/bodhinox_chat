@@ -256,6 +256,13 @@ const loadConversionEventTypes = async () =>
   (await loadNamed("/api/account/conversion-events", ["event_types", "conversion_events", "types"])()).filter(Boolean);
 const loadSequences = loadNamed("/api/sequences", ["sequences"]);
 
+const loadTeams = loadNamed("/api/teams", ["teams"]);
+
+/** The workspace's teams ("Create ticket"). */
+export function useTeamList(): NamedItem[] {
+  return useLoaded(loadTeams);
+}
+
 /** Saved segments (tenant-scoped by the segments route). */
 export function useSegments(): NamedItem[] {
   return useLoaded(loadSegments);

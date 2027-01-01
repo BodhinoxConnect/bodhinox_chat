@@ -2354,7 +2354,8 @@
         "shop_bought": "Compra en la tienda",
         "shop_rfm": "Mejores clientes",
         "campaign_button": "Tocó un botón de campaña",
-        "form_answer": "Respondió una pregunta de formulario"
+        "form_answer": "Respondió una pregunta de formulario",
+        "form_status": "Formulario de WhatsApp"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -2493,7 +2494,15 @@
       "campaignOpsSms": {
         "received": "se le envió",
         "not_received": "no se le envió"
-      }
+      },
+      "formStatusOps": {
+        "completed": "lo completó",
+        "not_completed": "no lo completó"
+      },
+      "formWaitLabel": "Tiempo de espera",
+      "formWait": "después de {days, plural, one {# día} other {# días}}",
+      "formCompletedHint": "Personas que completaron este formulario al menos una vez. Los formularios enviados por secuencias y automatizaciones no cuentan.",
+      "formNotCompletedHint": "Personas que recibieron el formulario hace al menos este tiempo, después de activar los informes de formularios, y nunca lo completaron. Se omite a quien lo recibió de nuevo después. Los formularios enviados por secuencias y automatizaciones no cuentan."
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2813,6 +2822,7 @@
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
         "notCounted": "No se pudo contar ahora. Inténtalo de nuevo más tarde.",
         "agentsOnly": "Solo los agentes o roles superiores pueden ver este segmento.",
+        "allChatsOnly": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
         "unsubscribed": "dado de baja",
@@ -5022,7 +5032,8 @@
         },
         "send_product": {
           "label": "Producto único",
-          "blurb": "Muestra un producto de tu catálogo de WhatsApp"
+          "blurb": "Muestra un producto de tu catálogo de WhatsApp",
+          "blurbInstagram": "Envía un producto de tu tienda como tarjeta"
         },
         "send_product_list": {
           "label": "Varios productos",
@@ -5815,7 +5826,18 @@
         },
         "reel": "Reel",
         "noReels": "Aún no hay reels aquí. Carga más o publica un reel.",
-        "loadMore": "Cargar más"
+        "loadMore": "Cargar más",
+        "postLink": "Pega el enlace de una publicación o un reel",
+        "postLinkAdd": "Añadir",
+        "postLinkBad": "Esto no es un enlace a una publicación o un reel de Instagram. Copia el enlace desde la propia publicación.",
+        "postLinkMissing": "Esta publicación no se encontró en esta cuenta de Instagram.",
+        "postLinkOld": "Esta publicación es demasiado antigua para encontrarla por su enlace. Solo se buscan las 400 más recientes.",
+        "nextFirst": "Primera en la fila: tu próxima publicación nueva inicia esta automatización.",
+        "nextPlace": "Número {place} en la fila para tus publicaciones nuevas. Cada una va a la automatización que lleva más tiempo esperando.",
+        "nextNotLive": "Esta automatización entra en la fila para tus publicaciones nuevas cuando está activa.",
+        "nextLinked": "Vinculada a su publicación. Las nuevas van a la siguiente automatización de la fila.",
+        "postsFull": "Aquí no se pueden elegir más de {max} publicaciones. Quita una y luego añade este enlace.",
+        "nextAgain": "Esperar una publicación nueva"
       },
       "igStoryReply": {
         "help": "Se inicia cuando alguien responde a una de tus historias.",
@@ -6015,7 +6037,17 @@
         "optInTooLong": "El texto del botón debe tener menos de {max} caracteres.",
         "onlyOne": "Un comentario recibe una sola respuesta privada. Usa este paso una vez en cada camino.",
         "noDmWithoutOptIn": "Instagram no deja pasar más mensajes hasta que la persona responda. Agrega un botón de apertura a la respuesta privada.",
-        "bytesLeft": "{count, plural, one {Queda # byte} other {Quedan # bytes}}"
+        "bytesLeft": "{count, plural, one {Queda # byte} other {Quedan # bytes}}",
+        "opener": "Mensaje de apertura",
+        "openerText": "Texto",
+        "openerCard": "Tarjeta con imagen",
+        "cardNote": "Tras un comentario se envía el texto de arriba, porque Instagram solo documenta texto para el primer mensaje a quien comenta. La tarjeta llega a quienes inician este flujo con un mensaje.",
+        "cardNeedsButton": "Una tarjeta con imagen necesita un botón de apertura.",
+        "skipOpen": "Omitir este mensaje si el chat ya está abierto",
+        "skipOpenHelp": "Tras un comentario, quienes te escribieron en las últimas 24 horas reciben el siguiente paso al momento. Si sus 24 horas terminan antes de enviar algo, reciben este mensaje. Nunca se omite si el flujo empieza con un mensaje o si un paso posterior continúa en otro flujo.",
+        "sellingOff": "Estas opciones aún no están activadas. Todos reciben el texto.",
+        "cardPicture": "Sube la imagen aquí: PNG o JPEG, hasta 8 MB.",
+        "cardUpload": "Subir una imagen"
       },
       "card": {
         "title": "Título",
@@ -6112,7 +6144,8 @@
           "notify_team": "Avisar al equipo",
           "create_deal": "Añadir lead",
           "move_deal_stage": "Mover etapa del lead",
-          "add_to_email_list": "Añadir a la lista de Mailchimp"
+          "add_to_email_list": "Añadir a la lista de Mailchimp",
+          "create_ticket": "Crear ticket"
         },
         "increment": "Sumar al número",
         "set": "Definir como",
@@ -6145,7 +6178,10 @@
         "emailListNeedsButton": "Elige el botón con el que el cliente acepta recibir emails",
         "emailListButtonNotUnique": "El botón de consentimiento está en más de un paso: dale un id de respuesta que ningún otro botón o fila de lista de este flujo use",
         "consentNeedsButton": "Registrar consentimiento guarda la aceptación solo justo después de que el cliente toque un botón o una opción de lista. Conecta este paso directamente a ese botón.",
-        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables"
+        "emailListButtonPlainTitle": "En Instagram, el botón de consentimiento necesita texto simple, sin variables",
+        "ticketOff": "Los tickets en los flujos no están activados",
+        "ticketNeedsSubject": "Ponle un asunto al ticket: texto simple sin variables, máximo {max} caracteres",
+        "ticketHelp": "Abre un ticket por cada formulario de WhatsApp que envía el cliente y muestra las respuestas en el ticket. Sin formulario: un ticket cada vez que se ejecuta el flujo."
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -6629,7 +6665,8 @@
       "noComments": "No hay comentarios para ejecutar.",
       "back": "Atrás",
       "close": "Cerrar",
-      "failed": "Algo salió mal. Inténtalo de nuevo."
+      "failed": "Algo salió mal. Inténtalo de nuevo.",
+      "openChat": "{count} respondidos en el chat abierto"
     },
     "webchat": {
       "title": "Flujos",
@@ -6826,7 +6863,8 @@
         "ad": "Anuncio",
         "spreadsheet": "Hoja de Google",
         "id": "ID interno",
-        "text": "Texto"
+        "text": "Texto",
+        "team": "Equipo"
       }
     }
   },
@@ -11536,7 +11574,8 @@
       "backupEmailNeedsSubject": "Escribe un asunto para el correo.",
       "backupEmailNeedsText": "Escribe el texto del correo.",
       "backupEmailTooLong": "Este texto es demasiado largo. Acórtalo.",
-      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo."
+      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo.",
+      "commerceButtonTooLong": "El texto del botón puede tener como máximo {max} caracteres."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -12599,6 +12638,7 @@
       "endDatePassed": "La fecha de fin ya pasó o falta menos de un día. Empieza un anuncio nuevo a partir de este y elige otra fecha de fin.",
       "noScheduledTime": "Ninguno de los días elegidos cae entre el inicio y el fin.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
+      "allChatsOnly": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
       "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
       "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
       "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
@@ -13572,7 +13612,8 @@
       "moreOptions": "Más opciones",
       "typesTyped": "Respuestas escritas",
       "typesChoices": "Opciones para elegir",
-      "typesText": "Solo texto"
+      "typesText": "Solo texto",
+      "tabReport": "Informe"
     },
     "preview": {
       "label": "Vista previa del formulario de WhatsApp",
@@ -13601,6 +13642,35 @@
       "yes": "Sí",
       "no": "No",
       "loadMore": "Cargar más"
+    },
+    "report": {
+      "stepsTitle": "De enviado a completado",
+      "stepsHint": "Formularios enviados en este periodo y lo que pasó con ellos hasta ahora.",
+      "sent": "Enviados",
+      "delivered": "Entregados",
+      "read": "Leídos",
+      "completed": "Completados",
+      "notKnown": "no se sabe",
+      "median": "Tiempo desde el envío hasta completarlo (mediana)",
+      "people": "Personas",
+      "peopleValue": "{completed, number} de {people, number} lo completaron",
+      "screensTitle": "Dónde se detienen",
+      "screensHint": "Formularios cuya pantalla se respondió. WhatsApp no nos dice si se abrió un formulario ni qué pantalla se vio al final.",
+      "screensUnknown": "WhatsApp nos dice que el mensaje se entregó y se leyó, pero no si se abrió el formulario ni en qué pantalla se detuvo alguien. Solo un formulario que comprueba las respuestas en nuestro servidor muestra aquí sus pantallas.",
+      "messageTitle": "Enviar un mensaje a estas personas",
+      "messageHint": "Crea un segmento e inicia una campaña con él. No se limita a este periodo. Quienes no completaron el formulario solo cuentan si lo recibieron después de activar este informe. Los formularios enviados por secuencias y automatizaciones nunca cuentan. La campaña omite a quienes se dieron de baja.",
+      "messageCompleted": "Escribir a quienes lo completaron",
+      "messageNotCompleted": "Escribir a quienes no lo completaron",
+      "segmentCompleted": "{name}: completado",
+      "segmentNotCompleted": "{name}: sin completar",
+      "readNote": "La lectura solo se conoce si el cliente comparte las confirmaciones de lectura. Un formulario completado cuenta como leído.",
+      "failedNote": "{count, plural, one {# formulario no se entregó y no está} other {# formularios no se entregaron y no están}} en las cifras.",
+      "statusNote": "{count, plural, one {# formulario ya no tiene} other {# formularios ya no tienen}} mensaje en el chat, así que no sabemos si se entregó o se leyó.",
+      "unlinkedNote": "{count, plural, one {# formulario no se cuenta} other {# formularios no se cuentan}}: rechazado por WhatsApp, con resultado dudoso o enviado antes de activar este informe.",
+      "limitedNote": "Solo ves los formularios enviados en chats a los que tienes acceso.",
+      "loadError": "No se pudo cargar el informe.",
+      "emptyTitle": "Ningún formulario enviado en este periodo",
+      "emptyBody": "Envía este formulario desde un chat, un flujo o una campaña, o elige un periodo más largo."
     }
   },
   "whatsappNumbers": {
@@ -14049,7 +14119,10 @@
         "removeSection": "Quitar sección",
         "removeProduct": "Quitar {id}",
         "addSection": "Añadir sección",
-        "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta."
+        "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta.",
+        "viewProduct": "Ver producto",
+        "buttonText": "Texto del botón (opcional, hasta {max} caracteres)",
+        "cardHelp": "La tarjeta muestra la imagen, el nombre y el precio del producto tal como están al enviarla. El botón abre su página en tu tienda, que debe estar publicada y abierta a todos. Un producto oculto, eliminado o agotado no se envía."
       },
       "sendDialog": {
         "messageLabel": "Mensaje",
@@ -15523,7 +15596,8 @@
           "stockHistory": "Historial de stock",
           "searchListing": "Search engine listing",
           "video": "Video",
-          "related": "Productos relacionados"
+          "related": "Productos relacionados",
+          "pageTexts": "Textos de la página del producto"
         },
         "invalid": {
           "sku": "Letras, dígitos, punto, guion o guion bajo (hasta 64).",
@@ -15622,7 +15696,11 @@
         "relatedRemove": "Quitar {name}",
         "relatedAdd": "Añadir un producto",
         "relatedSearch": "Buscar por nombre",
-        "relatedNone": "Ningún otro producto coincide."
+        "relatedNone": "Ningún otro producto coincide.",
+        "highlights": "Puntos destacados",
+        "highlightsHint": "Líneas cortas bajo el nombre en la página del producto, una por línea. Hasta {max} caracteres en total.",
+        "buyButtonText": "Texto del botón de compra",
+        "buyButtonTextHint": "Sustituye a «Añadir al carrito» en la página de este producto. Hasta {max} caracteres."
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
@@ -15843,6 +15921,7 @@
         "campaign_locked": "Esta campaña ya está en cola o cancelada y no se puede cambiar.",
         "no_recipients": "Nadie de esta audiencia puede recibir correo todavía. Necesitan una dirección de correo y un consentimiento registrado.",
         "too_many_recipients": "Esta audiencia supera las 5.000 personas. Redúcela con un segmento.",
+        "all_chats_only": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
         "sender_details_required": "Primero añade tu dirección postal en los ajustes de marketing. Todo correo de marketing debe incluirla.",
         "affiliate_limit": "Puedes tener como máximo 200 afiliados.",
         "redirect_invalid_from": "La dirección antigua debe ser una ruta dentro de tu tienda, como /aceite-viejo.",
@@ -24316,6 +24395,31 @@
         "pending": "Obteniendo las respuestas de Facebook",
         "failed": "Facebook no envió las respuestas. Siguen en el Centro de clientes potenciales de Meta."
       },
+      "sheet": {
+        "queued": "En espera de añadirse a la hoja de Google",
+        "added": "En la hoja de Google",
+        "skipped": "No añadido a la hoja de Google",
+        "failed": "No añadido a la hoja de Google",
+        "unclear": "Hoja de Google sin confirmar",
+        "reason": {
+          "disabled": "la función de añadir a una hoja está desactivada",
+          "lead_erased": "el cliente potencial se eliminó",
+          "workspace_suspended": "el espacio de trabajo está suspendido o en cierre",
+          "plan_locked": "tu plan no incluye anuncios de Meta o exportaciones",
+          "no_rule": "la hoja se quitó de este formulario",
+          "rule_disabled": "se desactivó para este formulario",
+          "not_connected": "Google Sheets no está conectado. Conéctalo en Ajustes",
+          "no_access": "la cuenta de Google conectada no puede editar esta hoja de cálculo",
+          "sheet_not_found": "no se encontró la hoja de cálculo",
+          "tab_not_found": "no se encontró la pestaña en la hoja de cálculo",
+          "columns_changed": "la fila 1 debe empezar en la columna A y tener las columnas Lead ID y Other answers. Guarda de nuevo la hoja de Google del formulario",
+          "no_room": "la pestaña tiene muy pocas columnas. Añade columnas a la derecha y guarda de nuevo",
+          "google_refused": "Google no aceptó la fila",
+          "google_unavailable": "no se pudo contactar con Google. Inténtalo más tarde",
+          "outcome_unknown": "puede que esté en la hoja; mira Por revisar en Ajustes",
+          "error": "hubo un error de nuestro lado"
+        }
+      },
       "pipeline": {
         "add": "Añadir al embudo",
         "open": "Abrir en el embudo",
@@ -24986,6 +25090,7 @@
         "origin_missing": "Falta la audiencia de origen.",
         "attempts_exhausted": "Meta no respondió tras varios intentos.",
         "name_taken": "Ya existe una audiencia con este nombre.",
+        "all_chats_only": "Solo los miembros que pueden ver todos los chats pueden ver este segmento.",
         "limit_reached": "Llegaste al límite de audiencias (50).",
         "generic": "Meta lo rechazó (código {code})."
       },
@@ -25434,7 +25539,30 @@
         }
       },
       "search": "Buscar formularios",
-      "searchEmpty": "Ningún formulario coincide."
+      "searchEmpty": "Ningún formulario coincide.",
+      "sheet": {
+        "button": "Hoja de Google",
+        "on": "Hoja de Google activada",
+        "attention": "La hoja de Google necesita atención",
+        "title": "Hoja de Google: {form}",
+        "description": "Cada nuevo cliente potencial de este formulario se convierte en una fila de tu hoja. También se queda aquí.",
+        "notConnected": "Conecta primero una cuenta de Google.",
+        "link": "Enlace de la hoja de cálculo",
+        "linkHint": "Pega el enlace de tu navegador. La cuenta de Google conectada debe poder editar la hoja de cálculo.",
+        "linkInvalid": "Este no es un enlace a una hoja de cálculo de Google",
+        "tab": "Nombre de la pestaña",
+        "tabHint": "Como aparece en la parte inferior de la hoja de cálculo. Lo mejor es una pestaña vacía.",
+        "columnsHint": "Al guardar se escriben los nombres de las columnas en la fila 1. Conserva las columnas Lead ID y Other answers: sin ellas no se añade ningún cliente potencial.",
+        "enable": "Añadir los nuevos clientes potenciales a esta hoja",
+        "enableHint": "Solo los que lleguen después de activarlo.",
+        "erasureHint": "Los nombres y teléfonos van a esta hoja. Si eliminas un cliente potencial o un contacto aquí, elimina también la fila allí.",
+        "problem": "El último cliente potencial no se añadió: {reason}",
+        "saved": "Hoja de Google guardada",
+        "saveFailed": "No se pudo guardar la configuración de la hoja de Google.",
+        "loadFailed": "No se pudo cargar la configuración de la hoja de Google.",
+        "removeTitle": "¿Dejar de añadir clientes potenciales a esta hoja?",
+        "removeBody": "Las filas que ya están en la hoja se quedan. Puedes volver a configurarla más tarde."
+      }
     },
     "tabsLabel": "Vistas de anuncios",
     "actionsFor": "Acciones de {name}",
@@ -30109,7 +30237,8 @@
         "forbidden": "No tienes permiso para cambiar esto. Pídeselo a un administrador.",
         "failed": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo."
       }
-    }
+    },
+    "convertedProduct": "Instagram envía un producto como tarjeta de tu tienda: vuelve a elegir el producto. El mensaje y el pie del paso no se envían."
   },
   "Campaigns": {
     "title": "Campañas",
@@ -30366,7 +30495,16 @@
       "costCapMissing": "Escribe un importe válido para el tope de costo, o desactívalo, para enviar.",
       "costCapUnavailable": "No se puede estimar el costo de esta plantilla, así que no se puede fijar un tope",
       "costCapMonth": "Límite del espacio de trabajo este mes: {spent} de {cap} (estimación)",
-      "cancelRemainingBack": "Volver"
+      "cancelRemainingBack": "Volver",
+      "onlyOptedIn": "Solo quienes dieron su consentimiento",
+      "onlyOptedInHint": "Deja fuera a quien no tiene consentimiento de WhatsApp en su contacto. Se comprueba de nuevo justo antes de cada mensaje.",
+      "countries": "Solo estos países",
+      "countriesHint": "Se sabe por el código de país del número de teléfono. Si eliges un país, quienes no tienen un país conocido quedan fuera.",
+      "allCountries": "Todos los países",
+      "limitsOff": "Estas opciones no están disponibles ahora. Quítalas para continuar; la campaña llegará entonces a más personas.",
+      "addCountry": "Agregar un país",
+      "removeCountry": "Quitar {country}",
+      "plusOne": "{countries} y otros países con +1"
     },
     "replies": {
       "title": "Respuestas a esta campaña",
@@ -30603,7 +30741,8 @@
         "best": "Cada persona lo recibe a su mejor hora o, si no, a las {time} donde está; nunca a las {latest} ni después."
       },
       "nextTry": "Próximo intento: {when}",
-      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío."
+      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío.",
+      "instagramHint": "Instagram limita esta cuenta ahora. Las personas que faltan reciben el mensaje después de forma automática, si su ventana de 24 horas sigue abierta entonces."
     },
     "organise": {
       "archivedTab": "Archivadas",
@@ -32937,6 +33076,7 @@
     "doneCleared": "Marcado no enviado",
     "actionFailed": "No se pudo guardar. Inténtalo de nuevo.",
     "gone": "Ya resuelto",
+    "tooSoon": "Es posible que Google aún esté añadiendo esta fila. Espera 10 minutos, revisa la hoja e inténtalo de nuevo.",
     "kinds": {
       "order": "Mensaje de pedido",
       "appointment": "Mensaje de reserva",
@@ -32951,7 +33091,8 @@
       "sms": "SMS",
       "other": "Mensaje",
       "shopify_cancel": "Cancelación de pedido en Shopify",
-      "email": "Correo de respaldo"
+      "email": "Correo de respaldo",
+      "lead_sheet": "Cliente potencial de anuncio añadido a tu hoja de Google"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
@@ -34143,6 +34284,10 @@
       "campaign_already_paid": {
         "title": "Ya pagó o hizo un pedido",
         "advice": "Esta persona pagó o hizo un pedido contra reembolso antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
+      },
+      "campaign_form_completed": {
+        "title": "Ya completó el formulario",
+        "advice": "Esta persona completó el formulario antes de su turno, así que no se envió el mensaje. No hay que hacer nada."
       },
       "sms_refused": {
         "title": "El operador o Exotel rechazó este SMS",
@@ -36208,6 +36353,10 @@
     "notification": {
       "dueSoon": "Un ticket vence pronto",
       "overdue": "Un ticket está vencido"
+    },
+    "formAnswers": {
+      "title": "Respuestas del formulario",
+      "gone": "No se pueden mostrar las respuestas: el mensaje con el formulario se eliminó o se ocultó."
     }
   },
   "InboxResolve": {
@@ -37085,6 +37234,31 @@
       "automation_other_account": "Esta automatización es para otra cuenta de Instagram.",
       "automation_taken": "Esta automatización ya pertenece a otra publicación.",
       "generic": "Algo salió mal. Vuelve a intentarlo."
+    }
+  },
+  "FormAlerts": {
+    "title": "Avisos",
+    "on": "Avisar al equipo de cada envío",
+    "onHint": "Propietarios, administradores y la persona que tiene el chat, si pueden verlo. Cada persona elige cómo en Configuración > Notificaciones > Avisos de automatizaciones.",
+    "onHintWeb": "Propietarios y administradores. Cada persona elige cómo en Configuración > Notificaciones > Avisos de automatizaciones.",
+    "ratingField": "Aviso de valoración baja",
+    "ratingHint": "Elige una pregunta de número o de opción única cuyas opciones empiecen todas por un número. Recibes este aviso también con el interruptor de arriba apagado.",
+    "ratingMax": "Avisar con esta respuesta o una menor",
+    "ratingMaxInvalid": "Escribe un número entero de 0 a 100.",
+    "off": "Desactivado",
+    "saved": "Avisos guardados.",
+    "saveFailed": "No se pudieron guardar los avisos. Inténtalo de nuevo.",
+    "loadFailed": "No se pudieron cargar los avisos.",
+    "review": {
+      "label": "Aviso por valoración baja",
+      "help": "Avisa a propietarios, administradores y a la persona que tiene el chat cuando un cliente valora un pedido así de bajo. Una vez por reseña.",
+      "stars": "{count, plural, one {# estrella} other {# estrellas o menos}}"
+    },
+    "notice": {
+      "lowTitle": "Valoración baja en el formulario \"{form}\"",
+      "chatBody": "Abre el chat para ver las respuestas.",
+      "reviewTitle": "Valoración baja de un pedido",
+      "reviewBody": "Abre el chat para verla."
     }
   }
 }

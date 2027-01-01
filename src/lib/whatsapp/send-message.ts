@@ -61,7 +61,7 @@ import {
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
-import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { linkFormSends, templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { contactCardsText, type ContactCard } from '@/lib/whatsapp/contact-cards';
 import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
@@ -681,6 +681,8 @@ export async function sendMessageToConversation(
     console.error('[send-message] Meta send failed for all variants:', message);
     throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
   }
+
+  if (flowTokens) await linkFormSends(accountId, flowTokens, waMessageId);
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
     console.log(
