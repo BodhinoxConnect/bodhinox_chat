@@ -216,6 +216,16 @@ describe.skipIf(!fixtureDatabaseUrls())('template report on PostgreSQL', { timeo
   const report = async (template: string) => (await ask(owner, `templateId=${template === PROMO ? promo : other}`)).report.templates[0];
   const reasonsOf = (f: TemplateFigures) => Object.fromEntries(f.reasons.filter((r) => r.refused + r.failed > 0).map((r) => [r.reason, [r.refused, r.failed]]));
 
+  it('names messages Meta held and then dropped (backlog 70 b)', () => during(OTHER, async (broadcastId) => {
+    for (const [phone, code] of [['263770000701', 132015], ['263770000702', 135000]] as const) {
+      const p = await person(phone, main);
+      const mid = `h.${phone}.${broadcastId}`;
+      await message(p.chat, { template: OTHER, mid, payload: { broadcast_id: broadcastId }, status: 'failed', code });
+      await recipient(broadcastId, p.contact, { sent: true, status: 'failed', mid, code: -code });
+    }
+    expect(reasonsOf(await report(OTHER))).toEqual({ campaign_held_template: [0, 1], campaign_held_business: [0, 1] });
+  }));
+
   it('tells the failure of a message from the refusal of its retry', () => during(OTHER, async (broadcastId) => {
     const failedThen = async (phone: string, first: number, r: Partial<Parameters<typeof recipient>[2]>) => {
       const p = await person(phone, main);

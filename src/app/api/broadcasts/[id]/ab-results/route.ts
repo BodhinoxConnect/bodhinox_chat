@@ -1,9 +1,10 @@
 // GET /api/broadcasts/[id]/ab-results: any member. Results per version of an A/B campaign (v1.4-l) and its hold-out, if any (v1.4-m).
-// 404 while CAMPAIGN_AB_TEST_ENABLED is off, for a campaign outside the caller's workspace and for one without
+// 404 while CAMPAIGN_AB_TEST_ENABLED is off, for a campaign outside the caller's workspace or channel access and for one without
 // versions. Read-only (withTenant + account_id filter).
 
 import { NextResponse } from 'next/server';
 
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { abResults } from '@/lib/broadcasts/ab-results';
@@ -20,6 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
     const results = campaignAbTestEnabled() && UUID.test(id)
       ? await withTenant(tenantOf(ctx), async (tx) => {
+          if (!(await campaignUsable(tx, ctx.accountId, id))) return null;
           const found = await abResults(tx, ctx.accountId, id);
           return found && { ...found, holdout: await abHoldout(tx, ctx.accountId, id) };
         })

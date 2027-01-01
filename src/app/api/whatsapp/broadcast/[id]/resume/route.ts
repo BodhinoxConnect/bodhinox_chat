@@ -17,7 +17,7 @@ import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autos
 import { smsCampaignsEnabled } from '@/lib/sms/config'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
-import { assertStoredCampaignNumbers, limitedCampaignNumbers } from '@/lib/broadcasts/number-access'
+import { assertStoredCampaignNumbers, limitedCampaignNumbers, limitedInstagramAccounts } from '@/lib/broadcasts/number-access'
 import { notOnFilter, numbersInUse, numbersToRetry } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
@@ -32,7 +32,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await requirePlanFeature({ accountId, userId, role }, 'broadcasts')
     const { id } = await params
     const body = await request.json().catch(() => ({}))
-    const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
+    if (body.scope === 'all') return NextResponse.json({ error: 'Resume takes pending or failed' }, { status: 400 })
+    const scope = body.scope === 'failed' ? 'failed' : 'pending'
     const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until,waiting_reason,send_time_mode').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
@@ -66,11 +67,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // check their account per recipient when they send.
     // "Retry failed" of a campaign with several numbers leaves out the people of one that cannot send, and says how many.
     const retry = !notWhatsapp && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => numbersToRetry(tx, accountId, id)) : null
-    // The member's channel access covers every number this request sends from; people an A/B test holds back follow later.
-    if (!notWhatsapp) await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
+    // The member's channel access covers every number or Instagram account this request sends from; people an A/B test holds back follow later.
+    await withTenant({ accountId, userId, role }, (tx) => assertStoredCampaignNumbers(tx, { accountId, userId, role }, id,
       retry ? { numbers: retry.all } : { statuses: [...scopeStatuses(scope), 'held'] }))
     // The worker keeps to the member's numbers as well: another one may work again until it runs, or people may wait on it.
     const limited = retry ? await withTenant({ accountId, userId, role }, (tx) => limitedCampaignNumbers(tx, { accountId, userId, role })) : null
+    // Instagram the same: somebody on another account may fail until it runs.
+    const accounts = data.channel === 'instagram' && scope === 'failed' ? await withTenant({ accountId, userId, role }, (tx) => limitedInstagramAccounts(tx, { accountId, userId, role })) : null
     if (!notWhatsapp) try {
       // With several numbers: every one the people of this request have (backlog 74).
       const numbers = scope === 'failed' ? retry?.all : (await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope))))?.map((n) => n.id)
@@ -138,7 +141,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
     // In the job as well: a worker of the release before reads the header file only there.
     const header = headerMediaUrl || (notWhatsapp ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(limited ? { allowedNumbers: limited } : {}), ...(accounts ? { allowedAccounts: accounts } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(retry?.skipped ? { number_not_working: retry.skipped } : {}), ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }

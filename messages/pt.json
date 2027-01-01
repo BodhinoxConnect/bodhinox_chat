@@ -3180,7 +3180,8 @@
         "blocked": "Bloqueado",
         "opted_out": "Descadastrado",
         "joined_before": "Está ou já esteve nesta sequência",
-        "no_address": "Não pode ser contatado no canal dela"
+        "no_address": "Não pode ser contatado no canal dela",
+        "no_access": "Em um canal ao qual você não tem acesso"
       },
       "notRunning": "Esta sequência está desativada. Eles entram agora, e as mensagens saem quando ela for ativada.",
       "tooMany": "Uma sequência aceita no máximo {max, number} contatos por vez. Escolha menos contatos.",
@@ -3455,6 +3456,9 @@
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
       "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
+      "heldByMetaTitle": "A Meta está retendo {count, plural, one {# mensagem} other {# mensagens}} para verificar as reações.",
+      "heldByMetaHint": "A própria Meta as envia ou descarta. A primeira está retida desde {date}.",
+      "heldByMeta": "Retida pela Meta",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
@@ -3531,6 +3535,7 @@
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
+        "held_dropped": "Pausada porque a Meta reteve mensagens da sua empresa e depois as descartou por causa das reações (135000). Elas não são enviadas de novo. Veja a análise da Meta no WhatsApp Manager antes de retomar.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -23992,6 +23997,45 @@
       "spamNote": "Chats em Spam não são incluídos.",
       "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes.",
       "numberRefused": "Sem acesso a este número"
+    },
+    "campaignReports": {
+      "title": "Reações, descadastros e pausas",
+      "reactions": "{count, plural, one {# pessoa reagiu} other {# pessoas reagiram}}",
+      "topEmojis": "Emojis mais usados",
+      "reactionsKnown": "As reações são conhecidas em {known} de {sent} mensagens.",
+      "optOuts": "{count, plural, one {# pessoa se descadastrou depois desta campanha} other {# pessoas se descadastraram depois desta campanha}}",
+      "optOutsNote": "Saíram do marketing por WhatsApp em até 72 horas após a mensagem. Se várias campanhas se encaixam, conta a mais recente. Importações e alterações em massa não contam.",
+      "history": "Pausas e cancelamento",
+      "historyEmpty": "Nunca foi pausada nem cancelada",
+      "historyMore": "Só as últimas {count} são mostradas.",
+      "since": "Registrado desde {date}. Pausas anteriores não são mostradas.",
+      "reasons": {
+        "spam_limit": "Limite de spam da Meta",
+        "payment_issue": "Problema de pagamento na Meta",
+        "products_unavailable": "Um produto não estava disponível",
+        "max_price": "Preço máximo definido na Meta",
+        "template_unavailable": "Modelo pausado ou recusado pela Meta",
+        "token_invalid": "O número precisa ser reconectado",
+        "awaiting_template": "Aguardando a aprovação do modelo",
+        "template_changed": "O modelo mudou",
+        "cost_cap": "Limite de custo atingido",
+        "offer_ended": "A oferta terminou",
+        "plan_limit": "Limite do plano atingido",
+        "not_sending": "O envio parou",
+        "held_dropped": "A Meta descartou mensagens retidas",
+        "other": "Outro motivo"
+      },
+      "noVersion": "Sem versão",
+      "versionsFailed": "Não foi possível carregar as versões. O arquivo tem só os números da campanha inteira.",
+      "tagTitle": "Mensagens fora de campanhas por etiqueta",
+      "tagSub": "{messages, plural, one {# mensagem} other {# mensagens}} para {customers, plural, one {# cliente} other {# clientes}}",
+      "tag": "Etiqueta",
+      "noTag": "Sem etiqueta",
+      "customers": "Clientes",
+      "tagNote": "Usa as etiquetas que os clientes têm hoje. Um cliente com duas etiquetas está nas duas linhas, então as linhas não somam o total.",
+      "tagMore": "{count, plural, one {Mais # etiqueta não aparece na lista.} other {Mais # etiquetas não aparecem na lista.}}",
+      "tagEmpty": "Nenhuma mensagem fora de campanhas neste período",
+      "limited": "Só são contados os números e canais aos quais você tem acesso."
     }
   },
   "Ads": {
@@ -25855,6 +25899,7 @@
       "scopeUser": "Só são recebidos os agendamentos do membro que criou o token.",
       "templateHint": "Clientes que não escreveram nas últimas 24 horas recebem o modelo de confirmação escolhido acima.",
       "remove": "Remover",
+      "editFor": "Editar {name}",
       "removeFor": "Remover {name}",
       "removeConfirm": "Remover {name}?",
       "removeCalendly": "Novos agendamentos deixam de chegar aqui. O Calendly para de enviar sozinho após o próximo agendamento. Os agendamentos já salvos permanecem e seus lembretes continuam sendo enviados, mas alterações posteriores não chegam mais: cancele-os aqui.",
@@ -29972,8 +30017,10 @@
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
         "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
         "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
+        "cost_cap": "Esta campanha atingiu um limite de custo, por isso ainda não pode continuar. A página da campanha mostra qual é o limite e o que fazer.",
         "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante.",
         "number_not_allowed": "Você não tem acesso a um número de WhatsApp usado por esta campanha. Escolha um número do qual você possa enviar ou peça acesso a um administrador.",
+        "instagram_not_allowed": "Você não tem acesso a uma conta do Instagram usada por esta campanha. Peça acesso a um administrador.",
         "sms_off": "As campanhas de SMS estão desativadas, então nada pode ser enviado agora."
       },
       "labels": "Etiquetas",
@@ -30125,7 +30172,8 @@
       "templatePreview": "Prévia",
       "cancelRemaining": "Cancelar o restante",
       "cancelRemainingTitle": "Cancelar o restante desta campanha?",
-      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingBody": "Nenhuma outra mensagem de \"{name}\" será enviada. As mensagens que estão sendo enviadas agora ainda podem chegar. Quem já recebeu continua igual. Isso não pode ser desfeito.",
+      "cancelRemainingHeld": "As mensagens que a Meta está retendo ainda podem chegar.",
       "toastCancelled": "Campanha cancelada",
       "heldForReview": "{count, plural, one {# mensagem tem resultado desconhecido e fica para revisão} other {# mensagens têm resultado desconhecido e ficam para revisão}}",
       "createSegment": "Adicionar segmento",
@@ -33691,6 +33739,14 @@
       "campaign_price_country": {
         "title": "Preço máximo indisponível neste país",
         "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_held_template": {
+        "title": "Descartada pela Meta: reações ruins ao modelo",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações ruins ao modelo. Melhore o modelo ou use outro antes de tentar de novo."
+      },
+      "campaign_held_business": {
+        "title": "Descartada pela Meta: reações à sua empresa",
+        "advice": "A Meta reteve esta mensagem e depois a descartou por causa das reações às mensagens da sua empresa. Ela não é enviada de novo nesta campanha. Veja no WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Não entregue por preço ou qualidade",

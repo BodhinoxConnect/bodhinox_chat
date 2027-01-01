@@ -41,6 +41,16 @@ describe('campaign results', () => {
     }
     expect(viewer).not.toContain(words.salesNone);
   });
+
+  it('adds the messages by tag only when the server says the campaign reports are on', () => {
+    const answer = { range, funnel: { totals: counts, broadcasts: [] }, previous: { totals: counts, count: 0 } };
+    h.reports = { campaigns: answer };
+    const off = render('viewer');
+    h.reports = { campaigns: { ...answer, reports: true } };
+    const on = render('viewer');
+    expect(on.length).toBeGreaterThan(off.length);
+    expect(on.split('h-64 w-full').length).toBe(off.split('h-64 w-full').length + 1);
+  });
 });
 
 describe('reply rate', () => {

@@ -6,6 +6,7 @@
 // 404 while CAMPAIGN_ORGANISE_ENABLED is off. Read only; src/proxy.ts checks the origin and CSRF header of every /api write.
 import { NextResponse } from 'next/server';
 
+import { campaignUsable } from '@/lib/analytics/usable-channels';
 import { tenantOf } from '@/lib/audience/http';
 import { requireRole } from '@/lib/auth/account';
 import { attributedOrderIds } from '@/lib/broadcasts/attribution';
@@ -31,9 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const asked = new URL(request.url).searchParams;
     const { limit, cursor } = parseOrderFilters(new URLSearchParams({ limit: asked.get('limit') ?? '', cursor: asked.get('cursor') ?? '' }));
     const found = await withTenant(tenant, async (tx) => {
-      const campaign = await tx.$queryRaw<unknown[]>`
-        SELECT 1 FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
-      return campaign.length ? attributedOrderIds(tx, ctx.accountId, id) : null;
+      return (await campaignUsable(tx, ctx.accountId, id)) ? attributedOrderIds(tx, ctx.accountId, id) : null;
     });
     if (!found) return notFound('Broadcast unavailable');
     if (!found.ids.length) return NextResponse.json({ orders: [], next_cursor: null, total: 0, capped: false }, { headers });

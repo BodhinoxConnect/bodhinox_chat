@@ -6,6 +6,7 @@
 // The browser never says whether the message is marketing: createCampaign knows its template and asks for the
 // rest (lib/fallback/save).
 import { z } from 'zod';
+import { campaignUsableSql } from '@/lib/analytics/usable-channels';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { emailStepOf, sendFallbackEmailEnabled, sendFallbackEnabled, smsStepOf } from '@/lib/fallback/flag';
 import { FALLBACK_MAX, FALLBACK_MAX_DEFAULT, readFallbackRule, type FallbackRule } from '@/lib/fallback/rule';
@@ -59,7 +60,7 @@ export interface CampaignFallbackView {
 /** The backup of one campaign with its counts; null when the campaign has none or is not in this workspace. Also while the switch is off: what went out stays visible. */
 export async function campaignFallbackView(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<CampaignFallbackView | null> {
   const [row] = await tx.$queryRaw<{ rule: unknown; max: number | null }[]>`SELECT fallback_rule AS rule, fallback_max AS max FROM broadcasts
-    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND fallback_rule IS NOT NULL`;
+    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND fallback_rule IS NOT NULL AND ${campaignUsableSql(accountId)}`;
   const stored = readFallbackRule(row?.rule);
   if (!stored) return null;
   const { marketing, ...rule } = stored;

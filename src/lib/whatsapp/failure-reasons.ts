@@ -37,6 +37,8 @@ export type FailureReasonId =
   | 'campaign_missing_value' | 'campaign_media_link' | 'campaign_already_paid'
   // Backlog 95: Meta's answers about a maximum price to a campaign (send-refusal-codes PRICE_ROUTE_CODE and the next three).
   | 'campaign_price_route' | 'campaign_price_no_phone' | 'campaign_price_country' | 'campaign_price_not_delivered'
+  // Backlog 70 b: messages Meta held and then dropped (send-refusal-codes HELD_TEMPLATE_DROPPED_CODE, HELD_BUSINESS_DROPPED_CODE).
+  | 'campaign_held_template' | 'campaign_held_business'
   // v2.3-b: the SMS provider or the operator refused the SMS (SMS_PROVIDER_REFUSED_CODE).
   | 'sms_refused';
 
@@ -112,6 +114,8 @@ export const FAILURE_REASONS: Record<FailureReasonId, FailureReason> = {
   campaign_price_no_phone: r('campaign_price_no_phone', 'recipient', 'later'),
   campaign_price_country: r('campaign_price_country', 'template', 'never'),
   campaign_price_not_delivered: r('campaign_price_not_delivered', 'meta_limit', 'never'),
+  campaign_held_template: r('campaign_held_template', 'template', 'later', 'open_templates'),
+  campaign_held_business: r('campaign_held_business', 'account', 'never', 'open_whatsapp_manager'),
   sms_refused: r('sms_refused', 'recipient', 'never'),
 };
 
@@ -185,6 +189,9 @@ export const FAILURE_CODE_REASON: Readonly<Record<number, FailureReasonId>> = {
   [-131062]: 'campaign_price_no_phone',
   [-131065]: 'campaign_price_country',
   [-131066]: 'campaign_price_not_delivered',
+  // Held by Meta and then dropped (backlog 70 b).
+  [-132015]: 'campaign_held_template',
+  [-135000]: 'campaign_held_business',
   [-4704]: 'sms_refused',
 };
 

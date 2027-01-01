@@ -6,6 +6,7 @@
 // campaign must be this workspace's (assertFilterReferences, in createSegment).
 // ============================================================
 
+import { campaignUsableSql } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError } from '@/lib/audience/filter';
 import { createSegment, type Segment } from '@/lib/audience/segments';
@@ -45,7 +46,7 @@ const FINISHED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 export async function createResultSegment(ctx: TenantContext, broadcastId: string, result: unknown): Promise<Segment> {
   if (!isSegmentResult(result)) throw new AudienceFilterError('Choose a campaign result');
   const rows = await withTenant(ctx, (tx) => tx.$queryRaw<{ name: string; status: string }[]>`
-    SELECT name, status FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${broadcastId}::uuid`);
+    SELECT name, status FROM broadcasts WHERE account_id=${ctx.accountId}::uuid AND id=${broadcastId}::uuid AND ${campaignUsableSql(ctx.accountId)}`);
   if (!rows[0]) throw new AudienceNotFoundError('Campaign unavailable');
   if (!FINISHED.has(rows[0].status)) throw new AudienceFilterError('This campaign has not sent yet');
   const filter = { conditions: [{ field: 'campaign', broadcastId, op: result }] };

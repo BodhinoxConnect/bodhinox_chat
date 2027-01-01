@@ -6,6 +6,8 @@
 // Members read it through two server routes (campaign summary, conversation message info); every query
 // runs in withTenant with an explicit account_id filter, and the inbox read also applies the member's
 // conversation visibility.
+import { Prisma } from '@prisma/client';
+import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
@@ -54,7 +56,7 @@ export async function recordSendRetry(event: SendRetryEvent): Promise<void> {
  */
 export async function campaignRetrySummary(ctx: TenantContext, broadcastId: string): Promise<{ retried: number; recovered: number } | null> {
   const [row] = await withTenant(ctx, (tx) => tx.$queryRaw<{ found: boolean; retried: number; recovered: number }[]>`
-    SELECT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=${ctx.accountId}::uuid AND b.id=${broadcastId}::uuid) AS found,
+    SELECT ${campaignIdUsableSql(ctx.accountId, Prisma.sql`${broadcastId}::uuid`)} AS found,
       count(DISTINCT l.recipient_id)::int AS retried,
       count(DISTINCT l.recipient_id) FILTER (WHERE r.status IN ('sent','delivered','read','replied'))::int AS recovered
     FROM send_retry_log l

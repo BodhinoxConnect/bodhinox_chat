@@ -49,11 +49,11 @@ const { GET } = await import('./route');
 
 const cursor = encodeEventCursor({ at: '2026-11-19T00:00:00.000000Z', id: '00000000-0000-0000-0000-000000000000' });
 const open: { abort: AbortController; output: () => string }[] = [];
-async function stream(user = USER) {
+async function stream(user = USER, tables = 'contacts,messages') {
   const abort = new AbortController();
   h.requireSession.mockResolvedValueOnce({ ...h.session, userId: user });
   const response = await GET(
-    new Request(`https://app.test/api/events?tables=contacts,messages&cursor=${cursor}`, { signal: abort.signal })
+    new Request(`https://app.test/api/events?tables=${tables}&cursor=${cursor}`, { signal: abort.signal })
   );
   let output = '';
   if (response.status === 200) {
@@ -220,5 +220,19 @@ describe('/api/events query scope', () => {
     await stream();
     expect(h.reads[0].values).toContain(ACCOUNT);
     expect(h.reads[0].values).toContain(USER);
+  });
+
+  it('accepts the campaign tables of an older tab and reads no event of them, for any role', async () => {
+    for (const role of ['owner', 'admin', 'agent', 'viewer']) {
+      h.session = { ...h.session, role };
+      for (const [tables, read] of [['broadcasts,contacts,broadcast_recipients', ['contacts']], ['broadcasts', []], ['broadcast_recipients', []]] as const) {
+        h.reads = [];
+        const { response, abort } = await stream(USER, tables);
+        await flush(0);
+        expect(response.status, tables).toBe(200);
+        expect(h.reads[0].values.filter(Array.isArray), `${role} ${tables}`).toEqual([read]);
+        abort.abort();
+      }
+    }
   });
 });

@@ -45,20 +45,23 @@ export async function broadcastDispatchable(accountId: string, broadcastId: stri
 /**
  * One dispatch pass per campaign at a time, so a Resume during a throttle
  * backoff cannot run beside the waiting pass. A lock older than 30 minutes
- * is treated as left by a crashed worker.
+ * is treated as left by a crashed worker. Returns the lock's own time, with which
+ * only this pass gives it back; null when another pass has it.
  */
-export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string }[]>`
+export async function lockBroadcastDelivery(accountId: string, broadcastId: string): Promise<string | null> {
+  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ lock: string }[]>`
     UPDATE broadcasts SET delivery_locked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
       AND (delivery_locked_at IS NULL OR delivery_locked_at < now() - interval '30 minutes')
-    RETURNING id`, getWorkerPrisma());
-  return rows.length > 0;
+    RETURNING delivery_locked_at::text AS lock`, getWorkerPrisma());
+  return rows[0]?.lock ?? null;
 }
 
-export async function unlockBroadcastDelivery(accountId: string, broadcastId: string): Promise<void> {
+/** Gives back this pass's own lock. A pass that ran for so long that another one took over leaves the other's lock alone. */
+export async function unlockBroadcastDelivery(accountId: string, broadcastId: string, lock: string): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
+    UPDATE broadcasts SET delivery_locked_at=NULL WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
+      AND delivery_locked_at=${lock}::timestamptz`, getWorkerPrisma());
 }
 
 /**
@@ -101,8 +104,10 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
  * `templateIds`: the templates the pass will send. They are locked first, as createCampaign does, because "Retry failed"
  * starts a finished campaign, which does not hold up a template's delete (template-delete-job.ts): either that job sees
  * the campaign sending and stops, or this finds the template gone and nothing is sent.
+ *
+ * `retry`: a pass of failed people only. The others of a campaign that waits for the next day (backlog 79) still wait then.
  */
-export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = []): Promise<boolean> {
+export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = [], retry = false): Promise<boolean> {
   const wanted = [...new Set(templateIds)];
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (wanted.length) {
@@ -113,8 +118,10 @@ export async function claimBroadcastStart(accountId: string, broadcastId: string
         return false;
       }
     }
+    const waits = Prisma.sql`${retry}::boolean AND waiting_reason='daily_limit' AND waiting_until > ${new Date()}`;
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', waiting_until=NULL, waiting_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', waiting_until=CASE WHEN ${waits} THEN waiting_until END,
+        waiting_reason=CASE WHEN ${waits} THEN waiting_reason END, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
         AND (status<>'scheduled' OR scheduled_at<=now())
       RETURNING id`;

@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
     channels: { whatsapp: true, instagram: true } as Record<string, boolean>,
     activations: [] as string[],
     dispatched: [] as Record<string, unknown>[],
+    sees: true,
   },
 }));
 
@@ -47,7 +48,7 @@ vi.mock('@/lib/automations/activation-lock', () => ({
     return null;
   },
 }));
-vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_tenant: unknown, op: (tx: unknown) => unknown) => op({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_tenant: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: async () => [{ ok: h.state.sees }] }) }));
 vi.mock('@/lib/channels/workspace', () => ({
   getWorkspaceChannels: async () => ({
     channels: {
@@ -127,6 +128,7 @@ beforeEach(() => {
   h.state.channels = { whatsapp: true, instagram: true };
   h.state.activations = [];
   h.state.dispatched = [];
+  h.state.sees = true;
 });
 
 describe('create', () => {
@@ -317,6 +319,12 @@ describe('manual engine trigger', () => {
   it('runs the named channel\'s automations', async () => {
     await fire({ trigger_type: 'new_message_received', channel: 'instagram' });
     expect(h.state.dispatched[0]).toMatchObject({ channel: 'instagram' });
+  });
+
+  it("answers the same and runs nothing for a chat outside the member's channel access", async () => {
+    h.state.sees = false;
+    expect((await fire({ trigger_type: 'new_message_received', context: { conversation_id: ACC } })).status).toBe(200);
+    expect(h.state.dispatched).toEqual([]);
   });
 
   it('refuses an unknown channel without dispatching', async () => {

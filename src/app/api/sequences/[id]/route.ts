@@ -1,6 +1,6 @@
 // GET    /api/sequences/:id — the sequence and its messages in order, with Sent, Clicks, Open rate and CTR (any member).
 // PATCH  /api/sequences/:id — { name?, status?: 'active' | 'paused', channel? (only while it has no messages: else 409
-//   channelLocked), exit_on_reply?, exit_on_tag_id? (a tag of this workspace or null: else 404 tagNotFound),
+//   channelLocked; with people in it a member with a channel list gets 403 forbidden), exit_on_reply?, exit_on_tag_id? (a tag of this workspace or null: else 404 tagNotFound),
 //   exit_on_purchase? } (agent or above).
 // DELETE /api/sequences/:id — archive: it leaves the list and every subscription ends at once (agent or above).
 // 404 notFound for another workspace's sequence; 503 instagram_not_enabled for an Instagram sequence while Instagram is off.

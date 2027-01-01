@@ -128,6 +128,19 @@ describe('sendTemplateRouted', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ product_policy: 'CLOUD_API_FALLBACK', message_activity_sharing: true });
   });
 
+  // Backlog 70 b. Meta documents the field for `/messages`; the marketing route is taken to answer in the same form.
+  it('says when Meta holds the message, on both routes; any other answer, or none, is not held', async () => {
+    const answer = (status?: unknown) => Response.json({ messages: [{ id: 'wamid.1', ...(status === undefined ? {} : { message_status: status }) }] });
+    for (const [category, route] of [['Marketing', { route: 'marketing_api' }], ['Utility', {}]] as const) {
+      fetchMock.mockResolvedValueOnce(answer('held_for_quality_assessment'));
+      expect(await send(category)).toEqual({ messageId: 'wamid.1', ...route, held: true });
+      for (const status of ['accepted', undefined, null, 'paused', true]) {
+        fetchMock.mockResolvedValueOnce(answer(status));
+        expect(await send(category)).toEqual({ messageId: 'wamid.1', ...route });
+      }
+    }
+  });
+
   it.each([['Utility'], ['Authentication'], [null]])('%s never uses the route and reads no state', async (category) => {
     fetchMock.mockResolvedValueOnce(ok());
     expect(await send(category)).toEqual({ messageId: 'wamid.1' });

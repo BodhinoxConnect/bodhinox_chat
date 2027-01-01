@@ -3180,7 +3180,8 @@
         "blocked": "Blocked",
         "opted_out": "Opted out",
         "joined_before": "In this sequence now or before",
-        "no_address": "Cannot be reached on its channel"
+        "no_address": "Cannot be reached on its channel",
+        "no_access": "On a channel you do not have access to"
       },
       "notRunning": "This sequence is switched off. They join now, and its messages go out once it is switched on.",
       "tooMany": "A sequence takes at most {max, number} contacts at once. Choose fewer contacts.",
@@ -3455,6 +3456,9 @@
       "resumePending": "Resume sending ({count})",
       "retryFailed": "Retry failed ({count})",
       "autoRetrySummary": "{recovered} of {retried} rate-limited sends got through on automatic retry",
+      "heldByMetaTitle": "Meta is holding {count, plural, one {# message} other {# messages}} to check the reactions.",
+      "heldByMetaHint": "Meta sends or drops them itself. The first one has been held since {date}.",
+      "heldByMeta": "Held by Meta",
       "toastResumeStarted": "Sending {count} recipients in the background.",
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
@@ -3531,6 +3535,7 @@
         "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
         "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "max_price": "Paused because Meta refused the template: it has a maximum price set at Meta (131061). Remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. Then resume, or duplicate the campaign with another template.",
+        "held_dropped": "Paused because Meta held messages of your business and then dropped them because of the reactions (135000). They are not sent again. Look in WhatsApp Manager for Meta's review before you resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -23992,6 +23997,45 @@
       "spamNote": "Chats in Spam are left out.",
       "busy": "The server is busy with other reports. Try again in a moment.",
       "numberRefused": "No access to this number"
+    },
+    "campaignReports": {
+      "title": "Reactions, opt-outs and pauses",
+      "reactions": "{count, plural, one {# person reacted} other {# people reacted}}",
+      "topEmojis": "Most used emojis",
+      "reactionsKnown": "Reactions are known for {known} of {sent} messages.",
+      "optOuts": "{count, plural, one {# person opted out after this campaign} other {# people opted out after this campaign}}",
+      "optOutsNote": "Opted out of WhatsApp marketing within 72 hours of the message. If several campaigns fit, the latest one counts. Imports and bulk changes are not counted.",
+      "history": "Pauses and cancellation",
+      "historyEmpty": "Never paused or cancelled",
+      "historyMore": "Only the latest {count} are shown.",
+      "since": "Recorded since {date}. Earlier pauses are not shown.",
+      "reasons": {
+        "spam_limit": "Meta's spam limit",
+        "payment_issue": "Payment problem at Meta",
+        "products_unavailable": "A product was not available",
+        "max_price": "Maximum price set at Meta",
+        "template_unavailable": "Template paused or rejected by Meta",
+        "token_invalid": "Number needs to be reconnected",
+        "awaiting_template": "Waiting for template approval",
+        "template_changed": "Template changed",
+        "cost_cap": "Cost limit reached",
+        "offer_ended": "Offer ended",
+        "plan_limit": "Plan limit reached",
+        "not_sending": "Sending stopped",
+        "held_dropped": "Meta dropped held messages",
+        "other": "Other reason"
+      },
+      "noVersion": "No version",
+      "versionsFailed": "The versions could not be loaded. The file has the figures of the whole campaign only.",
+      "tagTitle": "Messages outside campaigns by tag",
+      "tagSub": "{messages, plural, one {# message} other {# messages}} to {customers, plural, one {# customer} other {# customers}}",
+      "tag": "Tag",
+      "noTag": "No tag",
+      "customers": "Customers",
+      "tagNote": "Uses the tags customers have today. A customer with two tags is in both lines, so the lines do not add up to the total.",
+      "tagMore": "{count, plural, one {# more tag is not listed.} other {# more tags are not listed.}}",
+      "tagEmpty": "No messages outside campaigns in this period",
+      "limited": "Only the numbers and channels you have access to are counted."
     }
   },
   "Ads": {
@@ -25855,6 +25899,7 @@
       "scopeUser": "Only the bookings of the member who made the token are received.",
       "templateHint": "Customers who have not written in the last 24 hours get the confirmation template chosen above.",
       "remove": "Remove",
+      "editFor": "Edit {name}",
       "removeFor": "Remove {name}",
       "removeConfirm": "Remove {name}?",
       "removeCalendly": "New bookings stop arriving here. Calendly stops sending on its own after the next booking. Bookings already saved stay and their reminders are still sent, but later changes no longer arrive: cancel those here.",
@@ -29972,8 +30017,10 @@
         "campaign_live": "Stop or finish this campaign before archiving it.",
         "needs_review": "Some messages in this campaign still need a check. Review them on the campaign page or in Settings > Needs review before archiving.",
         "daily_limit": "The number has no messages left today under its own daily limit. An admin can raise it on the Campaigns page; otherwise the campaign goes on by itself the next day.",
+        "cost_cap": "This campaign has reached a cost limit, so it cannot go on yet. The campaign page shows which limit and what to do.",
         "offer_ended": "The offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.",
         "number_not_allowed": "You do not have access to a WhatsApp number this campaign uses. Choose a number you can send from, or ask an admin for access.",
+        "instagram_not_allowed": "You do not have access to an Instagram account this campaign uses. Ask an admin for access.",
         "sms_off": "SMS campaigns are switched off, so nothing can be sent now."
       },
       "labels": "Labels",
@@ -30125,7 +30172,8 @@
       "templatePreview": "Preview",
       "cancelRemaining": "Cancel remaining",
       "cancelRemainingTitle": "Cancel the rest of this campaign?",
-      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingBody": "No more messages from \"{name}\" will be sent. Messages being sent right now can still arrive. People already sent stay as they are. This cannot be undone.",
+      "cancelRemainingHeld": "Messages Meta is holding can still arrive.",
       "toastCancelled": "Campaign cancelled",
       "heldForReview": "{count, plural, one {# message has an unknown outcome and is left for review} other {# messages have an unknown outcome and are left for review}}",
       "createSegment": "Add segment",
@@ -33691,6 +33739,14 @@
       "campaign_price_country": {
         "title": "Maximum price not possible in this country",
         "advice": "Meta does not send templates with a maximum price to this person's country. Use a template without a maximum price for them."
+      },
+      "campaign_held_template": {
+        "title": "Dropped by Meta: poor reactions to the template",
+        "advice": "Meta held this message, then dropped it because of poor reactions to the template. Improve the template or use another one before you try again."
+      },
+      "campaign_held_business": {
+        "title": "Dropped by Meta: reactions to your business",
+        "advice": "Meta held this message, then dropped it because of the reactions to messages of your business. It is not sent again in this campaign. Look in WhatsApp Manager."
       },
       "campaign_price_not_delivered": {
         "title": "Not delivered because of price or quality",

@@ -35,6 +35,7 @@ import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { FAILURE_REPORT_MAX_DAYS } from './failures-config';
 import type { InsightFilters } from './insights';
 import { AnalyticsRangeError, bucketKeys, type AnalyticsRange } from './range';
+import { GRANTED_NUMBERS } from './usable-channels';
 
 export interface FailureReasonRow {
   /** Meta's error code; null when none was recorded. */
@@ -80,8 +81,7 @@ const CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
  */
 export const WHATSAPP_CAMPAIGN_ACCESS_SQL = Prisma.sql`(${Prisma.raw(SESSION_ROLE_SQL)} NOT IN ('agent','viewer')
   OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
-  OR ${everyNumberSql('b', (id) => Prisma.sql`EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-    AND g.user_id = app_user_id() AND g.whatsapp_config_id = ${id})`)})`;
+  OR ${everyNumberSql('b', (id) => Prisma.sql`${id} = ANY(${GRANTED_NUMBERS})`)})`;
 
 export async function failureReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters, role: AccountRole): Promise<FailureReport> {
@@ -109,7 +109,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k,
         CASE WHEN c.channel IN ('instagram','messenger') THEN NULL ELSE m.error_code END AS code,
         CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain,
-        m.created_at AS at
+        m.created_at AS at, false AS person
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
       WHERE m.account_id=${acc} AND m.created_at >= ${from} AND m.created_at < ${to}
         AND m.status = 'failed' AND m.sender_type <> 'customer'
@@ -118,14 +118,16 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       UNION ALL
       SELECT COALESCE(r.whatsapp_message_id, 'r:' || r.id::text), CASE WHEN b.channel = 'instagram' THEN NULL ELSE r.error_code END, 1,
         (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE}),
-        ${sentAt}
+        ${sentAt}, true
       FROM broadcasts b JOIN broadcast_recipients r ON r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'failed'
       WHERE b.account_id=${acc} AND b.channel <> 'sms' AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
         AND ${sentAt} >= ${from} AND ${sentAt} < ${to}
         AND ${Prisma.raw(CAMPAIGN_ACCESS_SQL)}
         ${campaignChannel} ${campaignNumber}
     ),
-    d AS (SELECT k, max(code) AS code, max(campaign) AS campaign, bool_or(uncertain) AS uncertain, min(f.at) AS at FROM f GROUP BY k)
+    -- A campaign message has a row in the chat and one on the person. The person's code says more: an answer about a price
+    -- or a dropped held message is stored there as the negative of Meta's code (send-refusal-codes).
+    d AS (SELECT k, COALESCE(max(code) FILTER (WHERE person), max(code)) AS code, max(campaign) AS campaign, bool_or(uncertain) AS uncertain, min(f.at) AS at FROM f GROUP BY k)
     SELECT code, uncertain, to_char(date_trunc(${range.bucket}::text, d.at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       count(*) FILTER (WHERE campaign = 0)::int AS chat, count(*) FILTER (WHERE campaign = 1)::int AS campaign
     FROM d GROUP BY 1, 2, 3`;
