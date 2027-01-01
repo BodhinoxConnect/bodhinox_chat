@@ -52,8 +52,10 @@ async function post(body: Record<string, unknown>): Promise<{ audience?: Audienc
   return payload;
 }
 
-export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, onAddingChange, onCreateAd }: {
+export function AudiencesPanel({ canManage, accounts, addTo = accounts, refreshKey = 0, adding, onAddingChange, onCreateAd }: {
   canManage: boolean; accounts: LinkedAdAccount[]; refreshKey?: number;
+  /** The ad accounts a new audience can be made in: those whose login works. */
+  addTo?: LinkedAdAccount[];
   adding: boolean; onAddingChange: (open: boolean) => void;
   /** Left out when this member cannot add ads. */
   onCreateAd?: (audience: { id: string; adAccountId: string }) => void;
@@ -66,7 +68,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [lookalikeOf, setLookalikeOf] = useState<AudienceDto | null>(null);
-  const canAdd = canManage && accounts.length > 0;
+  const canAdd = canManage && addTo.length > 0;
   const creating = lookalikeOf ? { kind: 'lookalike' as const, origin: lookalikeOf }
     : adding && canAdd ? { kind: 'customer_list' as const } : null;
   const closeDialog = () => { setLookalikeOf(null); onAddingChange(false); };
@@ -247,7 +249,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0, adding, on
         <NewAudienceDialog
           key={creating.kind}
           creating={creating}
-          accounts={accounts}
+          accounts={addTo}
           onClose={closeDialog}
           onCreated={(audience) => { setAudiences((list) => [audience, ...(list ?? [])]); closeDialog(); }}
         />

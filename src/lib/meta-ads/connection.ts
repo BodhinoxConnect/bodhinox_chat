@@ -28,7 +28,7 @@ import {
   exchangeLoginToken, getGrantedScopes, getOrCreateDataset, getTokenUserId, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
   metaErrorCode, type MetaPage,
 } from './graph';
-import { currencyLimitsTx, handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
+import { clearLimitNeedTx, currencyLimitsTx, handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
@@ -629,6 +629,7 @@ export async function disconnect(actor: MetaAdsActor, connectionId: string | nul
       RETURNING ${PUBLIC_SELECT}`;
     if (rows[0]) {
       await handOverPrimaryTx(tx, actor.accountId, rows[0].id);
+      await clearLimitNeedTx(tx, actor.accountId);
       await audit(tx, actor, 'meta_ads.disconnect', rows[0].id,
         unsubscribeSkipped ? { previousStatus: current.status, unsubscribeSkipped: true } : { previousStatus: current.status });
     }

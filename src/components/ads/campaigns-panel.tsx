@@ -87,9 +87,10 @@ export const limitFor = (view: Pick<AdManageView, 'limits' | 'maxDailyBudget' | 
   view.limits ? view.limits.find((l) => l.currency === currency) ?? { currency, maxDailyBudget: null, needed: false }
     : { currency: view.primaryCurrency, maxDailyBudget: view.maxDailyBudget, needed: false };
 
-/** A change the worker stopped before Meta (no code): still waiting for the limit of its currency, or something else that changed meanwhile. */
-export const stoppedWhy = (c: Pick<AdChangeDto, 'status' | 'field' | 'toValue' | 'fromValue' | 'lastErrorCode'>, limit: { needed: boolean }) => {
+/** A change the worker stopped before Meta (no code): above the daily limit, still waiting for the limit of its currency, or something else that changed meanwhile. */
+export const stoppedWhy = (c: Pick<AdChangeDto, 'status' | 'field' | 'toValue' | 'fromValue' | 'lastErrorCode' | 'overLimit'>, limit: { needed: boolean }) => {
   if (c.status !== 'failed' || c.lastErrorCode) return null;
+  if (c.overLimit) return 'over';
   const more = c.field === 'status' ? c.toValue === 'ACTIVE' : (c.field === 'daily_budget' || c.field === 'lifetime_budget') && Number(c.toValue) > Number(c.fromValue ?? 0);
   return more && limit.needed ? 'limit' : 'other';
 };
@@ -652,7 +653,7 @@ export function CampaignsPanel({ canManage, adAccountId = null, focusId = null }
               detail={`${fieldLabel(c.field)} ${shown(c, c.fromValue)} → ${shown(c, c.toValue)}`}
               note={c.status === 'failed' && c.lastErrorCode ? <span className="text-destructive">{t('metaRefused', { code: c.lastErrorCode })}</span>
                 : currencyRefused(c, currencyOf(c)) ? <span className="text-destructive">{tAds('create.errors.currency_not_supported')}</span>
-                : view.multiLogin && stoppedWhy(c, limitFor(view, currencyOf(c))) ? <StoppedNote change={c} limit={limitFor(view, currencyOf(c))} /> : undefined}
+                : (view.multiLogin || c.overLimit) && stoppedWhy(c, limitFor(view, currencyOf(c))) ? <StoppedNote change={c} limit={limitFor(view, currencyOf(c))} /> : undefined}
               value={(
                 <>
                   <span className={cn('font-medium', c.status === 'applied' ? 'text-emerald-700 dark:text-emerald-300'

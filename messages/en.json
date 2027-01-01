@@ -9047,7 +9047,7 @@
         "otherRenewed": "This Facebook account was already connected here. Its login was renewed.",
         "otherNew": "This is another Facebook account. Choose its ad account and Page, or disconnect it again. The earlier login is unchanged.",
         "disconnectConfirm": "Disconnect {name}?",
-        "disconnectBody": "New leads from its Pages, results of its ad accounts and conversions stop here. The daily limits of its ad accounts are removed. Ads on Meta keep running. Stored results and leads are kept, and other logins keep working.",
+        "disconnectBody": "New leads from its Pages, results of its ad accounts and conversions stop here. Making and changing its ads, ad rules and audience updates stop too. Ads on Meta keep running. The daily limit comes back only if you connect again with the same main ad account. Limits of its other ad accounts are removed. Stored results and leads are kept, and other logins keep working.",
         "disconnected": "Facebook login disconnected",
         "pages": "Pages",
         "pagesDescription": "Leads from these Pages reach this workspace. The country code is used for phone numbers in leads that have none. Without it, such a lead gets no contact.",
@@ -24631,7 +24631,8 @@
       "limitNeededIn": "Ad accounts in {currency} have no daily budget cap of their own yet. Until you set one, nothing new is started and no budget is raised there.",
       "stopped": {
         "limit": "Not sent: the ad account still needs a daily budget cap in its own currency.",
-        "other": "Not sent to Meta: the connection, a permission or a setting changed in the meantime. Try again."
+        "other": "Not sent to Meta: the connection, a permission or a setting changed in the meantime. Try again.",
+        "over": "Not sent: the budget is above your workspace’s daily limit."
       }
     },
     "openAdsManager": "Open Meta Ads Manager",

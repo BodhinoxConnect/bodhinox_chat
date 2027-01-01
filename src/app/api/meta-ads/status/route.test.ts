@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false }));
+const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false, expired: [] as number[] }));
 
 vi.mock('@/lib/meta-ads/pages', () => ({
   listLinkedPages: async () => [{ pageId: '1', isFirst: true }, ...(h.further ? [{ pageId: '2', isFirst: false }] : [])],
@@ -19,7 +19,7 @@ vi.mock('@/lib/meta-ads/connection', async (original) => ({
   ...(await original<typeof import('@/lib/meta-ads/connection')>()),
   listConnections: async () => {
     h.connectionReads++;
-    return Array.from({ length: h.logins }, (_, i) => ({ id: `c${i + 1}`, status: 'active', scopes: ['ads_read', 'whatsapp_business_manage_events'] }));
+    return Array.from({ length: h.logins }, (_, i) => ({ id: `c${i + 1}`, status: h.expired.includes(i + 1) ? 'token_invalid' : 'active', scopes: ['ads_read', 'whatsapp_business_manage_events'] }));
   },
 }));
 
@@ -27,7 +27,7 @@ import { GET } from './route';
 
 const get = () => GET(new Request('http://x/api/meta-ads/status'));
 
-beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false }));
+beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0, logins: 1, further: false, expired: [] }));
 afterEach(() => vi.unstubAllEnvs());
 
 it('says not enabled, with no connection read, while the flag is off', async () => {
@@ -61,6 +61,16 @@ it('lists every login only while several are on, or there are several', async ()
   for (const login of body.connections) expect(login.missingScopes).toEqual(body.missingScopes);
   expect(body.connections[1].missingScopes.leads).toContain('leads_retrieval');
   expect(body).not.toHaveProperty('multiLogin');
+});
+
+it('judges by a login that works while there is one', async () => {
+  const shown = async () => { const body = await (await get()).json(); return [body.connection.id, body.connection.status, (body.connections ?? []).map((c: { status: string }) => c.status)]; };
+  h.expired = [1];
+  expect(await shown()).toEqual(['c1', 'token_invalid', []]);
+  h.logins = 2;
+  expect(await shown()).toEqual(['c2', 'active', ['token_invalid', 'active']]);
+  h.expired = [1, 2];
+  expect(await shown()).toEqual(['c1', 'token_invalid', ['token_invalid', 'token_invalid']]);
 });
 
 it('lists the Pages only while several logins are on, or a login has further ones', async () => {

@@ -2,7 +2,7 @@
 //   { enabled: false, reason, connection: null, missingScopes }  while the feature is off or not configured
 //   { enabled: true, appId, loginConfigId, connection, missingScopes }  otherwise
 // multiLogin: true only while META_ADS_MULTI_LOGIN_ENABLED is on; connections: every live login, oldest first, while it is on
-// or there are several, each with its own missingScopes. connection is then the first one. pages: the Pages of every login, while it is on or a login has several.
+// or there are several, each with its own missingScopes. connection is then the first one that works, else the first. pages: the Pages of every login, while it is on or a login has several.
 // connection is the live connection's DTO (never a token); missingScopes lists,
 // per feature, the permissions the grant lacks; manageEnabled says whether ad
 // changes may be sent (META_ADS_MANAGE_ENABLED); leadFollowup: true only while
@@ -26,7 +26,8 @@ export async function GET(request: Request) {
     const session = await requireSession(request);
     const status = metaAdsStatus();
     const connections = status.enabled ? await listConnections(actorOf(session)) : [];
-    const connection = connections[0] ?? null;
+    // One expired login of several says nothing about the others.
+    const connection = connections.find((c) => c.status === 'active') ?? connections[0] ?? null;
     const multiLogin = status.enabled && metaAdsMultiLoginEnabled();
     const pages = connection ? await listLinkedPages(actorOf(session)) : [];
     const missingOf = (scopes: readonly string[]) => ({

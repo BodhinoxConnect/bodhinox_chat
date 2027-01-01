@@ -9047,7 +9047,7 @@
         "otherRenewed": "Esta conta do Facebook já estava conectada aqui. O login dela foi renovado.",
         "otherNew": "Esta é outra conta do Facebook. Escolha a conta de anúncios e a Página dela, ou desconecte-a. O login anterior não mudou.",
         "disconnectConfirm": "Desconectar {name}?",
-        "disconnectBody": "Novos leads das Páginas, resultados das contas de anúncios e conversões deste login param aqui. Os limites diários das contas de anúncios dele são removidos. Os anúncios continuam rodando na Meta. Resultados e leads salvos são mantidos, e os outros logins continuam funcionando.",
+        "disconnectBody": "Novos leads das Páginas, resultados das contas de anúncios e conversões deste login param aqui. Também param a criação e as alterações dos anúncios dele, as regras e as atualizações de públicos. Os anúncios continuam rodando na Meta. O limite diário só volta se você conectar de novo com a mesma conta de anúncios principal. Os limites das outras contas de anúncios dele são removidos. Resultados e leads salvos são mantidos, e os outros logins continuam funcionando.",
         "disconnected": "Login do Facebook desconectado",
         "pages": "Páginas",
         "pagesDescription": "Os leads destas Páginas chegam a este espaço de trabalho. O código do país é usado nos telefones de leads que não têm um. Sem ele, esse lead não cria um contato.",
@@ -24631,7 +24631,8 @@
       "limitNeededIn": "As contas de anúncios em {currency} ainda não têm um limite de orçamento diário próprio. Até você definir um, nada novo começa e nenhum orçamento aumenta nelas.",
       "stopped": {
         "limit": "Não enviado: a conta de anúncios ainda precisa de um limite de orçamento diário na própria moeda.",
-        "other": "Não enviado à Meta: a conexão, uma permissão ou uma configuração mudou nesse meio-tempo. Tente de novo."
+        "other": "Não enviado à Meta: a conexão, uma permissão ou uma configuração mudou nesse meio-tempo. Tente de novo.",
+        "over": "Não enviado: o orçamento passa do limite diário do seu espaço de trabalho."
       }
     },
     "openAdsManager": "Abrir o Gerenciador de Anúncios da Meta",

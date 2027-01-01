@@ -126,5 +126,6 @@ it('names each currency that waits for its limit, with the way to set it for adm
   const note = (limit: { needed: boolean }, over = {}) => html(createElement(StoppedNote, { change: { ...change, ...over }, limit }));
   expect(note(limits[1])).toContain(en.Ads.manage.stopped.limit);
   expect(note(limits[0])).toContain(en.Ads.manage.stopped.other);
+  expect(note(limits[0], { overLimit: true })).toContain(en.Ads.manage.stopped.over);
   expect(note(limits[1], { status: 'applied' })).toBe('');
 });

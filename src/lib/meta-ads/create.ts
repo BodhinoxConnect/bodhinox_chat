@@ -758,10 +758,14 @@ export async function handleAdCreateJob(accountId: string, payload: Record<strin
     if (!moneyMatches && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'currency_not_supported');
     // Accepted before its ad account came to a login that still needs its own daily limit: nothing more is sent.
     if (capNeeded && intent !== 'accepted') return settle(accountId, draftId, 'failed', 'limit_needed');
-    // A total is accepted for its dates: sent days late (a re-check), all of it would go out in what is left of them. Also
-    // when the ad set is there already: without an ad it has spent nothing. A variant's ad set runs since its first ad.
-    if (step !== 'campaign' && !draft.variant_of && intent !== 'accepted' && draft.lifetime_budget_minor !== null) {
-      const refusal = budgetRefusal(cap, draft, Date.now(), LATE_MS);
+    // The budget against the daily limit as it is now: it may be new or lower since the ad was asked for. A total is accepted
+    // for its dates: sent days late (a re-check), all of it would go out in what is left of them, so from the ad set on those
+    // count. Also when the ad set is there already: without an ad it has spent nothing. A variant's ad set runs since its
+    // first ad, and the variant shares its budget.
+    if (!draft.variant_of && intent !== 'accepted') {
+      const budget = { daily: minor(draft.daily_budget_minor), lifetime: minor(draft.lifetime_budget_minor) };
+      const refusal = step !== 'campaign' && budget.lifetime !== null ? budgetRefusal(cap, draft, Date.now(), LATE_MS)
+        : exceedsCap(minor(cap), budget, draft, draft.start_time.getTime()) ? 'over_budget_cap' : null;
       if (refusal) return settle(accountId, draftId, 'failed', refusal);
     }
     // Every earlier attempt failed before claiming a send: the last attempt never starts one.

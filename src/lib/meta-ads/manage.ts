@@ -233,6 +233,8 @@ export interface AdChangeDto {
   toValue: string;
   status: AdChangeStatus;
   lastErrorCode: string | null;
+  /** The worker did not send it: what it starts or raises was above the daily limit by then. */
+  overLimit?: true;
   /** In the view: of the object's stored insights, for a budget of an object no longer listed. Null when not known. */
   currency: string | null;
   createdAt: string;
@@ -261,11 +263,11 @@ export interface AdManageView {
   salesGoal?: true;
   /** Only while AD_WRITTEN_ADS_ENABLED is on: written ads are kept, and can come from a web page. */
   writtenAds?: true;
-  /** Permissions the grant lacks for changes. */
+  /** Permissions the grant lacks for changes; with several logins that of one that works. */
   missingScopes: string[];
   /** Permissions the grant lacks to create ads (ads_management, pages_manage_ads). */
   createMissingScopes: string[];
-  /** The connected Page new ads run from. */
+  /** The connected Page new ads run from, of the same login. */
   pageName: string | null;
 }
 
@@ -275,9 +277,12 @@ interface ChangeRow {
   created_at: Date; applied_at: Date | null; currency?: string | null;
 }
 
+/** Kept as the error code of a change stopped for the daily limit: the column takes digits and colons only, and no code of Meta begins with a colon. */
+const OVER_LIMIT = ':1';
+
 const changeDto = (r: ChangeRow): AdChangeDto => ({
   id: r.id, level: r.level, objectId: r.object_id, objectName: r.object_name, field: r.field, fromValue: r.from_value,
-  toValue: r.to_value, status: r.status, lastErrorCode: r.last_error_code, currency: r.currency ?? null, createdAt: r.created_at.toISOString(),
+  toValue: r.to_value, status: r.status, ...(r.last_error_code === OVER_LIMIT ? { lastErrorCode: null, overLimit: true as const } : { lastErrorCode: r.last_error_code }), currency: r.currency ?? null, createdAt: r.created_at.toISOString(),
   appliedAt: r.applied_at?.toISOString() ?? null,
 });
 
@@ -295,11 +300,15 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
   const filter = adAccountId ? Prisma.sql`AND o.ad_account_id = ${adAccountId}` : Prisma.empty;
   return withTenant({ accountId, userId: actor.userId, role: actor.role }, async (tx) => {
     // One still being connected only while there is no other: it has no currency, limit or Page yet.
-    const [connection] = await tx.$queryRaw<{
-      ad_account_currency: string | null; objects_synced_at: Date | null; max_daily_budget_minor: bigint | null; scopes: string[];
+    const logins = await tx.$queryRaw<{
+      status: string; ad_account_currency: string | null; objects_synced_at: Date | null; max_daily_budget_minor: bigint | null; scopes: string[];
       page_name: string | null;
-    }[]>`SELECT ad_account_currency, objects_synced_at, max_daily_budget_minor, scopes, page_name FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY status='pending', ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1`;
+    }[]>`SELECT status, ad_account_currency, objects_synced_at, max_daily_budget_minor, scopes, page_name FROM meta_ad_connections
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY status='pending', ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at`;
+    const connection = logins.at(0);
+    // What may be made and changed here, with every ad account shown: judged by a login that can, not by an expired first one.
+    const working = adAccountId ? [] : logins.filter((l) => l.status === 'active');
+    const able = working.find((l) => !missingCreateScopes(l.scopes).length) ?? working.at(0) ?? connection;
     const limits = await currencyLimitsTx(tx, accountId);
     const objects = await tx.$queryRaw<{
       level: AdObjectLevel; object_id: string; campaign_id: string | null; adset_id: string | null; name: string | null;
@@ -355,9 +364,9 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       ...(adTotalBudgetEnabled() ? { totalBudget: true as const } : {}),
       ...(adSalesGoalEnabled() ? { salesGoal: true as const } : {}),
       ...(adWrittenAdsEnabled() ? { writtenAds: true as const } : {}),
-      missingScopes: missingScopes(connection?.scopes ?? [], 'manage'),
-      createMissingScopes: missingCreateScopes(connection?.scopes ?? []),
-      pageName: connection?.page_name ?? null,
+      missingScopes: missingScopes(able?.scopes ?? [], 'manage'),
+      createMissingScopes: missingCreateScopes(able?.scopes ?? []),
+      pageName: able?.page_name ?? null,
     };
   });
 }
@@ -443,6 +452,28 @@ function spendsMore(field: AdChangeField, value: string, from: string | null): b
   }
 }
 
+/**
+ * Whether what the change starts or raises breaks the daily limit. Resuming: its own budget and every budget above it (ad set,
+ * campaign) must fit. A new end: the lifetime budget over the new dates.
+ */
+function breaksCap(cap: number | null, input: Pick<AdChangeInput, 'field' | 'value'>, object: CachedObject, objects: CachedObject[], now: number): boolean {
+  switch (input.field) {
+    case 'status': return input.value === 'ACTIVE' && objects.some((o) => exceedsCap(cap, { daily: num(o.daily_budget_minor), lifetime: num(o.lifetime_budget_minor) }, o, now));
+    case 'daily_budget': return exceedsCap(cap, { daily: Number(input.value), lifetime: null }, object, now);
+    case 'lifetime_budget': return exceedsCap(cap, { daily: null, lifetime: Number(input.value) }, object, now);
+    case 'end_time': return exceedsCap(cap, { daily: null, lifetime: num(object.lifetime_budget_minor) }, { ...object, end_time: new Date(input.value) }, now);
+    case 'name': return false;
+  }
+}
+
+/** The object and, where it has them, its ad set and campaign, as last synced. */
+const changeObjectsTx = (tx: TenantTransaction, accountId: string, objectId: string, connectionId: string | null = null) => tx.$queryRaw<CachedObject[]>`
+  SELECT ad_account_id, level, object_id, campaign_id, adset_id, name, status, daily_budget_minor, lifetime_budget_minor, start_time, end_time,
+    (SELECT d.run_times FROM meta_ad_drafts d WHERE d.account_id=${accountId}::uuid AND d.adset_id=meta_ad_objects.object_id AND d.run_times IS NOT NULL LIMIT 1) AS run_times
+  FROM meta_ad_objects WHERE account_id=${accountId}::uuid AND (${connectionId}::uuid IS NULL OR connection_id=${connectionId}::uuid)
+    AND object_id IN (SELECT unnest(ARRAY[o.object_id, o.campaign_id, o.adset_id]) FROM meta_ad_objects o
+      WHERE o.account_id=${accountId}::uuid AND o.object_id=${objectId})`;
+
 /** The Graph fields for one change. */
 export function changeFields(field: AdChangeField, value: string): Record<string, string> {
   return { [field]: value };
@@ -463,12 +494,7 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
     if (connection.status !== 'active') throw new MetaAdsError('not_connected');
     if (missingScopes(connection.scopes, 'manage').length) throw new MetaAdsError('missing_scope');
 
-    const objects = await tx.$queryRaw<CachedObject[]>`
-      SELECT ad_account_id, level, object_id, campaign_id, adset_id, name, status, daily_budget_minor, lifetime_budget_minor, start_time, end_time,
-        (SELECT d.run_times FROM meta_ad_drafts d WHERE d.account_id=${actor.accountId}::uuid AND d.adset_id=meta_ad_objects.object_id AND d.run_times IS NOT NULL LIMIT 1) AS run_times
-      FROM meta_ad_objects WHERE account_id=${actor.accountId}::uuid AND connection_id=${connection.id}::uuid
-        AND object_id IN (SELECT unnest(ARRAY[o.object_id, o.campaign_id, o.adset_id]) FROM meta_ad_objects o
-          WHERE o.account_id=${actor.accountId}::uuid AND o.object_id=${input.objectId})`;
+    const objects = await changeObjectsTx(tx, actor.accountId, input.objectId, connection.id);
     const object = objects.find((o) => o.object_id === input.objectId);
     if (!object) throw new MetaAdsError('not_found');
     if (!(await changeMoneyMatchesTx(tx, actor.accountId, object.object_id, input.field))) throw new MetaAdsError('currency_not_supported');
@@ -487,29 +513,19 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
         if (object.status !== 'ACTIVE' && object.status !== 'PAUSED') throw new MetaAdsError('invalid_request');
         if (object.status === input.value) throw new MetaAdsError('invalid_request');
         fromValue = object.status;
-        // Resuming starts spending: its own budget and every budget above it (ad set, campaign) must fit the cap.
-        if (input.value === 'ACTIVE' && objects.some((o) =>
-          exceedsCap(cap, { daily: num(o.daily_budget_minor), lifetime: num(o.lifetime_budget_minor) }, o, now))) {
-          throw new MetaAdsError('over_budget_cap');
-        }
         break;
       case 'daily_budget':
         if (daily === null) throw new MetaAdsError('invalid_request');
         fromValue = String(daily);
-        if (exceedsCap(cap, { daily: Number(input.value), lifetime: null }, object, now)) throw new MetaAdsError('over_budget_cap');
         break;
       case 'lifetime_budget':
         if (lifetime === null) throw new MetaAdsError('invalid_request');
         fromValue = String(lifetime);
-        if (exceedsCap(cap, { daily: null, lifetime: Number(input.value) }, object, now)) throw new MetaAdsError('over_budget_cap');
         break;
       case 'end_time':
-        // Ad sets carry the schedule; a lifetime budget is re-checked over the new dates.
+        // Ad sets carry the schedule.
         if (object.level !== 'adset') throw new MetaAdsError('invalid_request');
         fromValue = object.end_time?.toISOString() ?? null;
-        if (exceedsCap(cap, { daily: null, lifetime }, { ...object, end_time: new Date(input.value) }, now)) {
-          throw new MetaAdsError('over_budget_cap');
-        }
         break;
       case 'name':
         if (object.name === input.value) throw new MetaAdsError('invalid_request');
@@ -519,6 +535,7 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
     if (input.field === 'daily_budget' || input.field === 'lifetime_budget') {
       if (fromValue === input.value) throw new MetaAdsError('invalid_request');
     }
+    if (breaksCap(cap, input, object, objects, now)) throw new MetaAdsError('over_budget_cap');
 
     const [row] = await tx.$queryRaw<ChangeRow[]>`
       INSERT INTO meta_ad_changes(account_id, connection_id, level, object_id, object_name, field, from_value, to_value, requested_by)
@@ -593,7 +610,7 @@ const settle = (accountId: string, change: QueuedChange, status: AdChangeStatus,
 
 type ChangePlan =
   | { kind: 'noop' }
-  | { kind: 'settle'; change: QueuedChange; status: AdChangeStatus }
+  | { kind: 'settle'; change: QueuedChange; status: AdChangeStatus; errorCode?: string }
   | { kind: 'read_back' | 'send'; change: QueuedChange; token: string; conn: ActiveConnectionSecrets };
 
 /**
@@ -623,21 +640,31 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
     // Every earlier attempt failed before claiming a send: nothing reached Meta.
     if (lastAttempt) return { kind: 'settle', change, status: 'failed' };
     if (!metaAdsManageEnabled() || missingScopes(conn.scopes, 'manage').length) return { kind: 'settle', change, status: 'failed' };
-    // Queued before this was refused. The error column takes Meta's numeric codes only, so the screen works out the reason.
+    // Queued before this was refused. The error column takes numeric codes only, so the screen works out the reason.
     if (!(await changeMoneyMatchesTx(tx, accountId, change.object_id, change.field))) return { kind: 'settle', change, status: 'failed' };
-    // A limit set in another currency since it was asked for: this one needs its own before it may spend more. No code either (above).
+    // The daily limit as it is now, not as it was when this was asked for. Set in another currency since: this one needs its own
+    // before it may spend more (no code either, above). Set or lowered since: the amount has to fit it.
     if (spendsMore(change.field, change.to_value, change.from_value)) {
       const [login] = await tx.$queryRaw<(LoginLimit & { ad_account_id: string | null })[]>`SELECT id::text AS id, max_daily_budget_minor, budget_cap_needed,
           (SELECT o.ad_account_id FROM meta_ad_objects o WHERE o.account_id=${accountId}::uuid AND o.object_id=${change.object_id}) AS ad_account_id
         FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND id=${conn.id}::uuid`;
-      if (!login || (await spendLimitTx(tx, accountId, login.ad_account_id, login)).needed) return { kind: 'settle', change, status: 'failed' };
+      const limit = login && await spendLimitTx(tx, accountId, login.ad_account_id, login);
+      if (!limit || limit.needed) return { kind: 'settle', change, status: 'failed' };
+      if (limit.cap !== null) {
+        const objects = await changeObjectsTx(tx, accountId, change.object_id);
+        const object = objects.find((o) => o.object_id === change.object_id);
+        // No longer among the synced ads: its budget cannot be compared, so it is not sent.
+        if (!object) return { kind: 'settle', change, status: 'failed' };
+        if (breaksCap(num(limit.cap), { field: change.field, value: change.to_value }, object, objects, Date.now()))
+          return { kind: 'settle', change, status: 'failed', errorCode: OVER_LIMIT };
+      }
     }
     return { kind: 'send', change, token: conn.userToken, conn };
   });
   if (plan.kind === 'noop') return;
   const queued = plan.change;
   if (plan.kind === 'settle') {
-    await settle(accountId, queued, plan.status);
+    await settle(accountId, queued, plan.status, { errorCode: plan.errorCode });
     return;
   }
 
@@ -791,8 +818,8 @@ export async function setBudgetCap(actor: MetaAdsActor, cap: number | null, curr
     const target = several ? currency ?? null : own[0].currency;
     const before = further ? further.cap : own[0].cap;
     const otherNumber = others.some((c) => c.cap !== null) || limits.some((l) => !l.main && l !== further && l.cap !== null);
-    const lastCleared = cap === null && (further ? before !== null : own.some((c) => c.cap !== null)) && !otherNumber;
-    const needed = cap === null && !lastCleared && (own.some((c) => c.needed) || otherNumber);
+    const lastCleared = cap === null && !otherNumber;
+    const needed = cap === null && !lastCleared;
     await tx.$executeRaw`UPDATE meta_ad_connections SET max_daily_budget_minor=${cap === null ? null : String(cap)}::bigint, budget_cap_needed=${needed}, updated_at=now()
       WHERE account_id=${actor.accountId}::uuid AND id = ANY(${own.map((c) => c.id)}::uuid[])`;
     if (connected.length) await tx.$executeRaw`UPDATE meta_ad_accounts SET max_daily_budget_minor=${cap === null ? null : String(cap)}::bigint

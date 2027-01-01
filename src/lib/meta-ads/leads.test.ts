@@ -377,7 +377,7 @@ describe('review fixes', () => {
     const forms = (n: number, status = 'ACTIVE') => Array.from({ length: n }, (_, i) => ({ id: String(1000 + i), name: null, status, questions: [] }));
     const jobInsert = () => h.executeRaw.mock.calls.find(([sql]) => (sql as string).includes('INSERT INTO jobs'));
 
-    it('queues a continuation at the form and cursor where the page cap stopped, and still moves the window', async () => {
+    it('queues a continuation at the form and cursor where the page cap stopped, and keeps the window until the Page is read to its end', async () => {
       enable();
       h.connection.mockResolvedValue(connection());
       h.listLeadForms.mockResolvedValue([...forms(1, 'ARCHIVED'), ...forms(2)].map((f, i) => ({ ...f, id: String(2000 + i) })));
@@ -387,10 +387,20 @@ describe('review fixes', () => {
       expect(h.listFormLeads.mock.calls.every(([formId]) => formId === '2001')).toBe(true); // the archived form is skipped
       const [, values] = jobInsert()!;
       const body = JSON.parse(values[2] as string);
-      expect(body).toMatchObject({ connectionId: CONNECTION, formId: '2001', after: 'QVFI-cur_sor=' });
+      expect(body).toMatchObject({ connectionId: CONNECTION, formId: '2001', after: 'QVFI-cur_sor=', until: expect.any(Number) });
+      expect(body).not.toHaveProperty('pageId');
       expect(values[0]).toBe('meta.leads_sync');
       expect(values[3]).toMatch(new RegExp(`^meta-leads-more:${ACCOUNT}:[0-9a-f]{40}$`));
-      expect(h.executeRaw.mock.calls.at(-1)?.[0]).toContain('SET leads_synced_at=');
+      const moved = () => h.executeRaw.mock.calls.filter(([sql]) => (sql as string).includes('SET leads_synced_at='));
+      expect(moved()).toEqual([]);
+      // The login expires during the continuation: still not moved. Once the rest is read: to when the scheduled run began.
+      h.listFormLeads.mockRejectedValueOnce(new MetaApiError('Meta API error: 401', { httpStatus: 401, code: 190 }));
+      await handleLeadsSyncJob(ACCOUNT, body);
+      expect(moved()).toEqual([]);
+      h.listFormLeads.mockResolvedValue({ leads: [], nextCursor: null });
+      await handleLeadsSyncJob(ACCOUNT, body);
+      expect(moved()).toHaveLength(1);
+      expect(moved()[0][1]).toContainEqual(new Date(body.until));
     });
 
     it('queues the first form past the form cap', async () => {
@@ -403,7 +413,7 @@ describe('review fixes', () => {
       expect(JSON.parse(jobInsert()![1][2] as string)).toMatchObject({ formId: '1050', after: null });
     });
 
-    it('a continuation resumes at its form and cursor, keeps since, and does not move the window', async () => {
+    it('a continuation of code from before resumes at its form and cursor, keeps since, and does not move the window', async () => {
       enable();
       h.connection.mockResolvedValue(connection());
       h.listLeadForms.mockResolvedValue(forms(3));
@@ -413,6 +423,15 @@ describe('review fixes', () => {
         ['1001', { since: 1762000000, after: 'abc' }], ['1002', { since: 1762000000, after: undefined }],
       ]);
       expect(sqls().some((q) => q.includes('leads_synced_at=') || q.includes('INSERT INTO jobs') || q.includes('meta_lead_forms'))).toBe(false);
+    });
+
+    it('what such a continuation queues does not move the window either', async () => {
+      enable();
+      h.connection.mockResolvedValue(connection());
+      h.listLeadForms.mockResolvedValue(forms(1));
+      h.listFormLeads.mockResolvedValue({ leads: [], nextCursor: 'more' });
+      await handleLeadsSyncJob(ACCOUNT, { connectionId: CONNECTION, since: 1762000000, formId: '1000', after: 'abc' });
+      expect(JSON.parse(jobInsert()![1][2] as string)).toEqual({ connectionId: CONNECTION, since: 1762000000, formId: '1000', after: 'more' });
     });
 
     it('a continuation for another connection or a closed form does nothing; a bad payload is rejected', async () => {

@@ -9047,7 +9047,7 @@
         "otherRenewed": "Esta cuenta de Facebook ya estaba conectada aquí. Se renovó su inicio de sesión.",
         "otherNew": "Esta es otra cuenta de Facebook. Elige su cuenta publicitaria y su página, o desconéctala. El inicio de sesión anterior no ha cambiado.",
         "disconnectConfirm": "¿Desconectar {name}?",
-        "disconnectBody": "Aquí se detienen los nuevos clientes potenciales de sus páginas, los resultados de sus cuentas publicitarias y las conversiones. Se quitan los límites diarios de sus cuentas publicitarias. Los anuncios siguen activos en Meta. Se conservan los resultados y clientes potenciales guardados, y los demás inicios de sesión siguen funcionando.",
+        "disconnectBody": "Aquí se detienen los nuevos clientes potenciales de sus páginas, los resultados de sus cuentas publicitarias y las conversiones. También dejan de funcionar la creación y los cambios de sus anuncios, las reglas y las actualizaciones de audiencias. Los anuncios siguen activos en Meta. El límite diario solo vuelve si conectas de nuevo con la misma cuenta publicitaria principal. Los límites de sus otras cuentas publicitarias se eliminan. Se conservan los resultados y clientes potenciales guardados, y los demás inicios de sesión siguen funcionando.",
         "disconnected": "Inicio de sesión de Facebook desconectado",
         "pages": "Páginas",
         "pagesDescription": "Los clientes potenciales de estas páginas llegan a este espacio de trabajo. El código de país se usa para los teléfonos que no lo llevan. Sin él, ese cliente potencial no crea un contacto.",
@@ -24631,7 +24631,8 @@
       "limitNeededIn": "Las cuentas publicitarias en {currency} aún no tienen su propio límite de presupuesto diario. Hasta que lo definas, allí no se inicia nada nuevo ni se sube ningún presupuesto.",
       "stopped": {
         "limit": "No enviado: la cuenta publicitaria aún necesita un límite de presupuesto diario en su propia moneda.",
-        "other": "No enviado a Meta: la conexión, un permiso o un ajuste cambió entretanto. Inténtalo de nuevo."
+        "other": "No enviado a Meta: la conexión, un permiso o un ajuste cambió entretanto. Inténtalo de nuevo.",
+        "over": "No enviado: el presupuesto supera el límite diario de tu espacio de trabajo."
       }
     },
     "openAdsManager": "Abrir el Administrador de anuncios de Meta",

@@ -14,7 +14,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { metaAdsConfig, metaAdsMultiLoginEnabled } from './config';
-import { MetaAdsError, pickLogin, type MetaAdsActor } from './connection';
+import { lockLoginsTx, MetaAdsError, pickLogin, type MetaAdsActor } from './connection';
 import { isMetaThrottle, isMetaTokenInvalid, listAdAccounts as graphAdAccounts, metaErrorCode } from './graph';
 
 export const MAX_AD_ACCOUNTS = 10;
@@ -98,6 +98,16 @@ export async function spendLimitTx(tx: TenantTransaction, accountId: string, adA
   const limits = await currencyLimitsTx(tx, accountId);
   const own = limits.find((l) => l.currency === (spending?.currency ?? null));
   return own ? { cap: own.cap, needed: own.needed } : { cap: null, needed: limits.some((l) => l.cap !== null || l.needed) };
+}
+
+/**
+ * After a login or a further ad account went, under lockLoginsTx: when the last daily limit went with it, no currency waits
+ * for one of its own any more. A limit that is left keeps every other currency waiting.
+ */
+export async function clearLimitNeedTx(tx: TenantTransaction, accountId: string): Promise<void> {
+  if ((await currencyLimitsTx(tx, accountId)).some((l) => l.cap !== null)) return;
+  await tx.$executeRaw`UPDATE meta_ad_connections SET budget_cap_needed=false, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND status<>'disconnected' AND budget_cap_needed`;
 }
 
 const liveConnections = (accountId: string) => Prisma.sql`SELECT id FROM meta_ad_connections
@@ -248,6 +258,7 @@ export async function removeAdAccount(actor: MetaAdsActor, adAccountId: string):
   requireAdmin(actor);
   if (!META_ID.test(adAccountId)) throw new MetaAdsError('invalid_choice');
   await worker(actor, async (tx) => {
+    await lockLoginsTx(tx, actor.accountId);
     const [row] = await tx.$queryRaw<{ is_primary: boolean; connection_id: string }[]>`
       SELECT is_primary OR EXISTS (SELECT 1 FROM meta_ad_connections c WHERE c.account_id=meta_ad_accounts.account_id
           AND c.id=meta_ad_accounts.connection_id AND c.ad_account_id=meta_ad_accounts.ad_account_id AND c.status<>'disconnected') AS is_primary,
@@ -261,6 +272,7 @@ export async function removeAdAccount(actor: MetaAdsActor, adAccountId: string):
     await tx.$executeRaw`DELETE FROM meta_ad_reach WHERE ${scope}`;
     await tx.$executeRaw`DELETE FROM meta_ad_objects WHERE ${scope}`;
     await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE ${scope}`;
+    await clearLimitNeedTx(tx, actor.accountId);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,'meta_ads.ad_account_remove',${row.connection_id},
         ${JSON.stringify({ adAccountId })}::jsonb)`;

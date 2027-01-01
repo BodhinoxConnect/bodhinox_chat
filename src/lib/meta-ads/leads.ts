@@ -338,7 +338,7 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
     (tx) => storeFetchedLeadTx(tx, accountId, connection.id, state.lead!.page_id ?? connection.pageId, lead), worker);
 }
 
-interface SyncResume { connectionId: string; since: number; formId: string; after: string | null; /** Only for a further Page of the login, with when its scheduled run began. */ pageId?: string; until?: number }
+interface SyncResume { connectionId: string; since: number; formId: string; after: string | null; /** Only for a further Page of the login. */ pageId?: string; /** When its scheduled run began; missing in a job queued by code from before. */ until?: number }
 
 /** A continuation payload, or null for a scheduled run ({}). Anything else is rejected. */
 export function parseSyncResume(payload: Record<string, unknown>): SyncResume | null {
@@ -355,12 +355,13 @@ export function parseSyncResume(payload: Record<string, unknown>): SyncResume | 
 
 /**
  * meta.leads_sync: backfills leads per open form since the last sync (missed
- * webhooks). A scheduled run ({} payload) starts at the first form and moves
- * leads_synced_at forward; when it stops at a bound it queues a continuation
- * (connection, the same since, the form and Graph cursor to resume at) in the
- * same transaction, and continuations chain until every form is read.
- * For a further Page leads_synced_at moves only when the last continuation is done: code from before ends such a continuation
- * without reading anything, and the next scheduled run then starts from before it again.
+ * webhooks). A scheduled run ({} payload) starts at the first form; when it stops
+ * at a bound it queues a continuation (connection, the same since, the form and
+ * Graph cursor to resume at) in the same transaction, and continuations chain
+ * until every form is read. leads_synced_at moves only when a Page is read to its
+ * end, to when its scheduled run began: a continuation that ends early (the login
+ * expired, or code from before that knows no further Pages) loses nothing, the
+ * next scheduled run starts from before it again.
  */
 export async function handleLeadsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
@@ -449,22 +450,22 @@ async function syncConnectionLeads(accountId: string, connection: ActiveConnecti
     }
     throw error;
   }
-  const continuation = next, until = resume?.until ?? startedAt.getTime();
+  // A continuation from code before has no `until`: that code moved the window already, so neither it nor what it queues does.
+  const continuation = next, until = resume ? resume.until : startedAt.getTime();
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (continuation) {
-      const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after,
-        ...(connection.furtherPage ? { pageId: connection.pageId, until } : {}) });
+      const body = JSON.stringify({ connectionId: connection.id, since, formId: continuation.formId, after: continuation.after, until,
+        ...(connection.furtherPage ? { pageId: connection.pageId } : {}) });
       const key = `meta-leads-more:${accountId}:${createHash('sha256').update(body).digest('hex').slice(0, 40)}`;
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
         VALUES(${LEADS_SYNC_JOB},${accountId}::uuid,${body}::jsonb,${key},3) ON CONFLICT(dedupe_key) DO NOTHING`;
     }
-    // Only a scheduled run moves the window; a queued continuation covers the rest of it.
-    if (connection.furtherPage) {
-      if (!continuation && (!resume || resume.until)) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), last_error_code=NULL
+    // The window moves once the Page is read to its end.
+    if (continuation || until === undefined) return;
+    if (connection.furtherPage) await tx.$executeRaw`UPDATE meta_ad_pages SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), last_error_code=NULL
         WHERE account_id=${accountId}::uuid AND id=${connection.furtherPage}::uuid`;
-    } else if (!resume)
-      await tx.$executeRaw`
-        UPDATE meta_ad_connections SET leads_synced_at=${startedAt}, updated_at=now()
+    else await tx.$executeRaw`
+        UPDATE meta_ad_connections SET leads_synced_at=GREATEST(leads_synced_at, ${new Date(until)}::timestamptz), updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${connection.id}::uuid AND status='active'`;
   }, worker);
 }
