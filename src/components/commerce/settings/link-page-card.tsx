@@ -32,7 +32,7 @@ import { LinkPageGalleryFields, type GalleryRefusal } from "./link-page-gallery-
 /** Whether the address field shows: no address yet, the page is being turned on, and the plan allows a page without a shop. */
 const choosesHandle = (page: LinkPageView) => page.handle === null && page.enabled && page.standalone_allowed === true;
 
-const designBody = (page: LinkPageView | null) => page?.design && { buttons: page.design.buttons, video: page.design.video?.id ?? null };
+const designBody = (page: LinkPageView | null) => page?.design && { buttons: page.design.buttons, video: page.design.video?.id ?? null, phones: page.design.phones };
 const galleryBody = (page: LinkPageView | null) => page?.gallery?.map(({ id, alt }) => ({ id, alt }));
 
 /**

@@ -5,8 +5,9 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Film, Trash2 } from "lucide-react";
-import { MediaPicker } from "@/components/inbox/media-library/media-picker";
+import { MediaPicker, useFormatBytes } from "@/components/inbox/media-library/media-picker";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import type { LinkPageView } from "@/lib/commerce/link-page";
@@ -18,6 +19,7 @@ export function LinkPageDesignFields({ design, canEdit, onChange }: { design: De
   const t = useTranslations("Commerce.settings.marketing.linkPage.design");
   const [picking, setPicking] = useState(false);
   const choose = useRef<HTMLButtonElement>(null);
+  const formatBytes = useFormatBytes();
   const { video } = design;
   return (
     <div className="space-y-3">
@@ -33,13 +35,22 @@ export function LinkPageDesignFields({ design, canEdit, onChange }: { design: De
         {canEdit && (
           <div className="flex flex-wrap gap-2">
             <Button ref={choose} type="button" variant="outline" size="sm" aria-describedby="lp-video-hint" onClick={() => setPicking(true)}>{t(video ? "videoChange" : "videoChoose")}</Button>
-            {video && <Button type="button" variant="ghost" size="sm" onClick={() => { onChange({ ...design, video: null }); choose.current?.focus(); }}><Trash2 className="size-4" aria-hidden />{t("videoRemove")}</Button>}
+            {video && <Button type="button" variant="ghost" size="sm" onClick={() => { onChange({ ...design, video: null, phones: false }); choose.current?.focus(); }}><Trash2 className="size-4" aria-hidden />{t("videoRemove")}</Button>}
           </div>
         )}
         <p id="lp-video-hint" className="text-xs text-muted-foreground">{t("videoHint")}</p>
+        {video && (
+          <div className="flex items-start gap-2 pt-2">
+            <Checkbox id="lp-video-phones" checked={design.phones} disabled={!canEdit} aria-describedby="lp-video-phones-hint" onCheckedChange={(v) => onChange({ ...design, phones: v === true })} />
+            <div className="space-y-1">
+              <Label htmlFor="lp-video-phones" className="text-sm font-medium leading-snug">{t("phones")}</Label>
+              <p id="lp-video-phones-hint" className="text-xs text-muted-foreground">{t("phonesHint", { size: formatBytes(video.bytes) })}</p>
+            </div>
+          </div>
+        )}
       </div>
       <MediaPicker open={picking} onOpenChange={setPicking} initialKind="video" onPick={(media) => {
-        if (galleryKind(media.content_type) !== "video") toast.error(t("videoType")); else onChange({ ...design, video: { id: media.id, filename: media.filename } });
+        if (galleryKind(media.content_type) !== "video") toast.error(t("videoType")); else onChange({ ...design, video: { id: media.id, filename: media.filename, bytes: media.byte_size } });
       }} />
     </div>
   );

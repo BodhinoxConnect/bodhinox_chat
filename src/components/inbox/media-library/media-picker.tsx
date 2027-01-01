@@ -29,9 +29,9 @@ export interface PickedMedia {
   kind: MediaKind;
   filename: string;
   content_type: string;
+  byte_size: number;
 }
 export interface LibraryItem extends PickedMedia {
-  byte_size: number;
   uploaded_by: string | null;
   created_at: string;
   can_delete: boolean;
@@ -230,7 +230,7 @@ export function MediaLibraryBrowser({ mode, onPick, onUsage, initialKind = "all"
                 {mode === "pick" ? (
                   <button
                     type="button"
-                    onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename, content_type: item.content_type })}
+                    onClick={() => onPick?.({ id: item.id, url: item.url, kind: item.kind, filename: item.filename, content_type: item.content_type, byte_size: item.byte_size })}
                     className={cn(TILE, "cursor-pointer")}
                     aria-label={t("pick", { name: item.filename })}
                   >

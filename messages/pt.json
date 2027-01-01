@@ -16260,7 +16260,9 @@
             "videoChoose": "Escolher vídeo",
             "videoChange": "Trocar vídeo",
             "videoRemove": "Remover vídeo",
-            "videoHint": "Um MP4 da sua biblioteca de mídia. Ele toca sem som, repetidamente, sob uma camada escura para que o texto continue legível. Um arquivo pequeno carrega mais rápido. Ele não toca para quem prefere menos movimento, economiza dados ou tem conexão lenta.",
+            "videoHint": "Um MP4 da sua biblioteca de mídia. Ele toca sem som, repetidamente, sob uma camada escura para que o texto continue legível. Um arquivo pequeno carrega mais rápido. Ele não toca para quem prefere menos movimento nem, quando o navegador informa (não no Safari nem no Firefox), para quem economiza dados ou tem conexão lenta.",
+            "phones": "Mostrar o vídeo em celulares",
+            "phonesHint": "Cada visita pelo celular pode então gastar cerca de {size} dos dados móveis do visitante. Com a opção desativada, os celulares mostram um fundo escuro liso.",
             "videoType": "Escolha um vídeo MP4."
           },
           "gallery": "Galeria",

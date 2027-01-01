@@ -1,13 +1,13 @@
 // Backlog 297: what a theme may hold of an own font and button shadows, how it is drawn, and that the switch off draws it as before.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LINK_BUTTON_CLASSES } from '@/components/shop-public/link-page-look';
+import { LINK_BUTTON_CLASSES, videoTheme } from '@/components/shop-public/link-page-look';
 import { OwnFontFace } from '@/components/shop-public/own-font-face';
 import { withUploaded } from '@/components/commerce/store-site/builder-own-font';
 import { LINK_BUTTON_LOOKS } from './link-page-limits';
 import { pageDesignEnabled, withoutPageDesign } from './page-design-config';
 import { readDesign } from './shop-design';
-import { contrastRatio, paintedColors, parseThemeSettings, readThemeSettings, resolveTheme, SHOP_FONTS, SHOP_TEMPLATES, ShopThemeError, themeCssVars } from './shop-templates';
+import { contrastRatio, mixHex, paintedColors, parseThemeSettings, readThemeSettings, resolveTheme, SHOP_FONTS, SHOP_TEMPLATES, ShopThemeError, themeCssVars } from './shop-templates';
 import { contentMediaIds, emptyContent } from './shop-sections';
 
 const ID = '0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f', FILE = `media:${ID}`;
@@ -83,6 +83,21 @@ describe('the link page over a video', () => {
       for (const back of ['#1c1c1c', '#595959']) { expect(contrastRatio(on.text, back), id).toBeGreaterThanOrEqual(4.5); expect(contrastRatio(on.primary, back), id).toBeGreaterThanOrEqual(4.5); }
       expect(contrastRatio(on.text, on.surface), id).toBeGreaterThanOrEqual(4.5);
     }
+  });
+  it('gives the Shadow look an edge that can be seen on the page and around the button, in every template and over the video', () => {
+    const part = Number(/border-\[color-mix\(in_srgb,var\(--shop-text\)_(\d+)%,var\(--shop-bg\)\)\]/.exec(LINK_BUTTON_CLASSES.shadow)![1]) / 100;
+    const dark = { ...SHOP_TEMPLATES.wellness.colors, background: '#1c1c1c', surface: '#2a2a2a', text: '#f5f5f5' };
+    for (const colors of [dark, ...Object.values(SHOP_TEMPLATES).map((t) => t.colors)]) {
+      const over = paintedColors(colors, ['#1c1c1c', '#595959'], '#ffffff');
+      for (const [on, backs] of [[colors, [colors.background, colors.surface]], [over, ['#1c1c1c', '#595959', over.surface]]] as const)
+        for (const back of backs) expect(contrastRatio(mixHex(on.background, on.text, part), back), `${on.background} ${back}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('chooses the words on a see-through product card again over the video', () => {
+    const words = (theme: ReturnType<typeof resolveTheme>) => theme.layout.look?.paint?.['--shop-text'];
+    const glass = resolveTheme('wellness', { design: { card: { fill: '#ffffff33' } } }), white = resolveTheme('wellness', { design: { card: { fill: '#ffffff' } } });
+    expect([words(glass), words(videoTheme(glass))]).toEqual(['#000000', '#ffffff']);
+    expect(words(videoTheme(white))).toBe('#000000');
   });
   it('has a class for every look, each easy to press', () => { for (const look of LINK_BUTTON_LOOKS) expect(LINK_BUTTON_CLASSES[look]).toContain('min-h-12'); });
 });

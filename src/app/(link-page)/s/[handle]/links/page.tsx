@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LinkPageAnchor } from '@/components/shop-public/link-page-anchor';
 import { LinkPageGallery } from '@/components/shop-public/link-page-gallery';
-import { LINK_BUTTON_CLASSES, LinkPageVideo } from '@/components/shop-public/link-page-look';
+import { LINK_BUTTON_CLASSES, LinkPageVideo, videoTheme } from '@/components/shop-public/link-page-look';
 import { getStandaloneLinkPage } from '@/components/shop-public/load';
 import { PublicWebForm } from '@/components/web-forms/public-web-form';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
@@ -62,6 +62,7 @@ export default async function ShopLinksPage({ params }: Props) {
   const locale = await getLocale();
   const { shop } = page;
   const extras = v2 ? page.extras : undefined;
+  const video = page.design?.video, { layout } = video ? videoTheme(shop.theme) : shop.theme;
   const look = page.design?.buttons;
   const linkClass = look ? LINK_BUTTON_CLASSES[look] : 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]';
   const shopClass = 'flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]';
@@ -113,9 +114,9 @@ export default async function ShopLinksPage({ params }: Props) {
       {!standalone && page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className={`mb-3 text-lg font-semibold ${css.heading}`}>{t('featured')}</h2>
-          <ProductGrid columns={3} look={shop.theme.layout.look}>
+          <ProductGrid columns={3} look={layout.look}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
-              layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, shop.theme.layout) }}
+              layout={layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, layout) }}
               {...(v2 ? { trackedHref: goPath(handle, productKey(p.id)) } : {})} />)}
           </ProductGrid>
         </section>
@@ -129,6 +130,5 @@ export default async function ShopLinksPage({ params }: Props) {
       )}
     </div>
   );
-  const video = page.design?.video;
-  return video ? <LinkPageVideo src={video} theme={shop.theme} labels={{ pause: ts('backVideo.pause'), play: ts('backVideo.play') }}>{body}</LinkPageVideo> : body;
+  return video ? <LinkPageVideo src={video} phones={page.design?.phones === true} theme={shop.theme} labels={{ pause: ts('backVideo.pause'), play: ts('backVideo.play') }}>{body}</LinkPageVideo> : body;
 }

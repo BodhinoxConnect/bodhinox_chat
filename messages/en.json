@@ -16260,7 +16260,9 @@
             "videoChoose": "Choose video",
             "videoChange": "Change video",
             "videoRemove": "Remove video",
-            "videoHint": "An MP4 from your media library. It plays without sound, again and again, under a dark layer so the words stay readable. A small file loads faster. It does not play for people who want less motion, save data or have a slow connection.",
+            "videoHint": "An MP4 from your media library. It plays without sound, again and again, under a dark layer so the words stay readable. A small file loads faster. It does not play for people who want less motion or, where the browser says so (not in Safari or Firefox), who save data or have a slow connection.",
+            "phones": "Play the video on phones",
+            "phonesHint": "Each visit on a phone can then use about {size} of the visitor's mobile data. While this is off, phones show a plain dark background.",
             "videoType": "Choose an MP4 video."
           },
           "gallery": "Gallery",

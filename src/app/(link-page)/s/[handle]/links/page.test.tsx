@@ -95,14 +95,19 @@ describe('/s/<handle>/links', () => {
     const usual = await render();
     expect(usual).toContain('border-[var(--shop-primary)]');
     expect(usual).not.toContain('isolate');
-    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'hard', video: null } });
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: 'hard', video: null, phones: false } });
     const hard = await render();
     expect(hard).toContain('border-2 border-[var(--shop-text)]');
     expect(hard).not.toContain('isolate');
-    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x' } });
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x', phones: false } });
     const film = await render();
     expect(film).toContain('border border-[var(--shop-primary)]');
     expect(film).toMatch(/style="[^"]*--shop-text:#ffffff[^"]*background:#1c1c1c/);
+    // On phones only when the owner allows it.
+    const phones = async () => ((await ShopLinksPage({ params: Promise.resolve({ handle: 'veda' }) })).props as { phones?: boolean }).phones;
+    expect(await phones()).toBe(false);
+    h.load.mockResolvedValue({ ...base, shop, products: [], design: { buttons: null, video: '/api/public/store/veda/media/x', phones: true } });
+    expect(await phones()).toBe(true);
     // The video is asked for by the browser, and only once it may play.
     expect(film).not.toContain('<video');
   });

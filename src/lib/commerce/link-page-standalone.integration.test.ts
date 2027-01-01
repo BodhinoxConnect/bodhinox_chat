@@ -590,13 +590,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     off();
     expect(await saveLinkPage(asAdmin, input({ handle }))).not.toHaveProperty('design');
     on();
-    expect((await getLinkPage(asAgent)).design).toEqual({ buttons: null, video: null });
+    expect((await getLinkPage(asAgent)).design).toEqual({ buttons: null, video: null, phones: false });
     expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
-    expect((await saveLinkPage(asAdmin, input({ design: { buttons: 'soft', video } }))).design).toEqual({ buttons: 'soft', video: { id: video, filename: 'brew.mp4' } });
-    expect((await loadStandaloneLinkPage(handle))?.design).toEqual({ buttons: 'soft', video: `/api/public/store/${handle}/media/${video}` });
+    expect((await saveLinkPage(asAdmin, input({ design: { buttons: 'soft', video, phones: false } }))).design).toEqual({ buttons: 'soft', video: { id: video, filename: 'brew.mp4', bytes: 3 }, phones: false });
+    expect((await loadStandaloneLinkPage(handle))?.design).toEqual({ buttons: 'soft', video: `/api/public/store/${handle}/media/${video}`, phones: false });
+    // Phones only once the owner allows it, and no longer without the video.
+    expect((await saveLinkPage(asAdmin, input({ design: { buttons: 'soft', video, phones: true } }))).design?.phones).toBe(true);
+    expect((await loadStandaloneLinkPage(handle))?.design?.phones).toBe(true);
     expect(await videoStatus()).toBe(206);
     // A save that does not name it keeps it.
-    expect((await saveLinkPage(asAdmin, input({ bio: 'Later' }))).design?.buttons).toBe('soft');
+    expect((await saveLinkPage(asAdmin, input({ bio: 'Later' }))).design).toMatchObject({ buttons: 'soft', phones: true });
 
     off();
     expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
@@ -608,7 +611,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     // Out of the library it still plays and does not block another change; gone, it is left out.
     try {
       await q('UPDATE media_objects SET in_library=false WHERE id=$1', [video]);
-      expect((await saveLinkPage(asAdmin, input({ design: { buttons: null, video } }))).design).toMatchObject({ buttons: null, video: { id: video } });
+      expect((await saveLinkPage(asAdmin, input({ design: { buttons: null, video, phones: false } }))).design).toMatchObject({ buttons: null, video: { id: video } });
       await q('UPDATE media_objects SET deleted_at=now() WHERE id=$1', [video]);
       expect(await loadStandaloneLinkPage(handle)).not.toHaveProperty('design');
       expect(await videoStatus()).toBe(404);
@@ -619,9 +622,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page witho
     vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');
     await saveLinkPage(asAdmin, input({ handle }));
     for (const id of [picture, pdf, webm, svg, unlisted, foreignVideo, removed, randomUUID()])
-      expect(await storeRefusal(saveLinkPage(asAdmin, input({ bio: 'No', design: { buttons: 'hard', video: id } }))), id).toEqual({ code: 'invalid', field: 'design.video' });
-    expect(await getLinkPage(asAdmin)).toMatchObject({ bio: 'Hi', design: { buttons: null, video: null } });
-    await refusal(saveLinkPage(asAgent, input({ design: { buttons: 'hard', video: null } })));
+      expect(await storeRefusal(saveLinkPage(asAdmin, input({ bio: 'No', design: { buttons: 'hard', video: id, phones: true } }))), id).toEqual({ code: 'invalid', field: 'design.video' });
+    expect(await getLinkPage(asAdmin)).toMatchObject({ bio: 'Hi', design: { buttons: null, video: null, phones: false } });
+    await refusal(saveLinkPage(asAgent, input({ design: { buttons: 'hard', video: null, phones: false } })));
     expect(await withTenant(asOther, (tx) => tx.$executeRaw`UPDATE shop_link_page SET button_look='hard' WHERE account_id=${account}::uuid`)).toBe(0);
     // Not even a row of another workspace that names the file opens it.
     await saveLinkPage(asOther, input({ handle: otherHandle }));

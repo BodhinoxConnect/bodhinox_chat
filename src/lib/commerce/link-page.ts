@@ -70,12 +70,12 @@ export interface LinkPageView extends ListingArt {
   /** Backlog 302, only while LINK_PAGE_GALLERY_ENABLED is on. `url` is for the dashboard. */
   gallery?: LinkPageGalleryItem[];
   /** Backlog 297, only while PAGE_DESIGN_ENABLED is on. */
-  design?: { buttons: LinkButtonLook | null; video: { id: string; filename: string } | null };
+  design?: { buttons: LinkButtonLook | null; video: { id: string; filename: string; bytes: number } | null; /** The video also plays on phones. */ phones: boolean };
 }
 
 export interface LinkPageGalleryItem extends GalleryItem { kind: 'image' | 'video'; filename: string; url: string }
 
-interface Row extends ListingArt { button_look: string | null; background_video: string | null; gallery: unknown; enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
+interface Row extends ListingArt { button_look: string | null; background_video: string | null; background_video_phones: boolean; gallery: unknown; enabled: boolean; bio: string | null; links: unknown; featured_product_ids: unknown; published: boolean }
 
 /** Whether this workspace has the link page's extras (v2.4-e1): the switch and the plan key. */
 export async function linkPagePlusTx(tx: TenantTransaction, accountId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
@@ -90,7 +90,7 @@ const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((
 const listingOf = (row: Row | null): ListingArt => ({ image: row?.image ?? null, seo_title: row?.seo_title ?? null, seo_description: row?.seo_description ?? null });
 
 const readRowTx = async (tx: TenantTransaction, accountId: string): Promise<Row | null> =>
-  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published, image, seo_title, seo_description, gallery, button_look, background_video FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
+  (await tx.$queryRaw<Row[]>`SELECT enabled, bio, links, featured_product_ids, published, image, seo_title, seo_description, gallery, button_look, background_video, background_video_phones FROM shop_link_page WHERE account_id=${accountId}::uuid`)[0] ?? null;
 
 /** Backlog 302: these gallery items whose file still exists in this workspace and may be shown, in their order. The save, the page and the media route all ask here. */
 async function galleryFilesTx(tx: TenantTransaction, accountId: string, items: GalleryItem[]): Promise<LinkPageGalleryItem[]> {
@@ -109,6 +109,9 @@ async function backVideoTx(tx: TenantTransaction, accountId: string, ref: string
   const [file] = ref ? await galleryFilesTx(tx, accountId, [{ id: ref.slice('media:'.length), alt: null }]) : [];
   return file?.kind === 'video' ? file : null;
 }
+/** What a visit can use of a buyer's mobile data, for the owner's choice about phones. */
+const bytesOfTx = async (tx: TenantTransaction, accountId: string, id: string): Promise<number> =>
+  Number((await tx.$queryRaw<{ byte_size: bigint }[]>`SELECT byte_size FROM media_objects WHERE account_id=${accountId}::uuid AND id=${id}::uuid`)[0]?.byte_size ?? 0);
 
 export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
   return withTenant(ctx, async (tx) => {
@@ -122,7 +125,7 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
       url: shop?.published ? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
       ...listing, image_url: listing.image && ((await listingImageUrls(tx, ctx.accountId, [listing.image])).get(listing.image) ?? null),
       ...(linkPageGalleryEnabled() ? { gallery: await galleryFilesTx(tx, ctx.accountId, readStoredGallery(row?.gallery)) } : {}),
-      ...(pageDesignEnabled() ? { design: { buttons: lookOf(row), video: video && { id: video.id, filename: video.filename } } } : {}),
+      ...(pageDesignEnabled() ? { design: { buttons: lookOf(row), video: video && { id: video.id, filename: video.filename, bytes: await bytesOfTx(tx, ctx.accountId, video.id) }, phones: !!video && row?.background_video_phones === true } } : {}),
     };
     if (!linkPageV2Enabled()) return view;
     const { features } = await getEntitlements(tx, ctx.accountId);
@@ -218,15 +221,15 @@ export async function saveLinkPage(ctx: TenantContext & { userId: string }, inpu
     }
     if (input.design) {
       // Also after the write above, and an unchanged video is not checked again.
-      const { buttons, video } = input.design, ref = video && `media:${video}`;
+      const { buttons, video, phones } = input.design, ref = video && `media:${video}`;
       if (video && ref !== (await readRowTx(tx, ctx.accountId))?.background_video
         && !((await lockLibraryMedia(tx, ctx.accountId, [video], ctx)).length && await backVideoTx(tx, ctx.accountId, ref))) throw new StoreError('invalid', { field: 'design.video' });
-      await tx.$executeRaw`UPDATE shop_link_page SET button_look=${buttons}, background_video=${ref} WHERE account_id=${ctx.accountId}::uuid`;
+      await tx.$executeRaw`UPDATE shop_link_page SET button_look=${buttons}, background_video=${ref}, background_video_phones=${phones} WHERE account_id=${ctx.accountId}::uuid`;
     }
     // Counts only: the labels and addresses are the seller's own words and stay out of the audit trail.
     await auditStoreChange(tx, ctx, 'commerce.link_page_saved', ctx.accountId, { enabled: input.enabled, links: input.links.length, featured: input.featuredProductIds.length,
       ...(input.gallery ? { gallery: input.gallery.length } : {}),
-      ...(input.design ? { button_look: input.design.buttons, background_video: input.design.video !== null } : {}),
+      ...(input.design ? { button_look: input.design.buttons, background_video: input.design.video !== null, background_video_phones: input.design.phones } : {}),
       ...(v2 ? { handle_claimed: claimed } : {}),
       ...(own ? { own_title: own.seo_title !== null, own_description: own.seo_description !== null, own_picture: own.image !== null } : {}) });
   }).catch((error: unknown) => {
@@ -242,8 +245,8 @@ export interface PublicLinkPage { /** Backlog 307: what the seller chose for sea
   standalone?: true;
   /** Backlog 302, only while its switch is on. */
   gallery?: PublicGalleryItem[];
-  /** Backlog 297, only while its switch is on and something is chosen: the button look, and the address of the video. */
-  design?: { buttons: LinkButtonLook | null; video: string | null } }
+  /** Backlog 297, only while its switch is on and something is chosen: the button look, the address of the video, and whether phones play it too. */
+  design?: { buttons: LinkButtonLook | null; video: string | null; phones: boolean } }
 
 export interface PublicGalleryItem { id: string; kind: 'image' | 'video'; alt: string | null; url: string }
 
@@ -258,7 +261,7 @@ async function publicGalleryTx(tx: TenantTransaction, accountId: string, handle:
 async function publicDesignTx(tx: TenantTransaction, accountId: string, handle: string, row: Row): Promise<Pick<PublicLinkPage, 'design'>> {
   if (!pageDesignEnabled()) return {};
   const buttons = lookOf(row), video = await backVideoTx(tx, accountId, row.background_video);
-  return buttons || video ? { design: { buttons, video: video && themeImageUrl(handle, `media:${video.id}`) } } : {};
+  return buttons || video ? { design: { buttons, video: video && themeImageUrl(handle, `media:${video.id}`), phones: !!video && row.background_video_phones } } : {};
 }
 
 type LoadExtras = (tx: TenantTransaction, accountId: string) => Promise<PublicLinkPageExtras>;

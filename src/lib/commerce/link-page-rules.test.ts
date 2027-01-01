@@ -108,8 +108,11 @@ describe('the design of the link page (backlog 297)', () => {
   const ID = '0B6F8A3E-1D2C-4B5A-9E8F-7A6B5C4D3E2F';
   const parse = (design: unknown, on = true) => parseLinkPage({ enabled: true, links: [], featured_product_ids: [], design }, { maxLinks: 12, design: on }).design;
   it('takes one of the looks and the id of a file, and is ignored while the switch is off', () => {
-    expect(parse({ buttons: 'hard', video: ID })).toEqual({ buttons: 'hard', video: ID.toLowerCase() });
-    expect(parse({})).toEqual({ buttons: null, video: null });
+    expect(parse({ buttons: 'hard', video: ID })).toEqual({ buttons: 'hard', video: ID.toLowerCase(), phones: false });
+    expect(parse({ video: ID, phones: true })).toMatchObject({ phones: true });
+    expect(parse({ phones: true }), 'no video').toEqual({ buttons: null, video: null, phones: false });
+    for (const phones of ['true', 1, null]) expect(() => parse({ video: ID, phones }), String(phones)).toThrow(expect.objectContaining({ detail: { field: 'design.phones' } }));
+    expect(parse({})).toEqual({ buttons: null, video: null, phones: false });
     expect(parse(undefined)).toBeUndefined();
     expect(parse({ buttons: 'x' }, false)).toBeUndefined();
   });

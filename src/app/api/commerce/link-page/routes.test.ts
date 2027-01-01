@@ -87,7 +87,7 @@ describe('PUT /api/commerce/link-page (fix-h)', () => {
 
   it('reads the design only while its switch is on (backlog 297)', async () => {
     h.role = 'admin';
-    const design = { buttons: 'soft', video: null };
+    const design = { buttons: 'soft', video: null, phones: false };
     expect((await save({ design })).status).toBe(200);
     expect(h.savePage.mock.lastCall![1]).not.toHaveProperty('design');
     vi.stubEnv('PAGE_DESIGN_ENABLED', 'true');

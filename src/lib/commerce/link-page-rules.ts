@@ -20,8 +20,8 @@ export interface LinkPageInput { enabled: boolean; bio: string | null; links: Pa
   listing?: Partial<ListingArt>;
   /** Backlog 302: the whole gallery in its order, only when the body names it. */
   gallery?: GalleryItem[];
-  /** Backlog 297: the button look (null: the outline) and the library id of the video behind the page, only when the body names it. */
-  design?: { buttons: LinkButtonLook | null; video: string | null } }
+  /** Backlog 297: the button look (null: the outline) the library id of the video behind the page, and whether phones play it too, only when the body names it. */
+  design?: { buttons: LinkButtonLook | null; video: string | null; phones: boolean } }
 
 /** A refusal of the shared listing rules as this API's own 400. */
 export const listingRefusal = (error: unknown): unknown => (error instanceof CatalogueError ? new StoreError('invalid', { field: error.field }) : error);
@@ -52,10 +52,11 @@ function parseGallery(value: unknown): GalleryItem[] {
 }
 
 function parseDesign(value: unknown): LinkPageInput['design'] {
-  const { buttons = null, video = null } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const { buttons = null, video = null, phones = false } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   if (buttons !== null && !isLinkButtonLook(buttons)) throw new StoreError('invalid', { field: 'design.buttons' });
   if (video !== null && !(typeof video === 'string' && UUID.test(video))) throw new StoreError('invalid', { field: 'design.video' });
-  return { buttons, video: video && video.toLowerCase() };
+  if (typeof phones !== 'boolean') throw new StoreError('invalid', { field: 'design.phones' });
+  return { buttons, video: video && video.toLowerCase(), phones: video !== null && phones };
 }
 
 /** What the stored gallery reads back as: anything that no longer passes is dropped. */

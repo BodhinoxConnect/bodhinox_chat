@@ -5982,6 +5982,8 @@ model shop_link_page {
   button_look String?
   /// Backlog 297: media:<media_objects.id> of an MP4.
   background_video String?
+  /// Backlog 297: the video also plays on phones.
+  background_video_phones Boolean @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
