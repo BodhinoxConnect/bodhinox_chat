@@ -58,6 +58,7 @@ vi.mock('@/lib/contacts/channel-consent', async (importOriginal) => ({
 
 import type { DataClient } from '@/lib/data/types';
 import { InstagramError } from '@/lib/instagram/errors';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { apiText, sendApiConversationText } from './conversation-send';
 import { CustomFieldInputError, parseCustomFieldPatch, resolveFieldKey } from './custom-fields';
@@ -203,10 +204,14 @@ describe('conversation send', () => {
     // The repeat is a 4xx: a client that tries every 5xx again would otherwise never stop.
     for (const status of [502, 409, 409]) expect(await send(whatsapp, 'Hi', 'r1')).toMatchObject({ ok: false, code: 'meta_error', status, message: 'Meta API error: refused' });
     expect(mocks.sendMessageToConversation).toHaveBeenCalledTimes(1);
+    mocks.loadInstagramTarget.mockResolvedValue(target);
+    mocks.sendInstagramText.mockRejectedValueOnce(new MetaApiError('refused', { code: 10, httpStatus: 400 }));
+    for (const status of [502, 409]) expect(await send(instagram, 'Hi', 'r-ig')).toMatchObject({ ok: false, code: 'meta_error', status });
+    expect(mocks.sendInstagramText).toHaveBeenCalledTimes(1);
     const lost = new SendMessageError('meta_error', 'Meta API error: socket hang up', 502);
     mocks.sendMessageToConversation.mockRejectedValueOnce(lost);
     await expect(send(whatsapp, 'Hi', 'r2')).rejects.toBe(lost);
-    expect(mocks.intents.size).toBe(1);
+    expect(mocks.intents.size).toBe(2); // the two refusals; the lost one stored nothing
   });
 
   it('a key whose answer was erased or settled by a person is unclear, never "used for a different request" (backlog 290)', async () => {

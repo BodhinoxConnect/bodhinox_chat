@@ -193,6 +193,8 @@ export async function sendApiConversationText(args: {
           return { fingerprint, refused: { code: error.code, status: error.status, message: error.message } };
         // Meta's own definite refusal, as for POST /messages: nothing went out.
         if (error instanceof SendMessageError && error.metaCode !== null) return { fingerprint, refused: refusedUnsent(error) };
+        // Instagram: the same 4xx rule that marks the message failed in sendInstagram.
+        if (isInstagramRefusal(error)) return { fingerprint, refused: { code: 'meta_error', status: 502, message: 'The provider refused the message' } };
         // With a confirmation every other error before Meta is a refusal too: it must not read as "may have been delivered" for ever.
         if (confirmed && !asked) return { fingerprint, refused: refusedUnsent(error) };
         throw error;
@@ -202,11 +204,12 @@ export async function sendApiConversationText(args: {
     // This attempt's own provider fault is a 502; an earlier attempt still open or ambiguous is a 409.
     if (error instanceof UncertainDispatchError)
       return uncertain(replayed ? 409 : 502);
-    if (error instanceof MetaApiError) return refuse('meta_error', 502, 'The provider refused the message');
     throw error;
   }
   return settled(stored, fingerprint, replayed, confirmed);
 }
+
+const isInstagramRefusal = (error: unknown) => error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
 
 const uncertain = (status: 409 | 502) =>
   refuse('delivery_uncertain', status, 'An earlier attempt with this request may have been delivered; check the conversation before sending again');
@@ -249,7 +252,7 @@ async function sendInstagram(accountId: string, target: InstagramTarget, text: s
   try {
     mid = (await sendInstagramText(target, text, ctx)).messageId;
   } catch (error) {
-    await settle(error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500 ? 'failed' : 'unknown');
+    await settle(isInstagramRefusal(error) ? 'failed' : 'unknown');
     throw error;
   }
   await worker(accountId, async (tx) => {
