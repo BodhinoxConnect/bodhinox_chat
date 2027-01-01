@@ -238,8 +238,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
   // Backlog 254: the chat is open already, so the content goes straight away.
   const skipTo = await skipOpener(db, run, node);
   if (skipTo) return { next: skipTo };
-  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off).
-  const wordings = nodeWordings(cfg);
+  // v2.4-i: one of the step's wordings, kept the same on a retry of the same intent (only `text` when off). A card uses none, so it takes no turn.
+  const wordings = openerCard(run, cfg) ? [cfg.text] : nodeWordings(cfg);
   const flowKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
   let pick: { text: string; index: number | null };
   let intentKey: string | null = null;
@@ -275,6 +275,8 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await endRun(db, run.id, "failed", "private_reply_failed");
     return { next: null, outcome: "completed" };
   }
+  // Another worker has this run and skipped the opener (backlog 254): the run is its own to finish.
+  if (outcome === "noop") return { next: null, outcome: "advanced" };
   if (outcome === "rate_limited" || outcome === "throttled") {
     // With owner limits on (igp-b) waiting for the next hour is normal, not a failed step.
     // Nor is waiting for a limit of Instagram with the limit protection on (backlog 262).
@@ -345,6 +347,10 @@ async function refreshRunThread(db: AdminClient, run: FlowRunRow): Promise<void>
   run.conversation_id = row.conversation_id;
 }
 
+/** Backlog 254: the picture card that goes instead of the opener's text. A private reply to a comment is always text: Meta documents nothing else for it. */
+const openerCard = (run: FlowRunRow, cfg: IgPrivateReplyNodeConfig) =>
+  (!commentEventOf(run) && cfg.opt_in_label?.trim() && cfg.opener === "card" && cfg.card?.title?.trim() && igCommentSellingEnabled() ? cfg.card : null);
+
 /** An ig_private_reply step in a run that did not start from a comment (Stage 5): an ordinary message. */
 export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, text: string, label: string, wording: number | null = null):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
@@ -361,9 +367,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
   }
   try {
     const payload = label ? encodePostback({ kind: "opt_in", runId: run.id, nodeKey: node.node_key }) : "";
-    // Backlog 254: here the opener may be a picture card. A private reply to a comment is always text: Meta documents nothing else for it.
-    const card = label && cfg.opener === "card" && cfg.card?.title?.trim() && igCommentSellingEnabled() ? cfg.card : null;
-    if (card) wording = null;
+    const card = label ? openerCard(run, cfg) : null;
     const sent = card
       ? await flowSend(run, key, { kind: "cards", args: { accountId: run.account_id, conversationId: run.conversation_id!,
         cards: graphCards([{ title: card.title, subtitle: card.subtitle, image_url: card.image_url, buttons: [{ type: "postback", title: label, reply_id: payload, next_node_key: "" }] }],

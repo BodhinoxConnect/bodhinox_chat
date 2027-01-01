@@ -22,11 +22,17 @@ import { createRoutingRule, deleteRoutingRule } from '@/lib/inbox/routing';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { updateAutomationSettings } from './automation-settings';
 import { persistInstagramWebhook } from './webhook';
-import { processInstagramWebhookJob } from './process-webhook';
+import { processInstagramWebhookJob, recordCatchupComment } from './process-webhook';
 import { PRIVATE_REPLY_HOURLY_GUARD, handlePrivateReplyJob, runCommentFlowJob } from './private-reply';
 
 const webhook = vi.hoisted(() => ({ dispatch: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: webhook.dispatch }));
+/** What another worker does between the plan of a send and its intent. */
+const between = vi.hoisted(() => ({ run: null as null | ((key: string) => Promise<unknown>) }));
+vi.mock('@/lib/jobs/dispatch', async (original) => {
+  const real = await original<typeof import('@/lib/jobs/dispatch')>();
+  return { ...real, dispatchOnce: (async (account, key, ...rest) => { await between.run?.(key); return real.dispatchOnce(account, key, ...rest); }) as typeof real.dispatchOnce };
+});
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -712,8 +718,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
   // ------------------------------------------------------------ Backlog 254 (IG_COMMENT_SELLING_ENABLED)
   describe('the opening message in an open chat', () => {
     const scoped = <T>(work: () => Promise<T>) => withJobScope({ accountId: accountA, role: 'owner' }, work);
-    const OPENER = { text: 'Want the link?', opt_in_label: 'Send it', next_node_key: 'wait', skip_when_open: true,
-      opener: 'card', card: { title: 'Summer sale', subtitle: 'Today only', image_url: 'https://shop.example/a.jpg' } };
+    const KEY = `account-${accountA}/1-sale.jpg`, PICTURE = `/api/media/object?${new URLSearchParams({ bucket: 'flow-media', key: KEY })}`;
+    const OPENER = { text: 'Want the link?', alt_texts: ['Shall I send it?'], opt_in_label: 'Send it', next_node_key: 'wait', skip_when_open: true,
+      opener: 'card', card: { title: 'Summer sale', subtitle: 'Today only', image_url: PICTURE } };
     /** Opener, a tag-like wait, two messages. `wait` false: straight to the first message. */
     const nodes = (wait: boolean) => [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'pr' } },
       { node_key: 'pr', node_type: 'ig_private_reply', config: { ...OPENER, next_node_key: wait ? 'wait' : 'link' } },
@@ -725,9 +732,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
     const closeWindow = (conversationId: string) => owner.query("UPDATE messages SET created_at=now() - interval '25 hours' WHERE conversation_id=$1 AND sender_type='customer'", [conversationId]);
     const flows: string[] = [];
     /** Delivers a comment that starts a flow of its own and runs its job. */
-    const start = async (wait: boolean, open: boolean) => {
+    const start = async (wait: boolean, open: boolean, list: unknown[] = nodes(wait)) => {
       const word = `skip${next('')}`;
-      flows.push(await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: [word] }, nodes(wait)));
+      flows.push(await addFlow(accountA, ownerA, { post_scope: 'any', include_keywords: [word] }, list));
       const commenter = next('7'), commentId = next('18');
       if (open) await say(commenter);
       await deliver(comment(igUserA, { id: commentId, text: word, media: { id: next('17') }, from: { id: commenter } }));
@@ -739,9 +746,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       const { transition_seq: seq } = await runOf(runId);
       return scoped(() => handleFlowTimer({ accountId: accountA, runId, nodeKey: 'wait', seq, kind: 'delay' }));
     };
+    /** The same steps, with a Failed path on the message that leads to the end. */
+    const withFailedPath = (wait: boolean) => nodes(wait).map((n) => (n.node_key === 'link' ? { ...n, config: { ...n.config, failure_next: 'done' } } : n));
+    const tap = (run: { id: string; contact_id: string; conversation_id: string }) => scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA,
+      contactId: run.contact_id, conversationId: run.conversation_id, message: { kind: 'interactive_reply', reply_id: `optin:${run.id}:pr`, reply_title: 'Send it', meta_message_id: `mid-${next('9')}` }, isFirstInboundMessage: false }));
+    /** Meta answers this for messages to a person (not for private replies), or for private replies. */
+    const answer = (to: 'person' | 'comment', status: number, error: Record<string, unknown>) => {
+      const ok = graphStub();
+      fetchMock.mockImplementation(async (input, init) => {
+        const recipient = (JSON.parse(String(init?.body ?? '{}')) as { recipient?: { id?: string; comment_id?: string } }).recipient;
+        return recipient && (to === 'person' ? recipient.id : recipient.comment_id) ? json(status, { error }) : ok(input, init);
+      });
+    };
+    const WINDOW_REFUSAL = { message: 'outside of allowed window', code: 10, error_subcode: 2534022 };
+    const failedPath = async (runId: string) => (await owner.query("SELECT payload->>'to' AS next FROM flow_run_events WHERE flow_run_id=$1 AND event_type='error' AND payload->>'to' IS NOT NULL", [runId])).rows.map((r) => r.next);
     let fetchMock: ReturnType<typeof graphStub>;
     beforeEach(() => { vi.stubEnv('IG_COMMENT_SELLING_ENABLED', 'true'); fetchMock = graphStub(); vi.stubGlobal('fetch', fetchMock); });
-    afterEach(async () => { await owner.query("UPDATE flows SET status='paused' WHERE id=ANY($1::uuid[])", [flows]); });
+    afterEach(async () => { between.run = null; await owner.query("UPDATE flows SET status='paused' WHERE id=ANY($1::uuid[])", [flows]); });
     const TEXT = (commentId: string, runId: string) => ({ recipient: { comment_id: commentId },
       message: { text: 'Want the link?', quick_replies: [{ content_type: 'text', title: 'Send it', payload: `optin:${runId}:pr` }] } });
     const LINK = (commenter: string) => ({ recipient: { id: commenter }, message: { text: 'https://shop.example/x' } });
@@ -750,7 +771,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       const { commenter, commentId, payload, run } = await start(false, true);
       expect(calls(fetchMock, '/messages')).toEqual([LINK(commenter)]);
       expect(run).toMatchObject({ status: 'completed' });
-      expect((await eventOf(commentId))!.status).toBe('no_rule');
+      expect((await eventOf(commentId))!.status).toBe('open_chat');
       // The job again, and a rule's job for the same comment.
       await runJob(accountA, payload);
       await runJob(accountA, { eventId: (await eventOf(commentId))!.id });
@@ -778,9 +799,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       await timer(run.id);
       expect(calls(fetchMock, '/messages')).toHaveLength(1);
       await say(commenter, 'yes');
-      const mid = `mid-${next('9')}`;
-      await scoped(() => dispatchInboundToFlows({ accountId: accountA, userId: ownerA, contactId: run.contact_id, conversationId: run.conversation_id,
-        message: { kind: 'interactive_reply', reply_id: `optin:${run.id}:pr`, reply_title: 'Send it', meta_message_id: mid }, isFirstInboundMessage: false }));
+      await tap(run);
       // Not the 30 minutes again: straight to the message that could not go.
       expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
       expect((await runOf(run.id)).status).toBe('completed');
@@ -793,14 +812,102 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
       await timer(run.id);
       expect(calls(fetchMock, '/messages')).toEqual([]);
       expect(await runOf(run.id)).toMatchObject({ status: 'cancelled', end_reason: 'window_closed' });
-      expect((await eventOf(commentId))!.status).toBe('no_rule');
+      expect((await eventOf(commentId))!.status).toBe('open_chat');
     });
 
-    it('started by a message, the opener is the picture card with the opening button, and the tap continues', async () => {
+    it('a text an AI step only wrote is no message: the opener still goes', async () => {
+      const { commentId, run } = await start(true, true);
+      await owner.query(`INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'accepted')`, [accountA, `${accountA}:flow-ai:${run.id}:ai:1:generation`]);
+      await closeWindow(run.conversation_id);
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+    });
+
+    it('a Connect flow step comes later: the opener is not skipped', async () => {
+      const list = nodes(false).map((n) => (n.node_key === 'link' ? { ...n, config: { ...n.config, next_node_key: 'go' } } : n));
+      const { commentId, run } = await start(false, true, [...list, { node_key: 'go', node_type: 'connect_flow', config: { flow_id: flowA } }]);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+      expect(run.vars.ig_opener_skipped).toBeUndefined();
+    });
+
+    it("the mark of another run is not this run's: its own Failed path is taken", async () => {
+      vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+      const { run } = await start(true, true, withFailedPath(true));
+      await owner.query(`UPDATE flow_runs SET vars=jsonb_set(vars,'{ig_opener_skipped}',$2::jsonb) WHERE id=$1`, [run.id, JSON.stringify({ run: randomUUID(), node: 'pr' })]);
+      await closeWindow(run.conversation_id);
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toEqual([]);
+      expect(await failedPath(run.id)).toEqual(['done']);
+      expect((await runOf(run.id)).status).toBe('completed');
+    });
+
+    it('the automation is deleted afterwards: a run on recent comments still finds the comment answered', async () => {
+      const { commenter, commentId, run } = await start(false, true);
+      await owner.query('DELETE FROM flows WHERE id=$1', [run.flow_id]);
+      expect(await eventOf(commentId)).toMatchObject({ status: 'open_chat', flow_run_id: null });
+      expect(await scoped(() => recordCatchupComment({ accountId: accountA, instagramAccountId: igA },
+        { commentId, mediaId: next('17'), fromIgsid: commenter, text: 'hi', parentCommentId: null }, { flowId: flowA, runId: randomUUID(), commentedAt: new Date() }))).toBe('exists');
+    });
+
+    it('a Live comment answered in the open chat is the one of its broadcast, also once its run is gone', async () => {
+      const word = `live${next('')}`, commenter = next('7'), media = next('17');
+      flows.push(await addFlow(accountA, ownerA, { include_keywords: [word] }, nodes(false), 'ig_live_comment'));
+      const live = async () => {
+        const id = next('18');
+        await deliver({ object: 'instagram', entry: [{ id: igUserA, time: Date.now(), changes: [{ field: 'live_comments', value: { id, text: word, media: { id: media }, from: { id: commenter } } }] }] });
+        return (await eventOf(id))!;
+      };
+      const first = await live();
+      expect(first.status).toBe('queued');
+      await owner.query("UPDATE instagram_comment_events SET private_reply_status='open_chat' WHERE id=$1", [first.id]);
+      expect((await live()).status).toBe('no_rule');
+    });
+
+    it('two workers: one skips the opener while the other is about to send it, and the run goes on', async () => {
+      between.run = async (key) => {
+        if (key.startsWith('ig_private_reply:')) await owner.query("UPDATE instagram_comment_events SET private_reply_status='open_chat' WHERE account_id=$1 AND comment_id=$2", [accountA, key.slice('ig_private_reply:'.length)]);
+      };
+      const { commentId, run } = await start(false, false);
+      expect(calls(fetchMock, '/messages')).toEqual([]);
+      expect(run).toMatchObject({ status: 'active', end_reason: null });
+      expect(await intent(accountA, `ig_private_reply:${commentId}`)).toBe('failed');
+      expect((await eventOf(commentId))!.status).toBe('open_chat');
+    });
+
+    it('the opener after all with an unclear result: never again, and the tap continues', async () => {
+      const { commenter, commentId, run } = await start(true, true);
+      await closeWindow(run.conversation_id);
+      answer('comment', 500, { message: 'x', code: 2 });
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toEqual([TEXT(commentId, run.id)]);
+      expect((await eventOf(commentId))!.status).toBe('unknown');
+      await timer(run.id);
+      expect(calls(fetchMock, '/messages')).toHaveLength(1);
+      await say(commenter, 'yes');
+      await tap(run);
+      expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
+    });
+
+    it('Meta says the window is closed: the opener goes after all, before the Failed path; refused again after the tap, the Failed path is taken', async () => {
+      vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+      answer('person', 400, WINDOW_REFUSAL);
+      const { commenter, commentId, run } = await start(false, true, withFailedPath(false));
+      expect(calls(fetchMock, '/messages')).toEqual([LINK(commenter), TEXT(commentId, run.id)]);
+      expect(run).toMatchObject({ status: 'active', current_node_key: 'pr' });
+      expect(await failedPath(run.id)).toEqual([]);
+      await tap(run);
+      expect(calls(fetchMock, '/messages').slice(2)).toEqual([LINK(commenter)]);
+      expect(await failedPath(run.id)).toEqual(['done']);
+      expect((await runOf(run.id)).status).toBe('completed');
+    });
+
+    it('started by a message, the opener is the picture card with the opening button, never skipped, and the tap continues', async () => {
+      vi.stubEnv('DM_VARIATIONS_ENABLED', 'true');
+      for (const [k, v] of Object.entries({ S3_ENDPOINT: 'https://files.example.test', S3_BUCKET: 'media', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only', S3_FORCE_PATH_STYLE: 'true' })) vi.stubEnv(k, v);
+      await owner.query("INSERT INTO media_objects(account_id,uploaded_by,object_key,bucket,content_type,byte_size) VALUES($1,$2,$3,'flow-media','image/jpeg',10)", [accountA, ownerA, KEY]);
       const word = `card${next('')}`, commenter = next('7');
-      const list = nodes(false);
-      list[1] = { ...list[1], config: { ...list[1].config, skip_when_open: undefined } as never };
-      flows.push(await addFlow(accountA, ownerA, { keywords: [word], match_type: 'contains' }, list, 'keyword'));
+      const flow = await addFlow(accountA, ownerA, { keywords: [word], match_type: 'contains' }, nodes(false), 'keyword');
+      flows.push(flow);
       await say(commenter, word);
       const [chat] = (await owner.query(`SELECT c.id, c.contact_id FROM conversations c JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
         WHERE c.account_id=$1 AND i.external_id=$2`, [accountA, commenter])).rows;
@@ -808,7 +915,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment flows on 
         message: { ...message, meta_message_id: `mid-${next('9')}` } as never, isFirstInboundMessage: false }));
       const { flow_run_id: runId } = await send({ kind: 'text', text: word });
       expect(calls(fetchMock, '/messages')).toEqual([{ recipient: { id: commenter }, message: { attachment: { type: 'template', payload: { template_type: 'generic', elements: [{
-        title: 'Summer sale', subtitle: 'Today only', image_url: 'https://shop.example/a.jpg', buttons: [{ type: 'postback', title: 'Send it', payload: `optin:${runId}:pr` }] }] } } } }]);
+        title: 'Summer sale', subtitle: 'Today only', image_url: expect.stringMatching(/^https:\/\/files\.example\.test\/.*X-Amz-Signature=/), buttons: [{ type: 'postback', title: 'Send it', payload: `optin:${runId}:pr` }] }] } } } }]);
+      // The message keeps our own address, and a card takes no turn of the wordings.
+      expect((await owner.query("SELECT interactive_payload->'cards'->0->>'image_url' AS url FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [chat.id])).rows).toEqual([{ url: PICTURE }]);
+      expect((await owner.query('SELECT count(*)::int AS n FROM flow_wording_cursors WHERE flow_id=$1', [flow])).rows[0].n).toBe(0);
       await send({ kind: 'interactive_reply', reply_id: `optin:${runId}:pr`, reply_title: 'Send it' });
       expect(calls(fetchMock, '/messages').slice(1)).toEqual([LINK(commenter)]);
     });

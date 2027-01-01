@@ -38,7 +38,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { dispatchOnce, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
@@ -304,20 +304,37 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   };
 }
 
+/** The comment's status now; waits for a worker that is changing it (flows/engine/opener.ts). */
+const queuedStatus = (accountId: string, eventId: string): Promise<string | null> => worker(accountId, async (tx) => {
+  const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT private_reply_status AS status FROM instagram_comment_events
+    WHERE account_id=${accountId}::uuid AND id=${eventId}::uuid FOR UPDATE`;
+  return row?.status ?? null;
+});
+
 /** Sends a planned reply under the per-comment intent and records the outcome on the event. */
 async function deliver(accountId: string, eventId: string, plan: SendPlan, now: Date): Promise<PrivateReplyOutcome> {
   // Decrypt before the intent exists: a failure here is not a provider outcome.
   const token = decrypt(plan.tokenEnc);
   let sent: Awaited<ReturnType<typeof sendPrivateReply>> | null = null;
+  let skipped = false;
   try {
     // A queued event with a 'failed' intent was rejected by Meta (only a throttle
     // leaves the event queued) or the worker crashed before recording the
     // rejection: nothing was delivered, so claiming it again is safe. An
     // 'unknown' or 'accepted' intent is never re-sent.
     sent = await dispatchOnce(accountId, `ig_private_reply:${plan.commentId}`,
-      () => onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies)),
+      async () => {
+        // Backlog 254: another worker may have skipped this opener since the plan. Asked once the intent is claimed: from then on nobody can skip it.
+        if (plan.runId && igCommentSellingEnabled()) {
+          const status = await queuedStatus(accountId, eventId).catch(() => null);
+          skipped = status === 'open_chat';
+          if (status !== 'queued') throw new NotDispatchedError('Comment no longer waits for its private reply');
+        }
+        return onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies));
+      },
       { retryRejected: true });
   } catch (error) {
+    if (skipped) return 'noop';
     if (error instanceof UncertainDispatchError) {
       console.error('[instagram] private reply outcome unknown');
       await settle(accountId, eventId, 'unknown', now);
@@ -422,6 +439,8 @@ export async function sendCommentPrivateReply(args: {
     // Another run's comment (or none): never answered from this run.
     if (!row || row.flow_run_id?.toLowerCase() !== runId.toLowerCase()) return { kind: 'done', outcome: 'rejected' };
     if (row.status === 'sent' || row.status === 'unknown') return { kind: 'done', outcome: row.status };
+    // Backlog 254: another worker skipped the opener and carries the run on.
+    if (row.status === 'open_chat') return { kind: 'done', outcome: 'noop' };
     if (row.status !== 'queued') return { kind: 'done', outcome: row.status === 'expired' ? 'expired' : 'rejected' };
     return planReply(tx, accountId, eventId, row, now, { text: args.text, quickReplies: args.quickReplies });
   });

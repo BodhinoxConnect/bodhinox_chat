@@ -778,7 +778,7 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
     const [earlier] = await tx.$queryRaw<{ taken: boolean }[]>`SELECT EXISTS(SELECT 1 FROM instagram_comment_events
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
         AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
-        AND (flow_run_id IS NOT NULL OR private_reply_status IN ('queued','sent','unknown'))) AS taken`;
+        AND (flow_run_id IS NOT NULL OR private_reply_status IN ('queued','sent','unknown','open_chat'))) AS taken`;
     if (earlier?.taken) return { choices: [], ruleSkipped: false };
   }
   return { choices: matching.map((flow) => ({ flowId: flow.id, check: false, ...(flow.trigger ? { trigger: flow.trigger } : {}) })), ruleSkipped: false };
