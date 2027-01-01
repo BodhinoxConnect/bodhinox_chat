@@ -132,6 +132,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads aimed at sales on Postg
     expect(await failure(requestAdCreate(asA, input()))).toBe('invalid_request');
     expect(await failure(duplicateAdDraft(asA, made.id))).toBe('invalid_request');
     expect(await getAdManageView(asA)).not.toHaveProperty('salesGoal');
+    // An edit and an A/B variant of an ad that exists keep working, for sales.
+    for (const replace of [false, true]) {
+      const next = await requestAdVariant(asA, variantOf(made.id, replace));
+      await run(next.id);
+      expect(await row(next.id)).toMatchObject({ ...STORED, status: 'created' });
+    }
     const visits = await makeAd({ sales: undefined });
     expect(visits).not.toHaveProperty('sales');
     expect(await getAdDraftSetup(asA, visits.id)).not.toHaveProperty('sales');
@@ -199,6 +205,75 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads aimed at sales on Postg
     expect(await row(draft.id)).toMatchObject({ ...STORED, status: 'created' });
     expect(graph.createCampaign).toHaveBeenCalledTimes(1);
     expect(graph.createAdSet).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['campaign', 'creative', 'ad'] as const)('an unclear answer at the %s: found, it goes on; not found, it waits; never sent twice', async (step) => {
+    const send = { campaign: graph.createCampaign, creative: graph.createCreative, ad: graph.createAd }[step];
+    for (const found of [true, false]) {
+      vi.clearAllMocks();
+      const draft = await requestAdCreate(asA, input());
+      send.mockRejectedValueOnce(new Error('timeout'));
+      if (found) graph.find.mockResolvedValueOnce([nextId()]);
+      await run(draft.id);
+      expect(await row(draft.id)).toMatchObject(found ? { ...STORED, status: 'created' } : { ...STORED, status: 'unknown', step });
+      await run(draft.id);
+      if (!found) {
+        expect(await recheckAdDraft(asA, draft.id)).toMatchObject({ status: 'unknown', step });
+        graph.find.mockResolvedValueOnce([nextId()]);
+        await recheckAdDraft(asA, draft.id);
+        await run(draft.id);
+      }
+      expect(await row(draft.id)).toMatchObject({ ...STORED, status: 'created', step: 'done' });
+      for (const create of [graph.createCampaign, graph.createAdSet, graph.createCreative, graph.createAd]) expect(create).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('two workers at once make one campaign, ad set, creative and ad', async () => {
+    const draft = await requestAdCreate(asA, input());
+    let claimed = () => {}, answer = () => {};
+    const sending = new Promise<void>((resolve) => { claimed = resolve; });
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    const id = nextId();
+    graph.createCampaign.mockImplementationOnce(async () => { claimed(); await gate; return { id }; });
+    const first = run(draft.id);
+    await sending;
+    await run(draft.id);
+    answer();
+    await first;
+    // The second could not tell whether the first one's send arrived, so the ad waits for a check instead of a second send.
+    expect(await row(draft.id)).toMatchObject({ status: 'unknown', step: 'adset', campaign_id: id });
+    await run(draft.id);
+    expect(graph.createCampaign).toHaveBeenCalledTimes(1);
+    expect(graph.createAdSet).not.toHaveBeenCalled();
+    // Side by side from the start: whatever the order, nothing is sent twice.
+    const other = await requestAdCreate(asA, input());
+    vi.clearAllMocks();
+    await Promise.all([run(other.id), run(other.id)]);
+    for (const create of [graph.createCampaign, graph.createAdSet, graph.createCreative, graph.createAd]) expect(create.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('after an unclear answer never takes the campaign of another ad, and still finds its own, for every kind', async () => {
+    const whatsapp = { kind: 'whatsapp', linkUrl: undefined, sales: undefined }, visits = { sales: undefined };
+    for (const over of [{}, visits, whatsapp, { ...whatsapp, kind: 'instagram_direct' }]) {
+      const name = `Same ${randomUUID().slice(0, 6)}`;
+      const unclear = await requestAdCreate(asA, input({ ...over, name }));
+      const first = await requestAdCreate(asA, input({ ...over, name }));
+      graph.createAdSet.mockRejectedValueOnce(new MetaApiError('refused', { httpStatus: 400, code: 100 }));
+      await run(first.id);
+      const other = (await row(first.id)).campaign_id, own = nextId();
+      graph.createCampaign.mockClear();
+      graph.createCampaign.mockRejectedValueOnce(new Error('timeout'));
+      graph.find.mockResolvedValueOnce([other]);
+      await run(unclear.id);
+      expect(await row(unclear.id)).toMatchObject({ status: 'unknown', step: 'campaign', campaign_id: null });
+      graph.find.mockResolvedValueOnce([other]);
+      expect(await recheckAdDraft(asA, unclear.id)).toMatchObject({ status: 'unknown', campaignId: null });
+      graph.find.mockResolvedValueOnce([other, own]);
+      expect(await recheckAdDraft(asA, unclear.id)).toMatchObject({ status: 'queued', step: 'adset', campaignId: own });
+      expect(graph.createCampaign).toHaveBeenCalledTimes(1);
+      const kind = 'kind' in over ? over.kind : 'website';
+      expect(graph.find.mock.calls.at(-1)![5]).toEqual({ kind, sales: 'sales' in over ? null : SALES });
+    }
   });
 
   it('keeps the aim, pixel and event in a copy, an A/B variant, an edit and "Start from"', async () => {

@@ -721,11 +721,15 @@ export async function listAdPixels(adAccountId: string, token: string): Promise<
   });
 }
 
+/** What decides a campaign's objective. */
+export interface CampaignAim { kind: AdKind; sales?: SalesGoal | null }
+const campaignObjective = (aim: CampaignAim) => (aim.sales ? 'OUTCOME_SALES' : KIND_OBJECTIVE[aim.kind]);
+
 export async function createCampaign(adAccountId: string, token: string,
-  input: { name: string; kind: AdKind; status: 'ACTIVE' | 'PAUSED'; sales?: SalesGoal | null }): Promise<{ id: string }> {
+  input: CampaignAim & { name: string; status: 'ACTIVE' | 'PAUSED' }): Promise<{ id: string }> {
   return created(await request('POST', `act_${assertId(adAccountId)}/campaigns`, token, { form: {
     name: input.name,
-    objective: input.sales ? 'OUTCOME_SALES' : KIND_OBJECTIVE[input.kind],
+    objective: campaignObjective(input),
     status: input.status,
     buying_type: 'AUCTION',
     special_ad_categories: '[]',
@@ -1037,17 +1041,18 @@ export async function getPageInstagramAccount(pageId: string, token: string): Pr
 /**
  * After an unclear create: the objects under `edge` (act_<id>/campaigns,
  * <campaign>/adsets, act_<id>/adcreatives, <adset>/ads) with exactly this
- * name, created at or after `since` when Meta reports a creation time.
+ * name, created at or after `since` when Meta reports a creation time. With
+ * `aim` (campaigns) only those with the objective such a campaign is made with.
  */
 export async function findCreatedByName(edge: 'campaigns' | 'adsets' | 'adcreatives' | 'ads', parentId: string, token: string,
-  name: string, since: Date): Promise<string[]> {
+  name: string, since: Date, aim?: CampaignAim): Promise<string[]> {
   const parent = edge === 'campaigns' || edge === 'adcreatives' ? `act_${assertId(parentId)}` : assertId(parentId);
-  const rows = await getAll<{ id?: unknown; name?: unknown; created_time?: unknown }>(`${parent}/${edge}`, token,
-    { fields: edge === 'adcreatives' ? 'id,name' : 'id,name,created_time', limit: 200 });
+  const rows = await getAll<{ id?: unknown; name?: unknown; created_time?: unknown; objective?: unknown }>(`${parent}/${edge}`, token,
+    { fields: edge === 'adcreatives' ? 'id,name' : aim ? 'id,name,created_time,objective' : 'id,name,created_time', limit: 200 });
   const from = since.getTime() - 120_000;
   return rows.flatMap((row) => {
     const objectId = id(row.id);
-    if (!objectId || row.name !== name) return [];
+    if (!objectId || row.name !== name || (aim && row.objective !== campaignObjective(aim))) return [];
     const at = typeof row.created_time === 'string' ? Date.parse(row.created_time) : NaN;
     return Number.isFinite(at) && at < from ? [] : [objectId];
   });

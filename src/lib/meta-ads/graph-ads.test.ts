@@ -177,4 +177,20 @@ describe('ad creation request shapes', () => {
     await expect(findCreatedByName('adsets', '100', TOKEN, 'Diwali · ad set', since)).resolves.toEqual(['8']);
     expect(call(1).url.pathname).toMatch(/\/100\/adsets$/);
   });
+
+  it('finds its own campaign of every kind by the objective it was made with, and no other', async () => {
+    const since = new Date('2026-11-20T10:00:00Z');
+    const sales = { pixelId: '900', event: 'PURCHASE' as const };
+    for (const aim of [{ kind: 'website' as const }, { kind: 'website' as const, sales }, { kind: 'whatsapp' as const }, { kind: 'instagram_direct' as const }, { kind: 'lead_form' as const }]) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(json({ id: '1' }));
+      await createCampaign('555', TOKEN, { name: 'Diwali', status: 'PAUSED', ...aim });
+      const objective = call().form.get('objective');
+      const made = { name: 'Diwali', created_time: '2026-11-20T10:00:05+0000' };
+      const other = objective === 'OUTCOME_TRAFFIC' ? 'OUTCOME_SALES' : 'OUTCOME_TRAFFIC';
+      fetchMock.mockResolvedValueOnce(json({ data: [{ ...made, id: '1', objective }, { ...made, id: '2', objective: other }, { ...made, id: '3' }] }));
+      await expect(findCreatedByName('campaigns', '555', TOKEN, 'Diwali', since, aim), String(objective)).resolves.toEqual(['1']);
+      expect(call(1).url.searchParams.get('fields')).toBe('id,name,created_time,objective');
+    }
+  });
 });

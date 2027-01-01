@@ -646,11 +646,22 @@ const errorCode = (error: unknown): string | null => {
   return code && /^[0-9:]{1,40}$/.test(code) ? code : error instanceof MetaApiError ? String(error.httpStatus).slice(0, 40) : null;
 };
 
-/** After an unclear send: one object with the step's name is adopted; none or several leave it unknown. */
-async function readBack(accountId: string, draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: string): Promise<'adopted' | 'unknown'> {
+/** What an unclear step may have made at Meta: its name and, for a campaign, its objective, and not already another draft's. */
+async function findMade(accountId: string, draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: string): Promise<string[]> {
   const where = lookup(draft, step);
-  if (!where) return 'unknown';
-  const ids = await findCreatedByName(where.edge, where.parent, token, stepName(draft, step), draft.created_at);
+  if (!where) return [];
+  const ids = await findCreatedByName(where.edge, where.parent, token, stepName(draft, step), draft.created_at,
+    step === 'campaign' ? { kind: draft.kind, sales: salesGoal(draft) } : undefined);
+  if (!ids.length) return [];
+  const column = raw(ID_COLUMN[step]);
+  const held = await worker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT ${column} AS id FROM meta_ad_drafts
+    WHERE account_id=${accountId}::uuid AND id<>${draft.id}::uuid AND ${column} = ANY(${ids}::text[])`);
+  return ids.filter((id) => !held.some((h) => h.id === id));
+}
+
+/** After an unclear send: one object found is adopted; none or several leave it unknown. */
+async function readBack(accountId: string, draft: DraftRow, step: Exclude<DraftStep, 'done'>, token: string): Promise<'adopted' | 'unknown'> {
+  const ids = await findMade(accountId, draft, step, token);
   if (ids.length !== 1) return 'unknown';
   await saveStep(accountId, draft.id, step, ids[0]);
   return 'adopted';
@@ -839,8 +850,7 @@ export async function recheckAdDraft(actor: MetaAdsActor, draftId: string): Prom
   const step = draft.step as Exclude<DraftStep, 'done'>;
   let found: string[];
   try {
-    const where = lookup(draft, step);
-    found = where ? await findCreatedByName(where.edge, where.parent, conn.userToken, stepName(draft, step), draft.created_at) : [];
+    found = await findMade(actor.accountId, draft, step, conn.userToken);
   } catch (error) {
     console.error('[meta-ads] ad create re-check failed', metaErrorCode(error) ?? 'unknown');
     if (isMetaTokenInvalid(error)) throw new MetaAdsError('token_invalid');
