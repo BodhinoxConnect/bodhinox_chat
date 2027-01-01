@@ -114,7 +114,7 @@ export function FormAlertsCard({ kind, formId, formVersion, canManage }: { kind:
 
   return (
     <section data-testid="form-alerts" aria-label={t("title")} className="space-y-3">
-      <FormAlertFields kind={kind} draft={draft} fields={saved.fields} disabled={!canManage || busy} 
+      <FormAlertFields kind={kind} draft={draft} fields={saved.fields} disabled={!canManage || busy}
         onChange={(patch) => setShown((now) => now && { ...now, draft: { ...now.draft, ...patch } })} />
       {canManage && (
         <div className="flex justify-end">
