@@ -320,7 +320,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "ads.campaigns.structure": { crumbs: ["Campaigns"], files: ["src/components/ads/campaigns-panel.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.leads": { crumbs: ["Leads"], files: ["src/components/ads/leads-table.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.leads.by-ad": { crumbs: ["Leads", "Leads per ad"], files: ["src/components/ads/leads-by-ad.tsx", "src/app/(dashboard)/ads/page.tsx"] },
-  "ads.writer": { crumbs: ["Ads agent"], files: ["src/components/ads/ad-writer.tsx", "src/components/ads/ad-card.tsx", "src/components/ads/ad-ask.tsx", "src/app/(dashboard)/ads/page.tsx"] },
+  "ads.writer": { crumbs: ["Ads agent"], files: ["src/components/ads/ad-writer.tsx", "src/components/ads/ad-card.tsx", "src/components/ads/written-ads.tsx", "src/components/ads/ad-ask.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.performance": { crumbs: ["Ads", "Performance"], files: ["src/components/ads/ads-overview.tsx", "src/app/(dashboard)/ads/page.tsx"] },
   "ads.conversions": { crumbs: ["Conversions"], files: ["src/components/ads/conversions-panel.tsx", "src/components/ads/ads-setup-page.tsx", "src/app/(dashboard)/ads/page.tsx", "src/components/settings/meta-ads-setup.tsx"] },
   "ads.lead-forms": { crumbs: ["Forms"], files: ["src/components/ads/lead-forms-panel.tsx", "src/components/ads/lead-form-dialog.tsx", "src/app/(dashboard)/ads/page.tsx"] },

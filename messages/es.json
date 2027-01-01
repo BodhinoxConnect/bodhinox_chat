@@ -24813,7 +24813,8 @@
         "generic": "Algo salió mal. Inténtalo de nuevo.",
         "currency_not_supported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager.",
         "pixel_not_available": "Este píxel ya no pertenece a la cuenta publicitaria. Elige otro píxel.",
-        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos."
+        "limit_needed": "Esta cuenta publicitaria usa otra moneda que tu límite de presupuesto diario. Primero define un límite diario en su propia moneda. Defínelo en Campañas, en el menú de los tres puntos.",
+        "photo_unusable": "Este producto no tiene una foto que sirva para un anuncio. Elige una imagen."
       },
       "ctas": {
         "SIGN_UP": "Registrarte",
@@ -24919,7 +24920,9 @@
           "invalid_key": "El proveedor de IA rechazó la clave.",
           "manage_not_enabled": "La gestión de anuncios no está activada.",
           "member_limit": "Has usado tu propio límite de IA de este mes. Un administrador de tu espacio de trabajo puede aumentarlo.",
-          "generic": "No funcionó. Inténtalo de nuevo."
+          "generic": "No funcionó. Inténtalo de nuevo.",
+          "page_unreadable": "No se pudo leer esta página. Comprueba la dirección o describe lo que quieres anunciar.",
+          "change_pending": "Estos anuncios aún se están escribiendo. Inténtalo de nuevo en un momento."
         },
         "shape": "Forma de la imagen",
         "shapes": {
@@ -25663,7 +25666,27 @@
       "edit": "Edición rápida",
       "editDone": "Listo",
       "run": "Publicar",
-      "inAccount": "Las imágenes y los anuncios van a {account}."
+      "inAccount": "Las imágenes y los anuncios van a {account}.",
+      "written": {
+        "title": "Anuncios escritos antes",
+        "untitled": "De una página web",
+        "open": "Abrir",
+        "openLabel": "Abrir los anuncios de {about}",
+        "deleteLabel": "Eliminar los anuncios de {about}",
+        "deleteTitle": "¿Eliminar estos anuncios?",
+        "deleteBody": "Se eliminan los textos escritos para {about}. Los anuncios que ya creaste con ellos se conservan.",
+        "delete": "Eliminar",
+        "showAll": "Mostrar los {count}",
+        "loadFailed": "No se pudieron cargar los anuncios escritos antes.",
+        "gone": "Estos anuncios se eliminaron mientras tanto.",
+        "notKept": "No se pudieron guardar estos anuncios. Copia lo que necesites antes de salir de esta página.",
+        "full": "La lista está llena ({max}), así que estos anuncios no se guardan. Elimina algunos para guardar otros nuevos."
+      },
+      "pageLink": "Escribir a partir de una página web",
+      "pageLabel": "Página web de la que partir",
+      "pageHelp": "Khaga lee el texto público de esta página. Comprueba lo que ha tomado de ella.",
+      "pageRemove": "Quitar la página web",
+      "productPhoto": "Usar la foto del producto"
     },
     "chatLeads": {
       "sourceLabel": "De dónde vinieron los contactos",

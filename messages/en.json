@@ -24813,7 +24813,8 @@
         "generic": "Something went wrong. Try again.",
         "currency_not_supported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead.",
         "pixel_not_available": "This pixel does not belong to the ad account any more. Choose another pixel.",
-        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots."
+        "limit_needed": "This ad account uses another currency than your daily budget limit. Set a daily limit in its own currency first. Set it under Campaigns, in the menu with the three dots.",
+        "photo_unusable": "This product has no photo an ad can use. Choose a picture instead."
       },
       "ctas": {
         "SIGN_UP": "Sign up",
@@ -24919,7 +24920,9 @@
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
           "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
-          "generic": "That did not work. Try again."
+          "generic": "That did not work. Try again.",
+          "page_unreadable": "This page could not be read. Check the address, or describe what you want to advertise.",
+          "change_pending": "These ads are still being written. Try again in a moment."
         },
         "shape": "Image shape",
         "shapes": {
@@ -25663,7 +25666,27 @@
       "edit": "Quick edits",
       "editDone": "Done",
       "run": "Run ad",
-      "inAccount": "Pictures and ads go to {account}."
+      "inAccount": "Pictures and ads go to {account}.",
+      "written": {
+        "title": "Ads written before",
+        "untitled": "From a web page",
+        "open": "Open",
+        "openLabel": "Open the ads for {about}",
+        "deleteLabel": "Delete the ads for {about}",
+        "deleteTitle": "Delete these ads?",
+        "deleteBody": "The texts written for {about} are deleted. Ads you already made from them stay.",
+        "delete": "Delete",
+        "showAll": "Show all {count}",
+        "loadFailed": "The ads written before could not be loaded.",
+        "gone": "These ads were deleted in the meantime.",
+        "notKept": "These ads could not be kept. Copy what you need before you leave this page.",
+        "full": "The list is full ({max}), so these ads are not kept. Delete some to keep new ones."
+      },
+      "pageLink": "Write from a web page",
+      "pageLabel": "Web page to write from",
+      "pageHelp": "Khaga reads the public text of this page. Check what it took from there.",
+      "pageRemove": "Remove the web page",
+      "productPhoto": "Use the product photo"
     },
     "chatLeads": {
       "sourceLabel": "Where leads came from",
