@@ -11520,7 +11520,8 @@
       "backupEmailNeedsSubject": "Enter a subject for the email.",
       "backupEmailNeedsText": "Enter the text of the email.",
       "backupEmailTooLong": "This text is too long. Shorten it.",
-      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again."
+      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again.",
+      "commerceButtonTooLong": "Button text can be at most {max} characters."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -14014,7 +14015,10 @@
         "removeSection": "Remove section",
         "removeProduct": "Remove {id}",
         "addSection": "Add section",
-        "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window."
+        "numberHelp": "Sent from the chat's WhatsApp number, using the catalogue linked to it. Needs an open 24-hour window.",
+        "viewProduct": "View product",
+        "buttonText": "Button text (optional, up to {max} characters)",
+        "cardHelp": "The card shows the product's picture, name and price as they are when it is sent. The button opens its page in your shop, which must be published and open to everyone. A product that is hidden, deleted or sold out is not sent."
       },
       "sendDialog": {
         "messageLabel": "Message",
@@ -15488,7 +15492,8 @@
           "stockHistory": "Stock history",
           "searchListing": "Search engine listing",
           "video": "Video",
-          "related": "Related products"
+          "related": "Related products",
+          "pageTexts": "Texts on the product page"
         },
         "invalid": {
           "sku": "Letters, digits, dot, dash or underscore (up to 64).",
@@ -15587,7 +15592,11 @@
         "relatedRemove": "Remove {name}",
         "relatedAdd": "Add a product",
         "relatedSearch": "Search by name",
-        "relatedNone": "No other product matches."
+        "relatedNone": "No other product matches.",
+        "highlights": "Highlights",
+        "highlightsHint": "Short lines under the name on the product page, one per line. Up to {max} characters in all.",
+        "buyButtonText": "Buy button text",
+        "buyButtonTextHint": "Replaces \"Add to cart\" on this product's page. Up to {max} characters."
       },
       "list": {
         "selected": "{count, plural, one {# selected} other {# selected}}",

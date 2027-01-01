@@ -11520,7 +11520,8 @@
       "backupEmailNeedsSubject": "이메일 제목을 입력하세요.",
       "backupEmailNeedsText": "이메일 내용을 입력하세요.",
       "backupEmailTooLong": "텍스트가 너무 깁니다. 줄여 주세요.",
-      "backupEmailValue": "이 텍스트에 여기에서 사용할 수 없는 값이 있습니다. 지우거나 값을 다시 넣으세요."
+      "backupEmailValue": "이 텍스트에 여기에서 사용할 수 없는 값이 있습니다. 지우거나 값을 다시 넣으세요.",
+      "commerceButtonTooLong": "버튼 텍스트는 최대 {max}자까지 가능합니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",
@@ -14014,7 +14015,10 @@
         "removeSection": "섹션 삭제",
         "removeProduct": "{id} 삭제",
         "addSection": "섹션 추가",
-        "numberHelp": "대화의 WhatsApp 번호에서 해당 번호에 연결된 카탈로그로 보냅니다. 24시간 대화 창이 열려 있어야 합니다."
+        "numberHelp": "대화의 WhatsApp 번호에서 해당 번호에 연결된 카탈로그로 보냅니다. 24시간 대화 창이 열려 있어야 합니다.",
+        "viewProduct": "상품 보기",
+        "buttonText": "버튼 텍스트(선택 사항, 최대 {max}자)",
+        "cardHelp": "카드에는 보낼 때의 상품 이미지, 이름, 가격이 표시됩니다. 버튼은 내 쇼핑몰의 상품 페이지를 엽니다. 쇼핑몰은 게시되어 있고 누구나 볼 수 있어야 합니다. 숨김, 삭제 또는 품절된 상품은 전송되지 않습니다."
       },
       "sendDialog": {
         "messageLabel": "메시지",
@@ -15488,7 +15492,8 @@
           "stockHistory": "재고 기록",
           "searchListing": "Search engine listing",
           "video": "동영상",
-          "related": "관련 상품"
+          "related": "관련 상품",
+          "pageTexts": "상품 페이지 문구"
         },
         "invalid": {
           "sku": "영문, 숫자, 점, 하이픈, 밑줄(최대 64자).",
@@ -15587,7 +15592,11 @@
         "relatedRemove": "{name} 제거",
         "relatedAdd": "상품 추가",
         "relatedSearch": "이름으로 검색",
-        "relatedNone": "일치하는 다른 상품이 없습니다."
+        "relatedNone": "일치하는 다른 상품이 없습니다.",
+        "highlights": "주요 특징",
+        "highlightsHint": "상품 페이지의 이름 아래에 표시되는 짧은 문구입니다. 한 줄에 하나씩, 모두 합쳐 최대 {max}자입니다.",
+        "buyButtonText": "구매 버튼 텍스트",
+        "buyButtonTextHint": "이 상품 페이지에서 \"장바구니에 담기\" 대신 표시됩니다. 최대 {max}자입니다."
       },
       "list": {
         "selected": "{count, plural, other {#개 선택됨}}",

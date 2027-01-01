@@ -11520,7 +11520,8 @@
       "backupEmailNeedsSubject": "Digite um assunto para o e-mail.",
       "backupEmailNeedsText": "Digite o texto do e-mail.",
       "backupEmailTooLong": "Este texto é longo demais. Encurte-o.",
-      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo."
+      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo.",
+      "commerceButtonTooLong": "O texto do botão pode ter no máximo {max} caracteres."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -14014,7 +14015,10 @@
         "removeSection": "Remover seção",
         "removeProduct": "Remover {id}",
         "addSection": "Adicionar seção",
-        "numberHelp": "Enviado pelo número do WhatsApp da conversa, com o catálogo vinculado a ele. Precisa de uma janela de 24 horas aberta."
+        "numberHelp": "Enviado pelo número do WhatsApp da conversa, com o catálogo vinculado a ele. Precisa de uma janela de 24 horas aberta.",
+        "viewProduct": "Ver produto",
+        "buttonText": "Texto do botão (opcional, até {max} caracteres)",
+        "cardHelp": "O cartão mostra a imagem, o nome e o preço do produto como estão no momento do envio. O botão abre a página dele na sua loja, que precisa estar publicada e aberta a todos. Um produto oculto, excluído ou esgotado não é enviado."
       },
       "sendDialog": {
         "messageLabel": "Mensagem",
@@ -15488,7 +15492,8 @@
           "stockHistory": "Histórico de estoque",
           "searchListing": "Search engine listing",
           "video": "Vídeo",
-          "related": "Produtos relacionados"
+          "related": "Produtos relacionados",
+          "pageTexts": "Textos da página do produto"
         },
         "invalid": {
           "sku": "Letras, dígitos, ponto, hífen ou sublinhado (até 64).",
@@ -15587,7 +15592,11 @@
         "relatedRemove": "Remover {name}",
         "relatedAdd": "Adicionar um produto",
         "relatedSearch": "Procurar por nome",
-        "relatedNone": "Nenhum outro produto corresponde."
+        "relatedNone": "Nenhum outro produto corresponde.",
+        "highlights": "Destaques",
+        "highlightsHint": "Linhas curtas abaixo do nome na página do produto, uma por linha. Até {max} caracteres no total.",
+        "buyButtonText": "Texto do botão de compra",
+        "buyButtonTextHint": "Substitui \"Adicionar ao carrinho\" na página deste produto. Até {max} caracteres."
       },
       "list": {
         "selected": "{count, plural, one {# selecionado} other {# selecionados}}",

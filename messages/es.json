@@ -11520,7 +11520,8 @@
       "backupEmailNeedsSubject": "Escribe un asunto para el correo.",
       "backupEmailNeedsText": "Escribe el texto del correo.",
       "backupEmailTooLong": "Este texto es demasiado largo. Acórtalo.",
-      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo."
+      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo.",
+      "commerceButtonTooLong": "El texto del botón puede tener como máximo {max} caracteres."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -14014,7 +14015,10 @@
         "removeSection": "Quitar sección",
         "removeProduct": "Quitar {id}",
         "addSection": "Añadir sección",
-        "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta."
+        "numberHelp": "Se envía desde el número de WhatsApp del chat, con el catálogo vinculado a él. Necesita una ventana de 24 horas abierta.",
+        "viewProduct": "Ver producto",
+        "buttonText": "Texto del botón (opcional, hasta {max} caracteres)",
+        "cardHelp": "La tarjeta muestra la imagen, el nombre y el precio del producto tal como están al enviarla. El botón abre su página en tu tienda, que debe estar publicada y abierta a todos. Un producto oculto, eliminado o agotado no se envía."
       },
       "sendDialog": {
         "messageLabel": "Mensaje",
@@ -15488,7 +15492,8 @@
           "stockHistory": "Historial de stock",
           "searchListing": "Search engine listing",
           "video": "Video",
-          "related": "Productos relacionados"
+          "related": "Productos relacionados",
+          "pageTexts": "Textos de la página del producto"
         },
         "invalid": {
           "sku": "Letras, dígitos, punto, guion o guion bajo (hasta 64).",
@@ -15587,7 +15592,11 @@
         "relatedRemove": "Quitar {name}",
         "relatedAdd": "Añadir un producto",
         "relatedSearch": "Buscar por nombre",
-        "relatedNone": "Ningún otro producto coincide."
+        "relatedNone": "Ningún otro producto coincide.",
+        "highlights": "Puntos destacados",
+        "highlightsHint": "Líneas cortas bajo el nombre en la página del producto, una por línea. Hasta {max} caracteres en total.",
+        "buyButtonText": "Texto del botón de compra",
+        "buyButtonTextHint": "Sustituye a «Añadir al carrito» en la página de este producto. Hasta {max} caracteres."
       },
       "list": {
         "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",

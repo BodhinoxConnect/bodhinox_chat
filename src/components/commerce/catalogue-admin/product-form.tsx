@@ -27,6 +27,7 @@ import { Sheet, SheetContent, SheetFooter, SheetTitle } from "@/components/ui/sh
 import { Textarea } from "@/components/ui/textarea";
 import { useCan } from "@/hooks/use-can";
 import { useFeature } from "@/hooks/use-feature";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cleanOptions } from "@/lib/commerce/catalogue/variant-matrix";
 import { cn } from "@/lib/utils";
@@ -100,7 +101,8 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
 
   const errors = useMemo(() => validate(form, currency, timeZone), [form, currency, timeZone]);
   const physical = !form.bundle && !form.digital;
-  const sectionProps: SectionProps = { form, update, ctx: { product, currency, readOnly, errors, physical } };
+  const pageTexts = useWorkspaceChannels().data?.productCards === true;
+  const sectionProps: SectionProps = { form, update, ctx: { product, currency, readOnly, errors, physical, pageTexts } };
   const pool = useMemo(() => archivedPool(product), [product]);
   const hasOptions = cleanOptions(form.options).length > 0;
   const single: VariantRow | undefined = !hasOptions ? form.rows[0] : undefined;

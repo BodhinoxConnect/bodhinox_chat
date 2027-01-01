@@ -44,7 +44,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, offers = [], cod, taxIncluded, preview = false }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, texts, offers = [], cod, taxIncluded, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<DrawnLayout, 'product' | 'image' | 'look'>;
@@ -54,6 +54,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   modules?: ShopModules;
   /** The order of the details, what is left out and the side of the photos; left out, the usual page. */
   main?: ProductPage;
+  /** Backlog 304: the seller's own lines under the name, and words on the button that adds to the cart. */
+  texts?: { highlights: string[]; buyButton: string | null };
   /** The rules for the parts "offers" and "cod", and whether the product can be paid on delivery. */
   offers?: ShopOffer[]; cod?: ShopCod;
   /** The shop's prices include tax: "Inclusive of all taxes" is said only then, and that tax is added at checkout only when they do not. */
@@ -200,6 +202,11 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     title: <>
       {product.categoryName && <p className="text-xs uppercase tracking-wide opacity-60">{product.categoryName}</p>}
       <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
+      {!!texts?.highlights.length && (
+        <ul data-product-highlights className="mt-2 list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
+          {texts.highlights.map((line, i) => <li key={i}>{line}</li>)}
+        </ul>
+      )}
     </>,
     price: price(),
     offers: on('offers') && currency && <ProductOffers {...told} module={moduleOf(modules, 'offers')} offers={beside ? offers.filter((o) => o.kind !== 'prepaid') : offers} preview={preview} />,
@@ -219,8 +226,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       <div className="flex items-center gap-3">
         <QuantityPicker qty={qty} cap={cap} onQty={setQty} />
         <button ref={buyButton} type="button" disabled={!canAdd} onClick={add}
-          className="h-11 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
-          {t('addToCart')}
+          className="min-h-11 min-w-0 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-on-primary)] disabled:opacity-40">
+          {texts?.buyButton ?? t('addToCart')}
         </button>
       </div>
       {buyNow.on && (
@@ -340,7 +347,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           <div className={buyNow.on && canAdd ? 'flex w-full gap-2 md:w-auto' : 'flex max-w-[58%] shrink-0'}>
             <button type="button" disabled={!canAdd} onClick={add}
               className="min-h-11 min-w-0 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-on-primary)] disabled:opacity-40">
-              {canAdd ? t('addToCart') : t('soldOut')}
+              {canAdd ? texts?.buyButton ?? t('addToCart') : t('soldOut')}
             </button>
             {buyNow.on && canAdd && (
               <button type="button" onClick={goBuy} data-module="buy_now"

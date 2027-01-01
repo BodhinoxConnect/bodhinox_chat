@@ -75,6 +75,9 @@ export interface ProductFormState {
   video: string;
   /** Related products chosen by hand, in order. */
   related: Array<{ id: string; name: string }>;
+  /** Backlog 304: lines under the name on the product page, and the words on its buy button. */
+  highlights: string;
+  buyButton: string;
 }
 
 let localKey = 0;
@@ -114,7 +117,7 @@ export function emptyForm(categoryId = ""): ProductFormState {
     publishAt: "", hideAt: "", digital: false, digitalUrl: "", digitalMediaId: null, bundle: false, parts: [],
     images: [], options: [], rows: [freshRow({})],
     listing: { slug: "", seoTitle: "", seoDescription: "", seoImageId: "" },
-    video: "", related: [],
+    video: "", related: [], highlights: "", buyButton: "",
   };
 }
 
@@ -135,6 +138,7 @@ export function formOf(p: ShopProduct, timeZone: string): ProductFormState {
     rows: active.length ? active.map((v) => rowOf(v, p.currency, p.images)) : [freshRow({})],
     listing: searchListingValues(p),
     video: p.video_url ?? "", related: p.related ?? [],
+    highlights: p.highlights ?? "", buyButton: p.buy_button_text ?? "",
   };
 }
 
@@ -244,6 +248,7 @@ export function bodyOf(f: ProductFormState, currency: string | null, base: Produ
     ...(imagesChanged ? { images: f.images.map(imageRef) } : {}),
     ...searchListingPayload(f.listing, base?.listing),
     video_url: f.video.trim() || null, related_ids: f.related.map((p) => p.id),
+    highlights: f.highlights.trim() || null, buy_button_text: f.buyButton.trim() || null,
     variants,
     ...(f.bundle ? { parts: f.parts.map((p) => ({ variant_id: p.variantId, quantity: Number(p.quantity) })) } : {}),
   };

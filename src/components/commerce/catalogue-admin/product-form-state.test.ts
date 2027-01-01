@@ -5,6 +5,10 @@ import { bodyOf, emptyForm, fromLocalInput, toLocalInput, validate } from './pro
 // Publish and hide times are typed in the workspace time zone and saved as UTC instants.
 const form = (publishAt: string, hideAt: string) => ({ ...emptyForm(), name: 'Tulsi', publishAt, hideAt });
 
+it('sends the two page texts trimmed, empty as none (backlog 304)', () => {
+  expect(bodyOf({ ...emptyForm(), name: 'Tulsi', highlights: ' One\nTwo ', buyButton: ' ' }, 'INR', null, null, 'Asia/Kolkata')).toMatchObject({ highlights: 'One\nTwo', buy_button_text: null });
+});
+
 describe('product publish and hide times in the workspace zone', () => {
   it('saves a typed time as the workspace instant, across the India day boundary', () => {
     const body = bodyOf(form('2026-12-01T01:30', ''), 'INR', null, null, 'Asia/Kolkata');

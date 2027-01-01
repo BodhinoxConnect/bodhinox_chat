@@ -12912,6 +12912,22 @@
         "default": "true",
         "reference": null,
         "definition": "cod_available boolean NOT NULL DEFAULT true"
+      },
+      {
+        "name": "highlights",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "highlights text"
+      },
+      {
+        "name": "buy_button_text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "buy_button_text text"
       }
     ],
     "shop_product_images": [

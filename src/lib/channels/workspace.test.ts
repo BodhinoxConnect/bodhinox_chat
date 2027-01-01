@@ -266,6 +266,12 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_ORDER_FLOWS_ENABLED: 'true' })).instagramOrders).toBe(true);
   });
 
+  it('adds productCards: true only while PRODUCT_CARDS_ENABLED is exactly "true" (backlog 304)', async () => {
+    for (const env of [{}, { PRODUCT_CARDS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('productCards');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { PRODUCT_CARDS_ENABLED: 'true' })).productCards).toBe(true);
+  });
+
   it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
     for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
       expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');

@@ -3187,6 +3187,9 @@ model shop_products {
   video_url String?
   /// Products chosen by hand to go with this one, in order (at most 12).
   related_ids String[] @default([]) @db.Uuid
+  /// Backlog 304: short plain lines under the name on the product page, and the words on its buy button.
+  highlights String?
+  buy_button_text String?
   @@unique([account_id, id])
 }
 

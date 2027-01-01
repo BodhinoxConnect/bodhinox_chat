@@ -1077,5 +1077,7 @@
   "20270428100020_instagram_next_posts_account_fkey": "eb2c53fb16438f86dd0885f2de006a7ab9d07a8e8ffa27768af2da7606cdad67",
   "20270428100100_instagram_next_posts_validate": "2df8342d24304c79207f9c79a60f7bf75c2b3e662bb927873a7a0246a5cdd6a4",
   "20270428200000_instagram_comment_open_chat": "ffe31ce72bf0400a37ed5490d9eff209aff07bbb3db4d519798dfd0e5003c66e",
-  "20270428200100_instagram_comment_open_chat_validate": "ff7d8d6d78e96500c6c86cfe5b31a52acdc97024fff23ac2bf2586f800a9bd94"
+  "20270428200100_instagram_comment_open_chat_validate": "ff7d8d6d78e96500c6c86cfe5b31a52acdc97024fff23ac2bf2586f800a9bd94",
+  "20270428300000_shop_product_texts": "ae310ddd34dcbc034b4250ac617032ea970cf98fbbd8313c59bf7d0c875e7e19",
+  "20270428300100_shop_product_texts_validate": "82d51db79a9d97c84573fc3a883a5df7afb3bc7ba1d268a11d3ae58ad9e8e8e0"
 }

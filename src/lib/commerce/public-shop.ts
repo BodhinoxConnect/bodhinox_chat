@@ -26,6 +26,7 @@
  * never a phone number, a one-time code or cart contents.
  */
 import { productVideo, type ProductVideo } from './catalogue/product-video';
+import { productCardsEnabled } from '@/lib/flows/product-cards-flag';
 import { createHmac, hkdfSync, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { cache } from 'react';
 import { AuthError } from '@/lib/auth/errors';
@@ -544,12 +545,16 @@ export interface ShopProductPage {
   picked?: number;
   /** The page design made for this product or its category, and how the page is put together (the design's, else the usual). */
   design: string | null;
+  /** Backlog 304: the seller's own lines under the name and words on the buy button; left out while there are none or the switch is off. */
+  texts?: ProductTexts;
   main?: ProductPage;
   /** Rules that can count for this product, also those still to come: runningOffers() when the page is drawn. Read while "offers" or "cod" is on the page. */
   offers?: ShopOffer[];
   /** Read while "cod" is on the page. */
   cod?: ShopCod;
 }
+
+export interface ProductTexts { highlights: string[]; buyButton: string | null }
 
 /** Candidates fetched before unsellable ones are dropped; the page shows at most SUGGESTION_LIMIT. */
 const SUGGESTION_CANDIDATES = 20;
@@ -588,8 +593,9 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
   const [product] = await loadProducts(tx, accountId, handle, { ...('id' in by ? { productId: by.id } : { productSlug: by.slug }), limit: 1 });
   if (!shop || !product) return null;
   const [meta] = await tx.$queryRaw<{ seo_title: string | null; seo_description: string | null; seo_image_id: string | null; sku: string | null; updated_at: Date; cod_available: boolean;
-    brand: string | null; gtin: string | null; video_url: string | null; related_ids: string[] | null }[]>`
-    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at, p.cod_available, p.brand, p.video_url, p.related_ids::text[] AS related_ids,
+    brand: string | null; gtin: string | null; video_url: string | null; related_ids: string[] | null;
+    highlights: string | null; buy_button_text: string | null }[]>`
+    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at, p.cod_available, p.brand, p.video_url, p.related_ids::text[] AS related_ids, p.highlights, p.buy_button_text,
       (SELECT v.barcode FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
         AND v.barcode ~ '^([0-9]{8}|[0-9]{12,14})$' ORDER BY v.position, v.sku LIMIT 1) AS gtin,
       (SELECT v.sku FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
@@ -601,6 +607,7 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
     updatedAt: (meta?.updated_at ?? new Date()).toISOString(), brand: meta?.brand ?? null, gtin: meta?.gtin ?? null,
   };
   const video = productVideo(meta?.video_url);
+  const texts = productCardsEnabled() && (meta?.highlights || meta?.buy_button_text) ? { highlights: meta.highlights?.split('\n') ?? [], buyButton: meta.buy_button_text } : null;
   // Chosen by hand (in the seller's order), ahead of the automatic ones; only those a buyer can open.
   const chosenIds = meta?.related_ids ?? [];
   const found = chosenIds.length ? await loadProducts(tx, accountId, handle, { productIds: chosenIds, limit: chosenIds.length }) : [];
@@ -621,7 +628,7 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
   const offers = codOn || partIsOn('offers', loaded.content.modules, main) ? offersFor(await loadOfferRules(tx, accountId), product) : undefined;
   const shopCod = codOn ? await loadShopCod(tx, accountId) : undefined;
   return { shop, product, related, boughtTogether: together.length >= 2 ? first(together) : related, togetherIsRelated: chosen.length > 0 || together.length < 2, reviews: await loadProductReviews(tx, accountId, product.id), seo,
-    design: design?.id ?? null, ...(main && { main }), ...(offers && { offers }), ...(video && { video }), ...(chosen.length > 0 && { picked: chosen.length }),
+    design: design?.id ?? null, ...(main && { main }), ...(offers && { offers }), ...(video && { video }), ...(texts && { texts }), ...(chosen.length > 0 && { picked: chosen.length }),
     // The same as at the checkout (pricing.ts), but for the address, which is not known yet.
     ...(shopCod && { cod: { available: shopCod.available && !!meta?.cod_available && !product.digital, feeMinor: shopCod.feeMinor } }) };
 }

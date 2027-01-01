@@ -77,7 +77,7 @@ export async function fetchShopProduct(id: string): Promise<ApiResult<ShopProduc
 export type ProductBody = Partial<Pick<ShopProduct, "name" | "description" | "disclosure" | "category_id" | "follow_up_template"
   | "follow_up_template_language" | "follow_up_after_days" | "repurchase_after_days" | "cod_available" | "tags" | "brand" | "product_type" | "details"
   | "publish_at" | "hide_at" | "is_digital" | "digital_media_id" | "digital_url" | "is_bundle" | "slug" | "seo_title" | "seo_description" | "seo_image_id"
-  | "video_url" | "related_ids">> & { version?: number; images?: Array<({ url: string } | { media_id: string }) & { alt?: string | null }> };
+  | "video_url" | "related_ids" | "highlights" | "buy_button_text">> & { version?: number; images?: Array<({ url: string } | { media_id: string }) & { alt?: string | null }> };
 
 /** One row of the options matrix as the product form saves it (blank SKU = generated on the server). */
 export interface VariantRowBody extends Omit<VariantBody, "archived" | "position" | "image_id"> {
