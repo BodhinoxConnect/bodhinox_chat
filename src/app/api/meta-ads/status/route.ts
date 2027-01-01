@@ -35,6 +35,7 @@ export async function GET(request: Request) {
       leads: missingScopes(scopes, 'leads'),
       capi: missingScopes(scopes, 'capi'),
       manage: missingScopes(scopes, 'manage'),
+      create: missingScopes(scopes, 'create'),
     });
     return NextResponse.json({
       ...status,

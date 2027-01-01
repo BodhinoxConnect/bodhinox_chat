@@ -30,6 +30,8 @@ export const REQUIRED_SCOPES = {
   capi: ['whatsapp_business_manage_events'],
   // Pause / resume, budgets, end dates and names of existing campaigns, ad sets and ads.
   manage: ['ads_management'],
+  // New ads, which run from a Page.
+  create: ['ads_management', 'pages_manage_ads'],
 } as const;
 export type MetaAdsFeature = keyof typeof REQUIRED_SCOPES;
 

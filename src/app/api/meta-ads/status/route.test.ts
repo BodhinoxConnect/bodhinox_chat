@@ -46,6 +46,7 @@ it('gives any member the public config, the connection and the missing permissio
   expect(body.missingScopes.insights).toEqual([]);
   expect(body.missingScopes.capi).toEqual([]);
   expect(body.missingScopes.leads).toContain('leads_retrieval');
+  expect(body.missingScopes.create).toEqual(['ads_management', 'pages_manage_ads']);
   expect(JSON.stringify(body)).not.toMatch(/secret/i);
 });
 

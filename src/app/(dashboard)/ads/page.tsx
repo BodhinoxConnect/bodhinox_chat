@@ -37,7 +37,7 @@ import { AdsReferralCount } from '@/components/ads/ads-referral-count';
 import { AdsOverview, AdsPerformance } from '@/components/ads/ads-overview';
 import { AdsTable } from '@/components/ads/ads-table';
 import { AdsToolbar } from '@/components/ads/ads-toolbar';
-import { ExpiredLogins, usableAccounts } from '@/components/ads/expired-logins';
+import { ExpiredLogins, pageNameOf, usableAccounts } from '@/components/ads/expired-logins';
 import { AdDrafts } from '@/components/ads/ad-drafts';
 import { AudiencesPanel } from '@/components/ads/audiences-panel';
 import { RulesPanel } from '@/components/ads/rules-panel';
@@ -216,7 +216,9 @@ function AdsPageContent() {
     return () => { live = false; };
   }, [reporting, createTry]);
 
-  const usable = useMemo(() => usableAccounts(accounts, logins), [accounts, logins]);
+  // Audiences need less than ads: a login may be able to make only the former.
+  const forAudiences = useMemo(() => usableAccounts(accounts, logins), [accounts, logins]);
+  const usable = useMemo(() => usableAccounts(accounts, logins, 'create'), [accounts, logins]);
   const canCreate = isAdmin && active && !!create?.manageEnabled && create.createMissingScopes.length === 0 && usable.length > 0;
   // A saved agent view this member does not have: the Ads view.
   const lostAgent = tab === 'agent' && accountsReady && create !== null && !canCreate;
@@ -292,7 +294,7 @@ function AdsPageContent() {
   const canManage = isAdmin && active;
   const canBuild = canManage && !!create?.manageEnabled;
   const add = !reporting ? null
-    : tab === 'audiences' && canBuild && usable.length > 0 ? { label: t('audiences.new'), testId: 'new-audience' }
+    : tab === 'audiences' && canBuild && forAudiences.length > 0 ? { label: t('audiences.new'), testId: 'new-audience' }
     : tab === 'rules' && canManage ? { label: t('rules.new'), testId: 'new-rule' }
     : tab === 'forms' && canBuild ? { label: t('forms.new'), testId: 'ads-new-form' }
     : null;
@@ -347,8 +349,8 @@ function AdsPageContent() {
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {reporting && (
         <>
-          {tab !== 'setup' && logins?.some((l) => l.status === 'token_invalid') && (
-            <ExpiredLogins logins={logins} isAdmin={isAdmin} onSetup={() => openTab('setup')} onChanged={() => { void load(); setCreateTry((n) => n + 1); }} />
+          {tab !== 'setup' && logins && (
+            <ExpiredLogins logins={logins} isAdmin={isAdmin} canMake={canBuild} onSetup={() => openTab('setup')} onChanged={() => { void load(); setCreateTry((n) => n + 1); }} />
           )}
           {!logins && connection?.status === 'token_invalid' && tab !== 'setup' && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm">
@@ -391,7 +393,7 @@ function AdsPageContent() {
               <div hidden={tab !== 'agent'}>
                 <AdWriter ref={writer} shown={tab === 'agent'} adAccountId={writesFor.adAccountId}
                   accountName={accounts.length > 1 ? writesFor.name : null}
-                  currency={writesFor.currency} pageName={create?.pageName ?? null} canKeep={!!create?.writtenAds}
+                  currency={writesFor.currency} pageName={pageNameOf(writesFor, logins, create?.pageName ?? null)} canKeep={!!create?.writtenAds}
                   onRun={(start) => { freshAd.current = true; setAdStart(start); addAd(); }} />
               </div>
             )}
@@ -427,7 +429,7 @@ function AdsPageContent() {
               </div>
             )}
             {tab === 'setup' && (createFailed ? <InlineError message={t('loadFailed')} onRetry={() => setCreateTry((n) => n + 1)} /> : create === null || !accountsReady || numbersLoading ? <PageLoading /> : setupPage)}
-            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} addTo={usable} adding={adding} onAddingChange={setAdding}
+            {tab === 'audiences' && <AudiencesPanel canManage={canBuild} accounts={accounts} addTo={forAudiences} adding={adding} onAddingChange={setAdding}
               onCreateAd={canCreate ? (audience) => startAd({ audienceId: audience.id, adAccountId: audience.adAccountId }) : undefined} />}
             {tab === 'results' && <AdsOverview range={range} adAccountId={adAccountId} onlyAccount={accounts.length > 1 && !adAccountId ? accounts.find((a) => a.adAccountId === primary)?.name ?? primary : null} />}
             {tab === 'campaigns' && <CampaignsPanel key={adAccountId ?? 'all'} canManage={canManage} adAccountId={adAccountId} focusId={campaignFocus} />}

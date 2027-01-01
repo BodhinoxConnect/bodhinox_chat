@@ -25,7 +25,7 @@ const ERRORS = new Set([
 
 type MissingScopes = Record<MetaAdsFeature, string[]>;
 /** One of several logins, with what its own grant lacks. */
-export type MetaAdsLogin = MetaAdConnectionDto & { missingScopes: MissingScopes & { manage?: string[] } };
+export type MetaAdsLogin = MetaAdConnectionDto & { missingScopes: MissingScopes & { manage?: string[]; create?: string[] } };
 
 export type MetaAdsStatus =
   | { enabled: false; reason: string; connection: null; missingScopes: MissingScopes }

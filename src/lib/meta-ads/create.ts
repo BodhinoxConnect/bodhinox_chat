@@ -430,11 +430,7 @@ const audit = (tx: TenantTransaction, actor: MetaAdsActor, action: string, resou
     VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,${action},${resourceId},${JSON.stringify(metadata)}::jsonb)`;
 
 /** Creating ads needs ads_management and pages_manage_ads on the grant. */
-const CREATE_SCOPES = ['ads_management', 'pages_manage_ads'] as const;
-export const missingCreateScopes = (scopes: readonly string[]) => [
-  ...missingScopes(scopes, 'manage'),
-  ...CREATE_SCOPES.filter((s) => s !== 'ads_management' && !scopes.includes(s)),
-];
+export const missingCreateScopes = (scopes: readonly string[]) => missingScopes(scopes, 'create');
 
 function requireCreator(actor: MetaAdsActor): void {
   if (!metaAdsConfig()) throw new MetaAdsError('meta_ads_not_enabled');
