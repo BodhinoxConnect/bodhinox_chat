@@ -69,6 +69,7 @@ import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, refused
 import { NOT_OPTED_IN_SKIP_MESSAGE, optInGone } from '@/lib/broadcasts/audience-limits';
 import { recheckRefusal, type SendRecheck } from '@/lib/broadcasts/send-recheck';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
+import { NO_PICK_SKIP_MESSAGE, productPicksEnabled, usesPickToken, withPick } from '@/lib/commerce/product-picks-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
@@ -855,6 +856,25 @@ async function deliverPass(db: DataClient, plan: BroadcastPlan, sends: SendsUnde
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, carousel, flowButtons } = content;
     let { extras } = content;
     let params = recipient.params;
+    // Backlog 357: the product recommended to this person, worked out now, so it is in stock and not one they bought meanwhile.
+    // With the switch off since the campaign was made, nobody has one.
+    if (options && usesPickToken(params)) {
+      options.assertLease();
+      const { contactPick } = await import('@/lib/commerce/product-picks');
+      const pick = productPicksEnabled() && recipient.contactId ? await contactPick(options.accountId, recipient.contactId) : null;
+      if (!pick) {
+        if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+        guardSkipped = true;
+        // Not a delivery failure, so no failure tag. "Retry failed" tries the person again.
+        const skipped = await db.from('broadcast_recipients')
+          .update({ status: 'failed', error_message: NO_PICK_SKIP_MESSAGE, error_code: null, outcome_uncertain_at: null })
+          .eq('id', recipient.recipientRowId)
+          .in('status', ['pending', 'failed']);
+        if (skipped.error) throw new Error('Broadcast recipient persistence failed');
+        continue;
+      }
+      params = params.map((value) => withPick(value, pick));
+    }
     // Backlog 341: this person's own code, made after every reason to leave them out and saved before the provider call.
     if (options && extras.oneTimeCode) {
       options.assertLease();

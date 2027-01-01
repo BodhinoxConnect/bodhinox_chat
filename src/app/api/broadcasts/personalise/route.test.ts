@@ -31,6 +31,12 @@ describe('GET /api/broadcasts/personalise', () => {
     }
   });
 
+  it('tells the wizard about recommended products, also when nothing else is on (backlog 357)', async () => {
+    switches('', '');
+    vi.stubEnv('PRODUCT_PICKS_ENABLED', 'true');
+    expect(await (await GET(request())).json()).toMatchObject({ product_picks: true });
+  });
+
   it('tells the wizard about product templates, also when nothing else is on', async () => {
     switches('', '');
     vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');

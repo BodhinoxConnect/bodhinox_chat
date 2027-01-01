@@ -21,6 +21,7 @@ import { CAMPAIGN_COUNTRIES } from './audience-limits-flag';
 import { freezeRecheck, type FrozenRecheck } from './send-recheck';
 import { checkoutOpenTx } from '@/lib/commerce/coupons';
 import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { productPicksEnabled, usesPickToken } from '@/lib/commerce/product-picks-config';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
@@ -473,6 +474,13 @@ export function assertOneTimeCodes(versions:{template:ReturnType<typeof assertMe
   return used;
 }
 
+/** Backlog 357: whether a message shows each person's recommended product. Refused, never ignored, while the switch is off: people would get the placeholder itself. */
+export function assertProductPicks(versions:{variables:CampaignInput['variables']}[]):boolean{
+  const used=versions.some(({variables})=>usesPickToken(Object.values(variables).map(v=>v.type==='static'?v.value:v.fallback)));
+  if(used&&!productPicksEnabled())invalid('Recommended products are not available');
+  return used;
+}
+
 /** The campaign this workspace already created for a client request id, if any. */
 export async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequestId:string|undefined):Promise<{id:string;duplicate:true}|null>{
   if(!clientRequestId)return null;
@@ -677,6 +685,9 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       // One code per row would give a person on several rows several codes.
       if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');
     }
+    if(assertProductPicks([{variables:input.variables},...(versionB?[versionB]:[])])
+      &&!(await tx.$queryRaw<unknown[]>`SELECT 1 FROM shop_storefronts WHERE account_id=${scope.accountId}::uuid AND published LIMIT 1`).length)
+      invalid('Recommended products need your shop: publish it in Commerce first');
     // Both versions of an A/B test have one category.
     const fallbackRule=fallback?await checkFallbackInput(tx,scope.accountId,role,fallback,countsAsMarketing(template.category)):null;
     const holdout=abTest?.holdout??null;

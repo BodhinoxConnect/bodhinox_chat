@@ -67,6 +67,18 @@ it('sends fallback texts only while they are on, and never a blank one or one on
   expect(sentMappings(mixed, false)).toEqual(bare);
 });
 
+it('shows a recommended product as a choice of its own, never as its token (backlog 357)', () => {
+  const pick = { ...variables, '2': { type: 'static' as const, value: '{{product_pick}}' } };
+  // Also in an old draft after the switch went off, so that it can be changed.
+  for (const productPicksEnabled of [true, false]) {
+    const out = step3({ variables: pick, productPicksEnabled });
+    expect(out).toContain('personalize.productPickHint');
+    expect(out).toContain('personalize.productPick<');
+    expect(out.split('personalize.productPickHint')[1]).not.toContain('value="{{product_pick}}"');
+  }
+  expect(step3({ productPicksEnabled: true })).not.toContain('personalize.productPick');
+});
+
 it('says that one code per person does not go with duplicate numbers, and does not go on (backlog 341)', () => {
   const disabled = (out: string) => (out.match(/ disabled=""/g) ?? []).length;
   const sendExtras = { oneTimeCode: { percent: 10, hours: 24 } };

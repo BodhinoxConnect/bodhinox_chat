@@ -643,6 +643,13 @@ describe('the entry limit', () => {
     vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
     expect((await (await save({})).json()).ref_extras).toBe(true);
   });
+
+  it('357: offers the recommended product as a variable only while the switch is on', async () => {
+    vi.stubEnv('PRODUCT_PICKS_ENABLED', '');
+    expect((await (await save({})).json()).product_picks).toBeUndefined();
+    vi.stubEnv('PRODUCT_PICKS_ENABLED', 'true');
+    expect((await (await save({})).json()).product_picks).toBe(true);
+  });
 });
 
 // A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.

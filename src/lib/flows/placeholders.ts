@@ -7,6 +7,9 @@
 //   {{contact.name|email|phone|company|username}}
 //                                 the contact's stored field (username: the
 //                                 Instagram username of this conversation)
+//   {{contact.productpick|productlink}}
+//                                 the product recommended to this contact and
+//                                 its shop link (backlog 357)
 //   {{custom.<custom field id>}}  the contact's custom field value
 //   {{vars.key|fallback}}         any of the three above with a fallback for
 //                                 a missing or empty value (fallback ≤ 100
@@ -21,7 +24,7 @@ function fillWorkspace(text: string, values: Record<string, string>): string {
   return text.replace(/\{\{\s*workspace\.([a-z][a-z0-9_]*)\s*\}\}/g, (_, key: string) => (Object.hasOwn(values, key) ? values[key] : ""));
 }
 
-export const CONTACT_PLACEHOLDER_FIELDS = ["name", "email", "phone", "company", "username"] as const;
+export const CONTACT_PLACEHOLDER_FIELDS = ["name", "email", "phone", "company", "username", "productpick", "productlink"] as const;
 export type ContactPlaceholderField = (typeof CONTACT_PLACEHOLDER_FIELDS)[number];
 
 /** The contact values a text may use; absent keys render as empty (or their fallback). */
@@ -38,6 +41,11 @@ const CONTACT_OR_CUSTOM = /\{\{(?:contact|custom)\./;
 /** Whether a text uses contact or custom field placeholders (so the contact must be loaded). */
 export function usesContactPlaceholders(text: string): boolean {
   return CONTACT_OR_CUSTOM.test(text);
+}
+
+/** Whether a text shows the recommended product or its link (so it must be worked out). */
+export function usesPickPlaceholders(text: string): boolean {
+  return /\{\{contact\.product(?:pick|link)[|}]/.test(text);
 }
 
 /** Custom field ids a text refers to. */

@@ -32,7 +32,8 @@ import {
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { sendSuppression } from '@/lib/contacts/consent';
-import { assertMedia, assertOneTimeCodes, variableMapping } from './create-campaign';
+import { SAMPLE_PICK, withPick } from '@/lib/commerce/product-picks-config';
+import { assertMedia, assertOneTimeCodes, assertProductPicks, variableMapping } from './create-campaign';
 import { SAMPLE_ONE_TIME_CODE, withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { campaignNumberId } from './api-campaign';
 import { campaignFallbackValuesEnabled } from './personalise-flag';
@@ -118,6 +119,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   const extras = parseCampaignSendExtras(input.sendExtras);
   if (!extras.ok) invalid(extras.error);
   assertOneTimeCodes([{ template: prepared.template, variables: input.variables, extras: extras.value }]);
+  assertProductPicks([{ variables: input.variables }]);
   // A test never makes a code that works: it shows a sample in its place.
   const { oneTimeCode, ...sentExtras } = extras.value;
   if (oneTimeCode) sentExtras.couponCode = SAMPLE_ONE_TIME_CODE;
@@ -150,7 +152,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   for (const target of prepared.targets) {
     if (!('to' in target) || !credentials) { results.push({ phone: target.phone, ok: false, error: 'error' in target ? target.error : setupError }); continue; }
     try {
-      const params = oneTimeCode ? withOneTimeCode(target.params, SAMPLE_ONE_TIME_CODE) : target.params;
+      const params = (oneTimeCode ? withOneTimeCode(target.params, SAMPLE_ONE_TIME_CODE) : target.params).map((v) => withPick(v, SAMPLE_PICK));
       const frozen = splitFrozenParams(prepared.template, params);
       const cards = carousel
         ? (await resolveTemplateMediaParams(accountId, prepared.template, { cards: frozen.cards }))?.cards

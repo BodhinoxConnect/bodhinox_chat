@@ -170,6 +170,8 @@ export interface FlowEditorContextValue {
   stepOptions: boolean;
   /** A06: ref links have a QR code and may carry data. */
   refExtras: boolean;
+  /** Backlog 357: the recommended product is on offer as a variable. */
+  productPicks: boolean;
   /** v2.3-d: a Send template step may have a backup SMS. */
   backupSms: boolean;
   /** What the server said about a backup SMS when it refused the flow; an entry goes once its step is edited. What the form does not show is in `issues` too. */
@@ -570,6 +572,8 @@ interface ProviderProps {
   entryLimit?: boolean;
   stepOptions?: boolean;
   refExtras?: boolean;
+  /** Backlog 357: likewise (product_picks). */
+  productPicks?: boolean;
   /** v2.3-d: likewise (backup_sms). */
   backupSms?: boolean;
   children: ReactNode;
@@ -656,6 +660,7 @@ export function FlowEditorProvider({
   entryLimit = false,
   stepOptions = false,
   refExtras = false,
+  productPicks = false,
   backupSms = false,
   children,
 }: ProviderProps) {
@@ -1212,6 +1217,7 @@ export function FlowEditorProvider({
       entryLimit,
       stepOptions,
       refExtras,
+      productPicks,
       backupSms,
       publishIssues,
       addNode,
@@ -1262,6 +1268,7 @@ export function FlowEditorProvider({
       entryLimit,
       stepOptions,
       refExtras,
+      productPicks,
       backupSms,
       publishIssues,
       addNode,

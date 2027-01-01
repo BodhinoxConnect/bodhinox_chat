@@ -710,6 +710,7 @@ function NewBroadcastWizard() {
               onSendExtrasChange={setSendExtras}
               fallbackEnabled={fallbackEnabled}
               oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
+              productPicksEnabled={personalise?.productPicks === true}
               duplicatesAllowed={audience.type === 'csv' && audience.allowDuplicates === true}
               missingValues={missingValues}
               onMissingValuesChange={setMissingValues}
@@ -761,6 +762,7 @@ function NewBroadcastWizard() {
               onSendExtrasChange={setSendExtrasB}
               fallbackEnabled={fallbackEnabled}
               oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
+              productPicksEnabled={personalise?.productPicks === true}
               duplicatesAllowed={audience.type === 'csv' && audience.allowDuplicates === true}
               hideMissingChoice
               onNext={() => go('send')}

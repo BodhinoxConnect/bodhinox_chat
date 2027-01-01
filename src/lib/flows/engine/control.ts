@@ -16,7 +16,8 @@ import { AI_REPLY_LIMITS, aiReplyHasGoals, aiReplyMaxTurns } from "../ai-reply-n
 import { instagramLimitProtectionEnabled } from "@/lib/instagram/config";
 import { instagramAiReadable } from "@/lib/instagram/ai-readable";
 import { holdForLimit, parkIfPaused, StepStoppedError, waitedFollowUp } from "./limit-hold";
-import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
+import { productPicksEnabled } from "@/lib/commerce/product-picks-config";
+import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, usesPickPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
 import { planSmartDelay } from "../nodes/smart-delay";
 import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
@@ -67,12 +68,13 @@ export type WithContact = Record<string, string> & { [CONTACT_VALUES]?: Placehol
 export async function textValues(run: Pick<FlowRunRow, "account_id" | "contact_id" | "conversation_id">, text: string): Promise<Record<string, string>> {
   const ws = await workspaceValuesFor(run.account_id, text);
   if (!run.contact_id || !usesContactPlaceholders(text)) return ws;
-  const contact = await loadPlaceholderContact(run.account_id, run.contact_id, run.conversation_id, customPlaceholderIds(text));
+  const contact = await loadPlaceholderContact(run.account_id, run.contact_id, run.conversation_id, customPlaceholderIds(text),
+    productPicksEnabled() && usesPickPlaceholders(text));
   return Object.assign({ ...ws }, { [CONTACT_VALUES]: contact }) as WithContact;
 }
 
-/** The contact's own fields, Instagram username (this conversation's account) and the named custom fields. */
-export async function loadPlaceholderContact(accountId: string, contactId: string, conversationId: string | null, customIds: string[]): Promise<PlaceholderContact> {
+/** The contact's own fields, Instagram username (this conversation's account), the named custom fields and, when asked for, their recommended product. */
+export async function loadPlaceholderContact(accountId: string, contactId: string, conversationId: string | null, customIds: string[], withPick = false): Promise<PlaceholderContact> {
   return withTenant({ accountId, role: "owner" }, async (tx) => {
     const [row] = await tx.$queryRaw<{ name: string | null; email: string | null; phone: string | null; company: string | null; username: string | null }[]>`
       SELECT c.name, c.email, c.phone, c.company,
@@ -84,8 +86,11 @@ export async function loadPlaceholderContact(accountId: string, contactId: strin
     const custom = ids.length ? await tx.$queryRaw<{ id: string; value: string | null }[]>`
       SELECT custom_field_id::text AS id, value FROM contact_custom_values
       WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND custom_field_id = ANY(${ids}::uuid[])` : [];
+    // Loaded here: it brings the shop code along, which most flows do not need.
+    const pick = withPick && row ? await (await import("@/lib/commerce/product-picks")).loadPickLinkTx(tx, accountId, contactId) : null;
     return {
-      fields: row ? { name: row.name, email: row.email, phone: row.phone, company: row.company, username: row.username } : {},
+      fields: row ? { name: row.name, email: row.email, phone: row.phone, company: row.company, username: row.username,
+        productpick: pick?.name, productlink: pick?.url } : {},
       custom: Object.fromEntries(custom.map((c) => [c.id, c.value])),
     };
   }, getWorkerPrisma());

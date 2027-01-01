@@ -34,6 +34,9 @@ export interface VariableOption {
 /** Contact fields every flow may read (5B placeholders). */
 export const CONTACT_PLACEHOLDER_FIELDS = ["name", "email", "phone", "company", "username"] as const;
 
+/** The recommended product and its shop link (backlog 357), only while the flow editor says they are on. */
+const PICK_PLACEHOLDER_FIELDS = ["productpick", "productlink"] as const;
+
 /** Fallback text cannot close the placeholder or start another. */
 export function cleanFallback(fallback: string): string {
   return fallback.replace(/[{}|]/g, "").trim().slice(0, 100);
@@ -157,17 +160,19 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
   const workspaceFields = useWorkspaceFields();
   const editor = useOptionalFlowEditor();
   const linkVariables = editor?.refExtras ? refLinkVariables(editor.state) : NO_VARIABLES;
+  const productPicks = editor?.productPicks === true;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [fallback, setFallback] = useState("");
   const options = useMemo<VariableOption[]>(() => [
     ...CONTACT_PLACEHOLDER_FIELDS.map((key) => ({ source: "contact" as const, key, label: tContact(key === "username" ? "instagramFacts.username" : `segments.fields.${key}`) })),
+    ...(productPicks ? PICK_PLACEHOLDER_FIELDS : []).map((key) => ({ source: "contact" as const, key, label: t(key) })),
     ...customFields.map((f) => ({ source: "custom" as const, key: f.id, label: f.field_name })),
     ...workspaceFields.map((a) => ({ source: "workspace" as const, key: a.key, label: readableKey(a.key) })),
     ...linkVariables.map((v) => ({ source: "vars" as const, key: v.key, label: t(v.label) })),
     ...flowVariables(nodes, currentKey).filter((key) => !linkVariables.some((v) => v.key === key))
       .map((key) => ({ source: "vars" as const, key, label: readableKey(key) })),
-  ], [customFields, workspaceFields, nodes, currentKey, tContact, linkVariables, t]);
+  ], [customFields, workspaceFields, nodes, currentKey, tContact, linkVariables, productPicks, t]);
   const groups = variableGroups(options, query);
   const pick = (o: VariableOption) => {
     onInsert(placeholderToken(o.source, o.key, fallback));

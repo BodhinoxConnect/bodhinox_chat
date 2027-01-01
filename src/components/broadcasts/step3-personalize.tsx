@@ -33,6 +33,7 @@ import {
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
 import { ONE_TIME_CODE_LIMITS, ONE_TIME_CODE_TOKEN, readOneTimeCode } from '@/lib/flows/one-time-code-config';
+import { PICK_LINK_TOKEN, PICK_TOKEN } from '@/lib/commerce/product-picks-config';
 import { DatePicker } from '@/components/ui/date-picker';
 
 type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
@@ -65,6 +66,8 @@ interface Step3Props {
   onSendExtrasChange?: (extras: CampaignSendExtras) => void;
   /** One discount code per person (backlog 341), for admins. */
   oneTimeCodesEnabled?: boolean;
+  /** Backlog 357: each person's recommended product and its link are on offer. */
+  productPicksEnabled?: boolean;
   /** The CSV sends once per row, which the server refuses together with one-time codes. */
   duplicatesAllowed?: boolean;
   /** Fallback texts and the missing-value choice (v3.1-a); nothing new shows without it. */
@@ -119,6 +122,7 @@ export function Step3Personalize({
   onHeaderMediaUrlChange,
   csvColumns = [],
   oneTimeCodesEnabled = false,
+  productPicksEnabled = false,
   duplicatesAllowed = false,
   trackedUrl = '',
   onTrackedUrlChange,
@@ -281,6 +285,9 @@ export function Step3Personalize({
   const oneTimeError = !!oneTimeCode && !readOneTimeCode(oneTimeCode);
   const oneTimeDuplicates = !!oneTimeCode && duplicatesAllowed;
   const isCodeVariable = (mapping: VariableMapping | undefined) => mapping?.type === 'static' && mapping.value === ONE_TIME_CODE_TOKEN;
+  // Backlog 357: the person's recommended product or its link, as a token in a fixed text.
+  const pickKind = (mapping: VariableMapping | undefined) => mapping?.type !== 'static' ? null
+    : mapping.value === PICK_TOKEN ? 'product_pick' as const : mapping.value === PICK_LINK_TOKEN ? 'product_pick_link' as const : null;
   const applyOneTimeCode = () => updateExtras({ oneTimeCode: oneTimeCode ?? { percent: 10, hours: 48 }, couponCode: undefined });
 
   function changeType(key: string, type: string | null) {
@@ -289,7 +296,9 @@ export function Step3Personalize({
       applyOneTimeCode();
       return;
     }
-    updateVariable(key, { type: type as VariableType, value: '', fallback: undefined });
+    updateVariable(key, type === 'product_pick' || type === 'product_pick_link'
+      ? { type: 'static', value: type === 'product_pick' ? PICK_TOKEN : PICK_LINK_TOKEN, fallback: undefined }
+      : { type: type as VariableType, value: '', fallback: undefined });
     // The last place for the code went away.
     if (oneTimeCode && !needs.couponButtons.length && !slots.some((slot) => slot.key !== key && isCodeVariable(variables[slot.key])))
       updateExtras({ oneTimeCode: undefined });
@@ -534,7 +543,7 @@ export function Step3Personalize({
                       {t('personalize.type')}
                     </label>
                     <Select
-                      value={isCodeVariable(mapping) ? 'one_time_code' : mapping.type}
+                      value={isCodeVariable(mapping) ? 'one_time_code' : pickKind(mapping) ?? mapping.type}
                       onValueChange={(val) => changeType(key, val)}
                     >
                       <SelectTrigger className="w-full border-border bg-muted text-foreground">
@@ -552,11 +561,18 @@ export function Step3Personalize({
                         {(offerOneTimeCode || isCodeVariable(mapping)) && (
                           <SelectItem value="one_time_code">{t('personalize.oneTimeCode')}</SelectItem>
                         )}
+                        {(productPicksEnabled || pickKind(mapping)) && (
+                          <>
+                            <SelectItem value="product_pick">{t('personalize.productPick')}</SelectItem>
+                            <SelectItem value="product_pick_link">{t('personalize.productPickLink')}</SelectItem>
+                          </>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  {!isCodeVariable(mapping) && <div>
+                  {pickKind(mapping) && <p className="self-end text-xs text-muted-foreground">{t('personalize.productPickHint')}</p>}
+                  {!isCodeVariable(mapping) && !pickKind(mapping) && <div>
                     <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                       {mapping.type === 'static' ? t('personalize.staticValue') : t('personalize.contactField')}
                     </label>

@@ -75,13 +75,14 @@ interface Props {
   stepOptions?: boolean;
   /** A06: the server's INSTAGRAM_REF_EXTRAS_ENABLED. */
   refExtras?: boolean;
+  productPicks?: boolean;
   /** v2.2-c: the server's FLOW_PHONE_CANVAS_ENABLED. */
   phoneCanvas?: boolean;
   /** v2.3-d: the server's SEND_FALLBACK_ENABLED. */
   backupSms?: boolean;
 }
 
-export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, ticketStep, extraSteps, entryLimit, stepOptions, refExtras, phoneCanvas = false, backupSms }: Props) {
+export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = null, section, sendFailurePath, oneTimeCodes, ticketStep, extraSteps, entryLimit, stepOptions, refExtras, productPicks, phoneCanvas = false, backupSms }: Props) {
 
   // Read the persisted choice in the useState initializer. Safe even
   // though this is a client component because the parent page only
@@ -125,7 +126,7 @@ export function FlowEditorShell({ initialFlow, initialNodes, initialDraftHash = 
   };
 
   return (
-    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes} ticketStep={ticketStep} extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} backupSms={backupSms}>
+    <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes} initialDraftHash={initialDraftHash} section={section} sendFailurePath={sendFailurePath} oneTimeCodes={oneTimeCodes} ticketStep={ticketStep} extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} productPicks={productPicks} backupSms={backupSms}>
       <div className="flow-studio flex h-full min-h-0 flex-col">
         {/* Top bar: Undo / Redo, Preview, Set live and one ⋮ menu that holds the view
             switch ("Simple builder"), Dry run and Settings (a side panel). Without the

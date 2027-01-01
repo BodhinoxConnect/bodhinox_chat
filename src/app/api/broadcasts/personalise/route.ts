@@ -1,6 +1,6 @@
 // GET /api/broadcasts/personalise — which parts of safer personalised campaigns (v3.1-a), one-time codes (backlog 341),
 // product templates (backlog 75), who gets the replies (backlog 71), a time per person (backlog 92), several numbers (backlog 74), who
-// may get it by opt-in and country (backlog 72) and what an Instagram campaign may send, and when (backlog 69) the
+// may get it by opt-in and country (backlog 72), a recommended product per person (backlog 357) and what an Instagram campaign may send, and when (backlog 69) the
 // wizard may show. 404 while every switch is off, which is how the wizard knows to show nothing new. Reads no workspace data.
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
@@ -14,6 +14,7 @@ import { campaignInstagramContentEnabled } from '@/lib/broadcasts/instagram-cont
 import { campaignLocalTimeEnabled } from '@/lib/broadcasts/local-time-flag';
 import { campaignMultiNumberEnabled } from '@/lib/broadcasts/several-numbers-flag';
 import { campaignReplyRoutingEnabled } from '@/lib/broadcasts/reply-routing-flag';
+import { productPicksEnabled } from '@/lib/commerce/product-picks-config';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { productTemplatesEnabled } from '@/lib/whatsapp/product-templates';
 
@@ -31,7 +32,8 @@ export async function GET(request: Request) {
   const multiNumber = campaignMultiNumberEnabled();
   const audienceLimits = campaignAudienceLimitsEnabled();
   const instagramContent = campaignInstagramContentEnabled();
-  if (!instagramContent && !audienceLimits && !multiNumber && !localTime && !replyRouting && !fallbackValues && !mediaPerPerson && !oneTimeCodes && !productTemplates) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
+  const productPicks = productPicksEnabled();
+  if (!productPicks && !instagramContent && !audienceLimits && !multiNumber && !localTime && !replyRouting && !fallbackValues && !mediaPerPerson && !oneTimeCodes && !productTemplates) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('Campaigns require an agent role');
@@ -44,6 +46,7 @@ export async function GET(request: Request) {
       ...(localTime ? { local_time: true } : {}),
       ...(multiNumber ? { multi_number: true } : {}),
       ...(audienceLimits ? { audience_limits: true } : {}),
+      ...(productPicks ? { product_picks: true } : {}),
       ...(instagramContent ? { instagram_content: true } : {}) }, { headers });
   } catch (error) {
     return toErrorResponse(error);

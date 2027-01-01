@@ -45,7 +45,7 @@ vi.mock('@/lib/analytics/conversion-log', async (importOriginal) => ({
 import { chooseRandomizerPath, pickVar, randomizerPaths, stickyBucket, validSplit } from './nodes/randomizer';
 import { definitionHash } from './versions';
 import { dateInstant, insideWindow, maxWaitMs, nextAllowedInstant, planSmartDelay } from './nodes/smart-delay';
-import { fillPlaceholders } from './placeholders';
+import { fillPlaceholders, usesPickPlaceholders } from './placeholders';
 import { cursorVar, flowPhoneDigits, queuedFlowStarts, runActions, START_AFTER_VAR, type ActionsContext } from './nodes/actions';
 import { effectiveTriggers } from './flow-triggers';
 import { byPrecedence, isTestUsername, keywordTriggerMatches, normalizeTestUsername } from './triggers';
@@ -172,6 +172,13 @@ describe('placeholders', () => {
     expect(fillPlaceholders('Hi {{contact.email|there}} {{vars.size|M}} {{vars.size}}!', { size: '' }, {}, contact)).toBe('Hi there M !');
     // Unchanged before Stage 5: a missing run value is empty, workspace values fill first.
     expect(fillPlaceholders('{{workspace.shop}}: {{vars.x}}.', {}, { shop: 'Acme' })).toBe('Acme: .');
+  });
+
+  it('fills the recommended product and its link, or the fallback without one (backlog 357)', () => {
+    const TEXT = 'Try {{contact.productpick|our shop}} {{contact.productlink}}';
+    expect([usesPickPlaceholders(TEXT), usesPickPlaceholders('{{contact.productlink}}'), usesPickPlaceholders('Hi {{contact.name}}')]).toEqual([true, true, false]);
+    expect(fillPlaceholders(TEXT, {}, {}, { fields: { productpick: 'Blue mug', productlink: 'https://x.test/p/1' }, custom: {} })).toBe('Try Blue mug https://x.test/p/1');
+    expect(fillPlaceholders(TEXT, {}, {}, { fields: {}, custom: {} })).toBe('Try our shop ');
   });
 
   it('never expands a placeholder that came from customer input', () => {

@@ -11,6 +11,7 @@ import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
+import { productPicksEnabled } from '@/lib/commerce/product-picks-config';
 import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled, instagramRefExtrasEnabled } from '@/lib/flows/extra-steps-flag';
 import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
@@ -103,6 +104,7 @@ const builderSwitches = () => ({
   ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
   ...(flowStepOptionsEnabled() ? { step_options: true } : {}),
   ...(instagramRefExtrasEnabled() ? { ref_extras: true } : {}),
+  ...(productPicksEnabled() ? { product_picks: true } : {}),
   ...(sendFallbackEnabled() ? { backup_sms: true } : {}),
 });
 
@@ -139,6 +141,7 @@ const builderSwitches = () => ({
  * (400 entry_limit_invalid) whatever the switch says.
  * A06: and `step_options: true` while FLOW_STEP_OPTIONS_ENABLED is on (7 to 12 paths, the contact's own time zone).
  * A06: and `ref_extras: true` while INSTAGRAM_REF_EXTRAS_ENABLED is on (QR code and data of ref links).
+ * Backlog 357: and `product_picks: true` while PRODUCT_PICKS_ENABLED is on (the recommended product as a variable).
  * A06: a field that a flow file could not bring over is marked in the config it is in (`to_fill`, src/lib/flows/to-fill.ts). The mark stays until
  * the field has a value or the body says `to_fill: { "<field>": false }`; leaving it out changes nothing. Going live is refused while one is open.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).

@@ -19,6 +19,8 @@ const template = (extra: Partial<MessageTemplate> = {}) => ({
 describe('wizard preview values', () => {
   it('fills each mapping type from what the member entered or the sample contact', () => {
     expect(previewValue({ type: 'static', value: 'Hello' }, none)).toBe('Hello');
+    // Backlog 357: a sample stands for each person's recommended product.
+    expect(previewValue({ type: 'static', value: '{{product_pick}}: {{product_pick_link}}' }, none)).toBe('Sample product: https://example.com/p/sample');
     expect(previewValue({ type: 'field', value: 'name' }, sample)).toBe('Asha');
     expect(previewValue({ type: 'custom_field', value: 'cf-city' }, sample)).toBe('Pune');
     expect(previewValue({ type: 'csv_column', value: 'coupon' }, sample)).toBe('SAVE10');
