@@ -1,4 +1,4 @@
-// The public tracked link: the switch, the one kind of 404, the wa.me-only redirect, and what never reaches the log.
+// The public tracked link: the switch, the one kind of 404, the redirect to wa.me or the link's own web address only, and what never reaches the log.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ resolve: vi.fn(), limit: vi.fn(), rows: [] as unknown[], inserts: [] as unknown[][] }));
@@ -140,6 +140,59 @@ describe('GET /c/<code>', () => {
     h.resolve.mockRejectedValueOnce(new Error('down'));
     expect((await over()).status).toBe(503);
     expect((await over()).status).toBe(302);
+  });
+
+  describe('a link that opens a web address (backlog 299)', () => {
+    const web = (web_url: string) => { h.rows = [{ code: CODE, prefill: '', phone: null, web_url }]; };
+    beforeEach(() => {
+      vi.stubEnv('QR_WEB_LINKS_ENABLED', 'true');
+      web('https://example.com/menu?table=4');
+    });
+
+    it('opens the stored address and counts the click like any other, whatever the request asks for', async () => {
+      const res = await get('abc2345');
+      expect([res.status, res.headers.get('location')]).toEqual([302, 'https://example.com/menu?table=4']);
+      expect([res.headers.get('cache-control'), res.headers.get('referrer-policy'), res.headers.get('x-robots-tag')]).toEqual(['no-store', 'no-referrer', 'noindex, nofollow']);
+      expect(h.inserts).toEqual([['a1', 'l1', 'shop.test', '/menu', 'mobile']]);
+    });
+
+    it('is the usual 404, without a click, while either switch is off', async () => {
+      for (const name of ['QR_WEB_LINKS_ENABLED', 'CHAT_SOURCE_TRACKING_ENABLED']) {
+        vi.stubEnv(name, '');
+        const res = await get();
+        expect([res.status, await res.text(), res.headers.get('location')]).toEqual([404, 'Link not found', null]);
+        vi.stubEnv(name, 'true');
+      }
+      expect(h.inserts).toEqual([]);
+    });
+
+    it.each(['http://example.com/', 'javascript:alert(1)', 'https://127.0.0.1/', 'https://user:pass@example.com/', 'https://crm.test/c/ABC2345', '//evil.test'])('checks the stored address again: %s does not open', async (address) => {
+      vi.stubEnv('APP_URL', 'https://crm.test');
+      web(address);
+      expect((await get()).status).toBe(404);
+      expect(h.inserts).toEqual([]);
+    });
+
+    it('over a limit a changed address works within 5 seconds, while a WhatsApp link is kept for 30', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const over = async (code: string) => (await get(code, { headers: { 'user-agent': UA, [UNCOUNTED_HEADER]: '1' } })).headers.get('location');
+        expect(await over('HHH2345')).toBe('https://example.com/menu?table=4');
+        web('https://example.com/new');
+        vi.setSystemTime(Date.now() + 4_900);
+        expect(await over('HHH2345')).toBe('https://example.com/menu?table=4');
+        vi.setSystemTime(Date.now() + 200);
+        expect(await over('HHH2345')).toBe('https://example.com/new');
+        h.rows = [{ code: 'JJJ2345', prefill: '', phone: '919876543210', web_url: null }];
+        expect(await over('JJJ2345')).toContain('https://wa.me/919876543210');
+        h.rows = [];
+        vi.setSystemTime(Date.now() + 29_000);
+        expect(await over('JJJ2345')).toContain('https://wa.me/919876543210');
+        expect(h.inserts).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('answers 503 on a failure and logs no code, page or visitor', async () => {

@@ -25,6 +25,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,13 +40,15 @@ import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AdDraftDto, AdDraftSetup } from '@/lib/meta-ads/create';
+import type { RunTimes } from '@/lib/meta-ads/graph';
+import { windowRange } from '@/lib/meta-ads/run-times';
 import { MediaLibraryBrowser, type PickedMedia } from '@/components/inbox/media-library/media-picker';
 import type { AdStart } from './ad-writer';
 import { isAdPicture, makeAdImage, safePictureUrl, uploadAdImage, type UploadedImage } from './ad-image';
 import { useHeldPictures } from './picture-holds';
 import { AdPreview } from './ad-preview';
 import { showStep, STEP_WINDOW, StepPanes } from './step-panes';
-import { amountText, plainAmount, startsNewAd } from './ads-shared';
+import { amountText, dayName, hourName, plainAmount, runTimesText, startsNewAd, weekDays } from './ads-shared';
 import { LeadFormDialog } from './lead-form-dialog';
 import { TargetingPicker, type TargetingChoice } from './targeting-picker';
 
@@ -64,7 +67,9 @@ const GOALS: { goal: Kind | 'status'; icon: typeof Globe }[] = [KINDS[0], { kind
   .map(({ kind, icon }) => ({ goal: kind, icon }));
 /** Form fields a saved setup keeps. The last group belongs to one ad account and is only filled in for it. */
 interface SavedSetup {
-  kind?: Kind; budget?: string; bidCap?: string; countries?: string[]; ageMin?: number; ageMax?: number; gender?: 'all' | '1' | '2';
+  kind?: Kind; budget?: string;
+  /** Instead of `budget`, never in it: a form without total budgets then leaves the amount empty. */
+  totalBudget?: string; runTimes?: RunTimes | null; bidCap?: string; countries?: string[]; ageMin?: number; ageMax?: number; gender?: 'all' | '1' | '2';
   primaryText?: string; headline?: string; description?: string; linkUrl?: string; cta?: string; welcome?: string;
   placements?: PlacementOption[]; interests?: TargetingChoice[]; places?: TargetingChoice[]; languages?: TargetingChoice[];
   whatsappNumber?: string; format?: Format; cards?: { headline: string; description: string; link: string; image: StoredImage | null }[];
@@ -110,9 +115,13 @@ const AGES = Array.from({ length: 48 }, (_, i) => 18 + i);
 const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 type Step = (typeof SECTIONS)[number];
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'currency_not_supported', 'token_invalid', 'manage_not_enabled',
-  'not_connected', 'rate_limited', 'meta_error']);
+  'over_total_cap', 'no_scheduled_time', 'not_connected', 'rate_limited', 'meta_error']);
 
 const HTTPS = /^https:\/\/\S+$/;
+
+/** Chosen days of which none falls between start and end, in any time zone: the ad would never show. */
+const neverRuns = (runTimes: RunTimes | null | undefined, startAt: Date | null, endAt: Date | null) =>
+  !!runTimes?.days.length && !!startAt && !!endAt && windowRange(runTimes, startAt.getTime(), endAt.getTime()).most === 0;
 
 /**
  * Which accordion sections are complete: [goal, audience, ad, review]. Review
@@ -122,12 +131,15 @@ const HTTPS = /^https:\/\/\S+$/;
 export function adSectionsValid(f: {
   account: string; name: string; budgetMinor: number | null; countries: string[]; ageMin: number; ageMax: number;
   startAt: Date | null; end: string; endAt: Date | null; bidCap: string; bidCapMinor: number | null;
+  /** The budget is a total one: it needs an end, and may have days and hours. */
+  total?: boolean; runTimes?: RunTimes | null;
   primaryText: string; kind: Kind; linkUrl: string; leadFormId: string; format: Format;
   image: UploadedImage | null; video: { id: string } | null; cards: Pick<Card, 'image' | 'link'>[];
 }): [boolean, boolean, boolean, boolean] {
   return [
     !!f.account,
     !!f.name.trim() && f.budgetMinor !== null && f.countries.length > 0 && f.ageMin <= f.ageMax && f.startAt !== null
+      && (!f.total || !!f.end) && (!f.runTimes || f.runTimes.days.length > 0) && !neverRuns(f.runTimes, f.startAt, f.endAt)
       && (!f.end || (f.endAt !== null && f.endAt.getTime() > f.startAt.getTime() + 86_400_000))
       && (!f.bidCap.trim() || (f.bidCapMinor !== null && f.bidCapMinor <= f.budgetMinor)),
     !!f.primaryText.trim() && (f.kind !== 'website' || HTTPS.test(f.linkUrl.trim())) && (f.kind !== 'lead_form' || !!f.leadFormId)
@@ -169,6 +181,8 @@ export interface CreateAdDialogProps {
   /** Preselected ad account (the page's selection), else the primary one. */
   adAccountId: string | null;
   pageName: string | null;
+  /** AD_TOTAL_BUDGET_ENABLED: a total budget, with days and hours, can be chosen. */
+  canTotal?: boolean;
   /** An ad Khaga wrote in the Ads agent view: opens filled in, on the first step that still needs something. A new object each time. */
   start?: AdStart | null;
   /** Opened from an audience or a lead form: that one is already chosen. A new object each time. */
@@ -179,7 +193,7 @@ export interface CreateAdDialogProps {
 /** A carousel starts with two empty cards. */
 const NO_CARDS: Card[] = [1, 2].map((key) => ({ key, image: null, headline: '', description: '', link: '' }));
 
-export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, start: startFrom = null, seed = null, onCreated }: CreateAdDialogProps) {
+export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, pageName, canTotal = false, start: startFrom = null, seed = null, onCreated }: CreateAdDialogProps) {
   const t = useTranslations('Ads.create');
   const { formatWith, timeZone } = useWorkspaceTime();
   const locale = useLocale();
@@ -191,6 +205,11 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const [account, setAccount] = useState<string>('');
   const [name, setName] = useState('');
   const [budget, setBudget] = useState('');
+  const [budgetKind, setBudgetKind] = useState<'daily' | 'total'>('daily');
+  const [chosenTimes, setRunTimes] = useState<RunTimes | null>(null);
+  const total = canTotal && budgetKind === 'total';
+  // Meta takes days and hours only with a total budget; the choice is kept, so it is back when that is.
+  const runTimes = total ? chosenTimes : null;
   const [start, setStart] = useState(() => toZonedInput(new Date(), timeZone));
   const [end, setEnd] = useState('');
   const [countries, setCountries] = useState<string[]>(['IN']);
@@ -291,7 +310,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       ? (new Set(accounts.map((a) => a.currency)).size === 1 ? currency : null)
       : accounts.find((a) => a.adAccountId === setup.adAccountId)?.currency ?? null;
     const sameMoney = from !== null && from === currency;
-    if (str(setup.budget) !== undefined) setBudget(sameMoney ? amountText(setup.budget!, currency) : '');
+    const inTotal = canTotal && str(setup.totalBudget) !== undefined;
+    if (str(setup.budget) !== undefined || inTotal) {
+      setBudget(sameMoney ? amountText((inTotal ? setup.totalBudget : setup.budget)!, currency) : '');
+      setBudgetKind(inTotal ? 'total' : 'daily');
+      setRunTimes(inTotal && Array.isArray(setup.runTimes?.days) ? setup.runTimes : null);
+    }
     if (str(setup.bidCap) !== undefined) setBidCap(sameMoney ? amountText(setup.bidCap!, currency) : '');
     if (Array.isArray(setup.countries)) setCountries(setup.countries.filter((c) => typeof c === 'string' && /^[A-Z]{2}$/.test(c)));
     if (typeof setup.ageMin === 'number') setAgeMin(Math.min(65, Math.max(18, setup.ageMin)));
@@ -309,7 +333,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     if (Array.isArray(setup.languages)) setLanguages(setup.languages);
     if (str(setup.whatsappNumber) !== undefined) setWhatsappNumber(setup.whatsappNumber!);
     if (str(setup.pageId) !== undefined) setPageId(setup.pageId!);
-    const done = () => { if (setup.budget && !sameMoney) toast.warning(ts('otherCurrency')); else toast.success(ts('applied')); };
+    const done = () => { if ((setup.budget || setup.totalBudget) && !sameMoney) toast.warning(ts('otherCurrency')); else toast.success(ts('applied')); };
     // A setup saved before these were kept says nothing about them: what is already chosen stays.
     if (setup.adAccountId === undefined) { done(); return; }
     // Pictures, the form and audiences belong to one ad account, and an audience can be gone since.
@@ -344,7 +368,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       const choice = (type: TargetingChoice['type'], key: string, label: string, countryCode: string | null = null): TargetingChoice =>
         ({ type, id: key, name: label, detail: null, countryCode, size: null });
       applySetup({
-        kind: s.kind, budget: s.budget, bidCap: s.bidCap, countries: s.countries, ageMin: s.ageMin, ageMax: s.ageMax,
+        kind: s.kind, budget: s.budget, totalBudget: s.totalBudget ?? undefined, runTimes: s.runTimes, bidCap: s.bidCap, countries: s.countries, ageMin: s.ageMin, ageMax: s.ageMax,
         gender: s.genders.length === 1 ? (String(s.genders[0]) as '1' | '2') : 'all',
         primaryText: s.primaryText, headline: s.headline ?? '', description: s.description ?? '', linkUrl: s.linkUrl ?? '',
         cta: s.kind === 'lead_form' || s.kind === 'website' ? s.cta : '', welcome: s.welcome ?? '', whatsappNumber: s.whatsappNumber ?? '',
@@ -367,7 +391,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     const keep = (img: UploadedImage | null): StoredImage | null => (img?.url ? { hash: img.hash, url: img.url } : null);
     const settings: SavedSetup = {
       // Amounts are kept as "1234.50", so a colleague with another number format reads the same amount.
-      kind, budget: plainAmount(budget, currency) || budget, bidCap: plainAmount(bidCap, currency) || bidCap, countries, ageMin, ageMax, gender, primaryText, headline, description, linkUrl, cta, welcome,
+      kind, budget: total ? '' : plainAmount(budget, currency) || budget,
+      ...(total ? { totalBudget: plainAmount(budget, currency) || budget, runTimes } : {}), bidCap: plainAmount(bidCap, currency) || bidCap, countries, ageMin, ageMax, gender, primaryText, headline, description, linkUrl, cta, welcome,
       placements, interests, places, languages, whatsappNumber, format,
       adAccountId: account, pageId, image: keep(image), video, leadFormId: formId, include, exclude,
       ...(format === 'carousel' ? { cards: cards.map((c) => ({ headline: c.headline, description: c.description, link: c.link, image: keep(c.image) })) } : {}),
@@ -416,6 +441,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     setImagePrompt(startFrom.about);
     setFormat('image');
     setBudget(startFrom.budget);
+    setBudgetKind('daily');
     setPeople(startFrom.people);
     setImage(startFrom.image);
     setVideo(null);
@@ -604,7 +630,12 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const typedIn = useRef(currency);
   useEffect(() => {
     if (!currency) return;
-    if (typedIn.current && typedIn.current !== currency) { setBudget(carried.current?.adAccountId === account ? carried.current.budget : ''); setBidCap(''); }
+    if (typedIn.current && typedIn.current !== currency) {
+      const own = carried.current?.adAccountId === account ? carried.current.budget : '';
+      setBudget(own);
+      if (own) setBudgetKind('daily');
+      setBidCap('');
+    }
     typedIn.current = currency;
   }, [currency, account]);
 
@@ -620,7 +651,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const when = (at: Date) => formatWith(at, { dateStyle: 'medium', timeStyle: 'short' });
   // With an end date the whole spend is known before anything is published.
   const runDays = startAt && endAt && endAt > startAt ? Math.ceil((endAt.getTime() - startAt.getTime()) / 86_400_000) : null;
-  const totalSpend = runDays && budgetMinor !== null && currency
+  const totalSpend = !total && runDays && budgetMinor !== null && currency
     ? t('totalSpend', { total: formatMoney(budgetMinor * runDays, currency), days: runDays }) : null;
 
   // Who sees the ad: sent when it is created, and to ask Meta how many people that is.
@@ -667,7 +698,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const shownReach = reach?.key === audienceKey ? reach : null;
 
   const stepValid = adSectionsValid({
-    account, name: adName, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
+    account, name: adName, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor, total, runTimes,
     primaryText, kind, linkUrl, leadFormId: formId, format, image, video,
     // Only a website ad's cards have links (submit drops the others').
     cards: kind === 'website' ? cards : cards.map((c) => ({ ...c, link: '' })),
@@ -684,7 +715,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          action: 'create', ...audience, kind, name: adName, dailyBudgetMinor: budgetMinor,
+          action: 'create', ...audience, kind, name: adName,
+          ...(total ? { lifetimeBudgetMinor: budgetMinor, runTimes } : { dailyBudgetMinor: budgetMinor }),
           startTime: startAt.toISOString(), endTime: endAt ? endAt.toISOString() : null,
           primaryText: primaryText.trim(), headline: headline.trim() || null, description: kind === 'instagram_direct' ? null : description.trim() || null,
           linkUrl: kind === 'website' ? linkUrl.trim() : null, leadFormId: kind === 'lead_form' ? formId : null,
@@ -706,7 +738,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       onOpenChange(false);
       onCreated();
     } catch (error) {
-      toast.error(errorText(error instanceof Error ? error.message : null));
+      const code = error instanceof Error ? error.message : null;
+      toast.error(errorText(total && code === 'over_budget_cap' ? 'over_total_cap' : code));
     } finally {
       setBusy(false);
     }
@@ -725,7 +758,8 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const missingIn = (i: number): string | null => {
     if (stepValid[i]) return null;
     if (i === 0) return 'account';
-    if (i === 1) return countries.length === 0 ? 'country' : budgetMinor === null ? 'budget' : bidCapBad ? 'cap' : 'dates';
+    if (i === 1) return countries.length === 0 ? 'country' : budgetMinor === null ? (total ? 'totalBudget' : 'budget') : bidCapBad ? 'cap' : runTimes?.days.length === 0 ? 'days'
+      : runDays && neverRuns(runTimes, startAt, endAt) ? 'noScheduledTime' : 'dates';
     if (format === 'carousel' && !cards.every((c) => !!c.image)) return 'cards';
     if (format === 'video' && !(video && image)) return 'video';
     if (format === 'image' && !image) return 'image';
@@ -742,6 +776,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     });
   };
 
+  const endLabel = total ? tAds('manage.ends') : t('end');
   const goal = kind === 'whatsapp' && placeMode === 'status' ? 'status' : kind;
   // A Status ad is only a place: another type chosen after it goes back to Meta's own choice of places.
   const chooseGoal = (next: Kind | 'status') => {
@@ -889,9 +924,15 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
       <section className="space-y-4 border-t border-separator pt-5">
         <h3 className="text-[15px] font-semibold text-foreground">{t('budgetTitle')}</h3>
+        {canTotal && (
+          <SegmentedControl aria-label={t('budgetTitle')} wrap value={budgetKind}
+            // An amount for the whole run is not one for a day: it is typed again.
+            onValueChange={(kind) => { if (kind !== budgetKind) { setBudgetKind(kind); setBudget(''); } }}
+            options={[{ value: 'daily', label: t('dailyBudgetPlain') }, { value: 'total', label: t('totalBudgetPlain') }]} />
+        )}
         <div className="grid gap-4 @md:grid-cols-2">
           <div className="space-y-1">
-            <Label htmlFor="create-ad-budget">{t('dailyBudget', { currency: currency ?? '' })}</Label>
+            <Label htmlFor="create-ad-budget">{t(total ? 'totalBudget' : 'dailyBudget', { currency: currency ?? '' })}</Label>
             <Input id="create-ad-budget" inputMode="decimal" className="min-h-9" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="500" />
             {budget && budgetMinor === null && <p className="text-xs text-destructive">{t('budgetInvalid')}</p>}
           </div>
@@ -900,11 +941,49 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
             <DatePicker id="create-ad-start" time label={t('start')} value={start} onChange={setStart} variant="field" />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="create-ad-end">{t('end')}</Label>
-            <DatePicker id="create-ad-end" time label={t('end')} value={end} min={start} onChange={setEnd} variant="field" />
+            <Label htmlFor="create-ad-end">{endLabel}</Label>
+            <DatePicker id="create-ad-end" time label={endLabel} value={end} min={start} onChange={setEnd} variant="field" />
           </div>
-          <p className="text-xs text-muted-foreground @md:pt-8" data-testid="create-ad-total">{totalSpend ?? t('endHint')}</p>
+          <p className="text-xs text-muted-foreground @md:pt-8" data-testid="create-ad-total">{totalSpend ?? t(total ? 'endHintTotal' : 'endHint')}</p>
         </div>
+        {total && (
+          <div className="space-y-3" data-testid="create-ad-hours">
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <Checkbox className="mt-0.5" checked={!!runTimes}
+                onCheckedChange={(on) => setRunTimes(on === true ? { days: [1, 2, 3, 4, 5], fromHour: 9, toHour: 18 } : null)} />
+              <span>{t('hours')}</span>
+            </label>
+            {runTimes && (
+              <>
+                <div role="group" aria-label={t('days')} className="flex flex-wrap gap-1.5">
+                  {weekDays(locale).map((day) => {
+                    const on = runTimes.days.includes(day);
+                    return (
+                      <button key={day} type="button" aria-pressed={on} className={chip(on)}
+                        onClick={() => setRunTimes({ ...runTimes, days: on ? runTimes.days.filter((d) => d !== day) : [...runTimes.days, day].sort() })}>
+                        {dayName(locale, day)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="create-ad-from-hour">{tAds('leads.from')}</Label>
+                    <OptionSelect id="create-ad-from-hour" value={String(runTimes.fromHour)}
+                      onValueChange={(v) => setRunTimes({ ...runTimes, fromHour: Number(v), toHour: Math.max(Number(v) + 1, runTimes.toHour) })}
+                      options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourName(locale, h) }))} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="create-ad-to-hour">{tAds('leads.to')}</Label>
+                    <OptionSelect id="create-ad-to-hour" value={String(runTimes.toHour)} onValueChange={(v) => setRunTimes({ ...runTimes, toHour: Number(v) })}
+                      options={Array.from({ length: 24 - runTimes.fromHour }, (_, i) => runTimes.fromHour + 1 + i).map((h) => ({ value: String(h), label: hourName(locale, h) }))} />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">{t('hoursHelp')}</p>
+              </>
+            )}
+          </div>
+        )}
       </section>
 
       <Disclosure title={t('moreOptions')} hint={advancedCount ? t('moreTargetingCount', { count: advancedCount }) : t('moreAudienceHint')}
@@ -937,7 +1016,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
         <div className="space-y-1">
           <Label htmlFor="create-ad-bid-cap">{t('bidCap', { currency: currency ?? '' })}</Label>
           <Input id="create-ad-bid-cap" inputMode="decimal" value={bidCap} onChange={(e) => setBidCap(e.target.value)} placeholder={t('bidCapPlaceholder')} />
-          <p className={cn('text-xs', bidCapBad ? 'text-destructive' : 'text-muted-foreground')}>{t(bidCapBad ? 'bidCapInvalid' : 'bidCapHelp')}</p>
+          <p className={cn('text-xs', bidCapBad ? 'text-destructive' : 'text-muted-foreground')}>{t(!bidCapBad ? 'bidCapHelp' : total ? 'bidCapInvalidTotal' : 'bidCapInvalid')}</p>
         </div>
       </Disclosure>
     </div>
@@ -1153,9 +1232,9 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
     [t('goalPlain'), goalTitle],
     [t('adAccount'), accounts.find((a) => a.adAccountId === account)?.name ?? account],
     ...(pages.length > 1 ? [[t('page'), (CONNECTED_PAGE_KINDS.includes(kind) ? pages.find((p) => p.connected) : pages.find((p) => p.id === pageId))?.name ?? pageName ?? '-'] as [string, string]] : []),
-    [t('dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoney(budgetMinor, currency) : '-'],
+    [t(total ? 'totalBudgetPlain' : 'dailyBudgetPlain'), budgetMinor !== null && currency ? formatMoney(budgetMinor, currency) : '-'],
     ...(bidCap.trim() ? [[t('bidCapPlain'), `${bidCap} ${currency ?? ''}`] as [string, string]] : []),
-    [t('schedule'), <>{startAt ? when(startAt) : ''}{endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}{totalSpend && <span className="block text-xs font-normal text-muted-foreground">{totalSpend}</span>}</>],
+    [t('schedule'), <>{startAt ? when(startAt) : ''}{endAt ? ` – ${when(endAt)}` : ` · ${t('noEnd')}`}{totalSpend && <span className="block text-xs font-normal text-muted-foreground">{totalSpend}</span>}{runTimes && <span className="block text-xs font-normal text-muted-foreground">{runTimesText(locale, runTimes)}<span className="block">{t('hoursHelp')}</span></span>}</>],
     [t('audience'), `${countries.map((c) => countryName(locale, c)).join(', ')} · ${ageMin}–${ageMax === 65 ? '65+' : ageMax}${gender === 'all' ? '' : ` · ${t(gender === '1' ? 'genders.men' : 'genders.women')}`}`],
     [t('placements.title'), placeMode === 'automatic' ? t('placements.automatic') : placeMode === 'status' ? t('placements.statusOnly') : placements.map((p) => t(`placements.${p}`)).join(', ')],
     [t('format.title'), format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image')],
@@ -1185,7 +1264,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           ))}
         </dl>
       </div>
-      <p className="text-xs text-muted-foreground">{t('reviewNote')}</p>
+      <p className="text-xs text-muted-foreground">{t(total ? 'reviewNoteTotal' : 'reviewNote')}</p>
       <div className="flex flex-wrap items-center gap-2" data-testid="create-ad-save-setup">
         <Input aria-label={ts('name')} value={templateName} maxLength={100} onChange={(e) => setTemplateName(e.target.value)}
           placeholder={ts('namePlaceholder')} className="min-w-0 flex-1 basis-40" />

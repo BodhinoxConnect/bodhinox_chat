@@ -68,3 +68,8 @@ export class InstagramError extends Error {
     this.status = STATUS[code];
   }
 }
+
+/** Backlog 267: an automated message that is empty once its variables are filled in. Nothing was sent. */
+export class BlankMessageError extends InstagramError {
+  constructor() { super('invalid_request'); }
+}

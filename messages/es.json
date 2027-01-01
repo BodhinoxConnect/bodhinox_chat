@@ -4570,7 +4570,9 @@
         "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo.",
         "followRemembered": "Se vio que te seguía en los últimos 30 días, no se le volvió a preguntar",
         "followSentAnyway": "Se agotaron los intentos, continuó sin seguirte",
-        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona"
+        "followTryNotCounted": "No se pudo contar el intento, así que se vuelve a preguntar a la persona",
+        "blankMessage": "No se envió nada: el mensaje quedó vacío al rellenar sus variables",
+        "limitWait": "En espera: Instagram ha limitado los mensajes de esta cuenta"
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -9132,6 +9134,9 @@
       "checkNow": "Comprobar ahora",
       "statusActive": "Conectada",
       "statusTokenInvalid": "El acceso caducó. Vuelve a conectar para seguir respondiendo.",
+      "sendsLimited": "Instagram ha limitado los mensajes de esta cuenta. Los mensajes automáticos esperan y siguen solos hacia el {date}. Puedes seguir respondiendo a mano.",
+      "sendsBlocked": "Instagram ha bloqueado temporalmente los mensajes de esta cuenta. Los mensajes automáticos esperan y lo intentamos de nuevo hacia el {date}. Abre Estado de la cuenta en la app de Instagram para ver el motivo.",
+      "publicReplyRefused": "Instagram rechazó una respuesta pública a un comentario el {date}. Comprueba en la app de Instagram que la publicación admite comentarios y que la cuenta no está restringida.",
       "statusPermissionMissing": "Falta un permiso: {feature} necesita {scopes}",
       "statusDisconnected": "Desconectada",
       "neverReceived": "Aún no se han recibido mensajes",
@@ -9217,12 +9222,20 @@
         "token_invalidBody": "Vuelve a conectar la cuenta en Configuración → Instagram para seguir respondiendo.",
         "permission_missingTitle": "{name}: falta un permiso de Instagram",
         "permission_missingBody": "Vuelve a conectar la cuenta en Configuración → Instagram y concede el permiso de mensajes.",
+        "sendsLimitedTitle": "{name}: Instagram ha limitado los mensajes",
+        "sendsLimitedBody": "Los mensajes automáticos esperan y siguen solos en unos {minutes} minutos. Puedes seguir respondiendo a mano.",
+        "sendsBlockedTitle": "{name}: Instagram ha bloqueado temporalmente los mensajes",
+        "sendsBlockedBody": "Los mensajes automáticos esperan y lo intentamos de nuevo en {hours, plural, one {una hora} other {unas # horas}}. Abre Estado de la cuenta en la app de Instagram para ver el motivo.",
+        "publicReplyRefusedTitle": "{name}: se rechazó una respuesta pública a un comentario",
+        "publicReplyRefusedBody": "Comprueba en la app de Instagram que la publicación admite comentarios y que la cuenta no está restringida.",
         "postFailedTitle": "{name}: no se publicó una publicación",
         "postFailedBody": "Instagram no la aceptó. Abre la publicación para ver el motivo.",
         "postNotPublishedTitle": "{name}: revisa una publicación",
         "postNotPublishedBody": "No se publicó a su hora. Abre la publicación para ver el motivo y vuelve a intentarlo.",
         "postUnclearTitle": "{name}: revisa una publicación en Instagram",
-        "postUnclearBody": "Instagram no la confirmó. Mira primero en Instagram, luego abre la publicación y dinos qué ves."
+        "postUnclearBody": "Instagram no la confirmó. Mira primero en Instagram, luego abre la publicación y dinos qué ves.",
+        "blankMessageTitle": "{name}: no se envió un mensaje vacío",
+        "blankMessageBody": "El paso “{step}” se quedó sin texto al rellenar sus variables. Abre el historial y revisa las variables de este paso."
       },
       "chooser": {
         "title": "Conectar Instagram",
@@ -11247,7 +11260,8 @@
       "webhookInvalidHeader": "send_webhook: un encabezado no está permitido o tiene un salto de línea",
       "webhookUncertain": "send_webhook: el destino no respondió, así que puede o no tener la solicitud; no se volverá a enviar",
       "webhookRefused": "send_webhook: no se pudo enviar la solicitud a este destino",
-      "notifyInvalid": "notify_team necesita destinatarios y texto"
+      "notifyInvalid": "notify_team necesita destinatarios y texto",
+      "blankMessage": "No se envió nada: el mensaje quedó vacío al rellenar sus variables"
     }
   },
   "ErrorPages": {
@@ -11876,7 +11890,10 @@
       "payuInvalidSettings": "Introduce la clave de comercio, el salt, el ID y el secreto de cliente, el ID de comercio y el modo.",
       "payuKeyRejected": "PayU no aceptó este ID y secreto de cliente.",
       "payuNotEnabled": "PayU no está disponible.",
-      "providerNotConnected": "Ese proveedor de pagos no está conectado."
+      "providerNotConnected": "Ese proveedor de pagos no está conectado.",
+      "invalid_items": "Añade de 1 a 20 artículos, cada uno con un nombre de hasta 80 caracteres, una cantidad de 1 a 9999 y un precio.",
+      "items_total": "El importe no es la suma de los artículos. Recarga la página e inténtalo de nuevo.",
+      "items_off": "Los artículos y la fecha de vencimiento no están activados aquí. Recarga la página e inténtalo de nuevo."
     },
     "commerceEvents": {
       "resolution": "Indica si el cliente recibió el mensaje.",
@@ -12412,7 +12429,10 @@
       "metaDeleteFailed": "WhatsApp no pudo eliminar el formulario, así que no se borró nada. Inténtalo de nuevo en un momento.",
       "metaValidationFailed": "WhatsApp rechazó el formulario. Revisa los errores e inténtalo de nuevo.",
       "invalidCursor": "Este enlace de página ya no es válido. Vuelve a cargar las respuestas.",
+      "invalidDates": "Elige fechas válidas. La fecha de inicio no puede ser posterior a la de fin.",
+      "invalidFormat": "Elige CSV o Excel.",
       "exportTooLarge": "Las exportaciones están limitadas a {max, number} respuestas.",
+      "excelTooLarge": "Un archivo Excel de este formulario admite hasta {max, number} respuestas. Elige menos días, o CSV.",
       "csvSubmittedAt": "Enviado el",
       "csvContactName": "Nombre del contacto",
       "csvPhone": "Teléfono",
@@ -12534,6 +12554,8 @@
       "manageNotEnabled": "Cambiar anuncios desde Bodhinox aún no está activado.",
       "changePending": "Ya hay un cambio en camino a Meta. Espera a que termine.",
       "overBudgetCap": "Eso gastaría por día más de lo que permite el tope de presupuesto diario de tu espacio de trabajo.",
+      "endDatePassed": "La fecha de fin ya pasó o falta menos de un día. Empieza un anuncio nuevo a partir de este y elige otra fecha de fin.",
+      "noScheduledTime": "Ninguno de los días elegidos cae entre el inicio y el fin.",
       "nameTaken": "Ya existe una audiencia con este nombre en esta cuenta publicitaria.",
       "limitReached": "Este espacio llegó al límite de audiencias. Elimina una primero.",
       "followupConsentRequired": "Confirma que el formulario avisa de los mensajes de WhatsApp antes de activarla",
@@ -13528,6 +13550,7 @@
       "exportError": "No se pudieron exportar las respuestas.",
       "emptyTitle": "Aún no hay respuestas",
       "emptyDesc": "Las respuestas aparecen aquí en cuanto los contactos envían el formulario.",
+      "emptyDates": "No hay respuestas en estas fechas",
       "colDate": "Enviado",
       "colContact": "Contacto",
       "unnamed": "Contacto sin nombre",
@@ -13600,6 +13623,9 @@
       "statusDisconnected": "Desconectado",
       "phoneNumberIdLabel": "ID de número de teléfono {id}",
       "wabaIdLabel": "WABA {id}",
+      "downloadCsv": "Descargar CSV",
+      "phoneNumber": "Número de teléfono",
+      "problem": "Problema",
       "empty": "Todavía no hay números conectados.",
       "select": "Ver",
       "selected": "Viendo",
@@ -16110,7 +16136,19 @@
           "standaloneSave": "Esta página aún no es pública. Guárdala para hacerla pública, incluso sin una tienda publicada.",
           "standaloneStays": "Una vez guardada, esta página seguirá siendo pública aunque dejes de publicar tu tienda. Para ocultarla, desactívala aquí.",
           "standaloneClosed": "Esta página permanece cerrada mientras tu tienda esté bloqueada con contraseña o marcada como próximamente.",
-          "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda."
+          "standaloneLocked": "Tu plan no incluye una página de enlaces sin tienda.",
+          "sharing": "Búsqueda y enlaces compartidos",
+          "gallery": "Galería",
+          "galleryHint": "Imágenes y vídeos MP4 de tu biblioteca multimedia, en este orden en la página. Hasta {max} archivos, con un máximo de {videos} vídeos.",
+          "galleryAdd": "Añadir imagen o vídeo",
+          "galleryCaption": "Pie de foto (opcional)",
+          "galleryAlt": "Pie de foto de {name}",
+          "galleryRemove": "Quitar {name}",
+          "galleryType": "Elige una imagen PNG, JPEG, WebP o GIF, o un vídeo MP4.",
+          "galleryTwice": "Este archivo ya está en la galería.",
+          "galleryVideosFull": "La galería admite hasta {videos} vídeos.",
+          "sharingHint": "Cómo se ve esta página en Google y al compartir su enlace. Deja un campo vacío para usar el título, la descripción y la imagen de la tienda.",
+          "sharingAlone": "Los buscadores no muestran esta página mientras no tengas una tienda publicada. Estos campos cambian la vista previa que se ve al compartir su enlace."
         },
         "cartSeries": {
           "title": "Serie de carrito abandonado",
@@ -20427,7 +20465,8 @@
         "product": "Producto",
         "category": "Categoría",
         "collection": "Colección",
-        "post": "Artículo"
+        "post": "Artículo",
+        "link_page": "Página de enlaces"
       },
       "copyLink": "Copiar enlace",
       "copied": "Enlace copiado. Solo lo abre tu equipo con sesión iniciada.",
@@ -20436,6 +20475,7 @@
       "deleteError": "No se pudo eliminar el archivo.",
       "deleteTitle": "¿Eliminar este archivo?",
       "deleteBody": "Saldrá de tu biblioteca. Si mensajes u otras funciones aún lo usan, el archivo se conserva para ellos.",
+      "deleteWebForm": "Un formulario web que ofrezca este archivo mostrará entonces solo su mensaje.",
       "deleteUsedBody": "Tu tienda usa este archivo. Saldrá de la biblioteca y la tienda seguirá mostrándolo hasta que lo sustituyas allí."
     },
     "shopifyLinkFailed": {
@@ -20584,7 +20624,8 @@
       "actionFailed": "No funcionó. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los enlaces de pago.",
       "loadMore": "Cargar más",
-      "noDescription": "Sin descripción"
+      "noDescription": "Sin descripción",
+      "itemsCount": "{count, plural, one {# artículo} other {# artículos}}"
     },
     "create": {
       "title": "Añadir enlace de pago",
@@ -20598,7 +20639,18 @@
       "failed": "No se pudo crear el enlace.",
       "copy": "Copiar enlace",
       "copyFailed": "No se pudo copiar.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "items": "Artículos",
+      "itemNumber": "Artículo {number}",
+      "itemName": "Nombre del artículo",
+      "itemQuantity": "Cantidad",
+      "itemPrice": "Precio por unidad",
+      "addItem": "Añadir artículo",
+      "removeItem": "Quitar artículo {number}",
+      "total": "Total",
+      "expires": "Vence",
+      "expiresNone": "Sin fecha",
+      "itemIncomplete": "Pon a cada artículo un nombre, una cantidad y un precio como {example}."
     },
     "tabs": {
       "links": "Enlaces de pago",
@@ -21247,6 +21299,8 @@
     "deleted": "Archivo eliminado",
     "hidden": "Se quitó de la biblioteca. El archivo se conserva porque un mensaje reciente, una plantilla o un flujo todavía lo usa.",
     "hiddenByAgent": "Se quitó de la biblioteca, pero un agente de IA todavía envía este archivo. Para evitarlo, quítalo también del agente.",
+    "webFormStopped": "El formulario web que ofrecía este archivo ahora solo muestra su mensaje.",
+    "webFormsStopped": "Formularios web que ahora solo muestran su mensaje: {forms}",
     "deleteForbidden": "Solo un administrador o la persona que subió este archivo puede eliminarlo.",
     "deleteFailed": "No se pudo eliminar el archivo. Inténtalo de nuevo.",
     "settingsTitle": "Biblioteca de medios",
@@ -24204,6 +24258,15 @@
       "statusHelp": {
         "pending": "Obteniendo las respuestas de Facebook",
         "failed": "Facebook no envió las respuestas. Siguen en el Centro de clientes potenciales de Meta."
+      },
+      "pipeline": {
+        "add": "Añadir al embudo",
+        "open": "Abrir en el embudo",
+        "none": "No está en un embudo",
+        "added": "Añadido al embudo",
+        "already": "Ya está abierto en un embudo",
+        "failed": "No se pudo añadir al embudo",
+        "campaignStage": "Una campaña no puede ir a una sola etapa. Quita el filtro de etapa para enviarla."
       }
     },
     "conversions": {
@@ -24487,6 +24550,7 @@
       "whatsappNote": "Primero vincula tu número de WhatsApp Business a tu página de Facebook (Configuración > Cuentas vinculadas).",
       "name": "Nombre",
       "dailyBudget": "Presupuesto diario ({currency})",
+      "totalBudget": "Presupuesto total ({currency})",
       "budgetInvalid": "Introduce un importe mayor que 0.",
       "gender": "Sexo",
       "genders": {
@@ -24497,6 +24561,10 @@
       "start": "Empieza",
       "end": "Termina (opcional)",
       "endHint": "Al menos un día después del inicio. Déjalo vacío para que siga hasta que lo pauses.",
+      "endHintTotal": "Un presupuesto total necesita una fecha de fin, al menos un día después del inicio.",
+      "hours": "Mostrar solo en ciertos días y horas",
+      "hoursHelp": "En la zona horaria de tu cuenta publicitaria en Meta.",
+      "days": "Días",
       "countries": "Países",
       "removeCountry": "Quitar {country}",
       "primaryText": "Texto principal",
@@ -24519,10 +24587,12 @@
       "imageAlt": "La imagen del anuncio",
       "imageRules": "JPG o PNG, hasta 8 MB. Las imágenes cuadradas funcionan mejor.",
       "dailyBudgetPlain": "Presupuesto diario",
+      "totalBudgetPlain": "Presupuesto total",
       "schedule": "Calendario",
       "noEnd": "sin fecha de fin",
       "audience": "Público",
       "reviewNote": "«Publicar» envía el anuncio a Meta para su revisión y se muestra cuando se aprueba, gastando hasta el presupuesto diario. «Guardar en pausa» lo guarda sin gastar; actívalo luego en Campañas.",
+      "reviewNoteTotal": "«Publicar» envía el anuncio a Meta para su revisión y se muestra cuando se aprueba, gastando hasta el presupuesto total. «Guardar en pausa» lo guarda sin gastar; actívalo luego en Campañas.",
       "next": "Siguiente",
       "createPaused": "Guardar en pausa",
       "publish": "Publicar",
@@ -24533,6 +24603,9 @@
         "invalid_choice": "Elige una cuenta publicitaria vinculada.",
         "missing_scope": "Vuelve a conectar en Puesta en marcha para permitir crear anuncios.",
         "over_budget_cap": "El presupuesto diario supera el límite de tu espacio de trabajo.",
+        "over_total_cap": "El presupuesto total supera el límite diario de tu espacio de trabajo multiplicado por los días que dura.",
+        "end_date_passed": "La fecha de fin ya pasó o falta menos de un día. Empieza un anuncio nuevo a partir de este y elige otra fecha de fin.",
+        "no_scheduled_time": "Ninguno de los días elegidos cae entre el inicio y el fin.",
         "token_invalid": "La conexión con Facebook caducó. Vuelve a conectar en Puesta en marcha.",
         "manage_not_enabled": "La creación de anuncios aún no está activada.",
         "not_connected": "Primero conecta Facebook en Puesta en marcha.",
@@ -24669,6 +24742,7 @@
       "bidCapPlain": "Límite de costo por resultado",
       "bidCapHelp": "Meta intenta que el costo medio por resultado no supere esto. Déjalo vacío para el menor costo.",
       "bidCapInvalid": "Ingresa un monto mayor que cero y no mayor que el presupuesto diario.",
+      "bidCapInvalidTotal": "Ingresa un monto mayor que cero y no mayor que el presupuesto total.",
       "newForm": "Añadir formulario",
       "sectionDone": "Listo",
       "totalSpend": "Unos {total} en total durante {days, plural, one {# día} other {# días}}.",
@@ -24681,6 +24755,9 @@
       "missing": {
         "account": "Elige una cuenta publicitaria.",
         "budget": "Agrega un presupuesto diario para continuar.",
+        "totalBudget": "Agrega un presupuesto total para continuar.",
+        "days": "Elige al menos un día.",
+        "noScheduledTime": "Ninguno de los días elegidos cae entre el inicio y el fin.",
         "country": "Agrega un país para continuar.",
         "dates": "Revisa las fechas.",
         "cap": "Revisa el límite de costo en Más opciones.",
@@ -24757,6 +24834,9 @@
         "not_connected": "Tu cuenta de Meta no está conectada",
         "missing_scope": "Falta un permiso de Meta, vuelve a conectar",
         "attempts_exhausted": "Lo intentamos varias veces sin éxito",
+        "end_date_passed": "La fecha de fin ya pasó o falta menos de un día. Empieza un anuncio nuevo a partir de este y elige otra fecha de fin.",
+        "no_scheduled_time": "Ninguno de los días elegidos cae entre el inicio y el fin.",
+        "over_budget_cap": "El presupuesto total supera el límite diario de tu espacio de trabajo multiplicado por los días que dura.",
         "video_error": "Meta no pudo procesar el video",
         "video_not_ready": "El video no estuvo listo a tiempo",
         "instagram_not_linked": "No hay una cuenta de Instagram vinculada a la página",
@@ -26396,7 +26476,9 @@
     "paymentReminderCard": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar con el botón de abajo.",
     "codReminderBody": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres.",
     "codReminderBodyCancel": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres. Sin respuesta, el pedido se cancelará.",
-    "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará."
+    "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará.",
+    "paymentItemsTotal": "Total: {amount}",
+    "paymentItemsMore": "+ {count} más"
   },
   "AiSettings": {
     "features": {
@@ -29209,7 +29291,8 @@
         "unknown": "Sin confirmar",
         "failed": "Fallida",
         "expired": "Caducada"
-      }
+      },
+      "waitedTooLong": "No publicado: esperó demasiado por los límites de Instagram."
     },
     "insights": {
       "title": "Estadísticas",
@@ -32382,6 +32465,9 @@
       "visitShop": "Visitar la tienda",
       "featured": "Destacados",
       "gridHeading": "En Instagram",
+      "galleryHeading": "Galería",
+      "galleryPicture": "Imagen {n}",
+      "galleryVideo": "Vídeo {n}",
       "postAlt": "Publicación de Instagram {n}",
       "formHeading": "Formulario",
       "formOpen": "Abrir el formulario"
@@ -34695,6 +34781,7 @@
     "tagged": "Añade la etiqueta {tag}",
     "archived": "Archivado",
     "numberGone": "Número eliminado: el enlace no se abre",
+    "opensAddress": "Abre {address}",
     "copyLinkOf": "Copiar el enlace {name}",
     "moreFor": "Más acciones para {name}",
     "details": "Ver clics",
@@ -34709,6 +34796,10 @@
     "namePlaceholder": "Cartel del escaparate",
     "number": "Número",
     "chooseNumber": "Elige un número",
+    "opens": "Abre",
+    "opensWhatsApp": "Chat de WhatsApp",
+    "webAddress": "Dirección web",
+    "webAddressHint": "Puedes cambiar esta dirección más adelante. El código QR impreso sigue siendo el mismo.",
     "prefill": "Mensaje predefinido (opcional)",
     "prefillPlaceholder": "Hola, quiero más información.",
     "prefillHint": "Añadimos un código corto como (ref ABC2345) al final. Nos dice qué enlace usó el cliente.",
@@ -34736,6 +34827,7 @@
       "total_limit": "Has llegado a 1000 enlaces, incluidos los archivados. Restaura y edita un enlace archivado.",
       "number_not_found": "Este número no se puede usar para un enlace. Elige otro.",
       "tag_not_found": "Esta etiqueta ya no existe. Elige otra.",
+      "web_address": "Escribe una dirección pública completa que empiece por https://. No puede ser otro enlace con seguimiento.",
       "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...).",
       "member_not_found": "Esta persona no puede recibir chats. Elige otra.",
       "team_not_found": "Este equipo ya no existe. Elige otro."
@@ -34752,6 +34844,7 @@
       "archived": "Archivado",
       "assignedTo": "Asignado a",
       "assignment": "Asignación",
+      "webAddress": "Dirección web",
       "assigneeGone": "Ya no existe",
       "mode": {
         "if_unassigned": "Si nadie tiene el chat",
@@ -35540,7 +35633,22 @@
       "tabResponses": "Respuestas",
       "screens": "Pasos",
       "notFound": "Formulario web no encontrado",
-      "notFoundDesc": "Puede que se haya eliminado o que pertenezca a otro espacio de trabajo."
+      "notFoundDesc": "Puede que se haya eliminado o que pertenezca a otro espacio de trabajo.",
+      "after": "Después de enviar",
+      "afterOptions": {
+        "message": "Mostrar el mensaje",
+        "url": "Abrir una dirección web",
+        "file": "Ofrecer un archivo"
+      },
+      "afterUrl": "Dirección web",
+      "afterUrlHint": "La gente ve el mensaje y luego va a esta dirección. Sus respuestas no se transmiten.",
+      "afterUrlInvalid": "Escribe una dirección completa que empiece por https://, sin usuario ni contraseña.",
+      "afterFileHint": "La gente puede descargar el archivo después de enviar el formulario. Su enlace funciona durante 24 horas.",
+      "afterChooseFile": "Elegir un archivo",
+      "afterChangeFile": "Cambiar archivo",
+      "afterFileMissing": "Elige un archivo.",
+      "afterFileGone": "Este archivo ya no está en la biblioteca de medios. La gente solo ve el mensaje.",
+      "afterFileRefused": "Este archivo ya no está en la biblioteca de medios. Elige otro."
     },
     "settings": {
       "name": "Nombre",
@@ -35620,6 +35728,11 @@
       "savedNote": "Tus respuestas se guardan sobre la marcha.",
       "optional": "(opcional)",
       "choose": "Elige una opción",
+      "continue": "Continuar",
+      "goingTo": "Te llevamos a {site}",
+      "download": "Descargar",
+      "fileExpired": "Este enlace de descarga ha caducado. Envía el formulario otra vez para obtener uno nuevo.",
+      "fileGone": "Este archivo ya no está disponible.",
       "errors": {
         "required": "Este campo es obligatorio.",
         "too_short": "Es demasiado corto.",

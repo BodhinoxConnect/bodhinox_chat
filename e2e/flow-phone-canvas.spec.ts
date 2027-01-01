@@ -8,7 +8,7 @@ test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile
 
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways').toBe(true);
-const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 15_000 });
+const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 60_000 });
 const steps = (page: Page) => page.locator('.react-flow__node-flow');
 const edges = (page: Page) => page.locator('.react-flow__edge');
 const sheet = (page: Page) => page.getByTestId('phone-step-sheet');

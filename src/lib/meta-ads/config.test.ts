@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { metaAdsConfig, metaAdsEnabled, metaAdsStatus, missingScopes, REQUIRED_SCOPES } from './config';
+import { adTotalBudgetEnabled, metaAdsConfig, metaAdsEnabled, metaAdsStatus, missingScopes, REQUIRED_SCOPES } from './config';
 
 const full = {
   META_ADS_ENABLED: 'true',
@@ -40,6 +40,11 @@ describe('meta ads config gate', () => {
     const status = metaAdsStatus(full);
     expect(status).toEqual({ enabled: true, appId: '123456', loginConfigId: '987654' });
     expect(JSON.stringify(status)).not.toContain('secret');
+  });
+
+  it('takes total budgets only while the switch is exactly true', () => {
+    expect(adTotalBudgetEnabled({ AD_TOTAL_BUDGET_ENABLED: 'true' })).toBe(true);
+    for (const value of [undefined, '', '1', 'TRUE', ' true']) expect(adTotalBudgetEnabled({ AD_TOTAL_BUDGET_ENABLED: value })).toBe(false);
   });
 
   it('lists the scopes a feature still needs', () => {

@@ -1,5 +1,6 @@
 // GET    /api/web-forms/<id>  the form and its public URL (any member).  (v2.4-f, WEB_FORMS_ENABLED)
-// PATCH  /api/web-forms/<id>  { name?, definition?, status?, reminder_enabled?, reminder_after_minutes?, reminder_text? } (admin).
+// PATCH  /api/web-forms/<id>  { name?, definition?, status?, reminder_enabled?, reminder_after_minutes?, reminder_text?, after_submit? } (admin).
+//   after_submit: { type: 'message' } | { type: 'url', url } | { type: 'file', media_id } (backlog 189); left out, the form keeps its setting.
 // DELETE /api/web-forms/<id>  the form and every draft of it (admin).
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';

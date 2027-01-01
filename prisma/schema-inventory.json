@@ -7358,6 +7358,14 @@
         "default": null,
         "reference": null,
         "definition": "last_failed_at timestamptz"
+      },
+      {
+        "name": "items",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "items jsonb"
       }
     ],
     "commerce_event_rules": [
@@ -16292,6 +16300,38 @@
         "default": "1",
         "reference": null,
         "definition": "public_reply_min_wordings smallint NOT NULL DEFAULT 1"
+      },
+      {
+        "name": "sends_paused_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sends_paused_until timestamptz"
+      },
+      {
+        "name": "sends_paused_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sends_paused_reason text"
+      },
+      {
+        "name": "public_reply_refused_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "public_reply_refused_at timestamptz"
+      },
+      {
+        "name": "send_next_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_next_at timestamptz"
       }
     ],
     "contact_channel_identities": [
@@ -21932,7 +21972,7 @@
       {
         "name": "daily_budget_minor",
         "type": "bigint",
-        "nullable": false,
+        "nullable": true,
         "default": null,
         "reference": null,
         "definition": "daily_budget_minor bigint NOT NULL CHECK (daily_budget_minor > 0 AND daily_budget_minor < 1000000000000000)"
@@ -22276,6 +22316,22 @@
         "default": null,
         "reference": null,
         "definition": "replaces_ad_id text"
+      },
+      {
+        "name": "lifetime_budget_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "lifetime_budget_minor bigint"
+      },
+      {
+        "name": "run_times",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "run_times jsonb"
       }
     ],
     "meta_audiences": [

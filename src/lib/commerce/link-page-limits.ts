@@ -2,7 +2,9 @@
 
 // linksPlus is v2.4-e1 (LINK_PAGE_V2_ENABLED with the plan key link_page_plus); links stays the default. linksBytes keeps a save
 // under the table's 64 KiB check (shop_link_page_links_check), so an oversized list is a 400, not a database error.
-export const LINK_PAGE_LIMITS = { bio: 280, links: 12, label: 60, url: 500, featured: 6, linksPlus: 100, linksBytes: 60000 } as const;
+export const LINK_PAGE_LIMITS = { bio: 280, links: 12, label: 60, url: 500, featured: 6, linksPlus: 100, linksBytes: 60000,
+  // Backlog 302. A page load asks for the start of every video, hence their own cap.
+  gallery: 24, galleryVideos: 6, galleryAlt: 120 } as const;
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -19,3 +21,10 @@ export function cleanLinkUrl(value: unknown): string | null {
 }
 
 export interface PageLink { label: string; url: string }
+
+/** Backlog 302: a library file in the gallery; `alt` is the caption under it and what screen readers say. */
+export interface GalleryItem { id: string; alt: string | null }
+
+/** What a library file of this type is in the gallery; null when it may not be there. MP4 is the one video type every phone plays. */
+export const galleryKind = (contentType: string | null): 'image' | 'video' | null =>
+  /^image\/(png|jpeg|webp|gif)$/.test(contentType ?? '') ? 'image' : contentType === 'video/mp4' ? 'video' : null;

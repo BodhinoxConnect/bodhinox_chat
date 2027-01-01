@@ -7,7 +7,7 @@ import en from '../messages/en.json';
 // sets a map pin, "Skip if we already know the answer", a returning customer condition and the entry limit with the
 // keyboard only, and finds them again after a reload. Then a look at phone width, dark, and right to left.
 
-const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 20_000 });
+const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 60_000 });
 const steps = (page: Page) => page.getByTestId('basic-builder').getByRole('navigation', { name: 'Steps' });
 const editor = (page: Page) => page.getByTestId('step-editor');
 

@@ -6079,7 +6079,8 @@
         "product": "Produkt",
         "category": "Kategorie",
         "collection": "Kollektion",
-        "post": "Beitrag"
+        "post": "Beitrag",
+        "link_page": "Link-Seite"
       },
       "copyLink": "Link kopieren",
       "copied": "Link kopiert. Nur angemeldete Teammitglieder können ihn öffnen.",

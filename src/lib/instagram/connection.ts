@@ -28,7 +28,7 @@ import { auditTx } from '@/lib/payments/ledger';
 import { releasePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { COMMENTS_SCOPE, igPublishingEnabled, instagramConfig, instagramInsightsEnabled, instagramLoginConfig, instagramMessageEditEnabled, instagramRefReturningEnabled, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
+import { COMMENTS_SCOPE, igPublishingEnabled, instagramConfig, instagramInsightsEnabled, instagramLimitProtectionEnabled, instagramLoginConfig, instagramMessageEditEnabled, instagramRefReturningEnabled, missingScopes, REQUIRED_SCOPES, type InstagramConfig } from './config';
 import { InstagramError } from './errors';
 import { INSTAGRAM_INSIGHTS_SYNC_JOB } from './jobs';
 import {
@@ -67,6 +67,10 @@ export interface InstagramAccountView {
   connectionKind: InstagramConnectionKind;
   /** The Facebook Page behind a facebook_page connection (or a unified one that shared it), else null. */
   facebookPageId: string | null;
+  /** Backlog 267, present only while they apply: Instagram limits this account until then, and the last refused public reply (24 hours). */
+  sendsPausedUntil?: string;
+  sendsPausedReason?: 'rate' | 'blocked';
+  publicReplyRefusedAt?: string;
   /** v3.3-d: posts may be published to this account (connected, with the permission); absent while the switch is off. */
   publishAllowed?: boolean;
 }
@@ -165,9 +169,22 @@ interface AccountRow {
   disconnected_at: Date | null;
   connection_kind?: InstagramConnectionKind | null;
   facebook_page_id?: string | null;
+  sends_paused_until?: Date | null;
+  sends_paused_reason?: string | null;
+  public_reply_refused_at?: Date | null;
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
+
+/** Backlog 267: what the account page warns about; nothing while the switch is off or all is well. A refused public reply shows for a day. */
+function limitView(row: AccountRow): Pick<InstagramAccountView, 'sendsPausedUntil' | 'sendsPausedReason' | 'publicReplyRefusedAt'> {
+  if (!instagramLimitProtectionEnabled() || row.status === 'disconnected') return {};
+  const until = row.sends_paused_until, refused = row.public_reply_refused_at;
+  return {
+    ...(until && until.getTime() > Date.now() ? { sendsPausedUntil: until.toISOString(), sendsPausedReason: row.sends_paused_reason === 'blocked' ? 'blocked' : 'rate' } : {}),
+    ...(refused && refused.getTime() > Date.now() - 24 * 60 * 60 * 1000 ? { publicReplyRefusedAt: refused.toISOString() } : {}),
+  };
+}
 
 export function toView(row: AccountRow, accountId: string): InstagramAccountView {
   const scopes = [...(row.scopes ?? [])];
@@ -188,6 +205,7 @@ export function toView(row: AccountRow, accountId: string): InstagramAccountView
     disconnectedAt: iso(row.disconnected_at),
     connectionKind: kindOf(row.connection_kind),
     facebookPageId: row.connection_kind === 'instagram_login' ? null : (row.facebook_page_id ?? null),
+    ...limitView(row),
     ...(igPublishingEnabled(accountId) ? { publishAllowed: accountPublishBlock({ status: row.status, scopes }) === null } : {}),
   };
 }
@@ -196,7 +214,8 @@ export function toView(row: AccountRow, accountId: string): InstagramAccountView
 async function selectViews(tx: TenantTransaction, accountId: string, id: string | null = null): Promise<InstagramAccountView[]> {
   const rows = await tx.$queryRaw<AccountRow[]>`
     SELECT id::text AS id, ig_user_id, username, name, status, scopes, token_expires_at, last_webhook_at, last_error_code,
-      unsupported_event_count, unsupported_event_last_at, connected_at, disconnected_at, connection_kind, facebook_page_id
+      unsupported_event_count, unsupported_event_last_at, connected_at, disconnected_at, connection_kind, facebook_page_id,
+      sends_paused_until, sends_paused_reason, public_reply_refused_at
     FROM instagram_accounts
     WHERE account_id=${accountId}::uuid AND (${id}::uuid IS NULL OR id=${id}::uuid)
     ORDER BY (status='disconnected'), connected_at DESC

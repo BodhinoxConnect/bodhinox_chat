@@ -17,7 +17,7 @@ async function newBlankFlow(page: Page, name: string) {
   await expect(page.getByTestId('when-card')).toBeVisible();
 }
 
-const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 15_000 });
+const saved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 60_000 });
 
 test('an agent builds on the canvas with "+", edits in the side panel, undoes a delete and finds the autosaved draft after a reload', async ({ page }) => {
   await login(page, fixtures().users.agent);

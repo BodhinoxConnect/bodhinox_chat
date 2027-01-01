@@ -488,8 +488,8 @@ async function sendInstagramMessage(args: {
       return NextResponse.json({ error: err.code, message: tIg('delivery_uncertain'), message_id: err.messageId },
         { status: 409, headers: NO_STORE })
     if (err instanceof InstagramSendRejectedError)
-      return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId },
-        { status: 502, headers: NO_STORE })
+      return NextResponse.json({ error: err.code, message: tIg(err.code), message_id: err.messageId },
+        { status: err.code === 'rate_limited' ? 429 : 502, headers: NO_STORE })
     throw err
   }
 }

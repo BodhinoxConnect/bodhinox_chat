@@ -1,9 +1,10 @@
 'use client';
 
 // Settings > Channels > WhatsApp: tracked chat links and QR codes (v1.3-j). Each link has its own short address, counts
-// its clicks and the chats it brought, and can tag the contact and give the chat to a member or a team (v1.3-k). Admins only (the routes refuse everyone else). Rendered
-// only while NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED is "true".
-import { useCallback, useEffect, useState } from 'react';
+// its clicks and the chats it brought, and can tag the contact and give the chat to a member or a team (v1.3-k). With
+// NEXT_PUBLIC_QR_WEB_LINKS_ENABLED a link can open a web address instead, which can change later (backlog 299). Admins only (the
+// routes refuse everyone else). Rendered only while NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED is "true".
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Archive, ArchiveRestore, BarChart3, Code, Copy, Download, Pencil, Plus, Printer, QrCode, UserPlus, Users } from 'lucide-react';
@@ -13,12 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
 import { PageLoading } from '@/components/ui/page-loading';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch, createAuthClient } from '@/lib/auth/client';
 import { assignBody, assignValue, loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
-import { CLICKS_COUNTED_MAX, NAME_MAX, PREFILL_MAX, type AssignMode } from '@/lib/chat-links/config';
+import { CLICKS_COUNTED_MAX, NAME_MAX, PREFILL_MAX, qrWebLinksUiEnabled, type AssignMode } from '@/lib/chat-links/config';
 import type { AssigneeRow, ChatLinkDetails, ChatLinkRow } from '@/lib/chat-links/store';
 import { createClient } from '@/lib/data/client';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -35,11 +37,11 @@ const API = '/api/chat-links';
 
 export type TrackedLink = ChatLinkRow & { url: string };
 interface TagOption { id: string; name: string }
-export interface LinkDraft { id: string | null; name: string; numberId: string; prefill: string; tagId: string; /** An AssignOption value, or '' for nobody. */ assign: string; mode: AssignMode }
+export interface LinkDraft { id: string | null; name: string; /** Opens webUrl instead of a number; fixed once the link is made. */ web: boolean; webUrl: string; numberId: string; prefill: string; tagId: string; /** An AssignOption value, or '' for nobody. */ assign: string; mode: AssignMode }
 export interface BulkDraft { target: 'members' | 'teams'; numberId: string; prefill: string; mode: AssignMode }
 
 /** The form as the API takes it (pure). */
-export const toBody = (draft: LinkDraft) => ({
+export const toBody = (draft: LinkDraft) => draft.web ? { name: draft.name.trim(), webUrl: draft.webUrl.trim() } : ({
   name: draft.name.trim(),
   whatsappConfigId: draft.numberId,
   prefill: draft.prefill.trim(),
@@ -63,6 +65,7 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
   const [bulk, setBulk] = useState<BulkDraft | null>(null);
   const [report, setReport] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [badAddress, setBadAddress] = useState(false);
   const usable = linkableNumbers(numbers);
   const firstNumber = (usable.find((n) => n.is_default) ?? usable[0])?.id ?? '';
 
@@ -84,6 +87,11 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
     void loadAssignOptions().then(setPeople).catch(() => undefined);
   }, [load]);
 
+  function editDraft(next: LinkDraft | null) {
+    setBadAddress(false);
+    setDraft(next);
+  }
+
   /** `path` '' makes a link, 'bulk' many, and a link's id changes it. */
   async function send(path: string, body: unknown): Promise<boolean> {
     const changes = path !== '' && path !== 'bulk';
@@ -99,7 +107,9 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
         return true;
       }
       const { code } = (await res.json().catch(() => ({}))) as { code?: string };
-      toast.error(code && t.has(`errors.${code}`) ? t(`errors.${code}`) : t('saveFailed'));
+      // Said at the field itself.
+      if (code === 'web_address') setBadAddress(true);
+      else toast.error(code && t.has(`errors.${code}`) ? t(`errors.${code}`) : t('saveFailed'));
     } catch {
       toast.error(t('saveFailed'));
     } finally {
@@ -144,8 +154,8 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
         footer={t('footer')}
         testId="tracked-links-card"
         action={
-          <Button size="sm" className="min-h-11 sm:min-h-8" disabled={!usable.length}
-            onClick={() => setDraft({ id: null, name: '', numberId: firstNumber, prefill: '', tagId: '', assign: '', mode: 'if_unassigned' })}>
+          <Button size="sm" className="min-h-11 sm:min-h-8" disabled={!usable.length && !qrWebLinksUiEnabled()}
+            onClick={() => editDraft({ id: null, name: '', web: !usable.length, webUrl: '', numberId: firstNumber, prefill: '', tagId: '', assign: '', mode: 'if_unassigned' })}>
             <Plus className="size-4" />
             {t('newLink')}
           </Button>
@@ -153,7 +163,7 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
         more={[
           { label: t('bulk.members'), icon: UserPlus, hidden: !links, disabled: !usable.length, onSelect: () => startBulk('members') },
           { label: t('bulk.teams'), icon: Users, hidden: !links || !people.some((p) => p.kind === 'team'), disabled: !usable.length, onSelect: () => startBulk('teams') },
-          { label: t('print'), icon: Printer, hidden: !links?.some((link) => !link.archived_at && link.number), onSelect: () => void printSheet() },
+          { label: t('print'), icon: Printer, hidden: !links?.some((link) => !link.archived_at && (link.number || link.web_url)), onSelect: () => void printSheet() },
           { label: t('report.title'), icon: BarChart3, hidden: !links?.length, onSelect: () => setReport(true) },
           { label: t('exportCsv'), icon: Download, hidden: !links?.length, onSelect: () => void exportCsv() },
         ]}
@@ -161,12 +171,12 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
         {failed ? <SettingsBlock><p role="alert" className="text-sm text-destructive">{t('loadFailed')}</p></SettingsBlock>
           : !links ? <SettingsBlock><PageLoading rows={2} /></SettingsBlock>
             : <TrackedLinkRows links={links} busy={busy} onDetails={setDetails}
-                onEdit={(link) => setDraft({ id: link.id, name: link.name, numberId: link.whatsapp_config_id ?? '', prefill: link.prefill, tagId: link.tag_id ?? '',
+                onEdit={(link) => editDraft({ id: link.id, name: link.name, web: Boolean(link.web_url), webUrl: link.web_url ?? '', numberId: link.whatsapp_config_id ?? '', prefill: link.prefill, tagId: link.tag_id ?? '',
                   assign: assignValue(link.assign_to), mode: link.assign_mode })}
                 onArchive={(link) => void send(link.id, { archived: !link.archived_at })} />}
       </SettingsGroup>
 
-      <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
+      <Sheet open={draft !== null} onOpenChange={(open) => !open && editDraft(null)}>
         <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
           {draft && (
             <TrackedLinkForm
@@ -176,9 +186,10 @@ export function TrackedLinksCard({ numbers }: { numbers: WhatsAppNumberDto[] }) 
               people={people}
               savedTagName={links?.find((link) => link.id === draft.id)?.tag_name ?? null}
               savedAssignee={links?.find((link) => link.id === draft.id)?.assignee_label ?? null}
+              badAddress={badAddress}
               busy={busy}
-              onChange={setDraft}
-              onSave={async () => { if (await send(draft.id ?? '', toBody(draft))) setDraft(null); }}
+              onChange={editDraft}
+              onSave={async () => { setBadAddress(false); if (await send(draft.id ?? '', toBody(draft))) editDraft(null); }}
             />
           )}
         </SheetContent>
@@ -233,12 +244,13 @@ export function TrackedLinkRows({ links, busy, onEdit, onDetails, onArchive }: {
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className={cn('truncate text-sm font-medium', link.archived_at ? 'text-muted-foreground' : 'text-foreground')}>{link.name}</p>
           <p className="truncate font-mono text-xs text-muted-foreground" dir="ltr">{link.url}</p>
+          {link.web_url && <p className="truncate text-xs text-muted-foreground" dir="auto">{t('opensAddress', { address: link.web_url })}</p>}
           <p className="text-xs text-muted-foreground">
             {[
               ...(link.archived_at ? [t('archived')] : []),
-              link.number ? <bdi key="number">+{link.number}</bdi> : t('numberGone'),
+              ...(link.web_url ? [] : [link.number ? <bdi key="number">+{link.number}</bdi> : t('numberGone')]),
               link.clicks_90d > CLICKS_COUNTED_MAX ? t('clicksOver', { count: CLICKS_COUNTED_MAX }) : t('clicks', { count: link.clicks_90d }),
-              t('chats', { count: link.chats }),
+              ...(link.web_url ? [] : [t('chats', { count: link.chats })]),
               ...(link.tag_name ? [t('tagged', { tag: link.tag_name })] : []),
               ...(!link.assign_to ? [] : [link.assignee_ok && link.assignee_label ? t('assignsTo', { name: link.assignee_label })
                 : link.assignee_label ? t('assigneeCannot', { name: link.assignee_label }) : t('assigneeGone')]),
@@ -256,7 +268,7 @@ export function TrackedLinkRows({ links, busy, onEdit, onDetails, onArchive }: {
             { label: t('edit'), icon: Pencil, onSelect: () => onEdit(link) },
             { label: t('qrPng'), icon: QrCode, onSelect: () => downloadPng(encodeQr(link.url), `${file}.png`) },
             { label: t('qrSvg'), icon: QrCode, onSelect: () => saveBlob(new Blob([qrSvgMarkup(encodeQr(link.url))], { type: 'image/svg+xml' }), `${file}.svg`) },
-            { label: t('copyButton'), icon: Code, onSelect: () => void copy(chatButtonSnippet(link.url, t('buttonLabel'), { trackPage: true })) },
+            { label: t('copyButton'), icon: Code, hidden: Boolean(link.web_url), onSelect: () => void copy(chatButtonSnippet(link.url, t('buttonLabel'), { trackPage: true })) },
             { label: link.archived_at ? t('restore') : t('archive'), icon: link.archived_at ? ArchiveRestore : Archive, disabled: busy, onSelect: () => onArchive(link) },
           ]}
         />
@@ -276,6 +288,22 @@ function NumberField({ value, numbers, onChange }: { value: string; numbers: Wha
           ...(numbers.some((n) => n.id === value) ? [] : [{ value, label: t('chooseNumber'), disabled: true }]),
           ...numbers.map((n) => ({ value: n.id, label: numberLabel(n, (key, values) => tNumbers(key, values)) })),
         ]} />
+    </div>
+  );
+}
+
+function WebAddressField({ value, bad, onChange }: { value: string; bad: boolean; onChange: (url: string) => void }) {
+  const t = useTranslations('ChatLinks');
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (bad) ref.current?.focus(); }, [bad]);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="chat-link-web">{t('webAddress')}</Label>
+      <Input ref={ref} id="chat-link-web" type="url" dir="ltr" value={value} placeholder="https://example.com/menu" autoComplete="off" spellCheck={false}
+        aria-invalid={bad || undefined} aria-describedby={`chat-link-web-hint${bad ? ' chat-link-web-error' : ''}`}
+        onChange={(e) => onChange(e.target.value)} />
+      {bad && <p id="chat-link-web-error" role="alert" className="text-xs text-destructive">{t('errors.web_address')}</p>}
+      <p id="chat-link-web-hint" className="text-xs text-muted-foreground">{t('webAddressHint')}</p>
     </div>
   );
 }
@@ -304,7 +332,7 @@ function AssignModeField({ value, onChange }: { value: AssignMode; onChange: (mo
   );
 }
 
-export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, savedAssignee, busy, onChange, onSave }: {
+export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, savedAssignee, badAddress = false, busy, onChange, onSave }: {
   draft: LinkDraft;
   numbers: WhatsAppNumberDto[];
   tags: TagOption[];
@@ -313,6 +341,8 @@ export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, sa
   people: AssignOption[];
   /** The saved person's or team's name, for one who can no longer be chosen. */
   savedAssignee: string | null;
+  /** The server refused the web address. */
+  badAddress?: boolean;
   busy: boolean;
   onChange: (draft: LinkDraft) => void;
   onSave: () => void;
@@ -331,6 +361,14 @@ export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, sa
           <Input id="chat-link-name" value={draft.name} maxLength={NAME_MAX} placeholder={t('namePlaceholder')} autoComplete="off"
             onChange={(e) => onChange({ ...draft, name: e.target.value })} />
         </div>
+        {!draft.id && qrWebLinksUiEnabled() && (
+          <div className="space-y-1.5">
+            <p aria-hidden className="text-sm leading-none font-medium">{t('opens')}</p>
+            <SegmentedControl aria-label={t('opens')} wrap value={draft.web ? 'web' : 'whatsapp'} onValueChange={(kind) => onChange({ ...draft, web: kind === 'web' })}
+              options={[{ value: 'whatsapp', label: t('opensWhatsApp') }, { value: 'web', label: t('webAddress') }]} />
+          </div>
+        )}
+        {draft.web ? <WebAddressField value={draft.webUrl} bad={badAddress} onChange={(webUrl) => onChange({ ...draft, webUrl })} /> : <>
         <NumberField value={draft.numberId} numbers={numbers} onChange={(numberId) => onChange({ ...draft, numberId })} />
         <PrefillField value={draft.prefill} onChange={(prefill) => onChange({ ...draft, prefill })} />
         <div className="space-y-1.5">
@@ -354,9 +392,10 @@ export function TrackedLinkForm({ draft, numbers, tags, savedTagName, people, sa
           {draft.assign && <p className="text-xs text-muted-foreground">{t('assignHint')}</p>}
         </div>
         {draft.assign && <AssignModeField value={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />}
+        </>}
       </div>
       <SettingsSheetFooter cancel>
-        <Button disabled={busy || !draft.name.trim() || !known} onClick={onSave}>{t(draft.id ? 'save' : 'create')}</Button>
+        <Button disabled={busy || !draft.name.trim() || !(draft.web ? draft.webUrl.trim() : known)} onClick={onSave}>{t(draft.id ? 'save' : 'create')}</Button>
       </SettingsSheetFooter>
     </>
   );
@@ -490,7 +529,7 @@ export function LinkDetailsView({ link, details }: { link: TrackedLink; details:
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        {[t('chats', { count: link.chats }), t('contacts', { count: link.contacts }),
+        {[...(link.web_url ? [] : [t('chats', { count: link.chats }), t('contacts', { count: link.contacts })]),
           ...(link.last_click_at ? [t('lastClick', { date: format.dateTime(new Date(link.last_click_at), { dateStyle: 'medium', timeStyle: 'short' }) })] : [])].join(' · ')}
       </p>
       {!details.devices.length ? <p className="text-sm text-muted-foreground">{t('noClicks')}</p> : (

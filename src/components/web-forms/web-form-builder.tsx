@@ -23,6 +23,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { readableCode } from "@/lib/readable-code";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
+import { MediaPicker } from "@/components/inbox/media-library/media-picker";
+import { AFTER_SUBMIT_TYPES, AFTER_URL_MAX, afterSubmitUrl, type AfterSubmit } from "@/lib/web-forms/after-submit";
 import { FieldErrors } from "@/components/forms/field-editor";
 import { FormPreview } from "@/components/forms/form-preview";
 import { QuestionList } from "@/components/forms/question-list";
@@ -57,6 +59,7 @@ interface Draft {
   reminder_enabled: boolean;
   reminder_after_minutes: number;
   reminder_text: string;
+  after_submit: AfterSubmit;
   /** v2.4-g: only with NEXT_PUBLIC_EMAIL_TOOLS_ENABLED. */
   email_tool_email_field?: string | null;
   email_tool_consent_field?: string | null;
@@ -69,6 +72,7 @@ const draftOf = (form: WebForm): Draft => ({
   reminder_enabled: form.reminder_enabled,
   reminder_after_minutes: form.reminder_after_minutes,
   reminder_text: form.reminder_text ?? "",
+  after_submit: form.after_submit,
   ...(emailToolsUiEnabled() ? { email_tool_email_field: form.email_tool_email_field ?? null, email_tool_consent_field: form.email_tool_consent_field ?? null } : {}),
 });
 
@@ -78,6 +82,60 @@ export const fieldsOfType = (definition: FormDefinition, type: "email" | "opt_in
   definition.screens.flatMap((s) => s.fields).filter((f) => f.type === type);
 const keepField = (definition: FormDefinition, id: string | null | undefined, type: "email" | "opt_in") =>
   id && fieldsOfType(definition, type).some((f) => f.id === id) ? id : null;
+
+const EMPTY_AFTER: { [T in AfterSubmit["type"]]: Extract<AfterSubmit, { type: T }> } = {
+  message: { type: "message" }, url: { type: "url", url: "" }, file: { type: "file", media_id: null, filename: null },
+};
+
+/** Backlog 189: what is wrong with the "After submitting" choice, as a message key, or null. */
+export const afterSubmitProblem = (after: AfterSubmit): "afterUrlInvalid" | "afterFileMissing" | null =>
+  after.type === "url" && !afterSubmitUrl(after.url) ? "afterUrlInvalid" : after.type === "file" && !after.media_id ? "afterFileMissing" : null;
+
+/** Backlog 189: the message only, a web address or a file of the media library. `saved` comes back when its choice is picked again. */
+export function AfterSubmitFields({ value, saved, onChange, readOnly, errors }: {
+  value: AfterSubmit; saved: AfterSubmit; onChange: (next: AfterSubmit) => void; readOnly: boolean; errors: string[];
+}) {
+  const t = useTranslations("WebForms.builder");
+  const [picking, setPicking] = useState(false);
+  const described = errors.length ? "wf-after-hint wf-after-error" : "wf-after-hint";
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="wf-after">{t("after")}</Label>
+        <OptionSelect id="wf-after" value={value.type} disabled={readOnly}
+          options={AFTER_SUBMIT_TYPES.map((type) => ({ value: type, label: t(`afterOptions.${type}`) }))}
+          onValueChange={(type) => onChange(saved.type === type ? saved : EMPTY_AFTER[type as AfterSubmit["type"]])} />
+      </div>
+      {value.type === "url" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="wf-after-url">{t("afterUrl")}</Label>
+          <Input id="wf-after-url" type="url" inputMode="url" placeholder="https://" maxLength={AFTER_URL_MAX} value={value.url} readOnly={readOnly}
+            aria-invalid={errors.length > 0} aria-describedby={described} onChange={(e) => onChange({ type: "url", url: e.target.value })} className="bg-muted" />
+          <p id="wf-after-hint" className="text-xs text-muted-foreground">{t("afterUrlHint")}</p>
+        </div>
+      )}
+      {value.type === "file" && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {value.filename && <span className="min-w-0 max-w-full text-sm break-words text-foreground">{value.filename}</span>}
+            {!readOnly && (
+              <Button type="button" size="sm" variant="outline" aria-describedby={described} onClick={() => setPicking(true)}>
+                {t(value.media_id ? "afterChangeFile" : "afterChooseFile")}
+              </Button>
+            )}
+          </div>
+          {value === saved && !value.filename && <p className="text-xs text-destructive">{t("afterFileGone")}</p>}
+          <p id="wf-after-hint" className="text-xs text-muted-foreground">{t("afterFileHint")}</p>
+          {!readOnly && (
+            <MediaPicker open={picking} onOpenChange={setPicking} initialKind="all"
+              onPick={(file) => onChange({ type: "file", media_id: file.id, filename: file.filename })} />
+          )}
+        </div>
+      )}
+      <FieldErrors id="wf-after-error" messages={errors} />
+    </div>
+  );
+}
 
 export function WebFormBuilder({ initialForm, url, canManage, initialTab = "build" }: { initialForm: WebForm; url: string; canManage: boolean; initialTab?: "build" | "responses" }) {
   const t = useTranslations("WebForms.builder");
@@ -137,8 +195,14 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
     const extra: ApiError[] = [];
     if (!draft.name.trim()) extra.push({ path: "name", message: t("nameRequired") });
     if (draft.reminder_enabled && !draft.reminder_text.trim()) extra.push({ path: "reminder_text", message: ts("reminderTextRequired") });
+    // Checked and sent only when changed: a file that is gone never stops another change.
+    const afterChanged = draft.after_submit !== form.after_submit;
+    const after = afterChanged ? afterSubmitProblem(draft.after_submit) : null;
+    if (after) extra.push({ path: "after_submit", message: t(after) });
     if (!local.ok || extra.length) {
       setErrors([...extra, ...(local.ok ? [] : local.errors)]);
+      // Its error shows only at the field, on this tab.
+      if (after && extra.length === 1) setTab("build");
       toast.error(t("fixErrors"));
       return;
     }
@@ -151,6 +215,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
         reminder_enabled: draft.reminder_enabled,
         reminder_after_minutes: draft.reminder_after_minutes,
         reminder_text: draft.reminder_text.trim() || null,
+        ...(afterChanged && { after_submit: draft.after_submit }),
         // A chosen field the form no longer has (or that changed type) is cleared rather than refused.
         ...(emailToolsUiEnabled() ? {
           email_tool_email_field: keepField(local.definition, draft.email_tool_email_field, "email"),
@@ -158,7 +223,10 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
         } : {}),
       });
       if (!result.ok) {
-        setErrors(result.errors.length ? result.errors : [{ message: result.code === "reminder_text" ? ts("reminderTextRequired") : t("saveError") }]);
+        const wrongAfter = result.code === "after_submit_url" ? "afterUrlInvalid" : result.code === "after_submit_file" ? "afterFileRefused" : null;
+        setErrors(result.errors.length ? result.errors : wrongAfter ? [{ path: "after_submit", message: t(wrongAfter) }]
+          : [{ message: result.code === "reminder_text" ? ts("reminderTextRequired") : t("saveError") }]);
+        if (wrongAfter) setTab("build");
         toast.error(t("saveError"));
         return;
       }
@@ -203,7 +271,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
           )}
         </div>
       </div>
-      <FieldErrors id="web-form-errors" messages={unplacedErrors(errors)} />
+      <FieldErrors id="web-form-errors" messages={unplacedErrors(errors.filter((e) => e.path !== "after_submit"))} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList>
@@ -271,17 +339,24 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
                   onRestructure={(fields) => { updateScreen(current, { fields }); setErrors(dropIndexedErrors); }} />
               </section>
 
-              <section className="space-y-1.5 rounded-xl border border-border bg-card p-4">
-                <Label htmlFor="wf-success">{tf("successMessage")}</Label>
-                <Textarea id="wf-success" value={draft.definition.success_message ?? ""} readOnly={readOnly} maxLength={FORM_LIMITS.successMessageMax}
-                  placeholder={tf("successPlaceholder")} className="min-h-20 bg-muted"
-                  onChange={(e) => setDefinition((def) => {
-                    const next = { ...def };
-                    if (e.target.value) next.success_message = e.target.value;
-                    else delete next.success_message;
-                    return next;
-                  })} />
-                <FieldErrors id="wf-success-error" messages={errorMap.get("success_message") ?? []} />
+              <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="wf-success">{tf("successMessage")}</Label>
+                  <Textarea id="wf-success" value={draft.definition.success_message ?? ""} readOnly={readOnly} maxLength={FORM_LIMITS.successMessageMax}
+                    placeholder={tf("successPlaceholder")} className="min-h-20 bg-muted"
+                    onChange={(e) => setDefinition((def) => {
+                      const next = { ...def };
+                      if (e.target.value) next.success_message = e.target.value;
+                      else delete next.success_message;
+                      return next;
+                    })} />
+                  <FieldErrors id="wf-success-error" messages={errorMap.get("success_message") ?? []} />
+                </div>
+                <AfterSubmitFields value={draft.after_submit} saved={form.after_submit} readOnly={readOnly} errors={errorMap.get("after_submit") ?? []}
+                  onChange={(after_submit) => {
+                    setDraft((d) => ({ ...d, after_submit }));
+                    setErrors((list) => list.filter((e) => e.path !== "after_submit"));
+                  }} />
               </section>
             </div>
 

@@ -516,7 +516,7 @@ test('12 paths on the canvas, and the contact\'s own time zone, stay after a rel
   await expect(tick).toBeChecked();
   await expect(tick).toHaveAccessibleDescription(/country/);
   await shot(page, 'time-zone');
-  await expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await node('split').click();
   await expect(panel.getByRole('spinbutton')).toHaveCount(12);

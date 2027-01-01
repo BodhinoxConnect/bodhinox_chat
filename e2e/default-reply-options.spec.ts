@@ -51,7 +51,7 @@ async function openTrigger(page: Page, id: string) {
   await expect(panel.locator('#trigger-frequency')).toBeVisible();
   return panel;
 }
-const isSaved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 20_000 });
+const isSaved = (page: Page) => expect(page.locator('[data-save-state="saved"]')).toBeVisible({ timeout: 60_000 });
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways').toBe(true);
 

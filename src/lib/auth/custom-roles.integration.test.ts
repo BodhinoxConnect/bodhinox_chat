@@ -330,8 +330,14 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     await add(pair.a.accountId, 'uploads', false);
     const url = '/api/media/library', drop = (id: string) => call(DELETE, member, 'DELETE', `${url}/${id}`, { id });
     const read = () => call(list.GET, member, 'GET', url), post = async () => (await call(list.POST, member, 'POST', url, {}, {})).status;
-    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none' } as const;
+    const none = { chats: 'none', shop: 'none', ai: 'none', channels: 'none', automation: 'none' } as const;
     try {
+      // The editor of web forms picks files too: only while they are on, and only for who may save a form.
+      for (const [on, level, opens] of [['', 'admin', false], ['true', 'viewer', false], ['true', 'agent', false], ['true', 'admin', true]] as const) {
+        vi.stubEnv('WEB_FORMS_ENABLED', on);
+        await give('admin', { ...none, automation: level });
+        expect([(await read()).status, await post(), (await drop(own)).status], `${on} ${level}`).toEqual(opens ? [200, 400, 403] : [403, 403, 403]);
+      }
       for (const area of ['chats', 'shop', 'ai', 'channels'] as const) {
         await give('admin', { ...none, [area]: 'viewer' });
         const page = await read();
@@ -353,6 +359,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
       await give('admin', { ...none, chats: 'admin' });
       expect((await drop(foreign)).status).toBe(404);
     } finally {
+      vi.unstubAllEnvs();
       await q('DELETE FROM media_objects WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
     }
   });

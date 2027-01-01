@@ -50,7 +50,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   conversationNumberDisconnected: h.conversationNumberDisconnected,
 }))
-vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: h.dispatchOnce }))
+vi.mock('@/lib/jobs/dispatch', () => ({ dispatchOnce: h.dispatchOnce, REFUSED_FOR_LIMIT: 'Refused for a limit' }))
 // v1.1-c: the switch is read for real (vi.stubEnv); only the per-chat pause read is a mock.
 vi.mock('./phone-app', async (importOriginal) => ({ ...(await importOriginal<typeof import('./phone-app')>()), phoneAppReplyPaused: h.phoneAppReplyPaused }))
 
@@ -132,7 +132,7 @@ describe('runFlowAiReply', () => {
     ])
     expect(outcome.score).toBeGreaterThan(0.5)
     expect(h.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0:generation', expect.any(Function))
-    expect(h.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.any(Function))
+    expect(h.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.any(Function), {})
     expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({
       accountId: ACCOUNT, conversationId: 'cv-1', contactId: 'ct-1', aiGenerated: true, text: 'We open 10:00 to 16:00 on Sundays.',
     }))
@@ -317,7 +317,7 @@ describe('runFlowAiReply', () => {
       return { text: 'We open at 10.', usage: null }
     })
     expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'bot_paused' })
-    expect(h.dispatchOnce).not.toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.anything())
+    expect(h.dispatchOnce).not.toHaveBeenCalledWith(ACCOUNT, 'flow:run-1:ask_ai:0:0', expect.anything(), expect.anything())
   })
 
   describe('retries', () => {
@@ -471,7 +471,7 @@ describe('runFlowAiReply: a reply from the phone app (v1.1-c)', () => {
         return { text: 'We open at 10.', usage: null }
       })
       expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
-      expect(h.dispatchOnce).not.toHaveBeenCalledWith(ACCOUNT, KEY, expect.anything())
+      expect(h.dispatchOnce).not.toHaveBeenCalledWith(ACCOUNT, KEY, expect.anything(), expect.anything())
     })
 
     it('reports phone_app_reply when the last check before the send refuses', async () => {

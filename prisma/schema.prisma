@@ -1887,6 +1887,8 @@ model payment_links {
   provider_key_id String?
   /// 20270410125000: when a payment attempt was confirmed as failed; set once per link by the worker.
   last_failed_at DateTime? @db.Timestamptz(6)
+  /// 20270425200000: the item lines the amount is the sum of (src/lib/payments/link-items.ts); NULL = no lines.
+  items Json? @db.JsonB
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "payment_links_account_created_idx")
 }
@@ -3763,6 +3765,11 @@ model instagram_accounts {
   auto_hide_hourly_limit Int @default(200)
   /// 20270417100000 (v3.3-a): the fewest public reply wordings a comment automation must have, 1 to 5 (worker writes; app role reads)
   public_reply_min_wordings Int @default(1) @db.SmallInt
+  /// 20270425140000: a limit or refusal of Instagram, and the next free place of automated sends (worker writes; app role reads all but send_next_at)
+  sends_paused_until DateTime? @db.Timestamptz(6)
+  sends_paused_reason String?
+  public_reply_refused_at DateTime? @db.Timestamptz(6)
+  send_next_at DateTime? @db.Timestamptz(6)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -4950,7 +4957,8 @@ model meta_ad_drafts {
   /// 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website'
   kind String
   name String
-  daily_budget_minor BigInt
+  /// Empty with a total budget (lifetime_budget_minor).
+  daily_budget_minor BigInt?
   currency String?
   start_time DateTime @db.Timestamptz(6)
   end_time DateTime? @db.Timestamptz(6)
@@ -4969,7 +4977,7 @@ model meta_ad_drafts {
   whatsapp_number String?
   welcome_message String?
   publish Boolean @default(false)
-  /// 'queued' | 'created' | 'failed' | 'unknown' | 'discarded'
+  /// 'queued' | 'queued_total' (being made with a total budget) | 'created' | 'failed' | 'unknown' | 'discarded'
   status String @default("queued")
   /// 'campaign' | 'adset' | 'creative' | 'ad' | 'done'
   step String @default("campaign")
@@ -5000,6 +5008,10 @@ model meta_ad_drafts {
   bid_cap_minor BigInt?
   /// The Meta ad this draft replaces (paused once this one exists)
   replaces_ad_id String?
+  /// Total budget instead of the daily one, minor units (20270425120000)
+  lifetime_budget_minor BigInt?
+  /// { days (0 = Sunday), fromHour, toHour } in the ad account's time zone; empty = all the time
+  run_times Json?
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_drafts_recent")
 }
@@ -5901,6 +5913,11 @@ model shop_link_page {
   links Json @default("[]")
   featured_product_ids Json @default("[]")
   published Boolean @default(false)
+  image String?
+  seo_title String?
+  seo_description String?
+  /// Backlog 302: [{ id: media_objects.id, alt }] in the order shown.
+  gallery Json @default("[]")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -6659,6 +6676,8 @@ model chat_links {
   code String @unique
   name String
   whatsapp_config_id String? @db.Uuid
+  /// Backlog 299: the web address a web link opens; null on a WhatsApp link.
+  web_url String?
   prefill String @default("")
   tag_id String? @db.Uuid
   archived_at DateTime? @db.Timestamptz(6)
@@ -7106,6 +7125,11 @@ model web_forms {
   email_tool_email_field String?
   /// v2.4-g: the 'opt_in' field that must be true before anything is sent.
   email_tool_consent_field String?
+  /// Backlog 189 (20270425160000): what the visitor gets after sending: message | url | file.
+  after_submit String @default("message")
+  after_submit_url String?
+  /// A file of the media library (composite key to media_objects, SET NULL).
+  after_submit_media_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }

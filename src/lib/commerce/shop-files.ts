@@ -5,11 +5,11 @@
  */
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { canDeleteMedia, isMediaId, MediaLibraryError, prepareLibraryDelete, type DeleteDecision, type Viewer } from '@/lib/inbox/media-library';
+import { canDeleteMedia, isMediaId, MediaLibraryError, prepareLibraryDelete, webFormsOffering, type DeleteDecision, type Viewer } from '@/lib/inbox/media-library';
 
-export const FILE_USE_KINDS = ['design', 'draft', 'product', 'category', 'collection', 'post'] as const;
+export const FILE_USE_KINDS = ['design', 'draft', 'product', 'category', 'collection', 'post', 'link_page'] as const;
 export type FileUseKind = (typeof FILE_USE_KINDS)[number];
-/** `name` is empty for the design and the drafts. */
+/** `name` is empty for the design, the drafts and the link page. */
 export interface FileUse { kind: FileUseKind; name: string }
 
 async function selectUses(tx: TenantTransaction, accountId: string, id: string): Promise<FileUse[]> {
@@ -29,7 +29,9 @@ async function selectUses(tx: TenantTransaction, accountId: string, id: string):
       ORDER BY p.name LIMIT 20)
     UNION ALL (SELECT 'category', name FROM shop_categories WHERE account_id=${accountId}::uuid AND image=${ref} ORDER BY name LIMIT 20)
     UNION ALL (SELECT 'collection', title FROM shop_collections WHERE account_id=${accountId}::uuid AND image=${ref} ORDER BY title LIMIT 20)
-    UNION ALL (SELECT 'post', title FROM shop_posts WHERE account_id=${accountId}::uuid AND (image=${ref} OR body LIKE ${like}) ORDER BY title LIMIT 20)`;
+    UNION ALL (SELECT 'post', title FROM shop_posts WHERE account_id=${accountId}::uuid AND (image=${ref} OR body LIKE ${like}) ORDER BY title LIMIT 20)
+    UNION ALL SELECT 'link_page', '' FROM shop_link_page WHERE account_id=${accountId}::uuid
+      AND (image=${ref} OR gallery @> jsonb_build_array(jsonb_build_object('id', ${id}::text)))`;
 }
 
 export async function fileUses(ctx: TenantContext, id: string): Promise<FileUse[]> {
@@ -51,6 +53,6 @@ export async function prepareShopFileDelete(ctx: TenantContext, id: string, view
     if (!row) throw new MediaLibraryError('Media not found', 'not_found', 404);
     if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can delete this file', 'forbidden', 403);
     await tx.$executeRaw`UPDATE media_objects SET in_library=false WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
-    return { outcome: 'hidden', references: [], retained: false };
+    return { outcome: 'hidden', references: [], retained: false, ...(await webFormsOffering(tx, ctx.accountId, id)) };
   });
 }

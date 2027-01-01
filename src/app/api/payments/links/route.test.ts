@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ctx = { accountId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222', role: 'agent' };
 const CONV = '33333333-3333-4333-8333-333333333333';
@@ -138,4 +138,65 @@ it('refuses an amount whose commas are not a grouping, and still reads well-form
     expect((await post({ ...valid, ...input })).status).toBe(201);
     expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 123450, currency: 'INR' });
   }
+});
+
+describe('item lines and an expiry date (backlog 332)', () => {
+  const items = [{ name: 'Rose soap', quantity: 2, unit_amount_minor: 25_000 }, { name: 'Candle', quantity: 1, unit_amount_minor: 10_050 }];
+  const base = { currency: 'INR', client_request_id: REQ };
+  const refused = async (body: unknown, code: string) => {
+    const res = await post(body);
+    expect(res.status, code).toBe(400);
+    expect(await res.json()).toMatchObject({ code });
+    expect(h.create).not.toHaveBeenCalled();
+  };
+  const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  beforeEach(() => vi.stubEnv('PAYMENT_REQUEST_ITEMS_ENABLED', 'true'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('works the amount out from the lines and refuses another one', async () => {
+    for (const amount of [{}, { amount: '600.50' }, { amount_minor: 60_050 }, { amount: null }, { amount: null, amount_minor: null }, { amount: '600.50', amount_minor: null }]) {
+      h.create.mockClear();
+      expect((await post({ ...base, ...amount, items })).status).toBe(201);
+      expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 60_050, items });
+    }
+    h.create.mockClear();
+    for (const amount of [{ amount: null }, { amount: '600.50', amount_minor: null }]) await refused({ ...base, ...amount }, 'invalid_amount'); // no lines: as before
+    await refused({ ...base, amount: '600.49', items }, 'items_total');
+    await refused({ ...base, amount_minor: 1, items }, 'items_total');
+    await refused({ ...base, items: [] }, 'invalid_items');
+    await refused({ ...base, items: [{ ...items[0], quantity: 0 }] }, 'invalid_items');
+    await refused({ ...base, items: [{ ...items[0], unit_amount_minor: Number.MAX_SAFE_INTEGER }] }, 'invalid_amount');
+    await refused({ ...base, items: [{ ...items[0], unit_amount_minor: 0 }] }, 'invalid_amount');
+  });
+
+  it('takes an exact end between 16 minutes and 180 days from now', async () => {
+    const at = inMinutes(90);
+    expect((await post({ ...valid, expires_at: at })).status).toBe(201);
+    expect(h.create.mock.calls[0][0].expireBy.toISOString()).toBe(at);
+    expect(h.create.mock.calls[0][0].expireByChosen).toBe(true);
+    h.create.mockClear();
+    for (const expires_at of [inMinutes(-5), inMinutes(15), inMinutes(181 * 24 * 60), 'tomorrow', '2027-13-45T10:00:00Z', at.slice(0, 16), 5]) await refused({ ...valid, expires_at }, 'invalid_expiry');
+    await refused({ ...valid, expires_at: at, expire_minutes: 60 }, 'invalid_expiry');
+  });
+
+  it('is refused, and not offered, while the switch is off; expire_minutes still works', async () => {
+    const list = () => GET(new Request('http://localhost/api/payments/links?limit=1')).then((res) => res.json());
+    expect(await list()).toEqual({ links: [], request_items: true });
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('PAYMENT_REQUEST_ITEMS_ENABLED', value);
+      expect(await list()).toEqual({ links: [] });
+      await refused({ ...base, items }, 'items_off');
+      await refused({ ...valid, expires_at: inMinutes(90) }, 'items_off');
+    }
+    expect((await post({ ...valid, expire_minutes: 60, items: null, expires_at: null })).status).toBe(201);
+    expect(h.create.mock.calls[0][0]).toMatchObject({ amountMinor: 49_950, items: null, expireByChosen: false });
+  });
+
+  it('keeps the role check and the limits', async () => {
+    h.requireRole.mockRejectedValueOnce(Object.assign(new Error('role'), { status: 403 }));
+    expect((await post({ ...base, items })).status).toBe(403);
+    h.limited.add('paymentLink:');
+    expect((await post({ ...base, items })).status).toBe(429);
+    expect(h.create).not.toHaveBeenCalled();
+  });
 });

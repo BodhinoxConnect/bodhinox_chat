@@ -190,11 +190,13 @@ export function EventLine({ ev, stepName = readKey, messenger = false }: { ev: E
   );
 }
 
-/** What "Ask to follow" (v3.3-b) says about itself, engine/follow-gate.ts. */
-const FOLLOW_REASONS: Record<string, "followRemembered" | "followSentAnyway" | "followTryNotCounted" | undefined> = {
+/** Reasons with a sentence of their own: "Ask to follow" (v3.3-b, engine/follow-gate.ts), a limit of Instagram and a blank message (backlog 262, 267). */
+const OWN_REASONS: Record<string, "followRemembered" | "followSentAnyway" | "followTryNotCounted" | "blankMessage" | "limitWait" | undefined> = {
   follow_remembered: "followRemembered",
   follow_gate_sent_anyway: "followSentAnyway",
   follow_try_not_counted: "followTryNotCounted",
+  blank_message: "blankMessage",
+  instagram_limit_wait: "limitWait",
 };
 
 export function describePayload(payload: Record<string, unknown>, t: ReturnType<typeof useTranslations>, stepName: (key: string) => string,
@@ -204,7 +206,7 @@ export function describePayload(payload: Record<string, unknown>, t: ReturnType<
   if (text("reply_id")) return t("tapped", { reply: readKey(text("reply_id")) });
   if (text("captured_key")) return t("savedAs", { key: text("captured_key") });
   if (payload.reason === BACKUP_SMS_REASON) return t(sendFallbackEmailUiEnabled() ? "backup" : "backupSms");
-  const follow = FOLLOW_REASONS[text("reason")];
+  const follow = OWN_REASONS[text("reason")];
   if (follow) return t(follow);
   // On Messenger the refusal itself: the Failed path's code, or "Messenger: <code>" in the detail of a failed step.
   const refusal = messenger ? text("code") || /^Messenger: (\w+)$/.exec(text("detail"))?.[1] : undefined;

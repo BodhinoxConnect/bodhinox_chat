@@ -15,6 +15,20 @@ export function chatSourceTrackingUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_CHAT_SOURCE_TRACKING_ENABLED === 'true';
 }
 
+/**
+ * Links that open a web address (backlog 299), on top of the switch above: QR_WEB_LINKS_ENABLED is exactly 'true' (web only).
+ * Off: none can be made or changed, the ones that exist are left out of Settings, the CSV and the QR sheet, and their codes
+ * answer the usual 404 until it is on again.
+ */
+export function qrWebLinksEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return chatSourceTrackingEnabled(env) && env.QR_WEB_LINKS_ENABLED === 'true';
+}
+
+/** Browser switch for the choice in the form: the build variable NEXT_PUBLIC_QR_WEB_LINKS_ENABLED. */
+export function qrWebLinksUiEnabled(): boolean {
+  return chatSourceTrackingUiEnabled() && process.env.NEXT_PUBLIC_QR_WEB_LINKS_ENABLED === 'true';
+}
+
 /** No I, L, O, 0 or 1: a code can be read from a poster. */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 7;

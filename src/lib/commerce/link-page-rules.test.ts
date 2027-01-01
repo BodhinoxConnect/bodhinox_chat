@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LINK_PAGE_LIMITS, parseLinkPage, readStoredLinks } from './link-page-rules';
+import { galleryKind } from './link-page-limits';
+import { LINK_PAGE_LIMITS, parseLinkPage, readStoredGallery, readStoredLinks } from './link-page-rules';
 import { StoreError } from './store-settings';
 
 // v2.4-e1: the link cap per caller and the byte cap under the table's check, all pure.
@@ -38,6 +39,21 @@ describe('parseLinkPage (v2.4-e1)', () => {
     }
   });
 
+  it('takes only the search and sharing fields the body names (backlog 307)', () => {
+    const MEDIA = 'media:0b6f8a3e-1d2c-4b5a-9e8f-7a6b5c4d3e2f';
+    // An older open tab sends none of them: nothing is touched.
+    expect(parseLinkPage(page())).not.toHaveProperty('listing');
+    expect(parseLinkPage(page({ seo_title: undefined }))).not.toHaveProperty('listing');
+    expect(parseLinkPage(page({ seo_title: '  Tea   and spices ' })).listing).toEqual({ seo_title: 'Tea and spices' });
+    expect(parseLinkPage(page({ image: MEDIA, seo_title: '', seo_description: null })).listing).toEqual({ image: MEDIA, seo_title: null, seo_description: null });
+    expect(parseLinkPage(page({ image: '' })).listing).toEqual({ image: null });
+    expect(parseLinkPage(page({ image: 'https://cdn.example.com/a.png', seo_title: 'x'.repeat(70), seo_description: 'y'.repeat(160) })).listing?.image).toBe('https://cdn.example.com/a.png');
+    for (const [field, bad] of [
+      ['seo_title', 'x'.repeat(71)], ['seo_title', 'a\u0007b'], ['seo_title', 7], ['seo_description', 'y'.repeat(161)], ['seo_description', 'a\u0000b'], ['seo_description', {}],
+      ['image', 'http://cdn.example.com/a.png'], ['image', 'https://user:pass@example.com/a.png'], ['image', 'javascript:alert(1)'], ['image', 'media:nope'], ['image', 7],
+    ] as const) expect(refusal(() => parseLinkPage(page({ [field]: bad }))), `${field} ${String(bad).slice(0, 20)}`).toEqual({ code: 'invalid', field });
+  });
+
   it('refuses 100 long non-Latin links as 400 links instead of tripping the database check', () => {
     // 60 Korean characters are 180 bytes; a path of them percent-encodes to nine bytes a character.
     const long = Array.from({ length: 100 }, (_, i) => ({ label: '한'.repeat(LINK_PAGE_LIMITS.label), url: `https://example.com/${i}/${'한'.repeat(150)}` }));
@@ -45,6 +61,46 @@ describe('parseLinkPage (v2.4-e1)', () => {
     // The same labels with short addresses fit.
     const short = long.map((l, i) => ({ ...l, url: `https://example.com/${i}` }));
     expect(parseLinkPage(page({ links: short }), PLUS).links).toHaveLength(100);
+  });
+});
+
+describe('the gallery (backlog 302)', () => {
+  const GALLERY = { ...PLUS, gallery: true };
+  const id = (n: number) => `0b6f8a3e-1d2c-4b5a-9e8f-${String(n).padStart(12, '0')}`;
+  const parse = (gallery: unknown) => parseLinkPage(page({ gallery }), GALLERY).gallery;
+
+  it('is read only with its option and only when the body names it', () => {
+    expect(parseLinkPage(page({ gallery: 'nonsense' }), PLUS)).not.toHaveProperty('gallery');
+    expect(parseLinkPage(page(), GALLERY)).not.toHaveProperty('gallery');
+    expect(parse([])).toEqual([]);
+  });
+
+  it('keeps the order, tidies captions and takes nothing else from an item', () => {
+    expect(parse([{ id: id(2).toUpperCase(), alt: '  Red   tea ', url: 'https://evil.test', kind: 'video' }, { id: id(1), alt: '' }, { id: id(3) }]))
+      .toEqual([{ id: id(2), alt: 'Red tea' }, { id: id(1), alt: null }, { id: id(3), alt: null }]);
+    const full = Array.from({ length: 24 }, (_, i) => ({ id: id(i), alt: '"\\한'.repeat(40) }));
+    expect(parse(full)).toHaveLength(24);
+    // Under the table's 16 KiB, also with PostgreSQL's spaces.
+    expect(Buffer.byteLength(JSON.stringify(parse(full))) + 24 * 4).toBeLessThan(16384);
+  });
+
+  it('refuses a bad list, id, repeated file or caption with its field', () => {
+    for (const [bad, field] of [
+      [null, 'gallery'], ['x', 'gallery'], [{}, 'gallery'], [Array.from({ length: 25 }, (_, i) => ({ id: id(i) })), 'gallery'],
+      [[null], 'gallery.0.id'], [[id(1)], 'gallery.0.id'], [[{ id: `media:${id(1)}` }], 'gallery.0.id'], [[{ id: "' OR 1=1" }], 'gallery.0.id'],
+      [[{ id: id(1) }, { id: id(1) }], 'gallery.1.id'], [[{ id: id(1), alt: 'x'.repeat(121) }], 'gallery.0.alt'], [[{ id: id(1), alt: 'a\u0000b' }], 'gallery.0.alt'],
+      [[{ id: id(1), alt: 'a\ud83d' }], 'gallery.0.alt'], [[{ id: id(1), alt: 7 }], 'gallery.0.alt'],
+    ] as const) expect(refusal(() => parse(bad)), JSON.stringify(bad).slice(0, 60)).toEqual({ code: 'invalid', field });
+  });
+
+  it('reads stored entries back and drops what does not pass', () => {
+    expect(readStoredGallery([{ id: id(1), alt: 'Tea' }, null, { id: 'x' }, { id: id(2), alt: 5 }])).toEqual([{ id: id(1), alt: 'Tea' }, { id: id(2), alt: null }]);
+    for (const bad of [null, {}, 'x']) expect(readStoredGallery(bad)).toEqual([]);
+  });
+
+  it('knows safe pictures and MP4 only', () => {
+    expect(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4'].map(galleryKind)).toEqual(['image', 'image', 'image', 'image', 'video']);
+    for (const bad of [null, '', 'image/svg+xml', 'text/html', 'video/webm', 'video/3gpp', 'video/quicktime', 'application/pdf', 'image/png; x', 'xvideo/mp4']) expect(galleryKind(bad), String(bad)).toBeNull();
   });
 });
 
