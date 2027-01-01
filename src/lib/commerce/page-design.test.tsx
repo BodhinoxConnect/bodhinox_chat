@@ -79,8 +79,8 @@ describe('the switch', () => {
 describe('the link page over a video', () => {
   it('has words and a main color that can be read on a dark and on a white picture, in every template', () => {
     for (const { id, colors } of Object.values(SHOP_TEMPLATES)) {
-      const on = paintedColors(colors, ['#1c1c1c', '#666666'], '#ffffff');
-      for (const back of ['#1c1c1c', '#666666']) { expect(contrastRatio(on.text, back), id).toBeGreaterThanOrEqual(4.5); expect(contrastRatio(on.primary, back), id).toBeGreaterThanOrEqual(4.5); }
+      const on = paintedColors(colors, ['#1c1c1c', '#595959'], '#ffffff');
+      for (const back of ['#1c1c1c', '#595959']) { expect(contrastRatio(on.text, back), id).toBeGreaterThanOrEqual(4.5); expect(contrastRatio(on.primary, back), id).toBeGreaterThanOrEqual(4.5); }
       expect(contrastRatio(on.text, on.surface), id).toBeGreaterThanOrEqual(4.5);
     }
   });

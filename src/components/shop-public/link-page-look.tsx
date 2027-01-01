@@ -15,7 +15,7 @@ export const LINK_BUTTON_CLASSES: Record<LinkButtonLook, string> = {
 };
 
 /** Dark before the video plays, and the lightest a white video is under the layer: words and buttons are chosen to be readable on both. */
-const DARK = '#1c1c1c', SHADE = 0.6, LIGHTEST = '#666666';
+const DARK = '#1c1c1c', SHADE = 0.65, LIGHTEST = '#595959';
 
 export function LinkPageVideo({ src, theme, labels, children }: { src: string; theme: ResolvedShopTheme; labels: { pause: string; play: string }; children: ReactNode }) {
   const on = paintedColors(theme.colors, [DARK, LIGHTEST], '#ffffff');
