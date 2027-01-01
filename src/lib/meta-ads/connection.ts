@@ -28,7 +28,7 @@ import {
   exchangeLoginToken, getGrantedScopes, getOrCreateDataset, getTokenUserId, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
   metaErrorCode, type MetaPage,
 } from './graph';
-import { handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
+import { currencyLimitsTx, handOverPrimaryTx, setPrimaryAdAccountTx } from './accounts';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
@@ -500,9 +500,10 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
       // until it gets its own. The number also stays when the same ad account is connected again; with no other login,
       // another ad account starts without one.
       const currency = account.currency;
-      const live = Prisma.sql`FROM meta_ad_connections live WHERE live.account_id=${actor.accountId}::uuid AND live.status IN ('active','token_invalid')`;
-      const cap = Prisma.sql`COALESCE((SELECT min(live.max_daily_budget_minor) ${live} AND live.ad_account_currency=${currency}::text),
-        CASE WHEN NOT EXISTS (SELECT 1 ${live}) THEN max_daily_budget_minor END, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
+      const limits = await currencyLimitsTx(tx, actor.accountId);
+      const taken = currency ? limits.find((l) => l.currency === currency)?.cap ?? null : null;
+      const cap = Prisma.sql`COALESCE(${taken === null ? null : String(taken)}::bigint,
+        CASE WHEN ${!limits.length}::boolean THEN max_daily_budget_minor END, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
           WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
             AND old.ad_account_currency IS NOT DISTINCT FROM ${currency}::text
           ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))`;
@@ -511,7 +512,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
           ad_account_currency=${account.currency}, page_id=${page.id}, page_name=${page.name},
           page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now(),
           max_daily_budget_minor=${cap}, budget_cap_needed=(${cap} IS NULL
-            AND EXISTS (SELECT 1 ${live} AND (live.max_daily_budget_minor IS NOT NULL OR live.budget_cap_needed)))
+            AND ${limits.some((l) => l.cap !== null || l.needed)}::boolean)
         WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending'
         RETURNING ${PUBLIC_SELECT}, max_daily_budget_minor`;
       if (!rows[0]) return null;

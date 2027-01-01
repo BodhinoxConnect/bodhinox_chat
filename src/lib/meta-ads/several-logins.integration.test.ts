@@ -59,10 +59,10 @@ vi.mock('./graph', async (original) => {
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { listFormLeads, listPages } from './graph';
+import { listAdAccounts, listFormLeads, listPages } from './graph';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
-import { addAdAccount, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
+import { addAdAccount, currencyLimitsTx, listAvailableAdAccounts, listLinkedAdAccounts, removeAdAccount, setPrimaryAdAccountTx } from './accounts';
 import { handleCapiEventJob, queueConversionEventTx } from './capi';
 import {
   disconnect, finishConnection, listChoices, listConnections, loadActiveConnectionTx, MetaAdsError, startConnection, updateCapiSettings, type MetaAdsActor,
@@ -319,8 +319,8 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     await handleAdCreateJob(accountA, { draftId: waiting.id }, attempt);
     expect(calls.list).toEqual([]);
     expect(await q('SELECT status, last_error_code FROM meta_ad_drafts WHERE id=$1', [waiting.id])).toEqual([{ status: 'failed', last_error_code: 'limit_needed' }]);
-    // A number named for a currency no login has as its main one is not stored as the other currency's.
-    expect(await failure(setBudgetCap(asA, 5, 'USD'))).toBe('invalid_request');
+    // A number named for a currency no connected ad account has is not stored as another one's.
+    expect(await failure(setBudgetCap(asA, 5, 'EUR'))).toBe('invalid_request');
     expect((await rows()).map((r) => r.cap)).toEqual(['500000', '500000']);
     // Switch off: the login's own number, as before.
     process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
@@ -333,6 +333,73 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect([await create(extra), await change('status', 'ACTIVE'), await create(X.adAccount)]).toEqual(['over_budget_cap', 'over_budget_cap', 'resolved']);
     await setBudgetCap(asA, 1000, 'USD');
     expect([await create(extra), await change('status', 'ACTIVE')]).toEqual(['resolved', 'resolved']);
+  });
+
+  it('a currency that only a further ad account has gets, changes and loses its own limit', async () => {
+    const [campaign, other] = [`77${seed}`, `79${seed}`];
+    await q("INSERT INTO meta_ad_accounts(account_id,connection_id,ad_account_id,currency,is_primary) VALUES($1,$2,$3,'USD',false)", [accountA, first, extra]);
+    await q("INSERT INTO meta_ad_objects(account_id,connection_id,ad_account_id,level,object_id,name,status,daily_budget_minor) VALUES($1,$2,$3,'campaign',$4,'C','PAUSED',1000)", [accountA, first, extra, campaign]);
+    const create = (adAccount: string) => failure(requestAdCreate(asA, input(adAccount)));
+    const limits = async () => (await getAdManageView(asA)).limits?.map((l) => [l.currency, l.maxDailyBudget, l.needed]);
+    const resume = async () => {
+      const change = await requestAdChange(asA, { objectId: campaign, field: 'status', value: 'ACTIVE' });
+      return async () => { await handleAdChangeJob(accountA, { changeId: change.id }, attempt); return (await q('SELECT status FROM meta_ad_changes WHERE id=$1', [change.id]))[0].status; };
+    };
+    expect(await limits()).toEqual([['INR', null, false], ['USD', null, false]]);
+    // Asked for without any limit; then only rupees get one: refused, and not sent either.
+    const queued = await resume();
+    await setBudgetCap(asA, 500000, 'INR');
+    expect(await limits()).toEqual([['INR', 500000, false], ['USD', null, true]]);
+    expect([await create(extra), await queued()]).toEqual(['limit_needed', 'failed']);
+    expect(calls.list).toEqual([]);
+    // Its own number: of its currency, not the rupees; the logins' numbers stay.
+    await setBudgetCap(asA, 900, 'USD');
+    expect([await create(extra), await create(X.adAccount), await create(Y.adAccount)]).toEqual(['over_budget_cap', 'resolved', 'resolved']);
+    await setBudgetCap(asA, 1000, 'USD');
+    expect(await limits()).toEqual([['INR', 500000, false], ['USD', 1000, false]]);
+    expect((await rows()).map((r) => r.cap)).toEqual(['500000', '500000']);
+    expect([await create(extra), await (await resume())()]).toEqual(['resolved', 'applied']);
+    expect(used()).toEqual(['first-user']);
+    expect(await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='meta_ads.budget_cap' ORDER BY created_at DESC LIMIT 1", [accountA]))
+      .toEqual([{ metadata: { from: 900, to: 1000, currency: 'USD' } }]);
+    // Nobody else's business, and no number without an ad account of that currency.
+    expect(await failure(setBudgetCap({ ...asA, role: 'agent' }, 5, 'USD'))).toBe('forbidden');
+    expect(await failure(setBudgetCap(asB, 5, 'USD'))).toBe('not_connected');
+    expect(await withTenant({ accountId: accountB, role: 'owner' }, (tx) => currencyLimitsTx(tx, accountB))).toEqual([]);
+    expect(await failure(setBudgetCap(asA, 5, 'EUR'))).toBe('invalid_request');
+    // Switch off: only the logins' own currencies, as before.
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = '';
+    expect(await failure(setBudgetCap(asA, 5, 'USD'))).toBe('invalid_request');
+    expect(await limits()).toBeUndefined();
+    expect(await create(extra)).toBe('resolved');
+    process.env.META_ADS_MULTI_LOGIN_ENABLED = 'true';
+    // Another ad account of the currency has the same number, also once the first one is gone.
+    vi.mocked(listAdAccounts).mockResolvedValueOnce([{ id: other, name: null, currency: 'USD', businessId: null }]);
+    await addAdAccount(asA, other, first);
+    await removeAdAccount(asA, extra);
+    await q("DELETE FROM meta_ad_objects WHERE ad_account_id=$1", [extra]);
+    expect(await limits()).toEqual([['INR', 500000, false], ['USD', 1000, false]]);
+    // A login with that currency as its main one takes the number over, and the further ad account keeps it after that login.
+    calls.usd = Z.adAccount;
+    await q("UPDATE meta_ad_connections SET meta_user_id=CASE WHEN id=$2 THEN '5001' ELSE '5002' END WHERE account_id=$1", [accountA, first]);
+    await startConnection(asA, 'third');
+    const third = await finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page });
+    expect((await rows()).map((r) => r.cap)).toEqual(['500000', '500000', '1000']);
+    await setBudgetCap(asA, 800, 'USD');
+    await disconnect(asA, third.id);
+    expect(await limits()).toEqual([['INR', 500000, false], ['USD', 800, false]]);
+    // Clearing, in either order: the other one's number goes on counting, and after the last one nobody waits.
+    for (const [one, two] of [['INR', 'USD'], ['USD', 'INR']] as const) {
+      await setBudgetCap(asA, 5000, 'INR');
+      await setBudgetCap(asA, 5000, 'USD');
+      await setBudgetCap(asA, null, one);
+      expect((await limits())?.find(([currency]) => currency === one)).toEqual([one, null, true]);
+      await setBudgetCap(asA, null, two);
+      expect(await limits()).toEqual([['INR', null, false], ['USD', null, false]]);
+    }
+    // First of all a number for the further one: the logins need theirs.
+    await setBudgetCap(asA, 5000, 'USD');
+    expect([await create(X.adAccount), await create(Y.adAccount)]).toEqual(['limit_needed', 'limit_needed']);
   });
 
   it('a first limit and a login being finished never miss each other, whichever comes first', async () => {

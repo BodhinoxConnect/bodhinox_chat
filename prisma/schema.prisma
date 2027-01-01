@@ -4997,6 +4997,8 @@ model meta_ad_accounts {
   added_at DateTime @db.Timestamptz(6) @default(now())
   insights_synced_at DateTime? @db.Timestamptz(6)
   last_error_code String?
+  /// The daily limit of its currency (20270501600000, backlog 62).
+  max_daily_budget_minor BigInt?
   @@id([account_id, ad_account_id])
 }
 

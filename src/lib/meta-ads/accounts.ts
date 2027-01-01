@@ -66,6 +66,23 @@ export async function adAccountCurrencyTx(tx: TenantTransaction, accountId: stri
 /** A login's own daily limit as stored: the number and whether it still needs one. */
 export interface LoginLimit { id: string; max_daily_budget_minor: bigint | null; budget_cap_needed: boolean }
 
+/** The daily limit of one currency. `main`: a login's main ad account has it. `needed`: no number while the workspace has any. */
+export interface CurrencyLimit { currency: string | null; cap: bigint | null; needed: boolean; main: boolean }
+
+/**
+ * The daily limit per currency of the live logins. The number of a login's main currency is stored with the login; one that
+ * only further ad accounts have (listed while several logins are on) is stored with each of those.
+ */
+export const currencyLimitsTx = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<CurrencyLimit[]>`
+  WITH live AS (SELECT id, ad_account_currency AS currency, max_daily_budget_minor AS cap, budget_cap_needed AS needed, created_at FROM meta_ad_connections
+    WHERE account_id=${accountId}::uuid AND status IN ('active','token_invalid')),
+  numbers AS (SELECT currency, min(cap) AS cap, bool_or(needed) AS needed, true AS main, min(created_at) AS since FROM live GROUP BY currency
+    UNION ALL
+    SELECT a.currency, min(a.max_daily_budget_minor), false, false, min(a.added_at) FROM meta_ad_accounts a JOIN live ON live.id=a.connection_id
+      WHERE a.account_id=${accountId}::uuid AND ${metaAdsMultiLoginEnabled()}::boolean
+        AND NOT EXISTS (SELECT 1 FROM live own WHERE own.currency IS NOT DISTINCT FROM a.currency) GROUP BY a.currency)
+  SELECT currency, cap, main, (cap IS NULL AND bool_or(cap IS NOT NULL OR needed) OVER ()) AS needed FROM numbers ORDER BY main DESC, since, currency`;
+
 /**
  * The daily limit for what this ad account spends. The number belongs to a currency (setBudgetCap), so it is the one of the
  * ad account's own currency, never the login's when that is another one; without a number for it while the workspace has any,
@@ -74,15 +91,13 @@ export interface LoginLimit { id: string; max_daily_budget_minor: bigint | null;
  */
 export async function spendLimitTx(tx: TenantTransaction, accountId: string, adAccountId: string | null, login: LoginLimit): Promise<{ cap: bigint | null; needed: boolean }> {
   if (!metaAdsMultiLoginEnabled()) return { cap: login.max_daily_budget_minor, needed: login.budget_cap_needed };
-  const [row] = await tx.$queryRaw<{ cap: bigint | null; limited: boolean }[]>`
-    WITH live AS (SELECT id, ad_account_currency AS currency, max_daily_budget_minor AS cap, budget_cap_needed AS needed FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status IN ('active','token_invalid')),
-    spending AS (SELECT CASE WHEN a.ad_account_id IS NULL THEN live.currency ELSE a.currency END AS currency FROM live
-      LEFT JOIN meta_ad_accounts a ON a.account_id=${accountId}::uuid AND a.ad_account_id=${adAccountId}::text WHERE live.id=${login.id}::uuid)
-    SELECT min(live.cap) FILTER (WHERE live.currency IS NOT DISTINCT FROM spending.currency) AS cap,
-      COALESCE(bool_or(live.cap IS NOT NULL OR live.needed), false) AS limited FROM live CROSS JOIN spending`;
-  const cap = row?.cap ?? null;
-  return { cap, needed: cap === null && row?.limited === true };
+  const [spending] = await tx.$queryRaw<{ currency: string | null }[]>`
+    SELECT CASE WHEN a.ad_account_id IS NULL THEN c.ad_account_currency ELSE a.currency END AS currency FROM meta_ad_connections c
+      LEFT JOIN meta_ad_accounts a ON a.account_id=c.account_id AND a.ad_account_id=${adAccountId}::text
+    WHERE c.account_id=${accountId}::uuid AND c.id=${login.id}::uuid`;
+  const limits = await currencyLimitsTx(tx, accountId);
+  const own = limits.find((l) => l.currency === (spending?.currency ?? null));
+  return own ? { cap: own.cap, needed: own.needed } : { cap: null, needed: limits.some((l) => l.cap !== null || l.needed) };
 }
 
 const liveConnections = (accountId: string) => Prisma.sql`SELECT id FROM meta_ad_connections
@@ -107,7 +122,8 @@ export async function setPrimaryAdAccountTx(tx: TenantTransaction, accountId: st
     VALUES(${accountId}::uuid, ${input.connectionId}::uuid, ${input.adAccountId}, ${input.name}, ${input.currency},
       ${input.businessId}, ${!other}, ${input.userId}::uuid)
     ON CONFLICT (account_id, ad_account_id) DO UPDATE SET connection_id=EXCLUDED.connection_id, name=EXCLUDED.name,
-      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=EXCLUDED.is_primary
+      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=EXCLUDED.is_primary,
+      max_daily_budget_minor=CASE WHEN meta_ad_accounts.currency IS NOT DISTINCT FROM EXCLUDED.currency THEN meta_ad_accounts.max_daily_budget_minor END
       WHERE meta_ad_accounts.connection_id=EXCLUDED.connection_id`;
   if (!linked) throw new MetaAdsError('invalid_choice');
 }
@@ -205,10 +221,12 @@ export async function addAdAccount(actor: MetaAdsActor, adAccountId: string, con
     // A login that ended no longer holds it.
     await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE account_id=${actor.accountId}::uuid AND ad_account_id=${adAccountId}
       AND connection_id NOT IN (${liveConnections(actor.accountId)})`;
-    const added = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, added_by)
+    // The daily limit its currency has already: it must not go with another ad account.
+    const cap = (await currencyLimitsTx(tx, actor.accountId)).find((l) => l.currency === account.currency)?.cap ?? null;
+    const added = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, added_by, max_daily_budget_minor)
       VALUES(${actor.accountId}::uuid, ${connection.id}::uuid, ${adAccountId}, ${account.name}, ${account.currency},
-        ${account.businessId}, ${actor.userId}::uuid)
-      ON CONFLICT (account_id, ad_account_id) DO UPDATE SET name=EXCLUDED.name, currency=EXCLUDED.currency
+        ${account.businessId}, ${actor.userId}::uuid, ${cap === null ? null : String(cap)}::bigint)
+      ON CONFLICT (account_id, ad_account_id) DO UPDATE SET name=EXCLUDED.name, currency=EXCLUDED.currency, max_daily_budget_minor=EXCLUDED.max_daily_budget_minor
         WHERE meta_ad_accounts.connection_id=EXCLUDED.connection_id`;
     // Another login of this workspace holds it: it stays there, with that login's token.
     if (!added) throw new MetaAdsError('invalid_choice');

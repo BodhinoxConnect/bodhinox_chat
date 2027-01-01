@@ -21778,6 +21778,14 @@
         "default": null,
         "reference": null,
         "definition": "last_error_code text CHECK (last_error_code ~ '^[0-9:]{0,32}$')"
+      },
+      {
+        "name": "max_daily_budget_minor",
+        "type": "bigint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "max_daily_budget_minor bigint"
       }
     ],
     "meta_ad_pages": [

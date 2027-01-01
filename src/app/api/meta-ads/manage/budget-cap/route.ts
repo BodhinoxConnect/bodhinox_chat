@@ -1,6 +1,7 @@
 // PUT /api/meta-ads/manage/budget-cap { maxDailyBudget: minor units | null, currency? } — admin.
 // currency: which number, needed as soon as the connected logins have ad accounts in several currencies (400 without it).
-// One that is no connected login's main currency is refused (400), also with a single login.
+// It may also be the currency of a further ad account while several logins are on. One that no connected ad account has is
+// refused (400), also with a single login; while several logins are off, one that is no login's main currency.
 // Sets or clears the workspace's maximum daily budget: Bodhinox refuses any
 // budget change, or resume, that would spend more per day. It does not change
 // anything at Meta. Audit meta_ads.budget_cap. 200 { maxDailyBudget };
