@@ -334,7 +334,8 @@ function FlowNodeCard({ data, selected, isConnectable }: NodeProps) {
         <div className="flow-studio-message mt-3 break-words rounded-2xl rounded-tl-md bg-muted px-3 py-2.5 text-xs leading-relaxed text-foreground">
           {typeof node.config.header_text === 'string' && node.config.header_text && <p className="mb-1 whitespace-pre-wrap font-semibold">{node.config.header_text}</p>}
           <p className="line-clamp-5 whitespace-pre-wrap">{body}</p>
-          {typeof node.config.footer_text === 'string' && node.config.footer_text && <p className="mt-2 whitespace-pre-wrap text-[10px] text-muted-foreground">{node.config.footer_text}</p>}
+          {/* An Instagram product card has no footer; a step copied from WhatsApp may still hold one (backlog 304). */}
+          {typeof node.config.footer_text === 'string' && node.config.footer_text && !(channelScope === 'instagram' && node.node_type === 'send_product') && <p className="mt-2 whitespace-pre-wrap text-[10px] text-muted-foreground">{node.config.footer_text}</p>}
         </div>
       )}
       {/* WhatsApp sends a regular message only within 24 hours of the contact's last message; a template goes any time. */}
