@@ -153,14 +153,14 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
 
   if (phase === "loading") {
     return (
-      <div className="flex w-full max-w-lg items-center justify-center py-24 text-muted-foreground" role="status">
+      <div className="flex w-full max-w-lg items-center justify-center py-24 opacity-75" role="status">
         <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
         <span className="sr-only">{t("loading")}</span>
       </div>
     );
   }
   if (phase === "missing") {
-    return <p className="w-full max-w-lg py-24 text-center text-sm text-muted-foreground">{t("notFound")}</p>;
+    return <p className="w-full max-w-lg py-24 text-center text-sm opacity-75">{t("notFound")}</p>;
   }
   if (phase === "done") {
     return <FinishedCard name={form?.name} message={form?.success_message || t("done")} after={after} />;
@@ -168,8 +168,8 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
   if (!form) {
     return (
       <div className="w-full max-w-lg space-y-3 py-24 text-center">
-        <p className="text-sm text-muted-foreground">{notice ?? tErr("generic")}</p>
-        <Button variant="outline" onClick={() => void start()}>{t("tryAgain")}</Button>
+        <p className="text-sm opacity-75">{notice ?? tErr("generic")}</p>
+        <Button variant="outline" className="text-card-foreground" onClick={() => void start()}>{t("tryAgain")}</Button>
       </div>
     );
   }
@@ -233,7 +233,7 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
 
   return (
     <form
-      className="w-full max-w-lg space-y-6 rounded-2xl border border-border bg-card p-6 sm:p-8"
+      className="w-full max-w-lg space-y-6 rounded-2xl border border-border bg-card p-6 text-card-foreground sm:p-8"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
