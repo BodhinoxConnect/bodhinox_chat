@@ -1,0 +1,201 @@
+import { randomUUID } from 'node:crypto';
+import { config } from 'dotenv';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Backlog 62 on PostgreSQL: a token only ever works on what its own login holds. Two live logins in one workspace (the
+// index that still allows one per workspace is taken away for this file and put back), one of them expired, and a
+// reconnect. Graph is mocked and records which token each call used.
+const seed = String(Date.now()).slice(-8);
+const X = { adAccount: `81${seed}`, page: `82${seed}`, campaign: `83${seed}`, ad: `84${seed}`, lead: `85${seed}` };
+const Y = { adAccount: `91${seed}`, page: `92${seed}`, campaign: `93${seed}`, ad: `94${seed}`, lead: `95${seed}` };
+const calls = vi.hoisted(() => ({ list: [] as [string, string, string][], expired: '' }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
+vi.mock('./graph', async (original) => {
+  const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
+  const call = <T>(what: string, answer: (target: string) => T) => vi.fn(async (target: string, token: string) => {
+    calls.list.push([what, target, token]);
+    if (token === calls.expired) throw new MetaApiError('expired', { httpStatus: 400, code: 190 });
+    return answer(target);
+  });
+  let n = 0;
+  return {
+    ...(await original<typeof import('./graph')>()),
+    createCampaign: call('campaign', () => ({ id: `86${seed}${++n}` })), createAdSet: call('adset', () => ({ id: `86${seed}${++n}` })),
+    createCreative: call('creative', () => ({ id: `86${seed}${++n}` })), createAd: call('ad', () => ({ id: `86${seed}${++n}` })),
+    updateAdObject: call('update', () => undefined), uploadAdImage: call('image', () => ({ hash: 'h', url: null })),
+    getAdPreview: call('preview', () => 'https://example.invalid/p'),
+    listAdObjects: call('objects', (adAccount) => [X, Y].filter((l) => l.adAccount === adAccount).map((l) => ({
+      level: 'campaign', id: l.campaign, campaignId: l.campaign, adsetId: null, name: l.campaign, status: 'ACTIVE', effectiveStatus: 'ACTIVE',
+      objective: null, dailyBudgetMinor: 1000, lifetimeBudgetMinor: null, startTime: null, endTime: null }))),
+    listCampaigns: call('campaigns', () => []), getInsights: call('insights', () => []), getPlatformInsights: call('platforms', () => []),
+    getReach: call('reach', () => []),
+    listLeadForms: call('forms', () => []),
+    getLead: call('lead', (id) => ({ id, createdTime: null, formId: null, adId: null, adName: null, adsetId: null, campaignId: null, campaignName: null, fieldData: [] })),
+    postCapiEvents: call('capi', () => undefined),
+  };
+});
+
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { encrypt } from '@/lib/whatsapp/encryption';
+import { setPrimaryAdAccountTx } from './accounts';
+import { handleCapiEventJob } from './capi';
+import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { duplicateAdDraft, handleAdCreateJob, parseAdCreateInput, requestAdCreate, uploadImageForAd } from './create';
+import { handleInsightsSyncJob } from './insights';
+import { handleLeadgenFetchJob, handleLeadsSyncJob } from './leads';
+import { handleAdChangeJob, handleAdObjectsSyncJob, requestAdChange, setBudgetCap } from './manage';
+import { getStoredAdPreview } from './reports';
+
+const configured = config({ path: '.env.test', quiet: true }).parsed;
+const ownerUrl = process.env.TEST_DATABASE_URL;
+const appUrl = process.env.TEST_APP_DATABASE_URL || configured?.DATABASE_URL;
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DATABASE_URL;
+if (appUrl) process.env.DATABASE_URL = appUrl;
+if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
+
+const accountA = randomUUID(), accountB = randomUUID(), adminA = randomUUID(), adminB = randomUUID();
+const asA: MetaAdsActor = { accountId: accountA, userId: adminA, role: 'admin' };
+const asB: MetaAdsActor = { accountId: accountB, userId: adminB, role: 'admin' };
+const SCOPES = ['ads_read', 'ads_management', 'pages_manage_ads', 'leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'whatsapp_business_manage_events'];
+const attempt = { attempts: 1, maxAttempts: 5 };
+const ONE_LIVE = "CREATE UNIQUE INDEX meta_ad_connections_one_live ON meta_ad_connections(account_id) WHERE status <> 'disconnected'";
+let owner: pg.Client;
+let first: string, second: string;
+const env: Record<string, string | undefined> = {};
+const q = async (sql: string, values: unknown[] = []) => (await owner.query(sql, values)).rows;
+const failure = async (promise: Promise<unknown>) => promise.then(() => 'resolved', (e) => (e instanceof MetaAdsError ? e.code : e));
+/** The tokens used since the last look. */
+const used = () => [...new Set(calls.list.splice(0).map(([, , token]) => token))].sort();
+const worker = <T>(work: Parameters<typeof withTenant<T>>[1]) => withTenant<T>({ accountId: accountA, role: 'owner' }, work, getWorkerPrisma());
+const input = (adAccountId: string) => parseAdCreateInput({
+  adAccountId, kind: 'whatsapp', name: `Ad ${randomUUID().slice(0, 6)}`, dailyBudgetMinor: 1000, countries: ['IN'], primaryText: 'Chat', imageHash: 'abcdef0123456789abcdef0123456789',
+})!;
+async function login(ids: typeof X, name: string, primary: boolean): Promise<string> {
+  const [{ id }] = await q(`INSERT INTO meta_ad_connections(account_id,connected_by,status,ad_account_id,ad_account_currency,page_id,user_token_enc,page_token_enc,scopes,connected_at)
+    VALUES($1,$2,'active',$3,'INR',$4,$5,$6,$7,now()) RETURNING id::text AS id`, [accountA, adminA, ids.adAccount, ids.page, encrypt(`${name}-user`), encrypt(`${name}-page`), SCOPES]);
+  await q("INSERT INTO meta_ad_accounts(account_id,connection_id,ad_account_id,currency,is_primary) VALUES($1,$2,$3,'INR',$4)", [accountA, id, ids.adAccount, primary]);
+  await q(`INSERT INTO meta_ad_objects(account_id,connection_id,ad_account_id,level,object_id,name,status,daily_budget_minor)
+    VALUES($1,$2,$3,'campaign',$4,'C','ACTIVE',1000),($1,$2,$3,'ad',$5,'A','ACTIVE',NULL)`, [accountA, id, ids.adAccount, ids.campaign, ids.ad]);
+  await q("INSERT INTO meta_leads(account_id,connection_id,leadgen_id,page_id) VALUES($1,$2,$3,$4)", [accountA, id, ids.lead, ids.page]);
+  return id;
+}
+
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Several Meta logins on PostgreSQL', { timeout: 120_000 }, () => {
+  beforeAll(async () => {
+    const on = { META_ADS_ENABLED: 'true', META_ADS_MANAGE_ENABLED: 'true', META_APP_ID: '1234', META_APP_SECRET: 'test-only-secret', META_ADS_LOGIN_CONFIG_ID: '5678' };
+    for (const key of Object.keys(on)) env[key] = process.env[key];
+    Object.assign(process.env, on);
+    owner = new pg.Client({ connectionString: ownerUrl });
+    await owner.connect();
+    if (!/test/i.test((await q('SELECT current_database() AS name'))[0].name)) throw new Error('Requires an isolated test database');
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Logins test', 'test-only-hash' FROM unnest($1::uuid[]) x", [[adminA, adminB]]);
+    await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Logins A',$2),($3,'Logins B',$4)", [accountA, adminA, accountB, adminB]);
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($3,$4,'admin')", [accountA, adminA, accountB, adminB]);
+    await q('DROP INDEX IF EXISTS meta_ad_connections_one_live');
+  });
+  beforeEach(async () => {
+    calls.expired = '';
+    for (const table of ['capi_events', 'meta_leads', 'meta_ad_changes', 'meta_ad_drafts', 'meta_ad_objects', 'meta_ad_accounts', 'meta_ad_connections'])
+      await q(`DELETE FROM ${table} WHERE account_id=$1`, [accountA]);
+    first = await login(X, 'first', true);
+    second = await login(Y, 'second', false);
+    calls.list.length = 0;
+  });
+  afterAll(async () => {
+    for (const [key, value] of Object.entries(env)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    if (owner) {
+      await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
+      await q('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
+      await q('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
+      await q('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminA, adminB]]);
+      await q(ONE_LIVE);
+      await owner.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it('makes, copies and changes ads only with the login that holds their ad account', async () => {
+    for (const [ids, id, name] of [[Y, second, 'second'], [X, first, 'first']] as const) {
+      const draft = await requestAdCreate(asA, input(ids.adAccount));
+      await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+      const copy = await duplicateAdDraft(asA, draft.id);
+      await handleAdCreateJob(accountA, { draftId: copy.id }, attempt);
+      const change = await requestAdChange(asA, { objectId: ids.campaign, field: 'status', value: 'PAUSED' });
+      await handleAdChangeJob(accountA, { changeId: change.id }, attempt);
+      await uploadImageForAd(asA, ids.adAccount, Buffer.from('x'), 'a.png');
+      await getStoredAdPreview(asA, ids.ad, 'MOBILE_FEED_STANDARD');
+      expect(used()).toEqual([`${name}-user`]);
+      expect(await q('SELECT DISTINCT connection_id::text AS id, page_id, status FROM meta_ad_drafts WHERE ad_account_id=$1', [ids.adAccount]))
+        .toEqual([{ id, page_id: ids.page, status: 'created' }]);
+      expect(await q('SELECT connection_id::text AS id, status FROM meta_ad_changes WHERE object_id=$1', [ids.campaign])).toEqual([{ id, status: 'applied' }]);
+    }
+  });
+
+  it('sends nothing with another login once the own one is gone', async () => {
+    const draft = await requestAdCreate(asA, input(X.adAccount));
+    const change = await requestAdChange(asA, { objectId: X.campaign, field: 'name', value: 'New' });
+    const [event] = await q(`INSERT INTO capi_events(account_id,connection_id,event_name,event_id,source,source_id,event_time)
+      VALUES($1,$2,'Purchase','e1','order','o1',now()) RETURNING id::text AS id`, [accountA, first]);
+    await q("UPDATE meta_ad_connections SET status='disconnected', user_token_enc='', page_token_enc='' WHERE id=$1", [first]);
+    await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+    await handleAdChangeJob(accountA, { changeId: change.id }, attempt);
+    await handleLeadgenFetchJob(accountA, { leadgenId: X.lead });
+    await handleCapiEventJob(accountA, { capiEventId: event.id }, attempt);
+    expect(await failure(uploadImageForAd(asA, X.adAccount, Buffer.from('x'), 'a.png'))).toBe('invalid_choice');
+    expect(await failure(duplicateAdDraft(asA, draft.id))).toBe('invalid_choice');
+    expect(calls.list).toEqual([]);
+    expect(await q('SELECT status, last_error_code FROM meta_ad_drafts WHERE id=$1', [draft.id])).toEqual([{ status: 'failed', last_error_code: 'not_connected' }]);
+    expect(await q('SELECT status FROM meta_ad_changes WHERE id=$1', [change.id])).toEqual([{ status: 'failed' }]);
+    expect(await q('SELECT status, skip_reason FROM capi_events WHERE id=$1', [event.id])).toEqual([{ status: 'skipped', skip_reason: 'no_connection' }]);
+  });
+
+  it('syncs each login with its own token and keeps the cached rows of the other', async () => {
+    await handleAdObjectsSyncJob(accountA);
+    await handleInsightsSyncJob(accountA, {});
+    await handleLeadsSyncJob(accountA, {});
+    for (const [, target, token] of calls.list) expect([target, token.split('-')[0]]).toEqual([target, [X.adAccount, X.page].includes(target) ? 'first' : 'second']);
+    expect(used()).toEqual(['first-page', 'first-user', 'second-page', 'second-user']);
+    expect(await q("SELECT object_id, connection_id::text AS id FROM meta_ad_objects WHERE account_id=$1 ORDER BY object_id", [accountA]))
+      .toEqual([{ object_id: X.campaign, id: first }, { object_id: Y.campaign, id: second }]);
+    await handleLeadgenFetchJob(accountA, { leadgenId: X.lead });
+    await handleLeadgenFetchJob(accountA, { leadgenId: Y.lead });
+    expect(calls.list).toEqual([['lead', X.lead, 'first-page'], ['lead', Y.lead, 'second-page']]);
+  });
+
+  it('an expired token of one login leaves the other working', async () => {
+    calls.expired = 'first-user';
+    await handleInsightsSyncJob(accountA, {});
+    expect(await q('SELECT status, insights_synced_at IS NOT NULL AS synced FROM meta_ad_connections WHERE account_id=$1 ORDER BY created_at', [accountA]))
+      .toEqual([{ status: 'token_invalid', synced: false }, { status: 'active', synced: true }]);
+    expect(await failure(requestAdCreate(asA, input(X.adAccount)))).toBe('token_invalid');
+    expect(await failure(requestAdCreate(asA, input(Y.adAccount)))).toBe('resolved');
+  });
+
+  it('after a reconnect the new login goes on with the same ad account', async () => {
+    const draft = await requestAdCreate(asA, input(X.adAccount));
+    await q("UPDATE meta_ad_connections SET status='disconnected', user_token_enc='', page_token_enc='' WHERE id=$1", [first]);
+    await q('UPDATE meta_ad_accounts SET connection_id=$1 WHERE account_id=$2 AND ad_account_id=$3', [second, accountA, X.adAccount]);
+    await handleAdCreateJob(accountA, { draftId: draft.id }, attempt);
+    expect(used()).toEqual(['second-user']);
+  });
+
+  it('an ad account stays with the live login that holds it; rows of an ended one go', async () => {
+    const take = () => worker((tx) => setPrimaryAdAccountTx(tx, accountA, { connectionId: second, adAccountId: X.adAccount, name: null, currency: 'INR', businessId: null, userId: adminA }));
+    expect(await failure(take())).toBe('invalid_choice');
+    expect(await q('SELECT connection_id::text AS id, is_primary FROM meta_ad_accounts WHERE ad_account_id=$1', [X.adAccount])).toEqual([{ id: first, is_primary: true }]);
+    await q("UPDATE meta_ad_connections SET status='disconnected' WHERE id=$1", [first]);
+    expect(await failure(take())).toBe('resolved');
+    expect(await q('SELECT connection_id::text AS id, is_primary FROM meta_ad_accounts WHERE ad_account_id=$1', [X.adAccount])).toEqual([{ id: second, is_primary: true }]);
+  });
+
+  it('keeps the daily limit on every login, and another workspace sees none of them', async () => {
+    await setBudgetCap(asA, 500);
+    for (const ids of [X, Y]) expect(await failure(requestAdCreate(asA, input(ids.adAccount)))).toBe('over_budget_cap');
+    expect(await failure(requestAdCreate(asB, input(X.adAccount)))).toBe('not_connected');
+    for (const of of ['first', { adAccountId: X.adAccount }, { connectionId: first }] as const)
+      expect(await withTenant({ accountId: accountB, role: 'owner' }, (tx) => loadActiveConnectionTx(tx, accountB, of), getWorkerPrisma())).toBeNull();
+    expect(calls.list).toEqual([]);
+  });
+});

@@ -20,7 +20,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { adSalesGoalEnabled, adTotalBudgetEnabled, metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
-import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
+import { forEachActiveConnection, holdsAdAccountSql, loadActiveConnectionTx, MetaAdsError, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import { adAccountCurrencyTx, syncedAdAccountsTx } from './accounts';
 import { exceedsCap } from './run-times';
 import { endStrandedDrafts, missingCreateScopes } from './create';
@@ -75,8 +75,11 @@ function errorCodeOf(error: unknown): string | null {
 export async function handleAdObjectsSyncJob(accountId: string): Promise<void> {
   if (!metaAdsConfig()) return;
   await endStrandedDrafts(accountId);
-  const connection = await worker(accountId, (tx) => loadActiveConnectionTx(tx, accountId));
-  if (!connection?.userToken || !canRead(connection.scopes)) return;
+  await forEachActiveConnection(accountId, (connection) => syncConnectionObjects(accountId, connection));
+}
+
+async function syncConnectionObjects(accountId: string, connection: ActiveConnectionSecrets): Promise<void> {
+  if (!connection.userToken || !canRead(connection.scopes)) return;
   const adAccounts = await worker(accountId, (tx) => syncedAdAccountsTx(tx, accountId, connection));
   if (!adAccounts.length) return;
 
@@ -142,9 +145,10 @@ export async function handleAdObjectsSyncJob(accountId: string): Promise<void> {
       await tx.$executeRaw`DELETE FROM meta_ad_objects WHERE account_id=${accountId}::uuid AND ad_account_id=${adAccountId}
         AND NOT (object_id = ANY(${objects.map((o) => o.id)}::text[]))`;
     }
-    // Rows of an earlier connection, or of an ad account no longer linked, go.
+    // Rows of an earlier connection, or of an ad account this login no longer has linked, go. Another live login's stay.
     await tx.$executeRaw`DELETE FROM meta_ad_objects WHERE account_id=${accountId}::uuid
-      AND (connection_id <> ${connection.id}::uuid OR ad_account_id IS NULL OR NOT (ad_account_id = ANY(${adAccounts}::text[])))`;
+      AND CASE WHEN connection_id=${connection.id}::uuid THEN ad_account_id IS NULL OR NOT (ad_account_id = ANY(${adAccounts}::text[]))
+        ELSE connection_id NOT IN (SELECT id FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status<>'disconnected') END`;
     const newlyRejected = fetched.flatMap((f) => f.objects)
       .filter((o) => o.level === 'ad' && o.effectiveStatus === 'DISAPPROVED' && !wasRejected.has(o.id)).slice(0, MAX_REJECTION_ALERTS);
     for (const ad of newlyRejected) {
@@ -290,7 +294,7 @@ export async function getAdManageView(actor: MetaAdsActor, adAccountId: string |
       ad_account_currency: string | null; objects_synced_at: Date | null; max_daily_budget_minor: bigint | null; scopes: string[];
       page_name: string | null;
     }[]>`SELECT ad_account_currency, objects_synced_at, max_daily_budget_minor, scopes, page_name FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY created_at DESC LIMIT 1`;
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected' ORDER BY ${holdsAdAccountSql(accountId, adAccountId)} DESC, created_at LIMIT 1`;
     const objects = await tx.$queryRaw<{
       level: AdObjectLevel; object_id: string; campaign_id: string | null; adset_id: string | null; name: string | null;
       status: string | null; effective_status: string | null; objective: string | null; daily_budget_minor: bigint | null;
@@ -430,7 +434,9 @@ export async function requestAdChange(actor: MetaAdsActor, input: AdChangeInput,
   return worker(actor.accountId, async (tx) => {
     const [connection] = await tx.$queryRaw<{ id: string; status: string; scopes: string[]; max_daily_budget_minor: bigint | null }[]>`
       SELECT id::text AS id, status, scopes, max_daily_budget_minor FROM meta_ad_connections
-      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`;
+      WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected'
+      ORDER BY id IS NOT DISTINCT FROM (SELECT o.connection_id FROM meta_ad_objects o
+        WHERE o.account_id=${actor.accountId}::uuid AND o.object_id=${input.objectId}) DESC, created_at LIMIT 1 FOR UPDATE`;
     if (!connection) throw new MetaAdsError('not_connected');
     if (connection.status === 'token_invalid') throw new MetaAdsError('token_invalid');
     if (connection.status !== 'active') throw new MetaAdsError('not_connected');
@@ -525,7 +531,14 @@ export function showsValue(object: MetaAdObject, field: AdChangeField, value: st
 }
 
 interface QueuedChange {
-  id: string; level: AdObjectLevel; object_id: string; field: AdChangeField; to_value: string; status: AdChangeStatus;
+  id: string; connection_id: string; level: AdObjectLevel; object_id: string; field: AdChangeField; to_value: string; status: AdChangeStatus;
+}
+
+/** The login that may send or read a change: the one holding the object's ad account, else the one it was asked with. */
+async function changeConnectionTx(tx: TenantTransaction, accountId: string, change: QueuedChange): Promise<ActiveConnectionSecrets | null> {
+  const [object] = await tx.$queryRaw<{ ad_account_id: string | null }[]>`SELECT ad_account_id FROM meta_ad_objects
+    WHERE account_id=${accountId}::uuid AND object_id=${change.object_id}`;
+  return loadActiveConnectionTx(tx, accountId, object?.ad_account_id ? { adAccountId: object.ad_account_id } : { connectionId: change.connection_id });
 }
 
 async function settleTx(tx: TenantTransaction, accountId: string, change: QueuedChange, status: AdChangeStatus,
@@ -572,13 +585,13 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
   const key = `adchange:${changeId}`;
 
   const plan = await worker(accountId, async (tx): Promise<ChangePlan> => {
-    const [change] = await tx.$queryRaw<QueuedChange[]>`SELECT id::text AS id, level, object_id, field, to_value, status
+    const [change] = await tx.$queryRaw<QueuedChange[]>`SELECT id::text AS id, connection_id::text AS connection_id, level, object_id, field, to_value, status
       FROM meta_ad_changes WHERE account_id=${accountId}::uuid AND id=${changeId}::uuid`;
     if (!change || change.status !== 'queued') return { kind: 'noop' };
     const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
       WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`}`;
     if (intent?.status === 'accepted') return { kind: 'settle', change, status: 'applied' };
-    const conn = await loadActiveConnectionTx(tx, accountId);
+    const conn = await changeConnectionTx(tx, accountId, change);
     const claimed = !!intent && intent.status !== 'failed';
     if (!conn?.userToken) return { kind: 'settle', change, status: claimed ? 'unknown' : 'failed' };
     if (claimed) return { kind: 'read_back', change, token: conn.userToken, connectionId: conn.id };
@@ -641,11 +654,11 @@ export async function handleAdChangeJob(accountId: string, payload: Record<strin
 async function loadOpenChange(actor: MetaAdsActor, changeId: string) {
   if (!UUID.test(changeId)) throw new MetaAdsError('not_found');
   return worker(actor.accountId, async (tx) => {
-    const [row] = await tx.$queryRaw<QueuedChange[]>`SELECT id::text AS id, level, object_id, field, to_value, status
+    const [row] = await tx.$queryRaw<QueuedChange[]>`SELECT id::text AS id, connection_id::text AS connection_id, level, object_id, field, to_value, status
       FROM meta_ad_changes WHERE account_id=${actor.accountId}::uuid AND id=${changeId}::uuid`;
     if (!row) throw new MetaAdsError('not_found');
     if (row.status !== 'unknown') throw new MetaAdsError('invalid_request');
-    const conn = await loadActiveConnectionTx(tx, actor.accountId);
+    const conn = await changeConnectionTx(tx, actor.accountId, row);
     return { row, token: conn?.userToken ?? null };
   }, actor.userId);
 }
@@ -718,7 +731,7 @@ export function parseBudgetCap(body: unknown): number | null | undefined {
   return value;
 }
 
-/** Sets or clears the workspace's maximum daily budget. */
+/** Sets or clears the workspace's maximum daily budget, on every live login. */
 export async function setBudgetCap(actor: MetaAdsActor, cap: number | null): Promise<number | null> {
   if (!metaAdsConfig()) throw new MetaAdsError('meta_ads_not_enabled');
   if (!hasMinRole(actor.role, 'admin')) throw new MetaAdsError('forbidden');
@@ -726,7 +739,7 @@ export async function setBudgetCap(actor: MetaAdsActor, cap: number | null): Pro
     const [row] = await tx.$queryRaw<{ id: string; previous: bigint | null }[]>`
       UPDATE meta_ad_connections c SET max_daily_budget_minor=${cap === null ? null : String(cap)}::bigint, updated_at=now()
       FROM (SELECT id, max_daily_budget_minor FROM meta_ad_connections
-        WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' ORDER BY created_at DESC LIMIT 1 FOR UPDATE) old
+        WHERE account_id=${actor.accountId}::uuid AND status<>'disconnected' FOR UPDATE) old
       WHERE c.account_id=${actor.accountId}::uuid AND c.id=old.id
       RETURNING c.id::text AS id, old.max_daily_budget_minor AS previous`;
     if (!row) throw new MetaAdsError('not_connected');

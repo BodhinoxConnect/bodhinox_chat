@@ -27,7 +27,7 @@ import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { metaAdsConfig, missingScopes } from './config';
 import { LEADS_SYNC_JOB } from './schedule';
-import { loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
+import { forEachActiveConnection, loadActiveConnectionTx, type ActiveConnectionSecrets } from './connection';
 import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadForms, metaErrorCode, type MetaLead, type MetaLeadField } from './graph';
 import { adLeadFollowupEnabled } from './lead-followup-flag';
 import { queueLeadFollowupTx } from './lead-followup-queue';
@@ -290,7 +290,7 @@ export async function handleLeadgenFetchJob(accountId: string, payload: Record<s
     const lead = await tx.$queryRaw<{ status: string; connection_id: string; page_id: string | null }[]>`
       SELECT status, connection_id::text AS connection_id, page_id FROM meta_leads
       WHERE account_id=${accountId}::uuid AND leadgen_id=${leadgenId}`;
-    return { lead: lead[0] ?? null, connection: await loadActiveConnectionTx(tx, accountId) };
+    return { lead: lead[0] ?? null, connection: lead[0] ? await loadActiveConnectionTx(tx, accountId, { connectionId: lead[0].connection_id }) : null };
   }, worker);
   // Erased, already fetched, or the workspace disconnected: nothing to fetch.
   if (!state.lead || FINAL_STATUSES.includes(state.lead.status)) return;
@@ -338,8 +338,15 @@ export function parseSyncResume(payload: Record<string, unknown>): SyncResume | 
 export async function handleLeadsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
   const resume = parseSyncResume(payload);
+  // A continuation reads on with the login it began with; a scheduled run takes every login.
+  if (!resume) return forEachActiveConnection(accountId, (connection) => syncConnectionLeads(accountId, connection, null));
+  const connection = await withTenant({ accountId, role: 'owner' },
+    (tx) => loadActiveConnectionTx(tx, accountId, { connectionId: resume.connectionId }), getWorkerPrisma());
+  await syncConnectionLeads(accountId, connection, resume);
+}
+
+async function syncConnectionLeads(accountId: string, connection: ActiveConnectionSecrets | null, resume: SyncResume | null): Promise<void> {
   const worker = getWorkerPrisma();
-  const connection = await withTenant({ accountId, role: 'owner' }, (tx) => loadActiveConnectionTx(tx, accountId), worker);
   if (!leadsReady(connection) || !connection.pageId) return;
   if (resume && resume.connectionId !== connection.id) return; // reconnected since: the new connection syncs itself
   const startedAt = new Date();

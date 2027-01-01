@@ -16,7 +16,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { metaAdsConfig, missingScopes } from './config';
-import { loadActiveConnectionTx, type MetaAdsActor } from './connection';
+import { forEachActiveConnection, type ActiveConnectionSecrets, type MetaAdsActor } from './connection';
 import {
   getInsights, getPlatformInsights, getReach, isMetaTokenInvalid, listCampaigns, metaErrorCode, REACH_PRESETS,
   type InsightLevel, type MetaInsightRow, type MetaPlatformRow, type MetaReachRow, type ReachLevel, type ReachPreset,
@@ -149,8 +149,11 @@ async function fetchAccount(adAccountId: string, token: string, window: { since:
  */
 export async function handleInsightsSyncJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   if (!metaAdsConfig()) return;
-  const connection = await worker(accountId, (tx) => loadActiveConnectionTx(tx, accountId));
-  if (!connection?.userToken) return;
+  await forEachActiveConnection(accountId, (connection) => syncConnectionInsights(accountId, connection, payload));
+}
+
+async function syncConnectionInsights(accountId: string, connection: ActiveConnectionSecrets, payload: Record<string, unknown>): Promise<void> {
+  if (!connection.userToken) return;
   if (missingScopes(connection.scopes, 'insights').length) return;
   const { userToken } = connection;
   const adAccounts = await worker(accountId, (tx) => syncedAdAccountsTx(tx, accountId, connection));
@@ -429,8 +432,8 @@ export async function listAdsWithInsights(actor: MetaAdsActor, query: AdsQuery, 
         AND (${adAccountId}::text IS NULL OR coalesce(i.ad_account_id, latest.ad_account_id, o.ad_account_id) = ${adAccountId})
       ORDER BY i.spend DESC NULLS LAST, coalesce(refs.n, 0) DESC, ids.id
       LIMIT ${MAX_ROWS}`;
-    const synced = await tx.$queryRaw<{ insights_synced_at: Date | null }[]>`SELECT insights_synced_at FROM meta_ad_connections
-      WHERE account_id=${accountId}::uuid AND status<>'disconnected' LIMIT 1`;
+    const synced = await tx.$queryRaw<{ insights_synced_at: Date | null }[]>`SELECT min(insights_synced_at) AS insights_synced_at FROM meta_ad_connections
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected'`;
     return {
       rows: rows.map((r) => ({
         id: r.id,

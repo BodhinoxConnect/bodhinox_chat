@@ -61,21 +61,28 @@ export async function adAccountCurrencyTx(tx: TenantTransaction, accountId: stri
   return row?.currency ?? null;
 }
 
+const liveConnections = (accountId: string) => Prisma.sql`SELECT id FROM meta_ad_connections
+  WHERE account_id=${accountId}::uuid AND status<>'disconnected'`;
+
 /**
  * Inside finishConnection's transaction: the chosen ad account becomes the
- * only primary; rows of an earlier connection go (a reconnect starts clean).
+ * only primary; rows of an earlier, ended connection go (a reconnect starts clean).
+ * An ad account another live login holds is refused: it always belongs to one login.
  */
 export async function setPrimaryAdAccountTx(tx: TenantTransaction, accountId: string, input: {
   connectionId: string; adAccountId: string; name: string | null; currency: string | null; businessId: string | null; userId: string;
 }): Promise<void> {
-  await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE account_id=${accountId}::uuid AND connection_id <> ${input.connectionId}::uuid`;
+  await tx.$executeRaw`DELETE FROM meta_ad_accounts WHERE account_id=${accountId}::uuid AND connection_id <> ${input.connectionId}::uuid
+    AND connection_id NOT IN (${liveConnections(accountId)})`;
   await tx.$executeRaw`UPDATE meta_ad_accounts SET is_primary=false
     WHERE account_id=${accountId}::uuid AND is_primary AND ad_account_id <> ${input.adAccountId}`;
-  await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, is_primary, added_by)
+  const linked = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, is_primary, added_by)
     VALUES(${accountId}::uuid, ${input.connectionId}::uuid, ${input.adAccountId}, ${input.name}, ${input.currency},
       ${input.businessId}, true, ${input.userId}::uuid)
     ON CONFLICT (account_id, ad_account_id) DO UPDATE SET connection_id=EXCLUDED.connection_id, name=EXCLUDED.name,
-      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=true`;
+      currency=EXCLUDED.currency, business_id=EXCLUDED.business_id, is_primary=true
+      WHERE meta_ad_accounts.connection_id=EXCLUDED.connection_id`;
+  if (!linked) throw new MetaAdsError('invalid_choice');
 }
 
 const dto = (r: {
@@ -154,10 +161,13 @@ export async function addAdAccount(actor: MetaAdsActor, adAccountId: string): Pr
     const [{ n }] = await tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM meta_ad_accounts
       WHERE account_id=${actor.accountId}::uuid AND connection_id=${connection.id}::uuid AND ad_account_id <> ${adAccountId}`;
     if (Number(n) >= MAX_AD_ACCOUNTS) throw new MetaAdsError('invalid_choice');
-    await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, added_by)
+    const added = await tx.$executeRaw`INSERT INTO meta_ad_accounts(account_id, connection_id, ad_account_id, name, currency, business_id, added_by)
       VALUES(${actor.accountId}::uuid, ${connection.id}::uuid, ${adAccountId}, ${account.name}, ${account.currency},
         ${account.businessId}, ${actor.userId}::uuid)
-      ON CONFLICT (account_id, ad_account_id) DO UPDATE SET name=EXCLUDED.name, currency=EXCLUDED.currency`;
+      ON CONFLICT (account_id, ad_account_id) DO UPDATE SET name=EXCLUDED.name, currency=EXCLUDED.currency
+        WHERE meta_ad_accounts.connection_id=EXCLUDED.connection_id`;
+    // Another login of this workspace holds it: it stays there, with that login's token.
+    if (!added) throw new MetaAdsError('invalid_choice');
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${actor.accountId}::uuid,${actor.userId}::uuid,'meta_ads.ad_account_add',${connection.id},
         ${JSON.stringify({ adAccountId })}::jsonb)`;

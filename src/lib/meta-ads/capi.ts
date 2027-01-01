@@ -107,6 +107,7 @@ export function cleanValue(value: number | null | undefined, currency: string): 
 
 interface CapiSettingsRow {
   id: string;
+  page_id?: string | null;
   capi_enabled: boolean;
   capi_dataset_id: string | null;
   capi_waba_id: string | null;
@@ -155,12 +156,30 @@ export async function queueConversionEventTx(tx: TenantTransaction, input: Conve
 async function enqueue(tx: TenantTransaction, input: ConversionEventInput & { contactId: string }, eventId: string,
   value: number | null, currency: string | null, eventTime: Date): Promise<boolean> {
   const { accountId } = input;
-  const [conn] = await tx.$queryRaw<CapiSettingsRow[]>`
-    SELECT id::text AS id, capi_enabled, capi_dataset_id, capi_waba_id, capi_whatsapp_config_id::text AS capi_whatsapp_config_id,
+  // Each login reports to the dataset of its own number: the first one the click belongs to takes the event (the event id is stored once).
+  const logins = await tx.$queryRaw<CapiSettingsRow[]>`
+    SELECT id::text AS id, page_id, capi_enabled, capi_dataset_id, capi_waba_id, capi_whatsapp_config_id::text AS capi_whatsapp_config_id,
       capi_auto_purchase, capi_auto_lead, capi_deal_events
-    FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status='active' LIMIT 1`;
-  if (input.channel === 'instagram') return enqueueInstagram(tx, input, conn, eventId, value, currency, eventTime);
-  if (!conn?.capi_enabled || !conn.capi_dataset_id || !conn.capi_waba_id) return false;
+    FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status='active' ORDER BY created_at, id`;
+  if (input.channel === 'instagram') return enqueueInstagram(tx, input, await instagramLogin(tx, input, logins), eventId, value, currency, eventTime);
+  for (const conn of logins)
+    if (await enqueueWhatsApp(tx, input, conn, eventId, value, currency, eventTime)) return true;
+  return false;
+}
+
+/** With several logins only the one of the Instagram account's own Page reports the event: it is never guessed. */
+async function instagramLogin(tx: TenantTransaction, input: ConversionEventInput, logins: CapiSettingsRow[]): Promise<CapiSettingsRow | undefined> {
+  if (logins.length < 2) return logins[0];
+  const [page] = await tx.$queryRaw<{ id: string | null }[]>`SELECT a.facebook_page_id AS id FROM conversations c
+    JOIN instagram_accounts a ON a.account_id=c.account_id AND a.id=c.instagram_account_id
+    WHERE c.account_id=${input.accountId}::uuid AND c.id=${input.conversationId}::uuid`;
+  return page?.id ? logins.find((l) => l.page_id === page.id) : undefined;
+}
+
+async function enqueueWhatsApp(tx: TenantTransaction, input: ConversionEventInput & { contactId: string }, conn: CapiSettingsRow,
+  eventId: string, value: number | null, currency: string | null, eventTime: Date): Promise<boolean> {
+  const { accountId } = input;
+  if (!conn.capi_enabled || !conn.capi_dataset_id || !conn.capi_waba_id) return false;
   if ((input.source === 'payment_link' || input.source === 'order') && !conn.capi_auto_purchase) return false;
   if (input.source === 'form' && !conn.capi_auto_lead) return false;
   if (input.source === 'deal' && !conn.capi_deal_events) return false;
@@ -242,6 +261,7 @@ export type CapiSkipReason = 'disabled' | 'no_connection' | 'missing_scope' | 'n
 
 interface QueuedEventRow {
   id: string;
+  connection_id: string | null;
   event_id: string;
   event_name: CapiEventName;
   status: CapiEventStatus;
@@ -293,7 +313,7 @@ export async function handleCapiEventJob(accountId: string, payload: Record<stri
 
   const plan = await worker(accountId, async (tx): Promise<SendPlan> => {
     const [row] = await tx.$queryRaw<QueuedEventRow[]>`
-      SELECT id::text AS id, event_id, event_name, status, ad_referral_id::text AS ad_referral_id,
+      SELECT id::text AS id, connection_id::text AS connection_id, event_id, event_name, status, ad_referral_id::text AS ad_referral_id,
         value::float8 AS value, currency, event_time, throttle_count, channel, message_id::text AS message_id
       FROM capi_events WHERE account_id=${accountId}::uuid AND id=${capiEventId}::uuid`;
     if (!row || row.status !== 'queued') return { kind: 'noop' };
@@ -308,7 +328,8 @@ export async function handleCapiEventJob(accountId: string, payload: Record<stri
     if (!enabled) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };
     // The plan no longer includes Meta ads: settle as skipped (never sent), same transaction.
     if (!(await getEntitlements(tx, accountId)).features.meta_ads) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };
-    const conn = await loadActiveConnectionTx(tx, accountId);
+    // Only the login it was queued for: another one has another dataset.
+    const conn = await loadActiveConnectionTx(tx, accountId, { connectionId: row.connection_id });
     if (!conn || !conn.userToken) return { kind: 'settle', status: 'skipped', skipReason: 'no_connection' };
     if (!conn.capiEnabled) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };
     if (missingScopes(conn.scopes, 'capi').length) return { kind: 'settle', status: 'skipped', skipReason: 'missing_scope' };

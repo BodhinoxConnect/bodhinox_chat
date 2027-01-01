@@ -30,7 +30,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 vi.mock('@/lib/notifications/emit', () => ({ notifyNewAdLead: h.notify }));
-vi.mock('./connection', () => ({ loadActiveConnectionTx: h.connection }));
+vi.mock('./connection', () => ({ loadActiveConnectionTx: h.connection, forEachActiveConnection: async (_account: string, work: (c: unknown) => Promise<void>) => { const c = await h.connection(); if (c) await work(c); } }));
 vi.mock('./graph', async (orig) => ({
   ...(await orig<typeof import('./graph')>()),
   getLead: h.getLead,

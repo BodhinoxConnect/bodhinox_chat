@@ -141,11 +141,29 @@ export interface ActiveConnectionSecrets {
 }
 
 /**
- * The workspace's `active` connection with decrypted tokens, or null. WORKER
- * transactions only (the app role cannot read the token columns). Callers must
+ * Whose login a call to Meta uses (backlog 62). A token only ever works on what its own login holds:
+ * - `adAccountId`: the login that holds this ad account now (ads, changes, audiences, uploads, reports). After a
+ *   reconnect that is the new login, so earlier ads of the same ad account stay usable;
+ * - `connectionId`: exactly this login (leads and conversion events carry it);
+ * - 'first': the oldest login, only for what belongs to no ad account (targeting search, the connected Page's forms).
+ */
+export type ConnectionOf = { adAccountId: string } | { connectionId: string | null } | 'first';
+
+/** True for the live login that holds the ad account: its linked one, or its own while none is linked (syncedAdAccountsTx). */
+export const holdsAdAccountSql = (accountId: string, adAccountId: string | null) => Prisma.sql`(
+  EXISTS (SELECT 1 FROM meta_ad_accounts a WHERE a.account_id=${accountId}::uuid AND a.connection_id=meta_ad_connections.id
+    AND a.ad_account_id=${adAccountId}::text)
+  OR (meta_ad_connections.ad_account_id IS NOT DISTINCT FROM ${adAccountId}::text AND NOT EXISTS (SELECT 1 FROM meta_ad_accounts a
+    WHERE a.account_id=${accountId}::uuid AND a.ad_account_id=${adAccountId}::text)))`;
+
+/**
+ * The workspace's `active` connection for this purpose with decrypted tokens, or null (never another one instead).
+ * WORKER transactions only (the app role cannot read the token columns). Callers must
  * close the transaction before calling Meta.
  */
-export async function loadActiveConnectionTx(tx: TenantTransaction, accountId: string): Promise<ActiveConnectionSecrets | null> {
+export async function loadActiveConnectionTx(tx: TenantTransaction, accountId: string, of: ConnectionOf): Promise<ActiveConnectionSecrets | null> {
+  const which = of === 'first' ? Prisma.empty
+    : 'connectionId' in of ? Prisma.sql`AND id=${of.connectionId}::uuid` : Prisma.sql`AND ${holdsAdAccountSql(accountId, of.adAccountId)}`;
   const rows = await tx.$queryRaw<{
     id: string; ad_account_id: string | null; page_id: string | null; scopes: string[]; capi_enabled: boolean;
     capi_dataset_id: string | null; capi_whatsapp_config_id: string | null; capi_waba_id: string | null;
@@ -153,7 +171,7 @@ export async function loadActiveConnectionTx(tx: TenantTransaction, accountId: s
   }[]>`SELECT id::text AS id, ad_account_id, page_id, scopes, capi_enabled, capi_dataset_id,
       capi_whatsapp_config_id::text AS capi_whatsapp_config_id, capi_waba_id, insights_synced_at, leads_synced_at,
       user_token_enc, page_token_enc
-    FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status='active' LIMIT 1`;
+    FROM meta_ad_connections WHERE account_id=${accountId}::uuid AND status='active' ${which} ORDER BY created_at, id LIMIT 1`;
   const row = rows[0];
   if (!row) return null;
   return {
@@ -170,6 +188,27 @@ export async function loadActiveConnectionTx(tx: TenantTransaction, accountId: s
     userToken: row.user_token_enc ? decrypt(row.user_token_enc) : null,
     pageToken: row.page_token_enc ? decrypt(row.page_token_enc) : null,
   };
+}
+
+/**
+ * Runs a sync for every active login of the workspace, each with its own token (worker; `work` may call Meta). One that
+ * fails does not stop the others; the first failure is thrown at the end, so the job retries.
+ * shortcut: one job for all logins, one after the other; queue one per login when a workspace has many.
+ */
+export async function forEachActiveConnection(accountId: string, work: (connection: ActiveConnectionSecrets) => Promise<void>): Promise<void> {
+  const worker = <T>(read: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, read, getWorkerPrisma());
+  const ids = await worker((tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM meta_ad_connections
+    WHERE account_id=${accountId}::uuid AND status='active' ORDER BY created_at, id`);
+  const failures: unknown[] = [];
+  for (const { id } of ids) {
+    try {
+      const connection = await worker((tx) => loadActiveConnectionTx(tx, accountId, { connectionId: id }));
+      if (connection) await work(connection);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw failures[0];
 }
 
 
