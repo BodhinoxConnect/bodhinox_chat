@@ -8034,7 +8034,7 @@
       "levelPrepare": "Preparar",
       "levelPrepareHint": "La clave puede leer y ver una vista previa de mensajes y campañas. No puede cambiar ni enviar nada.",
       "levelSend": "Enviar tras confirmar",
-      "levelSendHint": "La clave también puede cambiar datos y enviar, pero enviar solo después de una vista previa y su confirmación de un solo uso. Adecuado para asistentes de IA."
+      "levelSendHint": "La clave también puede cambiar datos y enviar, pero enviar solo después de una vista previa y su confirmación de un solo uso. Ninguna clave con un nivel puede iniciar flujos, añadir personas a una campaña existente ni pedir permiso para llamar. Adecuado para asistentes de IA."
     },
     "deals": {
       "title": "Moneda",
