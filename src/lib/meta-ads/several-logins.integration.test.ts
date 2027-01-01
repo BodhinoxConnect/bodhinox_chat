@@ -512,7 +512,13 @@ describe.skipIf(!local || !appUrl || !workerUrl)('Several Meta logins on Postgre
     expect(await failure(finishConnection(asA, { adAccountId: Z.adAccount, pageId: Z.page }))).toBe('already_connected');
     expect(await failure(startConnection(asA, 'third'))).toBe('already_connected');
     expect((await listConnections(asA)).map((c) => c.id).slice(0, 2)).toEqual([first, second]);
-    expect((await listLinkedAdAccounts(asA))[0]).not.toHaveProperty('connectionId');
+    // Two are still connected: each ad account says whose it is, so Settings can list it there. With one, nothing new is sent.
+    expect((await listLinkedAdAccounts(asA))[0]).toMatchObject({ connectionId: first });
+    await q("UPDATE meta_ad_connections SET status='disconnected' WHERE id=$1", [second]);
+    const alone = await listLinkedAdAccounts(asA);
+    await q("UPDATE meta_ad_connections SET status='active' WHERE id=$1", [second]);
+    expect(alone.length).toBeGreaterThan(0);
+    for (const account of alone) expect(account).not.toHaveProperty('connectionId');
     await q('DELETE FROM meta_ad_connections WHERE account_id=$1 AND status=\'pending\'', [accountA]);
     await disconnect(asA, second);
     await q(ONE_LIVE);
