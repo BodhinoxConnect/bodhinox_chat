@@ -6033,7 +6033,8 @@
         "skipOpen": "Skip this message when the chat is already open",
         "skipOpenHelp": "After a comment, people who wrote to you in the last 24 hours get the next step right away. If their 24 hours end before anything is sent, they get this message after all. It is never skipped when the flow starts from a message, or when a Connect flow step comes later.",
         "sellingOff": "These choices are not switched on yet. The text is sent to everybody.",
-        "cardPicture": "Upload the picture here: PNG or JPEG, up to 8 MB."
+        "cardPicture": "Upload the picture here: PNG or JPEG, up to 8 MB.",
+        "cardUpload": "Upload a picture"
       },
       "card": {
         "title": "Title",

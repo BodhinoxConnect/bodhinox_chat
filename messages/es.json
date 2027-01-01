@@ -6033,7 +6033,8 @@
         "skipOpen": "Omitir este mensaje si el chat ya está abierto",
         "skipOpenHelp": "Tras un comentario, quienes te escribieron en las últimas 24 horas reciben el siguiente paso al momento. Si sus 24 horas terminan antes de enviar algo, reciben este mensaje. Nunca se omite si el flujo empieza con un mensaje o si un paso posterior continúa en otro flujo.",
         "sellingOff": "Estas opciones aún no están activadas. Todos reciben el texto.",
-        "cardPicture": "Sube la imagen aquí: PNG o JPEG, hasta 8 MB."
+        "cardPicture": "Sube la imagen aquí: PNG o JPEG, hasta 8 MB.",
+        "cardUpload": "Subir una imagen"
       },
       "card": {
         "title": "Título",

@@ -6033,7 +6033,8 @@
         "skipOpen": "Pular esta mensagem quando a conversa já está aberta",
         "skipOpenHelp": "Depois de um comentário, quem escreveu para você nas últimas 24 horas recebe a próxima etapa na hora. Se as 24 horas terminarem antes de algo ser enviado, a pessoa recebe esta mensagem. Ela nunca é pulada se o fluxo começa com uma mensagem ou se uma etapa posterior continua em outro fluxo.",
         "sellingOff": "Estas opções ainda não estão ativadas. Todos recebem o texto.",
-        "cardPicture": "Envie a imagem aqui: PNG ou JPEG, até 8 MB."
+        "cardPicture": "Envie a imagem aqui: PNG ou JPEG, até 8 MB.",
+        "cardUpload": "Enviar uma imagem"
       },
       "card": {
         "title": "Título",

@@ -66,7 +66,7 @@ describe("the opening message (backlog 254)", () => {
     expect(html({})).not.toContain(`${ns}skipOpen`);
     expect(html({ opt_in_label: "Go" })).toContain(`${ns}skipOpen`);
     const card = html({ opener: "card", card: { title: "" } });
-    for (const part of [`${ns}cardNote`, `${ns}cardNeedsButton`, "Flows.nodes.card.titleRequired", "form.clickToUpload"]) expect(card).toContain(part);
+    for (const part of [`${ns}cardNote`, `${ns}cardNeedsButton`, "Flows.nodes.card.titleRequired", `${ns}cardUpload`, `${ns}cardPicture`]) expect(card).toContain(part);
     expect(html({ opener: "card", card: { title: "A", image_url: "https://x.test/a.png" } })).toContain('src="https://x.test/a.png"');
   });
 });

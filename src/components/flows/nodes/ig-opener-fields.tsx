@@ -73,9 +73,12 @@ function CardFields({ id, card, onChange, t }: { id: string; card: OpenerCard; o
             </Button>
           </div>
         ) : (
-          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
-            {uploading ? <><Loader2 className="size-3.5 animate-spin" />{t("uploading")}</> : <><Upload className="size-3.5" />{t("clickToUpload")}</>}
-          </Button>
+          <>
+            <Button type="button" variant="outline" size="sm" disabled={uploading} aria-describedby={`${id}-picture`} onClick={() => fileRef.current?.click()}>
+              {uploading ? <><Loader2 className="size-3.5 animate-spin" />{t("uploading")}</> : <><Upload className="size-3.5" />{tn("cardUpload")}</>}
+            </Button>
+            <p id={`${id}-picture`} className={help}>{tn("cardPicture")}</p>
+          </>
         )}
         <input ref={fileRef} type="file" accept={PICTURE_TYPES.join(",")} className="hidden" aria-label={tc("image")}
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void pick(file); }} />
