@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     // One AI message per request (a corrective retry included), held before the first model call and settled once.
     // A long section is in the prompt of both attempts, so the hold grows with it.
     const words = input.section ? 2 * chatTokenEstimate('', [{ content: JSON.stringify(input.section) }], 0) : 0;
-    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS + words, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS + words, { memberId: userId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     const section = await writeSection({ config, request: input, hooks: meter.hooks }).catch(async (error: unknown) => {
       await meter.finish(error);
       throw error;

@@ -23,6 +23,7 @@ import { contactTimeZone, usesContactTimeZone } from "../contact-time-zone";
 import { runGoalTurn } from "@/lib/ai/goals";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { storeOrderVars } from "@/lib/commerce/store-order-marketing";
+import { handedOverForm } from "@/lib/customer-tickets/from-flow";
 import { messengerRunRefusal } from "@/lib/messenger/automation";
 import { workspaceTimezone } from "@/lib/analytics/range";
 import { APPOINTMENT_STATE_VAR } from "../appointment-node";
@@ -370,11 +371,14 @@ export async function startQueuedFlows(row: Record<string, unknown>): Promise<vo
     console.warn("[flows] queued flow not started", { runId: row.id, outcome: "contact_opted_out" });
     return;
   }
+  let form: Awaited<ReturnType<typeof handedOverForm>> | undefined;
   for (const flowId of flowIds) {
     try {
+      // Backlog 179: a failed read starts nothing, like any other failure here, so no ticket opens beside the form's own.
+      form ??= await handedOverForm({ id: row.id as string, account_id: accountId, contact_id: row.contact_id, vars });
       const started = await startFlowById({
         accountId, userId: row.user_id as string, contactId: row.contact_id,
-        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), [START_DEPTH_VAR]: depth }, entryLimit: false,
+        conversationId: row.conversation_id, flowId, vars: { ...storeOrderVars(vars), ...form, [START_DEPTH_VAR]: depth }, entryLimit: false,
         message: { kind: "text", text: "", meta_message_id: `start-flow:${row.id as string}:${flowId}` },
       });
       if (started.outcome === "started") break;

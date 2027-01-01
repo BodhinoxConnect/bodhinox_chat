@@ -40,6 +40,7 @@ import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowCh
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag';
 import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
 import { flowExtraStepsEnabled, flowStepOptionsEnabled, instagramRefExtrasEnabled } from './extra-steps-flag';
@@ -409,7 +410,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
+    { caps: ctx.caps, comments: ctx.comments, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), ticketStep: flowTicketStepEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), extraSteps: flowExtraStepsEnabled(), stepOptions: flowStepOptionsEnabled(), smsSteps: smsCampaignsEnabled() },
   );
   return {
     trace: state.messages,

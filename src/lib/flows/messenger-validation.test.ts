@@ -16,7 +16,7 @@ const flow = (extra: Record<string, unknown> = {}) => ({ name: 'Hello', trigger_
   entry_node_id: 'start', channel_scope: 'messenger' as const, ...extra });
 type Args = Parameters<typeof validateFlowForActivation>;
 const validate = (step: { node_type: string; config: Record<string, unknown> }, extra: Record<string, unknown> = {}) =>
-  validateFlowForActivation(flow(extra) as Args[0], [START, { node_key: 'hi', ...step }] as Args[1]);
+  validateFlowForActivation(flow(extra) as Args[0], [START, { node_key: 'hi', ...step }] as Args[1], { ticketStep: true });
 const errors = (node_type: string, config: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   validate({ node_type, config }, extra).filter((i) => i.severity === 'error').map((i) => i.message);
 const HI = { node_type: 'send_message', config: { text: 'Welcome', next_node_key: '' } };
@@ -54,13 +54,15 @@ describe('steps on Messenger', () => {
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
   });
 
-  it('publishes a list of 13 and refuses 14, once; WhatsApp stays at 10', () => {
+  it('publishes a list of 13 and refuses 14, once; Instagram has the same 13; WhatsApp stays at 10', () => {
     const list = (n: number, channel_scope = 'messenger') => errors('send_list', { text: 'Pick', button_label: 'See',
       sections: [{ rows: rows(n).sections[0].rows.map((row) => ({ ...row, next_node_key: 'start' })) }] }, { channel_scope });
     expect(list(13)).toEqual([]);
     expect(list(14)).toEqual([t('issueList', { max: 13, chars: 20 })]);
     const tooMany = getT('Validation.flows')('tooManyRows', { max: 10 });
-    for (const scope of ['whatsapp', 'instagram', 'any']) {
+    expect(list(13, 'instagram')).toEqual([]);
+    expect(list(14, 'instagram')).toContain(getT('Validation.flows')('tooManyRows', { max: 13 }));
+    for (const scope of ['whatsapp', 'any']) {
       expect(list(10, scope), scope).toEqual([]);
       expect(list(11, scope), scope).toContain(tooMany);
     }
@@ -81,6 +83,7 @@ describe('steps on Messenger', () => {
     { type: 'set_workspace_field', key: 'count', mode: 'increment', value: '1' }, { type: 'start_flow', flow_id: ID }, { type: 'stop_flow', flow_id: ID },
     { type: 'pause_automations', minutes: null }, { type: 'resume_automations' }, { type: 'set_conversation_status', status: 'closed' },
     { type: 'notify_team', target: 'admins' }, { type: 'create_deal', pipeline_id: ID, stage_id: ID, title: 'Lead' }, { type: 'move_deal_stage', pipeline_id: ID, stage_id: ID },
+    { type: 'create_ticket', subject: 'Repair', priority: 'normal' },
   ];
   it.each([
     ['the Actions step', 'actions.0', (action: unknown) => ({ node_type: 'actions', config: { actions: [action], next_node_key: 'start' } })],

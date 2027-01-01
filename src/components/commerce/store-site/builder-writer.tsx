@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SECTION_IDEA_LIMITS } from "@/lib/ai/section-writer-limits";
 import { STORE_IDEA_LIMITS, type StoreWriting } from "@/lib/ai/store-writer-limits";
 import { authFetch } from "@/lib/auth/client";
+import { MEMBER_LIMIT } from "@/lib/auth/errors";
 import type { ShopSection } from "@/lib/commerce/shop-sections";
 import type { ShopThemeT } from "@/lib/commerce/shop-theme-library";
 import { applyWriting } from "@/lib/commerce/shop-writer-draft";
@@ -49,11 +50,11 @@ export function useSectionWriter(section: ShopSection | null, onBuilt?: (section
     const res = await authFetch("/api/commerce/store-site/section-writer", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea, ...(section && { section }) }),
     }).catch(() => null);
-    const data = (await res?.json().catch(() => ({}))) as { section?: ShopSection; code?: string } | undefined;
+    const data = (await res?.json().catch(() => ({}))) as { section?: ShopSection; code?: string; error?: string } | undefined;
     setBusy(false);
     if (!res?.ok || !data?.section) { 
       const key = problemKey(data?.code ?? "", res?.status);
-      const message = t((key === "errors.invalid" ? "sectionInvalid" : key === "errors.generic" ? "sectionFailed" : key) as never);
+      const message = data?.code === MEMBER_LIMIT && data.error ? data.error : t((key === "errors.invalid" ? "sectionInvalid" : key === "errors.generic" ? "sectionFailed" : key) as never);
       setProblem(message);
       if (!document.getElementById(id)) toast.error(message);
       return;
@@ -109,10 +110,10 @@ export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpe
     const res = await authFetch("/api/commerce/store-site/writer", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea }),
     }).catch(() => null);
-    const data = (await res?.json().catch(() => ({}))) as { writing?: StoreWriting; code?: string } | undefined;
+    const data = (await res?.json().catch(() => ({}))) as { writing?: StoreWriting; code?: string; error?: string } | undefined;
     setBusy(false);
     if (!res?.ok || !data?.writing) {
-      setProblem(t(problemKey(data?.code ?? "", res?.status) as never));
+      setProblem(data?.code === MEMBER_LIMIT && data.error ? data.error : t(problemKey(data?.code ?? "", res?.status) as never));
       return;
     }
     if (!update(applyWriting(doc, data.writing, themes))) return;

@@ -16,13 +16,14 @@
 //     event messages, campaign recipients, a contact sent to a CRM). A step of an abandoned cart series, reminder 2 or 3 of a store checkout and
 //     a browse reminder are settled by their job, queued once more, and so is a later change sent to a CRM (left-b), the
 //     auto-reply to a Meta lead (ie-d, `ad-lead:<lead>`) and the one to an IndiaMART enquiry (ie-g, `indiamart-lead:<enquiry>`),
-//     both listed under 'other', and the "ticket solved" message (v2.2-e, `ticket-solved:<ticket>:<change>`). So are a win-back and the one cart reminder, only while
+//     both listed under 'other', the row of an ad lead in a Google Sheet (backlog 55, `lead-sheet:<lead>`), and the "ticket solved" message (v2.2-e, `ticket-solved:<ticket>:<change>`). So are a win-back and the one cart reminder, only while
 //     SHOP_AUTOMATION_RESULTS_ENABLED is on.
 //   - send_again: the uncertain intent is retired (its key gets a '#reviewed:<id>' suffix and it
 //     becomes 'failed'), which frees the key, and the job that claimed it is queued once more
 //     (a copy, unless that job is still pending or running); the job's next dispatchOnce claims
 //     the key afresh and sends once. A send that ran outside a job has nothing to queue: the
-//     intent is retired and staff send again from the chat. A campaign recipient goes back to
+//     intent is retired and staff send again from the chat. The row of an ad lead waits for it (too_soon): for
+//     STUCK_DISPATCHING_MINUTES after the call Google may still finish it. A campaign recipient goes back to
 //     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
 //     only marked not sent: its key stays taken, so its job can never run it a second time. So is an
 //     Instagram post (v3.3-d) or its first comment (v3.3-e); "was sent" queues the job that settles it, and so does "not sent" for a first comment.
@@ -49,6 +50,7 @@ import { queueConfirmedSolvedNoticeTx } from '@/lib/customer-tickets/outbox';
 import { queueFirstCommentTx, queueReviewedPostTx } from '@/lib/instagram/jobs';
 import { queueConfirmedIndiamartFollowupTx } from '@/lib/integrations/indiamart/followup-queue';
 import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue';
+import { queueConfirmedLeadSheetTx } from '@/lib/meta-ads/lead-sheet-queue';
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -57,7 +59,7 @@ import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'instagram_post', 'crm', 'sms', 'shopify_cancel', 'email', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'instagram_post', 'crm', 'sms', 'shopify_cancel', 'email', 'lead_sheet', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -94,7 +96,7 @@ export interface NeedsReviewPage {
 }
 
 export class NeedsReviewError extends Error {
-  constructor(readonly code: 'not_found' | 'not_open', readonly status: 404 | 409) {
+  constructor(readonly code: 'not_found' | 'not_open' | 'too_soon', readonly status: 404 | 409) {
     super(code);
     this.name = 'NeedsReviewError';
   }
@@ -153,6 +155,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'ig-post') return { ...base, kind: 'instagram_post' };
   // crm:<connection>:<contact>:<sync kind> (v2.1-d)
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
+  // lead-sheet:<lead> (backlog 55): one ad lead's row in a Google Sheet. Its job looks for the row before it adds one.
+  if (head === 'lead-sheet') return { ...base, kind: 'lead_sheet' };
   // sms:<sms_messages id> (v2.3-a)
   if (head === 'sms') return { ...base, kind: 'sms' };
   // fallback:<message_fallbacks id>:email (v2.3-e): the hourly sweep of the backups tells its step.
@@ -174,6 +178,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head IN ('ig-comment-action','ig-first-comment') THEN 'instagram_comment'
     WHEN t.head = 'ig-post' THEN 'instagram_post'
     WHEN t.head = 'crm' THEN 'crm'
+    WHEN t.head = 'lead-sheet' THEN 'lead_sheet'
     WHEN t.head = 'fallback' AND t.part3 = 'email' THEN 'email'
     WHEN t.head IN ('sms','fallback') THEN 'sms'
     ELSE 'other' END`;
@@ -234,7 +239,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     -- v3.4-e: a value the AI proposed for the CRM: the key holds the proposal's id.
     LEFT JOIN ai_crm_proposals acp ON r.head = 'crm' AND r.part4 = 'ai_update' AND acp.account_id = ${accountId}::uuid AND acp.id = r.ref2
     LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
-    LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
+    LEFT JOIN meta_leads ml ON r.head IN ('ad-lead','lead-sheet') AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
     LEFT JOIN indiamart_leads il ON r.head = 'indiamart-lead' AND il.account_id = ${accountId}::uuid AND il.id = r.ref1
     -- ie-f: a payment reminder's key holds the payment link id.
     LEFT JOIN payment_links pl ON r.head = 'payment_reminder' AND pl.account_id = ${accountId}::uuid AND pl.id = r.ref1
@@ -386,7 +391,7 @@ async function resolveModuleRecord(tx: TenantTransaction, ctx: TenantContext & {
 
 /**
  * Records an admin's decision on one uncertain send. Throws NeedsReviewError not_found (not in this
- * workspace) or not_open (already resolved, or its job is sending right now).
+ * workspace), not_open (already resolved, or its job is sending right now) or too_soon (a sheet row Google may still add).
  */
 export async function resolveNeedsReview(ctx: TenantContext & { userId: string }, id: string, action: NeedsReviewAction):
   Promise<{ id: string; action: NeedsReviewAction; requeued: boolean }> {
@@ -394,14 +399,15 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
   const { accountId, userId } = ctx;
   return withTenant(ctx, async (tx) => {
     // The lock serialises a double click or two admins: the second sees the row no longer open.
-    const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null }[]>(Prisma.sql`
-      SELECT i.id::text AS id, i.status, substr(i.idempotency_key, 38) AS k, i.job_id::text AS job_id
+    const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null; fresh: boolean }[]>(Prisma.sql`
+      SELECT i.id::text AS id, i.status, substr(i.idempotency_key, 38) AS k, i.job_id::text AS job_id, i.updated_at > now() - ${STUCK_INTERVAL} AS fresh
       FROM outbound_intents i WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} FOR UPDATE OF i`);
     if (!row) {
       const seen = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM outbound_intents WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid`;
       throw seen.length ? new NeedsReviewError('not_open', 409) : new NeedsReviewError('not_found', 404);
     }
     const key = parseReviewKey(row.k);
+    if (action === 'send_again' && key.kind === 'lead_sheet' && row.fresh) throw new NeedsReviewError('too_soon', 409);
     let requeued = false;
     // v3.3-e: the admin role may not write the result on the post; either answer is stored by this job, which never sends.
     if (row.k.startsWith('ig-first-comment:') && key.ref1) await queueFirstCommentTx(tx, accountId, key.ref1, row.id);
@@ -415,6 +421,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
       await queueConfirmedCartStepTx(tx, accountId, row.k, row.id);
       await queueConfirmedBrowseReminderTx(tx, accountId, row.k, row.id);
       await queueConfirmedLeadFollowupTx(tx, accountId, row.k, row.id);
+      await queueConfirmedLeadSheetTx(tx, accountId, row.k, row.id);
       await queueConfirmedIndiamartFollowupTx(tx, accountId, row.k, row.id);
       await queueConfirmedCodPrepaidOfferTx(tx, accountId, row.k, row.id);
       await queueConfirmedCodQuestionTx(tx, accountId, row.k);

@@ -338,7 +338,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["closing_date", "note", "reminded_at", "status", "updated_at"] }]);
   });
 
-  it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads, erases and (v2.2-e) stamps the due marks", async () => {
+  it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads, erases, (v2.2-e) stamps the due marks and (backlog 179) adds the tickets of flows", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname::text AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
         (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
@@ -352,13 +352,23 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['tickets','ticket_events','ticket_counters']::regclass[]) ORDER BY 1`);
     const all = { rls: true, forced: true, scoped: true, worker_updates: null };
     expect(rows).toEqual([
-      { name: "ticket_counters", ...all, policies: ["tenant_read", "tenant_write"], app: ["INSERT", "SELECT"], app_updates: ["next_number"], worker: null },
-      { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
+      { name: "ticket_counters", ...all, policies: ["tenant_read", "tenant_write", "worker_number"], app: ["INSERT", "SELECT"], app_updates: ["next_number"], worker: ["INSERT", "SELECT"], worker_updates: ["next_number"] },
+      { name: "ticket_events", ...all, policies: ["tenant_insert", "tenant_read", "worker_insert"], app: ["INSERT", "SELECT"], app_updates: null, worker: ["SELECT"] },
       // tickets_migration_owner: the owner of customer_tickets_due_accounts() only, so it is the one policy that is not tenant scoped.
-      { name: "tickets", ...all, scoped: false, policies: ["tenant_read", "tenant_write", "tickets_migration_owner", "worker_due_marks", "worker_erase"], app: ["INSERT", "SELECT"],
+      { name: "tickets", ...all, scoped: false, policies: ["tenant_read", "tenant_write", "tickets_migration_owner", "worker_due_marks", "worker_erase", "worker_insert"], app: ["INSERT", "SELECT"],
         app_updates: ["assigned_to", "closed_at", "description", "due_alert_at", "due_alert_sent_at", "due_at", "overdue_marked_at", "priority", "solved_at", "status", "subject", "team_id", "updated_at"],
         worker: ["DELETE", "SELECT"], worker_updates: ["due_alert_sent_at", "overdue_marked_at"] },
     ]);
+    // Backlog 179: the worker inserts by column, so never a status, a time or another workspace's id; its policy asks for a source_key.
+    const { rows: inserts } = await pool.query(`SELECT c.relname::text AS name, array_agg(a.attname::text ORDER BY a.attname::text) AS columns
+      FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+      WHERE c.oid = ANY(ARRAY['tickets','ticket_events']::regclass[]) AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'INSERT') GROUP BY 1 ORDER BY 1`);
+    expect(inserts).toEqual([
+      { name: "ticket_events", columns: ["actor_id", "from_value", "kind", "ticket_id", "to_value"] },
+      { name: "tickets", columns: ["assigned_to", "contact_id", "conversation_id", "created_by", "description", "due_alert_at", "due_at", "message_id", "number", "priority", "source_key", "subject", "team_id"] },
+    ]);
+    const { rows: [added] } = await pool.query("SELECT pg_get_expr(polwithcheck, polrelid) AS rule FROM pg_policy WHERE polrelid = 'tickets'::regclass AND polname = 'worker_insert'");
+    expect(added.rule).toBe("((account_id = app_account_id()) AND (source_key IS NOT NULL))");
   });
 
   it("[TEN-01] covers customer tickets part 2 (v2.2-e): forced RLS, private views, a fixed field type, notices only the worker settles", async () => {
@@ -902,6 +912,23 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     const valid = await pool.query(`SELECT conname::text AS name FROM pg_constraint WHERE convalidated AND conname IN ('ai_contact_suggestions_contact_fkey',
       'ai_contact_suggestions_recording_fkey','tags_ai_remove_when_check','tags_ai_may_remove_needs_when_check','ai_workspace_settings_call_detail_fields_check','ai_usage_log_mode_check')`);
     expect(valid.rows).toHaveLength(6);
+  });
+
+  it("[TEN-01] covers the AI limits per team member (backlog 367): forced RLS, admins only, the worker only reads; the app role reads who asked in usage_events.requested_by (no API shows it), not in ai_usage_log", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT pg_get_expr(p.polqual, p.polrelid) LIKE '%app_write_allowed(%admin%' FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'admin_rows') AS admins_only,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p WHERE has_table_privilege(r, c.oid, p) ORDER BY 1) AS granted,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE') ORDER BY 1) AS app_updates,
+        (SELECT bool_and(convalidated) FROM pg_constraint WHERE conrelid = c.oid) AS valid,
+        has_column_privilege('bodhinox_app', 'ai_usage_log', 'requested_by', 'SELECT') AS app_reads_log,
+        has_column_privilege('bodhinox_app', 'usage_events', 'requested_by', 'SELECT') AS app_reads_ledger
+      FROM pg_class c WHERE c.oid = 'ai_member_limits'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["admin_rows", "worker_read"], scoped: true, admins_only: true,
+      granted: ["bodhinox_app DELETE", "bodhinox_app INSERT", "bodhinox_app SELECT", "bodhinox_worker SELECT"],
+      app_updates: ["monthly_tokens", "updated_at", "updated_by"], valid: true, app_reads_log: false, app_reads_ledger: true }]);
   });
 
   it("[TEN-01] covers the scoring rules for leads (v3.4-a): forced RLS, agents read, admins write, the worker only reads", async () => {

@@ -16,9 +16,9 @@ import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
-import { unpaidSources } from './payment-groups';
 import { assertAudienceLimits, inCountriesSql, optedInSql } from './audience-limits';
 import { CAMPAIGN_COUNTRIES } from './audience-limits-flag';
+import { freezeRecheck, type FrozenRecheck } from './send-recheck';
 import { checkoutOpenTx } from '@/lib/commerce/coupons';
 import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { assertCampaignSample } from './campaign-sample';
@@ -207,16 +207,16 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * The audience as `FROM … WHERE … ORDER BY` over `contacts c`. A CSV audience first upserts its
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
- * `frozen` is what the campaign keeps in audience_filter beside the audience: with a segment of people who had not paid,
- * which campaigns that was about, so each send checks again whether they paid (payment-groups).
+ * `frozen` is what the campaign keeps in audience_filter beside the audience: with a segment of people who had not paid, or had not
+ * completed a form, what that was about, so each send checks again whether they have since (send-recheck).
  */
 export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp',
   /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
-  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql;frozen:{skipIfPaidSince?:string[]}}>{
+  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql;frozen:FrozenRecheck}>{
   const {audience}=input;const accountId=scope.accountId;
   const conditions:Prisma.Sql[]=[Prisma.sql`c.account_id=${accountId}::uuid`];
   let from=Prisma.sql`contacts c`,order=Prisma.sql`c.id`;
-  const frozen:{skipIfPaidSince?:string[]}={};
+  let frozen:FrozenRecheck={};
   if(audience.type==='csv'){
     const {byPhone,sendRows}=csvSendRows(audience,mediaColumn);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
@@ -236,8 +236,7 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
       // Tags, lists or campaigns the segment names may have been deleted since it was saved.
       await assertFilterReferences(tx,accountId,filter);
       conditions.push(compileAudienceFilter(accountId,filter));
-      const unpaid=unpaidSources(filter);
-      if(unpaid)frozen.skipIfPaidSince=unpaid;
+      frozen=freezeRecheck(filter);
     }catch(error){if(error instanceof AudienceFilterError)invalid(error.message);throw error;}
   }else if(audience.type==='list'){
     const filter=listFilter(audience.listId!);

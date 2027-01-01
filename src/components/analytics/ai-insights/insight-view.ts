@@ -47,7 +47,7 @@ export interface InsightRunView {
 export const KNOWN_CAVEATS = ['agent_attribution_cutoff', 'csat_not_collected', 'rate_card_empty', 'partial_range', 'low_sample'] as const;
 /** Reason codes with a translated explanation (AiInsights.reasons.<code>); anything else is generic. */
 export const KNOWN_REASONS = [
-  'deployment_off', 'not_configured', 'feature_off', 'no_permission', 'quota', 'timeout', 'provider_error',
+  'deployment_off', 'not_configured', 'feature_off', 'no_permission', 'quota', 'member_limit', 'timeout', 'provider_error',
   'invalid_output', 'guard_blocked', 'ungrounded_number', 'job_failed',
 ] as const;
 

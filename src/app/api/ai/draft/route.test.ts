@@ -117,7 +117,7 @@ describe('POST /api/ai/draft', () => {
   it('holds a quarter AI credit per request before the call and settles it once with the usage log', async () => {
     const response = await draft()
     expect(response.status).toBe(200)
-    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:[0-9a-f-]{36}$/), { site: 'draft', tokens: 10 })
+    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:[0-9a-f-]{36}$/), { site: 'draft', tokens: 10, memberId: 'agent-1' })
     expect(mocks.settleAi).toHaveBeenCalledWith({ reservation: true }, expect.objectContaining({ log: expect.objectContaining({ mode: 'draft', conversationId: 'conv-1' }) }))
   })
 

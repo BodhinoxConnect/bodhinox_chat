@@ -29,8 +29,9 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { hasMinRole } from '@/lib/auth/roles';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { compileAudienceFilter, planPaymentGroups } from '@/lib/audience/filter';
+import { AudienceFilterError, compileAudienceFilter, FormStatusLimitedError, planPaymentGroups } from '@/lib/audience/filter';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { SEES_EVERY_CHAT_SQL } from '@/lib/inbox/inbox-scope';
 import { metaAdsConfig, metaAdsManageEnabled, missingScopes } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
@@ -206,18 +207,44 @@ export function parseAudienceCreateInput(body: unknown): AudienceCreateInput | n
 // ---------------------------------------------------------------------------
 // Member and admin actions
 
+/**
+ * Backlog 180: a customer list from a segment with the condition "WhatsApp form" says how many people got or completed a form. A
+ * member who may see only some chats is refused that count for the segment itself, so its figures are left out here too.
+ */
+async function withoutHiddenCounts(tx: TenantTransaction, accountId: string, list: AudienceDto[]): Promise<AudienceDto[]> {
+  const ids = list.flatMap((a) => (a.segmentId ? [a.segmentId] : []));
+  if (!ids.length) return list;
+  const hidden = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM segments
+    WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND filter @> '{"conditions":[{"field":"form_status"}]}'::jsonb
+      AND ${Prisma.raw(SEES_EVERY_CHAT_SQL)} IS NOT TRUE`).map((row) => row.id));
+  return list.map((a) => (a.segmentId && hidden.has(a.segmentId) ? { ...a, uploadedCount: null, matchedLower: null, matchedUpper: null,
+    lastErrorCode: a.lastErrorCode === 'empty_segment' ? null : a.lastErrorCode } : a));
+}
+
+const asMember = <T>(actor: MetaAdsActor, work: (tx: TenantTransaction) => Promise<T>) =>
+  withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, work);
+
+/** The answer to an admin's action, as that member may see it (the action itself ran as the worker). */
+const shownTo = async (actor: MetaAdsActor, audience: AudienceDto): Promise<AudienceDto> =>
+  (await asMember(actor, (tx) => withoutHiddenCounts(tx, actor.accountId, [audience])))[0];
+
 /** Every audience of the workspace (any member). */
 export async function listAudiences(actor: MetaAdsActor): Promise<AudienceDto[]> {
-  return withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
+  return asMember(actor, async (tx) => {
     const rows = await tx.$queryRaw<AudienceRow[]>`SELECT ${COLUMNS} FROM ${FROM}
       WHERE a.account_id=${actor.accountId}::uuid ORDER BY a.created_at DESC LIMIT ${MAX_AUDIENCES}`;
-    return rows.map(dto);
+    return withoutHiddenCounts(tx, actor.accountId, rows.map(dto));
   });
 }
 
 /** Records the audience and queues its creation (admin). */
 export async function requestAudienceCreate(actor: MetaAdsActor, input: AudienceCreateInput): Promise<AudienceDto> {
   requireAdmin(actor);
+  // As the member: the worker below sees every chat. A segment that is missing is refused there.
+  if (input.kind === 'customer_list') await asMember(actor, (tx) => loadSegmentFilter(tx, actor.accountId, input.segmentId)).catch((error) => {
+    if (error instanceof FormStatusLimitedError) throw new MetaAdsError('all_chats_only');
+    if (!(error instanceof AudienceFilterError)) throw error;
+  });
   const ruleSource = input.kind === 'engagement' || input.kind === 'website' ? await resolveRuleSource(actor, input) : null;
   return worker(actor.accountId, async (tx) => {
     const [conn] = await tx.$queryRaw<{ id: string; status: string; scopes: string[] }[]>`
@@ -307,7 +334,7 @@ const reread = async (tx: TenantTransaction, accountId: string, audienceId: stri
 /** Queues a customer-list upload now (admin). Repeated clicks within a minute queue one job. */
 export async function requestAudienceSync(actor: MetaAdsActor, audienceId: string, now: number = Date.now()): Promise<AudienceDto> {
   requireAdmin(actor);
-  return worker(actor.accountId, async (tx) => {
+  return shownTo(actor, await worker(actor.accountId, async (tx) => {
     const row = await adminAudience(tx, actor, audienceId);
     if (row.kind !== 'customer_list' || !row.meta_audience_id || row.status === 'unknown' || row.status === 'queued')
       throw new MetaAdsError('invalid_request');
@@ -316,20 +343,20 @@ export async function requestAudienceSync(actor: MetaAdsActor, audienceId: strin
     await queueSync(tx, actor.accountId, audienceId, `audsync:${audienceId}:${Math.floor(now / 60_000)}`);
     await audit(tx, actor, 'meta_ads.audience_sync', audienceId, {});
     return reread(tx, actor.accountId, audienceId);
-  }, actor.userId);
+  }, actor.userId));
 }
 
 /** Turns the 6-hourly upload of a customer list on or off (admin). */
 export async function setAudienceAutoSync(actor: MetaAdsActor, audienceId: string, autoSync: boolean): Promise<AudienceDto> {
   requireAdmin(actor);
-  return worker(actor.accountId, async (tx) => {
+  return shownTo(actor, await worker(actor.accountId, async (tx) => {
     const row = await adminAudience(tx, actor, audienceId);
     if (row.kind !== 'customer_list') throw new MetaAdsError('invalid_request');
     await tx.$executeRaw`UPDATE meta_audiences SET auto_sync=${autoSync}, updated_at=now()
       WHERE account_id=${actor.accountId}::uuid AND id=${audienceId}::uuid`;
     await audit(tx, actor, 'meta_ads.audience_auto_sync', audienceId, { autoSync });
     return reread(tx, actor.accountId, audienceId);
-  }, actor.userId);
+  }, actor.userId));
 }
 
 /**
@@ -351,7 +378,7 @@ export async function recheckAudience(actor: MetaAdsActor, audienceId: string): 
   const { row, token } = await worker(actor.accountId, async (tx) => ({
     row: await adminAudience(tx, actor, audienceId), token: (await loadActiveConnectionTx(tx, actor.accountId))?.userToken ?? null,
   }), actor.userId);
-  if (row.status !== 'unknown' || row.meta_audience_id) return dto(row);
+  if (row.status !== 'unknown' || row.meta_audience_id) return shownTo(actor, dto(row));
   if (!token) throw new MetaAdsError('not_connected');
   let found: string[];
   try {
@@ -362,7 +389,7 @@ export async function recheckAudience(actor: MetaAdsActor, audienceId: string): 
     if (isMetaThrottle(error)) throw new MetaAdsError('rate_limited');
     throw new MetaAdsError('meta_error');
   }
-  return worker(actor.accountId, async (tx) => {
+  return shownTo(actor, await worker(actor.accountId, async (tx) => {
     if (found.length === 1) {
       await tx.$executeRaw`UPDATE meta_audiences SET meta_audience_id=${found[0]}, status='queued', last_error_code=NULL, updated_at=now()
         WHERE account_id=${actor.accountId}::uuid AND id=${audienceId}::uuid AND status='unknown' AND meta_audience_id IS NULL`;
@@ -370,7 +397,7 @@ export async function recheckAudience(actor: MetaAdsActor, audienceId: string): 
     }
     await audit(tx, actor, 'meta_ads.audience_recheck', audienceId, { adopted: found.length === 1 });
     return reread(tx, actor.accountId, audienceId);
-  }, actor.userId);
+  }, actor.userId));
 }
 
 // ---------------------------------------------------------------------------

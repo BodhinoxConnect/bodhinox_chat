@@ -54,8 +54,8 @@ describe('segmentCards', () => {
       if (text.includes('FROM tags')) return tags();
       return [];
     } };
-    const [{ total, unavailable, agents_only }] = await segmentCards({ accountId: ACCOUNT, role });
-    return { total, unavailable, agents_only };
+    const [{ total, unavailable, agents_only, all_chats_only }] = await segmentCards({ accountId: ACCOUNT, role });
+    return { total, unavailable, agents_only, all_chats_only };
   };
 
   it('calls a segment broken only when something it names is gone or not in the plan', async () => {
@@ -65,6 +65,12 @@ describe('segmentCards', () => {
     expect(error).not.toHaveBeenCalled();
     expect(await card(tagged, 'agent', () => { throw new Error('timeout'); })).toEqual({ total: null, unavailable: true });
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count "WhatsApp form" for a member who may see only some chats (backlog 180)', async () => {
+    vi.stubEnv('FORM_REPORTS_ENABLED', 'true');
+    // The fake database does not say that the member sees every chat.
+    expect(await card({ conditions: [{ field: 'form_status', formId: SEGMENT, op: 'completed' }] })).toEqual({ total: null, unavailable: true, all_chats_only: true });
   });
 
   it('does not count a payment group for a viewer, and changes nothing while the switch is off', async () => {

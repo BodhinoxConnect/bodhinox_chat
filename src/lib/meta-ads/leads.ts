@@ -12,7 +12,8 @@
 // lead ids, Page ids and answers are never logged; a lead is never opted in
 // to WhatsApp. While AD_LEAD_FOLLOWUP_ENABLED is on, storing a lead also queues
 // the one template its form's rule sends (lead-followup.ts); that does not opt
-// anyone in either. Members read leads only through the dedicated routes.
+// anyone in either. AD_LEAD_SHEET_ENABLED queues its row in the form's Google Sheet
+// the same way (lead-sheet.ts). Members read leads only through the dedicated routes.
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -31,6 +32,8 @@ import { getLead, isMetaThrottle, isMetaTokenInvalid, listFormLeads, listLeadFor
 import { adLeadFollowupEnabled } from './lead-followup-flag';
 import { queueLeadFollowupTx } from './lead-followup-queue';
 import { LEAD_DEAL_COLUMNS, leadDealCells, leadStageSql, loadLeadDeals, type LeadDealDto, type LeadDeals } from './lead-deals';
+import type { LeadSheetStatus } from './lead-sheet';
+import { adLeadSheetEnabled, queueLeadSheetTx } from './lead-sheet-queue';
 import { notifyNewAdLead } from '@/lib/notifications/emit';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { toZonedIso } from '@/lib/time/workspace-time';
@@ -260,6 +263,7 @@ export async function storeFetchedLeadTx(tx: TenantTransaction, accountId: strin
     RETURNING id::text AS id, form_id, lead_created_at`;
   if (!stored) return;
   await queueLeadFollowupTx(tx, accountId, stored);
+  await queueLeadSheetTx(tx, accountId, stored);
   const isNew = current.length > 0 || (createdAt !== null && Date.now() - createdAt.getTime() < LEAD_ALERT_MAX_AGE_MS);
   if (isNew) await notifyNewAdLead(tx, accountId, { leadgenId: lead.id, adName: lead.adName });
 }
@@ -475,6 +479,8 @@ type LeadRow = {
   contact_name: string | null; lead_created_at: Date | null; received_at: Date; received_key: string;
   /** Only while AD_LEAD_FOLLOWUP_ENABLED is on. */
   followup_status?: LeadFollowupStatus | null; followup_reason?: string | null;
+  /** Only while AD_LEAD_SHEET_ENABLED is on. */
+  sheet_status?: LeadSheetStatus | null; sheet_reason?: string | null;
 };
 
 export type LeadFollowupStatus = 'queued' | 'sent' | 'skipped' | 'failed' | 'unclear';
@@ -497,6 +503,8 @@ export interface LeadDto {
   followup?: { status: LeadFollowupStatus; reason: string | null } | null;
   /** The deal of the lead's contact; absent while AD_LEAD_DEALS_ENABLED is off or the member may not see deals, null when there is none. */
   deal?: LeadDealDto | null;
+  /** The lead's row in the form's Google Sheet; absent while AD_LEAD_SHEET_ENABLED is off, null when there was none. */
+  sheet?: { status: LeadSheetStatus; reason: string | null } | null;
 }
 
 /** Answer keys leadIdentity reads as a phone: their whole value is masked, whatever else it holds. */
@@ -517,14 +525,15 @@ function answersOf(value: unknown, mask: boolean): MetaLeadField[] {
 }
 
 const leadSelect = () => {
-  const followups = adLeadFollowupEnabled();
+  const followups = adLeadFollowupEnabled(), sheets = adLeadSheetEnabled();
   return Prisma.sql`SELECT l.id::text AS id, l.leadgen_id, l.form_id, f.name AS form_name, l.ad_id, l.ad_name, l.campaign_name, l.status,
   l.field_data, l.contact_id::text AS contact_id, c.name AS contact_name, l.lead_created_at, l.received_at,
-  to_char(l.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_key${followups ? Prisma.sql`, lf.status AS followup_status, lf.reason AS followup_reason` : Prisma.empty}
+  to_char(l.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_key${followups ? Prisma.sql`, lf.status AS followup_status, lf.reason AS followup_reason` : Prisma.empty}${sheets ? Prisma.sql`, ls.status AS sheet_status, ls.reason AS sheet_reason` : Prisma.empty}
   FROM meta_leads l
   LEFT JOIN meta_lead_forms f ON f.account_id=l.account_id AND f.form_id=l.form_id
   LEFT JOIN contacts c ON c.account_id=l.account_id AND c.id=l.contact_id${followups ? Prisma.sql`
-  LEFT JOIN meta_lead_followups lf ON lf.account_id=l.account_id AND lf.lead_id=l.id` : Prisma.empty}`;
+  LEFT JOIN meta_lead_followups lf ON lf.account_id=l.account_id AND lf.lead_id=l.id` : Prisma.empty}${sheets ? Prisma.sql`
+  LEFT JOIN meta_lead_sheet_rows ls ON ls.account_id=l.account_id AND ls.lead_id=l.id` : Prisma.empty}`;
 };
 
 function toLeadDto(row: LeadRow, mask: boolean): LeadDto {
@@ -544,6 +553,9 @@ function toLeadDto(row: LeadRow, mask: boolean): LeadDto {
     receivedAt: row.received_at.toISOString(),
     ...(row.followup_status === undefined ? {} : {
       followup: row.followup_status ? { status: row.followup_status, reason: row.followup_reason ?? null } : null,
+    }),
+    ...(row.sheet_status === undefined ? {} : {
+      sheet: row.sheet_status ? { status: row.sheet_status, reason: row.sheet_reason ?? null } : null,
     }),
   };
 }

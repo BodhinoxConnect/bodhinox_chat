@@ -2,7 +2,7 @@
 // message, a URL, a key or any spoken text.
 
 export const TRANSCRIBE_ERROR_CODES = ['too_large', 'too_long', 'unsupported', 'media_missing', 'media_expired', 'not_configured',
-  'switched_off', 'quota', 'timeout', 'unavailable', 'provider_error'] as const;
+  'switched_off', 'quota', 'member_limit', 'timeout', 'unavailable', 'provider_error'] as const;
 export type TranscribeErrorCode = (typeof TRANSCRIBE_ERROR_CODES)[number];
 
 export class TranscribeError extends Error {

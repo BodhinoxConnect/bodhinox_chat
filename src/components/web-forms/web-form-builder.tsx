@@ -26,6 +26,7 @@ import { useCustomFields } from "@/components/flows/forms/use-pickers";
 import { MediaPicker } from "@/components/inbox/media-library/media-picker";
 import { AFTER_SUBMIT_TYPES, AFTER_URL_MAX, afterSubmitUrl, type AfterSubmit } from "@/lib/web-forms/after-submit";
 import { FieldErrors } from "@/components/forms/field-editor";
+import { FormAlertsCard } from "@/components/forms/form-alerts-card";
 import { FormPreview } from "@/components/forms/form-preview";
 import { QuestionList } from "@/components/forms/question-list";
 import {
@@ -367,7 +368,8 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
           </div>
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-4">
+        {/* Kept while another tab is open: the alerts card holds its own unsaved changes. */}
+        <TabsContent value="settings" keepMounted className="mt-4">
           <section className="max-w-xl space-y-5 rounded-xl border border-border bg-card p-4">
             <div className="space-y-1.5">
               <Label htmlFor="wf-name">{ts("name")}</Label>
@@ -407,6 +409,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
             )}
             {emailToolsUiEnabled() && <EmailToolSection draft={draft} readOnly={readOnly} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
           </section>
+          <div className="mt-6 max-w-xl"><FormAlertsCard formVersion={form.updated_at} kind="web" formId={form.id} canManage={canManage} /></div>
         </TabsContent>
 
         <TabsContent value="responses" className="mt-4">

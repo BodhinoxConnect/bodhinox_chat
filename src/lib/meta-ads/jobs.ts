@@ -4,6 +4,7 @@
 // leaseFetch and must never run inside an open database transaction.
 import { planIncludes } from '@/lib/billing/feature-gate';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { adLeadSheetEnabled } from './lead-sheet-queue';
 import { PAGE_WEBHOOK_PROVIDER } from './leads';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,7 +36,7 @@ export async function handleMetaPageWebhookJob(payload: Record<string, unknown>,
  * without doing anything (no throw, so no retries). Lead fetching and syncing, the ad object
  * mirror and already-queued ad changes and creations keep running (inbound is never dropped;
  * a change already sent must settle). Conversion events settle their own row as skipped
- * (handleCapiEventJob), and so do lead form auto-replies (handleLeadFollowupJob), so nothing is left queued.
+ * (handleCapiEventJob), and so do lead form auto-replies (handleLeadFollowupJob) and sheet rows (handleLeadSheetJob), so nothing is left queued.
  */
 export const PLAN_GATED_META_JOBS: ReadonlySet<string> = new Set([
   'meta.ad_rules', 'meta.audience_sync', 'meta.deal_events', 'meta.insights_sync',
@@ -51,7 +52,13 @@ export async function handleMetaAdsJob(accountId: string, type: string, payload:
       return (await import('./leads')).handleLeadgenFetchJob(accountId, payload);
     case 'meta.lead_followup':
       return (await import('./lead-followup')).handleLeadFollowupJob(accountId, payload, attempt);
+    case 'meta.lead_sheet':
+      return (await import('./lead-sheet')).handleLeadSheetJob(accountId, payload, attempt);
     case 'meta.leads_sync':
+      // Backlog 55: sheet rows left waiting by a worker that died. Never in the way of the leads themselves.
+      if (adLeadSheetEnabled())
+        await import('./lead-sheet').then((m) => m.settleLostLeadSheets(accountId))
+          .catch(() => console.error('[meta ads] settling lead sheet rows failed'));
       return (await import('./leads')).handleLeadsSyncJob(accountId, payload);
     case 'meta.insights_sync':
       return (await import('./insights')).handleInsightsSyncJob(accountId, payload);

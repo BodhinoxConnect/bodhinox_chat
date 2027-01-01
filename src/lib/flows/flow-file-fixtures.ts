@@ -74,7 +74,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
     { type: 'set_channel_consent', channel: 'instagram', state: 'opted_in' }, { type: 'subscribe_sequence', sequence_id: id('sequence') }, { type: 'unsubscribe_sequence', sequence_id: id('sequence') }, { type: 'start_flow', flow_id: id('flow') },
     { type: 'stop_flow', flow_id: id('flow') }, { type: 'pause_automations', minutes: null }, { type: 'resume_automations' }, { type: 'log_conversion', event_type_id: id('conversion') }, { type: 'set_conversation_status', status: 'closed' },
     { type: 'notify_team', target: 'admins', note: 'N' }, { type: 'create_deal', pipeline_id: id('pipeline'), stage_id: id('stage'), title: 'T', value: 5 }, { type: 'move_deal_stage', pipeline_id: id('pipeline'), stage_id: id('stage'), status: 'won' },
-    { type: 'add_to_email_list', consent_reply_id: 'yes' }, { type: 'create_discount_code', percent: 10, hours: 24, var_key: 'code' }] },
+    { type: 'add_to_email_list', consent_reply_id: 'yes' }, { type: 'create_discount_code', percent: 10, hours: 24, var_key: 'code' }, { type: 'create_ticket', subject: 'S', priority: 'high', team_id: id('team') }] },
   randomizer: { sticky: true, paths: Array.from({ length: 12 }, (_, i) => ({ id: String.fromCharCode(65 + i), weight: i ? 8 : 12, ...next })) },
   smart_delay: { mode: 'duration', amount: 2, unit: 'hours', amount_field_id: id('field'), date: '2027-01-01T09:00', date_field_id: id('field'), offset_minutes: -5, send_window: { from: '09:00', to: '18:00', weekdays: [1, 2] },
     timezone: 'Asia/Dubai', contact_timezone: true, ...next },

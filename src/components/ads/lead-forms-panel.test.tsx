@@ -11,6 +11,7 @@ import {
   followupRequest, LeadFollowupDailyLimit, LeadFollowupFields, parseDailyLimit, toFollowupDraft, withSavedRule,
 } from './lead-followup-dialog';
 import { LeadFormsList, LeadFormsPanel } from './lead-forms-panel';
+import { LeadSheetFields, spreadsheetIdOf, toSheetDraft } from './lead-sheet-dialog';
 
 const wrap = (node: React.ReactNode) =>
   renderToStaticMarkup(
@@ -106,6 +107,37 @@ describe('daily limit of the auto-replies', () => {
     expect(after).toEqual({ ...before, rules: [rule], dailyLimit: 50 });
     // Removing a rule leaves the limit alone.
     expect(withSavedRule(after, '111', null)).toEqual({ ...before, dailyLimit: 50 });
+  });
+});
+
+describe('Google Sheet of a form (AD_LEAD_SHEET_ENABLED)', () => {
+  const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+  it('adds the row menu and a state only while on', () => {
+    const forms = [{ id: '111', name: 'Spring offer' }, { id: '222', name: null }, { id: '333', name: 'Old' }];
+    const off = wrap(<LeadFormsList forms={forms} onViewLeads={() => {}} />);
+    expect(off).not.toContain('sheet.');
+    expect(off).not.toContain('Ads.actionsFor');
+    const html = wrap(<LeadFormsList forms={forms} onViewLeads={() => {}}
+      sheet={{ stateOf: (id) => (id === '111' ? 'on' : id === '222' ? 'attention' : null), onOpen: () => {} }} />);
+    expect(html.match(/Ads\.forms\.sheet\.on</g)).toHaveLength(1);
+    expect(html.match(/Ads\.forms\.sheet\.attention</g)).toHaveLength(1);
+    expect(html.match(/aria-label="Ads\.actionsFor"/g)).toHaveLength(3);
+  });
+
+  it('takes the link from the browser or the id, and nothing else', () => {
+    for (const link of [ID, ` ${ID} `, `https://docs.google.com/spreadsheets/d/${ID}`, `https://docs.google.com/spreadsheets/d/${ID}/edit?gid=0#gid=0`, `https://docs.google.com/spreadsheets/u/1/d/${ID}/edit`])
+      expect(spreadsheetIdOf(link), link).toBe(ID);
+    for (const link of ['', 'https://example.com/', `https://evil.example/spreadsheets/d/${ID}`, `https://docs.google.com/document/d/${ID}/edit`])
+      expect(spreadsheetIdOf(link), link).toBeNull();
+  });
+
+  it('starts from the saved rule and marks a wrong link', () => {
+    const draft = toSheetDraft({ formId: '111', enabled: false, spreadsheetId: ID, sheet: 'Leads', problem: null });
+    expect(draft).toEqual({ link: `https://docs.google.com/spreadsheets/d/${ID}`, sheet: 'Leads', enabled: false });
+    expect(wrap(<LeadSheetFields draft={draft} disabled={false} onChange={() => {}} />)).toContain('Ads.forms.sheet.linkHint');
+    const wrong = wrap(<LeadSheetFields draft={{ ...draft, link: 'https://example.com' }} disabled={false} onChange={() => {}} />);
+    expect(wrong).toContain('Ads.forms.sheet.linkInvalid');
+    expect(wrong).toContain('aria-invalid="true"');
   });
 });
 

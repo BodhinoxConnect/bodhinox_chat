@@ -2354,7 +2354,8 @@
         "shop_bought": "Compra na loja",
         "shop_rfm": "Melhores clientes",
         "campaign_button": "Tocou em um botão de campanha",
-        "form_answer": "Respondeu a uma pergunta de formulário"
+        "form_answer": "Respondeu a uma pergunta de formulário",
+        "form_status": "Formulário do WhatsApp"
       },
       "ops": {
         "has_any": "tem alguma de",
@@ -2493,7 +2494,15 @@
       "campaignOpsSms": {
         "received": "recebeu o envio",
         "not_received": "não recebeu o envio"
-      }
+      },
+      "formStatusOps": {
+        "completed": "concluiu",
+        "not_completed": "não concluiu"
+      },
+      "formWaitLabel": "Tempo de espera",
+      "formWait": "depois de {days, plural, one {# dia} other {# dias}}",
+      "formCompletedHint": "Pessoas que concluíram este formulário pelo menos uma vez. Formulários enviados por sequências e automações não contam.",
+      "formNotCompletedHint": "Pessoas que receberam o formulário há pelo menos esse tempo, depois que os relatórios de formulários foram ativados, e nunca o concluíram. Quem o recebeu de novo depois fica de fora. Formulários enviados por sequências e automações não contam."
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2813,6 +2822,7 @@
         "broken": "Uma tag, lista, campo ou campanha usada por este segmento foi excluída. Edite o segmento para usá-lo de novo.",
         "notCounted": "Não foi possível contar agora. Tente de novo mais tarde.",
         "agentsOnly": "Somente agentes ou funções superiores podem ver este segmento.",
+        "allChatsOnly": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "deletedItem": "um item excluído",
         "subscribed": "inscrito",
         "unsubscribed": "descadastrado",
@@ -6134,7 +6144,8 @@
           "notify_team": "Avisar a equipe",
           "create_deal": "Adicionar lead",
           "move_deal_stage": "Mover etapa do lead",
-          "add_to_email_list": "Adicionar à lista do Mailchimp"
+          "add_to_email_list": "Adicionar à lista do Mailchimp",
+          "create_ticket": "Criar ticket"
         },
         "increment": "Somar ao número",
         "set": "Definir como",
@@ -6167,7 +6178,10 @@
         "emailListNeedsButton": "Escolha o botão em que o cliente aceita receber emails",
         "emailListButtonNotUnique": "O botão de consentimento está em mais de um passo: dê a ele um id de resposta que nenhum outro botão ou linha de lista deste fluxo use",
         "consentNeedsButton": "Registrar consentimento salva a aceitação somente logo após o cliente tocar em um botão ou opção de lista. Conecte este passo diretamente a esse botão.",
-        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis"
+        "emailListButtonPlainTitle": "No Instagram, o botão de consentimento precisa de texto simples, sem variáveis",
+        "ticketOff": "Os tickets em fluxos não estão ativados",
+        "ticketNeedsSubject": "Dê um assunto ao ticket: texto simples sem variáveis, no máximo {max} caracteres",
+        "ticketHelp": "Abre um ticket para cada formulário do WhatsApp que o cliente envia e mostra as respostas no ticket. Sem formulário: um ticket a cada execução do fluxo."
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -6849,7 +6863,8 @@
         "ad": "Anúncio",
         "spreadsheet": "Planilha do Google",
         "id": "ID interno",
-        "text": "Texto"
+        "text": "Texto",
+        "team": "Equipe"
       }
     }
   },
@@ -8402,7 +8417,7 @@
       "noNumberPicked": "O Facebook não retornou nenhum número. Conclua todas as etapas na janela do Facebook e tente novamente.",
       "bizAppUnsupported": "Este número está em uso no app WhatsApp Business. Ainda não é possível conectar um número do app WhatsApp Business; use um número que não esteja no app.",
       "pinTitle": "Guarde seu PIN de duas etapas",
-      "pinDescription": "Definimos este PIN de verificação em duas etapas de 6 dígitos no número. Ele aparece só uma vez; guarde-o em um lugar seguro. Você vai precisar dele para migrar o número depois.",
+      "pinDescription": "Enviamos à Meta este PIN de verificação em duas etapas de 6 dígitos para o número. Ele aparece só uma vez; guarde-o em um lugar seguro, você pode precisar dele depois. Se o número já tinha um PIN, aquele continua valendo.",
       "pinDone": "Já guardei",
       "existingPinTitle": "PIN de verificação em duas etapas",
       "existingPinDescription": "Se este número já tem um PIN de verificação em duas etapas, digite-o para que a Meta possa registrar o número. Deixe em branco se não houver: definiremos um novo PIN e o mostraremos a você uma única vez.",
@@ -8415,7 +8430,19 @@
       "bizAppConnected": "{name} está conectado. Mantenha o app WhatsApp Business aberto no seu celular enquanto importamos seus contatos e conversas.",
       "bizAppTitle": "Conecte seu número do app WhatsApp Business",
       "bizAppDescription": "Você continua usando o app WhatsApp Business no celular e também pode responder pelo Bodhinox Connect. Na janela do Facebook, informe o número e siga os passos mostrados no seu celular.",
-      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA."
+      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA.",
+      "popup": {
+        "registered": "Este número já está registrado no WhatsApp. Use outro número, ou desconecte-o lá, aguarde alguns minutos e tente novamente.",
+        "inUse": "Este número está em uso no WhatsApp. Use outro número. Ou exclua antes a conta do WhatsApp dele: isso apaga a conta e as conversas para sempre.",
+        "onWhatsApp": "Este número está no WhatsApp, não no app WhatsApp Business. Passe-o para o app WhatsApp Business no seu celular e tente novamente, ou use outro número.",
+        "disconnecting": "Este número ainda está sendo desconectado de uma conexão anterior. Isso leva de alguns minutos a mais de um dia. Tente mais tarde ou use outro número.",
+        "otherPortfolio": "Este número está em um portfólio empresarial que você não administra. Peça a um administrador acesso de administrador ou que remova o número e tente novamente.",
+        "managed": "Outro provedor administra a conta deste número. Peça que ele remova o número e tente novamente.",
+        "ownAccount": "Este número está em outra conta do WhatsApp Business do seu portfólio empresarial. Remova-o dela no WhatsApp Manager e tente novamente.",
+        "billed": "Este número é cobrado por outro provedor. Use outro número. Ou faça backup das conversas, desconecte-o e reconecte-o no app WhatsApp Business e comece aqui de novo.",
+        "twoStepOn": "A confirmação em duas etapas está ativada neste número. Desative-a no WhatsApp Manager e tente novamente.",
+        "notEligible": "Este número ainda não pode ser conectado. Continue usando-o no app WhatsApp Business e tente mais tarde, ou use outro número."
+      }
     },
     "businessProfile": {
       "title": "Perfil comercial",
@@ -12481,7 +12508,11 @@
       "pinLocked": "A Meta bloqueou temporariamente as tentativas de PIN deste número após muitos PINs incorretos. Aguarde um pouco e tente novamente com o PIN correto.",
       "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente.",
       "coexistenceDisabled": "Ainda não é possível conectar um número que está no app WhatsApp Business. Use um número que não esteja no app.",
-      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular."
+      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular.",
+      "notVerified": "Este número não está verificado. Verifique-o com um código por SMS ou ligação no WhatsApp Manager e conecte de novo com o Facebook.",
+      "recentlyDeleted": "Este número acabou de ser excluído da conta antiga. Aguarde 5 minutos e conecte de novo com o Facebook.",
+      "tooManyTries": "Este número foi registrado vezes demais. A Meta bloqueia novas tentativas por até 72 horas. Aguarde e tente uma só vez.",
+      "releaseUnfinished": "Uma liberação anterior deste número não terminou. Quem a fez precisa liberar de novo: com “Desconectar e liberar número” aqui, ou o provedor antigo. Depois tente novamente."
     },
     "businessProfile": {
       "readFailed": "Não foi possível carregar o perfil comercial do WhatsApp. Tente novamente.",
@@ -12581,6 +12612,7 @@
       "endDatePassed": "A data de término já passou ou falta menos de um dia. Comece um novo anúncio a partir deste e escolha outra data de término.",
       "noScheduledTime": "Nenhum dos dias escolhidos fica entre o início e o término.",
       "nameTaken": "Já existe um público com esse nome nesta conta de anúncios.",
+      "allChatsOnly": "Somente membros que podem ver todas as conversas podem ver este segmento.",
       "limitReached": "Este espaço atingiu o limite de públicos. Remova um primeiro.",
       "followupConsentRequired": "Confirme que o formulário avisa sobre as mensagens do WhatsApp antes de ligar",
       "followupTemplateRefused": "Escolha um modelo aprovado deste número que precise só de valores de texto",
@@ -13553,7 +13585,8 @@
       "moreOptions": "Mais opções",
       "typesTyped": "Respostas digitadas",
       "typesChoices": "Opções para escolher",
-      "typesText": "Só texto"
+      "typesText": "Só texto",
+      "tabReport": "Relatório"
     },
     "preview": {
       "label": "Prévia do formulário do WhatsApp",
@@ -13582,6 +13615,35 @@
       "yes": "Sim",
       "no": "Não",
       "loadMore": "Carregar mais"
+    },
+    "report": {
+      "stepsTitle": "De enviado a concluído",
+      "stepsHint": "Formulários enviados neste período e o que aconteceu com eles até agora.",
+      "sent": "Enviados",
+      "delivered": "Entregues",
+      "read": "Lidos",
+      "completed": "Concluídos",
+      "notKnown": "não se sabe",
+      "median": "Tempo do envio até a conclusão (mediana)",
+      "people": "Pessoas",
+      "peopleValue": "{completed, number} de {people, number} concluíram",
+      "screensTitle": "Onde as pessoas param",
+      "screensHint": "Formulários cuja tela foi respondida. O WhatsApp não informa se um formulário foi aberto nem qual tela ficou aberta por último.",
+      "screensUnknown": "O WhatsApp informa que a mensagem foi entregue e lida, mas não se o formulário foi aberto nem em que tela alguém parou. Só um formulário que confere as respostas no nosso servidor mostra as telas aqui.",
+      "messageTitle": "Enviar mensagem a estas pessoas",
+      "messageHint": "Cria um segmento e inicia uma campanha com ele. Não se limita a este período. Quem não concluiu o formulário só conta se o recebeu depois que este relatório foi ativado. Formulários enviados por sequências e automações nunca contam. A campanha deixa de fora quem cancelou o recebimento.",
+      "messageCompleted": "Escrever para quem concluiu",
+      "messageNotCompleted": "Escrever para quem não concluiu",
+      "segmentCompleted": "{name}: concluído",
+      "segmentNotCompleted": "{name}: não concluído",
+      "readNote": "A leitura só é conhecida quando o cliente compartilha as confirmações de leitura. Um formulário concluído conta como lido.",
+      "failedNote": "{count, plural, one {# formulário não foi entregue e não está} other {# formulários não foram entregues e não estão}} nos números.",
+      "statusNote": "{count, plural, one {# formulário não tem} other {# formulários não têm}} mais a mensagem no chat, então não sabemos se foi entregue ou lido.",
+      "unlinkedNote": "{count, plural, one {# formulário não é contado} other {# formulários não são contados}}: recusado pelo WhatsApp, com resultado incerto ou enviado antes de este relatório ser ativado.",
+      "limitedNote": "Você vê apenas os formulários enviados em chats aos quais tem acesso.",
+      "loadError": "Não foi possível carregar o relatório.",
+      "emptyTitle": "Nenhum formulário enviado neste período",
+      "emptyBody": "Envie este formulário por um chat, um fluxo ou uma campanha, ou escolha um período maior."
     }
   },
   "whatsappNumbers": {
@@ -13607,6 +13669,19 @@
         "title": "Um número no app WhatsApp Business",
         "help": "Ainda não é compatível. Por enquanto, use outro número.",
         "helpEnabled": "Continue usando o app no celular e responda aqui também. Tenha o celular com o app por perto."
+      },
+      "provider": {
+        "title": "Meu número está com outro provedor",
+        "help": "O que fazer primeiro e o que vem com o número.",
+        "stays": "Seu número, o nome de exibição e a classificação de qualidade continuam iguais.",
+        "access": "Se o número está em um portfólio empresarial da Meta que você não administra, peça antes acesso de administrador ao administrador dele.",
+        "twoStep": "Abra as configurações do número no WhatsApp Manager. Se aparecer Confirmação em duas etapas, desative-a; a Meta envia por e-mail um link para confirmar.",
+        "both": "Você não precisa deixar o provedor antigo primeiro. Por padrão, os dois recebem cada mensagem.",
+        "routing": "O Conversation Routing no Meta Business Suite pode mudar quem recebe as mensagens. Confira antes de desativar respostas automáticas em qualquer lugar.",
+        "release": "Não libere nem cancele o registro do número em nenhum provedor: ele pode ficar fora do ar nos dois.",
+        "leaves": "Os modelos aprovados ficam com o provedor antigo: crie-os de novo aqui. As conversas antigas não aparecem aqui.",
+        "next": "Avançar",
+        "back": "Voltar"
       },
       "manual": {
         "title": "Já tenho os dados da API",
@@ -15819,6 +15894,7 @@
         "campaign_locked": "Esta campanha já está na fila ou foi cancelada e não pode mais ser alterada.",
         "no_recipients": "Ninguém desta audiência pode receber e-mail ainda. É preciso ter um endereço de e-mail e consentimento registrado.",
         "too_many_recipients": "Esta audiência tem mais de 5.000 pessoas. Reduza com um segmento.",
+        "all_chats_only": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "sender_details_required": "Primeiro adicione seu endereço postal nas configurações de marketing. Todo e-mail de marketing deve incluí-lo.",
         "affiliate_limit": "Você pode ter no máximo 200 afiliados.",
         "redirect_invalid_from": "O endereço antigo deve ser um caminho dentro da sua loja, como /oleo-antigo.",
@@ -21417,6 +21493,7 @@
       "not_configured": "A transcrição não está configurada.",
       "switched_off": "As transcrições de notas de voz estão desativadas.",
       "quota": "O limite de IA deste mês acabou.",
+      "member_limit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
       "timeout": "A transcrição demorou demais.",
       "unavailable": "O serviço de transcrição está ocupado.",
       "provider_error": "Não foi possível transcrever a nota de voz."
@@ -24291,6 +24368,31 @@
         "pending": "Buscando as respostas no Facebook",
         "failed": "O Facebook não enviou as respostas. Elas continuam na Central de Leads da Meta."
       },
+      "sheet": {
+        "queued": "Aguardando para entrar na planilha Google",
+        "added": "Na planilha Google",
+        "skipped": "Não adicionado à planilha Google",
+        "failed": "Não adicionado à planilha Google",
+        "unclear": "Planilha Google sem confirmação",
+        "reason": {
+          "disabled": "a função de adicionar a uma planilha está desligada",
+          "lead_erased": "o lead foi excluído",
+          "workspace_suspended": "o espaço de trabalho está suspenso ou em encerramento",
+          "plan_locked": "seu plano não inclui anúncios da Meta ou exportações",
+          "no_rule": "a planilha foi removida deste formulário",
+          "rule_disabled": "foi desligado para este formulário",
+          "not_connected": "o Google Sheets não está conectado. Conecte em Configurações",
+          "no_access": "a conta do Google conectada não pode editar esta planilha",
+          "sheet_not_found": "a planilha não foi encontrada",
+          "tab_not_found": "a aba não foi encontrada na planilha",
+          "columns_changed": "a linha 1 precisa começar na coluna A e ter as colunas Lead ID e Other answers. Salve de novo a planilha Google do formulário",
+          "no_room": "a aba tem poucas colunas. Adicione colunas à direita e salve de novo",
+          "google_refused": "o Google não aceitou a linha",
+          "google_unavailable": "não foi possível acessar o Google. Tente mais tarde",
+          "outcome_unknown": "pode estar na planilha; veja Para revisar em Configurações",
+          "error": "houve um erro do nosso lado"
+        }
+      },
       "pipeline": {
         "add": "Adicionar ao funil",
         "open": "Abrir no funil",
@@ -24749,6 +24851,7 @@
           "rate_limited": "A IA está ocupada. Tente daqui a pouco.",
           "invalid_key": "O provedor de IA recusou a chave.",
           "manage_not_enabled": "O gerenciamento de anúncios não está ativado.",
+          "member_limit": "Você usou seu próprio limite de IA deste mês. Um administrador do seu espaço de trabalho pode aumentá-lo.",
           "generic": "Não deu certo. Tente de novo."
         },
         "shape": "Formato da imagem",
@@ -24937,6 +25040,7 @@
         "origin_missing": "O público de origem está faltando.",
         "attempts_exhausted": "A Meta não respondeu após várias tentativas.",
         "name_taken": "Já existe um público com esse nome.",
+        "all_chats_only": "Somente membros que podem ver todas as conversas podem ver este segmento.",
         "limit_reached": "Você atingiu o limite de públicos (50).",
         "generic": "A Meta recusou (código {code})."
       },
@@ -25384,7 +25488,30 @@
         }
       },
       "search": "Buscar formulários",
-      "searchEmpty": "Nenhum formulário corresponde."
+      "searchEmpty": "Nenhum formulário corresponde.",
+      "sheet": {
+        "button": "Planilha Google",
+        "on": "Planilha Google ligada",
+        "attention": "A planilha Google precisa de atenção",
+        "title": "Planilha Google: {form}",
+        "description": "Cada novo lead deste formulário vira uma linha na sua planilha. O lead também fica aqui.",
+        "notConnected": "Conecte uma conta do Google primeiro.",
+        "link": "Link da planilha",
+        "linkHint": "Cole o link do seu navegador. A conta do Google conectada precisa poder editar a planilha.",
+        "linkInvalid": "Este não é um link de uma planilha Google",
+        "tab": "Nome da aba",
+        "tabHint": "Como aparece na parte de baixo da planilha. O melhor é uma aba vazia.",
+        "columnsHint": "Ao salvar, os nomes das colunas são escritos na linha 1. Mantenha as colunas Lead ID e Other answers: sem elas nenhum lead é adicionado.",
+        "enable": "Adicionar novos leads a esta planilha",
+        "enableHint": "Só os leads que chegarem depois de você ligar.",
+        "erasureHint": "Nomes e telefones vão para esta planilha. Se você excluir um lead ou um contato aqui, exclua também a linha lá.",
+        "problem": "O lead mais recente não foi adicionado: {reason}",
+        "saved": "Planilha Google salva",
+        "saveFailed": "Não foi possível salvar as configurações da planilha Google.",
+        "loadFailed": "Não foi possível carregar as configurações da planilha Google.",
+        "removeTitle": "Parar de adicionar leads a esta planilha?",
+        "removeBody": "As linhas que já estão na planilha ficam. Você pode configurar de novo depois."
+      }
     },
     "tabsLabel": "Visualizações de anúncios",
     "actionsFor": "Ações de {name}",
@@ -26574,6 +26701,7 @@
     "feature_off": "Este recurso de IA está desativado para o seu espaço de trabalho.",
     "no_permission": "Sua função não pode usar este recurso de IA.",
     "quota": "O Khaga usou o limite deste mês.",
+    "member_limit": "Você usou seu próprio limite de IA deste mês. Um administrador do seu espaço de trabalho pode aumentá-lo.",
     "timeout": "O Khaga demorou demais para pensar. Tente novamente.",
     "provider_error": "O Khaga não conseguiu uma resposta agora. Tente em um minuto.",
     "invalid_output": "A resposta do Khaga não pôde ser usada. Tente novamente.",
@@ -26731,6 +26859,7 @@
       "feature_off": "Os insights foram desativados para este espaço de trabalho.",
       "no_permission": "Você não tem mais acesso a este insight.",
       "quota": "O limite de uso de IA deste mês foi atingido, então este resumo foi escrito a partir dos números.",
+      "member_limit": "A pessoa que pediu este resumo já usou o próprio limite de IA deste mês, então ele foi escrito a partir dos números.",
       "timeout": "A IA demorou demais, então este resumo foi escrito a partir dos números.",
       "provider_error": "O provedor de IA retornou um erro, então este resumo foi escrito a partir dos números.",
       "invalid_output": "A resposta da IA não era utilizável, então este resumo foi escrito a partir dos números.",
@@ -32896,6 +33025,7 @@
     "doneCleared": "Marcada não enviada",
     "actionFailed": "Não foi possível salvar. Tente de novo.",
     "gone": "Já resolvida",
+    "tooSoon": "O Google ainda pode estar adicionando esta linha. Aguarde 10 minutos, confira a planilha e tente de novo.",
     "kinds": {
       "order": "Mensagem de pedido",
       "appointment": "Mensagem de reserva",
@@ -32910,7 +33040,8 @@
       "sms": "SMS",
       "other": "Mensagem",
       "shopify_cancel": "Cancelamento de pedido na Shopify",
-      "email": "E-mail de reserva"
+      "email": "E-mail de reserva",
+      "lead_sheet": "Lead de anúncio adicionado à sua planilha Google"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
@@ -33119,7 +33250,21 @@
     "byDay": "Por dia",
     "chartTokens": "Tokens de IA",
     "chartKnowledge": "Indexação do conhecimento",
-    "byModel": "Por modelo"
+    "byModel": "Por modelo",
+    "members": {
+      "title": "Por membro da equipe",
+      "hint": "Conta o que um membro pede à IA, como rascunhos, resumos e traduções. O trabalho automático, como respostas a clientes, não conta para o limite de um membro. Uma resposta que poderia passar do limite não é iniciada.",
+      "everyone": "Limite para cada membro",
+      "everyoneHint": "Vale para membros sem limite próprio",
+      "unlimited": "{used} tokens de IA · sem limite",
+      "used": "{used} de {limit} tokens de IA",
+      "reached": "Limite atingido",
+      "none": "Sem limite",
+      "value": "{limit} tokens de IA",
+      "useEveryone": "Usar o limite para cada membro",
+      "meter": "{name}: limite de IA usado",
+      "loadFailed": "Não foi possível carregar o uso por membro da equipe."
+    }
   },
   "KhagaSupport": {
     "mood": {
@@ -34089,6 +34234,10 @@
         "title": "Já pagou ou fez um pedido",
         "advice": "Esta pessoa pagou ou fez um pedido com pagamento na entrega antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
       },
+      "campaign_form_completed": {
+        "title": "Já concluiu o formulário",
+        "advice": "Esta pessoa concluiu o formulário antes da sua vez, por isso a mensagem não foi enviada. Não é preciso fazer nada."
+      },
       "sms_refused": {
         "title": "A operadora ou a Exotel recusou este SMS",
         "advice": "Do jeito que está, ele não chega a esta pessoa, então Reenviar falhas a deixa de fora. O motivo na campanha diz por quê, por exemplo não perturbe ou um número errado."
@@ -34327,6 +34476,7 @@
         "unsupported": "Este formato de gravação não pode ser transcrito.",
         "missing": "A gravação não está mais disponível.",
         "quota": "O limite de IA deste mês foi atingido.",
+        "memberLimit": "A pessoa que pediu isto já usou o próprio limite de IA deste mês. Um administrador pode aumentá-lo.",
         "other": "Não foi possível fazer a transcrição."
       }
     },
@@ -36152,6 +36302,10 @@
     "notification": {
       "dueSoon": "Um ticket vence em breve",
       "overdue": "Um ticket está atrasado"
+    },
+    "formAnswers": {
+      "title": "Respostas do formulário",
+      "gone": "Não é possível mostrar as respostas: a mensagem com o formulário foi apagada ou ocultada."
     }
   },
   "InboxResolve": {
@@ -37029,6 +37183,31 @@
       "automation_other_account": "Esta automação é de outra conta do Instagram.",
       "automation_taken": "Esta automação já pertence a outra publicação.",
       "generic": "Algo deu errado. Tente de novo."
+    }
+  },
+  "FormAlerts": {
+    "title": "Alertas",
+    "on": "Avisar a equipe sobre cada envio",
+    "onHint": "Proprietários, administradores e a pessoa que está com a conversa, se puderem vê-la. Cada pessoa escolhe como em Configurações > Notificações > Avisos de automações.",
+    "onHintWeb": "Proprietários e administradores. Cada pessoa escolhe como em Configurações > Notificações > Avisos de automações.",
+    "ratingField": "Alerta de avaliação baixa",
+    "ratingHint": "Escolha uma pergunta de número ou de escolha única cujas opções comecem todas com um número. Você recebe este alerta mesmo com a opção acima desligada.",
+    "ratingMax": "Avisar com esta resposta ou menor",
+    "ratingMaxInvalid": "Digite um número inteiro de 0 a 100.",
+    "off": "Desligado",
+    "saved": "Alertas salvos.",
+    "saveFailed": "Não foi possível salvar os alertas. Tente de novo.",
+    "loadFailed": "Não foi possível carregar os alertas.",
+    "review": {
+      "label": "Alerta de avaliação baixa",
+      "help": "Avisa proprietários, administradores e a pessoa que está com a conversa quando um cliente avalia um pedido com nota tão baixa. Uma vez por avaliação.",
+      "stars": "{count, plural, one {# estrela} other {# estrelas ou menos}}"
+    },
+    "notice": {
+      "lowTitle": "Avaliação baixa no formulário \"{form}\"",
+      "chatBody": "Abra a conversa para ver as respostas.",
+      "reviewTitle": "Avaliação baixa de um pedido",
+      "reviewBody": "Abra a conversa para ver."
     }
   }
 }

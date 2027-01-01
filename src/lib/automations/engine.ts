@@ -36,6 +36,7 @@ import { sendGuardEnabled } from '@/lib/send-guard/flag'
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { storeOrderMarketingRefused, storeOrderVars } from '@/lib/commerce/store-order-marketing'
+import { flowTicketStepEnabled } from '@/lib/customer-tickets/flag'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
 import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/actions/webhook'
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
@@ -1269,13 +1270,15 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       const conversationId = await resolveConversationId(args)
       // Loaded on use: the flow engine imports this module through the tag writer.
       const { startFlowById } = await import('@/lib/flows/engine')
+      // Backlog 179: the submitted form that started the rule; the flow's "Create ticket" checks whose it is.
+      const response = flowTicketStepEnabled() ? args.context.vars?.event_response_id : undefined
       const result = await startFlowById({
         accountId: args.automation.account_id,
         flowId: cfg.flow_id,
         userId: args.automation.user_id,
         contactId: args.contactId,
         conversationId,
-        vars: storeOrderVars(args.context.vars),
+        vars: { ...storeOrderVars(args.context.vars), ...(typeof response === 'string' ? { event_response_id: response } : {}) },
         entryLimit: false,
         message: { kind: 'text', text: String(args.context.message_text ?? ''), meta_message_id: `automation:${args.logId}:${step.id}` },
       })

@@ -23,7 +23,7 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { storedOnlyOptedIn } from '@/lib/broadcasts/audience-limits';
-import { storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
+import { storedRecheck } from '@/lib/broadcasts/send-recheck';
 import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
 import { loadBroadcastVersions, lostVersionUnavailable } from '@/lib/broadcasts/ab-variants';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -338,7 +338,7 @@ export async function planBroadcastResume(
   const plan: BroadcastPlan = {
     broadcastId,
     onlyOptedIn: storedOnlyOptedIn((broadcast as { audience_filter?: unknown }).audience_filter),
-    unpaidSources: storedUnpaidSources((broadcast as { audience_filter?: unknown }).audience_filter),
+    recheck: storedRecheck((broadcast as { audience_filter?: unknown }).audience_filter),
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,

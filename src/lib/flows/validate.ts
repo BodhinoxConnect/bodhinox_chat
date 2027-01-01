@@ -14,7 +14,8 @@
  *      have an outgoing edge.
  *   3. Meta API limits — button title ≤20 chars, ≤3 buttons per
  *      send_buttons, ≤10 list rows total, ≤24 chars per list row
- *      title. Mirrors the runtime checks inside
+ *      title (an Instagram-only flow sends both as up to 13 quick
+ *      replies). Mirrors the runtime checks inside
  *      `src/lib/whatsapp/meta-api.ts` so save-time and send-time
  *      can never disagree.
  *
@@ -56,12 +57,14 @@ import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTrigg
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
+import { INSTAGRAM_LIMITS } from "@/lib/instagram/graph-limits";
 import { smsStepProblems, type SmsTemplateLookup } from "./sms-step";
 import { returningRuleFields } from "./conditions";
 import { openToFill } from "./to-fill";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
+const tIgButtons = getT("Flows.nodes.card");
 const tMulti = getT("Flows.multiTrigger");
 const tIntent = getT("Flows.triggers.intent");
 const tChannel = getT("Flows.channel");
@@ -148,6 +151,8 @@ export interface FlowValidationContext {
   consentV2?: boolean;
   /** Backlog 341: ONE_TIME_CODES_ENABLED, given by the server and the builder. Without it a "Create discount code" action is an error. */
   oneTimeCodes?: boolean;
+  /** Backlog 179: FLOW_TICKET_STEP_ENABLED with customer tickets on, given likewise. Without it a "Create ticket" action is an error. */
+  ticketStep?: boolean;
   /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
@@ -284,7 +289,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys, context.comments, flow));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes, stepOptions: context.stepOptions }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes, ticketStep: context.ticketStep, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_location" && context.extraSteps === false)
@@ -990,13 +995,15 @@ function validateNode(
           message: t("sendButtonsNeedsButton"),
         });
       }
-      if (btns.length > INTERACTIVE_LIMITS.maxButtons) {
+      // An Instagram-only flow sends reply buttons as quick replies; with link buttons igNodeIssues keeps the 3 of a button template.
+      const maxButtons = scope === "instagram" ? INSTAGRAM_LIMITS.quickReplies : INTERACTIVE_LIMITS.maxButtons;
+      if (btns.length > maxButtons) {
         issues.push({
           severity: "error",
           scope: "node",
           node_key: node.node_key,
           field: "buttons",
-          message: t("tooManyButtons", { max: INTERACTIVE_LIMITS.maxButtons }),
+          message: scope === "instagram" ? tIgButtons("maxButtons", { max: maxButtons }) : t("tooManyButtons", { max: maxButtons }),
         });
       }
       const seenIds = new Set<string>();
@@ -1110,13 +1117,15 @@ function validateNode(
         });
       }
       // v2.3-g: on Messenger a list goes out as up to 13 quick replies; messenger-validation.ts refuses more.
-      if (scope !== "messenger" && totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
+      // An Instagram-only flow has the same 13; a flow that also runs on WhatsApp keeps WhatsApp's 10.
+      const maxRows = scope === "instagram" ? INSTAGRAM_LIMITS.quickReplies : INTERACTIVE_LIMITS.maxListRowsTotal;
+      if (scope !== "messenger" && totalRows > maxRows) {
         issues.push({
           severity: "error",
           scope: "node",
           node_key: node.node_key,
           field: "sections",
-          message: t("tooManyRows", { max: INTERACTIVE_LIMITS.maxListRowsTotal }),
+          message: t("tooManyRows", { max: maxRows }),
         });
       }
       const seenIds = new Set<string>();

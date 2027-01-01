@@ -351,7 +351,7 @@ export function buildFlowGeneratorPrompt(ctx: FlowGeneratorContext): string {
     'Node types and their config ("next" and *_next values are keys of other nodes in this flow):',
     ...types.filter((type) => type !== 'end').map((type) => `- ${type}: ${nodeShape(type)}`),
     ...(instagram && types.includes('send_list')
-      ? ['On Instagram a send_list is shown as quick replies: at most 11 rows, each title at most 20 chars, no descriptions.']
+      ? ['On Instagram a send_list is shown as quick replies: at most 10 rows, each title at most 20 chars, no descriptions.']
       : []),
     ...(instagram ? instagramRules(types) : []),
     '',

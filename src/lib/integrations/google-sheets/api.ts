@@ -82,6 +82,12 @@ export function buildReadRequest(spreadsheetId: string, sheet: string, rows: num
   return { method: 'GET', url: `${base(spreadsheetId)}/values/${range}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE` };
 }
 
+/** Reads one whole column, however many rows it has (one array of its cells). */
+export function buildColumnReadRequest(spreadsheetId: string, sheet: string, index: number): SheetsRequest {
+  const range = encodeURIComponent(`${quoteSheet(sheet)}!${columnLetter(index)}:${columnLetter(index)}`);
+  return { method: 'GET', url: `${base(spreadsheetId)}/values/${range}?majorDimension=COLUMNS&valueRenderOption=FORMATTED_VALUE` };
+}
+
 /** Appends one row. RAW input: a value starting with "=" is stored as text, never run as a formula. */
 export function buildAppendRequest(spreadsheetId: string, sheet: string, row: readonly string[]): SheetsRequest {
   const range = encodeURIComponent(`${quoteSheet(sheet)}!A1`);
@@ -125,7 +131,10 @@ export function findRow(rows: readonly (readonly unknown[])[], index: number, va
 
 type Fetch = typeof fetch;
 
-/** Sends one request with the access token. Throws SheetsHttpError on an HTTP error, a TypeError/AbortError on a network fault. */
+/**
+ * Sends one request with the access token. Throws SheetsHttpError on an HTTP error, a TypeError/AbortError on a network fault.
+ * A 200 whose body is cut off or unreadable throws as a server fault (502): a look gave no answer, and a write is unclear.
+ */
 export async function sheetsCall<T>(accessToken: string, request: SheetsRequest, fetcher: Fetch = fetch): Promise<T> {
   if (!request.url.startsWith(`${GOOGLE_SHEETS_HOSTS.sheets}/`)) throw new Error('Google Sheets host refused');
   const response = await fetcher(request.url, {
@@ -139,7 +148,9 @@ export async function sheetsCall<T>(accessToken: string, request: SheetsRequest,
     const reason = await response.json().then((j: { error?: { status?: unknown } }) => (typeof j?.error?.status === 'string' ? j.error.status : null)).catch(() => null);
     throw new SheetsHttpError(response.status, reason);
   }
-  return (await response.json().catch(() => ({}))) as T;
+  const body: unknown = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object') throw new SheetsHttpError(502, 'unreadable_answer');
+  return body as T;
 }
 
 export interface TokenGrant {

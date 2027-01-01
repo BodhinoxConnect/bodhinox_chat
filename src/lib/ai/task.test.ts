@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { AiMemberLimitError } from './member-limits'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 
 const h = vi.hoisted(() => ({
@@ -75,12 +76,20 @@ describe('runAiTask gates: zero provider calls', () => {
     expect(fakeCalls()).toHaveLength(0)
   })
 
+  it("a member over their own limit gets its own reason, and work that only runs as a member has no member (backlog 367)", async () => {
+    h.reserveAi.mockRejectedValue(new AiMemberLimitError('own limit'))
+    expect(await runAiTask(base())).toMatchObject({ ok: false, reason: 'member_limit' })
+    expect(await runAiTask(base({ memberId: null }))).toMatchObject({ ok: false })
+    expect(h.reserveAi.mock.calls.map((call) => call[2].memberId)).toEqual([USER, null])
+    expect(fakeCalls()).toHaveLength(0)
+  })
+
   it('usage limits are held before the call, as one task source event', async () => {
     h.reserveAi.mockRejectedValue(new PlanLimitError('limit'))
     expect(await runAiTask(base())).toMatchObject({ ok: false, reason: 'quota' })
     expect(fakeCalls()).toHaveLength(0)
     expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, expect.stringMatching(/^task:[0-9a-f-]{36}$/),
-      { site: 'assistant_task', tokens: expect.any(Number), workspaceCap: true }, expect.anything())
+      { site: 'assistant_task', tokens: expect.any(Number), workspaceCap: true, memberId: USER }, expect.anything())
     await runAiTask(base({ sourceKey: 'task:job-7' }))
     expect(h.reserveAi.mock.calls[1][1]).toBe('task:job-7')
   })

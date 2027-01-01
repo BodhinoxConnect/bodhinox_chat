@@ -18,6 +18,7 @@ vi.mock('@/lib/audience/http', async (original) => ({ ...(await original<typeof 
 vi.mock('@/lib/ai/config', async (original) => ({ ...(await original<typeof import('@/lib/ai/config')>()), loadAiConfig: async () => h.config }));
 vi.mock('@/lib/ai/shop-changer', async (original) => ({ ...(await original<typeof import('@/lib/ai/shop-changer')>()), changeShop: h.change }));
 
+import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { POST } from './route';
 
 const body = { idea: 'Warmer color', template: 'wellness', theme: { colors: {} }, sections: [], hasMain: false };
@@ -40,5 +41,12 @@ describe('POST /api/commerce/store-site/ai-change', () => {
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe('ai_not_configured');
     expect(h.change).not.toHaveBeenCalled();
+  });
+
+  it("answers a member's own AI limit with its code and the text in their language (backlog 367)", async () => {
+    h.config = { provider: 'openai', model: 'm' };
+    h.change.mockRejectedValue(new AiMemberLimitError('Your own limit'));
+    const res = await post(body);
+    expect([res.status, await res.json()]).toEqual([402, { error: 'Your own limit', code: 'member_limit' }]);
   });
 });

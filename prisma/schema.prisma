@@ -1245,6 +1245,8 @@ model ai_usage_log {
   output_price BigInt?
   source_key String?
   log_seq Int? @db.SmallInt
+  // 20270426100000 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
   @@unique([account_id, id])
   // 20261111101000_ai_usage_log_created_index (built CONCURRENTLY by the SQL).
   @@index([created_at], map: "ai_usage_log_created_idx")
@@ -1671,6 +1673,10 @@ model whatsapp_forms {
   whatsapp_config_id String? @db.Uuid
   waba_id String?
   system_kind String?
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(false)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, name])
   @@unique([account_id, id])
   @@index([account_id, whatsapp_config_id], map: "whatsapp_forms_account_number_idx")
@@ -1689,8 +1695,13 @@ model whatsapp_form_sessions {
   expires_at DateTime @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
   answers Json  @default("{}") @db.JsonB
+  /// Backlog 180: the WhatsApp message that carried the form and when WhatsApp accepted it; both null when that is not known.
+  whatsapp_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, form_id, created_at], map: "whatsapp_form_sessions_form_idx")
+  // 20270427110100 and 20270427110200: the partial indexes whatsapp_form_sessions_sent_idx (WHERE sent_at IS NOT NULL) and
+  // whatsapp_form_sessions_contact_idx (WHERE contact_id IS NOT NULL) are owned by the SQL.
 }
 
 model whatsapp_form_responses {
@@ -2788,6 +2799,36 @@ model meta_lead_followup_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// 20270427130000 (backlog 55): the Google Sheet that gets each new lead of one form. A CHECK refuses enabled without enabled_at.
+model meta_lead_sheet_rules {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  form_id String
+  enabled Boolean @default(false)
+  spreadsheet_id String
+  sheet String
+  enabled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, form_id])
+  @@unique([account_id, id])
+}
+
+/// 20270427130000 (backlog 55): what became of one lead's row in the sheet; ids and codes only, worker writes.
+model meta_lead_sheet_rows {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  lead_id String @db.Uuid
+  form_id String
+  status String @default("queued")
+  reason String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, lead_id])
+  @@unique([account_id, id])
+  @@index([account_id, form_id, settled_at(sort: Desc)], map: "meta_lead_sheet_rows_form_idx")
+}
+
 model meta_ad_insights {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   connection_id String @db.Uuid
@@ -3116,6 +3157,8 @@ model commerce_settings {
   review_store_orders_since DateTime? @db.Timestamptz(6)
   /// Backlog 340 (20270410220000): where a WhatsApp cart is finished, 'bodhinox' | 'shopify' | 'none'. Read only with SHOPIFY_CART_LINK_ENABLED.
   whatsapp_cart_checkout String @default("bodhinox")
+  /// Backlog 186: a buyer's rating of this many stars or fewer alerts the team; null = off. Read only with FORM_ALERTS_ENABLED.
+  low_review_alert_max Int? @db.SmallInt
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -4048,6 +4091,18 @@ model ai_workspace_settings {
   /// 20270421200200_auto_translate_settings (v3.4-c): translate every incoming message, and at most how many a day (1 to 10,000).
   auto_translate_enabled Boolean @default(false)
   auto_translate_daily_limit Int @default(500)
+  /// 20270426100040 (backlog 367): the monthly AI token limit of every member without an own one; null = none.
+  member_monthly_tokens BigInt?
+}
+
+/// 20270426100020 (backlog 367, MEMBER_AI_LIMITS_ENABLED): a member's own monthly AI token limit; goes with the membership.
+model ai_member_limits {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  monthly_tokens BigInt
+  updated_by String? @db.Uuid
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, user_id])
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -4258,7 +4313,9 @@ model usage_events {
   state String @default("reserved")
   reserved_at DateTime @db.Timestamptz(6) @default(now())
   settled_at DateTime? @db.Timestamptz(6)
-  // usage_events_reserved_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
+  /// 20270426100010 (backlog 367): the member who asked; null for automatic work. Audit identity, no foreign key.
+  requested_by String? @db.Uuid
+  // usage_events_reserved_idx, usage_events_member_idx and usage_events_housekeeping_idx are partial and owned by the SQL.
   @@unique([account_id, metric, source_key])
 }
 
@@ -7133,6 +7190,10 @@ model web_forms {
   after_submit_url String?
   /// A file of the media library (composite key to media_objects, SET NULL).
   after_submit_media_id String? @db.Uuid
+  /// Backlog 186 (FORM_ALERTS_ENABLED): tell the team about every submission, and about a rating (alert_rating_field) at or below alert_rating_max.
+  alert_on Boolean @default(true)
+  alert_rating_field String?
+  alert_rating_max Int? @db.SmallInt
   @@unique([account_id, id])
   @@index([account_id, created_at], map: "web_forms_account_created_idx")
 }
@@ -7472,8 +7533,11 @@ model tickets {
   overdue_marked_at DateTime? @db.Timestamptz(6)
   /// v2.2-e: when the due-soon alert is made for a whole-day due date; null: an hour before due_at.
   due_alert_at DateTime? @db.Timestamptz(6)
+  /// Backlog 179: what a flow opened it for (ids only, see src/lib/customer-tickets/from-flow.ts); null when a member opened it.
+  source_key String?
   @@unique([account_id, id])
   @@unique([account_id, number])
+  // 20270427100300: the partial unique index tickets_source_key_idx (account_id, source_key) WHERE source_key IS NOT NULL is owned by the SQL.
   @@index([due_at], map: "tickets_due_open_idx")
   @@index([account_id, status, due_at], map: "tickets_status_idx")
   // Partial indexes (WHERE in SQL).

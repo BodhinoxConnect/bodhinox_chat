@@ -18,8 +18,10 @@
 // `manualConnect`: the caller may connect a number by pasting an access token
 // (workspace owners and platform admins); Settings shows only "Connect with
 // Facebook" to everyone else once Embedded Signup is configured.
+// `moveGuide: true`: the Connect WhatsApp dialog offers the guide for a number with another provider (NUMBER_MOVE_GUIDE_ENABLED).
 
 import { NextResponse } from 'next/server';
+import { numberMoveGuideEnabled } from '@/lib/whatsapp/number-move-flag';
 
 import { getCurrentAccount, toErrorResponse, type AccountContext } from '@/lib/auth/account';
 import { areaRole } from '@/lib/auth/custom-roles';
@@ -62,7 +64,8 @@ export async function GET(request: Request) {
       });
     });
     return NextResponse.json(
-      { numbers: connectedOnly ? numbers.filter((n) => !n.removed) : numbers, manualConnect: await canConnectManually(ctx, request) },
+      { numbers: connectedOnly ? numbers.filter((n) => !n.removed) : numbers, manualConnect: await canConnectManually(ctx, request),
+        ...(numberMoveGuideEnabled() ? { moveGuide: true } : {}) },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (error) {

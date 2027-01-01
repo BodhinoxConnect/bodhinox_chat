@@ -35,6 +35,7 @@ vi.mock('./graph', async (original) => ({
 }));
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
+import { standingRole } from '@/lib/auth/custom-roles';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import {
   handleAudienceSyncJob, hashEmail, hashPhone, listAudiences, recheckAudience, removeAudience, requestAudienceCreate,
@@ -153,6 +154,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta custom audiences on Po
     await handleAudienceSyncJob(accountA, { audienceId: listId }, attempt);
     expect(graph.createList).toHaveBeenCalledTimes(1);
     expect(graph.replace).toHaveBeenCalledTimes(2);
+  });
+
+  it('a member who may see only some chats makes no list from a "WhatsApp form" segment and sees no figures of one (backlog 180)', async () => {
+    const add = async (name: string) => (await owner.query('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb) RETURNING id::text AS id',
+      [accountA, adminA, name, JSON.stringify({ match: 'all', conditions: [{ field: 'form_status', formId: randomUUID(), op: 'completed' }] })])).rows[0].id as string;
+    const input = { kind: 'customer_list' as const, adAccountId: ID.adAccount, name: 'Form people', segmentId: await add('Form people'), autoSync: false };
+    const made = await requestAudienceCreate(asA, input);
+    await owner.query("UPDATE meta_audiences SET status='ready', meta_audience_id='777', uploaded_count=3, matched_lower=10, matched_upper=20, last_error_code='empty_segment' WHERE id=$1", [made.id]);
+    const figures = { uploadedCount: 3, matchedLower: 10, matchedUpper: 20, lastErrorCode: 'empty_segment' }, none = { uploadedCount: null, matchedLower: null, matchedUpper: null, lastErrorCode: null };
+    const seenBy = async (actor: MetaAdsActor, id: string) => (await listAudiences(actor)).find((x) => x.id === id);
+    expect(await seenBy(viewer, made.id)).toMatchObject(figures);
+    try {
+      const access = { contacts: 'admin', campaigns: 'admin', chats: 'none' } as const;
+      const role = (await owner.query("INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,'No chats','admin',$2) RETURNING id",
+        [accountA, JSON.stringify(access)])).rows[0].id;
+      await owner.query('UPDATE account_memberships SET custom_role_id=$3, role=$4 WHERE account_id=$1 AND user_id=$2', [accountA, adminA, role, standingRole({ baseRole: 'admin', access })]);
+      await owner.query('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [accountA, viewerA]);
+      expect(await failure(requestAudienceCreate(asA, { ...input, name: 'Again' }))).toBe('all_chats_only');
+      expect((await owner.query("SELECT 1 FROM meta_audiences WHERE account_id=$1 AND name='Again'", [accountA])).rows).toEqual([]);
+      for (const actor of [asA, viewer]) {
+        expect(await seenBy(actor, made.id)).toMatchObject({ ...none, name: 'Form people', status: 'ready' });
+        expect(await seenBy(actor, listId)).toMatchObject({ uploadedCount: 2, matchedLower: 1000 });
+      }
+      expect(await setAudienceAutoSync(asA, made.id, false)).toMatchObject(none);
+      expect(await recheckAudience(asA, made.id)).toMatchObject(none);
+      expect(await requestAudienceSync(asA, made.id)).toMatchObject(none);
+      const plain = await requestAudienceCreate(asA, { ...input, name: 'Plain list', segmentId });
+      await removeAudience(asA, plain.id);
+    } finally {
+      await owner.query("UPDATE account_memberships SET custom_role_id=NULL, role='admin' WHERE account_id=$1 AND user_id=$2", [accountA, adminA]);
+      await owner.query('DELETE FROM member_channel_scopes WHERE account_id=$1', [accountA]);
+    }
+    expect(await seenBy(asA, made.id)).toMatchObject({ uploadedCount: 3 });
+    await removeAudience(asA, made.id);
+    await owner.query("DELETE FROM jobs WHERE tenant_id=$1 AND payload->>'audienceId'=$2", [accountA, made.id]);
   });
 
   it('the 6-hourly run uploads auto-sync lists only; members may read but not change them', async () => {

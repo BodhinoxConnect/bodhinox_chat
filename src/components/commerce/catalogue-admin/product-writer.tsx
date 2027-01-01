@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { authFetch } from "@/lib/auth/client";
+import { MEMBER_LIMIT } from "@/lib/auth/errors";
 import { WRITER_LIMITS, WRITER_TONES, type WriterTone } from "@/lib/ai/product-writer-limits";
 import { OptionSelect } from "@/components/ui/option-select";
 
@@ -35,8 +36,9 @@ export function ProductWriter({ name, onUse }: { name: string; onUse: (text: str
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, attributes, tone }),
     }).catch(() => null);
     setBusy(false);
-    const data = (await res?.json().catch(() => ({}))) as { description?: string; code?: string };
+    const data = (await res?.json().catch(() => ({}))) as { description?: string; code?: string; error?: string };
     if (!res?.ok || !data.description) {
+      if (data.code === MEMBER_LIMIT && data.error) return void toast.error(data.error);
       const known = ["ai_not_configured", "invalid", "ai_disabled"];
       toast.error(t(`errors.${known.includes(data.code ?? "") ? data.code : res?.status === 429 || res?.status === 402 ? "limit" : "generic"}` as never));
       return;

@@ -14,7 +14,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { compileSelect } from '@/lib/repositories/query';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
+import { ALREADY_PAID_SKIP_CODE, FORM_COMPLETED_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest,
   type FixtureUser, type TenantPair,
@@ -212,9 +212,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [id]);
       await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [id]);
       expect(await resume(agent, 'failed')).toMatchObject({ status: 403, body: { code: 'instagram_not_allowed' } });
-      // Only the people on their own account are left: a person who paid is never sent to again.
-      await q('UPDATE broadcast_recipients SET error_code=$3 WHERE broadcast_id=$1 AND conversation_id=$2', [id, onY, ALREADY_PAID_SKIP_CODE]);
-      expect((await resume(agent, 'failed')).status).toBe(202);
+      // Only the people on their own account are left: a person who completed the form or paid is never sent to again.
+      for (const code of [FORM_COMPLETED_SKIP_CODE, ALREADY_PAID_SKIP_CODE]) {
+        await q('UPDATE broadcast_recipients SET error_code=$3 WHERE broadcast_id=$1 AND conversation_id=$2', [id, onY, code]);
+        expect((await resume(agent, 'failed')).status, String(code)).toBe(202);
+      }
       const accounts = async () => (await q("SELECT payload->'allowedAccounts' AS ids FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1 AND payload->>'scope'='failed' ORDER BY created_at DESC LIMIT 1", [id]))[0].ids;
       expect(await accounts(), 'the job keeps to them as well').toEqual([X]);
       await free();

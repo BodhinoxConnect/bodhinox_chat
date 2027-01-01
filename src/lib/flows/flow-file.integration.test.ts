@@ -73,11 +73,13 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     const pipeA = await named('pipelines', a, 'F6 Sales', by(a)), pipeB = await named('pipelines', b, 'F6 Sales', by(b)), otherB = await named('pipelines', b, 'F6 Other', by(b));
     const stageA = await named('pipeline_stages', a, 'F6 Won', { pipeline_id: pipeA }), stageB = await named('pipeline_stages', b, 'F6 Won', { pipeline_id: pipeB });
     await named('pipeline_stages', b, 'F6 Won', { pipeline_id: otherB });
+    const teamA = await named('teams', a, 'F6 Service', {}), teamB = await named('teams', b, 'F6 Service', {}), goneA = await named('teams', a, 'F6 Only in A', {});
     const second = await flow(a, 'F6 second', [['go', 'connect_flow', { flow_id: '' }]]);
     const first = await flow(a, 'F6 first', [
       ['start', 'start', { next_node_key: 'say' }],
       ['say', 'send_message', { text: `Hi {{custom.${fieldA}|you}}`, next_node_key: 'do' }],
-      ['do', 'actions', { actions: [{ type: 'add_tag', tag_id: tagA }, { type: 'add_tag', tag_id: onlyA }, { type: 'remove_tag', tag_id: twice }, { type: 'create_deal', pipeline_id: pipeA, stage_id: stageA, title: 'T' }, { type: 'start_flow', flow_id: second }], next_node_key: 'who' }],
+      ['do', 'actions', { actions: [{ type: 'add_tag', tag_id: tagA }, { type: 'add_tag', tag_id: onlyA }, { type: 'remove_tag', tag_id: twice }, { type: 'create_deal', pipeline_id: pipeA, stage_id: stageA, title: 'T' }, { type: 'start_flow', flow_id: second },
+        { type: 'create_ticket', subject: 'Repair', priority: 'high', team_id: teamA }, { type: 'create_ticket', subject: 'Repair', priority: 'low', team_id: goneA }], next_node_key: 'who' }],
       ['who', 'assign_agent', { mode: 'specific', agent_id: a.users.agent.userId, next_node_key: '' }],
     ], { status: 'active', numbers: ['919999999999'] });
     await q("UPDATE flow_nodes SET config=jsonb_build_object('flow_id',$2::text) WHERE flow_id=$1", [second, first]);
@@ -95,13 +97,14 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect(loaded.status).toBe(201);
     const flows = loaded.body.flows as ImportedFlow[];
     expect(flows[0].missing.map((m) => [m.step, m.field, m.kind, m.name, m.reason])).toEqual([
-      ['do', 'actions.1.tag_id', 'tag', 'F6 only here', 'no_match'], ['do', 'actions.2.tag_id', 'tag', 'F6 twice', 'several_matches'], ['who', 'agent_id', 'member', null, 'left_out']]);
+      ['do', 'actions.1.tag_id', 'tag', 'F6 only here', 'no_match'], ['do', 'actions.2.tag_id', 'tag', 'F6 twice', 'several_matches'], ['do', 'actions.6.team_id', 'team', 'F6 Only in A', 'no_match'], ['who', 'agent_id', 'member', null, 'left_out']]);
     expect(flows[1]).toMatchObject({ name: 'F6 second', channel: 'whatsapp', missing: [] });
     const rows = await flowsOf(b);
     expect(rows).toMatchObject([{ id: flows[0].id, name: 'F6 first', status: 'draft', entry_node_id: 'start', trigger_config: { keywords: ['hi'] }, test_numbers: [], execution_count: 0, published_version_id: null, user_id: b.users.agent.userId }, { id: flows[1].id, status: 'draft' }]);
     const nodes = await nodesOf(flows[0].id);
     expect(nodes.say).toEqual({ text: `Hi {{custom.${fieldB}|you}}`, next_node_key: 'do' });
-    expect(nodes.do.actions).toEqual([{ type: 'add_tag', tag_id: tagB }, { type: 'add_tag', tag_id: '' }, { type: 'remove_tag', tag_id: '' }, { type: 'create_deal', pipeline_id: pipeB, stage_id: stageB, title: 'T' }, { type: 'start_flow', flow_id: flows[1].id }]);
+    expect(nodes.do.actions).toEqual([{ type: 'add_tag', tag_id: tagB }, { type: 'add_tag', tag_id: '' }, { type: 'remove_tag', tag_id: '' }, { type: 'create_deal', pipeline_id: pipeB, stage_id: stageB, title: 'T' }, { type: 'start_flow', flow_id: flows[1].id },
+      { type: 'create_ticket', subject: 'Repair', priority: 'high', team_id: teamB }, { type: 'create_ticket', subject: 'Repair', priority: 'low' }]);
     expect(await nodesOf(flows[1].id)).toEqual({ go: { flow_id: flows[0].id } });
     expect(await audits(b)).toMatchObject([{ action: 'flows.imported', metadata: { flows: 2, flow_ids: flows.map((f) => f.id) }, user_id: b.users.agent.userId }]);
     // The workspace it came from is as before.

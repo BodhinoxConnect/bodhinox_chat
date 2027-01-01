@@ -20,6 +20,7 @@ import { autoTranslateEnabled } from '../auto-translate-flag';
 import { isAiFeatureAvailable, readAiSettings, TRANSLATION_LANGUAGE_NAMES } from '../settings';
 import { runAiTask } from '../task';
 import { classifySensitive, type SensitiveCategory } from '../safety/sensitive';
+import { AiMemberLimitError } from '../member-limits';
 import type { AiFallbackReason, KnowledgeCitation } from '../types';
 import { loadContext, type ContextRequest } from '../context-providers';
 import { latestCustomerText, loadTranscript, recentCustomerTextOf, transcriptBlock } from '../context-providers/conversation';
@@ -139,8 +140,9 @@ export async function suggestReplies(member: AssistMember, conversationId: strin
   // budget first (runAiTask repeats the exact check before the chat call).
   const budget = featureBudget('suggest');
   try {
-    await requireAiBudget(member.accountId, 'suggest', maxTokensFor('suggest', transcriptBlock(transcript).text.slice(-budget.maxInputChars)));
+    await requireAiBudget(member.accountId, 'suggest', maxTokensFor('suggest', transcriptBlock(transcript).text.slice(-budget.maxInputChars)), undefined, member.userId);
   } catch (error) {
+    if (error instanceof AiMemberLimitError) return fail('member_limit');
     if (error instanceof AuthError && error.status === 402) return fail('quota');
     throw error;
   }

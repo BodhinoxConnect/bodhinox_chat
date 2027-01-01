@@ -44,7 +44,7 @@ describe('CallTranscript', () => {
   });
 
   it('says why it failed, and offers another try only when the server allows one', () => {
-    for (const [error, key] of [['too_long', 'tooLong'], ['quota', 'quota'], ['media_missing', 'missing'], ['provider_error', 'other'], [null, 'other']] as const)
+    for (const [error, key] of [['too_long', 'tooLong'], ['quota', 'quota'], ['member_limit', 'memberLimit'], ['media_missing', 'missing'], ['provider_error', 'other'], [null, 'other']] as const)
       expect(show({ status: 'failed', error })).toContain(t.reasons[key]);
     expect(show({ status: 'failed', error: 'quota', can_request: true })).toContain(t.tryAgain);
     expect(show({ status: 'failed', error: 'too_long' })).not.toContain(t.tryAgain);
@@ -82,6 +82,7 @@ describe('requests', () => {
     expect(await loadTranscript('c1', false)).toBeNull();
     expect(h.fetch.mock.calls[1][0]).toBe('/api/calls/c1/transcript?state=1');
     for (const [response, problem] of [[answer('pending'), null], [Response.json({ code: 'limit' }, { status: 409 }), 'limit'],
+      [Response.json({ error: 'own limit', code: 'member_limit' }, { status: 402 }), 'memberLimit'],
       [Response.json({ code: 'not_available' }, { status: 409 }), 'notAvailable'], [new Response('', { status: 403 }), 'requestFailed']] as const) {
       h.fetch.mockResolvedValueOnce(response);
       expect(await requestTranscript('c1')).toBe(problem);

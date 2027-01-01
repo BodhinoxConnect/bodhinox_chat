@@ -57,5 +57,12 @@ export const isPaymentGroup = (value: unknown): value is PaymentGroup =>
  */
 export const CAMPAIGN_BUTTON_OPS = ['tapped'] as const;
 export const FORM_ANSWER_OPS = ['answered'] as const;
+/**
+ * Backlog 180 (FORM_REPORTS_ENABLED): completed a WhatsApp form, or was sent it at least `waitHours` ago and never completed it.
+ * Made on the form's report. The choices of the waiting time, in hours; the server takes whole days, at most 30.
+ */
+export const FORM_STATUS_OPS = ['completed', 'not_completed'] as const;
+export const FORM_WAIT_HOURS = [24, 72, 168, 336] as const;
+export const FORM_WAIT_MAX_HOURS = 720;
 /** Longest button label a condition may name (Meta allows 25 characters on a template button). */
 export const BUTTON_LABEL_MAX = 60;

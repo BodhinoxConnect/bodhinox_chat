@@ -47,11 +47,11 @@ describe('channel capabilities', () => {
     expect(nodeAvailableOn('send_media', 'instagram', { media_type: 'document', media_url: 'https://x.test/a.pdf' }).ok).toBe(true);
     expect(nodeAvailableOn('send_media', 'instagram', { media_type: 'document', media_url: 'https://x.test/a.docx' }).ok).toBe(false);
     const rows = (n: number) => ({ sections: [{ rows: Array.from({ length: n }, (_, i) => ({ reply_id: `r${i}`, title: `Row ${i}` })) }] });
-    expect(listFitsQuickReplies(rows(11))).toBe(true);
+    expect(listFitsQuickReplies(rows(13))).toBe(true);
     expect(nodeAvailableOn('send_product', 'instagram', {}, { productCards: true })).toEqual({ ok: true });
     expect(nodeAvailableOn('send_product', 'messenger', {}, { productCards: true })).toEqual({ ok: false, reason: 'unavailable_on_channel' });
     expect(nodeAvailableOn('send_product_list', 'instagram', {}, { productCards: true })).toEqual({ ok: false, reason: 'unavailable_on_channel' });
-    expect(nodeAvailableOn('send_list', 'instagram', rows(12))).toEqual({ ok: false, reason: 'unavailable_on_channel' });
+    expect(nodeAvailableOn('send_list', 'instagram', rows(14))).toEqual({ ok: false, reason: 'unavailable_on_channel' });
     expect(nodeAvailableOn('send_message', 'instagram', { text: 'é'.repeat(501) })).toEqual({ ok: true, warning: 'text_over_limit' });
   });
 

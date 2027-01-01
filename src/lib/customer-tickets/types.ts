@@ -70,6 +70,19 @@ export interface TicketFieldValueDto { id: string; name: string; type: CustomFie
 export interface TicketViewDto { id: string; name: string; filters: TicketFilters }
 export interface TicketSettingsDto { solved_message_enabled: boolean; solved_message_text: string | null }
 
+/** Backlog 179: the settings of the flow action "Create ticket". */
+export interface FlowTicketAction { subject: string; priority: TicketPriority; team_id?: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Whether the action can run and be published. The subject is the author's own text: a variable would copy customer text into the ticket. */
+export function flowTicketProblem(raw: { subject?: unknown; priority?: unknown; team_id?: unknown }): 'subject' | 'invalid' | null {
+  if (typeof raw.subject !== 'string' || !raw.subject.trim() || raw.subject.length > MAX_TICKET_SUBJECT || raw.subject.includes('{{')) return 'subject';
+  return (TICKET_PRIORITIES as readonly unknown[]).includes(raw.priority) && (raw.team_id === undefined || (typeof raw.team_id === 'string' && UUID.test(raw.team_id))) ? null : 'invalid';
+}
+
+/** Backlog 179, only for a ticket opened for a sent form: the answers as its chat message shows them; null once that message is gone, cleared or hidden from this member. */
+export interface TicketFormAnswers { text: string | null }
+
 /** The "your ticket is solved" message to the customer. 'unknown': it may have been sent; a person checks, nothing re-sends. */
 export const TICKET_NOTICE_STATUSES = ['pending', 'sending', 'sent', 'skipped', 'failed', 'unknown'] as const;
 export type TicketNoticeStatus = (typeof TICKET_NOTICE_STATUSES)[number];

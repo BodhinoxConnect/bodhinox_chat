@@ -143,7 +143,7 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [resetting, setResetting] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const { numbers, reload: reloadNumbers, manualConnect } = useWhatsAppNumbers();
+  const { numbers, reload: reloadNumbers, manualConnect, moveGuide } = useWhatsAppNumbers();
   // On a narrow screen the tab bar scrolls sideways: keep the open tab in view.
   useEffect(() => {
     const list = document.querySelector<HTMLElement>('[data-wa-tabs]');
@@ -530,7 +530,7 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
         // The header does not let its action shrink, so on a phone the buttons wrap within the card's width.
         <div className="flex max-w-[calc(100vw-3.5rem)] flex-wrap items-center justify-end gap-2">
           <NumbersCsvButton numbers={numbers} />
-          {canEditSettings && <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} />}
+          {canEditSettings && <WhatsAppConnectChooser onConnected={handleConnected} onPin={onPin} onAddManually={startAdding} manualAllowed={manualConnect} moveGuide={moveGuide} label={numbers.length > 0 ? tn('chooser.addNumber') : undefined} />}
         </div>
       }
     />

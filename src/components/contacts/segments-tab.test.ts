@@ -9,6 +9,7 @@ describe('uncountedReason', () => {
     expect(uncountedReason({ total: null })).toBe('broken');
     expect(uncountedReason({ total: null, unavailable: true })).toBe('notCounted');
     expect(uncountedReason({ total: null, unavailable: true, agents_only: true })).toBe('agentsOnly');
-    expect(en.Contacts.redesign.segmentsTab).toMatchObject({ notCounted: expect.any(String), agentsOnly: expect.any(String) });
+    expect(uncountedReason({ total: null, unavailable: true, all_chats_only: true })).toBe('allChatsOnly');
+    expect(en.Contacts.redesign.segmentsTab).toMatchObject({ notCounted: expect.any(String), agentsOnly: expect.any(String), allChatsOnly: expect.any(String) });
   });
 });

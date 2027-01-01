@@ -70,6 +70,7 @@ describe('instagram sender checks', () => {
       .toThrow(expect.objectContaining({ code: 'invalid_request' }));
     const many = Array.from({ length: 14 }, (_, i) => ({ title: `t${i}`, payload: `p${i}` }));
     expect(() => checkInstagramChoices(target(1), 'Pick', many, { sender: 'automated', now })).toThrow(ChannelUnavailableError);
+    expect(() => checkInstagramChoices(target(1), 'Pick', many.slice(1), { sender: 'automated', now })).not.toThrow();
   });
 
   it('sends with the decrypted token in the header and returns the mid', async () => {

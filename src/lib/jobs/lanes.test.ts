@@ -70,6 +70,10 @@ describe('worker lanes', () => {
     expect(jobLane('indiamart.lead_followup')).toBe('inbound');
   });
 
+  it('adds a Facebook lead to a Google Sheet on the bulk lane (backlog 55)', () => {
+    expect(jobLane('meta.lead_sheet')).toBe('bulk');
+  });
+
   it('looks for due Instagram posts on the timers lane and makes them on the bulk lane (v3.3-d)', () => {
     expect(jobLane('instagram.posts_due')).toBe('timers');
     expect(jobLane('instagram.post_step')).toBe('bulk');

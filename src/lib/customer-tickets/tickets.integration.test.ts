@@ -158,7 +158,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('customer tickets on Postgre
     await expect(withTenant(boss, (tx) => tx.$executeRaw`UPDATE ticket_events SET to_value='x' WHERE ticket_id=${ticket.id}::uuid`)).rejects.toThrow(DENIED);
     await expect(withTenant(boss, (tx) => tx.$executeRaw`DELETE FROM ticket_events WHERE ticket_id=${ticket.id}::uuid`)).rejects.toThrow(DENIED);
     const worker = getWorkerPrisma();
-    await expect(withTenant({ accountId: A }, (tx) => tx.$executeRaw`INSERT INTO tickets(number,subject) VALUES(999,'x')`, worker)).rejects.toThrow(DENIED);
+    await expect(withTenant({ accountId: A }, (tx) => tx.$executeRaw`INSERT INTO tickets(number,subject) VALUES(999,'x')`, worker)).rejects.toThrow(/row-level security|42501/i); // backlog 179: only with a source_key
     await expect(withTenant({ accountId: A }, (tx) => tx.$executeRaw`UPDATE tickets SET subject='x' WHERE id=${ticket.id}::uuid`, worker)).rejects.toThrow(DENIED);
     // v2.2-e: the worker stamps the due marks, and only those.
     expect(await withTenant({ accountId: A }, (tx) => tx.$executeRaw`UPDATE tickets SET due_alert_sent_at=now(), overdue_marked_at=now() WHERE id=${ticket.id}::uuid`, worker)).toBe(1);

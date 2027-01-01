@@ -15,6 +15,7 @@ import { POST as draftRoute } from '@/app/api/public/forms/[key]/draft/route';
 import { POST as stepRoute } from '@/app/api/public/forms/[key]/step/route';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import * as notify from '@/lib/inbox/notify';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
@@ -135,6 +136,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('web form drafts on PostgreS
     expect(await q('SELECT count(*)::int AS n FROM domain_events WHERE account_id=$1 AND subject_id=$2', [A, draftId])).toEqual([{ n: 0 }]);
     expect(await q('SELECT account_id::text AS account_id, user_id::text AS user_id, type, link FROM notifications WHERE dedupe_key=$1', [`web-form:${draftId}`]))
       .toEqual([{ account_id: A, user_id: ownerA, type: 'automation_notice', link: `/forms/web/${id}?tab=responses` }]);
+  });
+
+  it.each(['true', ''])('keeps the submission and its save_to job when the alert fails in the database (backlog 186, FORM_ALERTS_ENABLED=%j)', async (enabled) => {
+    vi.stubEnv('FORM_ALERTS_ENABLED', enabled);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A failing statement, not only an exception: it aborts the transaction unless a savepoint is rolled back.
+    const failing = vi.spyOn(notify, 'createNotification').mockImplementation(async (tx) => { await tx.$queryRaw`SELECT 1/0`; throw new Error('not reached'); });
+    try {
+      const { id, publicKey } = await form(A);
+      const f = await live(publicKey);
+      const ref = signFormRef({ formId: id, ...await contact(A, ownerA) });
+      await open(f, { ref });
+      await save(f, { ref }, 0, { name: 'Asha' });
+      expect(await save(f, { ref }, 1, { email: 'asha.alert@example.com' }, true)).toEqual({ step: 2, finished: true });
+      expect(failing).toHaveBeenCalledTimes(1);
+      expect(await draftsOf(id)).toMatchObject([{ status: 'finished', answers: { name: 'Asha', email: 'asha.alert@example.com' } }]);
+      const [{ id: draftId }] = await q<{ id: string }>('SELECT id::text AS id FROM web_form_drafts WHERE form_id=$1', [id]);
+      expect(await q("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND payload->>'draftId'=$2", [A, draftId])).toEqual([{ n: 1 }]);
+      expect(await q('SELECT count(*)::int AS n FROM notifications WHERE dedupe_key=$1', [`web-form:${draftId}`])).toEqual([{ n: 0 }]);
+      expect(log).toHaveBeenCalledWith('[forms] alert not stored', { accountId: A, category: expect.any(String) });
+    } finally {
+      failing.mockRestore();
+      log.mockRestore();
+      vi.stubEnv('FORM_ALERTS_ENABLED', '');
+    }
   });
 
   it('answers 410 for an expired draft and never opens a draft of another form by its token', async () => {

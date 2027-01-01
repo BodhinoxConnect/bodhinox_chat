@@ -160,6 +160,8 @@ export interface FlowEditorContextValue {
   sendFailurePath: boolean;
   /** Backlog 341: ONE_TIME_CODES_ENABLED, for the "Create discount code" action. */
   oneTimeCodes: boolean;
+  /** Backlog 179: FLOW_TICKET_STEP_ENABLED with customer tickets on, for the "Create ticket" action. */
+  ticketStep: boolean;
   /** A05: the map pin step, "skip if known" and "returning customer" are on offer. */
   extraSteps: boolean;
   /** A05: the flow's entry limit is on offer. */
@@ -562,6 +564,7 @@ interface ProviderProps {
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
   oneTimeCodes?: boolean;
+  ticketStep?: boolean;
   /** A05, A06: likewise (extra_steps, entry_limit, step_options, ref_extras). */
   extraSteps?: boolean;
   entryLimit?: boolean;
@@ -648,6 +651,7 @@ export function FlowEditorProvider({
   section: sectionProp,
   sendFailurePath = false,
   oneTimeCodes = false,
+  ticketStep = false,
   extraSteps = false,
   entryLimit = false,
   stepOptions = false,
@@ -794,10 +798,10 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
+        { consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin, comments: { matchV2, replyV2, defaultReplyV2, followGateV2 } },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(channelScope === "messenger" ? "messengerConnectsElsewhere"
         : target === "messenger" ? "connectsToMessenger" : target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, ticketStep, instagramOrders, productCards, dateDaysBefore, shopifyMessages, extraSteps, stepOptions, admin, matchV2, replyV2, defaultReplyV2, followGateV2],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1203,6 +1207,7 @@ export function FlowEditorProvider({
       canActivate,
       sendFailurePath,
       oneTimeCodes,
+      ticketStep,
       extraSteps,
       entryLimit,
       stepOptions,
@@ -1252,6 +1257,7 @@ export function FlowEditorProvider({
       canActivate,
       sendFailurePath,
       oneTimeCodes,
+      ticketStep,
       extraSteps,
       entryLimit,
       stepOptions,

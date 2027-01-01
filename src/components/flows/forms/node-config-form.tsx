@@ -239,6 +239,7 @@ function StepFields({
           currentKey={node.node_key}
           onUpdateConfig={onUpdateConfig}
           showAdvanced={showAdvanced}
+          instagram={channelScope === "instagram"}
           messenger={channelScope === "messenger"}
           t={t}
         />
@@ -444,7 +445,7 @@ function SendButtonsForm({
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   showAdvanced: boolean;
-  /** An Instagram flow: link buttons are offered and share the 3-button limit. */
+  /** An Instagram flow: up to 13 reply buttons (quick replies); with a link button all of them share the 3-button limit. */
   instagram: boolean;
   /** A Messenger flow: link buttons too; the text shares 640 characters with its header and footer. */
   messenger: boolean;
@@ -457,6 +458,7 @@ function SendButtonsForm({
   // They go out as one text, joined by an empty line (lib/flows/messenger-validation.ts).
   const around = [cfg.header_text, cfg.footer_text].reduce((sum, part) => sum + (part?.trim() ? part.trim().length + 2 : 0), 0);
   const linkCount = links && Array.isArray(cfg.link_buttons) ? cfg.link_buttons.length : 0;
+  const maxButtons = instagram && !linkCount ? INSTAGRAM_LIMITS.quickReplies : 3;
   const updateButton = (
     idx: number,
     patch: Partial<NonNullable<SendButtonsCfg["buttons"]>[number]>,
@@ -516,9 +518,9 @@ function SendButtonsForm({
             currentKey={currentKey}
           />
         ))}
-        {buttons.length + linkCount < 3 && <AddRowButton label={t("addButton")} onClick={addButton} />}
+        {buttons.length + linkCount < maxButtons && <AddRowButton label={t("addButton")} onClick={addButton} />}
       </MessageBubble>
-      <p className="text-muted-foreground px-1 text-[11px]">{tc("buttonsHint")}</p>
+      <p className="text-muted-foreground px-1 text-[11px]">{maxButtons > 3 ? tMessenger("listHint", { max: maxButtons }) : tc("buttonsHint")}</p>
       {links && (
         <IgLinkButtons value={cfg.link_buttons} replyButtons={buttons.length} removeLabel={t("removeButton")}
           help={messenger ? tMessenger("linkButtonsHelp") : undefined}
@@ -555,6 +557,7 @@ function SendListForm({
   currentKey,
   onUpdateConfig,
   showAdvanced,
+  instagram,
   messenger,
   t,
 }: {
@@ -563,13 +566,16 @@ function SendListForm({
   currentKey: string;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   showAdvanced: boolean;
+  /** An Instagram flow: the options go out as quick replies, up to 13 with titles of 20 characters. */
+  instagram: boolean;
   /** A Messenger flow: the options go out as quick replies, so there is no list button, title or description to see. */
   messenger: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const tc = useTranslations("Flows.builder.composer");
   const tMessenger = useTranslations("Flows.messenger");
-  const maxRows = messenger ? MESSENGER_LIMITS.quickReplies : 10;
+  const quickReplies = messenger ? MESSENGER_LIMITS : instagram ? INSTAGRAM_LIMITS : null;
+  const maxRows = quickReplies?.quickReplies ?? 10;
   const sections = cfg.sections ?? [];
   const totalRows = sections.reduce((sum, s) => sum + s.rows.length, 0);
 
@@ -666,7 +672,7 @@ function SendListForm({
       </MessageBubble>
 
       <div className="flex flex-col gap-3">
-        <p className="text-muted-foreground text-xs">{messenger ? tMessenger("listHint", { max: maxRows }) : tc("listOptionsHint")}</p>
+        <p className="text-muted-foreground text-xs">{quickReplies ? tMessenger("listHint", { max: maxRows }) : tc("listOptionsHint")}</p>
         {sections.map((section, sIdx) => (
           <MessageBubble key={sIdx} className="bg-card">
             {!(messenger && sections.length === 1 && !section.title) && <div className="flex items-center gap-1 px-2">
@@ -691,7 +697,7 @@ function SendListForm({
                 title={row.title}
                 onTitle={(title) => updateRow(sIdx, rIdx, { title })}
                 titleLabel={tc("optionTitle")}
-                maxLength={messenger ? MESSENGER_LIMITS.quickReplyTitleChars : 24}
+                maxLength={quickReplies?.quickReplyTitleChars ?? 24}
                 next={row.next_node_key}
                 onNext={(next_node_key) => updateRow(sIdx, rIdx, { next_node_key })}
                 onRemove={() => removeRow(sIdx, rIdx)}
@@ -713,8 +719,8 @@ function SendListForm({
             {totalRows < maxRows && <AddRowButton label={t("addRow")} onClick={() => addRow(sIdx)} />}
           </MessageBubble>
         ))}
-        {/* WhatsApp's interactive-list spec caps sections at 10 and rows at 10 in all. */}
-        {!messenger && sections.length < 10 && totalRows < 10 && (
+        {/* WhatsApp's interactive-list spec caps sections at 10 and rows at 10 in all (Instagram: 13 quick replies). */}
+        {!messenger && sections.length < 10 && totalRows < maxRows && (
           <Button variant="ghost" size="sm" onClick={addSection} className="self-start">
             <Plus className="h-3.5 w-3.5" />
             {t("addSection")}

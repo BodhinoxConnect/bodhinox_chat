@@ -51,6 +51,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['integrations/sms/webhook', 'outside'],
 
   // Own account, workspace administration, and routes that check the areas themselves (events, media, search).
+  // Backlog 367: limits per team member, for owners and admins only, not for a custom role that manages the AI.
+  ['ai/usage/members', 'own'],
   ['account/consent-policy', 'contacts'],
   ['account/consent-settings', 'contacts'],
   ['account/workspace', 'settings'],

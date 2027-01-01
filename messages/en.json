@@ -2354,7 +2354,8 @@
         "shop_bought": "Shop purchase",
         "shop_rfm": "Best customers",
         "campaign_button": "Tapped a campaign button",
-        "form_answer": "Answered a form question"
+        "form_answer": "Answered a form question",
+        "form_status": "WhatsApp form"
       },
       "ops": {
         "has_any": "has any of",
@@ -2493,7 +2494,15 @@
       "campaignOpsSms": {
         "received": "was sent it",
         "not_received": "was not sent it"
-      }
+      },
+      "formStatusOps": {
+        "completed": "completed it",
+        "not_completed": "did not complete it"
+      },
+      "formWaitLabel": "Waiting time",
+      "formWait": "after {days, plural, one {# day} other {# days}}",
+      "formCompletedHint": "People who completed this form at least once. Forms sent by sequences and automations do not count.",
+      "formNotCompletedHint": "People who got the form at least this long ago, after form reports were turned on, and never completed it. Anyone who got it again since then is left out. Forms sent by sequences and automations do not count."
     },
     "identity": {
       "title": "Channel identities",
@@ -2813,6 +2822,7 @@
         "broken": "A tag, list, field or campaign this segment uses was deleted. Edit the segment to use it again.",
         "notCounted": "Could not be counted right now. Try again later.",
         "agentsOnly": "Only agents and above can see this segment.",
+        "allChatsOnly": "Only members who can see every chat can see this segment.",
         "deletedItem": "a deleted item",
         "subscribed": "subscribed",
         "unsubscribed": "unsubscribed",
@@ -6134,7 +6144,8 @@
           "notify_team": "Notify the team",
           "create_deal": "Add lead",
           "move_deal_stage": "Move lead stage",
-          "add_to_email_list": "Add to Mailchimp list"
+          "add_to_email_list": "Add to Mailchimp list",
+          "create_ticket": "Create ticket"
         },
         "increment": "Add to the number",
         "set": "Set to",
@@ -6167,7 +6178,10 @@
         "emailListNeedsButton": "Choose the button where the customer agrees to emails",
         "emailListButtonNotUnique": "The consent button is on more than one step: give it a reply id no other button or list row in this flow uses",
         "consentNeedsButton": "Record consent saves an opt-in only right after the customer taps a button or list option. Connect this step directly to that button.",
-        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables"
+        "emailListButtonPlainTitle": "On Instagram the consent button needs plain text, without variables",
+        "ticketOff": "Tickets in flows are not turned on",
+        "ticketNeedsSubject": "Give the ticket a subject: plain text without variables, at most {max} characters",
+        "ticketHelp": "Opens one ticket for each WhatsApp form the customer submits and shows the answers in the ticket. Without a form: one ticket each time the flow runs."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -6849,7 +6863,8 @@
         "ad": "Ad",
         "spreadsheet": "Google sheet",
         "id": "Internal ID",
-        "text": "Text"
+        "text": "Text",
+        "team": "Team"
       }
     }
   },
@@ -8402,7 +8417,7 @@
       "noNumberPicked": "Facebook did not return a phone number. Finish every step in the Facebook window and try again.",
       "bizAppUnsupported": "This number is in use on the WhatsApp Business app. Connecting a WhatsApp Business app number is not supported yet; use a number that is not on the app.",
       "pinTitle": "Save your two-step PIN",
-      "pinDescription": "We set this 6-digit two-step verification PIN on the number. It is shown only once; keep it somewhere safe. You need it to move the number later.",
+      "pinDescription": "We sent Meta this 6-digit two-step verification PIN for the number. It is shown only once; keep it somewhere safe, you may need it later. If the number already had a PIN, that one stays in force.",
       "pinDone": "I have saved it",
       "existingPinTitle": "Two-step verification PIN",
       "existingPinDescription": "If this number already has a two-step verification PIN, enter it so Meta can register the number. Leave it empty if there is none: we will set a new PIN and show it to you once.",
@@ -8415,7 +8430,19 @@
       "bizAppConnected": "{name} is connected. Keep the WhatsApp Business app open on your phone while we import your contacts and chats.",
       "bizAppTitle": "Connect your WhatsApp Business app number",
       "bizAppDescription": "You keep using the WhatsApp Business app on your phone, and you can also reply from Bodhinox Connect. In the Facebook window, enter the number and follow the steps it shows on your phone.",
-      "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies."
+      "bizAppKeepOpen": "Keep the app open until we finish. If you agree in the app, we import your contacts and up to 6 months of chats; imported chats never start automations or AI replies.",
+      "popup": {
+        "registered": "This number is already registered on WhatsApp. Use another number, or disconnect it there, wait a few minutes and try again.",
+        "inUse": "This number is in use on WhatsApp. Use another number. Or delete its WhatsApp account first: that removes the account and its chats for good.",
+        "onWhatsApp": "This number is on WhatsApp, not on the WhatsApp Business app. Move it to the WhatsApp Business app on your phone and try again, or use another number.",
+        "disconnecting": "This number is still being disconnected from an earlier connection. That takes from a few minutes to more than a day. Try again later, or use another number.",
+        "otherPortfolio": "This number is in a business portfolio you don't manage. Ask an admin of that portfolio for admin access or to remove the number, then try again.",
+        "managed": "Another provider manages this number's account. Ask them to remove the number from it, then try again.",
+        "ownAccount": "This number is on another WhatsApp Business account in your business portfolio. Remove it there in WhatsApp Manager, then try again.",
+        "billed": "This number is billed through another provider. Use another number. Or back up its chats, disconnect and reconnect it in the WhatsApp Business app, then start again here.",
+        "twoStepOn": "Two-step verification is on for this number. Turn it off in WhatsApp Manager, then try again.",
+        "notEligible": "This number can't be connected yet. Keep using it in the WhatsApp Business app and try again later, or use another number."
+      }
     },
     "businessProfile": {
       "title": "Business profile",
@@ -12481,7 +12508,11 @@
       "pinLocked": "Meta has temporarily locked PIN attempts for this number after too many wrong PINs. Wait a while, then try again with the correct PIN.",
       "notFound": "This number is no longer saved in this workspace. Start Connect with Facebook again.",
       "coexistenceDisabled": "Connecting a number that is on the WhatsApp Business app is not available yet. Use a number that is not on the app.",
-      "notOnBusinessApp": "Meta did not report this number as connected from the WhatsApp Business app. Start again and finish every step in the app on your phone."
+      "notOnBusinessApp": "Meta did not report this number as connected from the WhatsApp Business app. Start again and finish every step in the app on your phone.",
+      "notVerified": "This number is not verified. Verify it with a code by SMS or call in WhatsApp Manager, then use Connect with Facebook again.",
+      "recentlyDeleted": "This number was deleted from its old account a moment ago. Wait 5 minutes, then use Connect with Facebook again.",
+      "tooManyTries": "This number was registered too many times. Meta blocks new tries for up to 72 hours. Wait, then try once.",
+      "releaseUnfinished": "An earlier release of this number did not finish. It must be released once more by whoever did it: with “Disconnect and release number” here, or by the old provider. Then try again."
     },
     "businessProfile": {
       "readFailed": "Could not load the business profile from WhatsApp. Try again.",
@@ -12581,6 +12612,7 @@
       "endDatePassed": "The end date has passed or is less than a day away. Start a new ad from this one and choose a new end date.",
       "noScheduledTime": "None of the chosen days falls between start and end.",
       "nameTaken": "An audience with this name already exists in this ad account.",
+      "allChatsOnly": "Only members who can see every chat can see this segment.",
       "limitReached": "This workspace has reached its audience limit. Remove one first.",
       "followupConsentRequired": "Confirm that the form tells people about WhatsApp messages before you switch this on",
       "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
@@ -13553,7 +13585,8 @@
       "moreOptions": "More options",
       "typesTyped": "Typed answers",
       "typesChoices": "Choices",
-      "typesText": "Text only"
+      "typesText": "Text only",
+      "tabReport": "Report"
     },
     "preview": {
       "label": "WhatsApp form preview",
@@ -13582,6 +13615,35 @@
       "yes": "Yes",
       "no": "No",
       "loadMore": "Load more"
+    },
+    "report": {
+      "stepsTitle": "From sent to completed",
+      "stepsHint": "Forms sent in this period, and what happened to them until now.",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "completed": "Completed",
+      "notKnown": "not known",
+      "median": "Time from sending to completion (median)",
+      "people": "People",
+      "peopleValue": "{completed, number} of {people, number} completed it",
+      "screensTitle": "Where people stop",
+      "screensHint": "Forms whose screen was answered. WhatsApp does not tell us whether a form was opened, or which screen was open last.",
+      "screensUnknown": "WhatsApp tells us that the message was delivered and read, but not whether the form was opened or on which screen someone stopped. Only a form that checks answers on our server shows its screens here.",
+      "messageTitle": "Message these people",
+      "messageHint": "Makes a segment and starts a campaign with it. It is not limited to this period. People who did not complete the form count only if they got it after this report was turned on. Forms sent by sequences and automations never count. The campaign leaves out people who opted out.",
+      "messageCompleted": "Message people who completed it",
+      "messageNotCompleted": "Message people who did not complete it",
+      "segmentCompleted": "{name}: completed",
+      "segmentNotCompleted": "{name}: not completed",
+      "readNote": "Read is only known when the customer shares read receipts. A completed form counts as read.",
+      "failedNote": "{count, plural, one {# form was} other {# forms were}} not delivered and {count, plural, one {is} other {are}} not in the figures.",
+      "statusNote": "{count, plural, one {# form has} other {# forms have}} no chat message any more, so we do not know whether it was delivered or read.",
+      "unlinkedNote": "{count, plural, one {# form is} other {# forms are}} not counted: refused by WhatsApp, with an unclear result, or sent before this report was turned on.",
+      "limitedNote": "You see only the forms sent in chats you have access to.",
+      "loadError": "Couldn't load the report.",
+      "emptyTitle": "No form sent in this period",
+      "emptyBody": "Send this form from a chat, a flow or a campaign, or choose a longer period."
     }
   },
   "whatsappNumbers": {
@@ -13607,6 +13669,19 @@
         "title": "A number on the WhatsApp Business app",
         "help": "Not supported yet. Use another number for now.",
         "helpEnabled": "Keep using the app on your phone and reply here too. Have the phone with the app nearby."
+      },
+      "provider": {
+        "title": "My number is with another provider",
+        "help": "What to do first, and what comes with the number.",
+        "stays": "Your number, its display name and its quality rating stay the same.",
+        "access": "If the number is in a Meta business portfolio you don't manage, first ask its admin for admin access.",
+        "twoStep": "Open the number's settings in WhatsApp Manager. If you see Two-step verification, turn it off; Meta emails you a link to confirm.",
+        "both": "You don't have to leave your old provider first. By default, both get every message.",
+        "routing": "Conversation Routing in Meta Business Suite can change who gets messages. Check it before you turn off automatic replies anywhere.",
+        "release": "Don't release or deregister the number at either provider: that can take it offline for both.",
+        "leaves": "Approved templates stay with your old provider, so create them again here. Old chats don't appear here.",
+        "next": "Next",
+        "back": "Back"
       },
       "manual": {
         "title": "I already have API details",
@@ -15819,6 +15894,7 @@
         "campaign_locked": "This campaign was already queued or cancelled and can no longer change.",
         "no_recipients": "Nobody in this audience can be emailed yet. They need an email address and recorded consent.",
         "too_many_recipients": "This audience is larger than 5,000 people. Narrow it with a segment.",
+        "all_chats_only": "Only members who can see every chat can see this segment.",
         "sender_details_required": "Add your postal address under Marketing settings first. Every marketing email must carry it.",
         "affiliate_limit": "You can have at most 200 affiliates.",
         "redirect_invalid_from": "The old address must be a path inside your shop, such as /old-oil.",
@@ -21417,6 +21493,7 @@
       "not_configured": "Transcription is not set up.",
       "switched_off": "Voice note transcripts are turned off.",
       "quota": "This month's AI limit is used up.",
+      "member_limit": "The person who asked for this has used their own AI limit for this month. An admin can raise it.",
       "timeout": "Transcribing took too long.",
       "unavailable": "The transcription service is busy.",
       "provider_error": "The voice note could not be transcribed."
@@ -24291,6 +24368,31 @@
         "pending": "Getting the answers from Facebook",
         "failed": "Facebook did not send the answers. They are still in Meta’s Leads Center."
       },
+      "sheet": {
+        "queued": "Waiting to be added to the Google Sheet",
+        "added": "In the Google Sheet",
+        "skipped": "Not added to the Google Sheet",
+        "failed": "Not added to the Google Sheet",
+        "unclear": "Google Sheet unclear",
+        "reason": {
+          "disabled": "adding leads to a sheet is switched off",
+          "lead_erased": "the lead was deleted",
+          "workspace_suspended": "the workspace is suspended or closing",
+          "plan_locked": "your plan does not include Meta ads or exports",
+          "no_rule": "the sheet was removed from this form",
+          "rule_disabled": "it was switched off for this form",
+          "not_connected": "Google Sheets is not connected. Connect it in Settings",
+          "no_access": "the connected Google account cannot edit this spreadsheet",
+          "sheet_not_found": "the spreadsheet was not found",
+          "tab_not_found": "the tab was not found in the spreadsheet",
+          "columns_changed": "row 1 must start in column A and have the columns Lead ID and Other answers. Save the form's Google Sheet again",
+          "no_room": "the tab has too few columns. Add columns on the right and save again",
+          "google_refused": "Google did not accept the row",
+          "google_unavailable": "Google could not be reached. Try again later",
+          "outcome_unknown": "it may be in the sheet; check Needs review in Settings",
+          "error": "something went wrong on our side"
+        }
+      },
       "pipeline": {
         "add": "Add to pipeline",
         "open": "Open in pipeline",
@@ -24749,6 +24851,7 @@
           "rate_limited": "The AI is busy. Try again in a moment.",
           "invalid_key": "The AI provider key was refused.",
           "manage_not_enabled": "Ad management is not turned on.",
+          "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
           "generic": "That did not work. Try again."
         },
         "shape": "Image shape",
@@ -24937,6 +25040,7 @@
         "origin_missing": "The source audience is missing.",
         "attempts_exhausted": "Meta did not answer after several tries.",
         "name_taken": "An audience with this name already exists.",
+        "all_chats_only": "Only members who can see every chat can see this segment.",
         "limit_reached": "You have reached the audience limit (50).",
         "generic": "Meta refused it (code {code})."
       },
@@ -25384,7 +25488,30 @@
         }
       },
       "search": "Search forms",
-      "searchEmpty": "No forms match."
+      "searchEmpty": "No forms match.",
+      "sheet": {
+        "button": "Google Sheet",
+        "on": "Google Sheet on",
+        "attention": "Google Sheet needs attention",
+        "title": "Google Sheet: {form}",
+        "description": "Every new lead of this form becomes one row in your sheet. The lead also stays here.",
+        "notConnected": "Connect a Google account first.",
+        "link": "Spreadsheet link",
+        "linkHint": "Paste the link from your browser. The connected Google account must be able to edit the spreadsheet.",
+        "linkInvalid": "This is not a link to a Google spreadsheet",
+        "tab": "Tab name",
+        "tabHint": "As shown at the bottom of the spreadsheet. An empty tab works best.",
+        "columnsHint": "Saving writes the column names in row 1. Keep the columns Lead ID and Other answers: without them no lead is added.",
+        "enable": "Add new leads to this sheet",
+        "enableHint": "Only leads that come in after you switch it on.",
+        "erasureHint": "Names and phone numbers go to this sheet. If you delete a lead or a contact here, delete the row there too.",
+        "problem": "The newest lead was not added: {reason}",
+        "saved": "Google Sheet saved",
+        "saveFailed": "Could not save the Google Sheet settings.",
+        "loadFailed": "Could not load the Google Sheet settings.",
+        "removeTitle": "Stop adding leads to this sheet?",
+        "removeBody": "The rows already in the sheet stay. You can set it up again later."
+      }
     },
     "tabsLabel": "Ads views",
     "actionsFor": "Actions for {name}",
@@ -26574,6 +26701,7 @@
     "feature_off": "This AI feature is turned off for your workspace.",
     "no_permission": "Your role cannot use this AI feature.",
     "quota": "Khaga has used this month's limit.",
+    "member_limit": "You have used your own AI limit for this month. An admin of your workspace can raise it.",
     "timeout": "Khaga took too long to think. Try again.",
     "provider_error": "Khaga couldn't get an answer right now. Try again in a minute.",
     "invalid_output": "Khaga's answer wasn't usable. Try again.",
@@ -26731,6 +26859,7 @@
       "feature_off": "Insights were switched off for this workspace.",
       "no_permission": "You no longer have access to this insight.",
       "quota": "This month's AI usage limit is reached, so this summary was written from the numbers.",
+      "member_limit": "The person who asked for this has used their own AI limit for this month, so this summary was written from the numbers.",
       "timeout": "The AI took too long, so this summary was written from the numbers.",
       "provider_error": "The AI provider returned an error, so this summary was written from the numbers.",
       "invalid_output": "The AI answer was not usable, so this summary was written from the numbers.",
@@ -32896,6 +33025,7 @@
     "doneCleared": "Marked not sent",
     "actionFailed": "Could not save. Try again.",
     "gone": "Already handled",
+    "tooSoon": "Google may still be adding this row. Wait 10 minutes, check the sheet, then try again.",
     "kinds": {
       "order": "Order message",
       "appointment": "Booking message",
@@ -32910,7 +33040,8 @@
       "sms": "SMS",
       "other": "Message",
       "shopify_cancel": "Order cancel in Shopify",
-      "email": "Backup email"
+      "email": "Backup email",
+      "lead_sheet": "Ad lead added to your Google Sheet"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
@@ -33119,7 +33250,21 @@
     "byDay": "By day",
     "chartTokens": "AI tokens",
     "chartKnowledge": "Knowledge indexing",
-    "byModel": "By model"
+    "byModel": "By model",
+    "members": {
+      "title": "By team member",
+      "hint": "Counts what a member asks the AI for, such as drafts, summaries and translations. Automatic work, such as replies to customers, does not count toward a member's limit. An answer that could pass the limit is not started.",
+      "everyone": "Limit for every member",
+      "everyoneHint": "Counts for members without their own limit",
+      "unlimited": "{used} AI tokens · no limit",
+      "used": "{used} of {limit} AI tokens",
+      "reached": "Limit reached",
+      "none": "No limit",
+      "value": "{limit} AI tokens",
+      "useEveryone": "Use the limit for every member",
+      "meter": "{name}: AI limit used",
+      "loadFailed": "Couldn't load the use by team member."
+    }
   },
   "KhagaSupport": {
     "mood": {
@@ -34089,6 +34234,10 @@
         "title": "Already paid or ordered",
         "advice": "This person paid, or ordered with cash on delivery, before their turn, so the reminder was not sent. Nothing to do."
       },
+      "campaign_form_completed": {
+        "title": "Already completed the form",
+        "advice": "This person completed the form before their turn, so the message was not sent. Nothing to do."
+      },
       "sms_refused": {
         "title": "The operator or Exotel refused this SMS",
         "advice": "It cannot reach this person as it is, so Retry failed leaves them out. The reason in the campaign says why, for example do not disturb or a wrong number."
@@ -34327,6 +34476,7 @@
         "unsupported": "This recording format cannot be written out.",
         "missing": "The recording is no longer available.",
         "quota": "The AI limit for this month is reached.",
+        "memberLimit": "The person who asked for this has used their own AI limit for this month. An admin can raise it.",
         "other": "The transcript could not be made."
       }
     },
@@ -36152,6 +36302,10 @@
     "notification": {
       "dueSoon": "A ticket is due soon",
       "overdue": "A ticket is overdue"
+    },
+    "formAnswers": {
+      "title": "Form answers",
+      "gone": "The answers cannot be shown: the message with the form was deleted or hidden."
     }
   },
   "InboxResolve": {
@@ -37029,6 +37183,31 @@
       "automation_other_account": "This automation works for another Instagram account.",
       "automation_taken": "This automation already belongs to another post.",
       "generic": "Something went wrong. Try again."
+    }
+  },
+  "FormAlerts": {
+    "title": "Alerts",
+    "on": "Tell the team about each submission",
+    "onHint": "Owners, admins and the person who has the chat, if they may see it. Each person chooses how under Settings > Notifications > Automation notices.",
+    "onHintWeb": "Owners and admins. Each person chooses how under Settings > Notifications > Automation notices.",
+    "ratingField": "Low rating alert",
+    "ratingHint": "Pick a number question, or a single choice whose options all start with a number. You get this alert also when the switch above is off.",
+    "ratingMax": "Alert at this answer or lower",
+    "ratingMaxInvalid": "Enter a whole number from 0 to 100.",
+    "off": "Off",
+    "saved": "Alerts saved.",
+    "saveFailed": "The alerts could not be saved. Try again.",
+    "loadFailed": "The alerts could not be loaded.",
+    "review": {
+      "label": "Alert for a low rating",
+      "help": "Tells owners, admins and the person who has the chat when a customer rates an order this low. Once per review.",
+      "stars": "{count, plural, one {# star} other {# stars or fewer}}"
+    },
+    "notice": {
+      "lowTitle": "Low rating in the form \"{form}\"",
+      "chatBody": "Open the chat to see the answers.",
+      "reviewTitle": "Low rating for an order",
+      "reviewBody": "Open the chat to see it."
     }
   }
 }

@@ -84,6 +84,8 @@ export const BULK_JOB_TYPES = [
   'sms.send', 'sms.report',
   // v2.3-d: one backup SMS (a wait for the provider's pace, then a call of up to 15 s); a campaign can bring a thousand.
   'fallback.run',
+  // Backlog 55: one Facebook lead to a Google Sheet: three calls of up to 10 s each to Google.
+  'meta.lead_sheet',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
