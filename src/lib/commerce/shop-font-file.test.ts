@@ -44,6 +44,17 @@ describe('isWoff2', () => {
     expect(await isWoff2(changed((b) => b.fill(0, b.length - 400)))).toBe(false);
     expect(await isWoff2(changed((_, at) => at.setUint32(4, 0x74746366))), 'a collection').toBe(false);
     expect(await isWoff2(changed((_, at) => { at.setUint32(40, at.byteLength); at.setUint32(44, 1); })), 'a block outside the file').toBe(false);
+    // More than the font: behind it with a right length, in a private block, or in a block that is not where it belongs.
+    const more = (extra: number[], set?: (at: DataView, from: number) => void) => {
+      const from = Math.ceil(bytes.length / 4) * 4, longer = new Uint8Array(from + extra.length);
+      longer.set(bytes); longer.set(extra, from);
+      view(longer).setUint32(8, longer.length); set?.(view(longer), from);
+      return isWoff2(longer);
+    };
+    expect(await more([60, 115, 62, 0]), 'unnamed bytes').toBe(false);
+    expect(await more([60, 115, 62, 0], (at, from) => { at.setUint32(40, from); at.setUint32(44, 3); }), 'private data').toBe(false);
+    expect(await more([1, 2, 3, 4, 5, 6, 7, 8], (at, from) => { at.setUint32(28, from + 4); at.setUint32(32, 4); }), 'a gap').toBe(false);
+    expect(await more([1, 2, 3], (at, from) => { at.setUint32(28, from); at.setUint32(32, 3); }), 'metadata').toBe(true);
     const large = new Uint8Array(SHOP_FONT_BYTES + 1);
     large.set(bytes); view(large).setUint32(8, large.length);
     expect(await isWoff2(large)).toBe(false);
@@ -54,6 +65,9 @@ describe('isWoff2', () => {
     expect(await isWoff2(built([...SMALL, 63, 83, 86, 71, 32, 4], new Uint8Array([...small(), 0, 0, 0, 0]), 6)), 'SVG by name').toBe(false);
     expect(await isWoff2(built(SMALL.slice(0, 8), small().subarray(0, 68), 4)), 'no letters').toBe(false);
     expect(await isWoff2(built(SMALL, small(0), 5))).toBe(false);
+    const padded = new Uint8Array([...built(SMALL, small(), 5), 60, 115, 62, 0]), at = view(padded);
+    at.setUint32(8, padded.length); at.setUint32(20, at.getUint32(20) + 4);
+    expect(await isWoff2(padded), 'bytes behind the stream, counted as part of it').toBe(false);
     expect(await isWoff2(built(SMALL, new Uint8Array([...small(), ...new Uint8Array(5_000_000)]), 5)), 'a bomb').toBe(false);
     // Names more than it may unpack to: 127 MB of "CFF".
     expect(await isWoff2(built([...SMALL.slice(0, 9), 0xbc, 0xc0, 0x80, 0x00], small(), 5))).toBe(false);

@@ -1,7 +1,8 @@
 /**
  * Whether bytes are a WOFF2 font and nothing else (backlog 297), by the W3C WOFF2 format: the signature, a header whose length is that of
  * the file, a table directory, one Brotli stream that unpacks to exactly the tables named there, and in them the mark of the "head" table.
- * Collections are refused, and so are fonts with SVG pictures in them. The browser checks the font again before it draws with it.
+ * Nothing may follow that stream but the format's own block of packed metadata (not read here; browsers ignore it): private data, and bytes that
+ * no part of the file names, are refused. So are collections, and fonts with SVG pictures in them. The browser checks the font again before it draws with it.
  */
 import { promisify } from 'node:util';
 import { brotliDecompress } from 'node:zlib';
@@ -10,7 +11,8 @@ import { brotliDecompress } from 'node:zlib';
 export const SHOP_FONT_BYTES = 1024 * 1024;
 const UNPACKED_BYTES = 16 * 1024 * 1024;
 
-const unpack = promisify(brotliDecompress);
+/** With `info`, Node also answers how many bytes the stream really took (its types do not say so). */
+const unpack = promisify(brotliDecompress) as unknown as (data: Uint8Array, options: { maxOutputLength: number; info: true }) => Promise<{ buffer: Buffer; engine: { bytesWritten: number } }>;
 const HEADER = 48, HEAD_MARK = 0x5f0f3cf5;
 /** TrueType, Apple's TrueType ("true") and OpenType with CFF ("OTTO"). */
 const FLAVORS = new Set([0x00010000, 0x74727565, 0x4f54544f]);
@@ -22,8 +24,8 @@ export async function isWoff2(bytes: Uint8Array): Promise<boolean> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tables = view.getUint16(12), packed = view.getUint32(20);
   if (view.getUint32(0) !== 0x774f4632 || !FLAVORS.has(view.getUint32(4)) || view.getUint32(8) !== bytes.byteLength || view.getUint16(14) !== 0 || tables < 1 || tables > 64) return false;
-  // The optional blocks after the tables: inside the file.
-  for (const at of [28, 40]) if (view.getUint32(at) + view.getUint32(at + 4) > bytes.byteLength) return false;
+  const metaAt = view.getUint32(28), meta = view.getUint32(32);
+  if (view.getUint32(40) || view.getUint32(44)) return false;
 
   let at = HEADER;
   const number = (): number => {
@@ -56,9 +58,12 @@ export async function isWoff2(bytes: Uint8Array): Promise<boolean> {
     if (total > UNPACKED_BYTES) return false;
   }
   if (![CMAP, HEAD, HMTX, MAXP].every((table) => found.has(table)) || !(found.has(GLYF) || found.has(CFF)) || found.has(SVG)) return false;
-  if (!packed || at + packed > bytes.byteLength) return false;
+  // To the end of the file: the stream, then the metadata on the next multiple of 4, each followed by at most three zeros.
+  const streamEnd = at + packed, end = meta ? metaAt + meta : streamEnd;
+  if (!packed || (meta ? metaAt !== Math.ceil(streamEnd / 4) * 4 : metaAt !== 0) || end > bytes.byteLength || bytes.byteLength > Math.ceil(end / 4) * 4) return false;
+  if ([...bytes.subarray(streamEnd, meta ? metaAt : undefined), ...bytes.subarray(end)].some(Boolean)) return false;
   try {
-    const data = await unpack(bytes.subarray(at, at + packed), { maxOutputLength: total });
-    return data.byteLength === total && data.readUInt32BE(head + 12) === HEAD_MARK;
+    const { buffer: data, engine } = await unpack(bytes.subarray(at, streamEnd), { maxOutputLength: total, info: true });
+    return engine.bytesWritten === packed && data.byteLength === total && data.readUInt32BE(head + 12) === HEAD_MARK;
   } catch { return false; }
 }
