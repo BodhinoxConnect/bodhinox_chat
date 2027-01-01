@@ -830,6 +830,10 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   };
   const shape = chosenShape ?? (placeMode === 'status' ? 'tall' : 'square');
   const goalNote = { whatsapp: 'whatsappNote', status: 'placements.statusOnlyHelp', instagram_direct: 'instagramNote', messenger: 'messengerNote', lead_form: null, website: null } as const;
+  // Also on the last step: below the ad types it can be out of sight.
+  const quietNote = sales && pixel?.quiet && (
+    <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200">{t('aim.quiet')}</p>
+  );
   const goalStep = (
     <div className="flex grow flex-col gap-4 [@media(max-height:680px)]:gap-3" data-testid="create-ad-section-goal">
       <h3 className="-mb-1.5 text-[15px] font-semibold text-foreground">{t('goal')}</h3>
@@ -871,9 +875,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
               </div>
               <p className="text-xs text-muted-foreground">{t('aim.help')}{salesEvent !== 'PURCHASE' && <> {t('aim.notPurchase')}</>}</p>
               {pixels && chosenPixel && !pixel && <p role="alert" className="text-xs text-destructive">{t('errors.pixel_not_available')}</p>}
-              {pixel?.quiet && (
-                <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[13px] text-amber-800 dark:text-amber-200">{t('aim.quiet')}</p>
-              )}
+              {quietNote}
             </>
           )}
         </div>
@@ -1332,6 +1334,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const reviewStep = (
     <div className="space-y-5" data-testid="create-ad-section-review">
       <AudiencesGone count={audiencesGone} />
+      {quietNote}
       <div className="space-y-1">
         <Label htmlFor="create-ad-name">{t('name')}</Label>
         <Input id="create-ad-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={autoName} />
