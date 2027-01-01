@@ -16,7 +16,7 @@ import { requireRole } from '@/lib/auth/account';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { loadAiConfig } from '@/lib/ai/config';
 import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
-import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, suggestAdCopy, type AdCopyKind, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
+import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, AD_IMAGE_SHAPES, AD_TONES, canGenerateImages, generateAdImage, pictureSubject, suggestAdCopy, type AdCopyKind, type AdCopyVariant, type AdImageShape, type AdTone } from '@/lib/ai/ad-creative';
 import { promptTokenBound } from '@/lib/ai/feature-budgets';
 import { AiMemberLimitError } from '@/lib/ai/member-limits';
 import { AiError } from '@/lib/ai/types';
@@ -24,13 +24,17 @@ import { loadPageText } from '@/lib/inbox/link-preview';
 import { adWrittenAdsEnabled, metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
 import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
-import { claimWritten, dropClaim, finishWritten, MAX_WRITTEN, parseWrittenInput } from '@/lib/meta-ads/written';
+import { claimWritten, dropClaim, finishWritten, MAX_WRITTEN, parseWrittenInput, type WrittenFull } from '@/lib/meta-ads/written';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 const KINDS: readonly AdCopyKind[] = ['whatsapp', 'instagram_direct', 'lead_form', 'website', 'messenger'];
 /** An image generation is a large token spend; reserve generously, settle the estimate. */
 const IMAGE_TOKENS = 4_000;
+
+/** The texts, and the kept ad; or why it is not in the list. */
+const withWritten = (variants: AdCopyVariant[], written: WrittenFull | null, about: string) => (written && !written.unlisted
+  ? { variants, written } : { variants, written: null, about, ...(written ? { full: MAX_WRITTEN } : {}) });
 
 export async function POST(request: Request) {
   try {
@@ -61,8 +65,8 @@ export async function POST(request: Request) {
       const keep = adWrittenAdsEnabled() && body?.requestId !== undefined ? parseWrittenInput(body, kind) : undefined;
       if (keep === null) return metaAdsErrorResponse('invalid_request');
       const actor = actorOf(session);
-      const claim = keep ? await claimWritten(actor, keep) : 'full';
-      if (typeof claim === 'object') return NextResponse.json({ variants: claim.variants, written: claim }, { headers: NO_STORE });
+      const claim = keep ? await claimWritten(actor, keep) : 'claimed';
+      if (typeof claim === 'object') return NextResponse.json(withWritten(claim.variants, claim, claim.about), { headers: NO_STORE });
       try {
         // Before anything is held or spent.
         const page = pageUrl ? await loadPageText(pageUrl) : undefined;
@@ -80,8 +84,7 @@ export async function POST(request: Request) {
         await meter.finish();
         if (!keep) return NextResponse.json({ variants }, { headers: NO_STORE });
         const about = keep.about || page?.title || '';
-        const written = claim === 'claimed' ? await finishWritten(actor, keep, about, variants) : null;
-        return NextResponse.json({ variants, written, ...(written ? {} : { about }), ...(claim === 'full' ? { full: MAX_WRITTEN } : {}) }, { headers: NO_STORE });
+        return NextResponse.json(withWritten(variants, await finishWritten(actor, keep, about, variants), about), { headers: NO_STORE });
       } catch (error) {
         if (keep) await dropClaim(actor, keep.requestId);
         throw error;
@@ -97,7 +100,8 @@ export async function POST(request: Request) {
     let bytes: Uint8Array;
     try {
       await meter.hooks.beforeAttempt();
-      bytes = await generateAdImage(config, prompt, undefined, shape);
+      // What a kept ad is for can be the title of a web page, and its headline was written from that page.
+      bytes = await generateAdImage(config, adWrittenAdsEnabled() ? pictureSubject(prompt) : prompt, undefined, shape);
       meter.hooks.afterAttempt(null, { promptChars: prompt.length, outputChars: IMAGE_TOKENS * 4 });
       await meter.finish();
     } catch (error) {

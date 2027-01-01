@@ -141,12 +141,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Written ads on PostgreSQL',
   it('removes nothing by itself when the list is full, and keeps again after a delete', async () => {
     await q(`INSERT INTO meta_ad_written(account_id,request_id,kind,shape,variants,created_by) SELECT $1, gen_random_uuid(), 'website', 'square', $2::jsonb, $3 FROM generate_series(1, ${MAX_WRITTEN})`,
       [accountA, JSON.stringify(TEXTS), adminA]);
-    expect(await claimWritten(A, input())).toBe('full');
+    // Written but not listed: the same request is still paid once, also while it runs.
+    const extra = input();
+    const both = await Promise.all([1, 2].map(() => claimWritten(A, extra).catch((e) => e.code)));
+    expect(both.sort()).toEqual(['change_pending', 'claimed']);
+    const answer = (await finishWritten(A, extra, 'Extra', TEXTS))!;
+    expect(answer).toMatchObject({ unlisted: true, about: 'Extra', variants: TEXTS });
+    expect(await claimWritten(A, extra)).toEqual(answer);
+    expect(await failure(openWritten(A, answer.id))).toBe('not_found');
     const list = await listWritten(A);
     expect(list).toHaveLength(MAX_WRITTEN);
+    expect(list.map((w) => w.id)).not.toContain(answer.id);
     await deleteWritten(A, list[0].id);
-    expect(await claimWritten(A, input())).toBe('claimed');
+    const next = input();
+    expect(await claimWritten(A, next)).toBe('claimed');
+    expect(await finishWritten(A, next, 'Next', TEXTS)).not.toHaveProperty('unlisted');
+    expect(await listWritten(A)).toHaveLength(MAX_WRITTEN);
     expect(await claimWritten(B, input())).toBe('claimed');
+    // The unlisted one goes after a day, kept ones never.
+    await q("UPDATE meta_ad_written SET created_at = now() - interval '2 days' WHERE account_id=$1", [accountA]);
+    await claimWritten(A, input());
+    expect(await q('SELECT count(*)::int AS n FROM meta_ad_written WHERE account_id=$1 AND variants IS NOT NULL', [accountA])).toEqual([{ n: MAX_WRITTEN }]);
+    expect(await q('SELECT 1 FROM meta_ad_written WHERE id=$1', [answer.id])).toEqual([]);
+  });
+
+  it('refuses a link with a NUL before the database', () => {
+    expect(parseWrittenInput({ requestId: randomUUID(), linkUrl: 'https://shop.test/a\u0000b' }, 'website')).toBeNull();
+    expect(input({ about: 'La\u0000mps' }).about).toBe('Lamps');
   });
 
   it('belongs to one workspace and to its admins', async () => {

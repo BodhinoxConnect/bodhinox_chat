@@ -5183,6 +5183,8 @@ model meta_ad_written {
   variants Json? @db.JsonB
   created_by String @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// false: written while 200 were kept (20270501700100); removed after a day.
+  listed Boolean @default(true)
   @@unique([account_id, request_id])
   @@index([account_id, created_at(sort: Desc)], map: "meta_ad_written_newest")
 }
