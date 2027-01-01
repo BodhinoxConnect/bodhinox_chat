@@ -237,6 +237,15 @@ async function loadTargets(tx: TenantTransaction, accountId: string, chat: Chat,
     reason: !row.active ? 'not_active' : row.channel !== channel ? 'wrong_channel' : row.running ? 'already_running' : null }));
 }
 
+/**
+ * Backlog 69: the flows an Instagram campaign can start, by the same rules as a member in an Instagram chat with open hours and no other
+ * flow running: live, on Instagram, and not one that answers a comment. `id`: only that one (none: it cannot be used, or is not here).
+ */
+export async function instagramCampaignFlows(tx: TenantTransaction, accountId: string, id: string | null): Promise<{ id: string; name: string; userId: string }[]> {
+  const chat: Chat = { contactId: '', channel: 'instagram', whatsappConfigId: null, botPaused: false, flowRunning: false, windowOpen: true, refusal: null };
+  return (await loadTargets(tx, accountId, chat, 'flow', id)).flatMap(({ id: flowId, name, userId, reason }) => (reason === null && userId ? [{ id: flowId, name, userId }] : []));
+}
+
 const NOT_OFFERED: readonly (string | null)[] = ['not_active', 'wrong_channel', 'wrong_number', 'needs_comment'] satisfies NotOffered[];
 
 /** 'not_found' for another workspace's chat and one hidden from this member. */

@@ -1,5 +1,5 @@
-// POST /api/broadcasts/instagram/estimate { audience } — how many of an audience's contacts
-// are on Instagram and how many of them are inside their 24-hour window now. Read-only;
+// POST /api/broadcasts/instagram/estimate { audience, scheduledAt? } — how many of an audience's contacts
+// are on Instagram and how many of them are inside their 24-hour window now, and (backlog 69) how many of those are outside it at scheduledAt. Read-only;
 // rate-limited like the WhatsApp estimate (each call counts up to the recipient cap).
 
 import { NextResponse } from 'next/server';
