@@ -296,13 +296,13 @@ function compileCondition(accountId: string, c: AudienceCondition, contactId?: s
         AND s.contact_id=c.id${contactId ? Prisma.sql` AND s.contact_id=${contactId}::uuid` : Prisma.empty} AND ${what})`;
       if (c.op === 'completed') return Prisma.sql`(${session(Prisma.sql`s.completed_at IS NOT NULL`)}) IS TRUE`;
       const waited = Prisma.sql`now() - make_interval(hours => ${c.waitHours}::int)`;
-      // Got it long enough ago (accepted by WhatsApp and not reported as failed, in the chat or on the campaign's person, who stays when
+      // Got it long enough ago (accepted by WhatsApp, not held by Meta and not reported as failed, in the chat or on the campaign's person, who stays when
       // the chat is deleted), never completed one, and got none since: a person who was just sent it again is left alone, also when it is
       // not known whether that one went out.
       return Prisma.sql`(NOT ${session(Prisma.sql`(s.completed_at IS NOT NULL OR GREATEST(s.created_at, s.sent_at) > ${waited})`)}
         AND ${session(Prisma.sql`s.sent_at <= ${waited} AND (
           EXISTS(SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.message_id=s.whatsapp_message_id AND m.status='failed')
-          OR EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.whatsapp_message_id=s.whatsapp_message_id AND r.status='failed')) IS NOT TRUE`)}) IS TRUE`;
+          OR EXISTS(SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.whatsapp_message_id=s.whatsapp_message_id AND (r.status='failed' OR r.held_at IS NOT NULL))) IS NOT TRUE`)}) IS TRUE`;
     }
   }
 }

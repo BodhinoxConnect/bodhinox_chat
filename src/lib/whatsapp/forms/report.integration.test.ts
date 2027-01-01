@@ -291,6 +291,19 @@ describe.skipIf(!fixtureDatabaseUrls())('form reports on PostgreSQL (backlog 180
     expect(await members(a, { formId: id, op: 'not_completed', waitHours: 24 }, [lost.contact, arrived.contact])).toEqual([arrived.contact]);
   });
 
+  it('leaves a person out while Meta holds the campaign message with the form', async () => {
+    const id = await form(a);
+    const held = await send(a, id, { status: null, ownChat: false });
+    const [{ id: campaign }] = await q<{ id: string }>("INSERT INTO broadcasts(account_id,user_id,name,template_name,status) VALUES($1,$2,'C','t','sent') RETURNING id", [a.accountId, a.context.userId]);
+    await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,whatsapp_message_id,held_at) SELECT $1,$2,$3,'sent',whatsapp_message_id,now() FROM whatsapp_form_sessions WHERE contact_id=$3 AND form_id=$4",
+      [a.accountId, campaign, held.contact, id]);
+    const notCompleted = { formId: id, op: 'not_completed', waitHours: 24 };
+    expect(await members(a, notCompleted, [held.contact])).toEqual([]);
+    // Every status report of Meta clears held_at (ingest.ts): the person is back by themselves.
+    await q("UPDATE broadcast_recipients SET held_at=NULL,status='delivered' WHERE account_id=$1 AND broadcast_id=$2", [a.accountId, campaign]);
+    expect(await members(a, notCompleted, [held.contact])).toEqual([held.contact]);
+  });
+
   it('refuses a form of another workspace, a system form, a missing waiting time and the switch off', async () => {
     const id = await form(a);
     const check = (t: TenantFixture, formId: string) => withTenant(t.users.agent.context, (tx) =>
