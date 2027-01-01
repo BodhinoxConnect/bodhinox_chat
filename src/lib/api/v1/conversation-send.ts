@@ -77,6 +77,12 @@ export function apiText(value: unknown): string | null {
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
+/** Backlog 290: the person of a preview for a key that may not read contacts: enough to recognise, not to learn, who it is. */
+export const maskedPerson = <T extends { name: string | null; phone: string | null }>(person: T): T => {
+  const [first] = new Intl.Segmenter().segment(person.name?.trim() ?? '');
+  return { ...person, name: first ? `${first.segment}.` : null, phone: person.phone && `…${person.phone.slice(-4)}` };
+};
+
 /**
  * Backlog 290: who a reply in this chat goes to and from which number or account, for its preview, and the state its confirmation is
  * bound to. Refused when the chat cannot be sent to. Writes nothing.

@@ -17,6 +17,7 @@ import { GET as listContacts, POST as createContact } from './contacts/route';
 import { PATCH as patchContact } from './contacts/[id]/route';
 import { POST as addTags } from './contacts/[id]/tags/route';
 import { POST as startFlow } from './contacts/[id]/flows/route';
+import { maskedPerson } from '@/lib/api/v1/conversation-send';
 import { POST as reply } from './conversations/[id]/messages/route';
 import { POST as prepareReply } from './conversations/[id]/messages/prepare/route';
 import { GET as me } from './me/route';
@@ -225,6 +226,37 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect(first.status).toBe(201);
     expect(await post(on(reply, a.conversationId), secret, path, { text: 'Yes', confirmation })).toMatchObject({ status: 201, data: first.data });
     expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it('the preview of a reply shows the name and full number only to a key that may read contacts', async () => {
+    const path = `conversations/${a.conversationId}/messages`;
+    const [person] = await q('SELECT id, name, phone_normalized AS phone FROM contacts WHERE id=$1', [a.contactId]);
+    const ask = async (scopes: readonly string[]) => {
+      const secret = await key('send', scopes);
+      return { secret, ...(await post(on(prepareReply, a.conversationId), secret, `${path}/prepare`, { text: 'Yes' })) };
+    };
+    expect((await ask(['messages:send', 'contacts:read'])).data.preview.to).toEqual({ contact_id: person.id, name: person.name, phone: `+${person.phone}` });
+    const masked = await ask(['messages:send', 'contacts:write', 'conversations:read']);
+    expect(masked.data.preview.to).toEqual({ contact_id: person.id, name: `${person.name[0]}.`, phone: `…${person.phone.slice(-4)}` });
+    expect(masked.text).not.toContain(person.phone);
+    expect(masked.text).not.toContain(person.name);
+    // The confirmation is bound to the person all the same, and sends once.
+    const { confirmation } = masked.data;
+    await q('UPDATE contacts SET phone=$2 WHERE id=$1', [a.contactId, `+91983${seed}1`]);
+    try {
+      expect(await post(on(reply, a.conversationId), masked.secret, path, { text: 'Yes', confirmation })).toMatchObject({ status: 409, code: 'preview_changed' });
+    } finally {
+      await q('UPDATE contacts SET phone=$2 WHERE id=$1', [a.contactId, `+${person.phone}`]);
+    }
+    expect((await post(on(reply, a.conversationId), masked.secret, path, { text: 'Yes', confirmation })).status).toBe(201);
+    expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  it('a masked person without a name or number (Instagram) shows neither', () => {
+    const person = { contact_id: 'c', name: null, phone: null };
+    expect(maskedPerson(person)).toEqual(person);
+    expect(maskedPerson({ ...person, name: '  ' }).name).toBeNull();
+    expect(maskedPerson({ ...person, name: 'नीता शर्मा' }).name).toBe('नी.');
   });
 
   /** While `work` runs, every UPDATE of the table for this workspace that matches fails in the database. */

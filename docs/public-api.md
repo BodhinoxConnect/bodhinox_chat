@@ -188,7 +188,10 @@ price. The preview of a message has `to`, `from_phone_number_id`, `type`,
 text: `header` (its text, or the `media_url` of the picture), `footer`,
 `buttons` with their full links and codes, `cards` and `offer`; it is the same
 for a campaign. The preview of a reply in a chat names the person (`to`) and
-the sending number or Instagram account (`from`).
+the sending number or Instagram account (`from`). The person's name and full
+number are shown only to a key that also has the scope `contacts:read`; any
+other key gets the first letter and the last 4 digits:
+`{ "contact_id": "…", "name": "A.", "phone": "…3210" }`.
 
 A confirmation works once, for this key and exactly this request. A repeated
 call with it gets the first answer, never a second send. Refusals (`409`):
