@@ -293,7 +293,8 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
           </div>
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-4">
+        {/* Kept while another tab is open: the alerts card holds its own unsaved changes. */}
+        <TabsContent value="settings" keepMounted className="mt-4">
           <section className="max-w-xl space-y-5 rounded-xl border border-border bg-card p-4">
             <div className="space-y-1.5">
               <Label htmlFor="wf-name">{ts("name")}</Label>
