@@ -11,6 +11,9 @@ export const shopCustomDomainEnabled = (env: Env = process.env): boolean => env.
 /** Backlog 87: a workspace's own address for its tracked links (/r/ and /c/). Its own switch, with the shop's on or off. */
 export const linkCustomDomainEnabled = (env: Env = process.env): boolean => env.LINK_CUSTOM_DOMAIN_ENABLED === 'true';
 
+/** New links go back to the standard address when the links' own one got no answer from the DNS for this many days. */
+export const LINK_UNCHECKED_DAYS = 3;
+
 /** What an own address opens (shop_domains.purpose). */
 export type DomainPurpose = 'shop' | 'links';
 export const domainPurposeEnabled = (purpose: DomainPurpose): boolean => (purpose === 'links' ? linkCustomDomainEnabled() : shopCustomDomainEnabled());

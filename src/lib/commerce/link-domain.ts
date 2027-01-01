@@ -6,17 +6,28 @@
  * Switch off: no query, and the Host is never looked at.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { hostOf, isAppHost, isShopHostname, linkCustomDomainEnabled, shopDomainOrigin } from './shop-domain-config';
+import { hostOf, isAppHost, isShopHostname, LINK_UNCHECKED_DAYS, linkCustomDomainEnabled, shopDomainOrigin } from './shop-domain-config';
 import { linkDomainAccount } from './shop-domain-lookup';
 
 /**
- * What a new link starts with, or null for the standard address: also from the first daily check that missed a DNS record.
+ * Shows the rows of links addresses to the rest of this transaction. The policy links_known hides them from everybody who does not
+ * ask, so that an older release, which does not know `purpose`, never takes one for the address of the shop.
+ */
+export async function seeLinkAddresses(tx: TenantTransaction): Promise<void> {
+  await tx.$queryRaw`SELECT set_config('app.link_domains', 'on', true)`;
+}
+
+/**
+ * What a new link starts with, or null for the standard address: also from the first daily check that missed a DNS record, and
+ * while no check got an answer for LINK_UNCHECKED_DAYS.
  * Inside the caller's own tenant transaction (agents and above, or the worker).
  */
 export async function linkOriginTx(tx: TenantTransaction, accountId: string): Promise<string | null> {
   if (!linkCustomDomainEnabled()) return null;
+  await seeLinkAddresses(tx);
   const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains
-    WHERE account_id=${accountId}::uuid AND purpose='links' AND status='active' AND missed_at IS NULL`;
+    WHERE account_id=${accountId}::uuid AND purpose='links' AND status='active' AND missed_at IS NULL
+      AND last_checked_at > now() - make_interval(days => ${LINK_UNCHECKED_DAYS}::int)`;
   return row ? shopDomainOrigin(row.hostname) : null;
 }
 
@@ -40,6 +51,7 @@ export async function isLinkAddressTx(tx: TenantTransaction, url: string): Promi
 /** The same for the workspace's own links address, for a member's transaction. */
 export async function isOwnLinkAddressTx(tx: TenantTransaction, accountId: string, url: string): Promise<boolean> {
   if (!linkCustomDomainEnabled()) return false;
+  await seeLinkAddresses(tx);
   return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM shop_domains WHERE account_id=${accountId}::uuid AND purpose='links'
     AND status<>'removing' AND hostname=${new URL(url).hostname}`).length > 0;
 }

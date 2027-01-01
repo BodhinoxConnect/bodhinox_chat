@@ -17,15 +17,17 @@ import { GET as PRINT } from '@/app/api/chat-links/print/route';
 import { DELETE as REMOVE, GET, POST } from '@/app/api/link-domain/route';
 import { POST as CHECK } from '@/app/api/link-domain/check/route';
 import { GET as PLATFORM_LIST } from '@/app/api/platform/shop-domains/route';
+import { POST as PLATFORM_ACT } from '@/app/api/platform/shop-domains/[id]/route';
+import { ForbiddenError } from '@/lib/auth/errors';
 import { UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { trackedUrl, type TrackedLinkRun } from '@/lib/flows/link-tracking';
 import { platformShopDomains, platformShopDomainSet } from '@/lib/platform/db';
 import { RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
-import { linkOriginTx } from './link-domain';
+import { linkOriginTx, seeLinkAddresses } from './link-domain';
 import { shopBaseUrlTx } from './shop-base-url';
 import { clearShopDomainCacheForTests, domainShop, linkDomainAccount } from './shop-domain-lookup';
 import { claimShopDomain, handleShopDomainVerifyJob, scheduleShopDomainChecks, type ResolveHost, type ResolveTxt } from './shop-domains';
@@ -60,6 +62,18 @@ async function live(t = a, host = HOST) {
   await platformShopDomainSet({ id, adminEmail: STAFF, action: 'activate' });
   clearShopDomainCacheForTests();
 }
+/** Two definite misses, six hours apart. */
+async function stop(t = a) {
+  expect(await look(missing, here, t.accountId)).toBe('missed');
+  await q("UPDATE shop_domains SET missed_at=missed_at - interval '6 hours' WHERE account_id=$1", [t.accountId]);
+  expect(await look(missing, here, t.accountId)).toBe('stopped');
+  clearShopDomainCacheForTests();
+}
+/** The console's answer for one step, or for the list. */
+const ask = async (body?: object, id = '') => {
+  const req = new Request(`${APP}/api/platform/shop-domains`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return callRoute((body ? PLATFORM_ACT : PLATFORM_LIST) as unknown as Handler, req, { id });
+};
 const origin = (t = a) => withTenant(t.users.agent.context, (tx) => linkOriginTx(tx, t.accountId));
 const flowLink = (t = a, slot = randomUUID()) => trackedUrl(flows.get(t.accountId)!, 'step', slot, PAGE);
 async function chatLink(t = a, over: Record<string, unknown> = {}) {
@@ -128,7 +142,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !process.env.TEST_PLATFORM_DATABASE_UR
     await staff('activate');
     expect([await origin(), await linkDomainAccount(HOST)]).toEqual([OWN, a.accountId]);
     expect((await platformShopDomains()).find((d) => d.accountId === a.accountId)).toMatchObject({ hostname: HOST, purpose: 'links', status: 'active' });
-    expect((await callRoute(PLATFORM_LIST as unknown as Handler, new Request(`${APP}/api/platform/shop-domains`), { id: '' })).status).toBe(200);
+    expect((await ask()).status).toBe(200);
 
     const link = await chatLink();
     expect(link.link.url).toBe(`${OWN}/c/${link.link.code}`);
@@ -189,7 +203,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !process.env.TEST_PLATFORM_DATABASE_UR
     expect(first).toContain(OWN);
     // No answer proves nothing.
     expect(await look(silent)).toBe('dns_error');
-    expect(await look(null, silent)).toBe('kept');
+    expect(await look(null, silent)).toBe('dns_error');
     expect(await origin()).toBe(OWN);
     // The TXT record is there, but the address leads nowhere.
     expect(await look(null, missing)).toBe('missed');
@@ -200,15 +214,148 @@ describe.skipIf(!fixtureDatabaseUrls() || !process.env.TEST_PLATFORM_DATABASE_UR
     // Back in time: as before.
     expect(await look()).toBe('kept');
     expect(await origin()).toBe(OWN);
-    expect(await look(missing)).toBe('missed');
-    await q("UPDATE shop_domains SET missed_at=missed_at - interval '6 hours' WHERE account_id=$1", [a.accountId]);
-    expect(await look(missing)).toBe('stopped');
-    clearShopDomainCacheForTests();
+    await stop();
     expect([await origin(), (await r(tokenOf(first), HOST)).status, (await r(tokenOf(first), null)).status]).toEqual([null, 404, 302]);
     expect((await (await api(a.users.agent, GET, 'GET')).json()).domain).toMatchObject({ status: 'stopped', checkError: 'not_found' });
-    // Proven again it waits for staff.
+  });
+
+  it('opens sent links again by itself at the first good check after a stop, on the same proof', async () => {
+    await live();
+    const sent = tokenOf(await flowLink());
+    await stop();
+    // The daily check asks about it, with nobody pressing anything.
+    await q("DELETE FROM jobs WHERE tenant_id=$1", [a.accountId]);
+    await scheduleShopDomainChecks(Date.now(), true);
+    expect(await q("SELECT payload->>'domainId' AS id FROM jobs WHERE tenant_id=$1 AND type='shop.domain_verify'", [a.accountId])).toEqual([{ id: (await rowOf()).id }]);
+    // Not without both records, nor with somebody else's value, nor on silence.
+    expect(await look(missing)).toBe('stopped');
+    expect(await look(async () => [['bodhinox-verify=' + 'f'.repeat(32)]])).toBe('stopped');
+    expect(await look(null, missing)).toBe('stopped');
+    expect(await look(null, silent)).toBe('dns_error');
+    expect(await look(silent)).toBe('dns_error');
+    expect([(await rowOf()).status, await origin(), (await r(sent, HOST)).status]).toEqual(['stopped', null, 404]);
+    clearShopDomainCacheForTests();
+    expect(await look()).toBe('active');
+    expect([(await r(sent, HOST)).headers.get('location'), await origin(), await linkDomainAccount(HOST)]).toEqual([PAGE, OWN, a.accountId]);
+    expect(await rowOf()).toMatchObject({ status: 'active', check_error: null });
+    // A new miss starts from the beginning.
+    expect(await look(missing)).toBe('missed');
+    expect(await q("SELECT metadata->>'to' AS after FROM audit_logs WHERE account_id=$1 AND action='shop_domain.proven_again' ORDER BY created_at DESC LIMIT 1", [a.accountId])).toEqual([{ after: 'active' }]);
+  });
+
+  it('leaves an address that staff never connected, or switched off, to staff', async () => {
+    expect((await api(a.users.admin, POST, 'POST', { hostname: HOST })).status).toBe(201);
     expect(await look()).toBe('verified');
+    await stop();
+    // Where it leads does not matter before it is connected.
+    expect(await look(null, missing)).toBe('verified');
+    await staff('records', { cnameTarget: 'abc1.up.railway.app' });
+    await staff('activate');
+    await staff('deactivate', { reason: 'Checking the certificate' });
+    await stop();
+    expect(await look()).toBe('verified');
+    expect([await origin(), await linkDomainAccount(HOST)]).toEqual([null, null]);
+  });
+
+  it('[TEN-01] never comes back over another workspace that proved the name meanwhile, nor after it', async () => {
+    await live();
+    const sent = tokenOf(await flowLink());
+    await stop();
+    await live(b);
+    const theirs = tokenOf(await flowLink(b));
+    expect(await look()).toBe('taken');
+    expect([await linkDomainAccount(HOST), (await r(sent, HOST)).status, (await r(theirs, HOST)).status, await origin()]).toEqual([b.accountId, 404, 302, null]);
+    // The other one lets go, and staff delete the name at the hosting side: then it must be connected again by hand.
+    expect((await api(b.users.admin, REMOVE, 'DELETE')).status).toBe(200);
+    expect(await look()).toBe('verified');
+    await stop();
+    await q("DELETE FROM shop_domains WHERE account_id=$1", [b.accountId]);
+    expect(await look()).toBe('verified');
+    clearShopDomainCacheForTests();
+    expect([await linkDomainAccount(HOST), await origin()]).toEqual([null, null]);
+  });
+
+  it('uses the standard address for new links after three days without an answer, while sent links stay', async () => {
+    await live();
+    const sent = tokenOf(await flowLink()), code = (await chatLink()).link.code;
+    const age = (interval: string) => q(`UPDATE shop_domains SET last_checked_at=now() - interval '${interval}' WHERE account_id=$1`, [a.accountId]);
+    const card = async () => (await (await api(a.users.agent, GET, 'GET')).json()).domain;
+    await age('2 days 23 hours');
+    for (const [txt, address] of [[silent, here], [null, silent]] as const) expect(await look(txt, address)).toBe('dns_error');
+    expect([await origin(), (await card()).checkError]).toEqual([OWN, null]);
+    await age('3 days 1 minute');
+    for (const [txt, address] of [[silent, here], [null, silent]] as const) expect(await look(txt, address)).toBe('dns_error');
     expect(await origin()).toBeNull();
+    expect(await flowLink()).toContain(`${APP}/r/`);
+    expect((await chatLink()).link.url).toContain(`${APP}/c/`);
+    expect(await card()).toMatchObject({ status: 'active', checkError: 'dns_error' });
+    expect([(await r(sent, HOST)).status, (await c(code, HOST)).status]).toEqual([302, 302]);
+    expect(await look()).toBe('kept');
+    expect([await origin(), (await card()).checkError]).toEqual([OWN, null]);
+  });
+
+  // The statements of the release before this feature (b8ae25268), word for word.
+  it('hides itself from an older release, which then never takes it for the address of the shop', async () => {
+    await q("INSERT INTO shop_storefronts(account_id,handle,published,template) VALUES($1,$2,true,'wellness') ON CONFLICT (account_id) DO UPDATE SET published=true, handle=EXCLUDED.handle", [a.accountId, `ld-${tag}`]);
+    await live();
+    const { id, token } = await rowOf(), accountId = a.accountId, shopHost = `shop.brand-${tag}.com`;
+    const app = <T,>(run: (tx: TenantTransaction) => Promise<T>) => withTenant(a.users.admin.context, run);
+    const worker = <T,>(run: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, run, getWorkerPrisma());
+    const loadLive = (tx: TenantTransaction) => tx.$queryRaw<{ id: string; hostname: string }[]>`SELECT id::text AS id, hostname, token, status, check_error, last_checked_at, cname_target,
+      provider_txt_name, provider_txt_value
+    FROM shop_domains WHERE account_id=${accountId}::uuid AND status<>'removing'`;
+    const base = (tx: TenantTransaction) => tx.$queryRaw<{ hostname: string }[]>`SELECT d.hostname FROM shop_domains d
+      JOIN shop_storefronts s ON s.account_id=d.account_id AND s.published
+      WHERE d.account_id=${accountId}::uuid AND d.status='active'`;
+    const site = (tx: TenantTransaction) => tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${accountId}::uuid AND status='active'`;
+    const remove = (tx: TenantTransaction) => tx.$queryRaw<unknown[]>`UPDATE shop_domains SET status='removing'
+      WHERE account_id=${accountId}::uuid AND status IN ('verified','active','stopped') RETURNING id::text AS id, hostname`;
+    const drop = (tx: TenantTransaction) => tx.$queryRaw<unknown[]>`DELETE FROM shop_domains
+      WHERE account_id=${accountId}::uuid AND status='pending' RETURNING id::text AS id, hostname`;
+    for (const as of [app, worker]) for (const read of [loadLive, base, site]) expect(await as(read)).toEqual([]);
+    expect(await worker((tx) => tx.$queryRaw<unknown[]>`
+    SELECT hostname, token, created_at, status FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status<>'removing'`)).toEqual([]);
+    expect([await app(remove), await app(drop)]).toEqual([[], []]);
+    await q("UPDATE shop_domains SET status='pending' WHERE id=$1", [id]);
+    expect(await app(drop)).toEqual([]);
+    expect(await worker((tx) => tx.$executeRaw`UPDATE shop_domains SET check_error=${'not_found'}, last_checked_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND token=${token} AND status='pending'`)).toBe(0);
+    await q("UPDATE shop_domains SET status='active' WHERE id=$1", [id]);
+    // Public lookups and the console of the older release.
+    expect(await getWorkerPrisma().$queryRaw`SELECT account_id::text AS account_id, handle FROM resolve_shop_domain(${HOST})`).toEqual([]);
+    expect(await getWorkerPrisma().$queryRaw`SELECT hostname FROM resolve_shop_handle_domain(${`ld-${tag}`})`).toEqual([]);
+    const listed = async () => (await q<{ hostname: string }>('SELECT hostname FROM crm_platform_shop_domains() WHERE account_id=$1', [accountId])).map((row) => row.hostname);
+    expect(await listed()).toEqual([]);
+    // The shop takes an address of its own beside it, and lets go of that one only. The links' name stays taken.
+    const [{ id: shopId }] = await app((tx) => tx.$queryRaw<{ id: string }[]>`INSERT INTO shop_domains(account_id,hostname,created_by)
+        VALUES(${accountId}::uuid,${shopHost},${a.users.admin.userId}::uuid) RETURNING id::text AS id`);
+    await q("UPDATE shop_domains SET status='active', verified_at=now(), activated_at=now() WHERE id=$1", [shopId]);
+    for (const as of [app, worker]) for (const read of [loadLive, base, site]) expect((await as<{ hostname: string }[]>(read)).map((row) => row.hostname)).toEqual([shopHost]);
+    expect(await listed()).toEqual([shopHost]);
+    expect(await app(remove)).toMatchObject([{ id: shopId }]);
+    expect(await withTenant(b.users.admin.context, (tx) => tx.$queryRaw`SELECT shop_domain_taken(${HOST}) AS taken`)).toEqual([{ taken: true }]);
+    // Nothing happened to it, and this release goes on with it.
+    expect(await rowOf()).toMatchObject({ id, status: 'active', token });
+    expect([await origin(), await linkDomainAccount(HOST)]).toEqual([OWN, accountId]);
+    // The setting ends with its transaction and crosses no workspace.
+    expect(await withTenant(b.users.admin.context, async (tx) => { await seeLinkAddresses(tx); return tx.$queryRaw`SELECT id FROM shop_domains WHERE id=${id}::uuid`; })).toEqual([]);
+    await q('DELETE FROM shop_domains WHERE id=$1', [shopId]);
+  });
+
+  it('lets staff release an address with both switches off, and do nothing else', async () => {
+    await live();
+    const { id } = await rowOf();
+    vi.stubEnv('LINK_CUSTOM_DOMAIN_ENABLED', '');
+    const rows = async () => (await (await ask()).json()).domains.filter((d: { id: string }) => d.id === id);
+    expect(await rows()).toMatchObject([{ hostname: HOST, purpose: 'links', status: 'active' }]);
+    expect((await ask({ action: 'records', cnameTarget: 'abc2.up.railway.app' }, id)).status).toBe(404);
+    expect((await ask({ action: 'release', reason: 'short' }, id)).status).toBe(400);
+    expect(await (await ask({ action: 'release', reason: 'Going back to the last release' }, id)).json()).toEqual({ status: 'removing' });
+    expect((await ask({ action: 'activate' }, id)).status).toBe(404);
+    expect((await ask({ action: 'purge' }, id)).status).toBe(200);
+    expect(await rowOf()).toBeUndefined();
+    platform.mockRejectedValue(new ForbiddenError());
+    expect([(await ask()).status, (await ask({ action: 'purge' }, id)).status]).toEqual([403, 403]);
   });
 
   it('stops at once when it is taken off, and the links go on at the standard address', async () => {
@@ -262,7 +409,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !process.env.TEST_PLATFORM_DATABASE_UR
   it('lets no role but staff connect an address, change its use or look addresses up', async () => {
     await live();
     const { id } = await rowOf();
-    await expect(withTenant(a.users.admin.context, (tx) => tx.$executeRaw`UPDATE shop_domains SET purpose='shop' WHERE id=${id}::uuid`)).rejects.toThrow(/permission denied/i);
+    await expect(withTenant(a.users.admin.context, async (tx) => { await seeLinkAddresses(tx); return tx.$executeRaw`UPDATE shop_domains SET purpose='shop' WHERE id=${id}::uuid`; })).rejects.toThrow(/permission denied/i);
     await expect(withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE shop_domains SET purpose='shop' WHERE id=${id}::uuid`, getWorkerPrisma())).rejects.toThrow(/permission denied/i);
     await expect(getPrisma().$queryRaw`SELECT * FROM resolve_link_domain(${HOST})`).rejects.toThrow(/permission denied/i);
     expect(await withTenant(b.users.admin.context, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM shop_domains WHERE id=${id}::uuid`)).toEqual([]);

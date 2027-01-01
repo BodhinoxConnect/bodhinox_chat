@@ -285,7 +285,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('a shop’s 
     const asAgent: TenantContext = { accountId: account, userId: agent, role: 'agent' };
     expect(await app(asAgent, (tx) => tx.$queryRaw<unknown[]>`SELECT id FROM shop_domains`)).toHaveLength(1);
     expect(await app(asAgent, (tx) => tx.$executeRaw`DELETE FROM shop_domains WHERE id=${id}::uuid`)).toBe(0);
-    for (const run of [(tx: TenantTransaction) => tx.$queryRaw`SELECT * FROM crm_platform_shop_domains()`,
+    for (const run of [(tx: TenantTransaction) => tx.$queryRaw`SELECT * FROM crm_platform_shop_domains()`, (tx: TenantTransaction) => tx.$queryRaw`SELECT * FROM crm_platform_own_domains()`,
       (tx: TenantTransaction) => tx.$queryRaw`SELECT crm_platform_shop_domain_set(${id}::uuid,'a@b.c','activate',NULL,NULL,NULL,NULL)`]) {
       await expect(app(asAdmin, run)).rejects.toBeTruthy();
       await expect(work(account, run)).rejects.toBeTruthy();

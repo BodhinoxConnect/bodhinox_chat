@@ -6,6 +6,7 @@
  * verified -> active: only Bodhinox staff, in the platform console, once the address is connected at the hosting side.
  * verified or active -> stopped: the worker asks for the record of every proven address once a day; two definite misses some hours
  * apart stop it (a DNS error never does). stopped -> verified: "Check now" once the record is back. Both through shop_domain_recheck.
+ * A links' address that was active goes back to active by itself: it is checked every day while it is stopped, too.
  * Removing an active address stops it at once; the row waits as 'removing' until staff deleted it at the hosting side. Staff can
  * release a proven address too (its owner changed, the workspace was abandoned).
  * The token is a public DNS value but is never logged.
@@ -16,7 +17,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { isUniqueViolation } from './returns';
-import { anyCustomDomainEnabled, domainPurposeEnabled, parseShopHostname, shopDomainOrigin, type DomainPurpose } from './shop-domain-config';
+import { seeLinkAddresses } from './link-domain';
+import { anyCustomDomainEnabled, domainPurposeEnabled, LINK_UNCHECKED_DAYS, parseShopHostname, shopDomainOrigin, type DomainPurpose } from './shop-domain-config';
 import { forgetShopDomain } from './shop-domain-lookup';
 import { ownershipRecordName, ownershipRecordValue, shopDomainProvider, type DnsRecord } from './shop-domain-provider';
 import { auditStoreChange, StoreError } from './store-settings';
@@ -43,11 +45,15 @@ const FEATURE = { shop: 'storefront', links: 'click_tracking' } as const;
 interface Row {
   id: string; purpose: DomainPurpose; hostname: string; token: string; status: ShopDomainStatus; check_error: ShopDomainCheckError | null; last_checked_at: Date | null;
   cname_target: string | null; provider_txt_name: string | null; provider_txt_value: string | null;
+  /** New links do not use it: no check got an answer for LINK_UNCHECKED_DAYS. */
+  unchecked: boolean;
 }
 
 async function loadLive(tx: TenantTransaction, accountId: string, purpose: DomainPurpose): Promise<Row | null> {
+  if (purpose === 'links') await seeLinkAddresses(tx);
   const [row] = await tx.$queryRaw<Row[]>`SELECT id::text AS id, purpose, hostname, token, status, check_error, last_checked_at, cname_target,
-      provider_txt_name, provider_txt_value
+      provider_txt_name, provider_txt_value,
+      purpose='links' AND status='active' AND last_checked_at <= now() - make_interval(days => ${LINK_UNCHECKED_DAYS}::int) AS unchecked
     FROM shop_domains WHERE account_id=${accountId}::uuid AND purpose=${purpose} AND status<>'removing'`;
   return row ?? null;
 }
@@ -58,7 +64,7 @@ async function shopHandle(tx: TenantTransaction, accountId: string): Promise<str
 }
 
 const view = (row: Row): ShopDomainView => ({
-  id: row.id, hostname: row.hostname, status: row.status, checkError: row.check_error, lastCheckedAt: row.last_checked_at?.toISOString() ?? null,
+  id: row.id, hostname: row.hostname, status: row.status, checkError: row.check_error ?? (row.unchecked ? 'dns_error' : null), lastCheckedAt: row.last_checked_at?.toISOString() ?? null,
   records: shopDomainProvider.records(row), url: row.status === 'active' && row.purpose === 'shop' ? shopDomainOrigin(row.hostname) : null,
 });
 
@@ -123,6 +129,7 @@ export async function checkShopDomain(ctx: TenantContext, purpose: DomainPurpose
 /** Take the address off (admins). It needs no plan feature: a workspace that lost the shop can still let go of its address. */
 export async function removeShopDomain(ctx: TenantContext & { userId: string }, purpose: DomainPurpose = 'shop'): Promise<void> {
   const gone = await withTenant(ctx, async (tx) => {
+    if (purpose === 'links') await seeLinkAddresses(tx);
     const handle = await shopHandle(tx, ctx.accountId);
     // An unproven claim leaves nothing behind; a proven one waits for staff to delete it at the hosting side.
     let [row] = await tx.$queryRaw<{ id: string; hostname: string }[]>`DELETE FROM shop_domains
@@ -166,16 +173,16 @@ const resolveHost: ResolveHost = async (name) => {
   return resolver.resolve4(name).catch((error) => { if (noRecord(error)) return resolver.resolve6(name); throw error; });
 };
 
-/** The address itself is definitely gone from the DNS (backlog 87). No answer proves nothing, as in lookFor. */
-async function leadsNowhere(hostname: string, resolve: ResolveHost): Promise<boolean> {
+/** Where the address itself leads (backlog 87): null = somewhere. No answer proves nothing, as in lookFor. */
+async function lookForAddress(hostname: string, resolve: ResolveHost): Promise<'not_found' | 'dns_error' | null> {
   try {
-    return (await resolve(hostname)).length === 0;
+    return (await resolve(hostname)).length ? null : 'not_found';
   } catch (error) {
-    return noRecord(error);
+    return noRecord(error) ? 'not_found' : 'dns_error';
   }
 }
 
-type RecheckOutcome = 'kept' | 'missed' | 'stopped' | 'verified' | 'taken' | 'gone';
+type RecheckOutcome = 'kept' | 'missed' | 'stopped' | 'verified' | 'active' | 'taken' | 'gone';
 export type ShopDomainCheckOutcome = 'off' | RecheckOutcome | ShopDomainCheckError;
 export interface ShopDomainVerifyPayload { domainId: string; attempt: number; manual: boolean }
 
@@ -188,13 +195,14 @@ type Tenant = <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>;
 /** One check of a proven or stopped address: the database decides under the row lock what the answer means. */
 async function recheck(tenant: Tenant, accountId: string, id: string, row: { hostname: string; token: string },
   problem: Awaited<ReturnType<typeof lookFor>>, now: Date): Promise<ShopDomainCheckOutcome> {
-  // The DNS did not answer: that proves nothing, so nothing changes. Tomorrow's check asks again.
+  // The DNS did not answer: that proves nothing, so nothing changes. Tomorrow's check asks again. Without an answer for
+  // LINK_UNCHECKED_DAYS new links use the standard address (linkOriginTx).
   if (problem === 'dns_error') return problem;
   const { outcome, handle } = await tenant(async (tx) => {
     const [done] = await tx.$queryRaw<{ outcome: RecheckOutcome }[]>`SELECT shop_domain_recheck(${id}::uuid, ${row.token}, ${problem ?? 'found'}) AS outcome`;
     return { outcome: done.outcome, handle: done.outcome === 'stopped' ? await shopHandle(tx, accountId) : null };
   });
-  if (outcome === 'stopped') forgetShopDomain(row.hostname, handle);
+  if (outcome === 'stopped' || outcome === 'active') forgetShopDomain(row.hostname, handle);
   // If this cannot be queued, the job is tried again, and tomorrow's check confirms as well.
   if (outcome === 'missed') await enqueueJob(VERIFY_JOB, { domainId: id, attempt: 0, manual: true },
     { tenantId: accountId, dedupeKey: `${VERIFY_JOB}:${id}:confirm:${Math.floor(now.getTime() / DAY_MS)}`, runAt: new Date(now.getTime() + CONFIRM_MS) });
@@ -203,7 +211,7 @@ async function recheck(tenant: Tenant, accountId: string, id: string, row: { hos
 
 let lastSchedule = Number.NEGATIVE_INFINITY;
 
-/** Queues one check per proven address and UTC day; looks at most once an hour per process. 0 without a query while the switch is off. */
+/** Queues one check per proven address (and stopped one of tracked links) and UTC day; looks at most once an hour per process. 0 without a query while the switch is off. */
 export async function scheduleShopDomainChecks(now: number = Date.now(), force = false): Promise<number> {
   if (!anyCustomDomainEnabled() || (!force && now - lastSchedule < 3_600_000)) return 0;
   const rows = await getWorkerPrisma().$queryRaw<{ account_id: string; id: string }[]>`
@@ -222,9 +230,9 @@ export async function scheduleShopDomainChecks(now: number = Date.now(), force =
 export async function handleShopDomainVerifyJob(accountId: string, { domainId, attempt, manual }: ShopDomainVerifyPayload,
   resolve: ResolveTxt = resolveTxt, now = () => new Date(), resolveAddress: ResolveHost = resolveHost): Promise<ShopDomainCheckOutcome> {
   if (!anyCustomDomainEnabled()) return 'off';
-  const tenant: Tenant = (work) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
-  const [row] = await tenant((tx) => tx.$queryRaw<{ purpose: DomainPurpose; hostname: string; token: string; created_at: Date; status: ShopDomainStatus }[]>`
-    SELECT purpose, hostname, token, created_at, status FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status<>'removing'`);
+  const tenant: Tenant = (work) => withTenant({ accountId, role: 'owner' }, async (tx) => { await seeLinkAddresses(tx); return work(tx); }, getWorkerPrisma());
+  const [row] = await tenant((tx) => tx.$queryRaw<{ purpose: DomainPurpose; hostname: string; token: string; created_at: Date; status: ShopDomainStatus; activated_at: Date | null }[]>`
+    SELECT purpose, hostname, token, created_at, status, activated_at FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status<>'removing'`);
   if (!row) return 'gone';
   if (!domainPurposeEnabled(row.purpose)) return 'off';
 
@@ -232,8 +240,9 @@ export async function handleShopDomainVerifyJob(accountId: string, { domainId, a
     WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND token=${row.token} AND status='pending'`);
 
   let problem = await lookFor(row.hostname, row.token, resolve);
-  // New links must not start with an address that no longer leads here, so a links' address needs its routing record too.
-  if (!problem && row.purpose === 'links' && row.status === 'active' && await leadsNowhere(row.hostname, resolveAddress)) problem = 'not_found';
+  // New links must not start with an address that no longer leads here, so a connected links' address needs its routing record too,
+  // also to come back after a stop.
+  if (!problem && row.purpose === 'links' && row.activated_at) problem = await lookForAddress(row.hostname, resolveAddress);
   if (row.status !== 'pending') return recheck(tenant, accountId, domainId, row, problem, now());
   if (problem === null) {
     try {

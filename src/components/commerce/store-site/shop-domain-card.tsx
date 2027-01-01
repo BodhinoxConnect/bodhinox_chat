@@ -19,13 +19,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { SettingsBlock, SettingsGroup } from "@/components/settings/settings-row";
-import type { DomainPurpose } from "@/lib/commerce/shop-domain-config";
+import { LINK_UNCHECKED_DAYS, type DomainPurpose } from "@/lib/commerce/shop-domain-config";
 import type { ShopDomainReply } from "@/lib/commerce/shop-domains";
 
 const APIS = { shop: "/api/commerce/shop-domain", links: "/api/link-domain" } as const;
 /** The texts that differ for a links' address; every other one says the same for both. */
 const LINK_TEXTS = new Set(["title", "hint", "addressHint", "status.active", "status.stopped", "checkError.taken",
-  "stoppedNotFound", "recordMissing", "recordsHint", "removeBody"]);
+  "stoppedNotFound", "recordMissing", "unchecked", "recordsHint", "removeBody"]);
 
 export function ShopDomainCard({ canEdit, locked = false, purpose = "shop", initial = null }: {
   canEdit: boolean; locked?: boolean; purpose?: DomainPurpose; /** Shown until the first answer. */ initial?: ShopDomainReply | null;
@@ -112,11 +112,12 @@ export function ShopDomainCard({ canEdit, locked = false, purpose = "shop", init
           <>
             <div className="space-y-1">
               <p className="text-sm font-medium break-all">{domain.hostname}</p>
-              {/* A links' address that missed a check is not used for new links: the line below says so. */}
+              {/* A links' address that missed a check, or was not checked for days, is not used for new links: the line below says so. */}
               {!(links && domain.status === "active" && domain.checkError) && <p className="text-sm text-muted-foreground" role="status">{t(`status.${domain.status}`)}</p>}
               {domain.checkError && (
                 <p className="text-sm text-amber-700 dark:text-amber-300">
                   {domain.status === "pending" || domain.checkError === "taken" ? t(`checkError.${domain.checkError}`)
+                    : domain.checkError === "dns_error" ? t("unchecked", { days: String(LINK_UNCHECKED_DAYS) })
                     : t(domain.status === "stopped" ? (domain.checkError === "mismatch" ? "stoppedMismatch" : "stoppedNotFound") : "recordMissing")}
                   {domain.lastCheckedAt && ` ${t("lastChecked", { time: format.dateTime(new Date(domain.lastCheckedAt), { dateStyle: "medium", timeStyle: "short" }) })}`}
                 </p>

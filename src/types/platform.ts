@@ -303,7 +303,7 @@ export interface PlatformWhatsAppAccounts {
   onboarding: PlatformOnboardingWeek;
 }
 
-/** A shop's own web address in the console's list (crm_platform_shop_domains, v1.4-f). Never an unproven claim. */
+/** A shop's own web address in the console's list (crm_platform_own_domains, v1.4-f). Never an unproven claim. */
 export interface PlatformShopDomainRow {
   id: string;
   accountId: string;

@@ -17078,13 +17078,14 @@
           "addressHint": "Use a name in front of your domain, such as links.yourbrand.com. You need access to its DNS settings.",
           "status": {
             "active": "Connected. New tracked links start with this address.",
-            "stopped": "Stopped. Links with this address no longer open, and new links use the standard address. To use it again, add the records below and press Check now; our team then connects it."
+            "stopped": "Stopped. Links with this address do not open, and new links use the standard address. Add the records below again. We check every day, and an address that was connected then works again on its own. Press Check now to check at once."
           },
           "checkError": {
             "taken": "This address is already in use. Choose a different one."
           },
           "stoppedNotFound": "A DNS record was missing when we checked twice.",
           "recordMissing": "A DNS record was missing at the last check, so new links use the standard address for now. Add it back today, or this address stops working.",
+          "unchecked": "We could not check your DNS records for {days} days or more, so new links use the standard address for now. Links you already sent do not change. We keep checking every day.",
           "recordsHint": "Add these records in the DNS settings of your domain and keep them there. We check them every day; without them the address stops working.",
           "removeBody": "Links and printed QR codes with this address stop working. New links use the standard address.",
           "errors": {
@@ -28833,6 +28834,7 @@
       },
       "lastChecked": "Last checked",
       "stoppedHelp": "This address was stopped because the seller's TXT record was gone at two checks. It may have a new owner. If the seller adds the record again and presses Check now, it moves back to To connect. If the shop was abandoned, release it.",
+      "stoppedHelpLinks": "This address was stopped because a DNS record was gone at two checks. We check it every day. If it was active before and its records are back, it is active again on its own, so keep it in the hosting console. If the workspace was abandoned, release it.",
       "cname": "CNAME target",
       "txtName": "TXT name (if given)",
       "txtValue": "TXT value (if given)",

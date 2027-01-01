@@ -17078,13 +17078,14 @@
           "addressHint": "Use um nome na frente do seu domínio, como links.suamarca.com. Você precisa de acesso às configurações de DNS dele.",
           "status": {
             "active": "Conectado. Os novos links rastreados começam com este endereço.",
-            "stopped": "Parado. Os links com este endereço não abrem mais, e os novos usam o endereço padrão. Para usá-lo de novo, adicione os registros abaixo e toque em Verificar agora; depois nossa equipe o conecta."
+            "stopped": "Parado. Os links com este endereço não abrem, e os novos usam o endereço padrão. Adicione de novo os registros abaixo. Verificamos todos os dias, e um endereço que estava conectado volta a funcionar sozinho. Toque em Verificar agora para não esperar."
           },
           "checkError": {
             "taken": "Este endereço já está em uso. Escolha outro."
           },
           "stoppedNotFound": "Um registro DNS não estava lá em duas verificações.",
           "recordMissing": "Um registro DNS não estava lá na última verificação, então os novos links usam o endereço padrão por enquanto. Adicione-o de novo hoje ou este endereço deixará de funcionar.",
+          "unchecked": "Não conseguimos verificar seus registros DNS por {days} dias ou mais, então os novos links usam o endereço padrão por enquanto. Os links já enviados não mudam. Continuamos verificando todos os dias.",
           "recordsHint": "Adicione estes registros nas configurações de DNS do seu domínio e mantenha-os lá. Nós os verificamos todos os dias; sem eles, o endereço deixa de funcionar.",
           "removeBody": "Os links e os códigos QR impressos com este endereço deixam de funcionar. Os novos links usam o endereço padrão.",
           "errors": {
@@ -28833,6 +28834,7 @@
       },
       "lastChecked": "Última verificação",
       "stoppedHelp": "Este endereço foi parado porque o registro TXT do vendedor não estava lá em duas verificações. Ele pode ter um novo dono. Se o vendedor adicionar o registro de novo e tocar em Verificar agora, ele volta para Para conectar. Se a loja foi abandonada, libere-o.",
+      "stoppedHelpLinks": "Este endereço foi parado porque um registro DNS não estava lá em duas verificações. Nós o verificamos todos os dias. Se ele estava ativo antes e os registros voltaram, fica ativo de novo sozinho, então mantenha-o no console de hospedagem. Se o espaço de trabalho foi abandonado, libere-o.",
       "cname": "Destino CNAME",
       "txtName": "Nome TXT (se houver)",
       "txtValue": "Valor TXT (se houver)",

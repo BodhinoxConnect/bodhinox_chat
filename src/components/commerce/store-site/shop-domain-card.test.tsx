@@ -40,12 +40,15 @@ describe('own address for tracked links', () => {
     expect(missed).toContain('new links use the standard address for now');
     expect(missed).not.toContain('Connected.');
     const stopped = draw(domain({ status: 'stopped', checkError: 'not_found' }));
-    for (const text of ['Stopped.', 'missing when we checked twice', 'Check now']) expect(stopped).toContain(text);
+    for (const text of ['Stopped.', 'works again on its own', 'missing when we checked twice', 'Check now']) expect(stopped).toContain(text);
+    const silent = draw(domain({ status: 'active', checkError: 'dns_error', lastCheckedAt: '2027-01-01T00:00:00.000Z' }));
+    expect(silent).toContain('We could not check your DNS records for 3 days or more, so new links use the standard address for now.');
+    expect(silent).not.toContain('Connected.');
   });
 
   it('has every text in every complete language', { timeout: 60_000 }, () => {
     const states: (ShopDomainView | null)[] = [null, domain(), ...(['not_found', 'mismatch', 'dns_error', 'taken'] as const).map((checkError) => domain({ checkError })), domain({ status: 'verified' }),
-      domain({ status: 'active' }), domain({ status: 'active', checkError: 'not_found' }), domain({ status: 'stopped', checkError: 'not_found' }), domain({ status: 'stopped', checkError: 'mismatch' })];
+      domain({ status: 'active' }), domain({ status: 'active', checkError: 'not_found' }), domain({ status: 'active', checkError: 'dns_error' }), domain({ status: 'stopped', checkError: 'not_found' }), domain({ status: 'stopped', checkError: 'mismatch' })];
     for (const locale of LOCALES) {
       for (const state of states) expect(draw(state, { locale }), locale).not.toContain('storeSite.domain');
       const { links } = messages(locale).Commerce.storeSite.domain;

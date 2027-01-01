@@ -5,7 +5,8 @@
 //   { action: 'release', reason (10..500) }                  verified, active or stopped -> removing: another shop can prove the address
 //   { action: 'purge' }                                      it was taken off or released, and staff deleted it at the hosting side
 // 200 { status }; 400 invalid / reason_required / invalid_shop_domain_records; 404 unknown_shop_domain; 409 shop_domain_state.
-// Every step is audited. 404 while SHOP_CUSTOM_DOMAIN_ENABLED and LINK_CUSTOM_DOMAIN_ENABLED (tracked links, backlog 87) are off.
+// Every step is audited. While SHOP_CUSTOM_DOMAIN_ENABLED and LINK_CUSTOM_DOMAIN_ENABLED (tracked links, backlog 87) are off, records and
+// activate answer 404; the steps that take an address away go on working.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -29,12 +30,12 @@ const schema = z.discriminatedUnion('action', [
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    if (!anyCustomDomainEnabled()) throw new PlatformNotFoundError();
     const admin = await requirePlatformAdmin(request, { permission: 'health', mutation: true });
     const { id } = await params;
     if (!isUuid(id)) return refuse('unknown_shop_domain', 404);
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return refuse('invalid', 400);
+    if (!anyCustomDomainEnabled() && ['records', 'activate'].includes(parsed.data.action)) throw new PlatformNotFoundError();
     const done = await platformShopDomainSet({ id: id.toLowerCase(), adminEmail: admin.email, ...parsed.data });
     forgetShopDomain(done.hostname, done.handle);
     revalidateShop(done.accountId);

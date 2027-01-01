@@ -299,9 +299,9 @@ export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'dis
   }));
 }
 
-/** Shops' own addresses that staff connect by hand: to remove first, then stopped, to connect, active (crm_platform_shop_domains; at most 500). */
+/** Own addresses of shops and tracked links that staff connect by hand: to remove first, then stopped, to connect, active (crm_platform_own_domains; at most 500). */
 export async function platformShopDomains(): Promise<PlatformShopDomainRow[]> {
-  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_shop_domains()`);
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_own_domains()`);
   const s = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
   return rows.map((r) => ({
     id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name ?? ''), handle: s(r.handle), hostname: String(r.hostname),

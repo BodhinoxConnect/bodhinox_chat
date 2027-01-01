@@ -5226,7 +5226,7 @@ model shop_domains {
   cname_target String?
   provider_txt_name String?
   provider_txt_value String?
-  /// 'shop', or 'links' (backlog 87: the address of the tracked links)
+  /// 'shop', or 'links' (backlog 87: the address of the tracked links; seen only after seeLinkAddresses, policy links_known)
   purpose String @default("shop")
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)

@@ -17078,13 +17078,14 @@
           "addressHint": "Usa un nombre delante de tu dominio, como enlaces.tumarca.com. Necesitas acceso a su configuración de DNS.",
           "status": {
             "active": "Conectada. Los nuevos enlaces con seguimiento empiezan con esta dirección.",
-            "stopped": "Detenida. Los enlaces con esta dirección ya no se abren y los nuevos usan la dirección estándar. Para usarla de nuevo, añade los registros de abajo y pulsa Comprobar ahora; después nuestro equipo la conecta."
+            "stopped": "Detenida. Los enlaces con esta dirección no se abren y los nuevos usan la dirección estándar. Vuelve a añadir los registros de abajo. Comprobamos cada día, y una dirección que estaba conectada vuelve a funcionar sola. Pulsa Comprobar ahora para no esperar."
           },
           "checkError": {
             "taken": "Esta dirección ya está en uso. Elige otra."
           },
           "stoppedNotFound": "Faltaba un registro DNS en dos comprobaciones seguidas.",
           "recordMissing": "Faltaba un registro DNS en la última comprobación, así que los nuevos enlaces usan por ahora la dirección estándar. Vuelve a añadirlo hoy o esta dirección dejará de funcionar.",
+          "unchecked": "No hemos podido comprobar tus registros DNS durante {days} días o más, así que los nuevos enlaces usan por ahora la dirección estándar. Los enlaces ya enviados no cambian. Seguimos comprobando cada día.",
           "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio y no los quites. Los comprobamos todos los días; sin ellos, la dirección deja de funcionar.",
           "removeBody": "Los enlaces y los códigos QR impresos con esta dirección dejarán de funcionar. Los nuevos enlaces usan la dirección estándar.",
           "errors": {
@@ -28833,6 +28834,7 @@
       },
       "lastChecked": "Última comprobación",
       "stoppedHelp": "Esta dirección se detuvo porque el registro TXT del vendedor faltaba en dos comprobaciones. Puede tener un nuevo dueño. Si el vendedor vuelve a añadir el registro y pulsa Comprobar ahora, pasa de nuevo a Por conectar. Si la tienda está abandonada, libérala.",
+      "stoppedHelpLinks": "Esta dirección se detuvo porque faltaba un registro DNS en dos comprobaciones. La comprobamos cada día. Si antes estaba activa y sus registros han vuelto, se activa de nuevo sola, así que no la borres de la consola de alojamiento. Si el espacio de trabajo está abandonado, libérala.",
       "cname": "Destino CNAME",
       "txtName": "Nombre TXT (si lo hay)",
       "txtValue": "Valor TXT (si lo hay)",

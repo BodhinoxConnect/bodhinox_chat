@@ -2,7 +2,7 @@
 
 // Console: shops' own web addresses (v1.4-f) and those of tracked links (backlog 87). A seller proved the address (TXT record); staff add it in the hosting console, type the
 // records it gave here, wait for the certificate and activate it. Release frees an address whose owner changed. One whose TXT record is gone
-// is stopped by the daily check; its seller can prove it again. A removed or released one is listed until it is deleted at the hosting side.
+// is stopped by the daily check; its seller can prove it again, and one of tracked links comes back by itself. A removed or released one is listed until it is deleted at the hosting side.
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -67,7 +67,7 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
             {t(`record.${row.checkError}`)} {t('lastChecked')} <ConsoleDate value={row.lastCheckedAt} time />
           </p>
         )}
-        {row.status === 'stopped' && <p className="text-callout">{t('stoppedHelp')}</p>}
+        {row.status === 'stopped' && <p className="text-callout">{t(row.purpose === 'links' ? 'stoppedHelpLinks' : 'stoppedHelp')}</p>}
         {row.status === 'removing' ? (
           <>
             <p className="text-callout">{t(row.liveElsewhere ? 'liveElsewhere' : 'removeHelp')}</p>
