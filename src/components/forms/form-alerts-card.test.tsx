@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import en from '../../../messages/en.json';
-import { alertRequest, FormAlertFields } from './form-alerts-card';
+import { alertRequest, FormAlertFields, keepAlertDraft } from './form-alerts-card';
 
 const fields = [{ id: 'score', label: 'Score' }];
 const view = (draft: Parameters<typeof alertRequest>[0], kind: 'whatsapp' | 'web' = 'whatsapp') => renderToStaticMarkup(
@@ -23,6 +23,16 @@ it('names who is told: the person with the chat only for a WhatsApp form', () =>
   const draft = { on: false, ratingField: '', ratingMax: '' };
   expect(view(draft)).toContain('the person who has the chat');
   expect(view(draft, 'web')).not.toContain('the person who has the chat');
+});
+
+it('keeps unsaved changes when the form is saved, without a rating question that is gone', () => {
+  const saved = { on: false, ratingField: null, ratingMax: null, fields };
+  const next = { ...saved, on: true, fields: [...fields, { id: 'new', label: 'New' }] };
+  const unchanged = { on: false, ratingField: '', ratingMax: '' }, changed = { on: true, ratingField: 'score', ratingMax: '3' };
+  expect(keepAlertDraft(null, next)).toEqual({ on: true, ratingField: '', ratingMax: '' });
+  expect(keepAlertDraft({ saved, draft: unchanged }, next)).toEqual({ on: true, ratingField: '', ratingMax: '' });
+  expect(keepAlertDraft({ saved, draft: changed }, next)).toEqual(changed);
+  expect(keepAlertDraft({ saved, draft: changed }, { ...next, fields: [] })).toEqual({ on: true, ratingField: '', ratingMax: '' });
 });
 
 it('sends whole settings, and nothing with a limit that is none', () => {

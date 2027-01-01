@@ -3,7 +3,7 @@
 // Backlog 186: which submissions of a form the team is told about (GET and PUT .../alerts, FORM_ALERTS_ENABLED). Used by the
 // WhatsApp form and the web form editor; saved by itself, because a published WhatsApp form is locked. Draws nothing while the
 // switch is off (the server answers 404).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -26,6 +26,15 @@ export function alertRequest(draft: AlertDraft): Omit<FormAlertSettings, "fields
   if (!draft.ratingField) return { on: draft.on, ratingField: null, ratingMax: null };
   if (!/^\d{1,3}$/.test(draft.ratingMax.trim()) || Number(draft.ratingMax) > 100) return null;
   return { on: draft.on, ratingField: draft.ratingField, ratingMax: Number(draft.ratingMax) };
+}
+
+const sameDraft = (a: AlertDraft, b: AlertDraft) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What the card shows after the settings were read again (the form was saved): unsaved changes stay, without a question that is gone. */
+export function keepAlertDraft(shown: { saved: FormAlertSettings; draft: AlertDraft } | null, next: FormAlertSettings): AlertDraft {
+  if (!shown || sameDraft(shown.draft, alertDraftOf(shown.saved))) return alertDraftOf(next);
+  const { draft } = shown;
+  return !draft.ratingField || next.fields.some((f) => f.id === draft.ratingField) ? draft : { ...draft, ratingField: "", ratingMax: "" };
 }
 
 export function FormAlertFields({ kind, draft, fields, disabled, onChange }: {
@@ -54,40 +63,47 @@ export function FormAlertFields({ kind, draft, fields, disabled, onChange }: {
   );
 }
 
-export function FormAlertsCard({ kind, formId, canManage }: { kind: "whatsapp" | "web"; formId: string; canManage: boolean }) {
+/** `formVersion` changes when the form is saved: its questions are then read again. */
+export function FormAlertsCard({ kind, formId, formVersion, canManage }: { kind: "whatsapp" | "web"; formId: string; formVersion: string; canManage: boolean }) {
   const t = useTranslations("FormAlerts");
   const tf = useTranslations("Forms.builder");
   const url = `/api/${kind === "web" ? "web-forms" : "whatsapp/forms"}/${formId}/alerts`;
-  const [saved, setSaved] = useState<FormAlertSettings | null>(null);
-  const [draft, setDraft] = useState<AlertDraft | null>(null);
+  const [shown, setShown] = useState<{ saved: FormAlertSettings; draft: AlertDraft } | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const show = (alerts: FormAlertSettings) => { setSaved(alerts); setDraft(alertDraftOf(alerts)); };
+  // An answer that a later read or a save has overtaken is dropped.
+  const latest = useRef(0);
+
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setFailed(false);
     try {
       const res = await authFetch(url, { cache: "no-store" });
       if (res.status === 404) return;
       if (!res.ok) throw new Error();
-      show(((await res.json()) as { alerts: FormAlertSettings }).alerts);
+      const { alerts } = (await res.json()) as { alerts: FormAlertSettings };
+      if (mine === latest.current) setShown((now) => ({ saved: alerts, draft: keepAlertDraft(now, alerts) }));
     } catch {
-      setFailed(true);
+      if (mine === latest.current) setFailed(true);
     }
   }, [url]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, formVersion]);
 
   if (failed) return <InlineError message={t("loadFailed")} onRetry={() => void load()} />;
-  if (!saved || !draft) return null;
+  if (!shown) return null;
+  const { saved, draft } = shown;
   const body = alertRequest(draft);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(alertDraftOf(saved));
+  const dirty = !sameDraft(draft, alertDraftOf(saved));
 
   async function save() {
     setBusy(true);
     try {
       const res = await authFetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!res.ok) throw new Error();
-      show(((await res.json()) as { alerts: FormAlertSettings }).alerts);
+      const { alerts } = (await res.json()) as { alerts: FormAlertSettings };
+      latest.current++;
+      setShown({ saved: alerts, draft: alertDraftOf(alerts) });
       toast.success(t("saved"));
     } catch {
       toast.error(t("saveFailed"));
@@ -98,7 +114,8 @@ export function FormAlertsCard({ kind, formId, canManage }: { kind: "whatsapp" |
 
   return (
     <section data-testid="form-alerts" aria-label={t("title")} className="space-y-3">
-      <FormAlertFields kind={kind} draft={draft} fields={saved.fields} disabled={!canManage || busy} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+      <FormAlertFields kind={kind} draft={draft} fields={saved.fields} disabled={!canManage || busy} 
+        onChange={(patch) => setShown((now) => now && { ...now, draft: { ...now.draft, ...patch } })} />
       {canManage && (
         <div className="flex justify-end">
           <Button type="button" size="sm" disabled={busy || !dirty || !body} onClick={() => void save()}>

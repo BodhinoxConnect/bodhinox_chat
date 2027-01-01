@@ -524,7 +524,7 @@ export function FormBuilder({
                 </GroupedList>
               </section>
               {/* Saved on its own: a published form is locked, its alerts are not. Reads the saved questions again after a save. */}
-              <FormAlertsCard key={form.updated_at} kind="whatsapp" formId={form.id} canManage={canManage} />
+              <FormAlertsCard formVersion={form.updated_at} kind="whatsapp" formId={form.id} canManage={canManage} />
             </div>
 
             <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">

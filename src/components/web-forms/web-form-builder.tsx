@@ -333,7 +333,7 @@ export function WebFormBuilder({ initialForm, url, canManage, initialTab = "buil
             )}
             {emailToolsUiEnabled() && <EmailToolSection draft={draft} readOnly={readOnly} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />}
           </section>
-          <div className="mt-6 max-w-xl"><FormAlertsCard key={form.updated_at} kind="web" formId={form.id} canManage={canManage} /></div>
+          <div className="mt-6 max-w-xl"><FormAlertsCard formVersion={form.updated_at} kind="web" formId={form.id} canManage={canManage} /></div>
         </TabsContent>
 
         <TabsContent value="responses" className="mt-4">
