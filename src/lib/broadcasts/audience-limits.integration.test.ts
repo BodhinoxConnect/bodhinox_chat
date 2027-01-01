@@ -18,7 +18,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { inCountriesSql, NOT_OPTED_IN_SKIP_MESSAGE } from './audience-limits';
 import { audienceLimitsOf } from './audience-limits-flag';
 import { campaignReach, createCampaign } from './create-campaign';
-import { loadCampaignDraft, saveCampaignDraft } from './drafts';
+import { draftSchema, loadCampaignDraft, saveCampaignDraft } from './drafts';
 import { countInstagramAudience } from './instagram';
 import { Prisma } from '@prisma/client';
 
@@ -153,6 +153,21 @@ describe.skipIf(!fixtureDatabaseUrls())('opt-in and countries of a campaign audi
       await expect(cost(tagged(one))).rejects.toThrow('not available');
     }
     expect(await reach(tagged({ onlyOptedIn: false, countries: [] }))).toBe(2);
+  });
+
+  it('a draft with a choice cannot be read by the web image from before it, and keeps the choice when the rest of it cannot be read', async () => {
+    const limits = { onlyOptedIn: true, countries: ['IN'] }, scheduledAt = '2027-12-01T09:30';
+    const save = (audience: object, id?: string) => saveCampaignDraft(owner(), { name: 'Later', channel: 'whatsapp', templateId, scheduledAt, audience }, id);
+    const stored = async (id: string) => (await q('SELECT state FROM broadcast_drafts WHERE broadcast_id=$1', [id]))[0].state.scheduledAt;
+    const { id } = await save(tagged(limits));
+    // That image wants a text here, also when it reads a draft leniently and would take "All contacts".
+    expect(draftSchema.shape.scheduledAt.safeParse(await stored(id)).success).toBe(false);
+    expect(await loadCampaignDraft(owner(), id)).toMatchObject({ scheduledAt, audience: tagged(limits) });
+    await q(`UPDATE broadcasts SET template_variables='{"1":{"type":"gone"}}' WHERE id=$1`, [id]);
+    expect(await loadCampaignDraft(owner(), id)).toMatchObject({ scheduledAt, audience: { type: 'all', ...limits } });
+    await save(tagged({}), id);
+    expect(await stored(id)).toBe(scheduledAt);
+    expect(await loadCampaignDraft(owner(), id)).toMatchObject({ scheduledAt, audience: tagged({}) });
   });
 
   it('is refused for an Instagram campaign instead of being ignored', async () => {

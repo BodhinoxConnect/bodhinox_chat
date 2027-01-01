@@ -4,6 +4,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
 import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
+import { optInGone, storedOnlyOptedIn } from '@/lib/broadcasts/audience-limits';
 import { alreadyPaid, storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
@@ -36,6 +37,8 @@ async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, ma
   if (row.source_kind === 'campaign') {
     // Backlog 347: a campaign to people who had not paid leaves out who has since, and so does its backup.
     const [campaign] = await tx.$queryRaw<{ filter: unknown }[]>`SELECT audience_filter AS filter FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
+    // Backlog 72: a campaign for people who opted in leaves out who is not any more, and so does its backup, whatever its kind of SMS.
+    if (storedOnlyOptedIn(campaign?.filter) && (await optInGone(tx, accountId, { recipientId: part[2], intentKeys: [] }))) return 'source_stopped';
     const sources = storedUnpaidSources(campaign?.filter);
     return sources && (await alreadyPaid(tx, accountId, { recipientId: part[2], sources, intentKeys: [] })) ? 'ordered' : null;
   }

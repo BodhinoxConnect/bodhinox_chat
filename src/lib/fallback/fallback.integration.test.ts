@@ -29,9 +29,10 @@ import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { armFallback, fallBackOnRefusal, type FallbackPlan } from './arm';
+import { checkFallback } from './check';
 import { checkFallbackRule, FallbackRuleError, type FallbackRule, type FallbackValue } from './rule';
 import { handleFallbackRunJob } from './run';
-import { sweepFallbacks } from './settle';
+import { fallbackTx, sweepFallbacks } from './settle';
 import { campaignFallbackSummary } from './summary';
 import { startCampaignFallbacks } from './trigger';
 
@@ -627,6 +628,19 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await never(paid.id, 'ordered');
       await run(open.id);
       await run(other.id);
+      expect(sent).toHaveLength(2);
+    });
+
+    it('a campaign for people who opted in: who stopped or has no opt-in any more gets no SMS of any kind and no email, the others do (backlog 72)', async () => {
+      const optedIn = { audience_filter: JSON.stringify({ type: 'all', onlyOptedIn: true }) }, yes = { opted_in_at: new Date() };
+      const stays = await failed({ campaign: optedIn, contact: yes }), stopped = await failed({ campaign: optedIn, contact: yes });
+      const cleared = await failed({ campaign: optedIn, contact: yes }), plain = await failed({ contact: yes });
+      for (const who of [stopped, plain]) await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [who.id]);
+      await q('UPDATE contacts SET opted_in_at=NULL WHERE id=$1', [cleared.id]);
+      const [{ id }] = await rows(stopped.id);
+      expect((await fallbackTx(a.accountId, (tx) => checkFallback(tx, a.accountId, id, 'email')))?.verdict).toEqual({ stop: 'source_stopped' });
+      for (const who of [stopped, cleared]) await never(who.id, 'source_stopped');
+      for (const who of [stays, plain]) await run(who.id);
       expect(sent).toHaveLength(2);
     });
 

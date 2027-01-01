@@ -20,6 +20,7 @@ import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
+import { audienceLimitsOf, hasAudienceLimits } from './audience-limits-flag';
 import { campaignCostCapEnabled } from './cost-cap-flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
 import { campaignReplyRoutingEnabled } from './reply-routing-flag';
@@ -100,7 +101,9 @@ function stateOf(draft: CampaignDraft) {
     trackedUrl: draft.trackedUrl ?? '',
     ...(draft.utm && campaignListToolsEnabled() ? { utm: draft.utm } : {}),
     sendExtras: draft.sendExtras ?? {},
-    scheduledAt: draft.scheduledAt ?? '',
+    // Backlog 72: a web image from before the opt-in and country choice reads a draft it does not know as "All contacts". It cannot read the
+    // time in this shape and refuses the draft instead.
+    scheduledAt: hasAudienceLimits(audience) ? { at: draft.scheduledAt ?? '' } : draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
     ...(draft.sendTime && campaignLocalTimeEnabled() ? { sendTime: draft.sendTime } : {}),
@@ -202,7 +205,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       trackedUrl: (state.trackedUrl as string | undefined) ?? '',
       ...(state.utm && campaignListToolsEnabled() ? { utm: state.utm as CampaignDraft['utm'] } : {}),
       sendExtras: (state.sendExtras as Record<string, unknown> | undefined) ?? {},
-      scheduledAt: (state.scheduledAt as string | undefined) ?? '',
+      scheduledAt: (state.scheduledAt && typeof state.scheduledAt === 'object' ? (state.scheduledAt as { at?: string }).at : (state.scheduledAt as string | undefined)) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.sendTime && campaignLocalTimeEnabled() ? { sendTime: state.sendTime as CampaignDraft['sendTime'] } : {}),
@@ -221,7 +224,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
     const parsed = draftSchema.safeParse(draft);
     if (parsed.success) return parsed.data;
     const loose = {
-      ...draft, variables: {}, sendExtras: {}, audience: { type: 'all' },
+      ...draft, variables: {}, sendExtras: {}, audience: { type: 'all', ...audienceLimitsOf(audience) },
       // The test stays on (dropping it would send version A to everyone) and version B keeps its template and hold-out;
       // its values are filled again, like version A's.
       ...(draft.abTest ? { abTest: {
