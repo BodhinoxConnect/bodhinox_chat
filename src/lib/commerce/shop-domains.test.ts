@@ -12,6 +12,8 @@ const T0 = new Date('2027-02-01T00:00:00Z');
 const run = (resolve: ResolveTxt, { attempt = 0, manual = false, now = T0 } = {}) =>
   handleShopDomainVerifyJob(ACCOUNT, { domainId: ID, attempt, manual }, resolve, () => now);
 const fails = (code: string): ResolveTxt => async () => { throw Object.assign(new Error('dns'), { code }); };
+/** The bound values of every query, without the one that shows the rows of links addresses to the transaction. */
+const asked = () => mocks.query.mock.calls.filter(([sql]) => !(sql as string[]).join('?').includes('app.link_domains')).map(([, ...values]) => values);
 /** The bound values of every UPDATE. */
 const updates = () => mocks.execute.mock.calls.map(([sql, ...values]) => ({ sql: (sql as string[]).join('?'), values }));
 
@@ -81,12 +83,12 @@ describe('looking for the TXT record of a shop address (v1.4-f)', () => {
       for (const [resolve, answer] of cases) {
         mocks.query.mockClear();
         expect(await run(resolve, { manual: true })).toBe('kept');
-        expect(mocks.query.mock.calls[1].slice(1), answer).toEqual([ID, TOKEN, answer]);
+        expect(asked()[1], answer).toEqual([ID, TOKEN, answer]);
       }
       for (const code of ['ETIMEOUT', 'ESERVFAIL', 'EREFUSED', 'ECONNREFUSED', 'ECANCELLED']) {
         mocks.query.mockClear();
         expect(await run(fails(code), { manual: true })).toBe('dns_error');
-        expect(mocks.query).toHaveBeenCalledTimes(1);
+        expect(asked()).toHaveLength(1);
       }
     }
     expect(mocks.execute).not.toHaveBeenCalled();
