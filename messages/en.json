@@ -5022,7 +5022,8 @@
         },
         "send_product": {
           "label": "Single product",
-          "blurb": "Shows one product from your WhatsApp catalogue"
+          "blurb": "Shows one product from your WhatsApp catalogue",
+          "blurbInstagram": "Sends a product of your shop as a card"
         },
         "send_product_list": {
           "label": "Multi-product",

@@ -28,7 +28,7 @@ import { PhoneBubble } from './flow-preview';
 import { actionPickerGroups } from './forms/actions-form';
 import { NodeConfigForm } from './forms/node-config-form';
 import { PhoneFrame, phoneChannelOf, phoneSubtitleKey } from './phone-frame';
-import type { BuilderNode } from './shared';
+import { blurbKey, type BuilderNode } from './shared';
 import { KeywordTriggerFields } from './trigger-fields';
 import { triggerPickerGroups } from './triggers/trigger-stack';
 
@@ -68,6 +68,7 @@ describe('what a Messenger flow can use', () => {
     expect(ig).toContain('value="Buy it"');
     expect(ig).toContain('open to everyone');
     expect(ig).not.toContain('Footer');
+    expect([blurbKey('send_product', 'instagram'), blurbKey('send_product', 'whatsapp')]).toEqual(['nodes.send_product.blurbInstagram', 'nodes.send_product.blurb']);
     editor('whatsapp');
     expect(form('send_product', { product_retailer_id: 'SKU-1' })).not.toContain('open to everyone');
   });

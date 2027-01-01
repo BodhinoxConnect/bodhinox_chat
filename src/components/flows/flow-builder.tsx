@@ -71,6 +71,7 @@ import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
 import type { FlowChannel } from '@/types';
 import {
+  blurbKey,
   NODE_META,
   NodeIconChip,
   nodeColors,
@@ -732,6 +733,7 @@ function StepEditor({
   t: ReturnType<typeof useTranslations>;
 }) {
   const tb = useTranslations('Flows.builder.basic');
+  const { channelScope } = useFlowEditor();
   const c = nodeColors(node.node_type);
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
@@ -757,7 +759,7 @@ function StepEditor({
             )}
           </h2>
           <p className="text-muted-foreground truncate text-xs">
-            {position ? tb('stepOf', { index: position.index, total: position.total }) : t(`nodes.${node.node_type}.blurb`)}
+            {position ? tb('stepOf', { index: position.index, total: position.total }) : t(blurbKey(node.node_type, channelScope))}
           </p>
         </div>
         {/* One menu for the step's tools, as ManyChat's step menu: no raw step key on screen. */}

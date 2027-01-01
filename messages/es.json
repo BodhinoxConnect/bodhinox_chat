@@ -5022,7 +5022,8 @@
         },
         "send_product": {
           "label": "Producto único",
-          "blurb": "Muestra un producto de tu catálogo de WhatsApp"
+          "blurb": "Muestra un producto de tu catálogo de WhatsApp",
+          "blurbInstagram": "Envía un producto de tu tienda como tarjeta"
         },
         "send_product_list": {
           "label": "Varios productos",

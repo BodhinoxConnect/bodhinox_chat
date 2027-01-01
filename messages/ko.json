@@ -5022,7 +5022,8 @@
         },
         "send_product": {
           "label": "단일 상품",
-          "blurb": "WhatsApp 카탈로그의 상품 하나를 보여 줍니다"
+          "blurb": "WhatsApp 카탈로그의 상품 하나를 보여 줍니다",
+          "blurbInstagram": "내 쇼핑몰의 상품 하나를 카드로 보냅니다"
         },
         "send_product_list": {
           "label": "여러 상품",

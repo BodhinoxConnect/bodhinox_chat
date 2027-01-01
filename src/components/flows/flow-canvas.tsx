@@ -115,6 +115,7 @@ import {
   friendlyPlaceholders,
   type BuilderNode,
   type NodeType,
+  blurbKey,
 } from './shared';
 import { commentTriggerOf, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
@@ -1618,6 +1619,7 @@ function NodeInspector({
   sheet: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
+  const { channelScope } = useFlowEditor();
   if (!node) return null;
   const label = t(`nodes.${node.node_type}.label`);
   const hasError = issues.some((i) => i.severity === 'error');
@@ -1637,7 +1639,7 @@ function NodeInspector({
               )}
             </h3>
             <p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
-              {t(`nodes.${node.node_type}.blurb`)}
+              {t(blurbKey(node.node_type, channelScope))}
             </p>
           </div>
           {/* One menu for the step's tools, as in the Simple builder. */}

@@ -26,7 +26,7 @@ import { CANVAS_NOTE_LIMITS, type CanvasNote, type FlowChannelScope } from '@/li
 import type { WorkspaceCapabilities } from '@/lib/flows/node-registry';
 import { CAPABILITY_SETUP_HREF, filterPaletteTypes, paletteBlock } from './palette';
 import { usePhoneCanvas } from './phone-canvas-ui';
-import { NodeIconChip, STEP_GROUP, type NodeType, type StepGroup } from './shared';
+import { blurbKey, NodeIconChip, STEP_GROUP, type NodeType, type StepGroup } from './shared';
 import { TriggerStackRows, type StackTrigger } from './triggers/trigger-stack';
 
 // ------------------------------------------------------------ next-step menu
@@ -207,7 +207,7 @@ export function AddStepList({ nodeTypes, caps, onPick, onTrigger, triggerBlocked
     }
     return (
       <button key={type} type="button" disabled={!!blocked} data-step-type={type}
-        title={blocked ? t(`capabilityBlocked.${blocked}`) : t(`nodes.${type}.blurb`)} onClick={() => onPick(type)} className={item}>
+        title={blocked ? t(`capabilityBlocked.${blocked}`) : t(blurbKey(type, channel))} onClick={() => onPick(type)} className={item}>
         <NodeIconChip type={type} size={chip} iconSize={tiles ? 15 : 12} />
         <span className="min-w-0 truncate">{t(`nodes.${type}.label`)}</span>
       </button>
