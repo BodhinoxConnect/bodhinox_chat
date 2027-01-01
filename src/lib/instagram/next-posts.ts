@@ -166,8 +166,11 @@ const newPost = (instagramAccountId: string, media: { id: string; timestamp: str
 
 interface AccountRow { id: string; ig_user_id: string; access_token_enc: string | null; connection_kind: string | null }
 
-/** Gives the workspace's new posts to its line. Returns how many were given. */
-export async function assignNextPosts(accountId: string): Promise<{ waiting: number; bound: number }> {
+/**
+ * Gives the workspace's new posts to its line. Returns how many were given. An account Meta does not answer for waits for the
+ * next look and never holds up another; only for the account a comment came to (`commentOn`) an outage retries the job.
+ */
+export async function assignNextPosts(accountId: string, commentOn?: string): Promise<{ waiting: number; bound: number }> {
   if (!instagramConfig() || !igCommentSellingEnabled() || !UUID.test(accountId)) return { waiting: 0, bound: 0 };
   const { line, accounts } = await asWorker(accountId, async (tx) => ({
     line: (await readLine(tx, accountId)).line,
@@ -184,8 +187,7 @@ export async function assignNextPosts(accountId: string): Promise<{ waiting: num
       const token = decrypt(account.access_token_enc);
       posts.push(...(await onConnection(account.connection_kind, () => listMedia(account.ig_user_id, token))).flatMap((m) => newPost(account.id, m)));
     } catch (error) {
-      // Refused by Meta: this account's posts wait for the next look. Anything else retries the job.
-      if (!(error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)) throw error;
+      if (account.id === commentOn && !(error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)) throw error;
     }
   }
   if (!posts.length) return { waiting: line.length, bound: 0 };

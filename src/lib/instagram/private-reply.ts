@@ -459,6 +459,7 @@ interface CommentEventRow {
   media_id: string | null;
   /** COALESCE(commented_at, received_at): the start of the 7-day window (v2.4-a). */
   window_from: Date;
+  instagram_account_id: string;
   ig_user_id: string;
   account_status: string;
   access_token_enc: string | null;
@@ -487,7 +488,7 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
   const event = await worker(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<CommentEventRow[]>(Prisma.sql`
       SELECT e.private_reply_status AS status, e.flow_run_id::text AS flow_run_id, e.media_id, COALESCE(e.commented_at, e.received_at) AS window_from,
-        a.ig_user_id, a.status AS account_status, a.access_token_enc, a.connection_kind
+        a.id::text AS instagram_account_id, a.ig_user_id, a.status AS account_status, a.access_token_enc, a.connection_kind
       FROM instagram_comment_events e JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
       WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid`);
     return row ?? null;
@@ -527,7 +528,7 @@ export async function runCommentFlowJob(accountId: string, payload: Record<strin
         let own = await mine();
         if (!own && !assigned) {
           assigned = true;
-          await assignNextPosts(accountId);
+          await assignNextPosts(accountId, event.instagram_account_id);
           own = await mine();
         }
         if (!own) continue;

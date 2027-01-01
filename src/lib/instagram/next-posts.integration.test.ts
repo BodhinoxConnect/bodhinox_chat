@@ -64,7 +64,7 @@ const publish = (igUser: string, minutesAgo: number): string => {
   return id;
 };
 let mediaCalls: string[] = [];
-let refuse = '';
+let refuse = '', down = '';
 let hold: Promise<void> | null = null;
 const fetchMock = vi.fn(async (input: string | URL) => {
   const url = new URL(String(input)), from = url.pathname.split('/').at(-2) ?? '';
@@ -74,6 +74,7 @@ const fetchMock = vi.fn(async (input: string | URL) => {
     mediaCalls.push(from);
     const list = (media.get(from) ?? []).map((m) => ({ ...m, permalink: `https://www.instagram.com/p/c${m.id}/` }));
     await hold;
+    if (from === down) return Response.json({ error: { message: 'down', code: 2 } }, { status: 500 });
     return from === refuse ? Response.json({ error: { message: 'no', code: 10 } }, { status: 403 }) : Response.json({ data: list });
   }
   const id = url.pathname.split('/').at(-1) ?? '', of = [...media].find(([, list]) => list.some((m) => m.id === id))?.[0];
@@ -138,7 +139,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     await owner.query('DELETE FROM instagram_next_post_bindings WHERE account_id=ANY($1::uuid[])', [[A, B]]);
     media.clear();
     mediaCalls = [];
-    refuse = '';
+    refuse = down = '';
     hold = null;
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -227,6 +228,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('the line for the next posts
     expect(await comment(user1, p1)).toBe(on1);
     expect([await postOf(on1), await postOf(any)]).toEqual([[p1], [p3]]);
     expect(await comment(user2, p3)).toBe(any);
+  });
+
+  it('an outage of one account never holds up a comment on another; on its own account the job tries again', async () => {
+    const on1 = await addFlow(waits(60, { instagram_account_id: ig1 })), on2 = await addFlow(waits(50, { instagram_account_id: ig2 }));
+    const p1 = publish(user1, 30), p2 = publish(user2, 30);
+    down = user1;
+    expect(await comment(user2, p2)).toBe(on2);
+    expect(await assignNextPosts(A)).toEqual({ waiting: 1, bound: 0 });
+    await expect(comment(user1, p1)).rejects.toThrow();
+    down = '';
+    expect(await comment(user1, p1)).toBe(on1);
   });
 
   it('a copy with an older choice, or a trigger that can start nothing now, takes no post; two in one flow each get one', async () => {
