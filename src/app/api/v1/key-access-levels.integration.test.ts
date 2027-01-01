@@ -1,4 +1,5 @@
 // Backlog 290: access levels of API keys, the two-step send and its one-time confirmation, against the real database. Meta is a stub.
+import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { API_SCOPES } from '@/lib/api-keys/scopes';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { handleJob } from '@/lib/jobs/handlers';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture,
@@ -459,6 +461,26 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect((await post(campaign, secret, 'broadcasts', { ...body, confirmation })).data).toEqual(both[0].data);
     const after = await totals();
     expect([after.broadcasts - before.broadcasts, Number((await q("SELECT count(*) AS n FROM jobs WHERE tenant_id=$1 AND payload->>'broadcastId'=$2", [a.accountId, both[0].data.broadcast_id]))[0].n)]).toEqual([1, 1]);
+  });
+
+  it('the campaign choices of the app (opted in, countries, forms) never change who an API campaign goes to: shown = queued = sent', async () => {
+    for (const name of ['CAMPAIGN_AUDIENCE_LIMITS_ENABLED', 'FORM_REPORTS_ENABLED']) vi.stubEnv(name, 'true');
+    const secret = await key('send');
+    // One who never opted in and completed a form, one from abroad, and one who is new.
+    const [{ id: known }] = await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Known') RETURNING id::text", [a.accountId, a.users.owner.userId, `+91970${seed}1`]);
+    const [{ id: form }] = await q(`INSERT INTO whatsapp_forms(account_id,user_id,name,category,definition,status) VALUES($1,$2,'F','OTHER','{"version":1,"screens":[]}','published') RETURNING id::text`, [a.accountId, a.users.owner.userId]);
+    await q(`INSERT INTO whatsapp_form_sessions(account_id,flow_token,form_id,contact_id,created_at,sent_at,expires_at,whatsapp_message_id,completed_at)
+      VALUES($1,$2,$3,$4,now(),now(),now()+interval '1 day',$5,now())`, [a.accountId, randomUUID().replaceAll('-', '').repeat(2), form, known, `wamid.${randomUUID()}`]);
+    const to = [`+91970${seed}1`, `+97150${seed}2`, `+91970${seed}3`];
+    const body = promo({ recipients: to.map((number) => ({ to: number, params: ['A'] })) });
+    const { preview, confirmation } = (await post(prepareCampaign, secret, 'broadcasts/prepare', body)).data;
+    expect(preview).toMatchObject({ people: 3, left_out: { total: 0 } });
+    const made = await post(campaign, secret, 'broadcasts', { ...body, confirmation });
+    expect(made).toMatchObject({ status: 202, data: { accepted: 3, rejected: 0 } });
+    await handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: a.accountId, payload: { broadcastId: made.data.broadcast_id }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+    expect(await q(`SELECT '+' || c.phone_normalized AS phone, r.status, r.error_message FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1 ORDER BY 1`, [made.data.broadcast_id]))
+      .toEqual([...to].sort().map((number) => ({ phone: number, status: 'sent', error_message: null })));
+    expect(meta).toHaveBeenCalledTimes(3);
   });
 
   it('a campaign is refused when someone opted out since the preview, and nothing is queued', async () => {
