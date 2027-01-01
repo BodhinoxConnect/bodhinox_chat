@@ -96,7 +96,7 @@ curl -X POST https://your-crm.example.com/api/v1/token \
 ## Scopes
 
 A key can do only what its scopes allow — independent of who created
-it. Grant the minimum.
+it, except for the [account reports](#get-apiv1numbershealth). Grant the minimum.
 
 | Scope                | Allows                                   |
 | -------------------- | ---------------------------------------- |
@@ -115,12 +115,18 @@ it. Grant the minimum.
 | `lists:write`        | Add and remove list members              |
 | `media:read`         | Download the files of messages           |
 | `media:write`        | Upload files to send, and delete them    |
+| `health:read`        | Read the quality and limit of numbers    |
+| `charges:read`       | Read what WhatsApp messages cost         |
+| `usage:read`         | Read the plan, its limits and AI credits |
+| `deals:read`         | List pipelines and read their numbers    |
 
 While calling is turned off for the installation, a new key cannot be given
 `calls:read` or `calls:write`; keys that already have them keep them. The
 same holds for the four `lists:` and `media:` scopes while the server has
 `API_V1_EXTRAS_ENABLED` off; the routes that use them, and the bulk contact
-update, then answer `404`. An existing key never gains a scope by itself:
+update, then answer `404`. The scopes `health:read`, `charges:read`,
+`usage:read` and `deals:read` and their routes need `API_V1_REPORTS_ENABLED`
+in the same way. An existing key never gains a scope by itself:
 create a new key to get one.
 
 A key with **no scopes** still authenticates and can call
@@ -489,6 +495,93 @@ The workspace's WhatsApp numbers. Scope: `messages:send` or
 ```json
 { "id": "…", "display_phone_number": "15550100000", "display_name": "Example Store", "status": "connected", "is_default": true, "quality_rating": "GREEN", "created_at": "…" }
 ```
+
+### `GET /api/v1/numbers/health`
+
+How each WhatsApp number is doing. Scope: `health:read`. Needs
+`API_V1_REPORTS_ENABLED`, like the next four; `404` without it. These are
+the results of the last health check (`checked_at`; about every six hours).
+Calling this route does not ask Meta again.
+
+```json
+{ "data": [{
+  "id": "…", "display_name": "Example Store", "display_phone_number": "15550100000", "is_default": true,
+  "status": "connected", "needs_reconnect": false, "quality_rating": "GREEN",
+  "sending_limit": { "unlimited": false, "per_day": 10000 },
+  "name_status": "APPROVED", "account_review_status": "APPROVED", "payment_method_status": "added",
+  "checked_at": "…"
+}] }
+```
+
+`quality_rating` is `GREEN`, `YELLOW`, `RED` or `UNKNOWN`. `sending_limit` is
+`null` while Meta has not reported one.
+
+### `GET /api/v1/charges`
+
+What the workspace's WhatsApp messages cost at Meta, as on Analytics >
+Spend. Scope: `charges:read`. Give `preset` (`7d`, `30d`, `90d`,
+`this_month`, `last_month`, …) or `from` and `to` (`YYYY-MM-DD`). Of a
+longer period only the last 366 days are read; `from` in the answer says so. Also `404` while the spend report is off for the installation.
+
+```json
+{ "data": {
+  "from": "2026-12-01", "to": "2026-12-31", "approximate": true,
+  "totals": [{ "currency": "INR", "charged_messages": 1200, "free_messages": 340, "amount": 981.4, "messages_without_amount": 0 }],
+  "months": [{ "month": "2026-12", "complete": true, "currency": "INR", "…": "…" }],
+  "countries": [{ "country": "IN", "…": "…" }],
+  "categories": [{ "category": "marketing", "…": "…" }],
+  "numbers": [{ "id": "…", "display_name": "Example Store", "…": "…" }],
+  "incomplete_days": [], "last_read_at": "…"
+} }
+```
+
+The amounts are Meta's approximate figures, never an invoice. Each currency is
+its own line. `amount` is `null` when Meta sent none; `messages_without_amount`
+counts messages that are missing in it. A number with `id` `null` holds what
+could not be split by number. Meta reports no account balance, so there is none
+here.
+
+### `GET /api/v1/usage`
+
+The workspace's plan, what it allows and what is used, and this month's AI
+credits. Scope: `usage:read`. A limit of `null` is unlimited.
+
+```json
+{ "data": {
+  "plan": { "id": "growth", "name": "Growth", "status": "active", "trial_ends_at": null, "current_period_end": "…", "cancel_at_period_end": false },
+  "features": { "api_access": true }, "limits": { "ai_messages": 1500 }, "usage": { "ai_messages": 210 },
+  "ai": {
+    "period_start": "…", "resets_at": "…",
+    "credits": { "used": 210, "plan": 1000, "packs": 500, "limit": 1500, "runs_out_at": null },
+    "tokens": { "used": 81000, "limit": null, "runs_out_at": null },
+    "by_feature": { "…": { "calls": 12, "tokens": 9000 } }
+  }
+} }
+```
+
+### `GET /api/v1/pipelines` and `GET /api/v1/pipelines/{id}`
+
+The sales pipelines (`id`, `name`, `created_at`; [paginated](#pagination)),
+and the numbers of one. Scope: `deals:read`. No deal or contact is listed.
+
+```json
+{ "data": {
+  "id": "…", "name": "Sales",
+  "open": { "count": 12, "totals": [{ "currency": "INR", "count": 12, "total": 240000 }] },
+  "won": { "count": 5, "totals": [], "this_month": 2 },
+  "lost": { "count": 3, "totals": [], "this_month": 1 },
+  "win_rate": 63,
+  "weighted_open": [{ "currency": "INR", "count": 12, "total": 96000 }],
+  "stages": [{ "id": "…", "name": "New", "position": 0, "open_count": 7, "open_totals": [] }]
+} }
+```
+
+**Whose key it is counts for these five routes.** `charges` and `usage` are
+for owners and admins: they answer `403` when the person who created the key
+is no longer one, or has left. The pipeline routes answer `403` when that
+person's role gives no access to deals. `charges`, `usage` and
+`pipelines/{id}` together allow 30 calls a minute per key, beside the key's own
+limit.
 
 ### `POST /api/v1/contacts/{id}/flows`
 

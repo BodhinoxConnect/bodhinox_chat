@@ -3527,3 +3527,8 @@ Number with another provider (backlog 362, `b/feat/b20-member-ai-limits`): no mi
 - **Check:** connect one real number that another provider uses. Compare the PIN we show with WhatsApp Manager: Meta says that registering an already registered number succeeds without resetting its PIN, and names no field that tells us, so the PIN we show may not be the one in force.
 - **Without the variable:** the clearer connection errors work at once.
 - **Rollback:** unset the variable, or the previous image.
+
+Account reports on the public API (backlog 280, `b/feat/b26-api-health-and-assistant`): no migration, job, key or outbound call. One new variable, `API_V1_REPORTS_ENABLED` (off).
+- **Turning it on:** `API_V1_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web and restart. The worker does not read it. `GET /api/v1/charges` also needs `WHATSAPP_SPEND_REPORT_ENABLED` on both services, or it stays a 404.
+- **Check:** as an admin make a key with the four new scopes and compare `/api/v1/numbers/health`, `/charges`, `/usage` and `/pipelines/{id}` with Settings > WhatsApp, Analytics > Spend, Settings > Billing and the pipeline board. An older key gets 403.
+- **Rollback:** unset the variable, or the previous image. Keys keep the scopes, which then do nothing.

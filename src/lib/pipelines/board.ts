@@ -167,6 +167,33 @@ export interface Board {
   overview: OverviewRow[];
 }
 
+/**
+ * One bounded aggregate (status x stage x currency) feeds both the stage headers of a view and the overview cards;
+ * currencies are never added together.
+ */
+async function overviewRows(tx: Prisma.TransactionClient, where: Prisma.Sql): Promise<OverviewRow[]> {
+  const rows = await tx.$queryRaw<OverviewRow[]>(Prisma.sql`
+    SELECT ${statusOf} AS status, d.stage_id::text AS stage_id, ${currencyOf} AS currency,
+      count(*)::int AS count, sum(d.value)::float8 AS total,
+      (count(*) FILTER (WHERE d.closed_at >= date_trunc('month', now())))::int AS this_month
+    FROM deals d LEFT JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id
+    WHERE ${where}
+    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
+  return rows.map((r) => ({ ...r, total: Number(r.total) }));
+}
+
+/** The overview of a whole pipeline (every owner, no search) with its stages, without any deal (GET /api/v1/pipelines/{id}). */
+export async function pipelineOverview(tx: Prisma.TransactionClient, ctx: TenantContext, pipelineId: string) {
+  if (!isUuid(pipelineId)) throw new BoardError('not_found', 404);
+  const [pipeline] = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id::text AS id, name FROM pipelines
+    WHERE account_id=${ctx.accountId}::uuid AND id=${pipelineId}::uuid`;
+  if (!pipeline) throw new BoardError('not_found', 404);
+  const stages = await tx.$queryRaw<{ id: string; name: string; position: number }[]>`SELECT s.id::text AS id, s.name, s.position
+    FROM pipeline_stages s JOIN pipelines p ON p.id=s.pipeline_id
+    WHERE p.account_id=${ctx.accountId}::uuid AND p.id=${pipelineId}::uuid ORDER BY s.position, s.id`;
+  return { pipeline, stages, overview: await overviewRows(tx, scope(ctx, pipelineId, { owner: 'all', q: '' }, false)) };
+}
+
 /** The first page of every stage for the view, with stage totals and the overview. */
 export async function loadBoard(ctx: TenantContext, pipelineId: string, f: BoardFilters): Promise<Board> {
   if (!isUuid(pipelineId)) throw new BoardError('not_found', 404);
@@ -180,16 +207,7 @@ export async function loadBoard(ctx: TenantContext, pipelineId: string, f: Board
         FROM deals d ${DEAL_JOINS}
         WHERE ${where} AND ${statusOf}=${f.view}
       ) ranked WHERE rn <= ${BOARD_PAGE_SIZE} ORDER BY stage_id, rn`);
-    // One bounded aggregate (status x stage x currency) feeds both the stage headers of
-    // this view and the overview cards; currencies are never added together.
-    const rows = await tx.$queryRaw<OverviewRow[]>(Prisma.sql`
-      SELECT ${statusOf} AS status, d.stage_id::text AS stage_id, ${currencyOf} AS currency,
-        count(*)::int AS count, sum(d.value)::float8 AS total,
-        (count(*) FILTER (WHERE d.closed_at >= date_trunc('month', now())))::int AS this_month
-      FROM deals d LEFT JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id
-      WHERE ${where}
-      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
-    const overview = rows.map((r) => ({ ...r, total: Number(r.total) }));
+    const overview = await overviewRows(tx, where);
     return {
       stages: groupStageTotals(overview.filter((r) => r.status === f.view)),
       deals: await withOpenTasks(tx, ctx, deals.map((r) => toDeal(r, mask))),

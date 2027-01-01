@@ -84,3 +84,19 @@ describe('the scopes of the public API additions (v3.2-e)', () => {
     expect(offered).not.toContain('calls:read');
   });
 });
+
+describe('the scopes of the account reports (backlog 280)', () => {
+  const create = (scopes: string[]) => POST(new Request('http://localhost/api/account/api-keys', { method: 'POST', body: JSON.stringify({ name: 'Key', scopes }) }));
+  const reports = ['health:read', 'charges:read', 'usage:read', 'deals:read'], extras = ['lists:read', 'media:write'];
+  it.each([['', ''], ['true', ''], ['', 'true'], ['true', 'true']])('extras "%s", reports "%s": each offers only its own', async (extrasOn, reportsOn) => {
+    vi.stubEnv('API_V1_EXTRAS_ENABLED', extrasOn);
+    vi.stubEnv('API_V1_REPORTS_ENABLED', reportsOn);
+    for (const scope of reports) expect((await create([scope])).status).toBe(reportsOn ? 201 : 400);
+    for (const scope of extras) expect((await create([scope])).status).toBe(extrasOn ? 201 : 400);
+    const { offered_scopes: offered } = await (await GET()).json();
+    if (!extrasOn && !reportsOn) return expect(offered).toBeUndefined();
+    expect(reports.every((s) => offered.includes(s))).toBe(!!reportsOn);
+    expect(reports.some((s) => offered.includes(s))).toBe(!!reportsOn);
+    expect(extras.some((s) => offered.includes(s))).toBe(!!extrasOn);
+  });
+});

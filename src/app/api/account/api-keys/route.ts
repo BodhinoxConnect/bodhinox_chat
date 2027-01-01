@@ -28,8 +28,9 @@ import { apiLogsEnabled } from '@/lib/api/logs-config';
 import { apiKeyExpiryEnabled } from '@/lib/api-keys/flag';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
-import { API_SCOPES, CALL_SCOPES, EXTRA_SCOPES, normalizeScopes, type ApiScope } from '@/lib/api-keys/scopes';
+import { API_SCOPES, CALL_SCOPES, EXTRA_SCOPES, normalizeScopes, REPORT_SCOPES, type ApiScope } from '@/lib/api-keys/scopes';
 import { apiV1ExtrasEnabled } from '@/lib/api/v1/extras-flag';
+import { apiV1ReportsEnabled } from '@/lib/api/v1/reports-flag';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -53,7 +54,8 @@ const SAFE_COLUMNS =
 /** The scopes a new key can be given now: those of a switched-off feature are left out. Keys that have them keep them. */
 function offeredScopes(): ApiScope[] {
   return API_SCOPES.filter((scope) => (callingEnabled() || !CALL_SCOPES.includes(scope))
-    && (apiV1ExtrasEnabled() || !EXTRA_SCOPES.includes(scope)));
+    && (apiV1ExtrasEnabled() || !EXTRA_SCOPES.includes(scope))
+    && (apiV1ReportsEnabled() || !REPORT_SCOPES.includes(scope)));
 }
 
 export async function GET() {
@@ -82,8 +84,8 @@ export async function GET() {
       keys: data ?? [],
       ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}),
       ...(expiryOn ? { api_key_expiry_enabled: true } : {}),
-      // v3.2-e: with the switch on, the key form offers these instead of its built-in list.
-      ...(apiV1ExtrasEnabled() ? { offered_scopes: offeredScopes() } : {}),
+      // v3.2-e, backlog 280: with either switch on, the key form offers these instead of its built-in list.
+      ...(apiV1ExtrasEnabled() || apiV1ReportsEnabled() ? { offered_scopes: offeredScopes() } : {}),
     });
   } catch (err) {
     return toErrorResponse(err);

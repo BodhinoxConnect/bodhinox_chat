@@ -117,7 +117,7 @@ describe('API keys screen', () => {
     const offered = () => sheet('CreateKeyDialog')!.filter((e) => e.name === 'label').map((e) => text(elements(e.props.children))).join(' ');
     await load({ keys: [] });
     expect(offered()).toContain('contacts:read');
-    expect(offered()).not.toMatch(/lists:|media:/);
+    expect(offered()).not.toMatch(/lists:|media:|health:|charges:|usage:|deals:/);
     stores.clear(); h.ran.clear();
     await load({ keys: [], offered_scopes: ['contacts:read', 'lists:write', 'media:read', 'newer:scope'] });
     expect(offered()).toContain('lists:write|Add and remove list members');

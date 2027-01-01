@@ -35,6 +35,7 @@ import {
   CALL_SCOPES,
   EXTRA_SCOPES,
   isApiScope,
+  REPORT_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
@@ -305,9 +306,9 @@ export function ApiKeysSettings() {
   );
 }
 
-/** The scopes a new key can be given here: the calling ones only while calling is on, never those of v3.2-e (the server offers them, see offered_scopes). */
+/** The scopes a new key can be given here: the calling ones only while calling is on, never those of v3.2-e or backlog 280 (the server offers them, see offered_scopes). */
 export function apiScopeOptions(): ApiScope[] {
-  return API_SCOPES.filter((scope) => !EXTRA_SCOPES.includes(scope) && (callingPublicEnabled() || !CALL_SCOPES.includes(scope)));
+  return API_SCOPES.filter((scope) => !EXTRA_SCOPES.includes(scope) && !REPORT_SCOPES.includes(scope) && (callingPublicEnabled() || !CALL_SCOPES.includes(scope)));
 }
 
 /** How long a key lasts, with the date that gives (v3.2-c). */
