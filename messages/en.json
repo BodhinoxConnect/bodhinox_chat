@@ -30057,7 +30057,8 @@
         "forbidden": "You don't have permission to change this. Ask an admin.",
         "failed": "Couldn't save. Check your connection and try again."
       }
-    }
+    },
+    "convertedProduct": "Instagram sends a product as a card from your shop: choose the product again. The step's message and footer are not sent."
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -30322,7 +30323,8 @@
       "allCountries": "All countries",
       "limitsOff": "These choices are not available right now. Remove them to go on; the campaign then reaches more people.",
       "addCountry": "Add a country",
-      "removeCountry": "Remove {country}"
+      "removeCountry": "Remove {country}",
+      "plusOne": "{countries} and other +1 countries"
     },
     "replies": {
       "title": "Replies to this campaign",

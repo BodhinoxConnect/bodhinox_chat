@@ -30057,7 +30057,8 @@
         "forbidden": "Você não tem permissão para alterar isto. Peça a um administrador.",
         "failed": "Não foi possível salvar. Verifique sua conexão e tente de novo."
       }
-    }
+    },
+    "convertedProduct": "O Instagram envia um produto como cartão da sua loja: escolha o produto de novo. A mensagem e o rodapé da etapa não são enviados."
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -30322,7 +30323,8 @@
       "allCountries": "Todos os países",
       "limitsOff": "Estas opções não estão disponíveis agora. Remova-as para continuar; a campanha chegará então a mais pessoas.",
       "addCountry": "Adicionar um país",
-      "removeCountry": "Remover {country}"
+      "removeCountry": "Remover {country}",
+      "plusOne": "{countries} e outros países com +1"
     },
     "replies": {
       "title": "Respostas a esta campanha",

@@ -19,6 +19,14 @@ describe('opt-in and countries in the audience step (backlog 72)', () => {
     expect(html).toContain('aria-label="Remove India"');
     expect(html).not.toContain('not available');
   });
+  it('names every country a shared calling code reaches, in the choice and in the review', () => {
+    const html = draw({ countries: ['US', 'GB', 'KZ'] });
+    expect(html).toContain('aria-label="Remove United States, Canada and other +1 countries"');
+    expect(html).toContain('aria-label="Remove United Kingdom, Guernsey, Isle of Man, Jersey"');
+    // +7 is told apart by its next digit.
+    expect(html).toContain('aria-label="Remove Kazakhstan"');
+    expect(wrap(<Text value={{ countries: ['US'] }} />)).toBe('<p> · United States, Canada and other +1 countries</p>');
+  });
   it('with the switch off says so and only lets what is there be removed', () => {
     const html = draw({ countries: ['IN'] }, false);
     expect(html).toContain('not available right now');

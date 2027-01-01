@@ -9,6 +9,8 @@ export interface ChannelCopyNotice {
   dropped: FlowTriggerType[];
   /** Distinct errors that stop the copy going live (each step counted once). */
   blocking: number;
+  /** A product step was copied to Instagram: its product is chosen again and its texts are not sent (backlog 304). */
+  product?: true;
 }
 
 interface IssueLike {
@@ -30,5 +32,6 @@ export function channelCopyNotice(issues: unknown, dropped: unknown): ChannelCop
       errors.add(typeof raw.node_key === 'string' ? `node:${raw.node_key}` : `${String(raw.scope)}:${String(raw.field)}:${String(raw.message)}`);
     }
   }
-  return { dropped: droppedList, blocking: errors.size };
+  const product = Array.isArray(issues) && (issues as IssueLike[]).some((i) => i?.severity === 'warning' && i.field === 'product_retailer_id');
+  return { dropped: droppedList, blocking: errors.size, ...(product ? { product: true as const } : {}) };
 }

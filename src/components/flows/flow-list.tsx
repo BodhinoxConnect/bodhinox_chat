@@ -602,6 +602,7 @@ export function FlowList({ channel, kind, files = false }: {
       const notes = [
         ...(notice.dropped.length > 0 ? [tList("convertedDropped", { channel, triggers: notice.dropped.map((type) => { const key = triggerTitleKey(type, target); return key ? tBuilder(key) : type; }).join(", ") })] : []),
         ...(notice.blocking > 0 ? [tList("convertedBlocking", { count: notice.blocking })] : []),
+        ...(notice.product ? [tList("convertedProduct")] : []),
       ];
       if (notes.length > 0) toast.warning(title, { description: notes.join(" "), duration: 12000 });
       else toast.success(title);

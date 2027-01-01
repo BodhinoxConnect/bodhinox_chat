@@ -30057,7 +30057,8 @@
         "forbidden": "변경할 권한이 없습니다. 관리자에게 요청하세요.",
         "failed": "저장할 수 없습니다. 연결을 확인하고 다시 시도하세요."
       }
-    }
+    },
+    "convertedProduct": "Instagram에서는 상품이 내 쇼핑몰의 카드로 전송됩니다. 상품을 다시 선택하세요. 이 단계의 메시지와 바닥글은 전송되지 않습니다."
   },
   "Campaigns": {
     "title": "캠페인",
@@ -30322,7 +30323,8 @@
       "allCountries": "모든 국가",
       "limitsOff": "지금은 이 선택을 사용할 수 없습니다. 계속하려면 제거하세요. 그러면 캠페인이 더 많은 사람에게 전송됩니다.",
       "addCountry": "국가 추가",
-      "removeCountry": "{country} 삭제"
+      "removeCountry": "{country} 삭제",
+      "plusOne": "{countries} 및 기타 +1 국가"
     },
     "replies": {
       "title": "이 캠페인에 대한 답장",
