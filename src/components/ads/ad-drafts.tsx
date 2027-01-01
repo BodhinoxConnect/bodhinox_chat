@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, ExternalLink, FlaskConical, Loader2, Megaphone, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -18,7 +18,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { AdDraftDto } from '@/lib/meta-ads/create';
-import { formatMoneyValue, startsNewAd } from './ads-shared';
+import { formatMoneyValue, runTimesText, startsNewAd } from './ads-shared';
 import { AdsList, AdsRow, LoadingRows, type RowAction } from './ads-ui';
 import { AdVariantDialog } from './ad-variant-dialog';
 import { isCurrencyCode } from '@/lib/commerce/money';
@@ -37,6 +37,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
   const t = useTranslations('Ads.drafts');
   const tAds = useTranslations('Ads');
   const { formatWith } = useWorkspaceTime();
+  const locale = useLocale();
   const [drafts, setDrafts] = useState<AdDraftDto[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -84,7 +85,9 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
       setDrafts((list) => list?.map((d) => (d.id === next.id ? next : d)) ?? null);
       if (action === 'recheck') toast.message(next.status === 'unknown' ? t('stillUnknown') : t('found'));
     } catch (error) {
-      toast.error(error instanceof Error && error.message === 'currency_not_supported' ? tAds('create.errors.currency_not_supported') : t('actionFailed'));
+      const code = error instanceof Error ? error.message : '';
+      const known = code === 'over_budget_cap' && draft.totalBudget !== null ? 'over_total_cap' : code;
+      toast.error(['currency_not_supported', 'end_date_passed', 'no_scheduled_time', 'over_total_cap'].includes(known) ? tAds(`create.errors.${known}`) : t('actionFailed'));
     } finally {
       setBusy(null);
     }
@@ -95,7 +98,11 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
 
   if (!drafts) return failed ? <InlineError message={tAds('loadFailed')} onRetry={() => void load()} /> : <LoadingRows rows={3} />;
   if (drafts.length === 0) return <EmptyState icon={Megaphone} title={t('empty')} body={t('emptyBody')} className="rounded-group border border-separator bg-grouped-surface" />;
-  const budget = (d: AdDraftDto) => (d.currency && isCurrencyCode(d.currency) ? formatMoney(d.dailyBudget, d.currency, { locale: 'en' }) : formatMoneyValue(d.dailyBudget / 100, null));
+  const budget = (d: AdDraftDto) => {
+    const minor = d.totalBudget ?? d.dailyBudget ?? 0;
+    const amount = d.currency && isCurrencyCode(d.currency) ? formatMoney(minor, d.currency, { locale: 'en' }) : formatMoneyValue(minor / 100, null);
+    return d.totalBudget === null ? t('perDay', { amount }) : tAds('manage.total', { amount });
+  };
 
   const menu = (d: AdDraftDto): RowAction[] => {
     if (d.status !== 'created') return [];
@@ -155,7 +162,7 @@ export function AdDrafts({ canManage, refreshKey, onToCheck, onTryAgain }: {
                 )}
               </>
             )}
-            detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.kind}`), t('perDay', { amount: budget(d) }), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
+            detail={[d.status === 'failed' && failedWhy(d.lastErrorCode), t(`kinds.${d.kind}`), budget(d), d.runTimes && runTimesText(locale, d.runTimes), quiet(d), formatWith(d.createdAt, { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · ')}
             action={canManage && (d.status === 'unknown' || d.status === 'failed') ? (
               <>
                 {d.status === 'failed' && onTryAgain && startsNewAd(d) && (

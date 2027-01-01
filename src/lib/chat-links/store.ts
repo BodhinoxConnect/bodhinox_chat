@@ -9,12 +9,14 @@ import { teamExists } from '@/lib/teams/teams';
 import { waMeDigits } from '@/lib/whatsapp/chat-link';
 import { parseLinkAssignTo, type LinkAssignTo } from './assign';
 import {
-  ASSIGN_MODES, CLICK_RETENTION_DAYS, CLICKS_COUNTED_MAX, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, NAME_MAX, PREFILL_MAX, type AssignMode, type Device,
+  ASSIGN_MODES, CLICK_RETENTION_DAYS, CLICKS_COUNTED_MAX, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, NAME_MAX, PREFILL_MAX, qrWebLinksEnabled,
+  type AssignMode, type Device,
 } from './config';
 import { parseChatLinkRef } from './ref';
+import { webLinkUrl } from './web-url';
 
 export type ChatLinkErrorCode = 'link_limit' | 'total_limit' | 'number_not_found' | 'tag_not_found'
-  | 'member_not_found' | 'team_not_found' | 'invalid';
+  | 'member_not_found' | 'team_not_found' | 'web_address' | 'invalid';
 
 export class ChatLinkInputError extends Error {
   constructor(readonly code: ChatLinkErrorCode) {
@@ -33,6 +35,8 @@ export interface ChatLinkRow {
   whatsapp_config_id: string | null;
   /** Digits of the number the link opens; null when the number is gone, so the link answers 404. */
   number: string | null;
+  /** The web address the link opens instead of a number (backlog 299); null on a WhatsApp link. */
+  web_url: string | null;
   prefill: string;
   tag_id: string | null;
   tag_name: string | null;
@@ -75,7 +79,10 @@ const fields = {
 const createBody = z.object({
   ...fields, prefill: fields.prefill.optional(), tagId: fields.tagId.optional(), assignTo: fields.assignTo.optional(), assignMode: fields.assignMode.optional(),
 }).strict();
+// A web link has no number, message, tag or assignment: naming one is refused, here and in the database. Its address is checked by webAddress.
+const createWebBody = z.object({ name: fields.name, webUrl: z.string() }).strict();
 const updateBody = z.object({ ...fields, archived: z.boolean() }).partial().strict();
+const updateWebBody = z.object({ name: fields.name, webUrl: z.string(), archived: z.boolean() }).partial().strict();
 
 const bulkBody = z.object({
   target: z.enum(['members', 'teams']), whatsappConfigId: fields.whatsappConfigId, prefill: fields.prefill.optional(), assignMode: fields.assignMode.optional(),
@@ -86,6 +93,15 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   if (!parsed.success) throw new ChatLinkInputError('invalid');
   return parsed.data;
 }
+
+function webAddress(value: string): string {
+  const url = webLinkUrl(value);
+  if (!url) throw new ChatLinkInputError('web_address');
+  return url;
+}
+
+/** Web links (backlog 299) are left out while their switch is off. */
+const shown = () => (qrWebLinksEnabled() ? Prisma.empty : Prisma.sql`AND web_url IS NULL`);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
@@ -123,7 +139,7 @@ const COUNTS = Prisma.sql`
     FROM chat_link_attributions x WHERE x.account_id=l.account_id AND x.link_id=l.id) a`;
 const selectLinks = <T extends RawLink>(tx: TenantTransaction, accountId: string, only: Prisma.Sql, counted: boolean) => tx.$queryRaw<T[]>`
   SELECT l.id::text AS id, l.code, l.name, l.whatsapp_config_id::text AS whatsapp_config_id, CASE WHEN NOT ${REMOVED} THEN w.display_phone_number END AS phone,
-    l.prefill, l.tag_id::text AS tag_id, t.name AS tag_name, l.assign_to, l.assign_mode,
+    l.web_url, l.prefill, l.tag_id::text AS tag_id, t.name AS tag_name, l.assign_to, l.assign_mode,
     ${ASSIGNEE_LABEL} AS assignee_label, ${ASSIGNEE_OK} AS assignee_ok, l.archived_at, l.created_at
     ${counted ? Prisma.sql`, c.n AS clicks_90d, c.last_at AS last_click_at, a.chats, a.contacts` : Prisma.empty}
   FROM (SELECT * FROM chat_links WHERE account_id=${accountId}::uuid ${only}
@@ -136,14 +152,14 @@ const selectLinks = <T extends RawLink>(tx: TenantTransaction, accountId: string
 
 /** The links in use first, newest first. The CSV writes the same rows. */
 export async function listLinks(tx: TenantTransaction, accountId: string): Promise<ChatLinkRow[]> {
-  return (await selectLinks<RawLink & LinkCounts>(tx, accountId, Prisma.empty, true))
+  return (await selectLinks<RawLink & LinkCounts>(tx, accountId, shown(), true))
     .map((row) => ({ ...toLink(row), last_click_at: row.last_click_at?.toISOString() ?? null }));
 }
 
-/** Names only, for the segment builder: every member may read it, so no counts, codes, numbers or messages. */
+/** Names only, for the segment builder: every member may read it, so no counts, codes, numbers or messages. Web links bring no chats. */
 export function listLinkNames(tx: TenantTransaction, accountId: string): Promise<{ id: string; name: string; archived: boolean }[]> {
   return tx.$queryRaw`SELECT id::text AS id, name, archived_at IS NOT NULL AS archived FROM chat_links
-    WHERE account_id=${accountId}::uuid ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}`;
+    WHERE account_id=${accountId}::uuid AND web_url IS NULL ORDER BY archived_at IS NOT NULL, created_at DESC, id LIMIT ${TOTAL_LIMIT}`;
 }
 
 async function getLink(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLink | null> {
@@ -184,9 +200,9 @@ async function assertRoom(tx: TenantTransaction, accountId: string, using: numbe
   if (count.used + using > MAX_LINKS) throw new ChatLinkInputError('link_limit');
 }
 
-async function audit(tx: TenantTransaction, actor: ChatLinkActor, action: string, linkIds: string[]): Promise<void> {
+async function audit(tx: TenantTransaction, actor: ChatLinkActor, action: string, linkIds: string[], metadata: Record<string, boolean> = {}): Promise<void> {
   await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-    SELECT ${actor.accountId}::uuid,${actor.userId}::uuid,${action},link_id,'{}'::jsonb FROM unnest(${linkIds}::text[]) AS link_id`;
+    SELECT ${actor.accountId}::uuid,${actor.userId}::uuid,${action},link_id,${JSON.stringify(metadata)}::jsonb FROM unnest(${linkIds}::text[]) AS link_id`;
 }
 
 const newCode = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -195,13 +211,13 @@ interface NewLink { name: string; assignTo: LinkAssignTo | null }
 
 /** Adds the links and returns their ids. Codes are unique across workspaces; a taken one is simply drawn again. */
 async function insertLinks(tx: TenantTransaction, actor: ChatLinkActor, links: NewLink[],
-  shared: { whatsappConfigId: string; prefill: string; tagId: string | null; assignMode: AssignMode }): Promise<string[]> {
+  shared: { whatsappConfigId: string | null; webUrl?: string; prefill: string; tagId: string | null; assignMode: AssignMode }): Promise<string[]> {
   const ids: string[] = [];
   let left = links.map((link) => ({ ...link, code: newCode() }));
   for (let attempt = 0; left.length && attempt < 5; attempt++) {
     const rows = await tx.$queryRaw<{ id: string; code: string }[]>`
-      INSERT INTO chat_links(account_id,code,name,whatsapp_config_id,prefill,tag_id,created_by,assign_to,assign_mode)
-      SELECT ${actor.accountId}::uuid,n.code,n.name,${shared.whatsappConfigId}::uuid,${shared.prefill},${shared.tagId}::uuid,${actor.userId}::uuid,
+      INSERT INTO chat_links(account_id,code,name,whatsapp_config_id,web_url,prefill,tag_id,created_by,assign_to,assign_mode)
+      SELECT ${actor.accountId}::uuid,n.code,n.name,${shared.whatsappConfigId}::uuid,${shared.webUrl ?? null},${shared.prefill},${shared.tagId}::uuid,${actor.userId}::uuid,
         n.assign_to::jsonb,${shared.assignMode}
       FROM unnest(${left.map((l) => l.code)}::text[],${left.map((l) => l.name)}::text[],
         ${left.map((l) => l.assignTo && JSON.stringify(l.assignTo))}::text[]) AS n(code,name,assign_to)
@@ -217,6 +233,13 @@ async function insertLinks(tx: TenantTransaction, actor: ChatLinkActor, links: N
 
 export async function createLink(tx: TenantTransaction, actor: ChatLinkActor, body: unknown): Promise<ChatLink> {
   const { accountId } = actor;
+  if (qrWebLinksEnabled() && body !== null && typeof body === 'object' && 'webUrl' in body) {
+    const { name, webUrl } = parse(createWebBody, body);
+    const address = webAddress(webUrl);
+    await assertRoom(tx, accountId, 1, 1);
+    const [id] = await insertLinks(tx, actor, [{ name, assignTo: null }], { whatsappConfigId: null, webUrl: address, prefill: '', tagId: null, assignMode: 'if_unassigned' });
+    return (await getLink(tx, accountId, id))!;
+  }
   const { name, whatsappConfigId, prefill = '', tagId = null, assignMode = 'if_unassigned', ...rest } = parse(createBody, body);
   const assignTo = parseLinkAssignTo(rest.assignTo);
   await assertNumber(tx, accountId, whatsappConfigId);
@@ -262,14 +285,14 @@ export async function bulkCreateLinks(tx: TenantTransaction, actor: ChatLinkActo
   return { created: links.length, skipped: people.length - links.length };
 }
 
-/** Links in use that open: not those whose number is gone. Newest first. */
+/** Links in use that open: not those whose number is gone, and web links only while their switch is on. Newest first. */
 async function openLinks(tx: TenantTransaction, accountId: string, only: Prisma.Sql): Promise<{ id: string; name: string; code: string }[]> {
-  const rows = await tx.$queryRaw<{ id: string; name: string; code: string; phone: string | null }[]>`
-    SELECT l.id::text AS id, l.name, l.code, w.display_phone_number AS phone FROM chat_links l
-    JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id
-    WHERE l.account_id=${accountId}::uuid AND l.archived_at IS NULL AND NOT ${REMOVED} ${only}
+  const rows = await tx.$queryRaw<{ id: string; name: string; code: string; phone: string | null; web_url: string | null }[]>`
+    SELECT l.id::text AS id, l.name, l.code, w.display_phone_number AS phone, l.web_url FROM chat_links l
+    LEFT JOIN whatsapp_config w ON w.account_id=l.account_id AND w.id=l.whatsapp_config_id AND NOT ${REMOVED}
+    WHERE l.account_id=${accountId}::uuid AND l.archived_at IS NULL AND (w.id IS NOT NULL OR l.web_url IS NOT NULL) ${shown()} ${only}
     ORDER BY l.created_at DESC, l.id LIMIT ${MAX_LINKS}`;
-  return rows.filter((row) => waMeDigits(row.phone)).map(({ id, name, code }) => ({ id, name, code }));
+  return rows.filter((row) => row.web_url || waMeDigits(row.phone)).map(({ id, name, code }) => ({ id, name, code }));
 }
 
 /** The links that give their chats to this member (Profile). */
@@ -294,11 +317,11 @@ export interface AssigneeRow {
   assigned: number;
 }
 
-/** What each person's and team's links brought, archived links included. Counts go with who the link belongs to today. */
+/** What each person's and team's links brought, archived links included; web links, which bring no chats, are not. Counts go with who the link belongs to today. */
 export function assigneeReport(tx: TenantTransaction, accountId: string): Promise<AssigneeRow[]> {
   return tx.$queryRaw<AssigneeRow[]>`
     WITH l AS (
-      SELECT l.id, l.account_id, l.assign_to FROM chat_links l WHERE l.account_id=${accountId}::uuid
+      SELECT l.id, l.account_id, l.assign_to FROM chat_links l WHERE l.account_id=${accountId}::uuid AND l.web_url IS NULL
     ), clicks AS (
       SELECT l.assign_to, count(*)::int AS links, COALESCE(sum(LEAST(c.n, ${CLICKS_COUNTED_MAX}::int)),0)::int AS clicks, bool_or(c.n > ${CLICKS_COUNTED_MAX}::int) AS over
       FROM l CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM (SELECT 1 FROM chat_link_clicks k WHERE k.account_id=l.account_id AND k.link_id=l.id
@@ -317,15 +340,34 @@ export function assigneeReport(tx: TenantTransaction, accountId: string): Promis
     ORDER BY l.assign_to IS NULL, chats DESC, label`;
 }
 
-/** Changes the given settings; null when the link is not this workspace's. The code never changes. */
+/** A web link: its name, address and whether it is archived. The code, and so a printed QR code, stays the same. */
+async function updateWebLink(tx: TenantTransaction, actor: ChatLinkActor, id: string, body: unknown,
+  current: { name: string; web_url: string; archived_at: Date | null }): Promise<ChatLink | null> {
+  const { accountId } = actor;
+  const b = parse(updateWebBody, body);
+  const webUrl = b.webUrl === undefined ? current.web_url : webAddress(b.webUrl);
+  if (b.archived === false && current.archived_at) await assertRoom(tx, accountId, 1, 0);
+  const archived = b.archived ?? current.archived_at !== null;
+  await tx.$executeRaw`UPDATE chat_links SET name=${b.name ?? current.name}, web_url=${webUrl},
+      archived_at=CASE WHEN ${archived}::boolean THEN COALESCE(archived_at, now()) END, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+  await audit(tx, actor, 'chat_link.updated', [id], webUrl === current.web_url ? {} : { web_address_changed: true });
+  return getLink(tx, accountId, id);
+}
+
+/**
+ * Changes the given settings; null when the link is not this workspace's. The code never changes, and neither does what the
+ * link opens: a WhatsApp link refuses a web address, also when its number is gone, and a web link refuses a number.
+ */
 export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id: string, body: unknown): Promise<ChatLink | null> {
   const { accountId } = actor;
-  const b = parse(updateBody, body);
-  const [current] = await tx.$queryRaw<{ whatsapp_config_id: string | null; prefill: string; name: string; tag_id: string | null; archived_at: Date | null;
+  const [current] = await tx.$queryRaw<{ web_url: string | null; whatsapp_config_id: string | null; prefill: string; name: string; tag_id: string | null; archived_at: Date | null;
     assign_to: unknown; assign_mode: AssignMode }[]>`
-    SELECT whatsapp_config_id::text AS whatsapp_config_id, prefill, name, tag_id::text AS tag_id, archived_at, assign_to, assign_mode FROM chat_links
-    WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+    SELECT web_url, whatsapp_config_id::text AS whatsapp_config_id, prefill, name, tag_id::text AS tag_id, archived_at, assign_to, assign_mode FROM chat_links
+    WHERE account_id=${accountId}::uuid AND id=${id}::uuid ${shown()} FOR UPDATE`;
   if (!current) return null;
+  if (current.web_url !== null) return updateWebLink(tx, actor, id, body, { ...current, web_url: current.web_url });
+  const b = parse(updateBody, body);
   // Only a changed reference is checked, so a link whose tag was archived or whose person left since can still be renamed or archived.
   const numberId = b.whatsappConfigId ?? current.whatsapp_config_id;
   if (numberId && numberId !== current.whatsapp_config_id) await assertNumber(tx, accountId, numberId);
@@ -347,7 +389,7 @@ export async function updateLink(tx: TenantTransaction, actor: ChatLinkActor, id
 
 /** Where a link's clicks came from; null when the link is not this workspace's. */
 export async function linkDetails(tx: TenantTransaction, accountId: string, id: string): Promise<ChatLinkDetails | null> {
-  const found = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM chat_links WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+  const found = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM chat_links WHERE account_id=${accountId}::uuid AND id=${id}::uuid ${shown()}`;
   if (!found[0]) return null;
   const counted = Prisma.sql`account_id=${accountId}::uuid AND link_id=${id}::uuid
     AND clicked_at > now() - make_interval(days => ${CLICK_RETENTION_DAYS}::int)`;

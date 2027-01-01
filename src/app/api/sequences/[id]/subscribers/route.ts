@@ -3,6 +3,7 @@
 // POST /api/sequences/:id/subscribers — { action: 'subscribe' | 'unsubscribe', contact_id } (agent or above).
 //   200 { status: 'subscribed' | 'already_subscribed' | 'unavailable' | 'unsubscribed' | 'not_subscribed' }.
 //   Unsubscribing stops the sequence for the contact at once.
+// 403 forbidden for subscribing somebody whose chat is on a channel the member may not use.
 // 404 notFound for another workspace's sequence or contact.
 import { NextResponse } from 'next/server';
 

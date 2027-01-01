@@ -27,12 +27,19 @@ const SETTINGS_LINK = '/settings?tab=instagram';
 export async function notifyHealthChangeTx(tx: TenantTransaction, accountId: string, instagramAccountId: string,
   status: InstagramAccountStatus, username: string | null): Promise<void> {
   if (status === 'disconnected') return;
+  await notifyAdminsTx(tx, accountId, instagramAccountId, status, username);
+}
+
+/** One message about an account to its owners and admins; the caller makes sure it is sent once per event. `event`: the name of its two texts. */
+export async function notifyAdminsTx(tx: TenantTransaction, accountId: string, instagramAccountId: string,
+  event: Exclude<InstagramAccountStatus, 'disconnected'> | 'sendsLimited' | 'sendsBlocked' | 'publicReplyRefused', username: string | null,
+  values: Record<string, number> = {}): Promise<void> {
   const t = getT('Settings.instagram.notifications');
   const name = username ? `@${username}` : 'Instagram';
-  const title = t(`${status}Title`, { name }).slice(0, 200);
-  const body = t(`${status}Body`, { name }).slice(0, 1000);
+  const title = t(`${event}Title`, { name }).slice(0, 200);
+  const body = t(`${event}Body`, { name, ...values }).slice(0, 1000);
   const [stamp] = await tx.$queryRaw<{ epoch: string }[]>`SELECT floor(extract(epoch FROM clock_timestamp()))::bigint::text AS epoch`;
-  const dedupeKey = `ig-health:${instagramAccountId}:${status}:${stamp?.epoch ?? '0'}`;
+  const dedupeKey = `ig-health:${instagramAccountId}:${event}:${stamp?.epoch ?? '0'}`;
   await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,instagram_account_id,title,body,link,dedupe_key)
     SELECT ${accountId}::uuid, m.user_id, 'instagram_account_health', ${instagramAccountId}::uuid, ${title}, ${body},
       ${SETTINGS_LINK}, ${dedupeKey}

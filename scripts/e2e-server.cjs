@@ -99,6 +99,8 @@ process.env.TEMPLATE_HELP_ENABLED = 'true';
 process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
 // Backlog 79 the daily limit of a number is off by default; e2e/campaign-daily-limit.spec.ts needs it on. A number without a limit is as before.
 process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
+// Backlog 70 b messages Meta holds are off by default; e2e/campaign-held.spec.ts needs them on. A campaign without held messages is as before.
+process.env.CAMPAIGN_HELD_ENABLED = 'true';
 // Backlog 92 a time where each person is is off by default; e2e/campaign-local-time.spec.ts needs it on. A campaign without one is as before.
 process.env.CAMPAIGN_LOCAL_TIME_ENABLED = 'true';
 // Backlog 74 one campaign from several numbers is off by default; e2e/campaign-several-numbers.spec.ts needs it on. A campaign with one is as before.
@@ -108,6 +110,7 @@ process.env.SALES_REPORTS_ENABLED = 'true';
 // Backlog 316: two versions of a flow side by side (e2e/flow-versions.spec.ts).
 process.env.FLOW_REPORTS_ENABLED = 'true';
 process.env.INBOX_REPORTS_ENABLED = 'true';
+process.env.CAMPAIGN_REPORTS_ENABLED = 'true';
 process.env.TEAM_REPORTS_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
 // queued note stays pending and the made-up key is never used.

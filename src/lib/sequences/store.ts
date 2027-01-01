@@ -15,7 +15,10 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requireItemRoom } from '@/lib/billing/limits';
+import { campaignNumberAccess } from '@/lib/broadcasts/number-access';
+import { pickConversation } from '@/lib/commerce/cart-followup-jobs';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { allowsConversation } from '@/lib/inbox/channel-access';
 import { instagramConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
 import {
@@ -25,7 +28,7 @@ import {
   type SequenceSubscriptionStatus,
 } from '@/types';
 import { delayMs, dueAt, parseDelay, ratePercent, reorderPositions, type SequenceDelay } from './schedule';
-import { subscribeInTx, unsubscribeInTx } from './subscriptions';
+import { instagramSequenceChat, subscribeInTx, unsubscribeInTx } from './subscriptions';
 import { loadStepTemplate, stepTemplateRefusal } from './templates';
 import {
   parseExitPatch,
@@ -325,7 +328,7 @@ export async function getSequence(ctx: TenantContext, id: string): Promise<Seque
 export async function listSubscribers(ctx: TenantContext, id: string): Promise<SequenceSubscriber[]> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
-    await lockSequence(tx, ctx.accountId, id, false);
+    await lockSequence(tx, ctx.accountId, id, 'none');
     const rows = await tx.$queryRaw<(Omit<SequenceSubscriber, 'subscribed_at' | 'next_due_at'> & { subscribed_at: Date; next_due_at: Date | null })[]>`
       SELECT s.contact_id::text AS contact_id, c.name, s.status, s.subscribed_at, s.next_due_at, s.exit_reason
       FROM sequence_subscriptions s
@@ -345,11 +348,11 @@ export async function listSubscribers(ctx: TenantContext, id: string): Promise<S
  * The sequence row (locked for a write so concurrent message edits queue), or
  * not-found. An Instagram sequence is refused while Instagram is off.
  */
-async function lockSequence(tx: TenantTransaction, accountId: string, id: string, forUpdate = true):
+async function lockSequence(tx: TenantTransaction, accountId: string, id: string, lock: 'update' | 'share' | 'none' = 'update'):
   Promise<{ status: SequenceStatus; channel: SequenceChannel }> {
   const rows = await tx.$queryRaw<{ status: SequenceStatus; channel: SequenceChannel }[]>(Prisma.sql`
     SELECT status, channel FROM sequences WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid
-      AND status <> 'archived' ${forUpdate ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
+      AND status <> 'archived' ${{ update: Prisma.sql`FOR UPDATE`, share: Prisma.sql`FOR SHARE`, none: Prisma.empty }[lock]}`);
   if (!rows.length) throw notFound();
   if (rows[0].channel === 'instagram') requireInstagram();
   return rows[0];
@@ -383,6 +386,13 @@ export async function updateSequence(ctx: TenantContext, id: string, patch: Sequ
     if (patch.channel && patch.channel !== current.channel) {
       if (patch.channel === 'instagram') requireInstagram();
       if (await messageCount(tx, ctx.accountId, id) > 0) throw new SequenceError('channelLocked', 409);
+      // Who joined was checked for the channel of that moment; the lock above keeps new ones out until this commits.
+      if ((await campaignNumberAccess(tx, ctx)).restricted) {
+        const [joined] = await tx.$queryRaw<{ ok: boolean }[]>`
+          SELECT true AS ok FROM sequence_subscriptions
+          WHERE account_id = ${ctx.accountId}::uuid AND sequence_id = ${id}::uuid AND status IN ('active','sending') LIMIT 1`;
+        if (joined) throw new SequenceError('forbidden', 403);
+      }
     }
     if (patch.exit_on_tag_id) {
       const [tag] = await tx.$queryRaw<{ ok: boolean }[]>`
@@ -568,16 +578,24 @@ export async function reorderMessages(ctx: TenantContext, id: string, order: unk
   });
 }
 
-/** A member subscribes or unsubscribes one contact of the workspace by hand. */
+/** The chat a sequence would write to this contact in now is on a channel the member may use. Without a chat it writes to nobody, so that is true. */
+export async function sequenceChatAllowed(tx: TenantTransaction, ctx: TenantContext, channel: string, contactId: string): Promise<boolean> {
+  const chat = await (channel === 'instagram' ? instagramSequenceChat(tx, ctx.accountId, contactId) : pickConversation(tx, ctx.accountId, contactId, null));
+  return !chat || allowsConversation(await campaignNumberAccess(tx, ctx), chat);
+}
+
+/** A member subscribes or unsubscribes one contact of the workspace by hand. Subscribing follows the member's channel access. */
 export async function changeSubscriber(ctx: TenantContext, id: string, input: SubscriberAction): Promise<{ status: string }> {
   assertId(id);
   return withTenant(ctx, async (tx) => {
-    await lockSequence(tx, ctx.accountId, id, false);
+    // Shared, as when many join at once: the channel stays the one that is checked until this commits.
+    const { channel } = await lockSequence(tx, ctx.accountId, id, input.action === 'unsubscribe' ? 'none' : 'share');
     const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM contacts
       WHERE account_id = ${ctx.accountId}::uuid AND id = ${input.contactId}::uuid`;
     if (!contact) throw notFound();
     if (input.action === 'unsubscribe')
       return { status: (await unsubscribeInTx(tx, ctx.accountId, input.contactId, id)) ? 'unsubscribed' : 'not_subscribed' };
+    if (!(await sequenceChatAllowed(tx, ctx, channel, input.contactId))) throw new SequenceError('forbidden', 403);
     return { status: await subscribeInTx(tx, ctx.accountId, input.contactId, id) };
   });
 }

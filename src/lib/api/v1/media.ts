@@ -24,6 +24,7 @@ import { lockMediaKey } from '@/lib/billing/limits';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { API_MEDIA_SUBFOLDER, findMediaReferences, isMediaId, MEDIA_LIBRARY_BUCKET } from '@/lib/inbox/media-library';
+import { attachmentDisposition } from '@/lib/media/disposition';
 import { extensionForMime, mediaFilename, sanitizeFilename } from '@/lib/media/filename';
 import { loadMessageMedia } from '@/lib/media/load-message-media';
 import { baseMimeType, MEDIA_PROXY_CSP } from '@/lib/media/proxy-response-headers';
@@ -300,7 +301,7 @@ const PIECE = 64 * 1024;
 export function fileResponse(request: Request, file: MessageFile, release: () => void): Response {
   const headers = {
     'Content-Type': file.type, 'Content-Length': String(file.bytes.byteLength),
-    'Content-Disposition': `attachment; filename="${file.name.replace(/[^\x20-\x7e]|["\\%]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`,
+    'Content-Disposition': attachmentDisposition(file.name),
     'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': MEDIA_PROXY_CSP, 'Cache-Control': 'private, no-store',
   };
   // Next.js answers HEAD with this handler and never reads the body.

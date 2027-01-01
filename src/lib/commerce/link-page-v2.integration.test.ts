@@ -94,9 +94,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('link page extra
     expect((await loadPublicLinkPage(handle))?.links).toHaveLength(12);
     const view = await getLinkPage(asAgent);
     expect(view.links).toHaveLength(12);
-    expect(Object.keys(view).sort()).toEqual(['bio', 'enabled', 'featured_product_ids', 'links', 'url']);
+    expect(Object.keys(view).sort()).toEqual(['bio', 'enabled', 'featured_product_ids', 'image', 'image_url', 'links', 'seo_description', 'seo_title', 'url']);
     const pub = await loadPublicLinkPage(handle);
-    expect(Object.keys(pub!).sort()).toEqual(['bio', 'links', 'products', 'shop']);
+    expect(Object.keys(pub!).sort()).toEqual(['bio', 'links', 'listing', 'products', 'shop']);
   });
 
   it('a page with 12 links or fewer is saved exactly as sent with the switch off', async () => {

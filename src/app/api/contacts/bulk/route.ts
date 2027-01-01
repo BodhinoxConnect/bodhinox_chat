@@ -5,7 +5,7 @@
 // 409 when the match count is no longer `expected`.
 // A07 (152): actions `archive` and `restore`, at most 10 a minute for each member (429); 400 while CONTACT_ARCHIVE_ENABLED is off.
 // A07 (172): action { type: 'add_to_sequence', sequenceId, preview?: true }, at most 5,000 contacts; also needs the area Automations.
-//   200 { matched, changed: who joined, left_out: { archived, blocked, opted_out, joined_before, no_address } }; with `preview` the
+//   200 { matched, changed: who joined, left_out: { archived, blocked, opted_out, joined_before, no_address, no_access } }; with `preview` the
 //   same numbers and nothing is saved (30 a minute, else 10). 404 for another workspace's or an archived sequence; 400 while
 //   CONTACT_BULK_SEQUENCE_ENABLED is off.
 

@@ -5,7 +5,7 @@
 //
 // Deleting respects retention. A file that a message sent in the last
 // MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply,
-// product, form, an AI agent's list of files (v1.5-e, whatever its switch
+// product, form, web form, an AI agent's list of files (v1.5-e, whatever its switch
 // says) or a queued/running campaign dispatch still points at is
 // only hidden from the library; its object stays so those sends keep
 // working. Anything else is removed.
@@ -21,6 +21,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { REPLAY_WINDOW_MS } from '@/lib/flows/replay';
+import { webFormsEnabled } from '@/lib/web-forms/config';
 
 export const MEDIA_LIBRARY_BUCKET = 'chat-media';
 export const MEDIA_LIBRARY_SUBFOLDER = 'library';
@@ -35,7 +36,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'sequence' | 'webchat' | 'ai_agent';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'sequence' | 'webchat' | 'web_form' | 'ai_agent';
 
 export interface MediaLibraryItem {
   id: string;
@@ -82,11 +83,13 @@ const LIBRARY_AREAS: readonly Area[] = ['chats', 'shop', 'ai', 'channels'];
 /**
  * v3.2-b: /api/media/library serves several areas, as /api/media/object does. A custom role opens it with any of them,
  * adds files with Use in one, and is an admin over other members' files only with Manage in chats. 403 without any.
+ * While web forms are on, Manage in automation counts as Use here: only that level saves a web form, which may offer a file.
  */
 export function forLibrary<T extends RoleHolder>(member: T): T {
   if (!member.customRole) return member;
   if (areaRole(member, 'chats') === 'admin') return { ...member, role: 'admin' };
   const roles = LIBRARY_AREAS.map((area) => areaRole(member, area)).filter((role) => role !== null);
+  if (webFormsEnabled() && areaRole(member, 'automation') === 'admin') roles.push('agent');
   if (!roles.length) throw new ForbiddenError('Your role has no access to this part of the workspace');
   return { ...member, role: roles.some((role) => hasMinRole(role, 'agent')) ? 'agent' : 'viewer' };
 }
@@ -281,7 +284,7 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_storefronts s ON s.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND strpos(s.theme::text || s.document::text || COALESCE(s.draft::text,''), 'media:' || m.id::text) > 0)
-    -- Also: named drafts, published versions that can be brought back, designs planned to go live (with the shop they bring back), articles, and category and collection pictures.
+    -- Also: named drafts, published versions that can be brought back, designs planned to go live (with the shop they bring back), articles, category, collection and link page pictures, and the link page's gallery.
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey} AND (
       EXISTS (SELECT 1 FROM shop_theme_drafts d WHERE d.account_id=m.account_id AND strpos(d.document::text, 'media:' || m.id::text) > 0)
       OR EXISTS (SELECT 1 FROM shop_theme_versions v WHERE v.account_id=m.account_id AND strpos(v.theme::text || v.document::text, 'media:' || m.id::text) > 0)
@@ -289,7 +292,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
         AND strpos(p.document::text || COALESCE(p.before::text,''), 'media:' || m.id::text) > 0)
       OR EXISTS (SELECT 1 FROM shop_posts p WHERE p.account_id=m.account_id AND strpos(COALESCE(p.image,'') || p.body, 'media:' || m.id::text) > 0)
       OR EXISTS (SELECT 1 FROM shop_categories c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)
-      OR EXISTS (SELECT 1 FROM shop_collections c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)))
+      OR EXISTS (SELECT 1 FROM shop_collections c WHERE c.account_id=m.account_id AND c.image = 'media:' || m.id::text)
+      OR EXISTS (SELECT 1 FROM shop_link_page l WHERE l.account_id=m.account_id AND (l.image = 'media:' || m.id::text
+        OR l.gallery @> jsonb_build_array(jsonb_build_object('id', m.id::text))))))
     -- The file a digital product delivers to its buyers.
     UNION ALL SELECT 'product' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN shop_products p ON p.account_id=m.account_id AND p.digital_media_id=m.id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})
@@ -314,20 +319,36 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
         AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)
+    -- A web form names the file its visitors may download, only while that is in the library (web-forms/after-file.ts): outside it no form holds it.
+    UNION ALL SELECT 'web_form' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_forms f ON f.account_id=m.account_id AND f.after_submit_media_id=m.id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey} AND m.in_library AND m.deleted_at IS NULL)
     -- An AI agent may send it to customers (ai_agent_files).
     UNION ALL SELECT 'ai_agent' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN ai_agent_files f ON f.account_id=m.account_id AND f.media_id=m.id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})`;
   return [...new Set(rows.map((row) => row.source))];
 }
 
-export type DeleteDecision =
+/** `webForms`: the names of the web forms that offered the file and now show only their message (up to 5, then '…'); absent when none did. */
+export type DeleteDecision = { webForms?: string[] } & (
   | { outcome: 'hidden'; references: MediaReferenceSource[]; retained: boolean }
-  | { outcome: 'remove'; bucket: string; objectKey: string };
+  | { outcome: 'remove'; bucket: string; objectKey: string });
+
+/** For a file about to leave the library: the web forms that offer it (DeleteDecision). */
+export async function webFormsOffering(tx: TenantTransaction, accountId: string, id: string): Promise<{ webForms?: string[] }> {
+  const forms = await tx.$queryRaw<{ name: string }[]>`
+    SELECT name FROM web_forms WHERE account_id=${accountId}::uuid AND after_submit_media_id=${id}::uuid ORDER BY name, id LIMIT 6`;
+  return forms.length ? { webForms: [...forms.slice(0, 5).map((f) => f.name), ...(forms.length > 5 ? ['…'] : [])] } : {};
+}
+
+/** `webForms` for the answer of a delete: a custom role without the automation area learns that a web form changed, not which. */
+export const webFormsAnswer = (member: RoleHolder, { webForms }: DeleteDecision) =>
+  webForms ? { web_forms: areaRole(member, 'automation') ? webForms : [] } : {};
 
 /**
  * Locks the library row, checks the viewer may delete it, then either hides
  * it (still referenced or under a retention date) or soft-deletes it so the
- * caller can remove the stored object after the transaction commits.
+ * caller can remove the stored object after the transaction commits. A web form
+ * alone does not keep the file: it stops offering it either way.
  */
 export async function prepareLibraryDelete(tx: TenantTransaction, accountId: string, id: string, viewer: Viewer, now = new Date()): Promise<DeleteDecision> {
   if (!isMediaId(id)) throw new MediaLibraryError('Media not found', 'not_found', 404);
@@ -339,12 +360,13 @@ export async function prepareLibraryDelete(tx: TenantTransaction, accountId: str
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can delete this file', 'forbidden', 403);
   const references = await findMediaReferences(tx, accountId, row.bucket, row.object_key, now);
   const retained = !!row.retain_until && row.retain_until > now;
-  if (references.length || retained) {
+  const told = references.includes('web_form') ? await webFormsOffering(tx, accountId, id) : {};
+  if (references.some((source) => source !== 'web_form') || retained) {
     await tx.$executeRaw`UPDATE media_objects SET in_library=false WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-    return { outcome: 'hidden', references, retained };
+    return { outcome: 'hidden', references, retained, ...told };
   }
   await tx.$executeRaw`UPDATE media_objects SET in_library=false, deleted_at=${now} WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-  return { outcome: 'remove', bucket: row.bucket, objectKey: row.object_key };
+  return { outcome: 'remove', bucket: row.bucket, objectKey: row.object_key, ...told };
 }
 
 /**

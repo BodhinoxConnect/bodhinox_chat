@@ -7,6 +7,9 @@
  * "Send it to the customer now" sends the link into that chat through the
  * same request (one send per request id, the 24-hour window rule applies);
  * a refused send keeps the link and says why.
+ *
+ * While the server allows it (PAYMENT_REQUEST_ITEMS_ENABLED, backlog 332) the link can have item lines, whose sum then takes the
+ * place of the typed amount, and an expiry date and time in the workspace time zone.
  */
 
 import { useEffect, useState } from "react";
@@ -18,11 +21,16 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { FormRow, FormRows } from "@/components/ui/form-rows";
 import { useAuth } from "@/hooks/use-auth";
-import { isCurrencyCode, MoneyError, parseMoney } from "@/lib/commerce/money";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { isCurrencyCode, minorToDecimalString, MoneyError, parseMoney } from "@/lib/commerce/money";
 import { canonicalAmount, moneyInputExample, moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
-import { createPaymentLinkWithSend, type PaymentLinkItem } from "./payment-api";
+import { MAX_EXPIRE_DAYS } from "@/lib/payments/link-items";
+import { toZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
+import { createPaymentLinkWithSend, requestItemsEnabled, type PaymentLinkItem } from "./payment-api";
+import { PaymentItemsFields, readPaymentItems, type ItemDraft } from "./payment-items-fields";
 
 /**
  * The dot-decimal `initialAmount` as the amount field shows it. Text that is not an amount of this currency
@@ -62,7 +70,10 @@ export function CreatePaymentLinkDialog({
   const t = useTranslations("Payments.create");
   const tm = useTranslations("MoneyInput");
   const ts = useTranslations("Sales.paymentLink");
+  const tv = useTranslations("Validation.payments");
   const { defaultCurrency } = useAuth();
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [description, setDescription] = useState("");
@@ -71,6 +82,12 @@ export function CreatePaymentLinkDialog({
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<PaymentLinkItem | null>(null);
   const [copied, setCopied] = useState(false);
+  const [allowItems, setAllowItems] = useState(false);
+  const [items, setItems] = useState<ItemDraft[]>([]);
+  /** A wall-clock time in the workspace time zone; empty: no chosen date. */
+  const [expires, setExpires] = useState("");
+  /** An earlier attempt of this opening may have made a link: every later one keeps its request id. Used only while items are allowed. */
+  const [unresolved, setUnresolved] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -82,15 +99,30 @@ export function CreatePaymentLinkDialog({
     setCurrency(openCurrency);
     setDescription(initialDescription ?? "");
     setSendNow(true);
+    setItems([]);
+    setExpires("");
+    setUnresolved(false);
      
   }, [open, initialAmount, initialCurrency, initialDescription, defaultCurrency]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    // No answer: the dialog without items.
+    void requestItemsEnabled("").catch(() => false).then((on) => { if (live) setAllowItems(on); });
+    return () => { live = false; };
+  }, [open]);
 
   const willSend = Boolean(conversationId) && sendNow;
 
   const submit = async () => {
     let canonical: string;
+    const lines = items.length ? readPaymentItems(items, currency) : null;
+    if (items.length && !lines) return void toast.error(t("itemIncomplete", { example: moneyInputExample(currency) }));
+    const expiresAt = zonedInputToIso(expires, timeZone);
+    if (expiresAt === undefined) return void toast.error(tv("invalid_expiry"));
     try {
-      canonical = canonicalAmount(amount, currency);
+      canonical = lines ? minorToDecimalString(lines.total, currency) : canonicalAmount(amount, currency);
     } catch (err) {
       if (!(err instanceof MoneyError)) throw err;
       return void toast.error(tm("retype", { example: moneyInputExample(currency) }));
@@ -101,6 +133,8 @@ export function CreatePaymentLinkDialog({
         amount: canonical,
         currency,
         description: description.trim() || undefined,
+        ...(lines ? { items: lines.items } : {}),
+        ...(expiresAt ? { expires_at: expiresAt } : {}),
         order_id: orderId,
         contact_id: conversationId ? undefined : contactId,
         ...(conversationId ? { conversation_id: conversationId } : {}),
@@ -113,10 +147,16 @@ export function CreatePaymentLinkDialog({
       else if (willSend && send?.status === "sent") toast.success(ts("sent"));
       else if (willSend && send) toast.error(ts("sendRefused", { reason: "error" in send ? send.error : "" }));
     } catch (err) {
-      const status = (err as { status?: number }).status ?? 0;
+      const { status = 0, code } = err as { status?: number; code?: string };
       // A definite refusal created nothing; anything else keeps the id so the retry reconciles.
-      if (status >= 400 && status < 500 && status !== 409 && status !== 429) setRequestId(crypto.randomUUID());
-      toast.error(err instanceof Error ? err.message : t("failed"));
+      const refused = (status >= 400 && status < 500 && status !== 409 && status !== 429)
+        || (allowItems && (code === "provider_rejected" || code === "provider_auth"));
+      const mayExist = allowItems && unresolved;
+      if (!refused) setUnresolved(true);
+      else if (!mayExist) setRequestId(crypto.randomUUID());
+      // The link of the earlier attempt may exist, and this form cannot get past that: say where to look for it.
+      const look = mayExist && (refused || code === "reference_conflict");
+      toast.error(err instanceof Error ? err.message : t("failed"), ...(look ? [{ description: t("unknownHelp") }] : []));
     } finally {
       setBusy(false);
     }
@@ -153,10 +193,11 @@ export function CreatePaymentLinkDialog({
             )}
           </div>
         ) : (
+          <>
           <FormRows>
-            <FormRow label={t("amount")} htmlFor="new-link-amount">
+            {items.length === 0 && <FormRow label={t("amount")} htmlFor="new-link-amount">
               <Input id="new-link-amount" inputMode="decimal" value={amount} maxLength={20} placeholder={isCurrencyCode(currency) ? moneyInputExample(currency) : "499.00"} className="w-40 max-w-full border-transparent bg-card text-right tabular-nums" onChange={(e) => setAmount(e.target.value)} />
-            </FormRow>
+            </FormRow>}
             <FormRow label={t("currency")} htmlFor="new-link-currency">
               <Input id="new-link-currency" value={currency} maxLength={3} className="w-20 border-transparent bg-card text-center uppercase"
                 onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
@@ -164,12 +205,23 @@ export function CreatePaymentLinkDialog({
             <FormRow label={t("description")} htmlFor="new-link-description">
               <Input id="new-link-description" value={description} maxLength={200} className="w-56 max-w-full border-transparent bg-card" onChange={(e) => setDescription(e.target.value)} />
             </FormRow>
+            {allowItems && (
+              <FormRow label={t("expires")} help={tZone("inZone", { zone: zoneShort })} htmlFor="new-link-expires">
+                {/* The day limits only; the time picked first is an hour from now. The server checks the exact time. */}
+                <DatePicker id="new-link-expires" time label={t("expires")} placeholder={t("expiresNone")} value={expires} onChange={setExpires}
+                  today={toZonedInput(new Date(), timeZone).slice(0, 10)}
+                  min={toZonedInput(new Date(Date.now() + 60 * 60_000), timeZone)}
+                  max={toZonedInput(new Date(Date.now() + MAX_EXPIRE_DAYS * 24 * 60 * 60_000), timeZone)} />
+              </FormRow>
+            )}
             {conversationId && (
               <FormRow label={ts("sendNow")}>
                 <Switch aria-label={ts("sendNow")} checked={sendNow} onCheckedChange={setSendNow} />
               </FormRow>
             )}
           </FormRows>
+          {allowItems && <PaymentItemsFields items={items} currency={currency} onChange={setItems} />}
+          </>
         )}
         </div>
         <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">
@@ -178,7 +230,7 @@ export function CreatePaymentLinkDialog({
           ) : (
             <>
             <Button variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
-            <Button onClick={() => void submit()} disabled={busy || !amount.trim() || !/^[A-Z]{3}$/.test(currency) || !requestId}>
+            <Button onClick={() => void submit()} disabled={busy || (items.length === 0 && !amount.trim()) || !/^[A-Z]{3}$/.test(currency) || !requestId}>
               {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("submit")}
             </Button>

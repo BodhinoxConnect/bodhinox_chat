@@ -59,9 +59,26 @@ export function metaAdsStatusIdentityEnabled(env: Env = process.env): boolean {
   return env.META_ADS_STATUS_IDENTITY_ENABLED === 'true';
 }
 
+/**
+ * AD_TOTAL_BUDGET_ENABLED (backlog 65, exactly "true", web only; default off): a new ad may have a total budget, with
+ * days and hours, instead of a daily one. Only new ads are refused while it is off: the worker finishes accepted ones.
+ */
+export function adTotalBudgetEnabled(env: Env = process.env): boolean {
+  return env.AD_TOTAL_BUDGET_ENABLED === 'true';
+}
+
 /** Cost per qualified lead in "From ad to customer" (backlog 314, ADS_QUALIFIED_LEADS_ENABLED, exactly "true", web only). */
 export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
   return env.ADS_QUALIFIED_LEADS_ENABLED === 'true';
+}
+
+/**
+ * AD_LEAD_DEALS_ENABLED (exactly "true", web only; default off): the pipeline stage on the Ads > Leads lists, the filter by
+ * stage, making a deal from a lead, and the CSV of people from chats (backlog 57). Off: no answer or CSV has a new part, a
+ * `stage` in the address is refused, and the two new routes answer 404.
+ */
+export function adLeadDealsEnabled(env: Env = process.env): boolean {
+  return env.AD_LEAD_DEALS_ENABLED === 'true';
 }
 
 /** The full config, or null unless the flag is on and every required value is set. */

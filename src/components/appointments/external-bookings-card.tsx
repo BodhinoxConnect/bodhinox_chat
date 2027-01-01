@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -86,11 +86,12 @@ export function ZohoSetup({ url }: { url: string }) {
   );
 }
 
-export function ConnectionList({ connections, config, busy, onToggle, onRemove }: {
+export function ConnectionList({ connections, config, busy, onToggle, onEdit, onRemove }: {
   connections: BookingConnection[];
   config: AppointmentConfig;
   busy: boolean;
   onToggle: (c: BookingConnection, enabled: boolean) => void;
+  onEdit: (c: BookingConnection) => void;
   onRemove: (c: BookingConnection) => void;
 }) {
   const t = useTranslations('Appointments.externalBookings');
@@ -100,8 +101,8 @@ export function ConnectionList({ connections, config, busy, onToggle, onRemove }
   return (
     <ul className="divide-y divide-separator overflow-hidden rounded-group border border-separator bg-grouped-surface">
       {connections.map((c) => (
-        <li key={c.id} className="flex items-start gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1 space-y-0.5">
+        <li key={c.id} className="flex items-start gap-3 px-4 py-3 max-sm:flex-wrap">
+          <div className="min-w-0 flex-1 space-y-0.5 max-sm:basis-full">
             <p className="truncate font-medium">{c.name}</p>
             <p className="text-xs text-muted-foreground">
               {[t(`providers.${c.provider}`), config.services.find((s) => s.id === c.service_id)?.name,
@@ -117,11 +118,17 @@ export function ConnectionList({ connections, config, busy, onToggle, onRemove }
               </p>
             )}
           </div>
-          <Switch checked={c.enabled} disabled={busy} onCheckedChange={(v) => onToggle(c, v)} aria-label={t('enabledFor', { name: c.name })} />
-          <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" disabled={busy} onClick={() => onRemove(c)}
-            aria-label={t('removeFor', { name: c.name })}>
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          <div className="ms-auto flex shrink-0 items-center gap-2">
+            <Switch checked={c.enabled} disabled={busy} onCheckedChange={(v) => onToggle(c, v)} aria-label={t('enabledFor', { name: c.name })} />
+            <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" disabled={busy} onClick={() => onEdit(c)}
+              aria-label={t('editFor', { name: c.name })}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" disabled={busy} onClick={() => onRemove(c)}
+              aria-label={t('removeFor', { name: c.name })}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
         </li>
       ))}
     </ul>
@@ -130,11 +137,13 @@ export function ConnectionList({ connections, config, busy, onToggle, onRemove }
 
 export function ExternalBookingsCard({ config }: { config: AppointmentConfig }) {
   const t = useTranslations('Appointments.externalBookings');
+  const ts = useTranslations('Appointments.sheet');
   const failureText = useFailureText();
   const confirm = useConfirm();
   const [load, setLoad] = useState<CardLoad>({ state: 'hidden' });
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<BookingConnection | null>(null);
   const [address, setAddress] = useState<string | null>(null);
 
   const reload = useCallback(async () => setLoad(cardLoad(await apiRequest<{ connections?: BookingConnection[] }>(API))), []);
@@ -145,12 +154,19 @@ export function ExternalBookingsCard({ config }: { config: AppointmentConfig }) 
 
   const refused = (r: ApiFailure) => toast.error(r.code && t.has(`errors.${r.code}` as never) ? t(`errors.${r.code}` as never) : failureText(r));
 
-  async function change(path: string, method: 'PATCH' | 'DELETE', body?: unknown) {
+  async function change(path: string, method: 'PATCH' | 'DELETE', body?: unknown): Promise<boolean> {
     setBusy(true);
     const r = await apiRequest(`${API}/${path}`, { method, body });
     setBusy(false);
-    if (!r.ok) return void refused(r);
+    if (!r.ok) { refused(r); return false; }
     await reload();
+    return true;
+  }
+
+  async function edit(c: BookingConnection, body: Record<string, unknown>) {
+    if (!(await change(c.id, 'PATCH', body))) return;
+    setEditing(null);
+    toast.success(ts('saved'));
   }
 
   async function create(body: Record<string, unknown>) {
@@ -181,12 +197,17 @@ export function ExternalBookingsCard({ config }: { config: AppointmentConfig }) 
         <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />{t('add')}</Button>
       </div>
       <ConnectionList connections={load.connections} config={config} busy={busy}
-        onToggle={(c, enabled) => void change(c.id, 'PATCH', { enabled })} onRemove={(c) => void remove(c)} />
+        onToggle={(c, enabled) => void change(c.id, 'PATCH', { enabled })} onEdit={setEditing} onRemove={(c) => void remove(c)} />
       <p className="text-[11px] text-muted-foreground">{t('templateHint')}</p>
 
       <Sheet open={adding} onOpenChange={setAdding}>
         <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
           {adding && <ConnectForm config={config} busy={busy} onSubmit={(body) => void create(body)} />}
+        </SheetContent>
+      </Sheet>
+      <Sheet open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
+        <SheetContent size="md" className="w-full gap-4 overflow-y-auto p-4">
+          {editing && <ConnectForm config={config} busy={busy} connection={editing} onSubmit={(body) => void edit(editing, body)} />}
         </SheetContent>
       </Sheet>
       <Sheet open={address !== null} onOpenChange={(open) => { if (!open) setAddress(null); }}>
@@ -203,50 +224,57 @@ export function ExternalBookingsCard({ config }: { config: AppointmentConfig }) 
   );
 }
 
-export function ConnectForm({ config, busy, onSubmit }: {
-  config: AppointmentConfig; busy: boolean; onSubmit: (body: Record<string, unknown>) => void;
+/** Connects a booking app or, with `connection`, changes its settings: never its app, token or address. */
+export function ConnectForm({ config, busy, connection, onSubmit }: {
+  config: AppointmentConfig; busy: boolean; connection?: BookingConnection; onSubmit: (body: Record<string, unknown>) => void;
 }) {
   const t = useTranslations('Appointments.externalBookings');
-  const services = config.services.filter((s) => !s.archived_at);
-  const locations = config.locations.filter((l) => !l.archived_at);
-  const [provider, setProvider] = useState<ExternalBookingProvider>('calendly');
-  const [name, setName] = useState('');
-  const [service, setService] = useState(services[0]?.id ?? '');
-  const [location, setLocation] = useState(locations[0]?.id ?? '');
-  const [country, setCountry] = useState('');
-  const [phoneField, setPhoneField] = useState('');
+  const ts = useTranslations('Appointments.sheet');
+  // An archived one that the connection still has is shown, but another must be chosen.
+  const services = config.services.filter((s) => !s.archived_at || s.id === connection?.service_id);
+  const locations = config.locations.filter((l) => !l.archived_at || l.id === connection?.location_id);
+  const [provider, setProvider] = useState<ExternalBookingProvider>(connection?.provider ?? 'calendly');
+  const [name, setName] = useState(connection?.name ?? '');
+  const [service, setService] = useState(connection?.service_id ?? services[0]?.id ?? '');
+  const [location, setLocation] = useState(connection?.location_id ?? locations[0]?.id ?? '');
+  const [country, setCountry] = useState(connection?.default_country_code ?? '');
+  const [phoneField, setPhoneField] = useState(connection?.phone_field ?? '');
   const [token, setToken] = useState('');
-  const calendly = provider === 'calendly';
-  const ready = name.trim() && service && location && (!calendly || token.trim());
+  const needsToken = !connection && provider === 'calendly';
+  const serviceGone = service && !services.some((s) => s.id === service && !s.archived_at);
+  const locationGone = location && !locations.some((l) => l.id === location && !l.archived_at);
+  const ready = name.trim() && service && !serviceGone && location && !locationGone && (!needsToken || token.trim());
 
   return (
     <form className="space-y-4 text-sm" onSubmit={(e) => {
       e.preventDefault();
       if (!ready || busy) return;
       onSubmit({
-        provider, name: name.trim(), service_id: service, location_id: location,
+        ...(connection ? {} : { provider }), name: name.trim(), service_id: service, location_id: location,
         default_country_code: country.trim().replace(/^\+/, '') || null, phone_field: phoneField.trim() || null,
-        ...(calendly ? { access_token: token.trim() } : {}),
+        ...(needsToken ? { access_token: token.trim() } : {}),
       });
     }}>
       <SheetHeader className="p-0 pr-8">
-        <SheetTitle>{t('add')}</SheetTitle>
-        <SheetDescription>{t('description')}</SheetDescription>
+        <SheetTitle>{connection ? t('editFor', { name: connection.name }) : t('add')}</SheetTitle>
+        <SheetDescription>{connection ? t(`providers.${provider}`) : t('description')}</SheetDescription>
       </SheetHeader>
-      <SegmentedControl aria-label={t('provider')} value={provider} onValueChange={setProvider}
-        options={EXTERNAL_BOOKING_PROVIDERS.map((p) => ({ value: p, label: t(`providers.${p}`) }))} />
+      {!connection && <SegmentedControl aria-label={t('provider')} value={provider} onValueChange={setProvider}
+        options={EXTERNAL_BOOKING_PROVIDERS.map((p) => ({ value: p, label: t(`providers.${p}`) }))} />}
       <div className="space-y-1">
         <Label htmlFor="extbk-name">{t('name')}</Label>
         <Input id="extbk-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="space-y-1">
         <Label htmlFor="extbk-service">{t('service')}</Label>
-        <OptionSelect id="extbk-service" value={service} onValueChange={setService} options={services.map((s) => ({ value: s.id, label: s.name }))} />
+        <OptionSelect id="extbk-service" invalid={!!serviceGone} aria-describedby={serviceGone ? 'extbk-service-gone' : undefined} value={service} onValueChange={setService} options={services.map((s) => ({ value: s.id, label: s.name, disabled: !!s.archived_at }))} />
+        {serviceGone && <p id="extbk-service-gone" className="text-xs text-destructive">{t('errors.service_not_found')}</p>}
         <p className="text-[11px] text-muted-foreground">{t('targetHelp')}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor="extbk-location">{t('location')}</Label>
-        <OptionSelect id="extbk-location" value={location} onValueChange={setLocation} options={locations.map((l) => ({ value: l.id, label: l.name }))} />
+        <OptionSelect id="extbk-location" invalid={!!locationGone} aria-describedby={locationGone ? 'extbk-location-gone' : undefined} value={location} onValueChange={setLocation} options={locations.map((l) => ({ value: l.id, label: l.name, disabled: !!l.archived_at }))} />
+        {locationGone && <p id="extbk-location-gone" className="text-xs text-destructive">{t('errors.location_not_found')}</p>}
       </div>
       {(!services.length || !locations.length) && <p className="text-xs text-destructive">{t('needsTarget')}</p>}
       <div className="space-y-1">
@@ -259,14 +287,14 @@ export function ConnectForm({ config, busy, onSubmit }: {
         <Input id="extbk-country" inputMode="numeric" maxLength={4} placeholder="91" value={country} onChange={(e) => setCountry(e.target.value)} />
         <p className="text-[11px] text-muted-foreground">{t('countryHelp')}</p>
       </div>
-      {calendly && (
+      {needsToken && (
         <div className="space-y-1">
           <Label htmlFor="extbk-token">{t('token')}</Label>
           <Input id="extbk-token" type="password" autoComplete="off" maxLength={2000} value={token} onChange={(e) => setToken(e.target.value)} />
           <p className="text-[11px] text-muted-foreground">{t('tokenHelp', { scopes: 'webhooks:write, scheduled_events:read, users:read' })}</p>
         </div>
       )}
-      <SheetFooter className="flex-row justify-end p-0"><Button type="submit" disabled={!ready || busy}>{t('connect')}</Button></SheetFooter>
+      <SheetFooter className="flex-row justify-end p-0"><Button type="submit" disabled={!ready || busy}>{connection ? ts('save') : t('connect')}</Button></SheetFooter>
     </form>
   );
 }

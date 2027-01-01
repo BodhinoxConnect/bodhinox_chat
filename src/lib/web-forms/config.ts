@@ -20,6 +20,8 @@ export const MAX_FORMS_PER_WORKSPACE = 100;
 export const DRAFT_TTL_MS = 7 * 24 * 3_600_000;
 /** A personal link (signed ref) is valid this long. */
 export const REF_TTL_S = 14 * 24 * 3600;
+/** The download link a finished form gives works this long, so the thank-you screen can stay open for a day (backlog 189). */
+export const FILE_LINK_TTL_S = 24 * 3600;
 /** Public request bodies above this are refused unread. */
 export const MAX_STEP_BODY_BYTES = 32_768;
 /** Stored answers of one draft (the column's own CHECK is 65,536 bytes). */
@@ -40,6 +42,8 @@ export const WEB_FORM_LIMITS = {
   /** Per form, all addresses together (limits.ts). Opening a form is two reads: the page, then the form API. */
   formRead: { limit: 1200, windowMs: 60_000 },
   formWrite: { limit: 1200, windowMs: 60_000 },
+  /** Downloads of the file a form offers, counted apart, so they never hold visitors out of the form. */
+  formFile: { limit: 600, windowMs: 60_000 },
 } as const;
 /** Durable per-IP limit on new anonymous drafts (hashed key in auth_rate_limits). */
 export const WEB_FORM_DRAFT_OPEN_LIMIT = { action: 'webforms:draft:ip', maximum: 30, windowSeconds: 3600 } as const;

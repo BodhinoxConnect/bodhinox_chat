@@ -4,6 +4,7 @@
  * buttons. A hidden template is returned only when a message or a campaign this member can see used it.
  */
 import { Prisma } from '@prisma/client';
+import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { conversationIdVisibleSql, messageNotHiddenSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
@@ -28,7 +29,8 @@ export async function readSentTemplates(ctx: TenantContext, where: SentIn, names
         AND m.content_type = 'template' AND m.template_name = t.name AND ${Prisma.raw(hideMessagesEnabled() ? messageNotHiddenSql('m') : 'TRUE')}
         AND ${Prisma.raw(conversationIdVisibleSql('m.conversation_id'))})`
     : Prisma.sql`EXISTS (SELECT 1 FROM broadcasts b LEFT JOIN broadcast_variants v ON v.account_id = b.account_id AND v.broadcast_id = b.id
-        WHERE b.account_id = t.account_id AND b.id = ${where.broadcast}::uuid AND (b.template_name = t.name OR v.template_name = t.name))`;
+        WHERE b.account_id = t.account_id AND b.id = ${where.broadcast}::uuid AND (b.template_name = t.name OR v.template_name = t.name)
+          AND ${campaignIdUsableSql(ctx.accountId, Prisma.sql`b.id`)})`;
   return withTenant(ctx, (tx) => tx.$queryRaw<SentTemplate[]>(Prisma.sql`
     SELECT t.id::text AS id, t.name, t.language, t.category, t.template_kind, t.header_type, t.header_content, t.header_media_url,
       t.body_text, t.footer_text, t.buttons, t.cards, t.auth_options, t.lto, t.sample_values

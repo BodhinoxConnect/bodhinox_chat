@@ -14,7 +14,8 @@ vi.mock('react', async (original) => {
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: null }) }));
 
 import { AnswerRetentionForm, parseRetentionDays } from './answer-retention';
-import { AnswerValue } from './web-form-builder';
+import { FinishedCard, leaveSoon, LEAVE_AFTER_MS } from './public-web-form';
+import { AfterSubmitFields, afterSubmitProblem, AnswerValue } from './web-form-builder';
 
 const render = (node: ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
@@ -33,6 +34,73 @@ describe('AnswerValue', () => {
     expect(mail).toContain('whitespace-normal');
     expect(mail).not.toContain('whitespace-nowrap');
     expect(render(<AnswerValue row={row} fieldId="full_name" />)).toBe('<div class="truncate">Ana</div>');
+  });
+});
+
+describe('after submitting (backlog 189)', () => {
+  const URL_AFTER = { type: 'url', url: 'https://example.com/next?a=1' } as const;
+  const FILE_AFTER = { type: 'file', name: 'Price list.pdf', url: '/api/public/forms/abcdefghijkl/file?t=x.y' } as const;
+
+  it('the thank-you card: the message alone as before, a link to the address, or a download with the file name', () => {
+    const plain = render(<FinishedCard name="Signup" message="Thanks" />);
+    expect(plain).toBe('<div class="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">'
+      + `${plain.match(/<svg.*?<\/svg>/)![0]}<h1 tabindex="-1" aria-describedby="wf-finished" class="text-lg font-semibold text-foreground outline-none!">Signup</h1><p id="wf-finished" class="text-sm text-muted-foreground">Thanks</p></div>`);
+    const address = render(<FinishedCard name="Signup" message="Thanks" after={URL_AFTER} />);
+    expect(address).toMatch(/<a href="https:\/\/example\.com\/next\?a=1" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+    expect(address).toContain('WebForms.public.continue');
+    expect(address).not.toContain('target=');
+    const file = render(<FinishedCard name="Signup" message="Thanks" after={FILE_AFTER} />);
+    expect(file).toContain('Price list.pdf');
+    expect(file).toContain(`href="${FILE_AFTER.url}"`);
+    expect(file).toContain('WebForms.public.download');
+  });
+
+  it('only an address opens by itself, after a moment, and not once the card is gone', () => {
+    vi.useFakeTimers();
+    try {
+      const open = vi.fn();
+      expect([leaveSoon(undefined, open), leaveSoon(FILE_AFTER, open)]).toEqual([undefined, undefined]);
+      leaveSoon(URL_AFTER, open)!();
+      vi.advanceTimersByTime(LEAVE_AFTER_MS);
+      expect(open).not.toHaveBeenCalled();
+      leaveSoon(URL_AFTER, open);
+      vi.advanceTimersByTime(LEAVE_AFTER_MS);
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  const fields = (value: Parameters<typeof AfterSubmitFields>[0]['value'], readOnly = false, errors: string[] = [], saved = value) =>
+    render(<AfterSubmitFields value={value} saved={saved} readOnly={readOnly} errors={errors} onChange={() => {}} />);
+
+  it('the editor shows only the chosen part, ties an error to it, and says when the file is gone', () => {
+    const message = fields({ type: 'message' });
+    expect(message).not.toMatch(/afterUrlHint|afterFileHint/);
+    const url = fields({ type: 'url', url: 'http://x.test' }, false, ['Bad']);
+    expect(url).toMatch(/<input[^>]*id="wf-after-url"[^>]*/);
+    expect(url).toContain('aria-invalid="true"');
+    expect(url).toContain('aria-describedby="wf-after-hint wf-after-error"');
+    expect(url).toMatch(/id="wf-after-error" role="alert"[^>]*>Bad</);
+    const file = fields({ type: 'file', media_id: 'm', filename: 'a.pdf' });
+    expect(file).toContain('a.pdf');
+    expect(file).toContain('afterChangeFile');
+    expect(file).not.toContain('afterFileGone');
+    for (const media_id of ['m', null]) expect(fields({ type: 'file', media_id, filename: null })).toContain('afterFileGone');
+    // Just switched to a file: nothing is chosen yet, and nothing is gone.
+    const fresh = fields({ type: 'file', media_id: null, filename: null }, false, [], { type: 'message' });
+    expect(fresh).toContain('afterChooseFile');
+    expect(fresh).not.toContain('afterFileGone');
+  });
+
+  it('members only read it', () => {
+    expect(fields({ type: 'file', media_id: 'm', filename: 'a.pdf' }, true)).not.toMatch(/afterChangeFile|afterChooseFile/);
+    expect(fields({ type: 'url', url: 'https://example.com/' }, true)).toMatch(/<input[^>]*readOnly=""/i);
+    expect(fields({ type: 'message' }, true)).toContain('disabled=""');
+  });
+
+  it('names a wrong address and a missing file', () => {
+    expect([{ type: 'message' }, { type: 'url', url: 'https://example.com' }, { type: 'url', url: 'example.com' }, { type: 'file', media_id: null, filename: null },
+      { type: 'file', media_id: 'm', filename: 'a.pdf' }].map((value) => afterSubmitProblem(value as Parameters<typeof afterSubmitProblem>[0])))
+      .toEqual([null, null, 'afterUrlInvalid', 'afterFileMissing', null]);
   });
 });
 

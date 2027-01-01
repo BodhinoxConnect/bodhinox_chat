@@ -78,7 +78,9 @@ import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatInputTooLo
 import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
 import { limitWebchatAi } from '@/lib/webchat/limits'
 import { toInstagramText } from './whatsapp-format'
-import { dispatchOnce, NotDispatchedError } from '@/lib/jobs/dispatch'
+import { dispatchOnce, NotDispatchedError, REFUSED_FOR_LIMIT } from '@/lib/jobs/dispatch'
+import { heldByLimit } from '@/lib/instagram/send-limits'
+import { giveBackReplySlot } from './reply-slot'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
 import { getWorkerPrisma } from '@/lib/db/prisma'
@@ -210,7 +212,9 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     // A retried turn: replay what an earlier attempt already decided or sent.
     const intents = await readTurnIntents(accountId, args.intentKey)
     const sendIntent = intents.get(args.intentKey)
-    if (sendIntent) {
+    // Refused only for a limit of Instagram (backlog 262): certainly not sent, so the stored answer goes now, under the same intent.
+    const waited = sendIntent?.status === 'failed' && sendIntent.last_error === REFUSED_FOR_LIMIT
+    if (sendIntent && !waited) {
       // A send that certainly failed (the pause refused it) is replayed as the phone-app wait it was.
       const replay = replaySend(sendIntent)
       return replay.kind === 'unavailable' && replay.reason === 'send_failed' && await phoneAppPaused() ? unavailable('phone_app_reply') : replay
@@ -458,6 +462,11 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
       if ('error' in prepared) return unavailable(messengerUnavailable(messengerSend, prepared)!)
       messengerReply = prepared
     }
+    // The limit gave this answer's reply slot back, so it takes one again.
+    if (waited) {
+      const { data: again } = await db.rpc('claim_ai_reply_slot', { conversation_id: conversationId, max_replies: config.autoReplyMaxPerConversation })
+      if (again !== true) return unavailable('reply_cap')
+    }
     try {
       const sent = await dispatchOnce(accountId, args.intentKey, async (): Promise<SentTurn> => ({
         ...(instagramReply
@@ -476,10 +485,11 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
         text,
         score,
         citations,
-      }))
+      }), instagramReply ? { retryLimited: heldByLimit } : {})
       return replaySend({ status: 'accepted', result: sent })
     } catch (error) {
       console.warn('[ai flow reply] send failed', { error: error instanceof Error ? error.name : 'unknown' })
+      if (instagramReply && heldByLimit(error)) await giveBackReplySlot(accountId, conversationId)
       // An unclear send always wins: never wait on top of a reply that may have gone out.
       return unavailable(isUncertain(error) ? 'send_uncertain' : await phoneAppPaused() ? 'phone_app_reply' : 'send_failed')
     }
@@ -528,7 +538,7 @@ interface SentTurn {
   citations?: FlowAiCitation[]
 }
 
-interface IntentRow { status: string; result: unknown }
+interface IntentRow { status: string; result: unknown; last_error?: string | null }
 
 const generationKey = (intentKey: string) => `${intentKey}:generation`
 
@@ -560,9 +570,9 @@ function replaySend(intent: IntentRow): FlowAiOutcome {
 async function readTurnIntents(accountId: string, intentKey: string): Promise<Map<string, IntentRow>> {
   const prefixed = [intentKey, generationKey(intentKey)].map((k) => `${accountId}:${k}`)
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<Array<IntentRow & { idempotency_key: string }>>`
-    SELECT idempotency_key, status, result FROM outbound_intents
+    SELECT idempotency_key, status, result, last_error FROM outbound_intents
     WHERE account_id=${accountId}::uuid AND idempotency_key IN (${prefixed[0]}, ${prefixed[1]})`, getWorkerPrisma())
-  return new Map(rows.map((r) => [r.idempotency_key.slice(accountId.length + 1), { status: r.status, result: r.result }]))
+  return new Map(rows.map((r) => [r.idempotency_key.slice(accountId.length + 1), { status: r.status, result: r.result, last_error: r.last_error }]))
 }
 
 /**

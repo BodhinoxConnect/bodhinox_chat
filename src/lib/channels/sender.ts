@@ -44,6 +44,7 @@ import {
 } from '@/lib/instagram/graph';
 import type { InstagramConnectionKind } from '@/types';
 import { refTapTime } from '@/lib/instagram/ref-links';
+import { noteAccountLimit, pauseOf, SendsPausedError } from '@/lib/instagram/send-limits';
 import { instagramWindow, type InstagramSender } from '@/lib/instagram/window';
 import type { ChannelCapability } from './capabilities';
 
@@ -74,12 +75,19 @@ export interface InstagramTarget {
   lastCustomerAt: Date | null;
   /** The customer's latest message from a click-to-Direct ad (referral source ADS), or null. Used only with INSTAGRAM_CTD_WINDOW_ENABLED. */
   adReferralAt: Date | null;
+  /** Instagram limits this account until then (send-limits.ts): a `pausable` send is refused before Meta. Absent while the switch is off. */
+  sendsPausedUntil?: Date;
 }
 
 export interface InstagramSendContext {
   sender: InstagramSender;
   /** Pass the same instant to the check and to the send. */
   now: Date;
+  /**
+   * Flows, rules and AI replies: refused before Meta (SendsPausedError) while Instagram limits the account. Not taken from `sender`:
+   * a payment or shop link a person sends is 'automated' for the window, and a person's message is never held back.
+   */
+  pausable?: true;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -97,6 +105,7 @@ interface TargetRow {
   blocked_at: Date | null;
   last_customer_at: Date | null;
   ad_referral_at: Date | null;
+  sends_paused_until?: Date | null;
 }
 
 /** More links between runs than a chain of flows can have (MAX_CONNECT_HOPS, START_FLOW_MAX_CHAIN). */
@@ -153,7 +162,7 @@ export async function loadInstagramTarget(tx: TenantTransaction, accountId: stri
   if (!UUID.test(accountId) || !UUID.test(conversationId)) throw new InstagramError('not_found');
   const [row] = await tx.$queryRaw<TargetRow[]>(Prisma.sql`
     SELECT c.channel, c.contact_id::text AS contact_id, c.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.status, a.scopes, a.access_token_enc, a.connection_kind, ct.blocked_at,
+      a.ig_user_id, a.status, a.scopes, a.access_token_enc, a.connection_kind, a.sends_paused_until, ct.blocked_at,
       (SELECT i.external_id FROM contact_channel_identities i
         WHERE i.account_id=c.account_id AND i.contact_id=c.contact_id AND i.instagram_account_id=c.instagram_account_id
         ORDER BY i.created_at, i.id LIMIT 1) AS igsid,
@@ -188,6 +197,7 @@ export async function loadInstagramTarget(tx: TenantTransaction, accountId: stri
     scopes,
     lastCustomerAt: await runOpenedAt(tx, accountId, conversationId, runId, row.last_customer_at ? new Date(row.last_customer_at) : null),
     adReferralAt: row.ad_referral_at ? new Date(row.ad_referral_at) : null,
+    ...pauseOf(row.sends_paused_until),
   };
 }
 
@@ -205,6 +215,20 @@ function checkWindow(target: InstagramTarget, ctx: InstagramSendContext): { huma
   });
   if (!decision.allowed) throw new InstagramError('instagram_window_closed');
   return { humanAgentTag: decision.humanAgentTag };
+}
+
+/**
+ * One message to Meta for this account. While Instagram limits the account a `pausable` one is refused here, before Meta; a refusal
+ * because of a limit starts that pause (send-limits.ts).
+ */
+async function send<T>(target: InstagramTarget, ctx: InstagramSendContext, call: () => Promise<T>): Promise<T> {
+  if (ctx.pausable && target.sendsPausedUntil && target.sendsPausedUntil > ctx.now) throw new SendsPausedError();
+  try {
+    return await call();
+  } catch (error) {
+    await noteAccountLimit(target.accountId, target.instagramAccountId, error);
+    throw error;
+  }
 }
 
 export function checkInstagramText(target: InstagramTarget, text: string, ctx: InstagramSendContext): { humanAgentTag: boolean } {
@@ -239,13 +263,13 @@ export function checkInstagramChoices(target: InstagramTarget, text: string, cho
 export async function sendInstagramText(target: InstagramTarget, text: string, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramText(target, text, ctx);
-  return onConnection(target.connectionKind, () => sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendText(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, { humanAgentTag, replyToMid: options.replyToMid })));
 }
 
 export async function sendInstagramMedia(target: InstagramTarget, media: InstagramMedia, ctx: InstagramSendContext,
   options: { replyToMid?: string } = {}): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramMedia(target, media, ctx);
-  return onConnection(target.connectionKind, () => sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendAttachment(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, media, { humanAgentTag, replyToMid: options.replyToMid })));
 }
 
 /** The heart reaction (Instagram's only one) inside the messaging window, or its removal. */
@@ -256,7 +280,7 @@ export function checkInstagramReaction(target: InstagramTarget, mid: string, ctx
 
 export async function sendInstagramReaction(target: InstagramTarget, mid: string, react: boolean, ctx: InstagramSendContext): Promise<void> {
   checkInstagramReaction(target, mid, ctx);
-  await onConnection(target.connectionKind, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react));
+  await send(target, ctx, () => onConnection(target.connectionKind, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react)));
 }
 
 /**
@@ -279,7 +303,7 @@ export async function sendInstagramTypingOn(target: InstagramTarget, ctx: Instag
 export async function sendInstagramChoices(target: InstagramTarget, text: string, choices: readonly QuickReply[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramChoices(target, text, choices, ctx);
-  return onConnection(target.connectionKind, () => sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendQuickReplies(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, choices, { humanAgentTag })));
 }
 
 /** A card or a gallery (generic template, 1–10 cards) within the limits graph.ts enforces. */
@@ -293,7 +317,7 @@ export function checkInstagramCards(target: InstagramTarget, cards: readonly IgG
 export async function sendInstagramCards(target: InstagramTarget, cards: readonly IgGenericCard[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramCards(target, cards, ctx);
-  return onConnection(target.connectionKind, () => sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendGenericTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, cards, { humanAgentTag })));
 }
 
 /** Text with 1–3 real buttons (links or postbacks): a button template. */
@@ -307,7 +331,7 @@ export function checkInstagramButtonTemplate(target: InstagramTarget, text: stri
 export async function sendInstagramButtonTemplate(target: InstagramTarget, text: string, buttons: readonly IgTemplateButton[],
   ctx: InstagramSendContext): Promise<SentMessage> {
   const { humanAgentTag } = checkInstagramButtonTemplate(target, text, buttons, ctx);
-  return onConnection(target.connectionKind, () => sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag }));
+  return send(target, ctx, () => onConnection(target.connectionKind, () => sendButtonTemplate(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, text, buttons, { humanAgentTag })));
 }
 
 /**

@@ -19,6 +19,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { requirePermission } from '@/lib/auth/permissions';
 import { LEAD_BOUNDS, LEAD_TEMPERATURES, type LeadTemperature } from '@/lib/ai/assess/temperature';
+import { campaignNumberAccess } from '@/lib/broadcasts/number-access';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError, assertFilterReferences, assertPaymentGroupsVisible, compileAudienceFilter, type AudienceFilter } from '@/lib/audience/filter';
 import { listFilter, lockListForChange } from '@/lib/audience/lists';
@@ -432,7 +433,7 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
         break;
       }
       case 'add_to_sequence': {
-        const done = await subscribeManyInTx(tx, ctx.accountId, ids, action.sequenceId, { preview: action.preview });
+        const done = await subscribeManyInTx(tx, ctx.accountId, ids, action.sequenceId, { preview: action.preview, access: await campaignNumberAccess(tx, ctx) });
         if (!done) throw new AudienceNotFoundError('Sequence not found');
         changed = done.joined;
         left_out = done.leftOut;

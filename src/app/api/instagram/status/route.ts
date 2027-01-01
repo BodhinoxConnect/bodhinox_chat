@@ -14,13 +14,16 @@ import { actorOf, NO_STORE, routeError } from '../_lib/route';
 
 export const runtime = 'nodejs';
 
+/** Backlog 267: a member is warned only about the Instagram accounts they may use. */
+const NO_WARNINGS = { sendsPausedUntil: undefined, sendsPausedReason: undefined, publicReplyRefusedAt: undefined };
+
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
     const status = instagramStatus();
     const accounts = status.enabled ? await listInstagramAccounts(actorOf(session)) : [];
     const usable = accounts.length ? await usableInstagramAccounts(actorOf(session)) : new Set<string>();
-    return NextResponse.json({ ...status, ...(status.enabled && igPublishingEnabled(session.accountId) ? { publishingEnabled: true } : {}), accounts: accounts.map((a) => ({ ...a, accessible: usable.has(a.id) })) }, { headers: NO_STORE });
+    return NextResponse.json({ ...status, ...(status.enabled && igPublishingEnabled(session.accountId) ? { publishingEnabled: true } : {}), accounts: accounts.map((a) => ({ ...a, ...(usable.has(a.id) ? {} : NO_WARNINGS), accessible: usable.has(a.id) })) }, { headers: NO_STORE });
   } catch (error) {
     return routeError(error);
   }

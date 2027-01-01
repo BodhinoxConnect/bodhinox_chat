@@ -1,5 +1,6 @@
 // POST /api/public/forms/<key>/step  { token? | ref?, screen, answers, finish?, website? }  (v2.4-f, WEB_FORMS_ENABLED)
-//   Saves one screen's answers to the visitor's draft. 200 { step, finished }; 400 { code: 'invalid', errors: [{ field, code }] };
+//   Saves one screen's answers to the visitor's draft. 200 { step, finished, after? } (`after`: the address or file the form gives
+//   once it is sent, backlog 189; nothing else tells a visitor of it); 400 { code: 'invalid', errors: [{ field, code }] };
 //   409 finished; 410 draft_gone; 413 too_large; 429 too_many (per IP or per form). Finishing a draft opened from a personal link queues a
 //   job (same transaction) that fills the contact's empty fields the form maps answers to (never one with a value; this answer does not say which); an anonymous draft never touches a contact.
 import { assertOrigin } from '@/lib/auth/csrf';
@@ -36,7 +37,7 @@ export async function POST(request: Request, { params }: Params) {
       return saveStep(tx, form, { token: body.token, ref: body.ref }, body.screen, body.answers, finish);
     });
     if (!saved) return notFound();
-    return json({ step: saved.step, finished: saved.finished });
+    return json({ step: saved.step, finished: saved.finished, ...(saved.after && { after: saved.after }) });
   } catch (error) {
     return publicError(error, 'step');
   }

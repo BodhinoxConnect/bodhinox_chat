@@ -148,6 +148,10 @@ describe('public web form routes', () => {
     expect(await (await post(step, { token: TOKEN, screen: 0, answers: { a: 'x' } })).json()).toEqual({ step: 1, finished: false });
     h.save.mockResolvedValueOnce({ step: 1, finished: true });
     expect(await (await post(step, { ref: 'r.s', screen: 0, answers: {}, finish: true })).json()).toEqual({ step: 1, finished: true });
+    // Backlog 189: what the form gives once it is sent.
+    const after = { type: 'url', url: 'https://example.com/next' };
+    h.save.mockResolvedValueOnce({ step: 1, finished: true, after });
+    expect(await (await post(step, { token: TOKEN, screen: 0, answers: {}, finish: true })).json()).toEqual({ step: 1, finished: true, after });
     for (const [error, status, code] of [[new PublicFormError('draft_gone', 410), 410, 'draft_gone'], [new PublicFormError('finished', 409), 409, 'finished'],
       [new PublicFormError('invalid', 400, [{ field: 'a', code: 'required' }]), 400, 'invalid']] as const) {
       h.save.mockRejectedValueOnce(error);

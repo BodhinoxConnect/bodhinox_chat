@@ -96,6 +96,18 @@ describe('ad creation request shapes', () => {
     expect(JSON.parse(web.targeting).genders).toEqual([2]);
   });
 
+  it('sends a daily or a total budget, never both, and a schedule only with a total one', () => {
+    const end = '2026-12-11T00:00:00.000Z';
+    const total = adSetForm({ ...adSet, dailyBudgetMinor: null, lifetimeBudgetMinor: 300000, endTime: end, bidCapMinor: 900, runTimes: { days: [1, 5], fromHour: 9, toHour: 24 } });
+    expect(total).toMatchObject({ lifetime_budget: '300000', end_time: end, pacing_type: '["day_parting"]', bid_strategy: 'COST_CAP', bid_amount: '900' });
+    expect(JSON.parse(total.adset_schedule)).toEqual([{ start_minute: 540, end_minute: 1440, days: [1, 5], timezone_type: 'ADVERTISER' }]);
+    expect(total).not.toHaveProperty('daily_budget');
+    const allDay = adSetForm({ ...adSet, dailyBudgetMinor: null, lifetimeBudgetMinor: 300000, endTime: end });
+    for (const key of ['daily_budget', 'pacing_type', 'adset_schedule']) expect(allDay).not.toHaveProperty(key);
+    const daily = adSetForm({ ...adSet, runTimes: { days: [1], fromHour: 9, toHour: 10 } });
+    for (const key of ['lifetime_budget', 'pacing_type', 'adset_schedule']) expect(daily).not.toHaveProperty(key);
+  });
+
   it('builds each kind of creative with its call to action', () => {
     const wa = creativeSpec(creative) as { page_id: string; link_data: Record<string, unknown> };
     expect(wa.page_id).toBe('42');

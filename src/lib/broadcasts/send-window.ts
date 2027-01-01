@@ -142,17 +142,21 @@ export function sendWindowError(start: number, end: number): string | null {
  * (waiting_until, lib/broadcasts/daily-limit) waits until then, whichever job asks;
  * when that job runs late, it goes on only in its window, or by day when it has none. A campaign with a time per person
  * (send_time_mode, lib/broadcasts/local-time) has neither: each person's own hours decide, and a job that comes early finds nobody.
+ * `retry`: a "Retry failed" pass. With several numbers (backlog 74) it does not wait for the full ones while one of its own has room;
+ * it holds the people of a full one itself.
  */
-export async function broadcastWindowWait(accountId: string, broadcastId: string, now = new Date()): Promise<Date | null> {
+export async function broadcastWindowWait(accountId: string, broadcastId: string, now = new Date(), retry?: { allowed?: readonly string[] }): Promise<Date | null> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
     send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null; waiting_until: Date | null;
-    waiting_reason: string | null; send_time_mode: string | null;
-  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until, waiting_reason, send_time_mode FROM broadcasts
+    waiting_reason: string | null; send_time_mode: string | null; number_mode: string | null;
+  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until, waiting_reason, send_time_mode, number_mode FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
   const waiting = rows[0]?.waiting_until;
-  if (waiting && waiting > now && rows[0].waiting_reason !== 'local_time' && rows[0].waiting_reason !== 'retry') return waiting;
+  const waits = !!waiting && waiting > now && rows[0].waiting_reason !== 'local_time' && rows[0].waiting_reason !== 'retry';
+  // Loaded here: daily-limit uses this file.
+  if (waits && !(retry && rows[0].number_mode && await (await import('./daily-limit')).retryHasRoom(accountId, broadcastId, retry.allowed))) return waiting;
   let window = rows[0] ? windowFromRow(rows[0]) : null;
-  if (waiting && !window && !rows[0].send_time_mode)
+  if (waiting && !waits && !window && !rows[0].send_time_mode)
     window = { ...NEXT_DAY_HOURS, timeZone: await withTenant({ accountId, role: 'owner' }, (tx) => workspaceTimezone(tx, accountId), getWorkerPrisma()) };
   return window ? nextWindowOpening(now, window) : null;
 }
@@ -164,7 +168,8 @@ export async function broadcastWindowWait(accountId: string, broadcastId: string
  * waiting never multiplies passes; the delivery lock still serialises them.
  */
 export async function requeueForSendWindow(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string, now = new Date()): Promise<boolean> {
-  const opensAt = await broadcastWindowWait(accountId, broadcastId, now);
+  const opensAt = await broadcastWindowWait(accountId, broadcastId, now, payload.scope === 'failed'
+    ? { allowed: Array.isArray(payload.allowedNumbers) ? payload.allowedNumbers.map(String) : undefined } : undefined);
   if (!opensAt) return false;
   await enqueueJob('broadcast.dispatch', payload, {
     tenantId: accountId,

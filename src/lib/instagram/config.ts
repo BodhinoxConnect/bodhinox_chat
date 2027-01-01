@@ -200,6 +200,14 @@ export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
 }
 
 /**
+ * Backlog 262 and 267: automated sends of an Instagram account wait while Instagram limits it, bursts are spaced out, and the
+ * team is told (send-limits.ts). Off by default: every send goes at once, as before.
+ */
+export function instagramLimitProtectionEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_LIMIT_PROTECTION_ENABLED?.trim() === 'true';
+}
+
+/**
  * igp-c: a comment trigger set to "Only if Instagram refuses the DM" (public_reply_when 'dm_refused') posts one of its
  * public replies when Meta refuses the private reply. Off by default: no send reports 'refused', the choice is hidden in
  * the flow builder and a trigger already set to it posts no public reply at all, until

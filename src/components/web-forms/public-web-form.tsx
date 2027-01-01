@@ -7,15 +7,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Download, Loader2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import type { AfterFinish } from "@/lib/web-forms/after-submit";
 import { isInputField } from "@/lib/whatsapp/forms/definition";
 import type { FormField } from "@/lib/whatsapp/forms/types";
 import { draftCredential, loadPublicForm, openPublicDraft, savePublicStep, type PublicError, type PublicForm } from "./web-form-api";
@@ -47,6 +48,46 @@ function readRef(key: string): string | undefined {
   return storage("session")?.getItem(refKey(key)) ?? undefined;
 }
 
+/** How long the thank-you card is seen before the visitor goes to the form's address. */
+export const LEAVE_AFTER_MS = 5000;
+
+/** Opens the form's address after a moment; the message only and a file open nothing. Returns how to call it off. */
+export function leaveSoon(after: AfterFinish | undefined, open: () => void): (() => void) | undefined {
+  if (after?.type !== "url") return undefined;
+  const timer = setTimeout(open, LEAVE_AFTER_MS);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * The thank-you card. An address opens by itself in the same tab, also where the form sits inside a shop page: that is no frame, and a
+ * new tab would be blocked. It is a click on the card's own link, so both ways send no referrer, and the link stays if the browser stops it.
+ * The visitor's own click calls the timer off, so Back does not send them away again. The heading takes the focus: the button that had it is gone.
+ */
+export function FinishedCard({ name, message, after }: { name?: string; message: string; after?: AfterFinish }) {
+  const t = useTranslations("WebForms.public");
+  const link = useRef<HTMLAnchorElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const stay = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => (stay.current = leaveSoon(after, () => link.current?.click())), [after]);
+  return (
+    <div className="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">
+      <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden />
+      <h1 ref={heading} tabIndex={-1} aria-describedby={after ? "wf-finished wf-after" : "wf-finished"} className="text-lg font-semibold text-foreground outline-none!">{name}</h1>
+      <p id="wf-finished" className="text-sm text-muted-foreground">{message}</p>
+      {after && (
+        <>
+          <p id="wf-after" className="text-sm break-words text-foreground">{after.type === "url" ? t("goingTo", { site: new URL(after.url).host }) : after.name}</p>
+          <a ref={link} href={after.url} rel="noopener noreferrer" referrerPolicy="no-referrer" aria-describedby="wf-after" onClick={() => stay.current?.()} onAuxClick={() => stay.current?.()} className={buttonVariants()}>
+            {after.type === "file" && <Download aria-hidden />}
+            {t(after.type === "url" ? "continue" : "download")}
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PublicWebForm({ formKey }: { formKey: string }) {
   const t = useTranslations("WebForms.public");
   const tErr = useTranslations("WebForms.public.errors");
@@ -58,6 +99,7 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
   const [reached, setReached] = useState(0);
   const [errors, setErrors] = useState<PublicError[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [after, setAfter] = useState<AfterFinish>();
   const [busy, setBusy] = useState(false);
   const honeypot = useRef<HTMLInputElement>(null);
 
@@ -121,13 +163,7 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
     return <p className="w-full max-w-lg py-24 text-center text-sm text-muted-foreground">{t("notFound")}</p>;
   }
   if (phase === "done") {
-    return (
-      <div className="w-full max-w-lg space-y-3 rounded-2xl border border-border bg-card p-8 text-center">
-        <CheckCircle2 className="mx-auto h-10 w-10 text-primary" aria-hidden />
-        <h1 className="text-lg font-semibold text-foreground">{form?.name}</h1>
-        <p className="text-sm text-muted-foreground">{form?.success_message || t("done")}</p>
-      </div>
-    );
+    return <FinishedCard name={form?.name} message={form?.success_message || t("done")} after={after} />;
   }
   if (!form) {
     return (
@@ -159,6 +195,7 @@ export function PublicWebForm({ formKey }: { formKey: string }) {
         if (result.data.finished) {
           storage("local")?.removeItem(tokenKey(formKey));
           storage("session")?.removeItem(refKey(formKey));
+          setAfter(result.data.after);
           setPhase("done");
           return;
         }

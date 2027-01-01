@@ -5,6 +5,7 @@
 // page uses plain fetch, same origin, so the server's Origin check passes.
 
 import { authFetch } from "@/lib/auth/client";
+import type { AfterFinish, AfterSubmit } from "@/lib/web-forms/after-submit";
 import type { FormDefinition } from "@/lib/whatsapp/forms/types";
 
 export type WebFormStatus = "draft" | "live" | "closed";
@@ -24,7 +25,7 @@ export interface WebFormItem {
   email_tool_consent_field?: string | null;
 }
 export interface WebFormSummary extends WebFormItem { finished_count: number; open_count: number; /** Its public address (left-c). */ url?: string }
-export interface WebForm extends WebFormItem { definition: FormDefinition }
+export interface WebForm extends WebFormItem { definition: FormDefinition; /** Backlog 189: what the visitor gets after sending. */ after_submit: AfterSubmit }
 
 export interface WebFormDraftRow {
   id: string;
@@ -149,7 +150,7 @@ export const openPublicDraft = (key: string, credential: PublicCredential, websi
 
 export const savePublicStep = (key: string,
   body: PublicCredential & { screen: number; answers: Record<string, unknown>; finish?: boolean; website?: string }) =>
-  publicCall<{ step: number; finished: boolean }>(`${base(key)}/step`, {
+  publicCall<{ step: number; finished: boolean; after?: AfterFinish }>(`${base(key)}/step`, {
     method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...body, website: body.website ?? "" }),
   });
 

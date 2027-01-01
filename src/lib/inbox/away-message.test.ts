@@ -128,6 +128,13 @@ describe('sendAwayMessage on Instagram (Stage 2)', () => {
     expect(h.send).not.toHaveBeenCalled();
   });
 
+  it('while Instagram limits the account nothing is claimed or sent, so a later message still gets the text (backlog 262)', async () => {
+    ig.load.mockResolvedValueOnce({ conversationId: ID, sendsPausedUntil: new Date(now.getTime() + 60_000) });
+    expect(await sendAwayMessage(input, now)).toBe('provider_rejected');
+    expect(h.claims).toEqual([]);
+    expect(ig.flowSend).not.toHaveBeenCalled();
+  });
+
   it('follows the Instagram switch, not the WhatsApp one', async () => {
     h.settings = { ...h.settings, away_message_enabled: true, instagram_away_message_enabled: false };
     expect(await sendAwayMessage(input, now)).toBe('off');
@@ -151,6 +158,19 @@ describe('sendAwayMessage on Instagram (Stage 2)', () => {
   ] as const)('skips with %s when the Instagram check refuses (%s), before anything is claimed', async (outcome, code) => {
     ig.check.mockImplementation(() => { throw new InstagramError(code); });
     expect(await sendAwayMessage(input, now)).toBe(outcome);
+    expect(h.claims).toHaveLength(0);
+    expect(ig.flowSend).not.toHaveBeenCalled();
+  });
+
+  it.each(['false', 'true'])('skips when the account cannot be loaded (limit protection: %s)', async (on) => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'true');
+    vi.stubEnv('INSTAGRAM_LIMIT_PROTECTION_ENABLED', on);
+    try {
+      for (const code of ['instagram_account_disconnected', 'instagram_token_invalid'] as const) {
+        ig.load.mockRejectedValueOnce(new InstagramError(code));
+        expect(await sendAwayMessage(input, now)).toBe('account_unavailable');
+      }
+    } finally { vi.unstubAllEnvs(); }
     expect(h.claims).toHaveLength(0);
     expect(ig.flowSend).not.toHaveBeenCalled();
   });

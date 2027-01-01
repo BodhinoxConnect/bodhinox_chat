@@ -100,13 +100,14 @@ describe('deliverExactAnswer', () => {
   const eligible = vi.fn()
   const onStale = vi.fn()
   const onSent = vi.fn()
+  const onSlotClaimed = vi.fn()
   const instagram = {
     prepareInstagramAiReply: h.prepare, sendInstagramAiReply: h.sendInstagram,
     instagramRefusalCode: (e: unknown) => (e as { code?: string }).code ?? null,
   }
   const deliver = (channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp', answer = ANSWER, refuseWhileFlowRuns = false) => deliverExactAnswer({
     accountId: 'acct', userId: 'u', conversationId: 'conv', contactId: 'c', inboundMessageId: 'wamid.1', answer, channel, maxReplies: 5,
-    db: { rpc: h.rpc } as never, messengerSend: null, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent, refuseWhileFlowRuns,
+    db: { rpc: h.rpc } as never, messengerSend: null, instagramSend: (channel === 'instagram' ? instagram : null) as never, reservation: {} as never, eligible, onStale, onSent, onSlotClaimed, refuseWhileFlowRuns,
   })
   beforeEach(() => { eligible.mockResolvedValue({}) })
   const nothingSent = () => { for (const send of [h.sendWhatsApp, h.sendWebchat, h.sendInstagram]) expect(send).not.toHaveBeenCalled() }
@@ -114,6 +115,7 @@ describe('deliverExactAnswer', () => {
   it('WhatsApp: the hold is given back, one slot claimed and the text sent as written', async () => {
     expect(await deliver()).toEqual({ kind: 'sent', text: ANSWER })
     expect(h.order).toEqual(['release', 'claim'])
+    expect(onSlotClaimed).toHaveBeenCalledOnce()
     expect(h.rpc).toHaveBeenCalledWith('claim_ai_reply_slot', { conversation_id: 'conv', max_replies: 5 })
     expect(h.sendWhatsApp).toHaveBeenCalledOnce()
     expect(h.sendWhatsApp.mock.calls[0][0]).toMatchObject({ text: ANSWER, plan: null, inboundMessageId: 'wamid.1', onSent })
@@ -156,6 +158,7 @@ describe('deliverExactAnswer', () => {
   ])('%s sends nothing', async (reason, result) => {
     h.rpc.mockResolvedValue(result)
     expect(await deliver()).toEqual({ kind: 'skipped', reason, unavailable: true, staleCheck: false })
+    expect(onSlotClaimed).not.toHaveBeenCalled()
     nothingSent()
   })
   it('a person took the chat after the claim: stale, nothing sent', async () => {

@@ -1,7 +1,7 @@
 // GET    /api/commerce/shop-files/<id> — where a library file is used in the shop (agents and above). 200 { uses }.
 // DELETE /api/commerce/shop-files/<id> — remove it from the library (admins, or the agent who uploaded it).
 //   200 { outcome: 'deleted' } when nothing uses it; { outcome: 'hidden' } when something does: the file then stays
-//   stored, so the shop keeps showing it. Listing and uploading are /api/media/library.
+//   stored, so the shop keeps showing it. `web_forms` as in DELETE /api/media/library/<id>. Listing and uploading are /api/media/library.
 
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
@@ -10,6 +10,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
 import { fileUses, prepareShopFileDelete } from '@/lib/commerce/shop-files';
+import { webFormsAnswer } from '@/lib/inbox/media-library';
 import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { removeMedia } from '@/lib/storage/server';
@@ -45,7 +46,7 @@ export async function DELETE(request: Request, { params }: Params) {
         console.error('Media library object removal failed', error instanceof Error ? error.name : 'unknown');
       }
     }
-    return NextResponse.json({ outcome: decision.outcome === 'remove' ? 'deleted' : 'hidden' }, { headers: noStore });
+    return NextResponse.json({ outcome: decision.outcome === 'remove' ? 'deleted' : 'hidden', ...webFormsAnswer(ctx, decision) }, { headers: noStore });
   } catch (error) {
     return mediaLibraryErrorResponse(error);
   }
