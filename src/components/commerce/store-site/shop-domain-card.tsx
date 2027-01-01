@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { SettingsBlock, SettingsGroup } from "@/components/settings/settings-row";
 import type { DomainPurpose } from "@/lib/commerce/shop-domain-config";
 import type { ShopDomainReply } from "@/lib/commerce/shop-domains";
@@ -96,8 +97,8 @@ export function ShopDomainCard({ canEdit, locked = false, purpose = "shop" }: { 
         {!domain && data.shopSaved && (canEdit ? (
           <form className="space-y-1.5 sm:max-w-md" onSubmit={(e) => { e.preventDefault(); void claim(); }}>
             <Label htmlFor={`${purpose}-domain`}>{t("address")}</Label>
-            <div className="flex gap-2">
-              <Input id={`${purpose}-domain`} value={hostname} maxLength={253} placeholder={`${purpose}.yourbrand.com`} autoComplete="off" autoCapitalize="none" spellCheck={false}
+            <div className={cn("flex gap-2", links && "flex-wrap")}>
+              <Input className={links ? "min-w-52 flex-1" : undefined} id={`${purpose}-domain`} value={hostname} maxLength={253} placeholder={`${purpose}.yourbrand.com`} autoComplete="off" autoCapitalize="none" spellCheck={false}
                 onChange={(e) => setHostname(e.target.value)} />
               <Button type="submit" disabled={busy || !hostname.trim()}>{busy && <Loader2 className="size-4 animate-spin" />}{t("add")}</Button>
             </div>
@@ -109,7 +110,8 @@ export function ShopDomainCard({ canEdit, locked = false, purpose = "shop" }: { 
           <>
             <div className="space-y-1">
               <p className="text-sm font-medium break-all">{domain.hostname}</p>
-              <p className="text-sm text-muted-foreground" role="status">{t(`status.${domain.status}`)}</p>
+              {/* A links' address that missed a check is not used for new links: the line below says so. */}
+              {!(links && domain.status === "active" && domain.checkError) && <p className="text-sm text-muted-foreground" role="status">{t(`status.${domain.status}`)}</p>}
               {domain.checkError && (
                 <p className="text-sm text-amber-700 dark:text-amber-300">
                   {domain.status === "pending" || domain.checkError === "taken" ? t(`checkError.${domain.checkError}`)
