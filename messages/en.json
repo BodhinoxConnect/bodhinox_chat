@@ -7992,9 +7992,9 @@
       "levelRead": "Read only",
       "levelReadHint": "The key can read and nothing else.",
       "levelPrepare": "Prepare",
-      "levelPrepareHint": "The key can read, change contact data in ways that start no automation, and preview messages and campaigns. It cannot send.",
+      "levelPrepareHint": "The key can read, and preview messages and campaigns. It cannot change or send anything.",
       "levelSend": "Send after confirmation",
-      "levelSendHint": "The key can also send, but only after a preview and its one-time confirmation. Good for AI assistants."
+      "levelSendHint": "The key can also change data, and it can send, but only after a preview and its one-time confirmation. Good for AI assistants."
     },
     "deals": {
       "title": "Currency",

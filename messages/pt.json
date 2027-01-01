@@ -7992,9 +7992,9 @@
       "levelRead": "Somente leitura",
       "levelReadHint": "A chave pode ler e nada mais.",
       "levelPrepare": "Preparar",
-      "levelPrepareHint": "A chave pode ler, alterar dados de contatos sem iniciar automações e ver a prévia de mensagens e campanhas. Não pode enviar.",
+      "levelPrepareHint": "A chave pode ler e ver a prévia de mensagens e campanhas. Não pode alterar nem enviar nada.",
       "levelSend": "Enviar após confirmação",
-      "levelSendHint": "A chave também pode enviar, mas só depois de uma prévia e da confirmação de uso único. Bom para assistentes de IA."
+      "levelSendHint": "A chave também pode alterar dados e enviar, mas enviar só depois de uma prévia e da confirmação de uso único. Bom para assistentes de IA."
     },
     "deals": {
       "title": "Moeda",

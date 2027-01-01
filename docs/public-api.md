@@ -146,8 +146,7 @@ switch is turned off.
 |---|---|---|---|
 | every `GET`, `POST /contacts/lookup`, `POST /token` | yes | yes | yes |
 | `POST /messages/prepare`, `/conversations/{id}/messages/prepare`, `/broadcasts/prepare` | no | yes | yes |
-| `POST /contacts` without `tags`, `POST /contacts/bulk`, `POST /lists/{id}/contacts`, `POST /media`, `DELETE /media/{id}` | no | yes | yes |
-| `POST /contacts` with `tags`, `PATCH /contacts/{id}`, `POST` and `DELETE /contacts/{id}/tags` (these can start an automation that sends) | no | no | yes |
+| `POST /contacts`, `/contacts/bulk`, `PATCH /contacts/{id}`, `POST` and `DELETE /contacts/{id}/tags`, `POST /lists/{id}/contacts`, `POST /media`, `DELETE /media/{id}` (a changed contact, tag or list can start an automation or campaign that sends) | no | no | yes, without a confirmation |
 | `POST`, `PATCH` and `DELETE /webhooks` (they decide where customer events go) | no | no | yes |
 | `POST /messages`, `/conversations/{id}/messages`, `/broadcasts` | no | no | with a confirmation |
 | `POST /broadcasts/{id}/recipients`, `/contacts/{id}/flows`, `/calls/permissions/request` (they send and have no preview) | no | no | no |

@@ -18,12 +18,10 @@ describe('access levels of API keys', () => {
     expect(routes.length).toBeGreaterThan(40);
     expect(Object.keys(ROUTE_LEVELS).sort()).toEqual(routes.filter((route) => !route.startsWith('GET ')).sort());
   });
-  it('each level may do what the one below may, and read sends and changes nothing', () => {
+  it('read and prepare change nothing: prepare adds only the three previews, and send every change', () => {
     expect(allowed('read').sort()).toEqual(['POST /api/v1/contacts/lookup', 'POST /api/v1/token']);
-    expect(allowed('prepare')).toEqual(expect.arrayContaining(allowed('read')));
-    expect(allowed('send')).toEqual(expect.arrayContaining(allowed('prepare')));
-    for (const route of ['POST /api/v1/messages', 'POST /api/v1/conversations/:id/messages', 'POST /api/v1/broadcasts', 'PATCH /api/v1/contacts/:id', 'POST /api/v1/contacts/:id/tags'])
-      expect(allowed('prepare')).not.toContain(route);
+    expect(allowed('prepare').sort()).toEqual(['POST /api/v1/broadcasts/prepare', 'POST /api/v1/contacts/lookup',
+      'POST /api/v1/conversations/:id/messages/prepare', 'POST /api/v1/messages/prepare', 'POST /api/v1/token']);
     expect(Object.keys(ROUTE_LEVELS).filter((route) => !allowed('send').includes(route)).sort()).toEqual(
       ['POST /api/v1/broadcasts/:id/recipients', 'POST /api/v1/calls/permissions/request', 'POST /api/v1/contacts/:id/flows']);
   });

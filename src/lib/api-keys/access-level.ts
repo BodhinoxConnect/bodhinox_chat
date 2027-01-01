@@ -2,7 +2,8 @@
 //
 // The level is checked in requireApiKey for every /api/v1 call. Reading is GET and HEAD; every other route is named here with the
 // lowest level that may call it, and one that is not named is refused, so a new route is closed until someone decides.
-// A change that can start the workspace's own rules (tags and contact fields start automations and flows, which send) needs 'send'.
+// 'prepare' is reading plus the previews and changes nothing that is stored: contacts, lists, tags, fields and files decide who gets
+// what from the workspace's own automations, segments and schedules, so every change needs 'send'.
 
 export const API_ACCESS_LEVELS = ['read', 'prepare', 'send'] as const;
 export type ApiAccessLevel = (typeof API_ACCESS_LEVELS)[number];
@@ -18,13 +19,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, ApiAccessLevel | 'never'>> = 
   'POST /api/v1/messages/prepare': 'prepare',
   'POST /api/v1/conversations/:id/messages/prepare': 'prepare',
   'POST /api/v1/broadcasts/prepare': 'prepare',
-  // Changes that start no rule of the workspace (with tags, POST /contacts needs 'send': refuseTagsBelowSend).
-  'POST /api/v1/contacts': 'prepare',
-  'POST /api/v1/contacts/bulk': 'prepare',
-  'POST /api/v1/lists/:id/contacts': 'prepare',
-  'POST /api/v1/media': 'prepare',
-  'DELETE /api/v1/media/:id': 'prepare',
-  // Changes that can start a rule, and where customer events are delivered.
+  // Every change, and where customer events are delivered.
+  'POST /api/v1/contacts': 'send',
+  'POST /api/v1/contacts/bulk': 'send',
+  'POST /api/v1/lists/:id/contacts': 'send',
+  'POST /api/v1/media': 'send',
+  'DELETE /api/v1/media/:id': 'send',
   'PATCH /api/v1/contacts/:id': 'send',
   'POST /api/v1/contacts/:id/tags': 'send',
   'DELETE /api/v1/contacts/:id/tags': 'send',

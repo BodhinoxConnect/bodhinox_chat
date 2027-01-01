@@ -104,15 +104,15 @@ the server layers four guards:
    instance offers access levels, choose one when you create the key:
    - **Read only**: nothing can be changed or sent.
    - **Prepare**: the assistant can also preview messages and campaigns,
-     but never send them.
+     but never send them, and it cannot create or change anything.
    - **Send after confirmation**: a send is refused unless it carries the
      one-time confirmation of `prepare_message` or `prepare_broadcast` for
      exactly the same request. It lasts 10 minutes, and a repeated call
      never sends twice. An older version of this package has no prepare
      tools, so with such a key its sends are refused, not sent.
 
-   Setting a contact's tags and updating a contact need the level "Send
-   after confirmation", because they can start an automation that sends.
+   Creating and updating contacts need the level "Send after
+   confirmation", because they can start an automation that sends.
 
 ## Development
 

@@ -1,4 +1,6 @@
 // Backlog 290: access levels of API keys, the two-step send and its one-time confirmation, against the real database. Meta is a stub.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateApiKey } from '@/lib/api-keys/keys';
@@ -78,7 +80,34 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
     expect(await count('api_send_confirmations')).toBe(0);
   });
 
-  it('read only reads; prepare previews and adds a contact but sends nothing and starts no rule; also with the switch off', async () => {
+  it('every route that is not a GET refuses a read and a prepare key, except lookup, token and the previews', async () => {
+    for (const name of ['API_V1_EXTRAS_ENABLED', 'WHATSAPP_CALLING_ENABLED', 'WHATSAPP_CALLING_OUTBOUND_ENABLED', 'API_KEY_EXPIRY_ENABLED']) vi.stubEnv(name, 'true');
+    const open = ['/contacts/lookup', '/token', '/messages/prepare', '/conversations/:id/messages/prepare', '/broadcasts/prepare'].map((path) => `/api/v1${path}`);
+    const root = join(process.cwd(), 'src/app/api/v1');
+    const keys = [await key('read'), await key('prepare')];
+    const before = await totals();
+    let checked = 0;
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /(^|[\\/])route\.ts$/.test(f))) {
+      const source = readFileSync(join(root, file), 'utf8');
+      // Every other way to export a handler would escape this test.
+      const exported = [...source.matchAll(/^export (?:const|async function|function) (POST|PUT|PATCH|DELETE)\b/gm)].map((m) => m[1]);
+      const named = [...source.matchAll(/^export const (POST|PUT|PATCH|DELETE) = withApiLog\('([^']+)'/gm)];
+      expect(named.map((m) => m[1]), file).toEqual(exported);
+      for (const [, method, route] of named) {
+        if (open.includes(route)) continue;
+        const handler = (await import(/* @vite-ignore */ join(root, file)))[method] as (r: Request, c: { params: Promise<{ id: string }> }) => Promise<Response>;
+        for (const secret of keys) {
+          const response = await handler(apiKeyRequest(secret, method, route.replace(':id', a.contactId), { phone: phone(4) }), { params: Promise.resolve({ id: a.contactId }) });
+          expect({ status: response.status, text: await response.text() }, `${method} ${route}`).toEqual({ status: 403, text: expect.stringContaining('access level') });
+        }
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(17);
+    expect(await totals()).toEqual(before);
+  });
+
+  it('read only reads; prepare previews but sends and changes nothing; also with the switch off', async () => {
     const read = await key('read'), prepare = await key('prepare');
     const before = await totals();
     for (const flag of ['true', '']) {
@@ -89,7 +118,7 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
           [message, 'messages', hello(4)], [campaign, 'broadcasts', promo()], [on(reply, a.conversationId), `conversations/${a.conversationId}/messages`, { text: 'x' }],
           [on(recipients, a.contactId), `broadcasts/${a.contactId}/recipients`, { recipients: [{ to: phone(4) }] }],
           [on(addTags, a.contactId), `contacts/${a.contactId}/tags`, { tags: ['VIP'] }], [on(startFlow, a.contactId), `contacts/${a.contactId}/flows`, { flow_id: a.contactId }],
-          [createContact, 'contacts', { phone: phone(4), tags: ['VIP'] }],
+          [createContact, 'contacts', { phone: phone(4) }],
         ] as const) expect(await post(handler, secret, path, body), `${path} ${flag}`).toMatchObject({ status: 403, code: 'forbidden' });
         expect((await patchContact(apiKeyRequest(secret, 'PATCH', `/api/v1/contacts/${a.contactId}`, { name: 'x' }), { params: Promise.resolve({ id: a.contactId }) })).status).toBe(403);
       }
@@ -97,8 +126,6 @@ describe.skipIf(!fixtureDatabaseUrls())('access levels of API keys (backlog 290)
       expect((await post(prepareMessage, prepare, 'messages/prepare', hello(4))).status).toBe(200);
     }
     expect(await totals()).toEqual(before);
-    expect((await post(createContact, read, 'contacts', { phone: phone(4) })).status).toBe(403);
-    expect((await post(createContact, prepare, 'contacts', { phone: phone(4) })).status).toBe(201);
     expect(meta).not.toHaveBeenCalled();
   });
 

@@ -55,7 +55,7 @@ Because sending WhatsApp messages is a real side effect, the server is
 scopes. Give an assistant a read-only key and read-only config and it
 physically cannot send anything. With access levels on
 (`API_KEY_ACCESS_LEVELS_ENABLED`), give it a key with a level: read only,
-prepare (previews, never sends) or send after confirmation (each send needs
-the one-time confirmation of its preview, checked by the server). See the
+prepare (reads and previews, never changes or sends anything) or send after
+confirmation (may also change contacts; each send needs the one-time confirmation of its preview, checked by the server). See the
 [server README](../mcp-server/README.md) for the full tool list and
 safety model.
