@@ -25,12 +25,14 @@ const ERRORS = new Set([
 
 type MissingScopes = Record<MetaAdsFeature, string[]>;
 /** One of several logins, with what its own grant lacks. */
-export type MetaAdsLogin = MetaAdConnectionDto & { missingScopes: MissingScopes };
+export type MetaAdsLogin = MetaAdConnectionDto & { missingScopes: MissingScopes & { manage?: string[] } };
 
 export type MetaAdsStatus =
   | { enabled: false; reason: string; connection: null; missingScopes: MissingScopes }
   | {
     enabled: true; appId: string; loginConfigId: string; connection: MetaAdConnectionDto | null; missingScopes: MissingScopes;
+    /** Ads can be made and changed here (META_ADS_MANAGE_ENABLED). */
+    manageEnabled?: boolean;
     /** Only while several logins are on. */
     multiLogin?: true;
     /** Every live login, oldest first, one still being connected last; while several are on or there are several. */

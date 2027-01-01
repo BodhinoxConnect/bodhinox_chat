@@ -25,7 +25,7 @@ const fresh = login({ id: 'n', status: 'pending', adAccountId: null, adAccountNa
 
 const render = (logins: MetaAdsLogin[], pages: LinkedPage[], { multi = true, canEdit = true } = {}) => {
   const meta = {
-    status: { enabled: true, appId: '1', loginConfigId: '2', connection: logins[0], connections: logins, pages, missingScopes: logins[0].missingScopes },
+    status: { enabled: true, manageEnabled: true, appId: '1', loginConfigId: '2', connection: logins[0], connections: logins, pages, missingScopes: logins[0].missingScopes },
     logins, multi, pending: logins.at(-1)!.status === 'pending', busy: false, choicesFailed: false, adAccountId: '', pageId: '',
     choices: { adAccounts: [{ id: '33', name: 'New Ads', currency: 'USD' }], pages: [{ id: 'p3', name: 'New Page' }] },
   } as unknown as ReturnType<typeof useMetaConnection>;
@@ -54,6 +54,7 @@ it('says when leads of a Page come late, with Reconnect; an expired login says t
   const lacking = render([login({ missingScopes: { insights: [], leads: ['leads_retrieval'], capi: [] } })], [page({ subscribed: false })]);
   expect(lacking).toContain('leads_retrieval');
   expect(lacking).not.toContain('meta-page-late');
+  expect(render([login({ missingScopes: { insights: [], leads: [], capi: [], manage: ['ads_management'] } })], [page({})])).toMatch(/Reconnect Meta and allow managing ads[\s\S]*Reconnect<\/button>/);
 });
 
 it('a new login asks for its ad account and Page; only one at a time', () => {

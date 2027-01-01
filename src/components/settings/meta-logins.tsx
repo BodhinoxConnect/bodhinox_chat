@@ -18,8 +18,8 @@ import { PageLoading } from '@/components/ui/page-loading';
 import type { LinkedPage } from '@/lib/meta-ads/pages';
 import { MetaAdAccounts } from './meta-ad-accounts';
 import { MetaConnectionNotes, nameWithId } from './meta-ads-card';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
-import { loginName, type MetaAdsLogin, type useMetaConnection } from './use-meta-connection';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
+import { loginName, META_ADS_FEATURES, type MetaAdsLogin, type useMetaConnection } from './use-meta-connection';
 
 type Meta = ReturnType<typeof useMetaConnection>;
 
@@ -55,13 +55,15 @@ export function MetaLogins({ meta, canEdit, onAccountsChanged }: { meta: Meta; c
 function LoginGroup({ meta, login, canEdit }: { meta: Meta; login: MetaAdsLogin; canEdit: boolean }) {
   const t = useTranslations('Settings.metaAds');
   const tp = useTranslations('Ads.setup.page');
+  const ts = useTranslations('Ads.setup.steps');
   const { status, logins, multi, busy, choices, choicesFailed } = meta;
   const name = loginName(login, t);
   const pages = status?.enabled ? status.pages ?? [] : [];
   // What another login of this workspace has already cannot be chosen again.
   const used = new Set([...pages.map((p) => p.pageId), ...(logins ?? []).map((l) => l.adAccountId)]);
   const options = (list: { id: string; name: string | null }[]) => list.map((x) => ({ value: x.id, label: nameWithId(x), disabled: used.has(x.id) }));
-  const lacks = Object.values(login.missingScopes).some((scopes) => scopes.length > 0);
+  const noManage = status?.enabled && !!status.manageEnabled && !!login.missingScopes.manage?.length;
+  const lacks = noManage || META_ADS_FEATURES.some((f) => login.missingScopes[f].length > 0);
   return (
     <SettingsGroup>
       <GroupedListRow
@@ -109,6 +111,7 @@ function LoginGroup({ meta, login, canEdit }: { meta: Meta; login: MetaAdsLogin;
         <SettingsBlock className="space-y-2">
           {login.status === 'token_invalid' && <p className="text-xs text-destructive">{tp('expired')}</p>}
           <MetaConnectionNotes status={status?.enabled ? { ...status, connection: login, missingScopes: login.missingScopes } : status} />
+          {noManage && <p className="text-xs text-amber-700 dark:text-amber-400">{ts('permissions.hint')}</p>}
           {canEdit && multi && (lacks || login.status === 'token_invalid') && <ReconnectButton meta={meta} login={login} />}
         </SettingsBlock>
       )}
@@ -192,7 +195,7 @@ function PageRow({ meta, login, page, canEdit, onRemove }: { meta: Meta; login: 
   const late = multi && login.status === 'active' && !page.subscribed && login.missingScopes.leads.length === 0;
   const valid = code === '' || (multi && /^[1-9]\d{0,2}$/.test(code));
   return (
-    <div data-testid="meta-login-page">
+    <div data-testid="meta-login-page" className={SETTINGS_ROW_HAIRLINE}>
       <SettingsRow
         label={<span className="font-medium">{name}</span>}
         hint={<>{page.isFirst ? t('logins.firstPage') : page.pageId}{!page.isFirst && page.lastErrorCode && <span className="block">{t('lastError', { code: page.lastErrorCode })}</span>}</>}
@@ -206,7 +209,7 @@ function PageRow({ meta, login, page, canEdit, onRemove }: { meta: Meta; login: 
               <label htmlFor={id} className="block text-xs text-muted-foreground">{t('logins.countryCode')}</label>
               <span className="flex items-center gap-2">
                 <span aria-hidden className="text-sm text-muted-foreground">+</span>
-                <Input id={id} value={code} inputMode="numeric" autoComplete="off" className="min-h-11 w-20 bg-card sm:min-h-9"
+                <Input id={id} value={code} inputMode="numeric" autoComplete="off" className="min-h-11 w-20 border-input sm:min-h-9"
                   aria-label={`${t('logins.countryCode')}: ${name}`} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 3))} />
                 {code !== (page.countryCode ?? '') && (
                   <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy || !valid}>{ts('save')}</Button>

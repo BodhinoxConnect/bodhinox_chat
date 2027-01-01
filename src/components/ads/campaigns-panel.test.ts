@@ -113,7 +113,7 @@ it('says why the worker stopped a budget change, only where it did', () => {
 });
 
 it('names each currency that waits for its limit, with the way to set it for admins only, and why a change was stopped', () => {
-  const html = (node: ReactNode) => renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: 'en', messages: { Ads: { manage: en.Ads.manage } } } as ComponentProps<typeof NextIntlClientProvider>, node));
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(NextIntlClientProvider, { locale: 'en', messages: { Ads: { manage: en.Ads.manage } } } as unknown as ComponentProps<typeof NextIntlClientProvider>, node));
   const limits = [{ currency: 'INR', maxDailyBudget: 500000, needed: false }, { currency: 'USD', maxDailyBudget: null, needed: true }];
   const needed = (canManage: boolean, list: typeof limits | undefined) => html(createElement(LimitsNeeded, { limits: list, canManage, busy: false, onSet: () => {} }));
   expect(needed(true, limits).match(/data-testid="ad-limit-needed"/g)).toHaveLength(1);
