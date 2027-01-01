@@ -163,7 +163,7 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
   ask_location: { prompt_text: text, var_key: text, next_node_key: step, ...ask, ...failed },
   ask_address: { prompt_text: text, var_key: text, next_node_key: step, ...ask, ...failed },
   send_form: { form_id: ref('form'), cta: text, body: text, header: text, footer: text, var_key: text, next_node_key: step, ...failed },
-  send_product: { product_retailer_id: ref('product'), body_text: text, footer_text: text, next_node_key: step, ...failed },
+  send_product: { product_retailer_id: ref('product'), body_text: text, footer_text: text, button_text: text, next_node_key: step, ...failed },
   send_product_list: {
     header_text: text, body_text: text, footer_text: text, next_node_key: step, ...failed,
     sections: list(obj<{ title: string; product_retailer_ids: string[] }>({ title: text, product_retailer_ids: list(ref('product', { opt: true })) })),

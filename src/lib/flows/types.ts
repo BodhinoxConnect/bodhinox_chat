@@ -571,9 +571,12 @@ export type EndNodeConfig = Record<string, never>;
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
 export interface SendProductNodeConfig extends SendFailurePort {
+  /** On Instagram (backlog 304) the SKU of a product of our own shop; the two are the same id. */
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
+  /** Instagram only: the words on the card's button; "View product" when empty. */
+  button_text?: string;
   next_node_key: string;
 }
 

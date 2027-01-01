@@ -54,6 +54,24 @@ describe('what a Messenger flow can use', () => {
     expect(triggerTypesForScope('messenger', false).toSorted()).toEqual(['contact_created', 'default_reply', 'first_inbound_message', 'keyword', 'manual', 'outside_hours']);
   });
 
+  it('offers the product card (backlog 304) to an Instagram flow only, and only with its switch', () => {
+    expect(nodeTypesForScope('instagram', true)).not.toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).toContain('send_product');
+    expect(nodeTypesForScope('instagram', true, true)).not.toContain('send_product_list');
+    for (const scope of ['messenger', 'any'] as const) expect(nodeTypesForScope(scope, true, true)).not.toContain('send_product');
+    expect(nodeTypesForScope('whatsapp', true)).toEqual(nodeTypesForScope('whatsapp', true, true));
+  });
+
+  it('draws the Instagram product step with its button text, and the WhatsApp one as before', () => {
+    editor('instagram');
+    const ig = form('send_product', { product_retailer_id: 'SKU-1', button_text: 'Buy it' });
+    expect(ig).toContain('value="Buy it"');
+    expect(ig).toContain('open to everyone');
+    expect(ig).not.toContain('Footer');
+    editor('whatsapp');
+    expect(form('send_product', { product_retailer_id: 'SKU-1' })).not.toContain('open to everyone');
+  });
+
   it('lists its message triggers under Messenger, then contacts', () => {
     const groups = triggerPickerGroups(triggerTypesForScope('messenger', true), 'messenger');
     expect(groups.map((g) => g.group)).toEqual(['messenger', 'contact']);

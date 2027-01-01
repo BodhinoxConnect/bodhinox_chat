@@ -18,6 +18,7 @@ describe("commerceNodeIssues", () => {
   });
 
   it("points at the field that breaks a Meta limit", () => {
+    expect(issuesFor("send_product", { product_retailer_id: "x", button_text: "b".repeat(21) })).toEqual(["button_text"]);
     expect(issuesFor("send_product", {})).toEqual(["product_retailer_id"]);
     expect(issuesFor("send_catalog", { body_text: "" })).toEqual(["body_text"]);
     expect(issuesFor("send_product", { product_retailer_id: "x", footer_text: "f".repeat(61) })).toEqual(["footer_text"]);

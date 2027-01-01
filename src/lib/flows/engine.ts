@@ -32,6 +32,8 @@ import { flowSend, runChannel } from "./channel-send";
 import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat/config";
 import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
+import { productCardsEnabled } from "./product-cards-flag";
+import { sendProductCard } from "./engine/product-card";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
@@ -141,7 +143,7 @@ async function advanceSteps(
       return { outcome: "completed" };
     }
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
-    if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
+    if (channel && !nodeAvailableOn(node.node_type, channel, node.config, { productCards: productCardsEnabled() }).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
       const failure: string | null = channelFailurePort(node.config) ?? (await takeSendFailurePath(db, run, node, "channel_not_supported"));
       if (failure) {
@@ -417,10 +419,12 @@ async function advanceSteps(
       try {
         const texts = ["header_text", "body_text", "footer_text"].map((k) => (typeof cfg[k] === "string" ? cfg[k] : "")).join("\n");
         const ws = await textValues(run, texts);
-        const { whatsappMessageId } = await sendCommerceMessage({
+        const intentKey = `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
+        // Backlog 304: on Instagram the product goes as a card.
+        const { whatsappMessageId } = channel === "instagram" ? await sendProductCard(run, node, intentKey) : await sendCommerceMessage({
           accountId: run.account_id, role: "owner", sender: "bot", conversationId: run.conversation_id!,
           message: commerceMessageFromNode(node.node_type, cfg, (text) => interpolateVars(text, run.vars, ws)),
-          intentKey: `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`,
+          intentKey,
         });
         await logEvent(db, run.id, "message_sent", node.node_key, { node_type: node.node_type, whatsapp_message_id: whatsappMessageId });
       } catch (err) {

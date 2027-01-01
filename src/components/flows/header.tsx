@@ -205,7 +205,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   // when the other channel has this flow's one trigger and every one of its steps.
   const canConvert = otherChannel !== null && navChannels(channelData?.enabled).includes(otherChannel)
     && stackTriggers(state).length === 1 && triggerAvailableOn(state.trigger_type, otherChannel, { instagramOrders: channelData?.instagramOrders })
-    && state.nodes.every((node) => (flowNodesFor(otherChannel) as readonly string[]).includes(node.node_type));
+    && state.nodes.every((node) => (flowNodesFor(otherChannel, { productCards: channelData?.productCards }) as readonly string[]).includes(node.node_type));
   const convert = async () => {
     if (!otherChannel || (dirty && !(await flush()))) return;
     setDuplicating(true);

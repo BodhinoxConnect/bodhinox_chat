@@ -41,7 +41,7 @@ import { conditionRules } from "./conditions";
 import { maxWaitMs } from "./nodes/smart-delay";
 import { readOneTimeCode } from "@/lib/flows/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
-import { isOwnScope, nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
+import { isOwnScope, nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowChannelOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { messengerIssues, messengerStepIssue } from "./messenger-validation";
 import { isEventTriggerType } from "@/lib/events/types";
@@ -154,6 +154,8 @@ export interface FlowValidationContext {
   adComments?: boolean;
   /** Backlog 339: INSTAGRAM_ORDER_FLOWS_ENABLED, given by the server and the builder. Without it an order or payment trigger on Instagram is an error. */
   instagramOrders?: boolean;
+  /** Backlog 304: PRODUCT_CARDS_ENABLED, given by the server and the builder. Without it a product step in an Instagram flow is an error. */
+  productCards?: boolean;
   /** Backlog 73: FLOW_DATE_DAYS_BEFORE_ENABLED, given by the server and the builder. Without it a date trigger with days before is an error: it would never start. */
   dateDaysBefore?: boolean;
   /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
@@ -307,7 +309,7 @@ export function validateFlowForActivation(
   issues.push(...consentStepIssues(nodes, outgoingEdges));
   issues.push(...discountCodeWaitIssues(nodes, runTimeoutHours));
   if (context.oneTimeCodes) issues.push(...discountCodeBlankIssues(nodes));
-  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders }));
+  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders, productCards: context.productCards }));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   if (flow.channel_scope === "messenger") issues.push(...messengerIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges, context.comments));
@@ -631,7 +633,7 @@ export function channelScopeIssues(
   scope: FlowChannelScope | null | undefined,
   triggerType: FlowInput["trigger_type"],
   nodes: NodeInput[],
-  opts: FlowTriggerOptions = {},
+  opts: FlowChannelOptions = {},
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const channel of scopeChannels(scope)) {
@@ -641,7 +643,9 @@ export function channelScopeIssues(
         message: instagram ? tChannel("triggerUnavailable") : tSection("triggerUnavailable", { channel: tNames(channel) }) });
     }
     for (const node of nodes) {
-      const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {});
+      const availability = nodeAvailableOn(node.node_type as FlowNodeType, channel, node.config ?? {},
+        // A flow for both channels picks its product from the linked catalogue, which Instagram does not read: as before.
+        { productCards: opts.productCards && scope === "instagram" });
       const ownIssue = channel === "webchat" ? webchatStepIssue(node, availability)
         : channel === "messenger" ? messengerStepIssue(node, availability) : null;
       if (ownIssue) {

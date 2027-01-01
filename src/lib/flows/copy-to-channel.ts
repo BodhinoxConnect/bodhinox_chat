@@ -4,7 +4,7 @@
 // silently. Steps are copied as they are: the ones the target channel lacks
 // come back as publish-blocking issues (channelScopeIssues), so the copy stays
 // a draft until someone replaces them. Pure and client-safe.
-import { triggerAvailableOn, type FlowTriggerOptions } from '@/lib/channels/capabilities';
+import { triggerAvailableOn, type FlowChannelOptions, type FlowTriggerOptions } from '@/lib/channels/capabilities';
 import type { Channel } from '@/types';
 import { getT } from '@/lib/i18n/translate';
 import { effectiveTriggers, type FlowTriggerSource } from './flow-triggers';
@@ -68,7 +68,7 @@ export function copyIssues(
   target: Channel,
   copy: Pick<ChannelTriggerCopy, 'trigger_type' | 'extra_triggers' | 'dropped'>,
   nodes: ReadonlyArray<{ node_key: string; node_type: string; config: unknown }>,
-  opts: FlowTriggerOptions = {},
+  opts: FlowChannelOptions = {},
 ): ValidationIssue[] {
   const channel = tNames(target);
   const dropped: ValidationIssue[] = copy.dropped.map((trigger) => ({

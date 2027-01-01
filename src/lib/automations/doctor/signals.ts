@@ -11,6 +11,7 @@ import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { commentPublishContext } from '@/lib/instagram/comment-publish';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
+import { productCardsEnabled } from '@/lib/flows/product-cards-flag';
 import { readWorkspaceCapabilities } from '@/lib/flows/capabilities';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
@@ -179,7 +180,7 @@ async function publishCheckSignal(tx: TenantTransaction, accountId: string): Pro
     const caps = await readWorkspaceCapabilities(tx, accountId);
     const forms = everyNode.some((node) => node.node_type === 'send_form') ? await loadFlowFormLookup(tx, accountId) : undefined;
     const paidServices = await paidServicesFor(tx, accountId, everyNode);
-    const context = { forms, caps, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), comments: await commentPublishContext(tx, accountId), smsTemplates: await smsTemplatesFor(tx, accountId, everyNode) };
+    const context = { forms, caps, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled(), comments: await commentPublishContext(tx, accountId), smsTemplates: await smsTemplatesFor(tx, accountId, everyNode) };
     for (const flow of flows.slice(0, CHECKED_ITEMS)) {
       const nodes = (flow.nodes ?? []).map((node) => ({ node_key: node.node_key, node_type: node.node_type, config: node.config ?? {} }));
       const errors = [...validateFlowForActivation({

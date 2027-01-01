@@ -273,7 +273,7 @@ function StepFields({
     case "send_product":
     case "send_product_list":
     case "send_catalog":
-      return <CommerceStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;
+      return <CommerceStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} instagram={channelScope === "instagram"} />;
 
     case "send_form":
       return <SendFormStepForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} t={t} />;

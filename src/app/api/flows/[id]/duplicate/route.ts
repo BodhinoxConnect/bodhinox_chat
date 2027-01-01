@@ -11,6 +11,7 @@ import { secretAttributeKeys } from '@/lib/workspace/attributes';
 import { parseChannelScope, type ValidationIssue } from '@/lib/flows/validate';
 import { copyIssues, triggersForChannel } from '@/lib/flows/copy-to-channel';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
+import { productCardsEnabled } from '@/lib/flows/product-cards-flag';
 import { flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
 import { isOwnScope } from '@/lib/channels/capabilities';
 import { FlowChannelError, flowChannelErrorResponse, ownScopeRefusal, ownScopeSwitchOn } from '@/lib/flows/channel-section';
@@ -106,7 +107,7 @@ export async function POST(
       const channel = target ?? source;
       if (isOwnScope(channel) ? channel !== source || !ownScopeSwitchOn(channel) : isOwnScope(source)) throw new WrongChannel();
       if (channel === 'messenger' && await ownScopeRefusal(tx, accountId, channel)) throw new FlowChannelError('channel_disabled', channel);
-      const orderTriggers = { instagramOrders: instagramOrderFlowsEnabled() };
+      const orderTriggers = { instagramOrders: instagramOrderFlowsEnabled(), productCards: productCardsEnabled() };
       // A copy on its own channel keeps every trigger exactly as stored.
       const mapped = channel === flow.channel_scope || isOwnScope(channel) ? null : triggersForChannel(flow, channel, orderTriggers);
       const triggers = mapped ?? { trigger_type: flow.trigger_type, trigger_config: flow.trigger_config,
