@@ -123,11 +123,11 @@ describe.skipIf(!databases)('Google Sheets connection and step (real database)',
     expect(tokenBodies.every((body) => body.includes(`refresh_token=${SECRET}&`) && !body.includes(`${SECRET}-b`))).toBe(true);
   }, 60000);
 
-  it('an unknown outcome is not retried: the next execution follows the failure port', async () => {
+  it.each([['a server fault', () => json(503, {})], ['an answer that breaks off', () => new Response('{"upd', { status: 200 })]])('an unknown outcome (%s) is not retried: the next execution follows the failure port', async (_name, answer) => {
     let appends = 0;
     fetcher.mockImplementation(async (url: string) => {
       if (url === 'https://oauth2.googleapis.com/token') return json(200, { access_token: 'test-access', expires_in: 3600 });
-      if (url.includes(':append')) { appends += 1; return json(503, {}); }
+      if (url.includes(':append')) { appends += 1; return answer(); }
       return json(200, {});
     });
     const run = { id: randomUUID(), account_id: pair.a.accountId, transition_seq: 1, vars: {} } as unknown as FlowRunRow;

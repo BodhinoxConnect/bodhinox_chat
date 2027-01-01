@@ -131,7 +131,10 @@ export function findRow(rows: readonly (readonly unknown[])[], index: number, va
 
 type Fetch = typeof fetch;
 
-/** Sends one request with the access token. Throws SheetsHttpError on an HTTP error, a TypeError/AbortError on a network fault. */
+/**
+ * Sends one request with the access token. Throws SheetsHttpError on an HTTP error, a TypeError/AbortError on a network fault.
+ * A 200 whose body is cut off or unreadable throws as a server fault (502): a look gave no answer, and a write is unclear.
+ */
 export async function sheetsCall<T>(accessToken: string, request: SheetsRequest, fetcher: Fetch = fetch): Promise<T> {
   if (!request.url.startsWith(`${GOOGLE_SHEETS_HOSTS.sheets}/`)) throw new Error('Google Sheets host refused');
   const response = await fetcher(request.url, {
@@ -145,7 +148,9 @@ export async function sheetsCall<T>(accessToken: string, request: SheetsRequest,
     const reason = await response.json().then((j: { error?: { status?: unknown } }) => (typeof j?.error?.status === 'string' ? j.error.status : null)).catch(() => null);
     throw new SheetsHttpError(response.status, reason);
   }
-  return (await response.json().catch(() => ({}))) as T;
+  const body: unknown = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object') throw new SheetsHttpError(502, 'unreadable_answer');
+  return body as T;
 }
 
 export interface TokenGrant {

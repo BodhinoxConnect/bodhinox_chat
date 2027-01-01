@@ -75,6 +75,11 @@ describe('executeSheetsNode', () => {
     expect(result).toEqual({ port: 'next', vars: { plan: 'Pro' } });
     expect(mocks.dispatchOnce).not.toHaveBeenCalled();
   });
+  it('a look whose answer breaks off is a failure, not "no such row"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"values": [["a@b.exa', { status: 200 })));
+    expect(await executeSheetsNode(run, node({ ...insert, op: 'get_row', columns: [], match: { column: 'A', value: '{{vars.email}}' },
+      var_map: [{ column: 'B', var_key: 'plan' }] }))).toMatchObject({ port: 'failure', reason: 'sheets_failed' });
+  });
   it('not connected follows the failure port', async () => {
     mocks.sheetsAccessToken.mockResolvedValueOnce({ ok: false, reason: 'not_connected' } as never);
     expect(await executeSheetsNode(run, node(insert))).toMatchObject({ port: 'failure', reason: 'not_connected' });
